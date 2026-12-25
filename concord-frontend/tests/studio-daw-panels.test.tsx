@@ -34,7 +34,7 @@ function fakeRecorder(over: Partial<InputRecorderApi['state']> = {}): InputRecor
 }
 
 describe('Studio opener', () => {
-  it('lists templates (no podcast) and recent projects newest first', async () => {
+  it('lists starting points and recent projects newest first', async () => {
     listMock.mockResolvedValueOnce([
       { id: 'a', name: 'Older', updatedAt: '2026-01-01T00:00:00Z' },
       { id: 'b', name: 'Newer', updatedAt: '2026-06-01T00:00:00Z' },
@@ -44,13 +44,13 @@ describe('Studio opener', () => {
     render(<Opener onNew={onNew} onOpenProject={onOpen} opening={null} />);
     expect(screen.getByTestId('studio-template-demo')).toBeTruthy();
     expect(screen.getByTestId('studio-template-vocal')).toBeTruthy();
-    expect(screen.queryByText(/podcast/i)).toBeNull();
+    expect(screen.getByTestId('studio-template-podcast')).toBeTruthy();
     const rows = await screen.findAllByTestId('studio-recent');
     expect(rows[0].textContent).toContain('Newer');
     fireEvent.click(rows[0]);
     expect(onOpen).toHaveBeenCalledWith('b');
     fireEvent.click(screen.getByTestId('studio-template-beat'));
-    expect(onNew).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
     expect(onNew.mock.calls[0][0].tracks.length).toBeGreaterThan(1);
   });
 });

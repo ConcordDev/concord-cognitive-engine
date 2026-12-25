@@ -20,10 +20,10 @@ vi.mock('@/lib/daw/studio-api', () => ({ studioTransport: {}, browserLocalStore:
 vi.mock('@/lib/daw/playback-engine', () => ({ getStudioEngine: () => ({ setAudio: h.setAudio, resume: h.resume }) }));
 vi.mock('@/components/common/Toasts', () => ({ showToast: h.toast }));
 vi.mock('@/components/studio/daw/Opener', () => ({
-  Opener: ({ opening, onOpenProject, onNew, onBreakdown }: { opening: string | null; onOpenProject: (id: string) => void; onNew: (p: unknown) => void; onBreakdown: (f: File) => void }) => (
+  Opener: ({ opening, onOpenProject, onNew, onBreakdown }: { opening: string | null; onOpenProject: (id: string) => void; onNew: (p: unknown, audio: Map<string, unknown>) => void; onBreakdown: (f: File) => void }) => (
     <div data-testid="opener" data-opening={opening ?? ''}>
       <button onClick={() => onOpenProject('p1')}>open p1</button>
-      <button onClick={() => onNew({ id: 'local_new', title: 'New song', tracks: [] })}>new</button>
+      <button onClick={() => onNew({ id: 'local_new', title: 'New song', tracks: [] }, new Map([['aud_rain', { channels: [], sampleRate: 1 }]]))}>new</button>
       <button onClick={() => onBreakdown(new File([new Uint8Array(4)], 'Naz x Demons.mp3', { type: 'audio/mpeg' }))}>breakdown</button>
     </div>
   ),
@@ -106,6 +106,7 @@ describe('StudioApp', () => {
     fireEvent.click(await screen.findByText('new'));
     expect((await screen.findByTestId('editor')).textContent).toMatch(/New song/);
     expect(h.resume).toHaveBeenCalled();
+    expect(h.setAudio).toHaveBeenCalledWith('aud_rain', expect.anything());
     setUrl('?project=p1&room=mix');
     fireEvent.click(screen.getByText('back'));
     expect(await screen.findByTestId('opener')).toBeTruthy();

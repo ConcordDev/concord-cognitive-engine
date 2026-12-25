@@ -1,5 +1,7 @@
 # studio — Feature Gap vs Ableton Live
 
+> The current state is at the top of `studio-capability-map.md`. The list below is the older feature count.
+
 Category leader (2026): Ableton Live (full DAW). Content fills via free public APIs + user uploads by design — this scores FEATURE parity, not content volume.
 Backend: `studio` domain — 40+ macros (project/track/clip/effect/midi-notes/automation/renders/markers/tempo/presets/sends/scenes CRUD + bounce + dashboard). Real client-side Web Audio engine (SynthEngine, AudioRecorder).
 

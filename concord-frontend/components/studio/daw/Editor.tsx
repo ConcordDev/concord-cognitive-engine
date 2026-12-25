@@ -5,8 +5,8 @@
  * pane (piano roll · devices · mixer) and the inspector. All edits go through
  * useStudioProject (undo + autosave); the audio clock never re-renders React.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutList, Grid3x3, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AudioLines, Grid3x3, LayoutList, Loader2, Sparkles, Split } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
@@ -24,10 +24,15 @@ import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
 import { putAudio } from '@/lib/daw/audio-store';
 import { renderStockSound, stockSound, stockTrackRole } from '@/lib/daw/stock-sounds';
-import { studioTransport, browserLocalStore, type LibraryItem } from '@/lib/daw/studio-api';
+import { effectAudio, effectIdOf, effectSeconds, effectStockId, effectTrackRole, loadEffects } from '@/lib/daw/sounds/effects';
+import { addParts, clipForPart, groovePart, grooveSet, partsOf, tempoFor, type GroovePart } from '@/lib/daw/sounds/parts';
+import { PreviewPlayer, type PreviewItem } from '@/lib/daw/sounds/preview';
+import { studioTransport, browserLocalStore, type LibraryItem, type WaitingSound } from '@/lib/daw/studio-api';
 import { resolveAudio } from '@/lib/daw/persistence';
+import { useGuest, useGuestAuth } from '@/lib/guest';
 import { showToast } from '@/components/common/Toasts';
 import { useStudioProject } from './useStudioProject';
+import { useWaitingSounds } from './useWaitingSounds';
 import { useInputRecorder } from './useInputRecorder';
 import { useTransportState } from './engine-hooks';
 import { useAutomationWrite } from './useAutomationWrite';
@@ -44,6 +49,7 @@ import { ExportDialog, AutoMixDialog, VersionsDialog, AskProducerDialog } from '
 import { AudioClipPane } from './AudioClipPane';
 import { PublishDialog } from './PublishDialog';
 import * as ops from './ops';
+import { ArrangementSketch } from '../ArrangementSketch';
 import { CollabPanel } from '../CollabPanel';
 import { StudioKeepMenu } from '../StudioKeepMenu';
 import { boothFontVars } from '../booth/boothFonts';
@@ -67,8 +73,12 @@ import { useTakeLane } from './useTakeLane';
 import { quietSiteMusic } from '@/lib/daw/quiet-music';
 import { detectTempo, projectBpmFrom } from '@/lib/daw/dsp/tempo-detect';
 import { decodeWav } from '@/lib/daw/wav';
-import { applyStems, runStemSplit, StemSplitError, type PlacedStem } from '@/lib/daw/stem-split';
-import { applyKept, breakdownFor, keepBreakdown, KeepError } from '@/lib/daw/keep-breakdown';
+import { applyStems, runStemSplit, stemJobFraction, stemJobLabel, StemSplitError, type PlacedStem } from '@/lib/daw/stem-split';
+import { barTime, beatAt, fetchBreakdown, lineUp, onlyThisSong, type SongBreakdown } from '@/lib/daw/song-breakdown';
+import { SongBreakdownPanel, sectionColour } from './SongBreakdownPanel';
+import { studio } from '../booth/boothApi';
+import { DEMO_SONG, demoBreakdown } from '@/lib/daw/demo-song';
+import { applyKept, breakdownFor, breakdownsOf, keepBreakdown, KeepError } from '@/lib/daw/keep-breakdown';
 import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
@@ -90,9 +100,11 @@ export interface StudioEditorProps {
   onBack: () => void;
   /** "Break down a song": bring this file in as the song and split it into stems. */
   breakdown?: File | null;
+  /** Open this song's breakdown straight away. */
+  showBreakdown?: string;
 }
 
-export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioEditorProps) {
+export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreakdown }: StudioEditorProps) {
   const api = useStudioProject(initial, initialRev);
   const { project } = api;
   const engine = getStudioEngine();
@@ -118,9 +130,16 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   // The Write room always shows the arrangement (takes and comping live there).
   const shownView = room === 'write' ? 'arrange' : view;
   const [songSections, setSongSections] = useState<SectionMark[]>([]);
+  const [mixPane, setMixPane] = useState<'faders' | 'inserts' | 'master'>('faders');
+  const [pane, setPane] = useState<'library' | 'song' | 'track'>(() => (initial.tracks.some((t) => t.clips.length > 0) ? 'song' : 'library'));
+  const songTracks = project.tracks.filter((t) => t.type !== 'master').length;
+  const [planning, setPlanning] = useState(false);
+  const [sectionsRev, setSectionsRev] = useState(0);
+  const sectionsChanged = useCallback(() => setSectionsRev((n) => n + 1), []);
   const [bottom, setBottom] = useState<BottomTab>('editor');
   const [selTrack, setSelTrack] = useState<string | null>(() => initial.tracks.find((t) => t.armed)?.id || initial.tracks.find((t) => t.type !== 'master')?.id || null);
-  const [selClip, setSelClip] = useState<string | null>(null);
+  // Open on something to look at: the selected track's first clip.
+  const [selClip, setSelClip] = useState<string | null>(() => initial.tracks.find((t) => t.id === selTrack)?.clips[0]?.id || null);
   const [bw, setBw] = useState(28);
   const [metronome, setMetronome] = useState(false);
   const [recording, setRecording] = useState<RecordingState | null>(null);
@@ -131,9 +150,13 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   // Handlers read the latest project without subscribing the audio clock to React.
   // eslint-disable-next-line react-hooks/refs
   projectRef.current = project;
+  const guest = useGuest();
+  const { openAuth } = useGuestAuth();
   const recordingRef = useRef<RecordingState | null>(null);
   // eslint-disable-next-line react-hooks/refs
   recordingRef.current = recording;
+  /** The person pressed Save. A visitor's work is put on this device first, then they can sign up to keep it. */
+  const saveKey = useCallback(() => { void api.saveNow().then(() => { if (guest) openAuth('signup'); }); }, [api, guest, openAuth]);
   const countIn = rec.state.prefs.countInBars;
   const bpb = beatsPerBar(project.timeSignature);
 
@@ -147,13 +170,14 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   }, []);
   // Reload-safe: the URL and "last project" always point at the saved project.
   useEffect(() => {
-    if (project.id.startsWith('local_')) return;
+    // A visitor's session is only on this device; its address brings it back after a reload or signing up.
+    if (project.id.startsWith('local_') && !guest) return;
     try {
       const u = new URL(window.location.href);
       if (u.searchParams.get('project') !== project.id) { u.searchParams.set('project', project.id); window.history.replaceState(window.history.state, '', u.toString()); }
       localStorage.setItem(LAST_PROJECT_KEY, project.id);
     } catch { /* noop */ }
-  }, [project.id]);
+  }, [guest, project.id]);
 
   const track = project.tracks.find((t) => t.id === selTrack) || null;
   const found = ops.findClip(project, selClip);
@@ -209,7 +233,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
     showToast('success', slices.length ? `Loaded "${name}" into ${trackName}, chopped into ${slices.length} slice${slices.length === 1 ? '' : 's'}` : `Loaded "${name}" into ${trackName}`);
   }, [edit, engine]);
 
-  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole, songBpm?: number) => {
+  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole, songBpm?: number, extra?: Partial<DAWClip>) => {
     const dropOn = trackId ? projectRef.current.tracks.find((t) => t.id === trackId) : undefined;
     if (ops.isSamplerTrack(dropOn)) { loadIntoSampler(dropOn!.id, id, name, meta); return; }
     // songBpm: the project takes the imported song's tempo (set in the same edit) so its bars line up.
@@ -226,7 +250,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       let q: DAWProject = { ...p, audioAssets: { ...(p.audioAssets || {}), [id]: meta }, sampleRate: p.sampleRate || meta.sampleRate };
       if (songBpm) q = setTransportBpm(q, songBpm);
       if (newTrack) q = { ...q, tracks: [...q.tracks, newTrack] };
-      return ops.addAudioClip(q, tid, Math.max(0, beat), lengthBeats, id, name).project;
+      const made = ops.addAudioClip(q, tid, Math.max(0, beat), lengthBeats, id, name);
+      return made.clip && extra ? ops.mapClip(made.project, made.clip.id, (c) => ({ ...c, ...extra })) : made.project;
     });
     setSelTrack(tid);
   }, [edit, loadIntoSampler]);
@@ -313,23 +338,62 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
     return placed;
   }, [edit, engine, importMidi, placeAudio, storeAudio]);
 
+  // ── what was read out of a split song ──
+  const [anatomy, setAnatomy] = useState<{ breakdown: SongBreakdown; name: string } | null>(null);
+  const closeAnatomy = useCallback(() => setAnatomy(null), []);
+  /** Mark the song's sections on the bar line, unless the person already has some. */
+  const markSections = useCallback(async (b: SongBreakdown) => {
+    const p = projectRef.current;
+    if (!b.sections.length || p.id.startsWith('local_')) return;
+    const have = await studio<{ markers: unknown[] }>('markers-list', { projectId: p.id });
+    if (!have.ok || have.result?.markers?.length) return;
+    for (const s of b.sections) {
+      const at = Math.max(0, Math.round(beatAt(p, b, barTime(b, s.start)) * 100) / 100);
+      await studio('markers-add', { projectId: p.id, name: s.name, timeBeats: at, colour: sectionColour(s.kind), kind: 'section' });
+    }
+    sectionsChanged();
+  }, [sectionsChanged]);
+  const matchSong = useCallback((b: SongBreakdown) => {
+    edit((p) => lineUp(p, b));
+    setTimeout(() => void markSections(b), 0); // once the clips have moved
+  }, [edit, markSections]);
+  const openBreakdown = useCallback(async (songId: string, firstTime = false) => {
+    try {
+      const b = songId === DEMO_SONG.id ? await demoBreakdown() : await fetchBreakdown(projectRef.current.id, songId);
+      if (!b) { if (!firstTime) showToast('info', 'This song was split before breakdowns were read. Split it again to get one.'); return; }
+      // A session that holds only this song takes on its tempo, key and bars.
+      if (firstTime && onlyThisSong(projectRef.current, b)) matchSong(b);
+      setAnatomy({ breakdown: b, name: (projectRef.current.audioAssets?.[songId]?.name || 'Song').replace(/\.[a-z0-9]+$/i, '') });
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'The breakdown did not load.');
+    }
+  }, [matchSong]);
+
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!showBreakdown || shown.current) return;
+    shown.current = true;
+    void openBreakdown(showBreakdown);
+  }, [openBreakdown, showBreakdown]);
+
   // ── split a song into stems ──
   // The server splits its stored copy of the clip's audio (studio.stems-split),
   // so the project and that file are saved first. The stems come back as new
   // files in the project; they're loaded here and laid out under the song.
-  const [splitting, setSplitting] = useState<{ assetId: string; label: string } | null>(null);
+  const [splitting, setSplitting] = useState<{ assetId: string; label: string; done: number } | null>(null);
   const splittingRef = useRef(false);
   const splitAsset = useCallback(async (assetId: string) => {
     if (splittingRef.current) return;
     const meta0 = projectRef.current.audioAssets?.[assetId];
     if (!meta0) { showToast('info', 'Pick an audio clip to split.'); return; }
-    if (meta0.stockId) { showToast('info', 'Stock sounds are already single parts. Split works on songs you bring in.'); return; }
+    if (guest) { showToast('info', 'Splitting your own song needs a free account. This session is kept on this device, and it opens again after you sign up.'); return; }
+    if (meta0.stockId) { showToast('info', 'This is already a single part. Split works on songs you bring in.'); return; }
     splittingRef.current = true;
-    const say = (label: string) => setSplitting({ assetId, label });
+    const say = (label: string, done = 0) => setSplitting({ assetId, label, done });
     // Show the progress on the song's clip in the inspector.
     const src = projectRef.current.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find(({ c }) => c.audioBufferId === assetId);
     if (src) { setSelTrack(src.t.id); setSelClip(src.c.id); }
-    showToast('info', 'Splitting the song into vocals, drums, bass and other. A 3-minute song takes about half a minute once it\'s uploaded.');
+    showToast('info', 'Taking the song apart. It takes about half as long as the song lasts, and you can keep working meanwhile.');
     try {
       say('Saving the song');
       const ready = () => !projectRef.current.id.startsWith('local_') && !!projectRef.current.audioAssets?.[assetId]?.uploaded;
@@ -339,10 +403,11 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
         await new Promise((r) => setTimeout(r, 1000));
       }
       const projectId = projectRef.current.id;
+      let hasBreakdown = false;
       const stems = await runStemSplit(projectId, assetId, {
-        onState: (j) => say(j.state === 'running' ? 'Splitting into stems' : j.queuePosition ? `Waiting for ${j.queuePosition} other song${j.queuePosition === 1 ? '' : 's'}` : 'Starting the split'),
+        onState: (j) => { hasBreakdown = !!j.breakdown; say(stemJobLabel(j), stemJobFraction(j)); },
       });
-      say('Loading the stems');
+      say('Loading the parts', 0.97);
       const base = (meta0.name || 'Song').replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
       const loaded: PlacedStem[] = [];
       for (const st of stems) {
@@ -366,6 +431,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       }, p));
       if (firstTrack) setSelTrack(firstTrack);
       setSelClip(null);
+      if (hasBreakdown) { await new Promise((r) => setTimeout(r, 0)); await openBreakdown(assetId, true); }
       showToast('success', `Split into ${loaded.map((l) => l.name.toLowerCase()).join(', ')}. The original is muted on its own track.`);
     } catch (e) {
       const msg = e instanceof StemSplitError ? e.message : 'The split didn\'t work this time.';
@@ -374,7 +440,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       splittingRef.current = false;
       setSplitting(null);
     }
-  }, [api, edit, engine]);
+  }, [api, edit, engine, guest, openBreakdown]);
 
   // ── keep a breakdown as DTUs ──
   // The song, each stem and a snapshot of this session become private DTUs
@@ -457,37 +523,83 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
     placeAudio(trackId, beat, id, { ...meta, stockId }, s.name, role);
   }, [engine, placeAudio, storeAudio]);
 
-  const [previewing, setPreviewing] = useState<string | null>(null);
-  const previewSrc = useRef<AudioBufferSourceNode | null>(null);
-  const previewTok = useRef(0);
-  const previewStock = useCallback(async (stockId: string | null) => {
-    const tok = ++previewTok.current;
-    const prev = previewSrc.current;
-    previewSrc.current = null;
-    if (prev) { try { prev.stop(); } catch { /* already ended */ } }
-    setPreviewing(stockId);
-    if (!stockId) return;
-    await engine.resume();
-    if (tok !== previewTok.current) return; // a newer click already took over
-    const r = renderStockSound(stockId, engine.ctx.sampleRate);
-    if (!r) { setPreviewing(null); return; }
-    const ctx = engine.ctx;
-    const buf = ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
-    r.channels.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.value = 0.7; // about -3 dB, so auditions sit near the mix level instead of at full scale
-    src.connect(g).connect(ctx.destination);
-    src.onended = () => {
-      if (previewSrc.current !== src) return;
-      previewSrc.current = null;
-      setPreviewing(null);
-    };
-    previewSrc.current = src;
-    src.start();
-  }, [engine]);
-  useEffect(() => () => { try { previewSrc.current?.stop(); } catch { /* noop */ } }, []);
+  // ── the sound library: hear it, then add it ──
+  const [player] = useState(() => new PreviewPlayer(getStudioEngine));
+  const preview = useSyncExternalStore(player.subscribe, player.snapshot, () => null);
+  const onPreview = useCallback(async (item: PreviewItem | null) => {
+    if (!item) { player.stop(); return; }
+    await player.play(item);
+    if (player.state?.error) { showToast('error', player.state.error); player.stop(); }
+  }, [player]);
+  // Starting or stopping the song ends whatever was being auditioned.
+  useEffect(() => () => player.stop(), [player, transport]);
+  useEffect(() => () => player.dispose(), [player]);
+
+  const placeEffect = useCallback(async (effectId: string, trackId: string | null | 'auto', beat: number, bars?: number) => {
+    try {
+      const e = (await loadEffects()).find((x) => x.id === effectId);
+      if (!e) throw new Error('That sound is not in the library any more.');
+      const stockId = effectStockId(effectId);
+      const bpm = bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat));
+      const own = (effectSeconds(e) * bpm) / 60;
+      // A background covers whole bars, four at least; drag its edge to run it as long as you like.
+      const extra = e.loop ? { seamless: true, lengthBeats: (bars ?? Math.max(4, Math.ceil(own / bpb))) * bpb } : {};
+      const where = () => (trackId === 'auto' ? ops.effectTrackFor(projectRef.current, selTrack, beat, own, !!e.loop) : trackId);
+      const have = Object.values(projectRef.current.audioAssets || {}).find((a) => a.stockId === stockId && engine.audioMap().has(a.id));
+      if (have) { player.stop(); placeAudio(where(), beat, have.id, have, e.name, effectTrackRole(), undefined, extra); return true; }
+      const r = await effectAudio(engine.ctx, effectId);
+      const { id, meta } = await storeAudio(e.name, r.channels.map((c) => c.slice()), r.sampleRate);
+      player.stop();
+      placeAudio(where(), beat, id, { ...meta, stockId }, e.name, effectTrackRole(), undefined, extra);
+      return true;
+    } catch (err) {
+      showToast('error', `Couldn't add that sound. ${err instanceof Error ? err.message : 'Check your connection and try again.'}`);
+      return false;
+    }
+  }, [bpb, engine, placeAudio, player, selTrack, storeAudio]);
+
+  const addGrooves = useCallback((parts: GroovePart[], beat: number, bars?: number) => {
+    if (!parts.length) return;
+    player.stop();
+    const p0 = projectRef.current;
+    const bpm = tempoFor(p0, p0.bpm, parts[0].set);
+    const made = addParts(p0, parts, Math.max(0, beat), bars);
+    const tracks = made.project.tracks.filter((t) => made.trackIds.includes(t.id));
+    edit((p) => {
+      const q: DAWProject = { ...p, tracks: [...p.tracks, ...tracks], drumPatterns: { ...(p.drumPatterns || {}), ...Object.fromEntries(Object.entries(made.project.drumPatterns || {}).filter(([id]) => !p0.drumPatterns?.[id])) } };
+      return bpm !== p0.bpm ? setTransportBpm(q, bpm) : q;
+    });
+    setSelTrack(tracks[0].id);
+    setSelClip(tracks[0].clips[0]?.id || null);
+    if (bpm !== p0.bpm) showToast('info', `Tempo set to ${bpm} BPM for ${parts[0].set.name}.`);
+  }, [edit, player]);
+  // ── sounds an agent chose for this song ──
+  const placeWaiting = useCallback(async (s: WaitingSound): Promise<boolean> => {
+    const beat = (s.bar - 1) * bpb;
+    if (s.kind === 'effect') {
+      const id = effectIdOf(s.sound);
+      if (!id || !(await placeEffect(id, 'auto', beat, s.bars))) return false;
+    } else if (s.kind === 'groove' || s.kind === 'part') {
+      const set = s.kind === 'groove' ? grooveSet(s.sound.slice('groove:'.length)) : undefined;
+      const one = groovePart(s.sound);
+      const parts = set ? partsOf(set) : one ? [one] : [];
+      if (!parts.length) return false;
+      addGrooves(parts, beat, s.bars);
+    } else {
+      const notes = (s.notes || []).map((n) => mkNote(n.pitch, n.start, n.length, n.velocity));
+      const end = Math.max(0, ...notes.map((n) => n.startBeat + n.lengthBeats));
+      const t = addTrackOf(isDrumInstrument(s.sound) ? 'drums' : 'instrument', s.sound);
+      const c = createMidiClip(t, beat, (s.bars ?? Math.max(1, Math.ceil(end / bpb - 1e-6))) * bpb, notes);
+      edit((p) => ops.mapTrack(p, t.id, (x) => ({ ...x, clips: [...x.clips, { ...c, name: s.name }] })));
+      setSelClip(c.id);
+    }
+    api.replace((p) => ({ ...p, placed: [...(p.placed || []), s.id].slice(-200) }));
+    return true;
+  }, [addGrooves, addTrackOf, api, bpb, edit, placeEffect]);
+  const placedIds = useCallback(() => projectRef.current.placed || [], []);
+  useWaitingSounds({ projectId: project.id, busy: !!recording, placed: placedIds, place: placeWaiting, save: api.saved });
+
+  const barAt = useCallback((beat: number) => Math.floor(Math.max(0, beat) / bpb + 1e-6) * bpb, [bpb]);
 
   const onDropItem = useCallback((trackId: string | null, beat: number, payload: string) => {
     let data: BrowserPayload | null = null;
@@ -501,8 +613,21 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       void placeLibraryItem(data.item, trackId, beat);
     } else if (data.type === 'stock' && data.stockId) {
       void placeStock(data.stockId, trackId, beat);
+    } else if (data.type === 'effect' && data.effectId) {
+      void placeEffect(data.effectId, trackId, beat);
+    } else if (data.type === 'part' && data.partId) {
+      const part = groovePart(data.partId);
+      if (!part) return;
+      // On a track of the same kind the part plays that track's sound; anywhere else it brings its own.
+      const t = trackId ? projectRef.current.tracks.find((x) => x.id === trackId) : undefined;
+      const wantDrums = part.kind === 'drums' || part.kind === 'drums2';
+      if (!t || trackKind(t) !== (wantDrums ? 'drums' : 'instrument')) { addGrooves([part], beat); return; }
+      const { clip: c, pattern } = clipForPart(part, projectRef.current, t, Math.max(0, beat));
+      edit((p) => ops.mapTrack(pattern ? { ...p, drumPatterns: { ...(p.drumPatterns || {}), [pattern.id]: pattern } } : p, t.id, (x) => ({ ...x, clips: [...x.clips, c] })));
+      setSelTrack(t.id);
+      setSelClip(c.id);
     }
-  }, [addTrackOf, onTrack, placeLibraryItem, placeStock]);
+  }, [addGrooves, addTrackOf, edit, onTrack, placeEffect, placeLibraryItem, placeStock]);
 
   // ── recording ──
   const startRecording = useCallback(async () => {
@@ -626,7 +751,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void api.saveNow(); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveKey(); return; }
       if (mod && e.key.toLowerCase() === 'd' && selClip) {
         e.preventDefault();
         const r = ops.duplicateClip(projectRef.current, selClip);
@@ -794,12 +919,22 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       onTransport={(patch) => edit((p) => ({ ...p, transport: { ...p.transport, ...patch } }))}
       onProject={(next) => edit(() => next)}
       onSplitStems={clip?.type === 'audio' && clip.audioBufferId && !splitting ? () => void splitAsset(clip.audioBufferId!) : undefined}
+      onBreakdown={clip?.audioBufferId && breakdownFor(project, clip.audioBufferId) ? () => void openBreakdown(breakdownFor(project, clip.audioBufferId!)!.song.id) : undefined}
       splitting={splitting && clip?.audioBufferId === splitting.assetId ? splitting.label : null}
-      onKeep={clip?.audioBufferId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
+      onKeep={clip?.audioBufferId && !project.audioAssets?.[clip.audioBufferId]?.stockId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
       keeping={keeping && clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.id === breakdownFor(project, keeping.assetId)?.song.id ? keeping.label : null}
       kept={!!(clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.dtuId)}
     />
   );
+
+  // Beside the song's sections: open its breakdown, or take a whole song apart.
+  const brokenDown = (clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)) || breakdownsOf(project)[0] || null;
+  const wholeSong = clip?.type === 'audio' && clip.audioBufferId && !project.audioAssets?.[clip.audioBufferId]?.stockId && (project.audioAssets?.[clip.audioBufferId]?.duration || 0) >= 30 ? clip.audioBufferId : null;
+  const songKey = brokenDown ? (
+    <button type="button" onClick={() => void openBreakdown(brokenDown.song.id)} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[10px]" title="Sections, chords, loops, pads and downloads from this song" data-testid="booth-breakdown"><AudioLines className="h-3 w-3" aria-hidden /> Breakdown</button>
+  ) : wholeSong && !splitting ? (
+    <button type="button" onClick={() => void splitAsset(wholeSong)} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[10px]" title="Split this song into vocals, drums, bass and music, and read its tempo, key, sections and chords" data-testid="booth-take-apart"><Split className="h-3 w-3" aria-hidden /> Take it apart</button>
+  ) : null;
 
   const rail = 'flex w-full flex-shrink-0 flex-col gap-2 border-white/5 bg-[var(--bo-console)] p-2 sm:w-80 sm:overflow-y-auto sm:border-l';
 
@@ -828,18 +963,32 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
         onRename={(title) => edit((p) => ({ ...p, title }), 'title')}
         onUndo={api.undo}
         onRedo={api.redo}
-        onSaveNow={() => void api.saveNow()}
+        onSaveNow={saveKey}
         onVersions={() => setDialog('versions')}
         onAutoMix={() => setDialog('automix')}
         onExport={() => setDialog('export')}
-        onPublish={() => setDialog('publish')}
+        onPublish={() => (guest ? saveKey() : setDialog('publish'))}
       />
+
+      {splitting && (
+        <div role="status" className="relative flex h-8 flex-shrink-0 items-center gap-2 overflow-hidden border-b border-[var(--bo-edge)] bg-[var(--bo-console)] px-3 text-xs text-[var(--bo-soft)]" data-testid="studio-split-progress">
+          <span className="absolute inset-y-0 left-0 bg-[var(--bo-amber-soft)] transition-[width] duration-700" style={{ width: `${Math.round(splitting.done * 100)}%` }} aria-hidden />
+          <Loader2 className="relative h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--bo-amber)]" aria-hidden />
+          <span className="relative min-w-0 truncate">{splitting.label}</span>
+          <span className="relative ml-auto hidden flex-shrink-0 text-[11px] text-[var(--bo-muted)] sm:inline">Keep working. It opens when it&apos;s ready.</span>
+        </div>
+      )}
 
       {room === 'write' && (
         // Write: the take on the timeline, song sections above it, and the booth rail (record, tuner, tune, session).
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden" data-testid="booth-write">
           <div className="flex min-h-[460px] min-w-0 flex-1 flex-col sm:min-h-0">
-            <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} onSections={setSongSections} />
+            <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} onSections={setSongSections} rev={sectionsRev} planOpen={planning} onPlan={() => setPlanning((v) => !v)} extra={songKey} />
+            {planning && (
+              <div className="max-h-[46%] flex-shrink-0 overflow-y-auto border-b border-white/5 bg-[var(--bo-console)] p-2" data-testid="studio-arrangement-sketch">
+                <ArrangementSketch projectId={project.id} hostPicksProject pins={false} onChanged={sectionsChanged} />
+              </div>
+            )}
             <div className="min-h-0 flex-1">{arrange}</div>
             {clip && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
           </div>
@@ -896,20 +1045,30 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
 
       {room === 'produce' && (
         // Produce: browser, arrangement or session clips, the piano roll and devices, and the inspector.
-        // FIX-music-002: below sm the panes stack in a vertical scroller so nothing clips off a phone.
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-x-auto sm:overflow-y-hidden" data-testid="studio-workspace">
+        // FIX-music-002: on a phone the three panes take turns filling the screen, so nothing clips and nothing scrolls away.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row sm:overflow-x-auto" data-testid="studio-workspace">
+          <div role="tablist" aria-label="Produce panes" className="grid flex-shrink-0 grid-cols-3 border-b border-white/5 bg-[var(--bo-console)] sm:hidden" data-testid="studio-panes">
+            {([['library', 'Library'], ['song', `Song${songTracks ? ` · ${songTracks}` : ''}`], ['track', 'Track']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className="bo-tab h-11 text-xs" data-testid={`studio-pane-${id}`}>{label}</button>
+            ))}
+          </div>
+          <div className={cn('min-h-0 flex-1 sm:contents', pane !== 'library' && 'hidden')}>
           <BrowserPanel
             project={project}
             importing={importing}
             onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
             onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
             onPlaceStock={(id) => void placeStock(id, selTrack, playhead())}
-            onPreviewStock={previewStock}
-            previewing={previewing}
+            onPlaceEffect={async (id) => { await placeEffect(id, 'auto', playhead()); }}
+            onAddPart={(id) => { const part = groovePart(id); if (part) addGrooves([part], barAt(playhead())); }}
+            onAddSet={(id) => { const set = grooveSet(id); if (set) addGrooves(partsOf(set), barAt(playhead())); }}
+            preview={preview}
+            onPreview={(item) => void onPreview(item)}
             onImportFiles={(files) => void importFiles(files, track && trackKind(track) === 'audio' ? track.id : null, playhead())}
           />
-          <div className="flex min-h-[480px] w-full shrink-0 flex-col sm:min-h-0 sm:w-auto sm:min-w-0 sm:flex-1">
-            <div className="flex min-h-9 flex-shrink-0 flex-wrap items-center gap-1 border-b border-white/5 px-2">
+          </div>
+          <div className={cn('min-h-0 w-full min-w-0 flex-1 flex-col sm:flex sm:w-auto', pane === 'song' ? 'flex' : 'hidden')}>
+            <div className="bo-tight flex min-h-9 flex-shrink-0 items-center gap-1 overflow-x-auto sm:flex-wrap border-b border-white/5 px-2">
               {([['arrange', 'Arrange', LayoutList], ['session', 'Session', Grid3x3]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[11px]" data-testid={`studio-view-${v}`}>
                   <Icon className="h-3 w-3" /> {label}
@@ -946,15 +1105,21 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
               <div className="min-h-0 flex-1">{bottom === 'editor' ? clipEditor : devices}</div>
             </EditorDock>
           </div>
-          {inspector}
+          <div className={cn('min-h-0 flex-1 overflow-y-auto sm:contents', pane !== 'track' && 'hidden')}>{inspector}</div>
         </div>
       )}
 
       {room === 'mix' && (
         // Mix: the console across the room, the selected channel's inserts below, master meters and controllers on the right.
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden" data-testid="booth-mix">
-          <div className="flex min-h-[560px] min-w-0 flex-1 flex-col sm:min-h-0">
-            <div className="min-h-[340px] flex-1">
+        // On a phone the three take turns, like the Produce panes.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row" data-testid="booth-mix">
+          <div role="tablist" aria-label="Mix panes" className="grid flex-shrink-0 grid-cols-3 border-b border-white/5 bg-[var(--bo-console)] sm:hidden" data-testid="studio-mix-panes">
+            {([['faders', 'Faders'], ['inserts', 'Inserts'], ['master', 'Master']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={mixPane === id} onClick={() => setMixPane(id)} className="bo-tab h-11 text-xs" data-testid={`studio-mix-pane-${id}`}>{label}</button>
+            ))}
+          </div>
+          <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', mixPane === 'master' && 'hidden sm:flex')}>
+            <div className={cn('min-h-0 flex-1 sm:min-h-[300px]', mixPane !== 'faders' && 'hidden sm:block')}>
               <MixerPanel
                 size="console"
                 project={project}
@@ -978,7 +1143,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
                 })}
               />
             </div>
-            <div className="flex h-[36%] min-h-[200px] flex-shrink-0 flex-col border-t border-white/5 bg-[var(--bo-console)]">
+            <div className={cn('flex-1 flex-col border-t border-white/5 bg-[var(--bo-console)] sm:flex sm:h-[34%] sm:min-h-[200px] sm:flex-none', mixPane === 'inserts' ? 'flex min-h-0' : 'hidden')}>
               <div className="flex h-7 flex-shrink-0 items-center gap-2 border-b border-white/5 px-2">
                 <span className="bo-engrave text-xs">Inserts</span>
                 <span className="truncate text-[11px] text-zinc-400">{selTrack === MASTER_ID ? 'Master bus' : track ? track.name : 'Pick a channel'}</span>
@@ -986,7 +1151,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
               <div className="min-h-0 flex-1">{devices}</div>
             </div>
           </div>
-          <aside className={rail} aria-label="Master">
+          <aside className={cn(rail, 'min-h-0 max-sm:flex-1 max-sm:overflow-y-auto', mixPane !== 'master' && 'max-sm:hidden')} aria-label="Master">
             <section className="bo-metal rounded-lg border p-2.5" data-testid="booth-master">
               <span className="bo-engrave text-sm">Master</span>
               <div className="mt-1.5 flex justify-center"><VuMeter read={() => engine.masterRmsDb()} label="Mix bus" testId="booth-master-vu" /></div>
@@ -1006,6 +1171,19 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
         </div>
       )}
 
+      {anatomy && (
+        <SongBreakdownPanel
+          project={project}
+          breakdown={anatomy.breakdown}
+          name={anatomy.name}
+          onEdit={edit}
+          onMade={(m) => { setSelTrack(m.trackId); setSelClip(m.clipId); }}
+          onLineUp={matchSong}
+          onPlay={onPlay}
+          onStop={onStop}
+          onClose={closeAnatomy}
+        />
+      )}
       {dialog === 'export' && <ExportDialog project={project} getAudio={() => engine.audioMap()} onClose={() => setDialog(null)} />}
       {dialog === 'publish' && <PublishDialog project={project} getAudio={() => engine.audioMap()} onClose={() => setDialog(null)} />}
       {dialog === 'automix' && (

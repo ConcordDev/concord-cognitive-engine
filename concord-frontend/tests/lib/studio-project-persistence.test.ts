@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildTemplate, STUDIO_TEMPLATES } from '@/lib/daw/templates';
 import { normalizeProject, snapshotForSave, snapshotHash, createTrack, createAudioClip, assetMeta } from '@/lib/daw/project';
-import { Autosaver, loadProject, resolveAudio, toServerDaw, type StudioTransport, type LocalStore, type ProjectRecord } from '@/lib/daw/persistence';
+import { Autosaver, fromServerRecord, loadProject, resolveAudio, toServerDaw, type StudioTransport, type LocalStore, type ProjectRecord } from '@/lib/daw/persistence';
 import { createHistory, pushHistory, undo, redo, canUndo } from '@/lib/daw/history';
 import { decodeWav } from '@/lib/daw/wav';
 import { planAutoMix, inferRole, TARGET_RMS_DBFS } from '@/lib/daw/automix';
@@ -45,6 +45,11 @@ function memLocal(): LocalStore & { audio: Map<string, { sampleRate: number; cha
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe('save → reload → load round-trip', () => {
+  it('a song that was only created, never opened, keeps the tempo, key and meter it was given', () => {
+    const p = fromServerRecord({ id: 'proj_9', name: 'Agent song', updatedAt: '', bpm: 96, key: 'Ab', scale: 'minor', timeSignature: '3/4' });
+    expect([p.id, p.title, p.bpm, p.transport.bpm, p.key, p.scale, p.timeSignature]).toEqual(['proj_9', 'Agent song', 96, 96, 'Ab', 'minor', [3, 4]]);
+  });
+
   it('every template round-trips identically through the server snapshot', async () => {
     for (const tpl of STUDIO_TEMPLATES) {
       const p = tpl.build();
@@ -211,10 +216,10 @@ describe('MIDI file import', () => {
 });
 
 describe('templates', () => {
-  it('ships a demo plus music-only templates (no podcast)', () => {
+  it('ships a demo and sessions for music, film, voice and games', () => {
     const ids = STUDIO_TEMPLATES.map((t) => t.id);
     expect(ids).toEqual(expect.arrayContaining(['demo', 'beat', 'vocal', 'songwriter']));
-    expect(STUDIO_TEMPLATES.some((t) => /podcast/i.test(t.name + t.description))).toBe(false);
+    expect(new Set(STUDIO_TEMPLATES.map((t) => t.group))).toEqual(new Set(['music', 'screen', 'voice', 'games', 'blank']));
     const demo = buildTemplate('demo');
     expect(demo.tracks.reduce((n, t) => n + t.clips.length, 0)).toBeGreaterThan(4);
     expect(createTrack('drums', 0).instrumentId).toBe('drums:808');

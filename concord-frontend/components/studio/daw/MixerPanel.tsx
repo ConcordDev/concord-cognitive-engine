@@ -10,6 +10,7 @@ import { meterZone } from '../booth/tokens';
 import { NEW_GROUP, groupMembers, isGroupBus, wouldLoop } from '@/lib/daw/groups';
 import { TRIM_MAX, TRIM_MIN, insertSlots, toggleInsert, trimLabel } from '@/lib/daw/channel-strip';
 import { DEVICE_SPECS, newDevice } from './DevicePanel';
+import { useCompact } from './useCompact';
 
 export const MASTER_ID = '__master__';
 
@@ -67,26 +68,31 @@ export function MixerPanel(p: MixerPanelProps) {
   });
   const selected = tracks.find((t) => t.id === p.selectedTrackId) || null;
   const big = p.size === 'console';
+  // On a phone the Inserts pane does this job, so the faders get the height.
+  const small = useCompact();
+  // Every strip reserves the longest strip's insert slots, so all the faders line up.
+  const slots = Math.max(0, ...tracks.map((t) => { const s = insertSlots(t.effectChain); return s.shown.length + (s.more ? 1 : 0); }));
+  const anyGroup = tracks.some(isGroupBus);
   const strip = (id: string, name: string, color: string, vol: number, onVol: (v: number) => void, extra?: ReactNode, t?: DAWTrack) => (
     <div key={id} className={cn('bo-metal flex flex-shrink-0 flex-col items-center gap-1 rounded-md border p-1.5', big ? 'w-24' : 'w-20', p.selectedTrackId === id && 'ring-1 ring-[var(--bo-amber)]')} data-testid="studio-mixer-strip">
       <div className="h-1 w-full rounded" style={{ background: color }} />
       <button type="button" onClick={() => p.onSelectTrack(id)} aria-pressed={p.selectedTrackId === id} aria-label={`Select ${name}`} className="bo-scribble w-full truncate px-1 text-center text-sm leading-5" title={`${name}: select to edit its inserts`}>{name}</button>
-      {t && !t.vca && <StripInput track={t} name={name} onTrack={p.onTrack} />}
-      {t && !t.vca && <StripInserts track={t} name={name} onTrack={p.onTrack} onSelect={() => p.onSelectTrack(t.id)} />}
+      {!small && t && !t.vca && <StripInput track={t} name={name} onTrack={p.onTrack} />}
+      {!small && t && !t.vca && <StripInserts track={t} name={name} slots={slots} onTrack={p.onTrack} onSelect={() => p.onSelectTrack(t.id)} />}
       {t && !t.vca && (
-        <input type="range" min={-1} max={1} step={0.01} value={t.pan} onChange={(e) => p.onTrack(t.id, { pan: Number(e.target.value) }, `pan-${t.id}`)} onDoubleClick={() => p.onTrack(t.id, { pan: 0 })} className="h-1 w-full accent-zinc-300" aria-label={`${name} pan`} />
+        <input type="range" min={-1} max={1} step={0.01} value={t.pan} onChange={(e) => p.onTrack(t.id, { pan: Number(e.target.value) }, `pan-${t.id}`)} onDoubleClick={() => p.onTrack(t.id, { pan: 0 })} className="mb-1.5 mt-0.5 h-1 w-full accent-zinc-300" aria-label={`${name} pan`} />
       )}
-      <div className={cn('flex items-end gap-1', big ? 'h-56' : 'h-28')}>
+      <div className={cn('flex w-full flex-1 items-stretch justify-center gap-1.5', big ? 'min-h-36' : 'min-h-28')}>
+        {big && <FaderScale />}
         <input
           type="range" min={-60} max={6} step={0.1}
           value={Number.isFinite(vol) ? Math.max(-60, vol) : -60}
           onChange={(e) => { const v = Number(e.target.value); onVol(v <= -60 ? -Infinity : v); }}
           onDoubleClick={() => onVol(0)}
-          className={cn('w-4 accent-zinc-200', big ? 'h-56' : 'h-28')}
-          style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+          className="bo-fader"
           aria-label={`${name} volume`}
         />
-        <div className={cn('bo-well relative overflow-hidden rounded-sm', big ? 'h-56 w-2.5' : 'h-28 w-2')}>
+        <div className={cn('bo-well relative overflow-hidden rounded-sm', big ? 'w-2.5' : 'w-2')}>
           <div ref={(el) => { if (el) meters.current.set(id, el); else meters.current.delete(id); }} className="bo-meter-fill absolute bottom-0 w-full" />
         </div>
       </div>
@@ -94,17 +100,15 @@ export function MixerPanel(p: MixerPanelProps) {
         <span>{dbLabel(vol)}</span>
         <span className="bo-peak" ref={(el) => { if (el) peaks.current.set(id, el); else peaks.current.delete(id); }} />
       </div>
-      {t && !t.vca && (
-        <div className="flex w-full justify-between text-[8px] tabular-nums text-zinc-500">
-          <span ref={(el) => { if (el) rms.current.set(id, el); else rms.current.delete(id); }} title="RMS" />
-          <span ref={(el) => { if (el) corr.current.set(id, el); else corr.current.delete(id); }} title="Correlation" />
-        </div>
-      )}
-      {extra}
+      <div className="flex h-3 w-full justify-between text-[8px] tabular-nums text-zinc-500">
+        {t && !t.vca && <span ref={(el) => { if (el) rms.current.set(id, el); else rms.current.delete(id); }} title="RMS" />}
+        {t && !t.vca && <span ref={(el) => { if (el) corr.current.set(id, el); else corr.current.delete(id); }} title="Correlation" />}
+      </div>
+      <div className={cn('flex w-full flex-shrink-0 flex-col items-center justify-end', anyGroup ? 'min-h-[52px]' : 'min-h-[42px]')}>{extra}</div>
     </div>
   );
   return (
-    <div className="flex h-full flex-col" data-testid="studio-mixer">
+    <div className="bo-tight flex h-full flex-col" data-testid="studio-mixer">
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto p-2">
         {tracks.map((t) => strip(t.id, t.name, t.color, t.volume, (v) => p.onTrack(t.id, { volume: v }, `vol-${t.id}`), t.vca ? undefined : (
           <div className="flex flex-col items-center gap-0.5">
@@ -171,7 +175,7 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
     onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane.id ? { ...l, points } : l)) }, key);
   };
   return (
-    <div className="flex flex-wrap items-end gap-2 border-t border-white/10 px-2 py-1.5 text-[10px] text-zinc-400">
+    <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap border-t border-white/10 px-2 py-1.5 text-[10px] text-zinc-400 sm:flex-wrap" data-testid="studio-mix-route">
       <button type="button" onClick={() => onAddReturn('reverb')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Reverb)</button>
       <button type="button" onClick={() => onAddReturn('delay')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Delay)</button>
       <button type="button" onClick={() => onAddReturn('group')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10" title="A group (sub) bus: route drums or vocals into it with their Output to mix them together" data-testid="studio-add-group">Add group bus</button>
@@ -272,6 +276,19 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
   );
 }
 
+const MARKS = [6, 0, -6, -12, -24, -40, -60];
+
+/** Decibel marks beside a fader, spaced the way its cap travels. */
+function FaderScale() {
+  return (
+    <div className="relative w-4 text-[8px] tabular-nums text-zinc-500" aria-hidden>
+      {MARKS.map((db) => <span key={db} className="absolute right-0 -translate-y-1/2 leading-none" style={{ top: `calc(${CAP / 2}px + (100% - ${CAP}px) * ${(6 - db) / 66})` }}>{db === -60 ? '∞' : Math.abs(db)}</span>)}
+    </div>
+  );
+}
+/** Height of the fader cap in booth.css, in px. */
+const CAP = 30;
+
 /** Top of a strip: input trim and polarity flip, before the inserts. */
 function StripInput({ track, name, onTrack }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack'] }) {
   const trim = Number.isFinite(track.trimDb) ? (track.trimDb as number) : 0;
@@ -302,11 +319,11 @@ function StripInput({ track, name, onTrack }: { track: DAWTrack; name: string; o
 }
 
 /** The strip's insert slots: each device with an on/off light, and a menu to add one. */
-function StripInserts({ track, name, onTrack, onSelect }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack']; onSelect: () => void }) {
+function StripInserts({ track, name, slots, onTrack, onSelect }: { track: DAWTrack; name: string; slots: number; onTrack: MixerPanelProps['onTrack']; onSelect: () => void }) {
   const chain = track.effectChain || [];
   const { shown, more } = insertSlots(chain);
   return (
-    <div className="flex w-full flex-col gap-0.5" data-testid="studio-strip-inserts">
+    <div className="flex w-full flex-col gap-0.5" style={{ minHeight: slots * 16 + 18 }} data-testid="studio-strip-inserts">
       {shown.map((fx) => {
         const on = fx.enabled !== false;
         return (

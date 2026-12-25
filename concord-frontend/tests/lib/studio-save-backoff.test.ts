@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createProject, createTrack, createAudioClip, assetMeta, snapshotHash } from '@/lib/daw/project';
 import {
-  Autosaver, isTransientSaveError, saveBackoffMs, isRebuildableStock, resolveAudio,
+  Autosaver, isTransientSaveError, saveBackoffMs, isRebuildableStock, loadProject, resolveAudio,
   SAVE_BACKOFF_BASE_MS, SAVE_BACKOFF_MAX_MS, type StudioTransport, type LocalStore, type ProjectRecord, type SaveStatus,
 } from '@/lib/daw/persistence';
 import { putChunkWithRetry, StudioCallError } from '@/lib/daw/studio-api';
@@ -235,5 +235,32 @@ describe('upload chunk retry', () => {
     const err = await putChunkWithRetry(async () => { n++; throw Object.assign(new Error('expected a WAV file'), { statusCode: 415 }); }, { wait: async () => {} }).catch((e) => e);
     expect(n).toBe(1);
     expect(isTransientSaveError(err)).toBe(false);
+  });
+});
+
+describe('a visitor without an account', () => {
+  it('keeps the work on this device, sends nothing, and opens again after signing up', async () => {
+    const local = memLocal();
+    const t = transport();
+    let signedOut = true;
+    const said: SaveStatus[] = [];
+    const saver = new Autosaver({ transport: t, local, signedOut: () => signedOut, onStatus: (s) => said.push(s) });
+    const p = { ...createProject('First song'), id: 'local_1' };
+    saver.prime(p, 0);
+    saver.update({ ...p, bpm: 101 });
+    await saver.flush({ user: true });
+    expect(t.saves).toHaveLength(0);
+    expect(said.at(-1)).toBe('device');
+
+    const get = vi.spyOn(t, 'get');
+    const back = await loadProject('local_1', t, local);
+    expect(back!.project.bpm).toBe(101);
+    expect(get).not.toHaveBeenCalled(); // the server never had it
+
+    signedOut = false;
+    await saver.flush();
+    expect(t.saves).toHaveLength(1);
+    expect(said.at(-1)).toBe('saved');
+    saver.dispose();
   });
 });

@@ -5,6 +5,7 @@
  * as the sidechain picker never show two tracks with the same name.
  */
 import { allSynthPresets, DRUM_KITS, isDrumInstrument } from './presets';
+import { recordedInstrument, type SoundFamily } from './sounds/recorded';
 import type { DAWProject, TrackRole } from './types';
 
 const CATEGORY_ROLES: Record<string, TrackRole> = {
@@ -22,6 +23,11 @@ const CATEGORY_ROLES: Record<string, TrackRole> = {
   kick: 'kick',
 };
 
+/** Mix roles for recorded instruments. Winds, brass and mallets carry melodies, so they sit with the synths. */
+const FAMILY_ROLES: Record<SoundFamily, TrackRole> = {
+  keys: 'keys', mallets: 'synth', guitars: 'guitar', basses: 'bass', strings: 'pad', brass: 'synth', winds: 'synth', world: 'synth', atmos: 'pad',
+};
+
 export function roleForCategory(category: string | undefined): TrackRole {
   return (category && CATEGORY_ROLES[category.toLowerCase()]) || 'other';
 }
@@ -34,6 +40,8 @@ export function roleForCategory(category: string | undefined): TrackRole {
 export function roleForInstrument(instrumentId: string | null | undefined, presets?: DAWProject['synthPresets']): TrackRole {
   if (!instrumentId) return 'other';
   if (isDrumInstrument(instrumentId)) return 'drums';
+  const recorded = recordedInstrument(instrumentId);
+  if (recorded) return FAMILY_ROLES[recorded.family];
   return roleForCategory(allSynthPresets(presets).find((p) => p.id === instrumentId)?.category);
 }
 
@@ -42,6 +50,8 @@ export function instrumentName(instrumentId: string | null | undefined, presets?
   if (!instrumentId) return null;
   const kit = DRUM_KITS.find((k) => k.id === instrumentId);
   if (kit) return kit.name;
+  const recorded = recordedInstrument(instrumentId);
+  if (recorded) return recorded.name;
   return allSynthPresets(presets).find((p) => p.id === instrumentId)?.name || null;
 }
 

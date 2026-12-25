@@ -19,7 +19,7 @@ const toasts: Array<[string, string]> = [];
 vi.mock('@/components/common/Toasts', () => ({ showToast: (kind: string, msg: string) => toasts.push([kind, msg]) }));
 const seek = vi.fn();
 vi.mock('@/lib/daw/playback-engine', () => ({ getStudioEngine: () => ({ getBeat: () => 17.5, seek }) }));
-vi.mock('@/components/studio/daw/engine-hooks', () => ({ useBeatFrame: () => {} }));
+vi.mock('@/components/studio/daw/engine-hooks', () => ({ useBeatFrame: () => {}, useFrame: () => {} }));
 
 import { SongSections } from '@/components/studio/booth/SongSections';
 import { ChainShelf } from '@/components/studio/booth/ChainShelf';

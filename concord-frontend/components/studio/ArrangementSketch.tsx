@@ -28,7 +28,7 @@ interface AudioClip { id: string; trackId: string; name: string; startBeats: num
 
 const PX_PER_BAR = 22;
 
-export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', hostPicksProject = false }: { projectId?: string; lens?: 'studio' | 'music'; /** The host already shows a project picker (the Studio workbench does); do not render a second one. */ hostPicksProject?: boolean }) {
+export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', hostPicksProject = false, pins: showPins = true, onChanged }: { /** Off where the host's own timeline already holds the audio. */ pins?: boolean; /** Told after every saved change, so a host showing the same sections can refresh. */ onChanged?: () => void; projectId?: string; lens?: 'studio' | 'music'; /** The host already shows a project picker (the Studio workbench does); do not render a second one. */ hostPicksProject?: boolean }) {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [pickedId, setPickedId] = useState('');
   const ownPicker = !fixedProjectId && !hostPicksProject;
@@ -95,8 +95,8 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
   const run = useCallback(async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
-    try { await fn(); await refresh(); } catch (e) { setError(e instanceof Error ? e.message : 'That change failed.'); } finally { setBusy(false); }
-  }, [refresh]);
+    try { await fn(); await refresh(); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'That change failed.'); } finally { setBusy(false); }
+  }, [refresh, onChanged]);
 
   const writeLayout = useCallback(async (next: SketchSection[]) => {
     const origin = sections.length ? Math.min(...sections.map((s) => s.startBeats)) : 0;
@@ -147,7 +147,7 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
   const laneWidth = Math.max(240, Math.ceil(((arrangementEnd(sections) || 0) / bpb) * PX_PER_BAR) + 12);
 
   return (
-    <section data-testid="arrangement-sketch" data-lens-host={lens} className="space-y-4 rounded-xl border border-white/10 bg-[#0d1117] p-4 text-gray-100">
+    <section data-testid="arrangement-sketch" data-lens-host={lens} className="space-y-4 rounded-xl border border-white/10 bg-[var(--bo-panel,#0d1117)] p-4 text-gray-100">
       <header className="flex flex-wrap items-center gap-3">
         <Bookmark className="h-4 w-4 text-amber-400" aria-hidden />
         <h2 className="text-sm font-semibold">Arrangement Sketch</h2>
@@ -204,7 +204,7 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
           {/* The sketch lane: sections at bar scale, audio pins above */}
           <div className="overflow-x-auto">
             <div style={{ width: laneWidth }} className="space-y-1">
-              <div data-testid="audio-pin-lane" className="relative h-6">
+              {showPins && <div data-testid="audio-pin-lane" className="relative h-6">
                 {pins.map((c) => (
                   <div
                     key={c.id}
@@ -217,7 +217,7 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
                     <button type="button" aria-label={`Remove pin ${c.name}`} onClick={() => unpin(c.id)} className="opacity-0 group-hover:opacity-100"><Trash2 className="h-3 w-3 text-rose-300" /></button>
                   </div>
                 ))}
-              </div>
+              </div>}
               <div data-testid="sketch-lane" className="flex items-stretch gap-0.5">
                 {sections.length === 0 && <p className="py-3 text-xs text-gray-400">No sections yet. Add an Intro, Verse or Chorus above.</p>}
                 {sections.map((s, i) => {
@@ -247,7 +247,7 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
           </div>
 
           {/* Audio Pin */}
-          <div data-testid="audio-pin-controls" className="space-y-1.5">
+          {showPins && <div data-testid="audio-pin-controls" className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-gray-400">
               <Pin className="h-3 w-3" aria-hidden /> Audio Pin
             </div>
@@ -267,7 +267,7 @@ export function ArrangementSketch({ projectId: fixedProjectId, lens = 'studio', 
                 </button>
               </div>
             )}
-          </div>
+          </div>}
         </>
       )}
     </section>

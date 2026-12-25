@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Mic, Piano, Drum, Volume2, Headphones } from 'lucide-react';
+import { Plus, Mic, Piano, Drum, Volume2, Headphones, Layers, Spline } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip } from '@/lib/daw/types';
 import type { NewTrackKind } from '@/lib/daw/project';
@@ -9,6 +9,7 @@ import { trackKind } from '@/lib/daw/project';
 import { beatsPerBar, bpmAt, clampTempo, projectTempoPoints, TEMPO_MAX, TEMPO_MIN, type TempoPoint } from '@/lib/daw/tempo-map';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
+import { useCompact } from './useCompact';
 import { MidiThumb, WaveThumb } from './ClipShapes';
 import { TakesLanes } from './TakesLanes';
 import { AutomationLaneRow } from './AutomationLaneRow';
@@ -19,6 +20,9 @@ export const HEADER_W = 208;
 export const RULER_H = 26;
 export const TRACK_H = 64;
 export const TEMPO_H = 52;
+/** On a phone the headers give the timeline more than half the screen. */
+export const HEADER_W_COMPACT = 160;
+export const TRACK_H_COMPACT = 72;
 
 export interface ArrangeViewProps {
   project: DAWProject;
@@ -78,16 +82,18 @@ const TrackMeter = memo(function TrackMeter({ trackId }: { trackId: string }) {
   return <div className="relative h-10 w-1.5 overflow-hidden rounded-sm bg-black/50"><div ref={ref} className="bo-meter-fill absolute bottom-0 w-full" /></div>;
 });
 
-function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, autoOpen, onToggleAuto, onSelect, onChange }: { t: DAWTrack; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; autoOpen: boolean; onToggleAuto: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
+function TrackHeader({ t, height, compact, selected, recording, takesOpen, onToggleTakes, autoOpen, onToggleAuto, onSelect, onChange }: { t: DAWTrack; height: number; compact: boolean; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; autoOpen: boolean; onToggleAuto: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
   const [editing, setEditing] = useState(false);
+  const key = compact ? 'h-7 w-[26px] flex-shrink-0' : 'h-5 w-5 flex-shrink-0';
+  const word = compact ? 'flex h-7 w-[26px] flex-shrink-0 items-center justify-center rounded' : 'h-5 flex-shrink-0 rounded px-1 text-[10px]';
   return (
     <div
-      className={cn('flex items-stretch border-b border-white/5', selected ? 'bg-white/[0.07]' : 'bg-[var(--bo-panel)] hover:bg-white/[0.04]')}
-      style={{ height: TRACK_H }}
+      className={cn('bo-tight flex items-stretch border-b border-white/5', selected ? 'bg-white/[0.07]' : 'bg-[var(--bo-panel)] hover:bg-white/[0.04]')}
+      style={{ height }}
       data-testid="studio-track-header"
     >
       <div className="w-1" style={{ background: t.color }} />
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-2">
+      <div className={cn('flex min-w-0 flex-1 flex-col justify-center gap-1', compact ? 'px-1' : 'px-2')}>
         <div className="flex items-center gap-1.5">
           <TrackIcon t={t} />
           {editing ? (
@@ -115,40 +121,40 @@ function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, autoOpe
           )}
         </div>
         <div className="flex items-center gap-1">
-          <button onClick={(e) => { e.stopPropagation(); onChange({ mute: !t.mute }); }} className={cn('h-5 w-5 rounded text-[10px] font-bold', t.mute ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-400')} title="Mute" aria-label={`${t.name} mute`}>M</button>
-          <button onClick={(e) => { e.stopPropagation(); onChange({ solo: !t.solo }); }} className={cn('h-5 w-5 rounded text-[10px] font-bold', t.solo ? 'bg-sky-400 text-black' : 'bg-white/5 text-zinc-400')} title="Solo" aria-label={`${t.name} solo`}>S</button>
+          <button onClick={(e) => { e.stopPropagation(); onChange({ mute: !t.mute }); }} className={cn(key, 'rounded text-[10px] font-bold', t.mute ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-400')} title="Mute" aria-label={`${t.name} mute`}>M</button>
+          <button onClick={(e) => { e.stopPropagation(); onChange({ solo: !t.solo }); }} className={cn(key, 'rounded text-[10px] font-bold', t.solo ? 'bg-sky-400 text-black' : 'bg-white/5 text-zinc-400')} title="Solo" aria-label={`${t.name} solo`}>S</button>
           {t.type === 'audio' && (
-            <button onClick={(e) => { e.stopPropagation(); onChange({ armed: !t.armed }); }} className={cn('flex h-5 w-5 items-center justify-center rounded', t.armed ? 'bg-red-500 text-white' : 'bg-white/5 text-red-400', recording && 'animate-pulse')} title="Arm for recording" aria-label={`${t.name} arm for recording`} data-testid="studio-arm">
+            <button onClick={(e) => { e.stopPropagation(); onChange({ armed: !t.armed }); }} className={cn('flex items-center justify-center rounded', key, t.armed ? 'bg-red-500 text-white' : 'bg-white/5 text-red-400', recording && 'animate-pulse')} title="Arm for recording" aria-label={`${t.name} arm for recording`} data-testid="studio-arm">
               <span className="h-2 w-2 rounded-full bg-current" />
             </button>
           )}
           {t.type === 'audio' && (
-            <button type="button" onClick={(e) => { e.stopPropagation(); onToggleTakes(); }} className={cn('h-5 rounded px-1 text-[10px]', takesOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400')} aria-pressed={takesOpen} title="Show take lanes">
-              Takes
+            <button type="button" onClick={(e) => { e.stopPropagation(); onToggleTakes(); }} className={cn(word, takesOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400')} aria-pressed={takesOpen} aria-label={`${t.name} takes`} title="Show take lanes">
+              {compact ? <Layers className="h-3 w-3" aria-hidden /> : 'Takes'}
             </button>
           )}
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onToggleAuto(); }}
-            className={cn('h-5 rounded px-1 text-[10px]', autoOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400', !autoOpen && t.automationLanes?.some((l) => l.points?.length) && 'text-violet-300')}
+            className={cn(word, autoOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400', !autoOpen && t.automationLanes?.some((l) => l.points?.length) && 'text-violet-300')}
             aria-pressed={autoOpen}
             aria-label={`${t.name} automation`}
             title="Show automation: volume, pan, sends and device knobs"
             data-testid="studio-automation-toggle"
           >
-            Auto
+            {compact ? <Spline className="h-3 w-3" aria-hidden /> : 'Auto'}
           </button>
-          <input
+          {!compact && <input
             type="range" min={-60} max={6} step={0.5}
             value={Number.isFinite(t.volume) ? Math.max(-60, t.volume) : -60}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => { const v = Number(e.target.value); onChange({ volume: v <= -60 ? -Infinity : v }, `vol-${t.id}`); }}
-            className="ml-1 h-1 w-16 accent-zinc-300"
+            className="ml-1 h-1 w-16 min-w-0 accent-zinc-300"
             title={`Volume ${Number.isFinite(t.volume) ? t.volume.toFixed(1) : '-∞'} dB`}
-          />
+          />}
         </div>
       </div>
-      <div className="flex items-center pr-2"><TrackMeter trackId={t.id} /></div>
+      <div className={cn('flex items-center', compact ? 'pr-1' : 'pr-2')}><TrackMeter trackId={t.id} /></div>
     </div>
   );
 }
@@ -193,6 +199,9 @@ export function followScrollLeft(x: number, scrollLeft: number, clientWidth: num
 
 export function ArrangeView(p: ArrangeViewProps) {
   const { project, beatWidth: bw } = p;
+  const compact = useCompact();
+  const headerW = compact ? HEADER_W_COMPACT : HEADER_W;
+  const trackH = compact ? TRACK_H_COMPACT : TRACK_H;
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -221,7 +230,7 @@ export function ArrangeView(p: ArrangeViewProps) {
     const moved = lastBeatRef.current !== null && Math.abs(beat - lastBeatRef.current) > 1e-6;
     lastBeatRef.current = beat;
     if (getStudioEngine().isPlaying || moved) {
-      const next = followScrollLeft(x, sc.scrollLeft, sc.clientWidth);
+      const next = followScrollLeft(x, sc.scrollLeft, sc.clientWidth, headerW);
       if (next !== null) sc.scrollLeft = next;
     }
     // Never draw the playhead over the track headers.
@@ -239,8 +248,8 @@ export function ArrangeView(p: ArrangeViewProps) {
     const sc = scrollRef.current;
     if (!sc) return 0;
     const rect = sc.getBoundingClientRect();
-    return Math.max(0, (clientX - rect.left - HEADER_W + sc.scrollLeft) / bw);
-  }, [bw]);
+    return Math.max(0, (clientX - rect.left - headerW + sc.scrollLeft) / bw);
+  }, [bw, headerW]);
 
   // Drag (move / resize) — preview locally, commit once on release (one undo step).
   useEffect(() => {
@@ -259,10 +268,10 @@ export function ArrangeView(p: ArrangeViewProps) {
           const r = lanes[i]?.getBoundingClientRect();
           if (r && r.height > 0 && e.clientY >= r.top && e.clientY < r.bottom) { ti = i; break; }
         }
-        if (ti < 0) ti = Math.max(0, Math.min(tracks.length - 1, drag.origTrackIndex + Math.round((e.clientY - drag.startY) / TRACK_H)));
+        if (ti < 0) ti = Math.max(0, Math.min(tracks.length - 1, drag.origTrackIndex + Math.round((e.clientY - drag.startY) / trackH)));
         const top = (i: number) => lanes[i]?.getBoundingClientRect().top;
         const a = top(drag.origTrackIndex), b = top(ti);
-        const dy = a !== undefined && b !== undefined && (a !== 0 || b !== 0) ? b - a : (ti - drag.origTrackIndex) * TRACK_H;
+        const dy = a !== undefined && b !== undefined && (a !== 0 || b !== 0) ? b - a : (ti - drag.origTrackIndex) * trackH;
         setDrag((d) => (d ? { ...d, beat, trackIndex: ti, dy } : d));
       } else if (drag.mode === 'trim') {
         const beat = Math.max(0, Math.min(drag.origStart + drag.origLen - 0.25, drag.origStart + dx));
@@ -280,7 +289,7 @@ export function ArrangeView(p: ArrangeViewProps) {
       setDrag(null);
       if (d.mode === 'move' && (d.beat !== d.origStart || d.trackIndex !== d.origTrackIndex)) p.onMoveClip(d.clipId, tracks[d.trackIndex].id, d.beat);
       if (d.mode === 'resize' && d.len !== d.origLen) p.onResizeClip(d.clipId, d.len);
-      if (d.mode === 'trim') p.onPatchClip(d.clipId, { startBeat: d.beat, lengthBeats: d.len, offset: d.offset });
+      if (d.mode === 'trim' && d.beat !== d.origStart) p.onPatchClip(d.clipId, { startBeat: d.beat, lengthBeats: d.len, offset: d.offset });
       if (d.mode === 'slip' && d.offset !== d.origOffset) p.onPatchClip(d.clipId, { offset: d.offset });
     };
     window.addEventListener('pointermove', onMove);
@@ -348,14 +357,14 @@ export function ArrangeView(p: ArrangeViewProps) {
       // browser scrolls into view (a focused clip, a lane, find-in-page) must
       // land beside them, not under them. Without this, revealing a lane parks
       // bar 1 under the headers and the view opens around bar 3.
-      style={{ scrollPaddingLeft: HEADER_W, scrollPaddingTop: RULER_H }}
+      style={{ scrollPaddingLeft: headerW, scrollPaddingTop: RULER_H }}
       onWheel={onWheel}
       data-testid="studio-arrange"
     >
-      <div style={{ width: width + HEADER_W, minHeight: '100%' }} className="relative">
+      <div style={{ width: width + headerW, minHeight: '100%' }} className="relative">
         {/* Ruler */}
         <div className="sticky top-0 z-20 flex" style={{ height: RULER_H }}>
-          <div className="sticky left-0 z-30 flex items-center gap-1 border-b border-r border-white/5 bg-[var(--bo-console)] px-2 text-[10px] text-zinc-500" style={{ width: HEADER_W }}>
+          <div className="bo-tight sticky left-0 z-30 flex items-center gap-1 border-b border-r border-white/5 bg-[var(--bo-console)] px-2 text-[10px] text-zinc-500" style={{ width: headerW }}>
             <select aria-label="Snap" value={grid} onChange={(e) => setGrid(Number(e.target.value))} className="rounded bg-white/5 px-1 py-0.5 text-[10px] text-zinc-300" title="Alt-drag a clip to slip the audio. Shift-drag the ruler to loop.">
               <option value={bpb}>Bar</option>
               <option value={1}>Beat</option>
@@ -374,15 +383,17 @@ export function ArrangeView(p: ArrangeViewProps) {
           </div>
         </div>
 
-        <TempoLane project={project} beatWidth={bw} beatsPerBar={bpb} endBeat={endBeat} beatFromClientX={beatFromClientX} onTempo={p.onTempo} />
+        <TempoLane headerWidth={headerW} project={project} beatWidth={bw} beatsPerBar={bpb} endBeat={endBeat} beatFromClientX={beatFromClientX} onTempo={p.onTempo} />
 
         {/* Tracks */}
         {tracks.map((t, ti) => (
           <div key={t.id}>
           <div className="flex">
-            <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-panel)]" style={{ width: HEADER_W }} data-testid="studio-track-header-cell">
+            <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-panel)]" style={{ width: headerW }} data-testid="studio-track-header-cell">
               <TrackHeader
                 t={t}
+                height={trackH}
+                compact={compact}
                 selected={p.selectedTrackId === t.id}
                 recording={p.recordingTrackIds.includes(t.id)}
                 takesOpen={!!takesOpen[t.id]}
@@ -397,7 +408,7 @@ export function ArrangeView(p: ArrangeViewProps) {
               ref={(el) => { laneRefs.current[ti] = el; }}
               data-testid="studio-lane"
               className={cn('relative border-b border-white/5', p.selectedTrackId === t.id ? 'bg-white/[0.02]' : '')}
-              style={{ width, height: TRACK_H, backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px ${bw * bpb}px)` }}
+              style={{ width, height: trackH, backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px ${bw * bpb}px)` }}
               onDoubleClick={(e) => {
                 if (t.type !== 'midi') return; // audio lanes take recordings and files; returns and buses hold no clips
                 p.onCreateClip(t.id, Math.floor(beatFromClientX(e.clientX) / bpb) * bpb);
@@ -431,12 +442,12 @@ export function ArrangeView(p: ArrangeViewProps) {
                     tabIndex={0}
                     aria-label={`${c.name}, bar ${Math.floor(start / bpb) + 1}. Enter opens it; arrows move it once open.`}
                     className={cn('absolute top-1 cursor-grab overflow-hidden rounded-md border text-[10px] active:cursor-grabbing', sel ? 'border-white ring-1 ring-white/60' : 'border-black/30', isDrag && 'z-[6] opacity-80', refused && 'border-rose-400 ring-1 ring-rose-400')}
-                    style={{ left: start * bw, width: w, height: TRACK_H - 8, transform: `translateY(${dy}px)`, background: `${t.color}cc` }}
+                    style={{ left: start * bw, width: w, height: trackH - 8, transform: `translateY(${dy}px)`, background: `${t.color}cc` }}
                     data-testid="studio-clip"
                   >
                     {c.type === 'audio'
-                      ? <WaveThumb asset={project.audioAssets?.[c.audioBufferId || '']} clip={{ ...c, lengthBeats: len }} width={w} height={TRACK_H - 8} bpm={bpmAt(projectTempoPoints(project), start)} />
-                      : <MidiThumb clip={{ ...c, lengthBeats: len }} width={w} height={TRACK_H - 8} />}
+                      ? <WaveThumb asset={project.audioAssets?.[c.audioBufferId || '']} clip={{ ...c, lengthBeats: len }} width={w} height={trackH - 8} bpm={bpmAt(projectTempoPoints(project), start)} />
+                      : <MidiThumb clip={{ ...c, lengthBeats: len }} pattern={c.patternId ? project.drumPatterns?.[c.patternId] : undefined} width={w} height={trackH - 8} top={14} />}
                     <div className="relative truncate px-1.5 pt-0.5 font-medium text-white drop-shadow">{c.name}</div>
                     <div onPointerDown={(e) => startDrag(e, c, ti, 'trim')} className="absolute left-0 top-0 h-full w-1.5 cursor-ew-resize hover:bg-white/40" title="Trim start" />
                     <div onPointerDown={(e) => startDrag(e, c, ti, 'resize')} className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize hover:bg-white/40" title="Trim end" />
@@ -450,7 +461,7 @@ export function ArrangeView(p: ArrangeViewProps) {
           </div>
           {t.type === 'audio' && takesOpen[t.id] && (
             <TakesLanes
-              headerWidth={HEADER_W}
+              headerWidth={headerW}
               width={width}
               beatWidth={bw}
               track={t}
@@ -470,7 +481,7 @@ export function ArrangeView(p: ArrangeViewProps) {
               project={project}
               track={t}
               path={autoLane[t.id] as string}
-              headerWidth={HEADER_W}
+              headerWidth={headerW}
               width={width}
               beatWidth={bw}
               grid={grid}
@@ -483,7 +494,7 @@ export function ArrangeView(p: ArrangeViewProps) {
 
         {/* Add track — always visible under the last track */}
         <div className="flex">
-          <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-console)] p-2" style={{ width: HEADER_W }}>
+          <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-console)] p-2" style={{ width: headerW }}>
             {addOpen ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-1">
                 {([['audio', 'Audio', Mic], ['instrument', 'Instrument', Piano], ['drums', 'Drums', Drum]] as const).map(([k, label, Icon]) => (
@@ -509,7 +520,7 @@ export function ArrangeView(p: ArrangeViewProps) {
         </div>
 
         {/* Playhead */}
-        <div ref={playheadRef} className="pointer-events-none absolute top-0 z-20 h-full w-px bg-emerald-300" style={{ left: HEADER_W }} />
+        <div ref={playheadRef} className="pointer-events-none absolute top-0 z-20 h-full w-px bg-emerald-300" style={{ left: headerW }} />
       </div>
       {tracks.some((t) => t.armed) && (
         <div className="pointer-events-none sticky bottom-2 left-2 z-30 inline-flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[10px] text-zinc-400">
@@ -521,8 +532,9 @@ export function ArrangeView(p: ArrangeViewProps) {
 }
 
 function TempoLane({
-  project, beatWidth, beatsPerBar, endBeat, beatFromClientX, onTempo,
+  headerWidth, project, beatWidth, beatsPerBar, endBeat, beatFromClientX, onTempo,
 }: {
+  headerWidth: number;
   project: DAWProject;
   beatWidth: number;
   beatsPerBar: number;
@@ -552,7 +564,7 @@ function TempoLane({
   const poly = tempoPolyline(points, beatWidth, yFor);
   return (
     <div className="flex border-b border-white/5" style={{ height: TEMPO_H }} data-testid="studio-tempo-lane">
-      <div className="sticky left-0 z-30 flex flex-col justify-center gap-1 border-r border-white/5 bg-[var(--bo-console)] px-2" style={{ width: HEADER_W }}>
+      <div className="bo-tight sticky left-0 z-30 flex flex-col justify-center gap-1 border-r border-white/5 bg-[var(--bo-console)] px-2" style={{ width: headerWidth }}>
         <div className="flex items-center justify-between text-[10px] text-zinc-500">
           <span>Tempo</span>
           <span className="font-mono text-zinc-300">{Math.round(bpmAt(points, sel.beat))} BPM</span>
@@ -568,24 +580,24 @@ function TempoLane({
               const v = Number(e.target.value);
               if (v >= TEMPO_MIN && v <= TEMPO_MAX) commit(stored.map((pt) => (Math.abs(pt.beat - sel.beat) < 1e-6 ? { ...pt, bpm: clampTempo(v) } : pt)));
             }}
-            className="w-14 rounded bg-black/40 px-1 py-0.5 text-right text-[11px] text-zinc-100 outline-none"
+            className="w-11 rounded bg-black/40 sm:w-14 px-1 py-0.5 text-right text-[11px] text-zinc-100 outline-none"
           />
           <button
             type="button"
-            className={cn('rounded px-1.5 py-0.5 text-[10px]', sel.curve === 'step' ? 'bg-amber-500/25 text-amber-200' : 'bg-white/5 text-zinc-400')}
+            className={cn('rounded px-1 py-0.5 sm:px-1.5 text-[10px]', sel.curve === 'step' ? 'bg-amber-500/25 text-amber-200' : 'bg-white/5 text-zinc-400')}
             title="Hold this tempo until the next point"
             onClick={() => commit(stored.map((pt) => (Math.abs(pt.beat - sel.beat) < 1e-6 ? { ...pt, curve: 'step' } : pt)))}
           >Step</button>
           <button
             type="button"
-            className={cn('rounded px-1.5 py-0.5 text-[10px]', sel.curve === 'linear' ? 'bg-sky-500/25 text-sky-200' : 'bg-white/5 text-zinc-400')}
+            className={cn('rounded px-1 py-0.5 sm:px-1.5 text-[10px]', sel.curve === 'linear' ? 'bg-sky-500/25 text-sky-200' : 'bg-white/5 text-zinc-400')}
             title="Ramp linearly to the next point"
             onClick={() => commit(stored.map((pt) => (Math.abs(pt.beat - sel.beat) < 1e-6 ? { ...pt, curve: 'linear' } : pt)))}
           >Ramp</button>
           <button
             type="button"
             disabled={stored.length < 2 || sel.beat <= 1e-6}
-            className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-white/10 disabled:opacity-30"
+            className="rounded px-1 py-0.5 sm:px-1.5 text-[10px] text-zinc-400 hover:bg-white/10 disabled:opacity-30"
             title="Remove this breakpoint. The point at beat 0 stays."
             onClick={() => commit(stored.filter((pt) => Math.abs(pt.beat - sel.beat) > 1e-6))}
           >Delete</button>

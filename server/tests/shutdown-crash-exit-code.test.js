@@ -14,6 +14,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import { runMigrations } from "../migrate.js";
 import { armOrphanGuard } from "./lib/e2e-orphan-guard.js";
 
 const SERVER_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,4 +54,42 @@ test("an uncaught exception at boot shuts down gracefully and exits 1", { timeou
   assert.match(output(), /"event":"uncaught_exception"/, "the boot crash happened");
   assert.match(output(), /"event":"shutdown_complete"/, "it went through the graceful path");
   assert.equal(code, 1, "a crash-started shutdown exits non-zero");
+});
+
+/** A migrated database, so servers opened on it go straight to making the first account. */
+async function migratedDb() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "first-account-"));
+  dirs.push(dir);
+  const file = path.join(dir, "concord.db");
+  const db = new Database(file);
+  await runMigrations(db);
+  return { db, env: { NODE_ENV: "test", DATA_DIR: dir, DB_PATH: file } };
+}
+const seen = (server, text) => new Promise((resolve) => {
+  const poll = setInterval(() => { if (server.output().includes(text)) { clearInterval(poll); resolve(true); } }, 100);
+  server.exited.then(() => { clearInterval(poll); resolve(server.output().includes(text)); });
+});
+
+test("two servers starting on one new database both start, with one owner account", { timeout: 240_000 }, async () => {
+  const { db, env } = await migratedDb();
+  const servers = [boot(env), boot(env)];
+  try {
+    assert.deepEqual(await Promise.all(servers.map((s) => seen(s, "macro_registry_validated"))), [true, true]);
+    for (const s of servers) assert.doesNotMatch(s.output(), /uncaught_exception/);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'admin'").get().n, 1);
+  } finally {
+    db.close();
+    for (const s of servers) s.child.kill("SIGKILL");
+    await Promise.all(servers.map((s) => s.exited));
+  }
+});
+
+test("a crash too early for the graceful path still exits 1, outside production too", { timeout: 120_000 }, async () => {
+  const { db, env } = await migratedDb();
+  db.exec("CREATE TRIGGER no_accounts BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'no accounts today'); END");
+  db.close();
+  const { exited, output } = boot(env);
+  const { code } = await exited;
+  assert.match(output(), /no accounts today/);
+  assert.equal(code, 1);
 });

@@ -22,6 +22,8 @@ export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'lens.get',
   'code.snippets-list',
   'code.snapshots-list',
+  'studio.groove-list',
+  'studio.sounds-browse',
   'sports.sport-catalog',
   'sports.sport-board',
   'sports.sport-event',

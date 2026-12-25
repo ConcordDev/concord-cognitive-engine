@@ -6,6 +6,7 @@
  * requestAnimationFrame loop (see components/studio/daw/Playhead).
  */
 
+import { LiveSounds, type SoundStatus } from './sounds/live';
 import type { DAWProject } from './types';
 import { getAudioContext } from './engine';
 import { ProjectGraph } from './graph';
@@ -67,6 +68,8 @@ export class StudioEngine {
   private countInBeats = 0;
   private metronome = false;
   private noLoop = false;
+  /** Counts plays and stops, so a play still waiting for its sounds gives way to whatever came after it. */
+  private turn = 0;
   private audition: { trackId: string; takeId: string } | null = null;
   private clipBuffers: Record<string, string> = {};
   private bakingPitch = false;
@@ -78,6 +81,7 @@ export class StudioEngine {
   /** Reference track for A/B. Session only, never saved or exported. */
   readonly reference: ReferencePlayer;
   private refMeasuredAt = 0;
+  private readonly sounds = new LiveSounds(() => this.ctx, () => this.emit());
 
   constructor(ctx: AudioContext = getAudioContext()) {
     this.ctx = ctx;
@@ -148,7 +152,17 @@ export class StudioEngine {
     this.project = p;
     this.graph.sync(p);
     this.refreshPitchEdits();
+    this.sounds.watch(p);
   }
+
+  /** The song as it stands now. */
+  get song(): DAWProject | null { return this.project; }
+  /** Recorded sounds being fetched for the open song, and any that failed. */
+  get soundStatus(): SoundStatus { return this.sounds.status; }
+  /** Resolves when the recorded sounds this project needs have arrived (or failed). */
+  ready(): Promise<void> { return this.sounds.settle(20_000); }
+  /** Try again after a sound failed to load. */
+  retrySounds(): void { if (this.project) this.sounds.watch(this.project, true); }
 
   setMetronome(on: boolean): void { this.metronome = on; }
 
@@ -165,6 +179,7 @@ export class StudioEngine {
     a.channels.forEach((ch, i) => buf.copyToChannel(ch as Float32Array<ArrayBuffer>, i));
     this.graph.setBuffer(id, buf);
     if (!this.bakingPitch) this.refreshPitchEdits();
+    this.emit(); // anything drawing this recording can now use it
   }
 
   /** Rebuild derived Pitch Editor buffers when edits or source audio change. */
@@ -184,6 +199,9 @@ export class StudioEngine {
       this.bakingPitch = false;
     }
     this.clipBuffers = played.overrides;
+    // Versions of a clip nobody plays any more would add up to a song's worth of memory each.
+    const used = new Set(Object.values(this.clipBuffers));
+    for (const id of this.loaded.keys()) if (id.startsWith('play_') && !used.has(id)) { this.loaded.delete(id); this.graph.dropBuffer(id); }
     if (JSON.stringify(this.clipBuffers) !== prev && this.state !== 'stopped') this.seek(this.getBeat());
   }
   hasAudio(id: string): boolean { return this.loaded.has(id); }
@@ -195,16 +213,20 @@ export class StudioEngine {
     }
   }
 
-  /** Start from `fromBeat`; `countInBars` > 0 plays clicks first (recording). */
-  async play(fromBeat = 0, opts: { countInBars?: number; noLoop?: boolean } = {}): Promise<number> {
+  /** Start from `fromBeat`; `countInBars` > 0 plays clicks first (recording). `at` is a context time to start on. */
+  async play(fromBeat = 0, opts: { countInBars?: number; noLoop?: boolean; at?: number } = {}): Promise<number> {
+    const turn = ++this.turn;
     await this.resume();
+    // First play of a recorded instrument: give it a moment to arrive so bar one isn't silent.
+    await this.sounds.settle();
+    if (turn !== this.turn) return this.ctx.currentTime;
     this.noLoop = !!opts.noLoop;
     this.stopVoices();
     const bpb = beatsPerBar(this.project?.timeSignature);
     this.countInBeats = Math.max(0, Math.round((opts.countInBars || 0) * bpb));
     this.startBeat = fromBeat;
     this.state = this.countInBeats > 0 ? 'counting-in' : 'playing';
-    const startTime = this.ctx.currentTime + 0.06;
+    const startTime = Math.max(this.ctx.currentTime + 0.06, opts.at || 0);
     this.scheduler.start(fromBeat - this.countInBeats, startTime);
     if (!this.pruneTimer) this.pruneTimer = setInterval(() => this.graph.prune(this.ctx.currentTime), 2000);
     this.emit();
@@ -259,6 +281,7 @@ export class StudioEngine {
   get stoppedAtBeat(): number { return this.lastStopBeat; }
 
   stop(): void {
+    this.turn++;
     if (this.state !== 'stopped') this.lastStopBeat = this.getBeat();
     this.scheduler.stop();
     this.stopVoices();

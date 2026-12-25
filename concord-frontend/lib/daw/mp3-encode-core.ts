@@ -139,14 +139,19 @@ export async function encodeMp3(opts: Mp3EncodeOptions): Promise<Uint8Array> {
   const id3 = buildId3v23(opts.tags);
   if (id3.length) parts.push(id3);
   const block = 1152;
+  let rested = performance.now();
   for (let i = 0; i < left.length; i += block) {
     abortIf(opts.signal);
     const end = Math.min(left.length, i + block);
     const chunk = encoder.encodeBuffer(left.subarray(i, end), right.subarray(i, end));
     if (chunk && chunk.length) parts.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
-    opts.onProgress?.(Math.min(0.99, end / left.length));
     // Yield so a worker (or a main-thread fallback) can paint and observe cancel.
+    // By the clock, not per block: browsers stretch each timer to 4 ms or more,
+    // which came to most of the time a song took.
+    if (i > 0 && performance.now() - rested < 24) continue;
+    opts.onProgress?.(Math.min(0.99, end / left.length));
     await new Promise((r) => setTimeout(r, 0));
+    rested = performance.now();
   }
   abortIf(opts.signal);
   const tail = encoder.flush();

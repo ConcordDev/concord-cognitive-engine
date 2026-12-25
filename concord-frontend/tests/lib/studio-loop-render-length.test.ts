@@ -102,4 +102,27 @@ describe('trimTail', () => {
     expect(trimTail(ch(), 8000)[0].length).toBe(8000);
     expect(trimTail(ch(), 50000)[0].length).toBe(10000);
   });
+
+  it('hands a long song over a few seconds at a time, and every note still arrives', async () => {
+    const stops: Array<{ at: number; go: () => void }> = [];
+    const started: number[] = [];
+    let resumed = 0;
+    class Pausing extends FakeOffline {
+      suspend(at: number) { return new Promise<void>((go) => { stops.push({ at, go }); }); }
+      async resume() { resumed++; }
+      createOscillator() { const n = fakeNode() as Record<string, unknown>; n.start = (t: number) => started.push(t); return n; }
+      async startRendering() {
+        for (const s of stops) { const before = started.filter((t) => t >= s.at + 1.01).length; expect(before).toBe(0); s.go(); await new Promise((r) => setTimeout(r, 0)); }
+        return super.startRendering();
+      }
+    }
+    (globalThis as Record<string, unknown>).OfflineAudioContext = ctxProxy(Pausing as unknown as typeof FakeOffline);
+    const base = createTrack('instrument', 0, { instrumentId: 'lead-saw' });
+    const notes = Array.from({ length: 64 }, (_, i) => ({ id: `n${i}`, pitch: 60, startBeat: i, lengthBeats: 0.5, velocity: 100, channel: 0 }));
+    const p = { ...createProject('Long', 120), tracks: [{ ...base, clips: [createMidiClip(base, 0, 64, notes)] }] };
+    await exportProject(p as DAWProject, new Map(), { format: 'wav', bitDepth: 24, sampleRate: 44100, target: null, stems: false, range: { startBeat: 0, endBeat: 64 } });
+    expect(stops.map((s) => s.at)).toEqual(stops.map((_, i) => (i + 1) * 4));
+    expect(resumed).toBe(stops.length);
+    expect(new Set(started.map((t) => Math.round(t * 10))).size).toBe(64);
+  });
 });
