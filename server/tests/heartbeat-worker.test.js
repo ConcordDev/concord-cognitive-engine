@@ -47,7 +47,7 @@ after(() => { STATE.dtus = keep.dtus; STATE.settings = keep.settings; server.clo
 test("one worker cycle turns related thoughts into a MEGA, and the same batch sent again changes nothing", async () => {
   const sent = [];
   const spy = async (u, o) => { if (String(u).endsWith("/apply")) sent.push(JSON.parse(o.body)); return fetch(u, o); };
-  assert.deepEqual(await newWorker({ fetch: spy }).cycle(), { did: "consolidated" });
+  assert.deepEqual(await newWorker({ fetchImpl: spy }).cycle(), { did: "consolidated" });
 
   assert.equal(sent[0].ops[0].op, "promote");
   assert.deepEqual(sent[0].ops[0].clusters[0].slice().sort(), members);
@@ -93,7 +93,7 @@ test("told to wait, the worker waits, then sends the same batch", async () => {
     ids.push(JSON.parse(o.body).batchId);
     return busy ? new Response("{}", { status: 429, headers: { "retry-after": "40" } }) : fetch(u, o);
   };
-  const w = newWorker({ fetch: spy, now: () => clock });
+  const w = newWorker({ fetchImpl: spy, now: () => clock });
   assert.equal((await w.cycle()).did, "waiting");
   assert.equal((await w.cycle()).did, "waiting");
   assert.equal(ids.length, 1, "no hammering");

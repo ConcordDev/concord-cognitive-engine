@@ -32,7 +32,8 @@ class Later extends Error {}
 
 export function createHeartbeatWorker({
   writerUrl, readUrl = writerUrl, token, owner = `${os.hostname()}:${process.pid}`, think = {}, thinkEveryMs = 3600_000,
-  fetch = globalThis.fetch, now = Date.now, generate = askSubconscious, log = () => {},
+  // The address is set by whoever installs this, and is private on purpose.
+  fetchImpl = globalThis.fetch, now = Date.now, generate = askSubconscious, log = () => {},
 }) {
   const dtus = new Map();
   const place = new Map();
@@ -51,10 +52,11 @@ export function createHeartbeatWorker({
   async function call(base, path, body, { patient = true } = {}) {
     let res;
     try {
-      res = await fetch(`${base.replace(/\/+$/, "")}/api/internal/heartbeat${path}`, {
+      res = await fetchImpl(`${base.replace(/\/+$/, "")}/api/internal/heartbeat${path}`, {
         method: body ? "POST" : "GET",
         headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
+        redirect: "error", // the token goes to the address given and nowhere else
         signal: AbortSignal.timeout(60_000),
       });
     } catch (e) {
@@ -170,16 +172,10 @@ export function createHeartbeatWorker({
 
 /** The same background model, address and request rules the server uses. */
 async function askSubconscious(prompt, { system, temperature = 0.7, maxTokens = 500 } = {}) {
-  const [{ BRAIN_CONFIG }, { installOllamaRequestGuard }] = await Promise.all([import("../lib/brain-config.js"), import("../lib/ollama-request-guard.js")]);
-  installOllamaRequestGuard(BRAIN_CONFIG);
-  const { url, model } = BRAIN_CONFIG.subconscious;
-  const res = await globalThis.fetch(`${url}/api/chat`, {
-    method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(120_000),
-    body: JSON.stringify({ model, stream: false, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }], options: { temperature, num_predict: maxTokens } }),
-  });
-  if (!res.ok) return { ok: false, error: `model_${res.status}` };
-  const content = (await res.json())?.message?.content || "";
-  return content ? { ok: true, content } : { ok: false, error: "empty_answer" };
+  await import("../lib/ollama-request-guard-install.js");
+  const { ollamaChat } = await import("../lib/inference/ollama-client.js");
+  const r = await ollamaChat("subconscious", [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }], { temperature, maxTokens, timeoutMs: 120_000 });
+  return r.ok && r.text ? { ok: true, content: r.text } : { ok: false, error: r.error || "empty_answer" };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
