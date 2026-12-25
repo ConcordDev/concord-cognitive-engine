@@ -157,10 +157,26 @@ reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
   consume: op((ctx, input) => {
     if (typeof input.kind !== "string" || !isObj(input.payload))
       return bad("kind/payload");
-    // Pass 5: attacker identity forced to authenticated ctx.userId
-    // inside the consumer; payload attackerId is never recorded.
+    // Pass 5/6: attacker/killer identity forced to authenticated
+    // ctx.userId inside the consumer; payload attacker fields are
+    // never recorded. npc:attack npcId is validated against the
+    // known NPC registry (world_npcs row in the dispatch world);
+    // no db / unknown row refuses named rather than recording a
+    // claimed NPC identity. Ack applied:false always (P0-14).
+    const validateNpcId = (npcId) => {
+      if (!ctx.db) return { ok: false, reason: "db_unavailable" };
+      try {
+        const row = ctx.db.prepare(
+          "SELECT id FROM world_npcs WHERE id = ?"
+          + " AND (? IS NULL OR world_id = ?)")
+          .get(npcId, ctx.worldId || null, ctx.worldId || null);
+        return row ? { ok: true, npcId: row.id }
+          : { ok: false, reason: "unknown-npc" };
+      } catch { return { ok: false, reason: "db_unavailable" }; }
+    };
     return stateful(ctx, "consumer", () => createCombatEventConsumer())
-      .consume(input.kind, input.payload, nowOf(ctx, input), ctx.userId);
+      .consume(input.kind, input.payload, nowOf(ctx, input), ctx.userId,
+        { validateNpcId });
   }),
 });
 
