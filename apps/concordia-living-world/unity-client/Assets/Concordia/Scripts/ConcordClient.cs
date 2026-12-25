@@ -374,6 +374,7 @@ namespace Concordia
                 var flagsJson = JsonObjectSpan(text, "flags");
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
+                ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
                 return;
             }
             if (evt == "auth:error")
