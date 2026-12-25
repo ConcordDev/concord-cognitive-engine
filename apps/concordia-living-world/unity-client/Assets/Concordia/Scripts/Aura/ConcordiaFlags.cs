@@ -113,6 +113,9 @@ namespace Concordia.Aura
         /// <summary>cf.audio.footsteps — AU-P03 footsteps by surface. Default OFF.</summary>
         public const string AudioFootsteps = "cf.audio.footsteps";
 
+        /// <summary>cf.combat.unifiedTarget — SY-C01 unified combat target. Default OFF.</summary>
+        public const string CombatUnifiedTarget = "cf.combat.unifiedTarget";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -137,6 +140,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { CombatUnifiedTarget, false },
             { AudioFootsteps, false },
             { AnimNpcJobs, false },
             { AnimWeaponSets, false },

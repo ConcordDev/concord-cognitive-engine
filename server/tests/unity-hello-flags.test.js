@@ -39,6 +39,7 @@ const EXPECTED_FLAGS = {
   "cf.anim.social": false,
   "cf.anim.combat": false,
   "cf.perf.probe": false,
+  "cf.combat.unifiedTarget": false,
   "cf.audio.footsteps": false,
   "cf.anim.npcJobs": false,
   "cf.anim.weaponSets": false,
