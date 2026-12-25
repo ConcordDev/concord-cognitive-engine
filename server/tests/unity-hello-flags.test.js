@@ -102,6 +102,7 @@ const EXPECTED_FLAGS = {
   "cf.core.contentPacks": false, // SY-01
   "cf.combat.unifiedDefense": false, // SY-10
   "cf.core.tunyaSliceVerify": false, // SY-03
+  "cf.audio.combatMixer": false, // AU-P04
 };
 
 const stubDeps = {

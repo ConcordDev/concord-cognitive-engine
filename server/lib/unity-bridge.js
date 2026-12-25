@@ -136,6 +136,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.core.contentPacks': false, // SY-01 GameplayCore content packs
   'cf.combat.unifiedDefense': false, // SY-10 Retire CombatDefenseEvaluator
   'cf.core.tunyaSliceVerify': false, // SY-03 Tunya Golden Slice runtime re-verify
+  'cf.audio.combatMixer': false, // AU-P04 Combat audio + mixer
 });
 
 const FLAG_ENV = Object.freeze({
@@ -224,6 +225,7 @@ const FLAG_ENV = Object.freeze({
   'cf.core.contentPacks': 'CONCORDIA_FF_CORE_CONTENT_PACKS',
   'cf.combat.unifiedDefense': 'CONCORDIA_FF_COMBAT_UNIFIED_DEFENSE',
   'cf.core.tunyaSliceVerify': 'CONCORDIA_FF_CORE_TUNYA_SLICE_VERIFY',
+  'cf.audio.combatMixer': 'CONCORDIA_FF_AUDIO_COMBAT_MIXER',
 });
 
 /**

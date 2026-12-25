@@ -281,6 +281,9 @@ namespace Concordia.Aura
         /// <summary>cf.core.tunyaSliceVerify — SY-03 Tunya Golden Slice runtime re-verify. Default OFF.</summary>
         public const string CoreTunyaSliceVerify = "cf.core.tunyaSliceVerify";
 
+        /// <summary>cf.audio.combatMixer — AU-P04 Combat audio + mixer. Default OFF.</summary>
+        public const string AudioCombatMixer = "cf.audio.combatMixer";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -368,6 +371,7 @@ namespace Concordia.Aura
             { CoreContentPacks, false },
             { CombatUnifiedDefense, false },
             { CoreTunyaSliceVerify, false },
+            { AudioCombatMixer, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
