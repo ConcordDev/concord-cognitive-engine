@@ -69,6 +69,29 @@ namespace Concordia.Aura
             return false;
         }
 
+        /// <summary>True when the registry knows this flag at all
+        /// (server-advertised, locally overridden, or a shipped default).</summary>
+        public static bool IsKnown(string name)
+        {
+            return IsFlagName(name) &&
+                (ServerAdvertised.ContainsKey(name) ||
+                 LocalOverrides.ContainsKey(name) ||
+                 Defaults.ContainsKey(name));
+        }
+
+        /// <summary>
+        /// Read a flag with a caller fallback — the shape HUD (P0-11) and
+        /// Hostile (P0-14) already call. A known flag resolves through
+        /// <see cref="On"/> (server wins); an unknown flag returns the
+        /// fallback instead of silently reading as off, so a call site
+        /// that must default on can say so. Call sites in tree pass
+        /// false, preserving flag-off = legacy behaviour.
+        /// </summary>
+        public static bool Get(string name, bool fallback)
+        {
+            return IsKnown(name) ? On(name) : fallback;
+        }
+
         /// <summary>Set the local value of a flag. A server-advertised value
         /// still wins over this (the server is the operator's override).</summary>
         public static void SetLocal(string name, bool value)

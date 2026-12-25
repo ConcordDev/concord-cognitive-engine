@@ -39,6 +39,23 @@ namespace Concordia.Tests
         }
 
         [Test]
+        public void GetWithFallback_KnownFlagResolves_UnknownUsesFallback()
+        {
+            // HUD (P0-11) and Hostile (P0-14) read flags in this shape.
+            Assert.False(ConcordiaFlags.Get(ConcordiaFlags.SettingsTabs, true));
+            Assert.True(ConcordiaFlags.Get(ConcordiaFlags.LocomotionPolish, false));
+            Assert.True(ConcordiaFlags.Get("cf.nope.neverHeardOfIt", true));
+            Assert.False(ConcordiaFlags.Get("cf.nope.neverHeardOfIt", false));
+            Assert.False(ConcordiaFlags.Get(null, false));
+            // Server value still wins over the fallback.
+            ConcordiaFlags.ApplyServerFlags(new Dictionary<string, bool>
+            {
+                { ConcordiaFlags.SettingsTabs, true },
+            });
+            Assert.True(ConcordiaFlags.Get(ConcordiaFlags.SettingsTabs, false));
+        }
+
+        [Test]
         public void LocalOverrideRespected()
         {
             ConcordiaFlags.SetLocal(ConcordiaFlags.Mature, true);
