@@ -122,6 +122,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.loot.identity': false, // SY-09 loot identity
   'cf.loot.drops': false, // SY-C35 loot drops (server only)
   'cf.loot.pickup': false, // SY-G07 loot pickup to inventory
+  'cf.creative.conkayBridge': false, // CI-08 ConKay Creative-mode bridge
 });
 
 const FLAG_ENV = Object.freeze({
@@ -196,6 +197,7 @@ const FLAG_ENV = Object.freeze({
   'cf.loot.identity': 'CONCORDIA_FF_LOOT_IDENTITY',
   'cf.loot.drops': 'CONCORDIA_FF_LOOT_DROPS',
   'cf.loot.pickup': 'CONCORDIA_FF_LOOT_PICKUP',
+  'cf.creative.conkayBridge': 'CONCORDIA_FF_CREATIVE_CONKAY_BRIDGE',
 });
 
 /**

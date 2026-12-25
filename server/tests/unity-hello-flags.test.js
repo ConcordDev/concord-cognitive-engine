@@ -88,6 +88,7 @@ const EXPECTED_FLAGS = {
   "cf.loot.identity": false, // SY-09
   "cf.loot.drops": false, // SY-C35
   "cf.loot.pickup": false, // SY-G07
+  "cf.creative.conkayBridge": false, // CI-08
 };
 
 const stubDeps = {

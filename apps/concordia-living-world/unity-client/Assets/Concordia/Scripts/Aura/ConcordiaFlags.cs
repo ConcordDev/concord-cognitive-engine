@@ -239,6 +239,9 @@ namespace Concordia.Aura
         /// <summary>cf.loot.pickup — SY-G07 loot pickup to inventory. Default OFF.</summary>
         public const string LootPickup = "cf.loot.pickup";
 
+        /// <summary>cf.creative.conkayBridge — CI-08 ConKay Creative-mode bridge. Default OFF.</summary>
+        public const string CreativeConkayBridge = "cf.creative.conkayBridge";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -312,6 +315,7 @@ namespace Concordia.Aura
             { LootIdentity, false },
             { LootDrops, false },
             { LootPickup, false },
+            { CreativeConkayBridge, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
