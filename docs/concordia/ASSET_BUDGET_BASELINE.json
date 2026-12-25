@@ -1,0 +1,8 @@
+{
+  "kind": "concordia-asset-budget-baseline/v1",
+  "generatedFrom": "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json",
+  "rows": 25823,
+  "totalBytes": 9416273915,
+  "maxGrowthRatio": 0.1,
+  "maxWebTexturePx": 2048
+}
