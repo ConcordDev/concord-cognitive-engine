@@ -68,14 +68,16 @@ const WINDOWS = {
   creature_affect_trace: ["occurred_at", 30, "s"],
   combat_flows: ["ts", 30, "s"],
 };
+// Rows no shorter window applies to.
+const ORDINARY = { emergent_communications: { status: "responded" }, emergent_quality_history: { decision: "reject" }, affect_events_log: { magnitude: 0.4 } };
 const NOT_ARCHIVED = ["event_timeline_log", "embodied_signal_log", "provider_billing_telemetry"];
 
 test("every log keeps its own window on the real schema, and the archived ones land on disk first", async () => {
   const { db, archiveRoot } = fresh();
   const at = (kind, days) => kind === "ms" ? ago(days) : kind === "s" ? sec(days) : new Date(ago(days)).toISOString().slice(0, 19).replace("T", " ");
   for (const [table, [col, days, kind]] of Object.entries(WINDOWS)) {
-    for (let i = 0; i < 3; i++) put(db, table, { [col]: at(kind, days + 2) });
-    put(db, table, { [col]: at(kind, days - 1) });
+    for (let i = 0; i < 3; i++) put(db, table, { ...ORDINARY[table], [col]: at(kind, days + 2) });
+    put(db, table, { ...ORDINARY[table], [col]: at(kind, days - 1) });
   }
   const r = await runLogRetention(db, { archiveRoot });
   assert.deepEqual(r.errors, {});
@@ -88,16 +90,22 @@ test("every log keeps its own window on the real schema, and the archived ones l
   }
 });
 
-test("a waiting task is never removed, however old, and the ones behind it still are", async () => {
+test("a task waiting or a message unanswered for a day goes; younger ones and tasks under way stay", async () => {
   const { db, archiveRoot } = fresh();
-  for (let i = 0; i < 60; i++) put(db, "emergent_tasks", { status: "pending", created_at: ago(90) });
   put(db, "emergent_tasks", { status: "active", created_at: ago(90) });
   for (let i = 0; i < 5; i++) put(db, "emergent_tasks", { status: "failed", created_at: ago(20) });
+  for (const [table, col] of [["emergent_tasks", "created_at"], ["emergent_communications", "initiated_at"]]) {
+    for (let i = 0; i < 25; i++) put(db, table, { status: "pending", [col]: ago(2) });
+    put(db, table, { status: "pending", [col]: ago(0.9) });
+  }
   put(db, "emergent_tasks", { status: "failed", created_at: ago(2) });
+  put(db, "emergent_communications", { status: "responded", initiated_at: ago(5) });
   await runLogRetention(db, { archiveRoot, batchSize: 10 });
-  assert.equal(count(db, "emergent_tasks", "status = 'pending'"), 60);
+  assert.equal(count(db, "emergent_tasks", "status = 'pending'"), 1);
   assert.equal(count(db, "emergent_tasks", "status = 'active'"), 1);
   assert.equal(count(db, "emergent_tasks", "status = 'failed'"), 1);
+  assert.equal(count(db, "emergent_communications", "status = 'pending'"), 1);
+  assert.equal(count(db, "emergent_communications", "status = 'responded'"), 1);
 });
 
 test("an expired conversation is closed, and deleted a week after it expired", async () => {

@@ -52,27 +52,43 @@ const PEOPLES_OWN = /^(users?$|user_|dtus?$|dtu_|chat_|social_|posts?$|marketpla
 // batch stopped, and stops at the first batch with nothing old in it. For
 // tables with no index on the time column, where a query would scan every row.
 // rollup: called with each batch inside the transaction that deletes it.
+// tsSql: how to read tsColumn when the column itself won't do (a literal here).
+const SECONDS_OR_MS = (col) => `(CASE WHEN ${col} > 100000000000 THEN ${col} / 1000 ELSE ${col} END)`;
 export const RETAINED_LOGS = Object.freeze([
   { table: "emergent_activity_feed", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_EMERGENT_FEED_RETENTION_DAYS", defaultDays: 14 },
   { table: "inference_spans", tsColumn: "recorded_at", tsKind: "text", keyColumn: "id", envDays: "CONCORD_INFERENCE_SPANS_RETENTION_DAYS", defaultDays: 14 },
   { table: "brain_interactions", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_BRAIN_INTERACTIONS_RETENTION_DAYS", defaultDays: 7,
     extraWhere: "outcome NOT IN ('pending', 'positive')", walk: true },
   // Closed NPC ambient chats: expires_at is epoch seconds (npc-dialogue.js);
-  // the TTL sweeper only flips status→closed, so retention deletes closed rows
-  // past the window. Active rows are never matched (extraWhere).
+  // the sweep closes them. One still "active" a week after it expired is
+  // deleted all the same, in case a sweep ever stops running again.
   { table: "npc_conversations", tsColumn: "expires_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_NPC_CONVERSATIONS_RETENTION_DAYS", defaultDays: 7,
-    extraWhere: "status = 'closed'", archive: false, walk: true },
+    archive: false, walk: true },
   { table: "provider_billing_telemetry", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_BILLING_TELEMETRY_RETENTION_DAYS", defaultDays: 30,
     archive: false, walk: true, rollup: rollUpBilling },
+  { table: "emergent_quality_history", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_QUALITY_APPROVALS_RETENTION_DAYS", defaultDays: 14,
+    extraWhere: "decision = 'approve'", walk: true },
   { table: "emergent_quality_history", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_QUALITY_HISTORY_RETENTION_DAYS", defaultDays: 30 },
   { table: "skill_experience_events", tsColumn: "timestamp", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SKILL_EVENTS_RETENTION_DAYS", defaultDays: 30, walk: true },
-  { table: "affect_events_log", tsColumn: "occurred_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_AFFECT_EVENTS_RETENTION_DAYS", defaultDays: 30, walk: true },
+  // affect/store.js stamps this column in milliseconds, affect-bridge.js in seconds.
+  // Events that moved nothing, and the system's own ticks, go sooner.
+  { table: "affect_events_log", tsColumn: "occurred_at", tsSql: SECONDS_OR_MS("occurred_at"), tsKind: "s", keyColumn: "id", envDays: "CONCORD_AFFECT_QUIET_RETENTION_DAYS", defaultDays: 7,
+    extraWhere: "magnitude = 0 OR entity_id LIKE 'system:%'", walk: true },
+  { table: "affect_events_log", tsColumn: "occurred_at", tsSql: SECONDS_OR_MS("occurred_at"), tsKind: "s", keyColumn: "id", envDays: "CONCORD_AFFECT_EVENTS_RETENTION_DAYS", defaultDays: 30, walk: true },
   { table: "macro_call_log", tsColumn: "ts", tsKind: "s", keyColumn: "id", envDays: "CONCORD_MACRO_LOG_RETENTION_DAYS", defaultDays: 30,
     extraWhere: "cost_units = 0 AND cascade_payment_id IS NULL", walk: true },
   { table: "macro_call_log", tsColumn: "ts", tsKind: "s", keyColumn: "id", envDays: "CONCORD_MACRO_BILLED_RETENTION_DAYS", defaultDays: 90, walk: true },
+  // A day with no answer is stuck: nobody is going to pick it up.
+  { table: "emergent_communications", tsColumn: "initiated_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_STUCK_PENDING_RETENTION_DAYS", defaultDays: 1,
+    extraWhere: "status = 'pending'", walk: true },
+  { table: "emergent_tasks", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_STUCK_PENDING_RETENTION_DAYS", defaultDays: 1,
+    extraWhere: "status = 'pending'", walk: true },
   { table: "emergent_communications", tsColumn: "initiated_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_EMERGENT_COMMS_RETENTION_DAYS", defaultDays: 14 },
   { table: "emergent_tasks", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_EMERGENT_TASKS_RETENTION_DAYS", defaultDays: 14,
     extraWhere: "status NOT IN ('pending', 'active')", walk: true },
+  // Every reader skips a signal past its decay_at (about ten minutes); a day's grace after that.
+  { table: "embodied_signal_log", tsColumn: "decay_at", tsSql: "COALESCE(decay_at, observed_at)", tsKind: "s", keyColumn: "id", envDays: "CONCORD_EMBODIED_DECAYED_RETENTION_DAYS", defaultDays: 1,
+    extraWhere: "decay_at IS NOT NULL", archive: false, walk: true },
   // observed_at is always set; the sensor's rows have no decay_at or recorded_at.
   { table: "embodied_signal_log", tsColumn: "observed_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_EMBODIED_SIGNAL_RETENTION_DAYS", defaultDays: 7, archive: false, walk: true },
   // Quiet tables: nothing new for a month or more, so this empties them.
@@ -92,7 +108,7 @@ function cutoffFor(tsKind, days, now) {
 
 function dayOf(tsKind, value) {
   if (tsKind === "ms") return new Date(Number(value)).toISOString().slice(0, 10);
-  if (tsKind === "s") return new Date(Number(value) * 1000).toISOString().slice(0, 10);
+  if (tsKind === "s") return new Date(Number(value) > 1e11 ? Number(value) : Number(value) * 1000).toISOString().slice(0, 10);
   return String(value).slice(0, 10);
 }
 
@@ -131,7 +147,7 @@ export async function pruneLog(db, spec, { days, now = Date.now(), archiveRoot, 
     const extra = spec.extraWhere || "1";
     let next;
     if (spec.walk) {
-      const look = db.prepare(`SELECT rowid AS rid, ${tsColumn} < ? AS old, (${extra}) AS may FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?`);
+      const look = db.prepare(`SELECT rowid AS rid, ${spec.tsSql || tsColumn} < ? AS old, (${extra}) AS may FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?`);
       const read = db.prepare(`SELECT * FROM ${table} WHERE rowid = ?`);
       next = () => {
         const seen = look.all(cutoff, cursor, batchSize);
