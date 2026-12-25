@@ -98,6 +98,9 @@ namespace Concordia.Aura
         /// <summary>cf.input.gamepadLook — AN-F23 gamepad look curves. Default OFF.</summary>
         public const string InputGamepadLook = "cf.input.gamepadLook";
 
+        /// <summary>cf.world.dayNight — AR-W28 day/night. Default OFF.</summary>
+        public const string WorldDayNight = "cf.world.dayNight";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -122,6 +125,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { WorldDayNight, false },
             { InputGamepadLook, false },
             { FeelShakeSettings, false },
         };

@@ -39,6 +39,7 @@ const EXPECTED_FLAGS = {
   "cf.anim.social": false,
   "cf.anim.combat": false,
   "cf.perf.probe": false,
+  "cf.world.dayNight": false,
   "cf.input.gamepadLook": false,
   "cf.feel.shakeSettings": false,
 };
