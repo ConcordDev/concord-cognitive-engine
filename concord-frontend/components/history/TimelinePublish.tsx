@@ -6,7 +6,7 @@
  * history.timeline-publish / timeline-unpublish. No hardcoded data.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share2, Copy, Check, Globe2, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 
@@ -54,11 +54,17 @@ export function TimelinePublish({ timelineId, title }: { timelineId: string; tit
     setBusy(false);
   }, [pub]);
 
+  // The "Copied" tick clears itself after 1.5 s; the timer is cleared on
+  // unmount so it never sets state on a panel that is gone (it threw
+  // "window is not defined" after a test's teardown).
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   const copy = useCallback(async (text: string, which: 'url' | 'embed') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(which);
-      setTimeout(() => setCopied(null), 1500);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(null), 1500);
     } catch { /* clipboard unavailable */ }
   }, []);
 
