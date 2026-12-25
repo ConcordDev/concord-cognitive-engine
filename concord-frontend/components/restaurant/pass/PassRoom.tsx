@@ -41,7 +41,7 @@ export default function PassRoom({ b, go, money, trySample }: RoomProps) {
           </div>
         </Card>
       )}
-      <div className={css.three}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card title="The floor" aside={<button type="button" className={css.link} onClick={() => go('floor')}>Open the floor</button>}>
           {b.tables.length ? <ul className={`${css.miniFloor} ${css.boards}`}>{b.tables.map((t) => <li key={t.id}><TableArt table={t} small /></li>)}</ul> : <p className={css.none}>No tables yet.</p>}
         </Card>

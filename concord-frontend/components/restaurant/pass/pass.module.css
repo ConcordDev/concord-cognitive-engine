@@ -102,7 +102,6 @@
 .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .split { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
 .two { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
-.three { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .whole { grid-column: 1 / -1; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .note, .none { color: var(--ink-2); }
@@ -265,9 +264,8 @@
 .menuCard li b { font-size: 16px; }
 .menuCard footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
 
-@media (max-width: 1100px) { .three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
-  .split, .two, .three { grid-template-columns: minmax(0, 1fr); }
+  .split, .two { grid-template-columns: minmax(0, 1fr); }
   .shelfTop { gap: 8px; }
   .shelfTop nav { width: 100%; }
   .service { width: 100%; justify-content: space-between; gap: 10px; }
