@@ -55,7 +55,7 @@ export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: 
       ]);
       if (!live) return;
       const hot = (h?.data?.result as { hotlines?: { primary?: Hotline } } | undefined)?.hotlines?.primary;
-      if (hot) setLine(hot);
+      if (hot) setLine({ ...FIRST_LINES[country], ...hot });
       const pr = p?.data?.result as { plan?: Plan | null; sections?: SectionDef[] } | undefined;
       setPlan(pr?.plan || null);
       setSections(pr?.sections || []);
@@ -88,7 +88,7 @@ export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: 
         </button>
       </div>
       <p id="mh-crisis-card-body" className="mt-2 text-emerald-100/90">
-        {asked ? "You don't have to be in a crisis to call. These lines are free." : "You don't have to go through this alone. What you wrote is saved. If you can, reach out to someone now."}
+        {asked ? `You don't have to be in a crisis to call. This line is free${line.availability === '24/7' ? ' and open now' : ''}.` : "You don't have to go through this alone. What you wrote is saved. If you can, reach out to someone now."}
       </p>
 
       {planRows.length > 0 && (
