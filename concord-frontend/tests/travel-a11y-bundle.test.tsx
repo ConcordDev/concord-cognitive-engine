@@ -74,6 +74,6 @@ describe('FIX-travel-005 — travel a11y bundle', () => {
         i = j + tag.length;
       }
     }
-    expect(count).toBe(15);
+    expect(count).toBe(19); // 15 legacy panels + SteamerTrunk trip/type/status/paper-kind selects
   });
 });

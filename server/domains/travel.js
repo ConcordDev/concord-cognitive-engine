@@ -1821,4 +1821,391 @@ export default function registerTravelActions(registerLensAction) {
       clearTimeout(timer);
     }
   });
+
+  // ─── Travel — The Steamer Trunk (approved look 2026-12-22) ───────────
+  // Label pastes only when a confirmed booking saves; failed save pastes
+  // nothing. Concord never sells tickets: no fares, prices-to-buy, or
+  // buy buttons — costs are operator records of bookings made elsewhere.
+  // Builds on existing trips/itinerary/bookings/budgets/checklists/docs
+  // stores so legacy records read through unchanged.
+  function trunkDoc(ctx) {
+    const s = getTravelState(); if (!s) return null;
+    if (!(s.trunk instanceof Map)) s.trunk = new Map();
+    const userId = tvaid(ctx);
+    if (!s.trunk.has(userId)) s.trunk.set(userId, { settings: { currency: null }, companions: [], notes: [], calendarLinks: {}, audit: [] });
+    return { s, doc: s.trunk.get(userId), userId };
+  }
+  const trunkDateOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
+  const trunkTimeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
+  const trunkNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  function trunkBookingView(b) {
+    const status = b.trunkStatus || (b.confirmationCode ? "confirmed" : "needs-confirmation");
+    return {
+      id: b.id, tripId: b.tripId, type: b.type, provider: b.provider || null,
+      from: b.from || null, to: b.to || null, date: b.date || null, time: b.time || null,
+      status, confirmationCode: b.confirmationCode || null,
+      cost: trunkNum(b.cost), note: b.note || null,
+      labelPasted: status === "confirmed",
+      legacy: !b.trunkStatus,
+    };
+  }
+  function trunkBoard(ctx, params = {}) {
+    const got = trunkDoc(ctx); if (!got) return null;
+    const { s, doc, userId } = got;
+    const today = trunkDateOk(params.today) ? params.today : tvday(tvnow());
+    const trips = (s.trips.get(userId) || []).map((t) => ({
+      ...t, status: !t.startDate ? "draft" : t.endDate < today ? "past" : t.startDate > today ? "upcoming" : "active",
+    })).sort((a, b) => String(a.startDate || "9999").localeCompare(String(b.startDate || "9999")));
+    const trip = trips.find((t) => t.id === params.tripId) || trips.find((t) => t.status !== "past") || trips[0] || null;
+    if (!trip) {
+      return {
+        today, settings: doc.settings, trips, trip: null, bookings: [], labels: [], days: [],
+        papers: [], papersMissing: [], pack: { items: [], total: 0, done: 0 }, packSuggestions: [],
+        budget: null, companions: [], companionsByRole: {}, notes: [],
+        aggregate: { trips: 0, bookings: 0, needingConfirmation: 0, labelsPasted: 0 },
+        calendar: null,
+        note: "Concord never sells tickets. Labels paste on only when a confirmed booking is saved — a failed save pastes nothing.",
+      };
+    }
+    const bookings = (s.bookings.get(trip.id) || []).map(trunkBookingView)
+      .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")));
+    const labels = bookings.filter((b) => b.labelPasted);
+    const items = (s.itinerary.get(trip.id) || []).slice()
+      .sort((a, b) => String(a.day || "9999").localeCompare(String(b.day || "9999")) || String(a.time || "99").localeCompare(String(b.time || "99")));
+    const days = [];
+    if (trip.startDate && trip.endDate) {
+      const start = Date.parse(`${trip.startDate}T12:00:00Z`);
+      const count = Math.min(60, Math.round((Date.parse(`${trip.endDate}T12:00:00Z`) - start) / TV_DAY) + 1);
+      for (let i = 0; i < count; i++) {
+        const date = new Date(start + i * TV_DAY).toISOString().slice(0, 10);
+        days.push({ pin: i + 1, date, items: items.filter((x) => x.day === date) });
+      }
+    }
+    const papers = (s.travelDocs.get(userId) || [])
+      .filter((d) => !d.tripId || d.tripId === trip.id)
+      .map((d) => ({
+        id: d.id, title: d.title, kind: d.kind, tripId: d.tripId || null,
+        numberMasked: d.number ? `•••${String(d.number).slice(-4)}` : null,
+        expiryDate: d.expiryDate || null,
+        expiryStatus: !d.expiryDate ? "none" : d.expiryDate < today ? "expired"
+          : d.expiryDate <= tvday(new Date(Date.parse(`${today}T12:00:00Z`) + 180 * TV_DAY).toISOString()) ? "expiring-soon" : "valid",
+      }));
+    const papersMissing = [];
+    if (!papers.some((p) => p.kind === "passport")) papersMissing.push("Passport — not gathered here");
+    if (!papers.some((p) => p.kind === "insurance")) papersMissing.push("Travel insurance papers — not gathered here");
+    for (const b of bookings.filter((x) => x.status === "needs-confirmation")) {
+      papersMissing.push(`${b.type} confirmation (${b.provider || b.date || "undated"}) — needs confirmation`);
+    }
+    const packItems = s.checklists.get(trip.id) || [];
+    const budgetRaw = s.budgets.get(trip.id) || { categories: {} };
+    const planned = Object.values(budgetRaw.categories || {}).reduce((a, v) => a + (trunkNum(v) || 0), 0);
+    const recordedBooked = bookings.reduce((a, b) => a + (b.cost || 0), 0);
+    const companions = doc.companions.filter((c) => c.tripId === trip.id);
+    const companionsByRole = {};
+    for (const c of companions) companionsByRole[c.role] = (companionsByRole[c.role] || 0) + 1;
+    return {
+      today, settings: doc.settings, trips, trip, bookings, labels, days,
+      unscheduled: items.filter((x) => !x.day),
+      papers, papersMissing,
+      pack: { items: packItems, total: packItems.length, done: packItems.filter((i) => i.done).length },
+      packSuggestions: ["Passport", "Charger and adapter", "Medication in hand luggage", "Change of clothes in hand luggage", "Booking confirmations downloaded"],
+      budget: {
+        categories: budgetRaw.categories || {}, planned: Math.round(planned * 100) / 100,
+        recordedBooked: Math.round(recordedBooked * 100) / 100,
+        remaining: Math.round((planned - recordedBooked) * 100) / 100,
+        bookingsWithoutCost: bookings.filter((b) => b.cost == null).length,
+        currency: doc.settings.currency,
+        basis: "Planned amounts and recorded booking costs are operator records of bookings made elsewhere. Concord never sells tickets and shows no fares to buy; a booking with no recorded cost is counted separately, never zero-filled into the total silently.",
+      },
+      companions, companionsByRole,
+      notes: doc.notes.filter((n) => n.tripId === trip.id),
+      calendar: doc.calendarLinks[trip.id] || null,
+      aggregate: {
+        trips: trips.length, bookings: bookings.length,
+        needingConfirmation: bookings.filter((b) => b.status === "needs-confirmation").length,
+        labelsPasted: labels.length,
+      },
+      note: "Concord never sells tickets. A label goes on the trunk only when a confirmed booking is saved — a failed save pastes nothing. Offline carry is the downloaded export file; no sync or offline availability is claimed.",
+    };
+  }
+
+  registerLensAction("travel", "trunk-board", (ctx, _a, params = {}) => {
+    const board = trunkBoard(ctx, params);
+    if (!board) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: board };
+  });
+
+  registerLensAction("travel", "trunk-settings-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
+      return { ok: false, error: "Currency must be a 3-letter code you choose — none is assumed from locale or destination." };
+    }
+    if (params.currency != null) got.doc.settings.currency = params.currency === "" ? null : String(params.currency);
+    saveTravelState();
+    return { ok: true, result: { settings: got.doc.settings } };
+  });
+
+  registerLensAction("travel", "trunk-trip-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const { s, userId } = got;
+    const name = tvclean(params.name, 120);
+    const destination = tvclean(params.destination, 120);
+    if (!name) return { ok: false, error: "Trip name required." };
+    if ((destination.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: "Enter a real destination (a place name with letters)." };
+    if (!trunkDateOk(params.startDate) || !trunkDateOk(params.endDate)) return { ok: false, error: "Trip start and end must be real dates." };
+    if (params.endDate < params.startDate) return { ok: false, error: "The end date must be on or after the start date." };
+    const travelers = Math.round(trunkNum(params.travelers) ?? 1);
+    if (travelers < 1 || travelers > 100) return { ok: false, error: "Travelers must be 1–100." };
+    const existing = params.id ? (s.trips.get(userId) || []).find((t) => t.id === params.id) : null;
+    if (params.id && !existing) return { ok: false, error: "Trip not found." };
+    const trip = existing || { id: tvid("trip"), createdAt: tvnow() };
+    Object.assign(trip, {
+      name, destination, startDate: params.startDate, endDate: params.endDate, travelers,
+      durationDays: Math.round((Date.parse(`${params.endDate}T12:00:00Z`) - Date.parse(`${params.startDate}T12:00:00Z`)) / TV_DAY) + 1,
+      notes: tvclean(params.notes, 500) || null,
+    });
+    if (!existing) tvlistB(s.trips, userId).push(trip);
+    saveTravelState();
+    return { ok: true, result: { trip, note: "Trip saved on the trunk. No bookings exist until you paste confirmations." } };
+  });
+
+  registerLensAction("travel", "trunk-booking-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const { s, userId } = got;
+    const trip = findTrip(s, userId, params.tripId);
+    if (!trip) return { ok: false, error: "Trip not found — nothing was pasted." };
+    const type = String(params.type || "").toLowerCase();
+    if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type)) {
+      return { ok: false, error: "Booking type must be flight, hotel, car, rail, activity or cruise — nothing was pasted." };
+    }
+    if (!trunkDateOk(params.date)) return { ok: false, error: "Booking date must be a real date — nothing was pasted." };
+    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Booking time must be HH:MM — nothing was pasted." };
+    const from = tvclean(params.from, 80) || null;
+    const to = tvclean(params.to, 80) || null;
+    if (["flight", "rail", "car"].includes(type) && from && to && from.toLowerCase() === to.toLowerCase()) {
+      return { ok: false, error: `From and to are both ${from} — direction must agree with the journey. Nothing was pasted.` };
+    }
+    const status = ["confirmed", "needs-confirmation", "cancelled"].includes(params.status) ? params.status : "needs-confirmation";
+    const confirmationCode = tvclean(params.confirmationCode, 60) || null;
+    if (status === "confirmed" && !confirmationCode) {
+      return { ok: false, error: "A confirmed booking needs its confirmation code — that is what pastes the label. Save it as needs-confirmation until you have the code." };
+    }
+    const cost = trunkNum(params.cost);
+    if (cost != null && cost < 0) return { ok: false, error: "Recorded cost cannot be negative." };
+    const list = tvlistB(s.bookings, trip.id);
+    const existing = params.id ? list.find((b) => b.id === params.id) : null;
+    if (params.id && !existing) return { ok: false, error: "Booking not found — nothing was pasted." };
+    // Payment/card fields are never read or stored.
+    const booking = existing || { id: tvid("bkg"), tripId: trip.id, createdAt: tvnow() };
+    Object.assign(booking, {
+      type, provider: tvclean(params.provider, 120) || null, from, to,
+      date: params.date, time: params.time || null, trunkStatus: status,
+      confirmationCode, cost, note: tvclean(params.note, 300) || null,
+    });
+    if (!existing) list.push(booking);
+    saveTravelState();
+    const view = trunkBookingView(booking);
+    return { ok: true, result: { booking: view, labelPasted: view.labelPasted, note: view.labelPasted ? "Confirmation saved — label pasted on the trunk." : "Saved as needs-confirmation — no label yet. It pastes when you confirm it with its code." } };
+  });
+
+  registerLensAction("travel", "trunk-booking-delete", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const list = got.s.bookings.get(String(params.tripId)) || [];
+    const i = list.findIndex((b) => b.id === params.id);
+    if (i < 0) return { ok: false, error: "Booking not found." };
+    list.splice(i, 1);
+    saveTravelState();
+    return { ok: true, result: { deleted: params.id, note: "Booking record deleted; its label comes off the trunk. The real booking with the provider is untouched — cancel there if you mean to." } };
+  });
+
+  registerLensAction("travel", "trunk-day-add", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const trip = findTrip(got.s, got.userId, params.tripId);
+    if (!trip) return { ok: false, error: "Trip not found." };
+    const title = tvclean(params.title, 160);
+    if (!title) return { ok: false, error: "Day plan title required." };
+    if (!trunkDateOk(params.day)) return { ok: false, error: "Day must be a real date." };
+    if (trip.startDate && trip.endDate && (params.day < trip.startDate || params.day > trip.endDate)) {
+      return { ok: false, error: `That day is outside the trip (${trip.startDate} to ${trip.endDate}). Extend the trip dates first if the plan changed.` };
+    }
+    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Time must be HH:MM." };
+    const item = {
+      id: tvid("itin"), tripId: trip.id, title, day: params.day, time: params.time || null,
+      category: tvclean(params.category, 40).toLowerCase() || "activity",
+      location: tvclean(params.location, 160) || null, note: tvclean(params.note, 400) || null, createdAt: tvnow(),
+    };
+    tvlistB(got.s.itinerary, trip.id).push(item);
+    saveTravelState();
+    return { ok: true, result: { item, note: "Day plan saved. Pins number the trip days in order and match these columns." } };
+  });
+
+  registerLensAction("travel", "trunk-day-delete", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const list = got.s.itinerary.get(String(params.tripId)) || [];
+    const i = list.findIndex((x) => x.id === params.id);
+    if (i < 0) return { ok: false, error: "Day plan not found." };
+    list.splice(i, 1);
+    saveTravelState();
+    return { ok: true, result: { deleted: params.id } };
+  });
+
+  registerLensAction("travel", "trunk-paper-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const { s, userId } = got;
+    if (params.tripId && !findTrip(s, userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const title = tvclean(params.title, 120);
+    if (!title) return { ok: false, error: "Paper title required." };
+    if (params.expiryDate && !trunkDateOk(params.expiryDate)) return { ok: false, error: "Expiry must be a real date or blank." };
+    const docRec = {
+      id: tvid("doc"), title,
+      kind: ["passport", "visa", "insurance", "ticket", "reservation", "vaccination", "other"].includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "other",
+      number: tvclean(params.number, 60) || null,
+      expiryDate: params.expiryDate || null,
+      tripId: params.tripId ? String(params.tripId) : null, createdAt: tvnow(),
+    };
+    tvlistB(s.travelDocs, userId).push(docRec);
+    saveTravelState();
+    return { ok: true, result: { paper: { id: docRec.id, title, kind: docRec.kind, numberMasked: docRec.number ? `•••${docRec.number.slice(-4)}` : null, expiryDate: docRec.expiryDate }, note: "Paper gathered. Its number is only ever shown masked and never exported in full." } };
+  });
+
+  registerLensAction("travel", "trunk-pack-add", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const item = tvclean(params.item, 120);
+    if (!item) return { ok: false, error: "Packing item required." };
+    const entry = { id: tvid("ck"), tripId: String(params.tripId), item, category: tvclean(params.category, 40).toLowerCase() || "general", done: false, createdAt: tvnow() };
+    tvlistB(got.s.checklists, entry.tripId).push(entry);
+    saveTravelState();
+    return { ok: true, result: { item: entry } };
+  });
+
+  registerLensAction("travel", "trunk-pack-toggle", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const entry = (got.s.checklists.get(String(params.tripId)) || []).find((i) => i.id === params.id);
+    if (!entry) return { ok: false, error: "Packing item not found." };
+    entry.done = params.done != null ? !!params.done : !entry.done;
+    saveTravelState();
+    const list = got.s.checklists.get(String(params.tripId)) || [];
+    return { ok: true, result: { item: entry, done: list.filter((i) => i.done).length, total: list.length } };
+  });
+
+  registerLensAction("travel", "trunk-budget-set", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const categories = {};
+    for (const [k, v] of Object.entries(params.categories || {})) {
+      const n = trunkNum(v);
+      if (n == null || n < 0) return { ok: false, error: `Planned ${k} must be 0 or more, or left out.` };
+      categories[tvclean(k, 40).toLowerCase()] = n;
+    }
+    got.s.budgets.set(String(params.tripId), { categories, updatedAt: tvnow() });
+    saveTravelState();
+    return { ok: true, result: { budget: { categories }, note: "Planned budget saved. Recorded booked costs come from your booking labels; nothing is priced or sold here." } };
+  });
+
+  registerLensAction("travel", "trunk-companion-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const name = tvclean(params.name, 80);
+    const role = tvclean(params.role, 40).toLowerCase();
+    if (!name || !role) return { ok: false, error: "Companion name and role required. Only groups that exist are shown — no empty Children/Guests rows." };
+    const companion = { id: tvid("cmp"), tripId: String(params.tripId), name, role, note: tvclean(params.note, 200) || null };
+    got.doc.companions.push(companion);
+    saveTravelState();
+    return { ok: true, result: { companion } };
+  });
+
+  registerLensAction("travel", "trunk-note-save", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
+    const title = tvclean(params.title, 120);
+    const body = tvclean(params.body, 1000);
+    const source = tvclean(params.source, 200);
+    if (!title || !body) return { ok: false, error: "Note title and body required." };
+    if (!source || !trunkDateOk(params.sourceDate)) {
+      return { ok: false, error: "Know-before-you-go facts need their source and the date you checked it — entry, visa and health rules change, and an unsourced note reads as fact." };
+    }
+    const note = { id: tvid("note"), tripId: String(params.tripId), title, body, source, sourceDate: params.sourceDate };
+    got.doc.notes.push(note);
+    saveTravelState();
+    return { ok: true, result: { note, noteText: "Saved with source and checked date. Re-check official guidance before you travel." } };
+  });
+
+  registerLensAction("travel", "trunk-calendar", async (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const trip = findTrip(got.s, got.userId, params.tripId);
+    if (!trip) return { ok: false, error: "Trip not found." };
+    if (!trip.startDate || !trip.endDate) return { ok: false, error: "Trip needs dates before it can go to Calendar." };
+    const existing = got.doc.calendarLinks[trip.id];
+    if (existing?.confirmed) return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for this trip — not added twice." } };
+    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this trip is a record only, no calendar event was created." } };
+    try {
+      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
+        title: `Trip: ${trip.name} — ${trip.destination}`,
+        start: `${trip.startDate}T09:00:00`, end: `${trip.endDate}T18:00:00`,
+        description: `Travel trunk trip ${trip.id}. Bookings and papers stay in Travel; this is the trip block only.`,
+      });
+      const eventId = r?.result?.event?.id || r?.result?.id || null;
+      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
+      got.doc.calendarLinks[trip.id] = { confirmed: true, eventId, at: tvnow() };
+      saveTravelState();
+      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Trip block in Calendar. In-app only — companions are not notified by this." } };
+    } catch (_e) {
+      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
+    }
+  });
+
+  registerLensAction("travel", "trunk-export", (ctx, _a, params = {}) => {
+    const board = trunkBoard(ctx, params);
+    if (!board || !board.trip) return { ok: false, error: "No trip to export." };
+    const payload = {
+      provenance: `Steamer Trunk export ${new Date().toISOString()} — operator records entered in Concord. Concord never sells tickets; costs are records of bookings made elsewhere. Paper numbers are masked.`,
+      offlineNote: "Carry it with you: this downloaded file is your offline copy. No sync, saved-on-device state, or offline availability in the app is claimed.",
+      trip: board.trip, bookings: board.bookings, days: board.days,
+      papers: board.papers, papersMissing: board.papersMissing,
+      pack: board.pack, budget: board.budget,
+      companionsByRole: board.companionsByRole, notes: board.notes,
+    };
+    return { ok: true, result: { filename: "steamer-trunk-trip.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: payload.offlineNote } };
+  });
+
+  registerLensAction("travel", "trunk-import", (ctx, _a, params = {}) => {
+    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
+    const trip = findTrip(got.s, got.userId, params.tripId);
+    if (!trip) return { ok: false, error: "Trip not found." };
+    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 200) : null;
+    if (!rows) return { ok: false, error: "Import rows must be a list of bookings." };
+    const list = tvlistB(got.s.bookings, trip.id);
+    let imported = 0; let deduped = 0; const rejected = [];
+    rows.forEach((row, idx) => {
+      const type = String(row.type || "").toLowerCase();
+      const status = ["confirmed", "needs-confirmation"].includes(row.status) ? row.status : "needs-confirmation";
+      if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type) || !trunkDateOk(row.date)) {
+        rejected.push({ row: idx + 1, reason: "Needs a booking type and a real date." }); return;
+      }
+      if (row.from && row.to && String(row.from).toLowerCase() === String(row.to).toLowerCase()) {
+        rejected.push({ row: idx + 1, reason: "From and to are the same — direction must agree." }); return;
+      }
+      if (status === "confirmed" && !tvclean(row.confirmationCode, 60)) {
+        rejected.push({ row: idx + 1, reason: "Confirmed rows need a confirmation code, or import as needs-confirmation." }); return;
+      }
+      const key = (b) => `${b.type}|${b.from || ""}|${b.to || ""}|${b.date}|${b.confirmationCode || ""}`;
+      const candidate = { type, from: tvclean(row.from, 80) || null, to: tvclean(row.to, 80) || null, date: row.date, confirmationCode: tvclean(row.confirmationCode, 60) || null };
+      if (list.some((b) => key(trunkBookingView(b)) === key(candidate))) { deduped++; return; }
+      list.push({
+        id: tvid("bkg"), tripId: trip.id, type, provider: tvclean(row.provider, 120) || null,
+        from: candidate.from, to: candidate.to, date: row.date,
+        time: trunkTimeOk(row.time) ? row.time : null, trunkStatus: status,
+        confirmationCode: candidate.confirmationCode, cost: trunkNum(row.cost),
+        note: tvclean(row.note, 300) || null, createdAt: tvnow(),
+      });
+      imported++;
+    });
+    saveTravelState();
+    return { ok: true, result: { imported, deduped, rejected, note: "Imported bookings paste labels only where confirmed with a code; duplicates skipped, rejections named." } };
+  });
 }
