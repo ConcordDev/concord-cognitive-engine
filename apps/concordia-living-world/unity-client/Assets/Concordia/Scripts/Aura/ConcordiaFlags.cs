@@ -86,6 +86,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.social — AN-F17 interact clips. Default OFF.</summary>
         public const string AnimSocial = "cf.anim.social";
 
+        /// <summary>cf.anim.combat — AN-F09 action clip sync. Default OFF.</summary>
+        public const string AnimCombat = "cf.anim.combat";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -108,6 +111,7 @@ namespace Concordia.Aura
             { AnimCrouch, false },
             { AnimSwim, false },
             { AnimSocial, false },
+            { AnimCombat, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
