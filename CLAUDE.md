@@ -13,7 +13,7 @@ Concord is 83 apps under one free account, live at concord-os.org. Where an answ
 | [`docs/INVARIANTS.md`](docs/INVARIANTS.md) | **Rules the code depends on. Read the part for the area you are changing.** |
 | [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md) | Architecture, settings, detectors, test suite |
 | [`docs/WORKING_METHOD.md`](docs/WORKING_METHOD.md) | The working rules below in full, and why each exists |
-| [`docs/LENS_REDESIGN_PLAYBOOK.md`](docs/LENS_REDESIGN_PLAYBOOK.md) | How to finish an app |
+| [`docs/LENS_REDESIGN_PLAYBOOK.md`](docs/LENS_REDESIGN_PLAYBOOK.md) | How to finish an app. Work on one app per session |
 | [`docs/NOVELTY_INVENTORY.md`](docs/NOVELTY_INVENTORY.md) | "Does this already exist?" Check before building anything new |
 
 Files in `docs/archive/` are dated history. Do not judge the project, or take tasks, from them.
