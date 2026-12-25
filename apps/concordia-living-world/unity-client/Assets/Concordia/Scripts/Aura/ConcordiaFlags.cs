@@ -209,6 +209,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.cooking — SY-G14 cooking. Default OFF.</summary>
         public const string GearCooking = "cf.gear.cooking";
 
+        /// <summary>cf.quest.journal — AD-A02 quest journal. Default OFF.</summary>
+        public const string QuestJournal = "cf.quest.journal";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -272,6 +275,7 @@ namespace Concordia.Aura
             { GearCraftPath, false },
             { GearGatheringNodes, false },
             { GearCooking, false },
+            { QuestJournal, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

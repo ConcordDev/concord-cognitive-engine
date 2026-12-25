@@ -112,6 +112,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.craftPath': false, // SY-G10 server craft path
   'cf.gear.gatheringNodes': false, // SY-G13 gathering nodes (all lands)
   'cf.gear.cooking': false, // SY-G14 cooking
+  'cf.quest.journal': false, // AD-A02 quest journal
 });
 
 const FLAG_ENV = Object.freeze({
@@ -176,6 +177,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.craftPath': 'CONCORDIA_FF_GEAR_CRAFT_PATH',
   'cf.gear.gatheringNodes': 'CONCORDIA_FF_GEAR_GATHERING_NODES',
   'cf.gear.cooking': 'CONCORDIA_FF_GEAR_COOKING',
+  'cf.quest.journal': 'CONCORDIA_FF_QUEST_JOURNAL',
 });
 
 /**
