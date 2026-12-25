@@ -152,22 +152,25 @@ export async function awardExperience(skill, eventType, context, db) {
     }
   } catch { /* unlock is best-effort — must never break XP grant */ }
 
-  // Record event
-  db.prepare(`
-    INSERT INTO skill_experience_events
-      (id, skill_dtu_id, user_id, npc_id, world_id, event_type, experience_gained, context, meaningful)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    crypto.randomUUID(),
-    skill.id,
-    context.userId  || null,
-    context.npcId   || null,
-    context.worldId || "concordia-hub",
-    eventType,
-    xp,
-    JSON.stringify(context),
-    meaningful ? 1 : 0,
-  );
+  // Record event. An NPC's routine practice is not history: the level above
+  // already carries it, and the rows were 24,800 a day that nothing reads.
+  if (meaningful || context.userId) {
+    db.prepare(`
+      INSERT INTO skill_experience_events
+        (id, skill_dtu_id, user_id, npc_id, world_id, event_type, experience_gained, context, meaningful)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      crypto.randomUUID(),
+      skill.id,
+      context.userId  || null,
+      context.npcId   || null,
+      context.worldId || "concordia-hub",
+      eventType,
+      xp,
+      JSON.stringify(context),
+      meaningful ? 1 : 0,
+    );
+  }
 
   return {
     awarded: xp,
