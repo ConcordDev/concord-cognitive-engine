@@ -58,17 +58,19 @@ export function resolveChatMaxTokens({ verbosity, env } = {}) {
 }
 
 export const AGENT_MAX_TOKENS_DEFAULT = 4096;
+/** A person reading a Chat reply gets room for a full answer; background loops keep the smaller cap. */
+export const CHAT_SURFACE_MAX_TOKENS_DEFAULT = 8192;
 
 /**
  * num_predict for an autonomous agent turn.
  * `env` is the full env MAP (unlike resolveChatMaxTokens, where `env` is the
- * raw cap value). Reads CONCORD_AGENT_MAX_TOKENS, default 4096,
- * clamped to [512, 16384].
+ * raw cap value). Reads CONCORD_AGENT_MAX_TOKENS, default 4096 (8192 when
+ * `surface` is "chat"), clamped to [512, 16384].
  */
-export function resolveAgentMaxTokens({ env } = {}) {
+export function resolveAgentMaxTokens({ env, surface } = {}) {
   const e = env || process.env;
   const raw = Number(e?.CONCORD_AGENT_MAX_TOKENS);
-  const base = Number.isFinite(raw) && raw > 0 ? raw : AGENT_MAX_TOKENS_DEFAULT;
+  const base = Number.isFinite(raw) && raw > 0 ? raw : surface === "chat" ? CHAT_SURFACE_MAX_TOKENS_DEFAULT : AGENT_MAX_TOKENS_DEFAULT;
   return Math.min(16384, Math.max(512, Math.round(base)));
 }
 
