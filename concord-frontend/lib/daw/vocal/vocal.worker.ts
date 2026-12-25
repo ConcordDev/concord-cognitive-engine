@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { doVocalJob, type VocalJob } from './jobs';
+import { doVocalJob, type VocalJob } from './do-job';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
