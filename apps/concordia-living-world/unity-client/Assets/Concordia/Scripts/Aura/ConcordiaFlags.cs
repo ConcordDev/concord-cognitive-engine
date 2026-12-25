@@ -386,6 +386,9 @@ namespace Concordia.Aura
         /// <summary>cf.economy.housing — CI-09 Housing. Default OFF.</summary>
         public const string EconomyHousing = "cf.economy.housing";
 
+        /// <summary>cf.economy.lensDistricts — CI-11 Lens districts + portals. Default OFF.</summary>
+        public const string EconomyLensDistricts = "cf.economy.lensDistricts";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -508,6 +511,7 @@ namespace Concordia.Aura
             { EconomyEvoAssetProvenance, false },
             { EconomySpellbookDtu, false },
             { EconomyHousing, false },
+            { EconomyLensDistricts, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

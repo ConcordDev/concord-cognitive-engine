@@ -171,6 +171,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.economy.evoAssetProvenance': false, // CI-06 Crafted/looted to evo-asset
   'cf.economy.spellbookDtu': false, // CI-07 Spell-book DTU publish/sell/use
   'cf.economy.housing': false, // CI-09 Housing
+  'cf.economy.lensDistricts': false, // CI-11 Lens districts + portals
 });
 
 const FLAG_ENV = Object.freeze({
@@ -294,6 +295,7 @@ const FLAG_ENV = Object.freeze({
   'cf.economy.evoAssetProvenance': 'CONCORDIA_FF_ECONOMY_EVO_ASSET_PROVENANCE',
   'cf.economy.spellbookDtu': 'CONCORDIA_FF_ECONOMY_SPELLBOOK_DTU',
   'cf.economy.housing': 'CONCORDIA_FF_ECONOMY_HOUSING',
+  'cf.economy.lensDistricts': 'CONCORDIA_FF_ECONOMY_LENS_DISTRICTS',
 });
 
 /**
