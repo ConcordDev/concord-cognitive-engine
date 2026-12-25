@@ -51,7 +51,7 @@ export const APP_LINES: Readonly<Record<string, string>> = {
   graph: 'See how everything you’ve saved connects.',
   'film-studios': 'Take a film from script and schedule to its first screening.',
   art: 'Paint in layers with real brushes, right in your browser.',
-  events: 'Plan an event, invite people and check them in at the door.',
+  events: 'Design the invitation, take replies and run the door for anything you put on.',
   voice: 'Record it, read it back and pull out what mattered.',
   creator: 'Everything you make, who it reaches and what it earns.',
   marketing: 'Plan a campaign, write every piece and get it approved.',
@@ -96,7 +96,7 @@ export const APP_LINES: Readonly<Record<string, string>> = {
 /** Apps photographed in use (scripts/capture-app-screens.mjs, public/app-screens). */
 export const APP_PHOTOS: ReadonlySet<string> = new Set([
   'accounting', 'board', 'bounties', 'calendar', 'carbon', 'chat', 'conkay', 'engineering',
-  'environment', 'finance', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
+  'environment', 'events', 'finance', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
   'realestate', 'research', 'restaurant', 'retail', 'studio', 'trades',
   'travel',
 ]);

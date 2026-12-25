@@ -26,7 +26,7 @@
 // works between any two apps, is in takers.js.
 
 import { DAY, bookCurrency, cents, customers, dayText, eventDay, momentOf, usd, wallAt, wallText } from "./read.js";
-import { LIVE_COMMISSION, LIVE_JOB as LIVE, LIVE_TABLE, LIVE_TRAVEL, LIVE_VIEWING } from "./passports.js";
+import { LIVE_COMMISSION, LIVE_EVENT, LIVE_JOB as LIVE, LIVE_TABLE, LIVE_TRAVEL, LIVE_VIEWING } from "./passports.js";
 import { TAKERS } from "./takers.js";
 import { unpriced } from "../trades-design-quote.js";
 import { billOf } from "../trades-job-flow.js";
@@ -343,6 +343,14 @@ export const STEPS = [
     does: (b) => [{ app: "calendar", text: `Adds it on ${dayText(b.date)}, at the clock where it happens` }],
     run: async (b, _i, { call, tz }) => { const r = await call("travel", "trunk-booking-calendar", { tripId: b.tripId, id: b.id, tz }); return { made: `calendar.event:${r.eventId}`, said: r.note, back: { tripId: b.tripId, id: b.id } }; },
     undo: async ({ back }, { call }) => { await call("travel", "trunk-booking-calendar", { ...back, remove: true }); return "Off your calendar. The booking is still in Travel."; },
+  },
+  {
+    id: "event-calendar", from: "events.event", app: "calendar", makes: "Booking", label: "Put it on your calendar",
+    node: only("events.event"), fits: (t) => LIVE_EVENT(t.here.record) && !already(t, "calendar.event"),
+    offer: (e, { today }) => e.date.slice(0, 10) >= today,
+    does: (e) => [{ app: "calendar", text: `Adds ${e.name} on ${dayText(e.date.slice(0, 10))}` }, { app: "events", text: "Guests aren't told" }],
+    run: async (e, _i, { call }) => { const r = await call("events", "box-calendar", { eventId: e.id }); return { made: `calendar.event:${r.eventId}`, said: `${e.name} is on your calendar.` }; },
+    undo: async ({ on }, { call }) => { await call("events", "box-calendar", { eventId: on.split(":")[1], remove: true }); return "Off your calendar. The event is still in Events."; },
   },
   {
     id: "commission-calendar", from: "bounties.commission", app: "calendar", makes: "Booking", label: "Put the date on your calendar",

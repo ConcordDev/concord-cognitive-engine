@@ -35,7 +35,11 @@ export const PUBLIC_PAGE_PREFIXES: readonly string[] = [
   // RSVPs here; a background 401 must not bounce them to /login.
   '/meet/',
   '/invite/',
+  '/e/',
 ];
+
+/** Pages opened from a link somebody was sent. They open straight in, with no Concord title card first. */
+export const SHARED_LINK = /^\/(e|book|card|dtu|give|invite|meet|portal|share|shared|shop|sign|welding-portal|conkay\/designs)\//;
 
 export function isPublicPagePath(pathname: string): boolean {
   return PUBLIC_PAGE_PATHS.includes(pathname) || PUBLIC_PAGE_PREFIXES.some((p) => pathname.startsWith(p));

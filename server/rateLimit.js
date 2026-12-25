@@ -42,6 +42,9 @@ const LIMITS = {
   'write.services-booking': { max: 20, windowMs: 60000 }, // anonymous booking-link submits (token-scoped)
   'write.ingest-webhook': { max: 60, windowMs: 60000 },  // INC-72 token-scoped inbound ingest webhook
   'write.proof-comment': { max: 5,  windowMs: 60000 },   // anonymous proof-link reviewer comments
+  'write.event-reply':  { max: 20, windowMs: 60000 },   // anonymous replies on a published event page
+  'write.event-door':   { max: 400, windowMs: 60000 },  // the door link: several phones, one venue, one address
+  'read.event-page':    { max: 600, windowMs: 60000 },  // guests opening their tickets at a venue all share its address
   'write.calendar-book': { max: 20, windowMs: 60000 },   // anonymous booking-page submits (token-scoped)
   'write.calendar-rsvp': { max: 30, windowMs: 60000 },   // anonymous invite RSVP submits (token-scoped)
   'write.client-error': { max: 200, windowMs: 60000 },   // anon telemetry; an error storm must not self-DoS

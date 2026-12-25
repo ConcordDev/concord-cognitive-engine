@@ -40,6 +40,7 @@ const FRAMES: Readonly<Record<string, readonly [base: string, accent: string, gr
   engineering: ['#1d4230', '#8fbcff', 'stone'],
   environment: ['#1d3a33', '#ff6bb5', 'cloth'],
   'film-studios': ['#29313a', '#f26a5c', 'metal'],
+  events: ['#14181a', '#a5d8d4', 'metal'],
   finance: ['#3a2314', '#cfa65c', 'wood'],
   fitness: ['#1b1d1e', '#36c9c4', 'stone'],
   food: ['#333f1b', '#f0a05a', 'stone'],

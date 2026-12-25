@@ -113,11 +113,12 @@ then shows one button that takes the same steps through the engine, one at a tim
   is the person's. Pinned by `server/tests/handoff-routines.test.js`.
 
 **Connected so far:** ConKay, Trades, Calendar, Accounting, Projects, Docs, Lab, Research,
-Insurance, Real Estate, Restaurant, Travel, Marketing, Crypto and Bounties. Some limits are on purpose:
+Insurance, Real Estate, Restaurant, Travel, Events, Marketing, Crypto and Bounties. Some limits are on purpose:
 - A **coin** carries the person's own records and no price, which would be stale the next day.
 - A restaurant's **order** passes its cost on only when the kitchen works in US dollars, because the other
   apps show costs in dollars. A **table** on the calendar is for the restaurant; the guest isn't told.
 - A **trip** or booking goes on the calendar without its papers. Whoever is travelling with you isn't told.
+- An **event** tells other apps how many are coming, never who. A **supplier's** cost goes on only in US dollars.
 - A **commission** is on a thread only for the two people working on it.
 - Only things a person would want others to hear about can start a **campaign**. A policy, a coin
   or a home they're looking at can't. The campaign starts as an empty draft and posts nothing.

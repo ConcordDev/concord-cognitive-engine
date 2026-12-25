@@ -1,5 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { writeGmailMessage } from "../lib/connector-client.js";
+import { registerBoxOffice } from "../lib/events/box.js";
+import { registerEventsSample } from "../lib/events/sample.js";
+import { nominatimSearch } from "../lib/geo-feed-sources.js";
 import { boundedNum, badNumber, MAX_MONEY } from "../lib/finite-input.js";
 
 // Test-only mail transport seam (never set in production).
@@ -482,7 +486,7 @@ export default function registerEventsActions(registerLensAction) {
       amountPaid: tier.price * qty,
       checkedIn: false,
       checkedInAt: null,
-      ticketCode: `TKT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      ticketCode: `TKT-${randomBytes(6).toString("hex").toUpperCase()}`,
       notes: evClean(params.notes, 400),
       registeredAt: evNow(),
     };
@@ -1044,4 +1048,15 @@ export default function registerEventsActions(registerLensAction) {
     saveEvents();
     return { ok: true, result: { deleted: params.blastId } };
   });
+
+  // The Box Office (lib/events/box.js): the screen people use, on the same event
+  // records as everything above. The page, a guest's reply and the door link are the
+  // only parts open to people without an account, through /api/public-share.
+  registerBoxOffice(registerLensAction, {
+    getEventsState, saveEvents, uid: evId,
+    find: (q) => nominatimSearch(q, { limit: 5 }),
+    mail: async (ctx, userId, message) => (testMailer ? testMailer(message) : ctx?.db ? writeGmailMessage(ctx.db, userId, message) : { ok: false, reason: "no_gmail_linked" }),
+    call: async (domain, name, ctx, input) => globalThis.__concordLensActions?.get?.(`${domain}.${name}`)?.(ctx, { id: null, data: {}, meta: {} }, input),
+  });
+  registerEventsSample(registerLensAction);
 };

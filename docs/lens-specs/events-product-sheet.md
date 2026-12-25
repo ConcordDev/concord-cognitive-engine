@@ -1,5 +1,9 @@
 # Events — product sheet
 
+> **Superseded (2026-12-25).** Events is now the Box Office. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/events.md`](../lens-dossiers/events.md). The rest is history.
+
 Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
 
 **One line:** put on an event people actually come to: a public page guests can RSVP to signed out, tickets with real codes, a guest list you can seat and message, a run of show, a budget, and a door you can check people in at from your phone.

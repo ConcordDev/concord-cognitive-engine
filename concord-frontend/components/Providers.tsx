@@ -12,6 +12,7 @@ import { I18nProvider } from '@/components/providers/I18nProvider';
 import { KeyboardProvider } from '@/lib/keyboard';
 import { GlobalMediaController } from '@/components/media/GlobalMediaController';
 import SplashScreen from '@/components/SplashScreen';
+import { SHARED_LINK } from '@/lib/public-pages';
 import { observeWebVitals } from '@/lib/perf';
 import { connectSocket, disconnectSocket, reconnectSocket, subscribe } from '@/lib/realtime/socket';
 import { api } from '@/lib/api/client';
@@ -126,7 +127,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // cover the first control with a second wordmark after an auth redirect.
   const [splashVisible, setSplashVisible] = useState(() =>
     !['/', '/hub', '/auth', '/login', '/login/2fa', '/register', '/forgot-password', '/reset-password',
-      '/onboarding/confirm-age', '/onboarding/brain-mode'].includes(pathname)
+      '/onboarding/confirm-age', '/onboarding/brain-mode'].includes(pathname) && !SHARED_LINK.test(pathname)
   );
 
   // FE-018: Start performance observation

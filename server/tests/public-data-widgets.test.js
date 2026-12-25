@@ -24,7 +24,6 @@ const DATA_WIDGETS = {
   "audit/CveSearch.tsx": "nvd-cves",
   "debug/NvdCveFeed.tsx": "nvd-cves",
   "sentinel/SentinelCves.tsx": "nvd-cves",
-  "events/NasaEarthEvents.tsx": "eonet-events",
   "world/EarthEventsLive.tsx": "eonet-events",
   "creative-writing/GutendexSearch.tsx": "gutendex-books",
   "ar/SketchfabModels.tsx": "sketchfab-search",

@@ -17,5 +17,6 @@ This directory contains Architecture Decision Records (ADRs) for the Concord Cog
 | [017](017-pdfjs-dist.md) | `pdfjs-dist` as a direct frontend dependency | Accepted | 2026-12-22 |
 | [018](018-noblehashes.md) | `@noble/hashes` as a direct server dependency | Accepted | 2026-12-24 |
 | [019](019-tz-lookup.md) | `tz-lookup` as a direct server dependency | Accepted | 2026-12-25 |
+| [020](020-jsqr.md) | `jsqr` as a direct frontend dependency | Accepted | 2026-12-25 |
 
 > Note: `001-monolith-architecture.md` and `002-error-handling-strategy.md` are superseded duplicates of 001/002 above, kept for history.
