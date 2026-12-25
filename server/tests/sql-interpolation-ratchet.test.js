@@ -313,7 +313,9 @@ const REVIEWED = {
   // lib/log-retention.js (2) — table/tsColumn/keyColumn and the extraWhere
   // literal come only from the frozen RETAINED_LOGS constant (no
   // caller-supplied SQL); the cutoff, limit and row id are bound with `?`.
-  "lib/log-retention.js": 2,
+  // lib/log-retention.js 2 -> 6 (2026-12-25): walk and capEmbeddings. The walk uses the same RETAINED_LOGS constants;
+  // capEmbeddings' table comes from a fixed sqlite_master filter and must match /^\w+$/. Values are bound.
+  "lib/log-retention.js": 6,
   "lib/long-horizon-planner.js": 1,
   // lib/macro-billing.js 1 -> 2 (2026-12-03, widened scanner): `col` is CATEGORY_TO_USAGE_COL[category], an allowlist map guarded on a miss (the file's own comment states the same); values bound.
   "lib/macro-billing.js": 2,
