@@ -92,6 +92,9 @@ namespace Concordia.Aura
         /// <summary>cf.perf.probe — PF-01 perf probe. Default OFF.</summary>
         public const string PerfProbe = "cf.perf.probe";
 
+        /// <summary>cf.feel.shakeSettings — AN-F22 shake respects settings. Default OFF.</summary>
+        public const string FeelShakeSettings = "cf.feel.shakeSettings";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -116,6 +119,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { FeelShakeSettings, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

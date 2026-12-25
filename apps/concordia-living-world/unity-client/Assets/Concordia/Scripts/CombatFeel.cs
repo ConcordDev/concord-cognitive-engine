@@ -1,5 +1,6 @@
 using UnityEngine;
 using Concordia.Core;
+using Concordia.Aura;
 
 namespace Concordia
 {
@@ -186,7 +187,14 @@ namespace Concordia
             if (_shake > 0f)
             {
                 _shake -= Time.deltaTime;
-                cam.transform.position += Random.insideUnitSphere * (_shake * 0.42f);
+                // AN-F22: amplitude honours settings behind
+                // cf.feel.shakeSettings (default OFF = legacy exactly).
+                float amp = ShakeSettings.Scale(_shake * 0.42f,
+                    ConcordiaFlags.On(ConcordiaFlags.FeelShakeSettings),
+                    ConcordiaSettings.ReducedMotion,
+                    ConcordiaSettings.CameraShake);
+                if (amp > 0f)
+                    cam.transform.position += Random.insideUnitSphere * amp;
             }
         }
     }
