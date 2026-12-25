@@ -39,6 +39,7 @@ const EXPECTED_FLAGS = {
   "cf.anim.social": false,
   "cf.anim.combat": false,
   "cf.perf.probe": false,
+  "cf.anim.npcJobs": false,
   "cf.anim.weaponSets": false,
   "cf.world.weather": false,
   "cf.world.dayNight": false,

@@ -107,6 +107,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.weaponSets — AN-08 magic/firearm clip sets. Default OFF.</summary>
         public const string AnimWeaponSets = "cf.anim.weaponSets";
 
+        /// <summary>cf.anim.npcJobs — AN-F19 NPC job animations. Default OFF.</summary>
+        public const string AnimNpcJobs = "cf.anim.npcJobs";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -131,6 +134,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { AnimNpcJobs, false },
             { AnimWeaponSets, false },
             { WorldWeather, false },
             { WorldDayNight, false },
