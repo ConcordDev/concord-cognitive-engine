@@ -677,6 +677,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
           maxTurns: 2,
           routeHint: routeHint("web"),
           voiceBlock: compactVoiceBlock(),
+          surface: "chat",
           ..._lensFwd,
           ..._budget,
         }, ctx);
@@ -688,7 +689,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   if (route === "action" && r?.ok !== undefined && !(r?.toolCalls || []).some((t) => t?.tool === "run_lens_action") && _roomFor(30_000)) {
     try {
       const retry = await runMacro("chat_agent", "do", {
-        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
+        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), surface: "chat", ..._lensFwd, ..._budget,
       }, ctx);
       if (retry?.ok && (retry.toolCalls || []).some((t) => t?.tool === "run_lens_action")) r = retry;
     } catch { /* keep the honest failure below */ }
@@ -715,7 +716,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
       try {
         const retry = await runMacro("chat_agent", "do", {
           message: `${prompt}\n\n(Write the formula as one arithmetic expression with the numbers filled in and call run_compute with key "symbolic.evaluate" and input {"expression": "..."}; ^ for powers.)`,
-          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
+          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), surface: "chat", ..._lensFwd, ..._budget,
         }, ctx);
         if (retry?.ok && (retry.toolCalls || []).some((t) => t && t.ok !== false && /^(?:run_compute|compute_router|run_python)$/.test(t.tool))) r = retry;
       } catch { /* keep the honest failure below */ }

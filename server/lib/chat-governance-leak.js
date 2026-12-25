@@ -1,5 +1,6 @@
 import { stripControl } from "./chat/self-continuation.js";
 import { sanitizeUserReply } from "./chat/tool-turn-reply.js";
+import { stripReasoning } from "./chat/chat-think.js";
 /**
  * Strip GRC / ethos envelopes the conscious model echoes into a user-visible
  * chat reply.
@@ -200,7 +201,7 @@ const HONEST_EMPTY = "I couldn't put together an answer for that one — could y
 export function visibleChatReply(text, userText) {
   // A self-continuation checkpoint block (lib/chat/self-continuation.js) is control text:
   // never shown or saved, on any path (agent, chat.respond, socket stream, BYO), flag on or off.
-  const raw = stripControl(String(text ?? ""));
+  const raw = stripControl(stripReasoning(text));
   const clean = stripGovernanceLeak(raw, { userText });
   if (!clean.trim() && raw.trim() && isGovernanceLeakFragment(raw)) return HONEST_EMPTY;
   return sanitizeUserReply(clean, { prompt: userText });

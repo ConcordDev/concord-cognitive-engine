@@ -2135,7 +2135,7 @@ async function _dtuSidecarListCall(args) {
 import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel } from "./lib/brain-config.js";
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
-import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
+import { installOllamaRequestGuard, usesReasoningLevels } from "./lib/ollama-request-guard.js";
 import { configureAiAllowance, peopleFromDb } from "./lib/ai-allowance.js";
 import { admitBackgroundAi, backgroundAiStatus, configureBackgroundAi } from "./lib/background-ai.js";
 import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
@@ -2154,6 +2154,7 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
 import { readOllamaStream } from "./lib/llm-stream.js";
+import { chatThinkLevel, thinkForModel, withThinkingRoom, withoutReasoning } from "./lib/chat/chat-think.js";
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
 import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
 import { byoFallbackNotice } from "./lib/byo-keys.js";
@@ -19996,9 +19997,10 @@ function makeCtx(req=null) {
                 model: brainModel,
                 messages: ollamaMessages,
                 stream: !!onDelta,
-                // Not a named parameter — chat.respond passes think:false and
+                // Not a named parameter — chat.respond passes a think value and
                 // the destructure above drops it. Read the call object here.
-                ...(typeof arguments[0]?.think === "boolean" ? { think: arguments[0].think } : {}),
+                ...(typeof arguments[0]?.think === "boolean" || (usesReasoningLevels(brainModel) && ["low", "medium", "high"].includes(arguments[0]?.think))
+                  ? { think: arguments[0].think } : {}),
                 options: { temperature, num_predict: maxTokens, num_ctx: _numCtx },
               }),
               signal: ac.signal
@@ -22104,6 +22106,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
     model,
     messages: finalMessages,
     stream: true,
+    ...(typeof options.think === "string" ? { think: options.think } : {}), // a level; otherwise the request guard decides
     options: {
       temperature: options.temperature || 0.7,
       num_predict: options.maxTokens || resolveChatMaxTokens(),
@@ -22130,6 +22133,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
     }
 
     let fullContent = "";
+    const show = withoutReasoning(onToken);
     const reader = response.body;
     const decoder = new TextDecoder();
     let buffer = "";
@@ -22145,7 +22149,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
           const parsed = JSON.parse(line);
           if (parsed.message?.content) {
             fullContent += parsed.message.content;
-            onToken(parsed.message.content);
+            show(parsed.message.content);
           }
           if (parsed.done) {
             return { ok: true, content: fullContent, model, source: "ollama-stream", tokens: parsed.eval_count || 0, doneReason: parsed.done_reason || null };
@@ -31060,6 +31064,8 @@ let localReply = formatCrispResponse({
   const brainModel = BRAIN.conscious.enabled
     ? BRAIN.conscious.model
     : (process.env.BRAIN_CONSCIOUS_MODEL || "concord-conscious:latest");
+  // How hard the brain reasons on this message (lib/chat/chat-think.js).
+  const _think = thinkForModel(chatThinkLevel(prompt), brainModel);
 
   // ===== UNIFIED CONTEXT ENGINE: Retrieve DTUs across all tiers =====
   // Pull context from the unified context engine spanning regular + MEGA + HYPER tiers
@@ -31939,7 +31945,7 @@ ${_operatorV6Block}` : "";
       dtuRefs: _dtuTitles,
       macroRefs: ["chat.respond"],
       grcMode: mode,
-      think: false,
+      think: _think,
     });
     if (r.ok) {
       _lastBrainMessage = r.message || r.raw || r;
@@ -31980,7 +31986,7 @@ ${_operatorV6Block}` : "";
             model: brainModel,
             messages: [{ role: "system", content: _selfContSystem }, ...messages],
             stream: false,
-            think: false,
+            think: _think,
             options: { temperature: _llmTemp, num_predict: _selfContFirstTokens(_llmMaxTokens) }
           }),
           signal: _fbAc.signal
@@ -32055,7 +32061,7 @@ ${_operatorV6Block}` : "";
           model: brainModel,
           messages: _directMessages,
           stream: false,
-          think: false,
+          think: _think,
           options: { temperature: _directParams.temperature || 0.75, num_predict: _selfContFirstTokens(_chatMaxTokens) }
         }),
         signal: _directAc.signal
@@ -32223,7 +32229,7 @@ ${_operatorV6Block}` : "";
               model: brainModel,
               messages: [{ role: "system", content: _followUpSystem }, ..._followUpMessages],
               stream: _fuStream,
-              think: false,
+              think: _think,
               options: { temperature: 0.4, num_predict: _chatMaxTokens }
             }),
             signal: _fuAc.signal
@@ -32286,8 +32292,8 @@ ${_operatorV6Block}` : "";
                 { role: "user", content: String(prompt || "") },
               ],
               stream: false,
-              think: false,
-              options: { temperature: 0.4, num_predict: 600 },
+              think: _think,
+              options: { temperature: 0.4, num_predict: withThinkingRoom(600, _think) },
             }),
             signal: _pAc.signal,
           }).finally(() => clearTimeout(_pTimeout));
@@ -32380,11 +32386,12 @@ ${_operatorV6Block}` : "";
   if (_selfContActive && !_lockedReply && llmUsed && !_deterministicAnswer && finalReply) {
     try {
       const _scGenerate = async (msgs, o) => {
-        const _scTimeoutMs = resolveChatTimeoutMs(o.maxTokens);
+        const _scTokens = withThinkingRoom(o.maxTokens, _think);
+        const _scTimeoutMs = resolveChatTimeoutMs(_scTokens);
         if (llm && ctx.llm?.enabled && typeof ctx.llm.chat === "function") {
           const _g = await ctx.llm.chat({
-            system: msgs[0]?.content || "", messages: msgs.slice(1), temperature: 0.4, maxTokens: o.maxTokens,
-            macroRefs: ["chat.respond.continue"], grcMode: mode, think: false, timeout: _scTimeoutMs,
+            system: msgs[0]?.content || "", messages: msgs.slice(1), temperature: 0.4, maxTokens: _scTokens,
+            macroRefs: ["chat.respond.continue"], grcMode: mode, think: _think, timeout: _scTimeoutMs,
           });
           if (_g?.ok) return { ok: true, text: String(_g.content || ""), doneReason: _g.doneReason || _g.raw?.done_reason || null };
         }
@@ -32394,7 +32401,7 @@ ${_operatorV6Block}` : "";
           const _scRes = await fetch(`${brainUrl}/api/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: brainModel, messages: msgs, stream: false, think: false, options: { temperature: 0.4, num_predict: o.maxTokens } }),
+            body: JSON.stringify({ model: brainModel, messages: msgs, stream: false, think: _think, options: { temperature: 0.4, num_predict: _scTokens } }),
             signal: _scAc.signal,
           });
           const _scJson = await _scRes.json().catch(() => ({}));
@@ -32444,8 +32451,8 @@ ${_operatorV6Block}` : "";
                   { role: "user", content: "Continue from the cutoff. Do not repeat earlier paragraphs." },
                 ],
                 stream: false,
-                think: false,
-                options: { temperature: 0.3, num_predict: _cTokens },
+                think: _think,
+                options: { temperature: 0.3, num_predict: withThinkingRoom(_cTokens, _think) },
               }),
               signal: _cAc.signal,
             });
@@ -61196,6 +61203,7 @@ function initChatSocketHandlers(io) {
             const _streamUserText = String(prompt || "");
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
             let _streamFreeGate = null;
+            const _streamThink = thinkForModel(chatThinkLevel(prompt), _streamBrainModel);
             const streamResult = _streamByoLimit
               ? { ok: false, error: _streamByoLimit.error }
               : _streamByo
@@ -61234,6 +61242,7 @@ function initChatSocketHandlers(io) {
                       temperature: _streamConsciousParams.temperature || 0.75,
                       maxTokens: _streamMaxTokens,
                       timeout: resolveChatTimeoutMs(_streamMaxTokens),
+                      think: _streamThink,
                     }
                   ),
                   _llmQueue.PRIORITY.CRITICAL
@@ -61260,8 +61269,8 @@ function initChatSocketHandlers(io) {
                               { role: "user", content: "Continue from the cutoff. Do not repeat earlier paragraphs." },
                             ],
                             stream: false,
-                            think: false,
-                            options: { temperature: 0.3, num_predict: _cTokens },
+                            think: _streamThink,
+                            options: { temperature: 0.3, num_predict: withThinkingRoom(_cTokens, _streamThink) },
                           }),
                           signal: _cAc.signal,
                         });
