@@ -117,6 +117,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.giverMarkers': false, // AD-A04 quest givers marked
   'cf.quest.sync': false, // AD-A05 server quest sync
   'cf.quest.authority': false, // AD-01 quest authority unification
+  'cf.quest.defeat': false, // AD-A13 defeat (server-confirmed)
 });
 
 const FLAG_ENV = Object.freeze({
@@ -186,6 +187,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.giverMarkers': 'CONCORDIA_FF_QUEST_GIVER_MARKERS',
   'cf.quest.sync': 'CONCORDIA_FF_QUEST_SYNC',
   'cf.quest.authority': 'CONCORDIA_FF_QUEST_AUTHORITY',
+  'cf.quest.defeat': 'CONCORDIA_FF_QUEST_DEFEAT',
 });
 
 /**

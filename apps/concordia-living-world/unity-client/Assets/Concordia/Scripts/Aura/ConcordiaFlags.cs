@@ -224,6 +224,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.authority — AD-01 quest authority unification. Default OFF.</summary>
         public const string QuestAuthority = "cf.quest.authority";
 
+        /// <summary>cf.quest.defeat — AD-A13 defeat (server-confirmed). Default OFF.</summary>
+        public const string QuestDefeat = "cf.quest.defeat";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -292,6 +295,7 @@ namespace Concordia.Aura
             { QuestGiverMarkers, false },
             { QuestSync, false },
             { QuestAuthority, false },
+            { QuestDefeat, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
