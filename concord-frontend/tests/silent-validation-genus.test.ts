@@ -30,11 +30,6 @@ describe('CB-0463 silent-validation genus', () => {
     expect(src).toContain('{newTitle.length}/200');
   });
 
-  it('FIX-events-011: event create name caps at the platform name limit (200)', () => {
-    const src = read('components/events/EventOps.tsx');
-    expect(src).toContain('value={newEvtName} maxLength={200}');
-  });
-
   it('FIX-council-003: proposal title caps at the platform title limit (200) with a counter', () => {
     const src = read('components/council/CouncilChamber.tsx');
     expect(src).toContain('maxLength={200}');

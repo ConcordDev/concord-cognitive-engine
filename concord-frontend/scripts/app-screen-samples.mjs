@@ -113,6 +113,15 @@ export const SAMPLES = {
       await each([['Walk the Alfama', 13, '17:30'], ['Belém before the queues', 14, '09:30'], ['Pena Palace', 16, '10:00']], ([title, n, time]) => go('day-add', { tripId: trip.id, title, day: day(n), time }));
     },
   },
+  events: {
+    async fill(act) {
+      const go = (action, input = {}) => act('events', `box-${action}`, input);
+      const { event } = await go('event-save', { name: 'The Lantern Supper', kind: 'party', day: day(9), start: '18:30', end: '23:00', venue: 'The Old Glasshouse', places: 48, host: 'Rowan and Tess' }), eventId = event.id;
+      await go('design-save', { eventId, theme: 'marquee', layout: 'letter-board', line: 'One long evening under glass', meals: ['Squash and sage', 'Trout'] });
+      await each([['Amara Osei', 2], ['Ben Achterberg', 1], ['Carys Lloyd', 4], ['Dev Raman', 2], ['Elif Demir', 3], ['Hana Mori', 2], ['Ivo Petrov', 5]], ([name, size], i) => go('guest-save', { eventId, name, size, reply: 'yes', people: Array.from({ length: size }, (_, n) => ({ name: n ? '' : name, meal: ['Squash and sage', 'Trout'][(n + i) % 2] })) }));
+      await go('guest-save', { eventId, name: 'Jo Whitlock', reply: 'waiting' }); await go('table-save', { eventId, count: 3, seats: 8 }); await go('seat-all', { eventId }); await go('publish', { eventId });
+    },
+  },
   hr: {
     async fill(act) {
       const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));

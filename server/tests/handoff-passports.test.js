@@ -14,6 +14,7 @@ import registerResearch from "../domains/research.js";
 import registerInsurance from "../domains/insurance.js";
 import registerFood from "../domains/food.js";
 import registerTravel from "../domains/travel.js";
+import registerEvents from "../domains/events.js";
 import registerRealestate from "../domains/realestate.js";
 import registerMarketing from "../domains/marketing.js";
 import registerCrypto from "../domains/crypto.js";
@@ -39,7 +40,7 @@ const arm = { design: { id: "arm", name: "Wall arm" },
   edges: [{ from: "ARM", to: "BAR", type: "CONTAINS" }] };
 
 const actions = new Map();
-for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
+for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerEvents, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 const NOW = { tz: "America/Chicago", today: day(0) };
 
@@ -71,6 +72,9 @@ async function desk() {
   const [order] = (await must("food.pass-po-generate")).purchaseOrders;
   const trip = (await must("travel.trunk-trip-save", { name: "Lisbon", destination: "Lisbon", startDate: day(30), endDate: day(35), currency: "USD" })).trip;
   await must("travel.trunk-day-add", { tripId: trip.id, title: "Tram 28", day: day(32) });
+  const { event } = await must("events.box-event-save", { name: "Barn dance", kind: "party", day: day(20), start: "19:00", end: "23:00", venue: "The barn" });
+  await must("events.box-guest-save", { eventId: event.id, name: "Priya Private", email: "priya@example.com", reply: "yes", size: 3 }); await must("events.box-money-set", { eventId: event.id, currency: "USD" });
+  await must("events.box-vendor-save", { eventId: event.id, name: "The Slow Hours", role: "Band", cost: 420, arrives: "17:00" });
   const start = `${day(9)}T15:00:00.000Z`;
   const ids = {
     "conkay.design": design,
@@ -94,6 +98,7 @@ async function desk() {
     "realestate.home": home.id,
     "realestate.viewing": (await must("realestate.viewing-request", { listingId: home.id, date: day(6), time: "11:00", notes: "Ask about the roof" })).viewing.id,
     "travel.trip": trip.id,
+    "events.event": event.id, "events.supplier": globalThis._concordSTATE.eventsLens.events.get("ana")[0].vendors[0].id,
     "travel.booking": (await must("travel.trunk-booking-save", { tripId: trip.id, type: "flight", number: "TP 210", from: "EWR", to: "LIS", date: day(30), time: "21:55", endTime: "09:50", confirmationCode: "QX7T2M", cost: 640 })).booking.id,
     "restaurant.booking": table.id, "restaurant.order": order.id,
     "restaurant.dish": (await must("food.pass-dish-save", { name: "Lemon sole", price: 24, section: "Mains", allergenStatus: "declared", allergens: ["fish"], lines: [{ name: "Sole", qty: 1, unit: "ea", costPerUnit: 7 }] })).dish.id,
@@ -370,6 +375,17 @@ describe("Restaurant", () => {
     assert.match(await say(), /8 lb Butter/); assert.match(await say(), /\$36\.00/);
     await must("food.pass-settings-save", { currency: "EUR" });
     assert.ok(!(await say()).includes("$"));
+  });
+});
+
+describe("Events", () => {
+  it("goes on the calendar and comes off, and tells other apps how many are coming but never who", async () => {
+    const { must, ids, ref } = await desk(), on = ref("events.event"), took = await must("handoff.confirm", { ref: on, step: "event-calendar", input: {} }), kept = () => globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => `calendar.event:${e.id}` === took.made && !e.deletedAt);
+    assert.equal(kept().title, "Barn dance"); await must("events.box-event-save", { eventId: ids["events.event"], day: day(21) }); assert.ok(kept().start.startsWith(day(21)) || kept().start.startsWith(day(22))); await must("handoff.undo", { id: took.undo }); assert.ok(!kept());
+    const { text } = await must("handoff.card", { ref: on }); assert.match(text, /3 coming/); const { thread } = await must("handoff.thread", { ref: on }); assert.ok(thread.send.some((x) => x.app === "marketing"), "an event can start a campaign"); assert.ok(!/Priya|priya/.test(text));
+  });
+  it("passes a supplier's cost on only in dollars", async () => {
+    const { must, ids, ref } = await desk(), say = async () => (await must("handoff.card", { ref: ref("events.supplier") })).text; assert.match(await say(), /\$420\.00/); await must("events.box-money-set", { eventId: ids["events.event"], currency: "EUR" }); assert.ok(!(await say()).includes("420"));
   });
 });
 

@@ -149,7 +149,7 @@ const NowPlayingBar = dynamic(
 // Same fix, same reasoning as the /onboarding entry above: standalone here
 // stops that chrome (and its fetch/prefetch burst) from mounting at exactly
 // the moment the page has the least reason to show it.
-const STANDALONE_PREFIXES = ['/about', '/legal/', '/welding-portal/', '/meet/', '/invite/', '/share/animation/', '/onboarding/confirm-age', '/onboarding/brain-mode', '/register', '/login', '/forgot-password', '/reset-password', '/conkay/demo', '/portal/', '/book/'];
+const STANDALONE_PREFIXES = ['/about', '/legal/', '/welding-portal/', '/meet/', '/invite/', '/share/animation/', '/onboarding/confirm-age', '/onboarding/brain-mode', '/register', '/login', '/forgot-password', '/reset-password', '/conkay/demo', '/portal/', '/book/', '/e/'];
 
 interface AppShellProps {
   children: React.ReactNode;

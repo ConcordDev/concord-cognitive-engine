@@ -21,6 +21,7 @@ import { loadBuild, listBuilds } from "../conkay/build/index.js";
 import { coinId, costOf, fromNetwork } from "../coin-cabinet.js";
 import { unpriced } from "../trades-design-quote.js";
 import { bookCurrency, cents, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
+import { boxOf, countsOf as eventCounts } from "../events/box.js";
 
 export const LIVE_JOB = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
 const JOB_SAYS = { completed: "Work done", invoiced: "Billed", cancelled: "Cancelled" };
@@ -49,6 +50,10 @@ const tripMoney = (t, userId) => t.currency || globalThis._concordSTATE?.travelL
 const tripBookings = (userId) => trips(userId).flatMap((t) => rows("travelLens", "bookings", t.id));
 const tripState = (t) => { const today = new Date().toISOString().slice(0, 10); return !t.startDate || t.startDate > today ? "ahead" : t.endDate < today ? "over" : "on"; };
 export const LIVE_TRAVEL = (b) => b.trunkStatus !== "cancelled" && !!b.date;
+const events = (userId) => rows("eventsLens", "events", userId);
+const eventMoney = (e) => e.boxOffice?.currency || null;
+const EVENT_SAYS = (e) => { const today = new Date().toISOString().slice(0, 10), day = e.date?.slice(0, 10); return e.status === "cancelled" ? ["Called off", "off"] : !day ? ["No date yet", "live"] : day < today ? ["Been and gone", "done"] : [day === today ? "Today" : `On ${dayText(day)}`, "live"]; };
+export const LIVE_EVENT = (e) => e.status !== "cancelled" && !!e.date;
 const KIND_OF_TRAVEL = { flight: "Flight", hotel: "Hotel", car: "Car", rail: "Train", activity: "Activity", cruise: "Boat" };
 /** One list from this person's restaurant. Its records are kept with Food's. */
 const pass = (store, userId) => globalThis._concordSTATE?.foodLens?.restaurantPass?.get?.(userId)?.[store] || [];
@@ -302,6 +307,24 @@ Object.assign(KINDS, {
     // Another app shows a cost in dollars, so only one paid in dollars is passed on.
     card: (b, { userId }) => { const t = trips(userId).find((x) => x.id === b.tripId) || {}; return { ...on(b.date, KIND_OF_TRAVEL[b.type], LIVE_TRAVEL(b)), ...(Number(b.cost) > 0 && (b.currency || tripMoney(t, userId)) === "USD" ? { cost: cents(b.cost) } : {}), body: [b.provider, [b.from, b.to].filter(Boolean).join(" to "), b.address, plain(b.note)].filter(Boolean).join("\n") }; },
   },
+  "events.event": {
+    app: "events", name: "Event", is: ["work", "text"],
+    all: ({ userId }) => events(userId),
+    from: () => null,
+    made: (e) => [ref("calendar", "event", e.boxOffice?.calendar?.eventId)],
+    view: (e) => { const [status, state] = EVENT_SAYS(e); return { title: e.name, at: e.createdAt, status, state, href: go("events", { event: e.id }) }; },
+    // Who is coming stays in Events: another app gets how many, never a name or an email.
+    card: (e) => { const b = boxOf(e), { coming } = eventCounts(e), start = b.start ? `, ${b.start}` : ""; return { ...on(e.date?.slice(0, 10), "Day", LIVE_EVENT(e)), body: [[e.date && `${dayText(e.date.slice(0, 10))}${start}`, e.venue, b.address].filter(Boolean).join(", "), coming && `${coming} coming`, plain(b.draft.blurb), e.agenda.length && `# Running order\n${e.agenda.slice(0, 40).map((x) => `- ${x.startTime ? `${x.startTime} ` : ""}${x.title}`).join("\n")}`, e.tasks.some((t) => !t.done) && `# To do\n${e.tasks.filter((t) => !t.done).slice(0, 40).map((t) => `- ${t.title}`).join("\n")}`].filter(Boolean).join("\n\n") }; },
+  },
+  "events.supplier": {
+    app: "events", name: "Supplier", is: ["spend", "text"],
+    all: ({ userId }) => events(userId).flatMap((e) => (e.vendors || []).map((v) => ({ ...v, event: e }))),
+    from: (v) => ref("events", "event", v.event.id),
+    made: () => [],
+    view: (v) => ({ title: v.name, at: v.createdAt || v.event.createdAt, status: v.booked ? "Booked" : "Not booked yet", state: v.event.status === "cancelled" ? "off" : "live", href: go("events", { event: v.event.id, room: "office", open: v.id }) }),
+    // Another app shows a cost in dollars, so only one agreed in dollars is passed on.
+    card: (v) => ({ ...on(v.event.date?.slice(0, 10), v.event.name, LIVE_EVENT(v.event)), ...(Number(v.cost) > 0 && eventMoney(v.event) === "USD" ? { cost: cents(v.cost) } : {}), body: [`${v.role || "Supplier"} for ${v.event.name}`, v.arrives && `Arrives ${v.arrives}`, plain(v.contact)].filter(Boolean).join("\n") }),
+  },
   "restaurant.booking": {
     app: "restaurant", name: "Booking", is: ["text"],
     all: ({ userId }) => pass("bookings", userId),
@@ -370,7 +393,7 @@ Object.assign(KINDS, {
 });
 
 /** The one word an app is called by on screen. */
-export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", travel: "Travel", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", travel: "Travel", events: "Events", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
 
 /** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
 export function cardOf(node, who) {

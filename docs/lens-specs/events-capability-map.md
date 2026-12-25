@@ -1,5 +1,9 @@
 # Events Lens — Capability Map (Frontend Rebuild Program, Wave 3)
 
+> **Superseded (2026-12-25).** Events is now the Box Office. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/events.md`](../lens-dossiers/events.md). The rest is history.
+
 > Derived, not asserted. Every number below has a reproduction command; every
 > classification is backed by a grep or a full read of the file it's about.
 

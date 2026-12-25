@@ -86,7 +86,7 @@ export const SHELF: readonly ShelfApp[] = [
   { n: 41, id: 'graph', name: 'Graph', nickname: 'The Star Chart', category: 'learn', folds: ['entity'] },
   { n: 42, id: 'film-studios', name: 'Film Studios', nickname: 'The Production Office', category: 'create', folds: ['creative'] },
   { n: 43, id: 'art', name: 'Art', nickname: 'The Atelier', category: 'create', folds: ['fractal'] },
-  { n: 44, id: 'events', name: 'Events', category: 'connect', folds: [] },
+  { n: 44, id: 'events', name: 'Events', nickname: 'The Box Office', category: 'connect', folds: [] },
   { n: 45, id: 'voice', name: 'Voice', category: 'connect', folds: [] },
   { n: 46, id: 'creator', name: 'Creator', category: 'create', folds: [] },
   { n: 47, id: 'marketing', name: 'Marketing', category: 'work', folds: [] },

@@ -13,6 +13,9 @@ import crypto from "node:crypto";
 // proof link (POST /api/public-share/proof/:token/comment). Every gate that
 // lets it through matches this exact route, never a prefix.
 export const PUBLIC_PROOF_COMMENT_RE = /^\/api\/public-share\/proof\/[^/]+\/comment$/;
+// A guest's reply on a published event page, and the door link (its key is in the body,
+// so it stays out of access logs). Two exact routes; neither reads a session cookie.
+export const PUBLIC_EVENT_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}\/reply|event-door)$/;
 // INC-72: inbound ingest webhook — POST only, token in the path is the credential
 // (crypto.randomBytes(16) hex, resolved server-side to one user's endpoint).
 export const INGEST_WEBHOOK_RE = /^\/api\/ingest\/webhook\/[a-f0-9]{32}$/;
@@ -96,6 +99,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     // The anonymous proof-link reviewer comment: exactly this one POST route,
     // not the /api/public-share/ prefix. No session cookie exists to forge.
     if (req.method === "POST" && PUBLIC_PROOF_COMMENT_RE.test(req.path)) return next();
+    if (req.method === "POST" && PUBLIC_EVENT_RE.test(req.path)) return next();
     if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
     if (req.method === "POST" && DEBUG_INGEST_RE.test(req.path)) return next();
     if (isLocalDeviceRequest(req.method, req.path)) return next();

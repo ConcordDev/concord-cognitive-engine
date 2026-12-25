@@ -29,6 +29,10 @@ vi.mock('next/font/google', () => {
     Alegreya_Sans: face('Alegreya Sans'),
     // Finance — the Envelope Desk (components/finance/desk/deskFonts.ts)
     Besley: face('Besley'),
+    Syne_Mono: face('Syne Mono'),
+    Limelight: face('Limelight'),
+    Hind: face('Hind'),
+    Fredoka: face('Fredoka'),
     Libre_Franklin: face('Libre Franklin'),
     // Marketplace — the Market Hall (components/marketplace/hall/hallFonts.ts)
     Karla: face('Karla'),
@@ -179,6 +183,10 @@ vi.mock('next/font/google', () => {
     Rubik: face('Rubik'),
     Roboto_Mono: face('Roboto Mono'),
     Besley: face('Besley'),
+    Syne_Mono: face('Syne Mono'),
+    Limelight: face('Limelight'),
+    Hind: face('Hind'),
+    Fredoka: face('Fredoka'),
   };
 });
 

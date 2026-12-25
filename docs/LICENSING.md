@@ -53,6 +53,10 @@ robots/feed-terms, responsive to takedowns).
 (ODbL 1.0), so that file stays under the ODbL and the page showing it credits the source. The airports come from
 [OurAirports](https://ourairports.com/data/), which is in the public domain.
 
+**Bundled for Events.** `jsqr` 1.4.0 (Apache-2.0) reads ticket codes in browsers that can't. `Limelight-Regular.ttf` is
+under the SIL Open Font License 1.1, like the other fonts in `concord-frontend/public/fonts/`, and draws the picture
+shown when an event's link is shared.
+
 ## 4. CI license gate (Track G4)
 
 `scripts/audit/gates/license-scan.mjs` walks `node_modules` (server + frontend + mobile),

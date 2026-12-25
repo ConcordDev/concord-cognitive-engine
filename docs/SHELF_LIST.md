@@ -67,7 +67,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 41 | Graph (The Star Chart) | `graph` | Learn and explore | `entity` | identity shipped; graph-folds.md | not yet |
 | 42 | Film Studios (The Production Office) | `film-studios` | Create | `creative` | identity shipped; film-studios-folds.md | not yet |
 | 43 | Art (The Atelier) | `art` | Create | `fractal` | identity shipped; art-folds.md | not yet |
-| 44 | Events | `events` | Talk and meet | none | `docs/lens-specs/events-product-sheet.md` | not yet |
+| 44 | Events (The Box Office) | `events` | Talk and meet | none | `docs/lens-specs/events-product-sheet.md` | not yet |
 | 45 | Voice | `voice` | Talk and meet | none | `docs/lens-specs/voice-product-sheet.md` | not yet |
 | 46 | Creator | `creator` | Create | none | `docs/lens-specs/creator-product-sheet.md` | not yet |
 | 47 | Marketing | `marketing` | Work | none | `docs/lens-specs/marketing-product-sheet.md` | not yet |

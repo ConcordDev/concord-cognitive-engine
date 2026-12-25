@@ -11,7 +11,6 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const domain = readFileSync(join(root, "server", "domains", "events.js"), "utf8");
-const planner = readFileSync(join(root, "concord-frontend", "components", "events", "EventPlanner.tsx"), "utf8");
 
 test("event-create stores a validated visibility, defaulting to private", () => {
   const i = domain.indexOf('registerLensAction("events", "event-create"');
@@ -26,9 +25,13 @@ test("event-update can change visibility; publish-page refuses a private event",
   assert.match(block, /set its visibility to Public before publishing/);
 });
 
-test("the planner offers the control at create and in detail, and lists the state", () => {
-  assert.match(planner, /aria-label="Event visibility"/, "create form has the selector");
-  assert.match(planner, /visibility: form\.visibility/, "create sends the choice");
-  assert.match(planner, /aria-label="Visibility"/, "detail view can change it");
-  assert.match(planner, /'Public' : 'Private'/, "list rows show the state");
+test("the screen keeps an event private until its page is published", async () => {
+  const { default: register } = await import("../domains/events.js"), acts = new Map(), was = globalThis._concordSTATE;
+  globalThis._concordSTATE = {}; register((_d, n, f) => acts.set(n, f));
+  const run = async (n, p) => (await acts.get(n)({ actor: { userId: "ana" } }, { data: {} }, p)).result, seen = async (id) => (await run("event-list", {})).events.find((e) => e.id === id).visibility;
+  try {
+    const { event } = await run("box-event-save", { name: "Tea", day: "2099-01-01" }); assert.equal(await seen(event.id), "private");
+    await run("box-publish", { eventId: event.id }); assert.equal(await seen(event.id), "public");
+    await run("box-publish", { eventId: event.id, off: true }); assert.equal(await seen(event.id), "private");
+  } finally { globalThis._concordSTATE = was; }
 });

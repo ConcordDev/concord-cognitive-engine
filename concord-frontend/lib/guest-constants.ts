@@ -25,6 +25,7 @@ export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'travel.trunk-page',
   'travel.trunk-peek',
   'travel.trunk-sample',
+  'events.box-sample',
   'code.snippets-list',
   'code.snapshots-list',
   'studio.groove-list',

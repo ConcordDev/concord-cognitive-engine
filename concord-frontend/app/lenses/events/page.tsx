@@ -1,156 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+/** Events: the Box Office. Its records are the events domain's box-* actions. No ticket money is taken here. */
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { LensShell } from '@/components/lens/LensShell';
-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
-import { DepthBadge } from '@/components/lens/DepthBadge';
-import { NasaEarthEvents } from '@/components/events/NasaEarthEvents';
-import { EventPlanner } from '@/components/events/EventPlanner';
-import { EventOps } from '@/components/events/EventOps';
-import { EventsWorkbench, MODE_TABS, type ModeTab } from '@/components/events/EventsWorkbench';
-import { MobileTabBar } from '@/components/mobile/MobileTabBar';
-import {
-  LayoutDashboard as MTabDash,
-  CalendarDays as MTabCal,
-  MapPin as MTabPin,
-  Truck as MTabTruck,
-  Users as MTabUsers,
-  Ticket as MTabTicket,
-} from 'lucide-react';
-import { useLensNav } from '@/hooks/useLensNav';
+import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+import TheBoxOffice, { ROOMS, type Room } from '@/components/events/TheBoxOffice';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { ds } from '@/lib/design-system';
-import { cn } from '@/lib/utils';
-import { Sparkles, CalendarHeart, Globe2 } from 'lucide-react';
-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
-import { DTUExportButton } from '@/components/lens/DTUExportButton';
-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-
-/** Luma / Partiful: one invite feed, one host console, no accordion pile. */
-export type EventsView = ModeTab | 'host' | 'plan' | 'earth';
-
-const VIEWS: { id: EventsView; label: string; keys?: string; }[] = [
-  { id: 'dashboard', label: 'Discover', keys: 'd' },
-  { id: 'events', label: 'Events', keys: 'e' },
-  { id: 'host', label: 'Host', keys: 'h' },
-  { id: 'venues', label: 'Venues', keys: 'n' },
-  { id: 'vendors', label: 'Vendors', keys: 'v' },
-  { id: 'guests', label: 'Guests', keys: 'g' },
-  { id: 'runofshow', label: 'Run of show', keys: 'r' },
-  { id: 'budget', label: 'Budget', keys: 'b' },
-  { id: 'tickets', label: 'Tickets', keys: 't' },
-  { id: 'plan', label: 'Plan', keys: 'p' },
-  { id: 'earth', label: 'Earth' },
-];
-
-const WORKBENCH_VIEWS = new Set<EventsView>(MODE_TABS.map((t) => t.id));
+import { useLensNav } from '@/hooks/useLensNav';
 
 export default function EventsLensPage() {
   useLensNav('events');
-  useLensIdentity('events');
-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
-    useRealtimeLens('events');
-  const [activeView, setActive] = useState<EventsView>('dashboard');
-
-  useLensCommand(
-    [
-      { id: 'tab-events', keys: 'e', description: 'Events', category: 'navigation', action: () => setActive('events') },
-      { id: 'tab-dashboard', keys: 'd', description: 'Discover', category: 'navigation', action: () => setActive('dashboard') },
-      { id: 'tab-host', keys: 'h', description: 'Host console', category: 'navigation', action: () => setActive('host') },
-      { id: 'tab-vendors', keys: 'v', description: 'Vendors', category: 'navigation', action: () => setActive('vendors') },
-      { id: 'tab-venues', keys: 'n', description: 'Venues', category: 'navigation', action: () => setActive('venues') },
-      { id: 'tab-runofshow', keys: 'r', description: 'Run of show', category: 'navigation', action: () => setActive('runofshow') },
-      { id: 'tab-budget', keys: 'b', description: 'Budget', category: 'navigation', action: () => setActive('budget') },
-      { id: 'tab-tickets', keys: 't', description: 'Tickets', category: 'navigation', action: () => setActive('tickets') },
-      { id: 'tab-guests', keys: 'g', description: 'Guests', category: 'navigation', action: () => setActive('guests') },
-      { id: 'tab-plan', keys: 'p', description: 'Planning workbench', category: 'navigation', action: () => setActive('plan') },
-    ],
-    { lensId: 'events' },
-  );
-
-
+  const [room, setRoom] = useState<Room>('lobby');
+  const query = useSearchParams(), wanted = query?.get('room'), event = query?.get('event'), open = query?.get('open'), asked = ROOMS.find((r) => r.id === wanted)?.id;
+  useEffect(() => { if (asked) setRoom(asked); }, [asked]);
+  useLensCommand(ROOMS.map((r, i) => ({ id: `nav-${r.id}`, keys: String(i + 1), description: r.label, category: 'navigation' as const, action: () => setRoom(r.id) })), { lensId: 'events' });
   return (
     <LensShell lensId="events" asMain={false}>
-
-      <DepthBadge lensId="events" size="sm" className="ml-2" />
-      <NorthStarFrame
-        lensId="events"
-        crumb="Events"
-        subtitle="Invite, host, check in — Luma-dense, nothing invented."
-        actions={(
-          <>
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="events" data={realtimeData || {}} compact />
-            {realtimeAlerts.length > 0 && (
-              <span className="rounded-full bg-yellow-500/10 px-2.5 py-0.5 text-xs text-yellow-400">
-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
-              </span>
-            )}
-          </>
-        )}
-        tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, keys: v.keys }))}
-        activeTab={activeView}
-        onTab={(id) => setActive(id as EventsView)}
-        tabsLabel="Events views"
-        cta={{ label: 'Host an event', icon: Sparkles, onClick: () => setActive('host') }}
-      >
-        {WORKBENCH_VIEWS.has(activeView) && (
-              <EventsWorkbench
-                mode={activeView as ModeTab}
-                onOpenHost={() => setActive('host')}
-                onSelectMode={(m) => setActive(m)}
-              />
-            )}
-            {activeView === 'host' && (
-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-                <h2 className={ds.heading2}>Host console</h2>
-                <p className={cn(ds.textMuted, 'mb-3')}>Ticketing, floor, check-in, blasts — the real events engine.</p>
-                <EventOps />
-              </section>
-            )}
-            {activeView === 'plan' && (
-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-                <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
-                  <CalendarHeart className="w-4 h-4 text-neon-cyan" /> Planning workbench
-                </h2>
-                <EventPlanner />
-              </section>
-            )}
-            {activeView === 'earth' && (
-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-                <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
-                  <Globe2 className="w-4 h-4 text-emerald-400" /> NASA Earth events
-                </h2>
-                <p className={cn(ds.textMuted, 'mb-3')}>External EONET feed — reference only, not your guest list.</p>
-                <NasaEarthEvents />
-              </section>
-            )}
-
-        {realtimeData && (
-          <RealtimeDataPanel
-            domain="events"
-            data={realtimeData}
-            isLive={isLive}
-            lastUpdated={lastUpdated}
-            insights={realtimeInsights}
-            compact
-          />
-        )}
-        <MobileTabBar
-          tabs={[
-            { id: 'dashboard', label: 'Discover', icon: MTabDash },
-            { id: 'events', label: 'Events', icon: MTabCal },
-            { id: 'host', label: 'Host', icon: MTabTicket },
-            { id: 'venues', label: 'Venues', icon: MTabPin },
-            { id: 'vendors', label: 'Vendors', icon: MTabTruck },
-            { id: 'guests', label: 'Guests', icon: MTabUsers },
-          ]}
-          active={activeView}
-          onSelect={(id) => setActive(id as EventsView)}
-        />
-      </NorthStarFrame>
+      <TheBoxOffice key={`${event}${open}`} room={room} event={event} start={open} onRoomChange={setRoom} />
+      <CrossLensRecentsPanel lensId="events" hideWhenEmpty />
     </LensShell>
   );
 }

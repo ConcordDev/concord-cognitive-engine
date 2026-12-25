@@ -1,5 +1,9 @@
 # events — Feature Gap vs Eventbrite / Cvent
 
+> **Superseded (2026-12-25).** Events is now the Box Office. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/events.md`](../lens-dossiers/events.md). The rest is history.
+
 Category leader (2026): Eventbrite (ticketing) + Cvent (event management). Content fills via free public APIs (NASA EONET) + user uploads by design — this scores FEATURE parity, not content volume.
 Backend: `events` domain macros — pure-compute (budgetReconcile, advanceSheet, techRiderMatch, settlementCalc) plus substrate (event-create/list/detail/update/delete, task-add/toggle/delete, vendor-add/remove, events-dashboard).
 

@@ -2,7 +2,7 @@
 
 /**
  * Public, no-account viewer for token-scoped share links (creative proof
- * links, published event pages, shared docs pages, experience clips/reels,
+ * links, shared docs pages, experience clips/reels,
  * carpentry client job portals, nonprofit campaign pages).
  * Plain fetch against `/api/public-share/:kind/:id` — no cookie, no session.
  * The id is the only access control and resolves server-side to exactly one
@@ -10,9 +10,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, Loader2, MapPin, MessageSquare } from 'lucide-react';
+import { AlertTriangle, Loader2, MessageSquare } from 'lucide-react';
 
-export type ShareKind = 'proof' | 'event' | 'docs' | 'experience' | 'carpentry' | 'give';
+export type ShareKind = 'proof' | 'docs' | 'experience' | 'carpentry' | 'give';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- each kind returns its own server-defined shape */
 type Result = Record<string, any>;
@@ -119,39 +119,6 @@ function ProofView({ id, data, reload }: { id: string; data: Result; reload: () 
   );
 }
 
-function EventView({ data }: { data: Result }) {
-  const e = data.event || {};
-  const p = data.publicPage || {};
-  return (
-    <>
-      <p className="flex items-center gap-2 text-sm text-zinc-500"><CalendarDays className="h-4 w-4" /> {e.type || 'Event'}</p>
-      <h1 className="mt-1 text-4xl font-semibold">{p.headline || e.name}</h1>
-      {p.headline && p.headline !== e.name && <p className="mt-1 text-zinc-400">{e.name}</p>}
-      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-300">
-        {e.date && <span>{new Date(e.date).toString() === 'Invalid Date' ? String(e.date) : new Date(e.date).toLocaleString()}</span>}
-        {e.venue && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {typeof e.venue === 'string' ? e.venue : e.venue?.name}</span>}
-        <span>{data.attendeeCount ?? 0} registered</span>
-      </p>
-      {p.blurb && <p className="mt-5 whitespace-pre-wrap leading-relaxed text-zinc-200">{p.blurb}</p>}
-      {(data.tiers || []).length > 0 && (
-        <section className="mt-6">
-          <h2 className="text-lg font-medium">Tickets</h2>
-          <ul className="mt-3 space-y-2">
-            {data.tiers.map((t: Result) => (
-              <li key={t.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-[#111] p-3 text-sm">
-                <span>{t.name}{t.description ? <span className="block text-xs text-zinc-500">{t.description}</span> : null}</span>
-                <span className="text-right">{Number(t.price) > 0 ? `$${Number(t.price).toFixed(2)}` : 'Free'}
-                  <span className="block text-xs text-zinc-500">{t.soldOut ? 'Sold out' : `${t.remaining} left`}</span></span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-zinc-500">Registration for this event is handled by the organiser — contact them directly to reserve a spot.</p>
-        </section>
-      )}
-    </>
-  );
-}
-
 function CarpentryPortalView({ data }: { data: Result }) {
   const sh = data.share || {};
   const money = (n: unknown) => `$${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
@@ -253,7 +220,6 @@ export default function PublicShareView({ kind, id }: { kind: ShareKind; id: str
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
           </div>
         ) : kind === 'proof' ? <ProofView id={id} data={data} reload={() => void load()} />
-          : kind === 'event' ? <EventView data={data} />
           : kind === 'carpentry' ? <CarpentryPortalView data={data} />
           : kind === 'give' ? <GivePageView data={data} />
           : kind === 'docs' ? (

@@ -2052,7 +2052,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -9057,7 +9057,8 @@ function authMiddleware(req, res, next) {
   // widened to any other action. The single anonymous write is a proof-link
   // reviewer comment, itself token-scoped and body-capped.
   if (req.method === "GET" && /^\/api\/public-share\/(proof|event|docs|experience|carpentry|give)\/[^/]+$/.test(req.path)) return next();
-  if (req.method === "POST" && PUBLIC_PROOF_COMMENT_RE.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/public-share\/event\/[a-z0-9-]{3,80}\/photo$/.test(req.path)) return next();
+  if (req.method === "POST" && (PUBLIC_PROOF_COMMENT_RE.test(req.path) || PUBLIC_EVENT_RE.test(req.path))) return next();
 
   // Spectate public viewer — a read-only live world feed (spectator count +
   // goddess dispatches, no intervention) meant to be watchable by anyone
@@ -9299,7 +9300,7 @@ function productionWriteAuthMiddleware(req, res, next) {
   // Proof-link reviewer comments: one exact POST route, token-scoped and
   // rate-limited (write.proof-comment). Deliberately not a prefix entry above,
   // so no other write under /api/public-share/ is ever opened by it.
-  if (method === "POST" && PUBLIC_PROOF_COMMENT_RE.test(req.path)) return next();
+  if (method === "POST" && (PUBLIC_PROOF_COMMENT_RE.test(req.path) || PUBLIC_EVENT_RE.test(req.path))) return next();
   // INC-72: token-scoped inbound ingest webhook (exact route, not a prefix).
   if (method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
   // Debug lens Sentry-compatible ingest: key-scoped (exact route, not a
@@ -64918,7 +64919,7 @@ registerHeartbeat("calendar-reminders", {
 // Event and give pages are published-on-purpose pages addressed by slug.
 const _PUBLIC_SHARE_KINDS = {
   proof: { action: "creative.prooflink-public-get", param: "token", tokenPrefix: "pl" },
-  event: { action: "events.public-page", param: "slug" },
+  event: { action: "events.box-page", param: "slug" },
   docs: { action: "docs.share-public", param: "token", tokenPrefix: "shr" },
   experience: { action: "experience.share-public", param: "token", tokenPrefix: "share" },
   carpentry: { action: "carpentry.portalPublicView", param: "token", tokenPrefix: "cpt" },
@@ -64939,7 +64940,7 @@ function _runPublicShare(kind, id, action, extra) {
 app.get("/api/public-share/:kind/:id", async (req, res) => {
   try {
     if (!Object.prototype.hasOwnProperty.call(_PUBLIC_SHARE_KINDS, req.params.kind)) return res.status(404).json({ ok: false, error: "share_unavailable" });
-    const result = await _runPublicShare(req.params.kind, req.params.id);
+    const result = await _runPublicShare(req.params.kind, req.params.id, undefined, req.params.kind === "event" ? { r: String(req.get("x-event-ticket") || "").slice(0, 80) } : undefined);
     if (!result?.ok) return res.status(404).json({ ok: false, error: result?.error || "not_found" });
     res.json(result);
   } catch (e) {
@@ -64959,6 +64960,25 @@ app.post("/api/public-share/proof/:token/comment", perEndpointRateLimit("write.p
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
+
+// An event page's picture, a guest's reply, and the door link. No account needed: the
+// page is published on purpose, a reply is changed only with the secret on its own
+// ticket, and the door holds a key its host can switch off (lib/events/box.js).
+app.get("/api/public-share/event/:slug/photo", async (req, res) => {
+  const got = await _runPublicShare("event", req.params.slug, "events.box-page-photo");
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(got?.result?.data || "");
+  if (!m) return res.status(404).json({ ok: false, error: "not_found" });
+  res.set({ "Content-Type": m[1], "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" }).send(Buffer.from(m[2], "base64"));
+});
+async function _eventShareWrite(req, res, id, action, keys) {
+  try {
+    if (JSON.stringify(req.body || {}).length > 12_000) return res.status(413).json({ ok: false, error: "That is too long." });
+    const result = await _runPublicShare("event", id, action, Object.fromEntries(keys.filter((k) => req.body?.[k] !== undefined).map((k) => [k, req.body[k]])));
+    res.status(result?.ok ? 200 : 400).json(result?.ok ? result : { ok: false, error: result?.error || "That did not save.", already: result?.already, full: result?.full });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+}
+app.post("/api/public-share/event/:slug/reply", perEndpointRateLimit("write.event-reply"), (req, res) => _eventShareWrite(req, res, req.params.slug, "events.box-reply", ["r", "stop", "name", "email", "reply", "size", "people", "access", "answers", "note"]));
+app.post("/api/public-share/event-door", perEndpointRateLimit("write.event-door"), (req, res) => _eventShareWrite(req, res, "", "events.box-door", ["key", "do", "id", "code", "people", "at", "name", "size"]));
 
 // Spectate public viewer — anyone with the link watches a world's live feed
 // (spectator count + goddess dispatches), no account required, no
