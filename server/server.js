@@ -2530,6 +2530,7 @@ import { DOMAIN_TYPES as ATLAS_DOMAIN_TYPES, EPISTEMIC_CLASSES, initAtlasState, 
 import { createAtlasDtu, getAtlasDtu, searchAtlasDtus, promoteAtlasDtu, addAtlasLink, getScoreExplanation, recomputeScores, registerEntity, getEntity, getContradictions, getAtlasMetrics as getAtlasStoreMetrics } from "./emergent/atlas-store.js";
 import { runAntiGamingScan, getAntiGamingMetrics } from "./emergent/atlas-antigaming.js";
 import { runAutogenV2, getAutogenRun, acceptAutogenOutput, mergeAutogenOutput, propagateConfidence, getAutogenV2Metrics } from "./emergent/atlas-autogen-v2.js";
+import { saveSession, listSessions, getSession, sessionForProposal } from "./lib/council-records.js";
 import { councilResolve, getCouncilQueue, councilRequestSources, councilMerge, getCouncilActions, getCouncilMetrics } from "./emergent/atlas-council.js";
 import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
 // One ranker for For You and Following: the inline routes below and /api/social/feed/for-you share lib/social-feeds.js, so hide, show-less, muted authors and muted words apply on every path.
@@ -14738,7 +14739,7 @@ try {
    "_pipelineExecutions", "_rateLimits", "_costAccounting"].forEach(_ensureMap);
 
   // Feature Arrays
-  ["swarms", "_sessionRecordings", "episodes", "councilSessions",
+  ["swarms", "_sessionRecordings", "episodes",
    "delegatedTasks", "gardens", "bounties", "futures", "causalEdges",
    "mentorships", "battles", "timeCrystals", "_traces"].forEach(_ensureArr);
 
@@ -72377,7 +72378,7 @@ app.get("/api/atlas/autogen/metrics", (req, res) => {
 
 // ---- Atlas: Council Protocol ----
 app.post("/api/atlas/council/resolve", (req, res) => {
-  try { res.json(councilResolve(STATE, req.body || {})); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  try { res.json(councilResolve(STATE, { ...req.body, actor: req.user?.id })); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.get("/api/atlas/council/queue", (req, res) => {
@@ -72386,8 +72387,8 @@ app.get("/api/atlas/council/queue", (req, res) => {
 
 app.post("/api/atlas/council/request-sources", (req, res) => {
   try {
-    const { dtuId, claimIds, reason, actor } = req.body || {};
-    res.json(councilRequestSources(STATE, dtuId, claimIds || [], reason, actor || req.user?.id));
+    const { dtuId, claimIds, reason } = req.body || {};
+    res.json(councilRequestSources(STATE, dtuId, claimIds || [], reason, req.user?.id));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -77162,12 +77163,12 @@ const COUNCIL_ROLES = {
   },
 };
 
-if (!STATE.councilSessions) STATE.councilSessions = [];
-
 async function conveneCouncil(question, options = {}) {
   const session = {
     id: `council-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     question,
+    ownerId: options.ownerId || null,
+    proposalId: options.proposalId || null,
     domain: options.domain || null,
     context: options.context || "",
     status: "deliberating",
@@ -77179,9 +77180,7 @@ async function conveneCouncil(question, options = {}) {
     completedAt: null,
   };
 
-  STATE.councilSessions.push(session);
-  // Keep last 50 sessions
-  if (STATE.councilSessions.length > 50) STATE.councilSessions = STATE.councilSessions.slice(-50);
+  saveSession(db, session);
 
   // Gather opinions from each brain
   const brainNames = ["conscious", "subconscious", "utility", "repair"];
@@ -77210,13 +77209,15 @@ async function conveneCouncil(question, options = {}) {
 
         if (!result.ok) throw new Error(result.error || "Brain call failed");
 
-        const content = result.content || "";
+        const content = String(result.content || "").trim();
+        if (!content) throw new Error("No answer");
         const voteMatch = content.match(/VOTE:\s*(APPROVE|REJECT|MODIFY)/i);
         const confMatch = content.match(/CONFIDENCE:\s*(\d+)/);
         const analysisMatch = content.match(/ANALYSIS:\s*(.+?)(?=\nVOTE:|$)/s);
 
         return {
           brain: brainName,
+          answered: true,
           opinion: analysisMatch?.[1]?.trim() || content.slice(0, 200),
           vote: (voteMatch?.[1] || "abstain").toLowerCase(),
           confidence: confMatch ? parseInt(confMatch[1]) / 100 : 0.5,
@@ -77255,15 +77256,20 @@ async function conveneCouncil(question, options = {}) {
   session.consensus = normalizedScore > 0.3 ? "approve" : normalizedScore < -0.3 ? "reject" : "split";
   session.confidence = Math.abs(normalizedScore);
   session.status = "complete";
+  // With no member there to answer, there is no decision to report.
+  if (!Object.values(session.opinions).some((o) => o.answered)) Object.assign(session, { status: "unanswered", consensus: null, confidence: 0 });
   session.completedAt = new Date().toISOString();
+  saveSession(db, session);
+  if (session.status === "unanswered") return session;
 
   // Record as episode
   if (typeof createEpisode === "function") {
     try {
       createEpisode({
         type: "collaboration",
-        title: `Council: ${question.slice(0, 60)}`,
-        narrative: `The brain council deliberated on "${question}" and reached a ${session.consensus} consensus with ${Math.round(session.confidence * 100)}% confidence.`,
+        title: "The brain council met",
+        // Not the question: episodes are shared, and a session is its owner's.
+        narrative: `The brain council deliberated and reached a ${session.consensus} consensus with ${Math.round(session.confidence * 100)}% confidence.`,
         brainsUsed: brainNames,
         intensity: session.confidence,
         outcomes: [session.consensus],
@@ -77289,13 +77295,14 @@ async function conveneCouncil(question, options = {}) {
 
 // Brain Council API routes
 app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
-  const { question, domain, context } = req.body;
+  const { domain, context } = req.body || {};
+  const question = String(req.body?.question || "").trim().slice(0, 4000);
   if (!question) return res.status(400).json({ ok: false, error: "Question is required" });
 
   try {
-    const session = await conveneCouncil(question, { domain, context });
-    // Record who convened it (from the session) so only they can read it back.
-    if (session && typeof session === "object") session.ownerId = req.user?.id || req.actor?.userId || null;
+    // The owner comes from the login, so only they can read it back.
+    const ownerId = req.user?.id || req.actor?.userId || null;
+    const session = await conveneCouncil(question, { ownerId, domain: domain && String(domain).slice(0, 80), context: context && String(context).slice(0, 8000) });
     res.json({ ok: true, session });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -77303,21 +77310,31 @@ app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
 });
 
 app.get("/api/council/sessions", requireAuth(), (req, res) => {
-  const limit = parseInt(req.query.limit) || 20;
-  const mine = STATE.councilSessions.filter((s) => _councilCanSee(req, s));
-  res.json({
-    ok: true,
-    sessions: mine.slice(-limit).reverse(),
-    total: mine.length,
-  });
+  const ownerId = _councilCanSee(req, null) ? null : String(req.user?.id || req.actor?.userId || "");
+  res.json({ ok: true, ...listSessions(db, { ownerId, limit: req.query.limit }) });
 });
 
 app.get("/api/council/sessions/:id", requireAuth(), (req, res) => {
-  const session = STATE.councilSessions.find(s => s.id === req.params.id);
+  const session = getSession(db, req.params.id);
   // Someone else's session answers the same as a missing one.
   if (!session || !_councilCanSee(req, session)) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, session });
 });
+
+// Hands an auto-proposal to the brain council when an admin asks. Its answer is
+// advice kept with the session: the proposal stays open until a person decides.
+register("reflex", "ask_council", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
+  if (!db) return { ok: false, reason: "no_db" };
+  const p = db.prepare("SELECT id, title, body, status FROM council_proposals WHERE id = ?").get(String(input.id || ""));
+  if (!p) return { ok: false, reason: "proposal_not_found" };
+  const asked = sessionForProposal(db, p.id);
+  if (!asked && p.status !== "open") return { ok: false, reason: `already_${p.status}` };
+  const s = asked || await conveneCouncil(`Should Concord act on this finding from its own checks? ${p.title}`, { ownerId: ctx.actor?.userId, proposalId: p.id, context: p.body });
+  if (s.status === "deliberating") return { ok: false, reason: "still_deliberating", sessionId: s.id };
+  if (s.status === "unanswered") return { ok: false, reason: "no_member_answered", sessionId: s.id };
+  return { ok: true, sessionId: s.id, recommendation: s.consensus, confidence: s.confidence, opinions: s.opinions, advisory: true, alreadyAsked: !!asked };
+}, { note: "Ask the brain council about one open proposal. Records advice; decides and runs nothing. Admin only." });
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // END SPEC II WAVE 2

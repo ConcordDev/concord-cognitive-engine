@@ -43,6 +43,7 @@ import {
 } from "../lib/account-lifecycle.js";
 import { owner as paperTextOwner } from "../lib/research/ask.js";
 import { up as addResearchTables } from "../migrations/542_research_paper_text.js";
+import { up as addCouncilTables } from "../migrations/554_council_records.js";
 import { up as addMusicTables } from "../migrations/546_dtu_music_products.js";
 
 function createDb() {
@@ -183,6 +184,7 @@ function createDb() {
     );
   `);
   addResearchTables(db);
+  addCouncilTables(db);
   addMusicTables(db);
   return db;
 }
