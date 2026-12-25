@@ -1,0 +1,55 @@
+{
+  "kind": "concordia-addressables-catalog/v1",
+  "generatedFrom": "ASSET_MANIFEST.json",
+  "baseUrl": null,
+  "included": 12830,
+  "excludedBlockedPending": 12993,
+  "totalBytes": 4431492371,
+  "groups": [
+    {
+      "name": "animations/mixamo",
+      "count": 223,
+      "bytes": 68485206
+    },
+    {
+      "name": "freepacks/foozleui",
+      "count": 457,
+      "bytes": 33408283
+    },
+    {
+      "name": "freepacks/kaykit",
+      "count": 824,
+      "bytes": 42512782
+    },
+    {
+      "name": "freepacks/kenney",
+      "count": 5982,
+      "bytes": 86963783
+    },
+    {
+      "name": "freepacks/kenneyui",
+      "count": 3692,
+      "bytes": 7148816
+    },
+    {
+      "name": "freepacks/quaternius",
+      "count": 280,
+      "bytes": 393336015
+    },
+    {
+      "name": "hubkit",
+      "count": 796,
+      "bytes": 3159504160
+    },
+    {
+      "name": "images/cx-plates",
+      "count": 451,
+      "bytes": 44664382
+    },
+    {
+      "name": "models/organic",
+      "count": 125,
+      "bytes": 595468944
+    }
+  ]
+}

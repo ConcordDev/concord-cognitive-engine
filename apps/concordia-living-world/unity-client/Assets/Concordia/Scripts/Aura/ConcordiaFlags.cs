@@ -71,6 +71,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.cells — WF-03 terrain tiles / world cells. Default OFF.</summary>
         public const string WorldCells = "cf.world.cells";
 
+        /// <summary>cf.world.addressables — WF-04 addressables remote catalogs. Default OFF.</summary>
+        public const string WorldAddressables = "cf.world.addressables";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -88,6 +91,7 @@ namespace Concordia.Aura
             { MmoSingleStream, false },
             { QualityProfiles, false },
             { WorldCells, false },
+            { WorldAddressables, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
