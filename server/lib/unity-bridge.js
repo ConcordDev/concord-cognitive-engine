@@ -58,6 +58,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.save.serverFirst': false,
   'cf.save.autosave': false,
   'cf.save.playerState': false, // P0-23, FF_PLAYER_STATE
+  'cf.econ.vendors': false, // CI-03 hub NPC vendor panel/catalog
 });
 
 const FLAG_ENV = Object.freeze({
@@ -69,6 +70,7 @@ const FLAG_ENV = Object.freeze({
   'cf.save.serverFirst': 'CONCORDIA_FF_SAVE_SERVER_FIRST',
   'cf.save.autosave': 'CONCORDIA_FF_SAVE_AUTOSAVE',
   'cf.save.playerState': 'FF_PLAYER_STATE',
+  'cf.econ.vendors': 'CONCORDIA_FF_ECON_VENDORS',
 });
 
 /**

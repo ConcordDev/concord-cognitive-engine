@@ -49,6 +49,9 @@ namespace Concordia.Aura
         /// (server FF_PLAYER_STATE). Default OFF.</summary>
         public const string SavePlayerState = "cf.save.playerState";
 
+        /// <summary>cf.econ.vendors — CI-03 hub NPC vendor panel. Default OFF.</summary>
+        public const string EconVendors = "cf.econ.vendors";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -59,6 +62,7 @@ namespace Concordia.Aura
             { SaveServerFirst, false },
             { SaveAutosave, false },
             { SavePlayerState, false },
+            { EconVendors, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

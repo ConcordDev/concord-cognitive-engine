@@ -24,6 +24,7 @@ const EXPECTED_FLAGS = {
   "cf.save.serverFirst": false,
   "cf.save.autosave": false,
   "cf.save.playerState": false,
+  "cf.econ.vendors": false,
 };
 
 const stubDeps = {
