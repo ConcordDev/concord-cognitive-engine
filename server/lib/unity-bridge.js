@@ -104,6 +104,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.weaponSwitch': false, // SY-C05 weapon switching
   'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
   'cf.gear.inventoryModel': false, // SY-G01 inventory model
+  'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
 });
 
 const FLAG_ENV = Object.freeze({
@@ -160,6 +161,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.weaponSwitch': 'CONCORDIA_FF_COMBAT_WEAPON_SWITCH',
   'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
   'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
+  'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
 });
 
 /**
