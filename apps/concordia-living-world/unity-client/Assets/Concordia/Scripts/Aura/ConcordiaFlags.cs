@@ -308,6 +308,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.metro — WF-W02 Hub metro from server layout. Default OFF.</summary>
         public const string HubMetro = "cf.hub.metro";
 
+        /// <summary>cf.hub.crownRoads — WF-W11 Crown Roads + wayposts. Default OFF.</summary>
+        public const string HubCrownRoads = "cf.hub.crownRoads";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -404,6 +407,7 @@ namespace Concordia.Aura
             { HubOrganicPlacement, false },
             { HubHubkitFamilies, false },
             { HubMetro, false },
+            { HubCrownRoads, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

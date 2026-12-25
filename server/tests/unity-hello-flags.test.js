@@ -111,6 +111,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.organicPlacement": false, // CP-06
   "cf.hub.hubkitFamilies": false, // CP-08
   "cf.hub.metro": false, // WF-W02
+  "cf.hub.crownRoads": false, // WF-W11
 };
 
 const stubDeps = {

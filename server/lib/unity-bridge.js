@@ -145,6 +145,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.organicPlacement': false, // CP-06 Organic placement tables (125)
   'cf.hub.hubkitFamilies': false, // CP-08 HubKit family classification
   'cf.hub.metro': false, // WF-W02 Hub metro from server layout
+  'cf.hub.crownRoads': false, // WF-W11 Crown Roads + wayposts
 });
 
 const FLAG_ENV = Object.freeze({
@@ -242,6 +243,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.organicPlacement': 'CONCORDIA_FF_HUB_ORGANIC_PLACEMENT',
   'cf.hub.hubkitFamilies': 'CONCORDIA_FF_HUB_HUBKIT_FAMILIES',
   'cf.hub.metro': 'CONCORDIA_FF_HUB_METRO',
+  'cf.hub.crownRoads': 'CONCORDIA_FF_HUB_CROWN_ROADS',
 });
 
 /**
