@@ -151,6 +151,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.branchClue": false, // AD-A10
   "cf.quest.craftObjectives": false, // AD-A11
   "cf.quest.attendEvent": false, // AD-A12
+  "cf.quest.hubStories": false, // AD-A16
 };
 
 const stubDeps = {

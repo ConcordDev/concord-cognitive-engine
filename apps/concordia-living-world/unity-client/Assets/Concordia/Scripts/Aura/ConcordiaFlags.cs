@@ -428,6 +428,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.attendEvent — AD-A12 attend_event objective. Default OFF.</summary>
         public const string QuestAttendEvent = "cf.quest.attendEvent";
 
+        /// <summary>cf.quest.hubStories — AD-A16 Hub stories. Default OFF.</summary>
+        public const string QuestHubStories = "cf.quest.hubStories";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -564,6 +567,7 @@ namespace Concordia.Aura
             { QuestBranchClue, false },
             { QuestCraftObjectives, false },
             { QuestAttendEvent, false },
+            { QuestHubStories, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
