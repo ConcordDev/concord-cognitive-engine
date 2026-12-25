@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 
 test("CI-01 provenance -> currency", () => {
   for (const origin of ["gameplay", "npc_vendor", "game_made_item", "quest_reward"])
-    assert.equal(currencyForProvenance(origin), "sparks", origin);
+    {assert.equal(currencyForProvenance(origin), "sparks", origin);}
   assert.equal(currencyForProvenance("user_dtu_sale"), "concord_coin");
   assert.equal(currencyForProvenance("creator_storefront"), "concord_coin");
   assert.equal(currencyForProvenance("mystery"), null);

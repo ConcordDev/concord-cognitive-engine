@@ -19,7 +19,7 @@ async function withGateway(fn) {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try { return await fn(server.address().port, forwarded); }
-  finally { try { unity.close?.(); } catch {} await new Promise((r) => server.close(r)); }
+  finally { try { unity.close?.(); } catch { /* already closed */ } await new Promise((r) => server.close(r)); }
 }
 function connect(port) {
   return new Promise((resolve, reject) => {

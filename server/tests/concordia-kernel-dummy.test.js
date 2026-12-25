@@ -32,7 +32,7 @@ test("SY-C19 server acks 10/10 dummy strikes", async () => {
         if (msg.evt === "hello" && !sent) {
           sent = true;
           for (let i = 0; i < 10; i++)
-            ws.send(JSON.stringify({ evt: "npc:attack", data: { npcId: "TEST-dummy", worldId: "concordia-hub" } }));
+            {ws.send(JSON.stringify({ evt: "npc:attack", data: { npcId: "TEST-dummy", worldId: "concordia-hub" } }));}
         }
         if (msg.evt !== "npc:attack:ack") return;
         got.push(msg.data);

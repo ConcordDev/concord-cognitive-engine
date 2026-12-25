@@ -19,7 +19,7 @@ async function withGateway(fn) {
   const unity = mountUnityGateway(server, { ...deps });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try { return await fn(server.address().port, unity); }
-  finally { try { unity.close?.(); } catch {} await new Promise((r) => server.close(r)); }
+  finally { try { unity.close?.(); } catch { /* already closed */ } await new Promise((r) => server.close(r)); }
 }
 function connect(port, authData) {
   return new Promise((resolve, reject) => {
@@ -82,7 +82,7 @@ test("MU-06 resume reattaches user+rooms, dedupes presence, idempotent", async (
       // A bogus token does not resume (fresh session, honest resumed:false).
       const d = await connect(port, { token: "good", resumeToken: "bogus-token-TEST" });
       assert.equal(d.hello.resumed, false);
-      for (const x of [a, b, c, d]) try { x.ws.close(); } catch {}
+      for (const x of [a, b, c, d]) try { x.ws.close(); } catch { /* already closed */ }
     });
   } finally { delete process.env.CONCORDIA_FF_MMO_RESUME; }
 });
