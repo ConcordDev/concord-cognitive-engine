@@ -20,6 +20,9 @@ function renderUpload() {
   );
 }
 
+/** The upload runs on after its request, so a test that stops early leaves it setting state on a page that is gone. */
+const settled = () => screen.findByText('Upload Complete', {}, { timeout: 3000 });
+
 function makeFile(name = 'song.mp3', type = 'audio/mpeg', content = 'hello-world') {
   const file = new File([content], name, { type });
   // jsdom's File/Blob doesn't implement arrayBuffer() — polyfill for this
@@ -62,6 +65,7 @@ describe('MediaUpload — honest upload progress', () => {
     // since unrelated dependencies may legitimately use it for something
     // else (e.g. a DOM id) — that's out of scope for this fix.
     randomSpy.mockRestore();
+    await settled();
   });
 
   it('drives the progress bar from the real onUploadProgress signal, not a timer', async () => {
@@ -84,5 +88,6 @@ describe('MediaUpload — honest upload progress', () => {
     fireEvent.click(screen.getByRole('button', { name: /^upload$/i }));
 
     await waitFor(() => expect(screen.getByText('50%')).toBeInTheDocument());
+    await settled();
   });
 });

@@ -24,6 +24,9 @@ vi.mock('next/font/google', () => {
   });
   return {
     DM_Sans: face('DM Sans'),
+    // Travel — the Steamer Trunk (components/travel/trunk/fonts.ts)
+    Abril_Fatface: face('Abril Fatface'),
+    Alegreya_Sans: face('Alegreya Sans'),
     // Finance — the Envelope Desk (components/finance/desk/deskFonts.ts)
     Besley: face('Besley'),
     Libre_Franklin: face('Libre Franklin'),
@@ -37,6 +40,9 @@ vi.mock('next/font/google', () => {
     Montserrat: face('Montserrat'),
     // Lab, The Bench (components/lab/benchFonts.ts)
     Inter: face('Inter'),
+    // Restaurant — The Pass (components/restaurant/pass/fonts.ts)
+    Antonio: face('Antonio'),
+    Host_Grotesk: face('Host Grotesk'),
     // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
     Petrona: face('Petrona'),
     // Death Insurance — the Sealed Envelope (components/death-insurance/envelope/fonts.ts)

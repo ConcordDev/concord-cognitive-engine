@@ -53,8 +53,19 @@ kit shares behaviour and guarantees, never a look: the identity is still the len
 - Read `docs/lens-specs/<lens>-capability-map.md` if it exists. Trust the
   code over it.
 
+- **Use it, merge it, or retire it** (owner, 2026-12-24). A large share of the
+  backend has no button leading to it. For this app, give every action one of
+  these, and list the result in the dossier:
+  - **Use:** it does something worth having, so a screen does it.
+  - **Merge:** another action now does the job. Keep the old name working if
+    agents or other apps call it.
+  - **Retire:** it is wrong, fake or pointless. Remove it with its tests.
+  - **Held:** it belongs to another app, or needs a key, moderation or a
+    source. Say which.
+
 **Gate:** you can name the user's core job, every surface that serves it,
 and every duplicate or dead surface.
+No action is left without one of the four.
 
 ## 2. Agree the identity before writing code
 
@@ -246,6 +257,8 @@ inlay, a grain). `tests/app-frame.test.ts` fails if two apps share a material or
 | `crypto` | **The Coin Cabinet** (approved 2026-12-22): a collector's cabinet; each coin sits in a velvet recess with its catalogue card beside it | A numismatist's coin cabinet and auction catalogue; CoinTracker and Zerion for what a holder needs to know | charcoal-navy wood, dark teal velvet, brass label holders, cream card; mint is the only action colour | Marcellus (headings, coin letters), Wix Madefor Text (everything else) | coins are sized by their share of the cabinet, and the one you pick turns over to show it | `components/crypto/cabinet/cabinet.module.css` |
 | `bounties` | **The Commission Board** (approved 2026-12-22): a bright public noticeboard; printed cards pinned to plaster in an oak frame, and the one you open laid out beside it | A town hall noticeboard; Trello for seeing where work stands, GitHub issues for handing it in and answering it | cream plaster, pale oak, warm white card; each kind of work has its own printed tab; deep teal is the only action colour | Rokkitt (headings, card titles), Cabin (everything else) | a card drops into place under its pin when its work moves on | `components/bounties/board/board.module.css` |
 | `death-insurance` | **The Sealed Envelope** (approved 2026-12-22): one envelope on a desk, with what is in it showing above the fold | Everplans for gathering family papers; a letter on good stationery for the feel | ivory laid paper with a fine grain, lamplight from the upper left; plum belongs to the wax seal alone, sage is the only action colour | Bellefair (headings, the address), Lato (everything else) | once the server has a letter it folds, slides in, the flap comes down and the wax is pressed; the wax is lit and its shine follows the pointer | `components/death-insurance/envelope/envelope.module.css` |
+| `restaurant` | **The Pass** (approved 2026-12-22): a kitchen's service pass; paper tickets clipped to an aluminium rail on subway tile | A real ticket rail and spike; Toast and Resy for the book and floor, meez for plate costs | white subway tile, brushed aluminium, warm paper, oak floor; allergen purple is the only action colour | Antonio (headings, figures), Host Grotesk (everything else) | a ticket leaves the rail for the spike only once the server has the party seated, the delivery in or the last prep job done | `components/restaurant/pass/pass.module.css` |
+| `travel` | **The Steamer Trunk** (approved 2026-12-22): a trunk's lid covered in the labels of everything booked | Real steamer trunks and hotel labels of the 1930s; TripIt for getting bookings in, Wanderlog for the days | khaki canvas, cognac leather, brass, cream label paper; deco jade is the only action colour | Abril Fatface (headings, labels), Alegreya Sans (everything else) | a label is glued to the lid only once the server has saved a booking with its confirmation code | `components/travel/trunk/trunk.module.css` |
 | `realestate` | **The Estate Agent Window**: homes on lit cards, hung on brass rails behind green glass | A high-street estate agent's window; Zillow and Redfin for the monthly cost and comparison | bottle-green glass, cream cards, brass rails, slate ink; coral is only for the main action | Petrona (names, prices), Public Sans (everything else) | homes hang on the rails with stickers for shortlisted and ruled out; a home without a photo shows its door number | `components/realestate/window/window.module.css` |
 | `lab` | **The Bench** (approved 2026-12-22): a stainless bench with everything in reach; full-height panels, never floating cards | Benchling for records; a real titration bench for the feel | lab-coat white, brushed stainless, borosilicate green-grey; flame orange is only ever the next thing to do | Inter (words), IBM Plex Mono (every number and id) | the burette empties as steps are recorded; a green ink seal stamps and locks a page only when the server has signed it | `components/lab/bench.module.css` |
 | `engineering` | **The Calc Pad** (approved 2026-12-22): one beam per sheet of green computation paper, worked from the drawing to a double-ruled answer box, with the title block along the bottom | An engineer's hand calc on a pad; ClearCalcs and Tekla Tedds for clause-by-clause checks | pale green 20 px grid paper, white input rail, graphite ink; engineer's blue is the only action colour; red only for a check that fails | Architects Daughter (sheet headings), Hanken Grotesk (controls), IBM Plex Mono (every number) | the load, supports, braces and section draw themselves as they are typed; the answer greys to "Out of date" the moment an input changes | `components/engineering/pad/pad.module.css`, older rooms through `components/lens/skins/calcpad.css` |

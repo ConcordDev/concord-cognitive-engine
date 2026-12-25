@@ -1,5 +1,5 @@
 // Contract tests for the travel TripAdvisor + Hopper 2026-parity macros
-// (trips, itineraries, places + reviews, bookings, price watches,
+// (trips, itineraries, places + reviews, bookings,
 // budgets, documents, checklists). Compute/API macros covered in
 // travel-domain-parity.test.js.
 
@@ -102,25 +102,6 @@ describe("travel.booking-* + budget", () => {
   });
 });
 
-describe("travel.price-watch (Hopper shape)", () => {
-  it("tracks price history, trend and buy/wait recommendation", () => {
-    const w = call("price-watch-create", ctxA, { subject: "SFO→NRT", kind: "flight", targetPrice: 700, currentPrice: 950 }).result.watch;
-    call("price-watch-update", ctxA, { id: w.id, price: 880 });   // falling
-    let list = call("price-watch-list", ctxA, {});
-    assert.equal(list.result.watches[0].trend, "falling");
-    assert.equal(list.result.watches[0].recommendation, "wait");
-    call("price-watch-update", ctxA, { id: w.id, price: 680 });   // below target
-    list = call("price-watch-list", ctxA, {});
-    assert.equal(list.result.watches[0].belowTarget, true);
-    assert.equal(list.result.watches[0].recommendation, "buy_now");
-    assert.equal(list.result.triggered, 1);
-  });
-
-  it("rejects non-positive prices", () => {
-    assert.equal(call("price-watch-create", ctxA, { subject: "X", currentPrice: 0 }).ok, false);
-  });
-});
-
 describe("travel.documents + checklist", () => {
   it("documents flag expiry status", () => {
     call("travel-doc-add", ctxA, { title: "Passport", kind: "passport", expiryDate: "2020-01-01" });
@@ -142,14 +123,13 @@ describe("travel.documents + checklist", () => {
 });
 
 describe("travel.travel-dashboard", () => {
-  it("aggregates upcoming trips, watches and bookings", () => {
+  it("counts one person's trips and bookings, never another's", () => {
     const t = newTrip(ctxA, { startDate: "2099-01-01", endDate: "2099-01-10" });
     call("booking-add", ctxA, { tripId: t.id, type: "flight", cost: 500 });
-    call("price-watch-create", ctxA, { subject: "X", targetPrice: 100, currentPrice: 90 });
+    call("booking-add", ctxB, { tripId: newTrip(ctxB).id, type: "flight", cost: 9000 });
     const d = call("travel-dashboard", ctxA, {});
     assert.equal(d.result.upcomingTrips, 1);
     assert.equal(d.result.nextTrip.name, "Japan 2026");
-    assert.equal(d.result.watchesTriggered, 1);
     assert.equal(d.result.totalBooked, 500);
   });
 });

@@ -4,7 +4,7 @@
 // the new "Photos" tab on PatientChartPanel. Every assertion checks the
 // ACTUAL healthcare.photo-notes-add macro call the UI made (patientId +
 // a real base64 data: URL read via FileReader, exactly the idiom used by
-// TravelDocsPanel.tsx) and that the rendered analysisResult is the REAL
+// PjTaskDetail.tsx) and that the rendered analysisResult is the REAL
 // value the mocked backend returned — never a client-fabricated placeholder.
 // A failed/unavailable vision call must surface as an honest error and must
 // NOT add a fake "analyzed" entry to the chart.

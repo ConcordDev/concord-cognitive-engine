@@ -2,18 +2,11 @@
 //
 // Travel lens — parity vs Google Flights / Kayak / Expedia for the
 // computational + reference layer. Real-data integrations cover:
-//   • Currency conversion via the European Central Bank-backed
-//     https://api.exchangerate.host (free, no key)
-//   • REST Countries (https://restcountries.com) for country reference
-//     data (visa-required, currency, language, capital, population) —
-//     free, no key, GDP-of-Belgium-class authoritative source.
-//   • Pure-compute helpers for trip budget, packing list, jet-lag.
+//   • Currency conversion at the European Central Bank's daily rates
+//   • Country facts, airports and time zones from open datasets in lib/travel
+//   • Weather (Open-Meteo), places (OpenStreetMap), aircraft (OpenSky)
 //
-// Per the "everything must be real" directive: no flight price
-// synthesis (real flight prices require a paid API like Amadeus or
-// Skyscanner); the budget macro is pure math on user inputs, and the
-// visa macro hits the real REST Countries reference instead of a
-// hand-curated table.
+// No fares or ticket prices: Concord never sells travel, and it does not guess.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
@@ -25,9 +18,11 @@ import { nominatimSearch } from "../lib/geo-feed-sources.js";
 // the honesty contract this module mirrors). Read-only import; gmail.js
 // itself is never modified.
 import { readGmailMessages, readGmailMessage } from "../lib/connector-client.js";
+import { FRANKFURTER_ATTRIBUTION, getFrankfurterLatest } from "../lib/market-feed-sources.js";
+import { countryNamed } from "../lib/travel/geo.js";
+import { registerTravelSample } from "../lib/travel/sample.js";
+import { registerTravelTrunk } from "../lib/travel/trunk.js";
 
-const EXCHANGE_API = "https://api.exchangerate.host";
-const REST_COUNTRIES_API = "https://restcountries.com/v3.1";
 
 // Real gate mirrors domains/gmail.js's own kill-switch (same env var) so an
 // operator who disables Gmail globally also disables this lens's use of it —
@@ -82,277 +77,24 @@ export function parseBookingEmail(text) {
 
 export default function registerTravelActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
-  /**
-   * trip-budget — Pure-compute trip cost breakdown. No price synthesis;
-   * caller supplies known flight cost (or omits and gets a derived
-   * estimate from style + days only, with a clear `derived:true` flag).
-   */
-  registerLensAction("travel", "tripBudget", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const days = parseInt(data.days, 10) || 7;
-    const destination = data.destination || "unknown";
-    const style = (data.travelStyle || "moderate").toLowerCase();
-    const dailyRates = { budget: 50, moderate: 150, luxury: 400 };
-    const daily = dailyRates[style] || 150;
-    const userFlightCost = parseFloat(data.flightCost);
-    const flights = Number.isFinite(userFlightCost) ? userFlightCost : daily * 3;
-    const accommodation = daily * 0.4 * days;
-    const food = daily * 0.25 * days;
-    const activities = daily * 0.2 * days;
-    const transport = daily * 0.15 * days;
-    const total = flights + accommodation + food + activities + transport;
-    return {
-      ok: true,
-      result: {
-        destination, days, style,
-        breakdown: {
-          flights: Math.round(flights),
-          accommodation: Math.round(accommodation),
-          food: Math.round(food),
-          activities: Math.round(activities),
-          localTransport: Math.round(transport),
-        },
-        totalEstimate: Math.round(total),
-        perDay: Math.round(total / days),
-        flightCostSource: Number.isFinite(userFlightCost) ? "user" : "derived",
-        tip: "Add 10-15% buffer for unexpected expenses. For real flight prices, query Amadeus / Skyscanner / Kiwi APIs.",
-      },
-    };
-  });
-
-  /**
-   * packing-list — Reference list, climate- and purpose-aware.
-   */
-  registerLensAction("travel", "packingList", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const climate = (data.climate || "temperate").toLowerCase();
-    const days = parseInt(data.days, 10) || 7;
-    const purpose = (data.purpose || "leisure").toLowerCase();
-    const base = ["Passport/ID", "Phone + charger", "Medications", "Travel insurance docs", "Cash + cards"];
-    const clothing = climate === "tropical"
-      ? [`Light shirts x${Math.min(days, 5)}`, "Shorts x3", "Swimsuit", "Sandals", "Sun hat", "Rain jacket"]
-      : climate === "cold"
-      ? [`Warm layers x${Math.min(days, 5)}`, "Pants x3", "Winter jacket", "Boots", "Gloves + hat", "Scarf"]
-      : [`Mix of layers x${Math.min(days, 5)}`, "Pants x3", "Light jacket", "Walking shoes", "Dress shoes"];
-    const extras = purpose === "business"
-      ? ["Suit/formal wear", "Laptop", "Business cards", "Presentation materials"]
-      : purpose === "adventure"
-      ? ["Hiking boots", "Daypack", "Water bottle", "First aid kit", "Headlamp"]
-      : ["Camera", "Book/kindle", "Sunglasses", "Snacks"];
-    return {
-      ok: true,
-      result: {
-        essentials: base, clothing, purposeSpecific: extras,
-        totalItems: base.length + clothing.length + extras.length,
-        tip: "Roll clothes to save space; wear bulkiest items on plane",
-      },
-    };
-  });
-
-  /**
-   * jet-lag — Pure-compute recovery estimate based on timezone shift.
-   */
-  registerLensAction("travel", "jetlagCalc", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const timezoneShift = parseInt(data.timezoneShift, 10) || 0;
-    const direction = (data.direction || "east").toLowerCase();
-    const recoveryDays = Math.ceil(Math.abs(timezoneShift) * (direction === "east" ? 1.5 : 1));
-    return {
-      ok: true,
-      result: {
-        timezoneShift: `${timezoneShift} hours ${direction}`,
-        recoveryDays,
-        severity: Math.abs(timezoneShift) > 8 ? "severe" : Math.abs(timezoneShift) > 4 ? "moderate" : "mild",
-        tips: [
-          "Adjust sleep schedule 1-2 days before",
-          "Stay hydrated on flight",
-          "Get sunlight at destination morning",
-          "Avoid alcohol and caffeine",
-          "Set watch to destination time on departure",
-        ],
-        melatoninTiming: direction === "east"
-          ? "Take at destination bedtime"
-          : "Take 2 hours before desired sleep",
-      },
-    };
-  });
-
-  /**
-   * country-info — Real reference data for a destination country via
-   * REST Countries (free, no API key). Returns capital, currencies,
-   * languages, region, population, timezones, calling code, driving
-   * side, postal code format, and the WGS84 lat/lng of the country
-   * centroid.
-   *
-   * params: { country: ISO 3166-1 alpha-2/alpha-3 code OR common name }
-   */
+  /** A country's money, languages, calling code and side of the road, from the dataset kept in lib/travel. */
   registerLensAction("travel", "country-info", async (_ctx, _artifact, params = {}) => {
     const country = String(params.country || "").trim();
     if (!country) return { ok: false, error: "country required (e.g. 'JP' or 'Japan')" };
-    // Use /alpha for code lookup, /name for fuzzy name lookup
-    const isCode = /^[A-Za-z]{2,3}$/.test(country);
-    const url = isCode
-      ? `${REST_COUNTRIES_API}/alpha/${encodeURIComponent(country)}`
-      : `${REST_COUNTRIES_API}/name/${encodeURIComponent(country)}?fullText=false`;
-    try {
-      const r = await fetch(url);
-      if (!r.ok) {
-        if (r.status === 404) return { ok: false, error: `country not found: ${country}` };
-        throw new Error(`rest countries ${r.status}`);
-      }
-      const arr = await r.json();
-      const c = Array.isArray(arr) ? arr[0] : arr;
-      if (!c) return { ok: false, error: "country lookup returned no data" };
-      // v3.1 answers HTTP 200 with { success:false, errors:[...] } after
-      // deprecation. That object is not a country. A demo v5 key is not
-      // used here: it returns one fixed country for every query.
-      if (c.success === false) {
-        const msg = Array.isArray(c.errors) && c.errors[0] && c.errors[0].message
-          ? String(c.errors[0].message)
-          : "country lookup unavailable";
-        return { ok: false, error: msg };
-      }
-      if (!c.cca2) return { ok: false, error: "country lookup returned no country code" };
-      return {
-        ok: true,
-        result: {
-          name: c.name?.common,
-          officialName: c.name?.official,
-          iso2: c.cca2,
-          iso3: c.cca3,
-          capital: c.capital?.[0] || null,
-          region: c.region,
-          subregion: c.subregion,
-          population: c.population,
-          areaKm2: c.area,
-          currencies: c.currencies ? Object.entries(c.currencies).map(([code, v]) => ({ code, name: v.name, symbol: v.symbol })) : [],
-          languages: c.languages ? Object.values(c.languages) : [],
-          timezones: c.timezones || [],
-          callingCode: c.idd?.root ? `${c.idd.root}${c.idd.suffixes?.[0] || ""}` : null,
-          drivingSide: c.car?.side || null,
-          postalCodeFormat: c.postalCode?.format || null,
-          latlng: c.latlng || null,
-          flag: c.flags?.svg || null,
-          coatOfArms: c.coatOfArms?.svg || null,
-          source: "rest-countries",
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `rest countries unreachable: ${e instanceof Error ? e.message : String(e)}` };
-    }
+    const c = countryNamed(country);
+    return c ? { ok: true, result: { ...c, iso2: c.code, source: "mledoze/countries" } } : { ok: false, error: `country not found: ${country}` };
   });
 
-  /**
-   * currency-convert — Real exchange rate lookup via exchangerate.host
-   * (ECB-backed, free, no API key). Converts an amount from one
-   * currency to another at the current ECB reference rate.
-   *
-   * params: { amount: number, from: ISO-4217 code, to: ISO-4217 code, date?: "YYYY-MM-DD" }
-   */
+  /** What an amount comes to in another currency, at the European Central Bank's latest daily rate. */
   registerLensAction("travel", "currency-convert", async (_ctx, _artifact, params = {}) => {
-    const amount = Number(params.amount);
-    const from = String(params.from || "").toUpperCase().trim();
-    const to = String(params.to || "").toUpperCase().trim();
+    const amount = Number(params.amount), from = String(params.from || "").toUpperCase().trim(), to = String(params.to || "").toUpperCase().trim();
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount > 0 required" };
-    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
-      return { ok: false, error: "from / to must be ISO-4217 codes (e.g. USD, EUR, JPY)" };
-    }
-    const dateSeg = params.date && /^\d{4}-\d{2}-\d{2}$/.test(String(params.date)) ? `/${params.date}` : "";
-    const url = `${EXCHANGE_API}${dateSeg}/convert?from=${from}&to=${to}&amount=${amount}`;
-    try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`exchangerate ${r.status}`);
-      const data = await r.json();
-      if (!data?.success && data?.success !== undefined) {
-        return { ok: false, error: `exchangerate.host returned ${data.error?.info || "failure"}` };
-      }
-      const rate = data.info?.rate ?? data.info?.quote ?? null;
-      const result = data.result;
-      if (result == null) return { ok: false, error: "exchangerate.host returned no result" };
-      return {
-        ok: true,
-        result: {
-          from, to, amount,
-          rate,
-          converted: Math.round(result * 10000) / 10000,
-          date: data.date,
-          source: "exchangerate.host (ECB)",
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `exchangerate unreachable: ${e instanceof Error ? e.message : String(e)}` };
-    }
+    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return { ok: false, error: "from / to must be ISO-4217 codes (e.g. USD, EUR, JPY)" };
+    const r = from === to ? { ok: true, data: { rates: { [to]: 1 }, date: null } } : await getFrankfurterLatest({ base: from, symbols: [to] });
+    const rate = Number(r.data?.rates?.[to]);
+    if (!r.ok || !(rate > 0)) return { ok: false, error: r.ok || r.httpStatus === 404 ? `There is no daily rate from ${from} to ${to}.` : "The exchange rate isn't answering right now." };
+    return { ok: true, result: { from, to, amount, rate, converted: Math.round(amount * rate * 100) / 100, date: r.data.date, source: FRANKFURTER_ATTRIBUTION } };
   });
-
-  /**
-   * visa-check — Real visa requirements lookup. Replaces the
-   * hardcoded visa-free table with REST Countries' authoritative
-   * country reference + a tiered approach:
-   *   1. Common Travel Area, EU/EEA freedom-of-movement, USMCA, and
-   *      well-documented bilateral arrangements ship as built-in
-   *      truth-tables (these change rarely and are public knowledge).
-   *   2. Anything not in those tables falls through to a clear
-   *      "consult official embassy" response — never synthesize visa
-   *      requirements (legal-grade data).
-   *
-   * Per directive: no hand-curated 24-country table presented as
-   * if it were comprehensive — own the gap honestly.
-   */
-  registerLensAction("travel", "visaCheck", (_ctx, artifact, _params) => {
-  try {
-    const data = artifact?.data || {};
-    const passport = (data.passportCountry || "US").toUpperCase().trim();
-    const destination = (data.destination || "").toUpperCase().trim();
-    const duration = parseInt(data.durationDays, 10) || 14;
-    if (!destination) return { ok: false, error: "destination required (ISO-2 country code)" };
-    // EU/EEA member states have freedom of movement within Schengen.
-    const SCHENGEN = new Set([
-      "AT","BE","BG","HR","CZ","DK","EE","FI","FR","DE","GR","HU","IS",
-      "IT","LV","LI","LT","LU","MT","NL","NO","PL","PT","RO","SK","SI",
-      "ES","SE","CH",
-    ]);
-    const EU = new Set([
-      "AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU",
-      "IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE",
-    ]);
-    const CTA = new Set(["GB","IE"]); // UK ↔ Ireland Common Travel Area
-    const USMCA = new Set(["US","CA","MX"]);
-    let arrangement = null;
-    let visaRequired = null;
-    let maxFreeStay = null;
-    if (EU.has(passport) && SCHENGEN.has(destination)) {
-      arrangement = "schengen-freedom-of-movement"; visaRequired = false; maxFreeStay = "unlimited";
-    } else if (CTA.has(passport) && CTA.has(destination)) {
-      arrangement = "common-travel-area"; visaRequired = false; maxFreeStay = "unlimited";
-    } else if (USMCA.has(passport) && USMCA.has(destination)) {
-      arrangement = "usmca-bilateral"; visaRequired = duration > 180; maxFreeStay = "180 days";
-    }
-    if (arrangement) {
-      return {
-        ok: true,
-        result: {
-          passport, destination, duration,
-          arrangement,
-          visaRequired,
-          maxFreeStay,
-          source: "built-in-bilateral-tables",
-          disclaimer: "Always verify current entry requirements with the destination's embassy.",
-        },
-      };
-    }
-    return {
-      ok: true,
-      result: {
-        passport, destination, duration,
-        arrangement: null,
-        visaRequired: null,
-        maxFreeStay: null,
-        source: "unknown",
-        disclaimer: "Visa requirements not in built-in bilateral tables. Concord does not synthesize visa requirements (legal-grade data). Consult the destination embassy's official website or use a licensed visa service (VisaHQ, iVisa).",
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
 
   // ─── TripAdvisor + Hopper 2026 parity — trip planning ───────────────
   // Trips, itineraries, saved places + reviews, bookings, Hopper-style
@@ -747,78 +489,6 @@ export default function registerTravelActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
-  // ── Hopper-style price watches ──────────────────────────────────────
-  registerLensAction("travel", "price-watch-create", (ctx, _a, params = {}) => {
-  try {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const subject = tvclean(params.subject, 160);
-    if (!subject) return { ok: false, error: "subject required (e.g. 'SFO→NRT' or hotel name)" };
-    const currentPrice = tvnum(params.currentPrice);
-    if (currentPrice <= 0) return { ok: false, error: "currentPrice must be > 0" };
-    const watch = {
-      id: tvid("pw"), subject,
-      kind: ["flight", "hotel", "car"].includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "flight",
-      targetPrice: Math.max(0, tvnum(params.targetPrice)),
-      history: [{ price: Math.round(currentPrice * 100) / 100, at: tvnow() }],
-      createdAt: tvnow(),
-    };
-    tvlistB(s.priceWatches, tvaid(ctx)).push(watch);
-    saveTravelState();
-    return { ok: true, result: { watch } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  function watchView(w) {
-    const current = w.history[w.history.length - 1].price;
-    const first = w.history[0].price;
-    let trend = "flat";
-    if (w.history.length >= 2) {
-      const prev = w.history[w.history.length - 2].price;
-      trend = current > prev ? "rising" : current < prev ? "falling" : "flat";
-    }
-    const belowTarget = w.targetPrice > 0 && current <= w.targetPrice;
-    // Hopper-style: buy when at/below target or trending up; wait when falling.
-    const recommendation = belowTarget ? "buy_now" : trend === "rising" ? "buy_soon" : trend === "falling" ? "wait" : "watch";
-    return {
-      id: w.id, subject: w.subject, kind: w.kind, targetPrice: w.targetPrice,
-      currentPrice: current, lowestSeen: Math.min(...w.history.map((h) => h.price)),
-      changeFromStart: Math.round((current - first) * 100) / 100,
-      observations: w.history.length, trend, belowTarget, recommendation,
-      history: w.history,
-    };
-  }
-
-  registerLensAction("travel", "price-watch-list", (ctx, _a, _params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const watches = (s.priceWatches.get(tvaid(ctx)) || []).map(watchView);
-    return {
-      ok: true,
-      result: { watches, count: watches.length, triggered: watches.filter((w) => w.belowTarget).length },
-    };
-  });
-
-  registerLensAction("travel", "price-watch-update", (ctx, _a, params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const watch = (s.priceWatches.get(tvaid(ctx)) || []).find((w) => w.id === params.id);
-    if (!watch) return { ok: false, error: "price watch not found" };
-    const price = tvnum(params.price);
-    if (price <= 0) return { ok: false, error: "price must be > 0" };
-    watch.history.push({ price: Math.round(price * 100) / 100, at: tvnow() });
-    if (watch.history.length > 60) watch.history = watch.history.slice(-60);
-    saveTravelState();
-    return { ok: true, result: { watch: watchView(watch) } };
-  });
-
-  registerLensAction("travel", "price-watch-delete", (ctx, _a, params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.priceWatches.get(tvaid(ctx)) || [];
-    const i = arr.findIndex((w) => w.id === params.id);
-    if (i < 0) return { ok: false, error: "price watch not found" };
-    arr.splice(i, 1);
-    saveTravelState();
-    return { ok: true, result: { deleted: params.id } };
-  });
-
   // ── Budget ──────────────────────────────────────────────────────────
   registerLensAction("travel", "budget-set", (ctx, _a, params = {}) => {
     const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1163,17 +833,14 @@ export default function registerTravelActions(registerLensAction) {
     const trips = s.trips.get(userId) || [];
     const upcoming = trips.filter((t) => t.startDate && t.startDate >= today);
     const nextTrip = upcoming.sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))[0] || null;
-    const watches = (s.priceWatches.get(userId) || []).map(watchView);
     let bookedCost = 0;
-    for (const list of s.bookings.values()) for (const b of list) bookedCost += tvnum(b.cost);
+    for (const t of trips) for (const b of s.bookings.get(t.id) || []) bookedCost += tvnum(b.cost);
     return {
       ok: true,
       result: {
         trips: trips.length,
         upcomingTrips: upcoming.length,
         nextTrip: nextTrip ? { id: nextTrip.id, name: nextTrip.name, destination: nextTrip.destination, startDate: nextTrip.startDate } : null,
-        priceWatches: watches.length,
-        watchesTriggered: watches.filter((w) => w.belowTarget).length,
         savedPlaces: [...s.places.values()].filter((p) => isPlaceSaved(s, p, userId)).length,
         totalBooked: Math.round(bookedCost * 100) / 100,
       },
@@ -1726,11 +1393,7 @@ export default function registerTravelActions(registerLensAction) {
     const displayCurrency = String(params.displayCurrency || "").toUpperCase().trim();
     if (/^[A-Z]{3}$/.test(displayCurrency) && displayCurrency !== "USD") {
       try {
-        const conv = await cachedFetchJson(
-          `${EXCHANGE_API}/convert?from=USD&to=${displayCurrency}&amount=1`,
-          { ttlMs: 60 * 60 * 1000 },
-        );
-        const rate = conv?.info?.rate ?? conv?.result ?? null;
+        const rate = Number((await getFrankfurterLatest({ base: "USD", symbols: [displayCurrency] })).data?.rates?.[displayCurrency]);
         if (Number.isFinite(rate) && rate > 0) {
           result.displayCurrency = displayCurrency;
           result.fxRate = rate;
@@ -1821,4 +1484,23 @@ export default function registerTravelActions(registerLensAction) {
       clearTimeout(timer);
     }
   });
+
+  /** The last few emails that look like confirmations, for the person to choose from. */
+  async function mailFor(ctx, userId, q) {
+    if (!GMAIL_ENABLED_FOR_TRAVEL_SYNC) return { ok: false, reason: "gmail_disabled" };
+    if (!ctx?.db || userId === "anon") return { ok: false, reason: "no_token" };
+    const list = await readGmailMessages(ctx.db, userId, { q, maxResults: 20, labelIds: ["INBOX"] }).catch(() => ({ ok: false }));
+    if (!list.ok) return { ok: false, reason: list.reason || "sync_failed" };
+    const all = await Promise.all((list.messages || []).map((m) => readGmailMessage(ctx.db, userId, m.id, { format: "full" }).catch(() => null)));
+    return { ok: true, messages: all.filter((r) => r?.ok && r.message).map(({ message: m }) => ({ id: m.id, subject: m.subject, text: [m.subject, m.text || m.html || m.snippet].filter(Boolean).join("\n") })) };
+  }
+
+  // The Steamer Trunk (lib/travel/trunk.js): the screen people use, on the same
+  // trips, bookings, plans, papers and lists as everything above.
+  registerTravelTrunk(registerLensAction, {
+    getTravelState, saveTravelState, uid: tvid, mail: mailFor,
+    find: (q) => nominatimSearch(q, { limit: 5 }), forecast: openMeteoJson,
+    call: async (domain, name, ctx, input) => globalThis.__concordLensActions?.get?.(`${domain}.${name}`)?.(ctx, { id: null, data: {}, meta: {} }, input),
+  });
+  registerTravelSample(registerLensAction);
 }

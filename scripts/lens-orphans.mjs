@@ -12,7 +12,7 @@
 // actually dynamically-imported or already mounted).
 //
 // A "hit" is a strong candidate for a surgical win (import + mount = a working
-// feature goes from unreachable to live, e.g. travel/ParksPanel, finance/
+// feature goes from unreachable to live, e.g. finance/
 // FredSeriesPanel, legal/{IntakeForms,Reports}Panel). It is NOT an automatic fix:
 //
 //   ⚠ VERIFY EACH BEFORE MOUNTING — the orphan may be a SUPERSEDED DUPLICATE of a

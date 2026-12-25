@@ -209,7 +209,7 @@ export function PatientChartPanel({ patientId, role = 'clinic' }: { patientId: s
   }
 
   // Reads the selected file as a base64 data: URL (same FileReader.readAsDataURL
-  // idiom used by TravelDocsPanel.tsx's onFileSelected / PjTaskDetail.tsx's
+  // idiom used by PjTaskDetail.tsx's
   // uploadFile), then runs it through the REAL healthcare.photo-notes-add
   // macro — which itself calls the same callVision()/callVisionUrl() the
   // plain `vision` macro uses. Nothing renders as an analyzed photo until

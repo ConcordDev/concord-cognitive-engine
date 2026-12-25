@@ -12,6 +12,8 @@ import registerDocs from "../domains/docs.js";
 import registerLab from "../domains/lab.js";
 import registerResearch from "../domains/research.js";
 import registerInsurance from "../domains/insurance.js";
+import registerFood from "../domains/food.js";
+import registerTravel from "../domains/travel.js";
 import registerRealestate from "../domains/realestate.js";
 import registerMarketing from "../domains/marketing.js";
 import registerCrypto from "../domains/crypto.js";
@@ -37,7 +39,7 @@ const arm = { design: { id: "arm", name: "Wall arm" },
   edges: [{ from: "ARM", to: "BAR", type: "CONTAINS" }] };
 
 const actions = new Map();
-for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
+for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 const NOW = { tz: "America/Chicago", today: day(0) };
 
@@ -62,6 +64,13 @@ async function desk() {
   const home = (await must("realestate.place-record", { title: "Mill Cottage", address: "4 Mill Lane", price: 325000, beds: 3, yearlyTax: 2100, description: "Stone, by the river." })).place;
   await must("realestate.notes-save", { listingId: home.id, text: "Damp in the back bedroom" });
   await must("crypto.cabinet-holding-record", { symbol: "bitcoin", ticker: "BTC", name: "Bitcoin", qty: 0.5, paid: 12000, date: "2025-03-01", note: "First one" });
+  await must("food.pass-settings-save", { name: "The Pass", currency: "USD", turnMinutes: 90 });
+  const table = (await must("food.pass-booking-create", { guest: "Okafor", partySize: 4, date: day(7), time: "19:00", notes: "Window seat" })).booking;
+  await must("food.pass-booking-transition", { bookingId: table.id, to: "accepted" });
+  await must("food.pass-stock-save", { name: "Butter", qty: 1, unit: "lb", par: 9, caseSize: 4, costPerUnit: 4.5 });
+  const [order] = (await must("food.pass-po-generate")).purchaseOrders;
+  const trip = (await must("travel.trunk-trip-save", { name: "Lisbon", destination: "Lisbon", startDate: day(30), endDate: day(35), currency: "USD" })).trip;
+  await must("travel.trunk-day-add", { tripId: trip.id, title: "Tram 28", day: day(32) });
   const start = `${day(9)}T15:00:00.000Z`;
   const ids = {
     "conkay.design": design,
@@ -84,6 +93,10 @@ async function desk() {
     "insurance.claim": (await must("insurance.claim-file", { policyId: policy.id, carrier: "Acme Mutual", description: "Hail broke the shed window", incidentDate: day(-3) })).claim.id,
     "realestate.home": home.id,
     "realestate.viewing": (await must("realestate.viewing-request", { listingId: home.id, date: day(6), time: "11:00", notes: "Ask about the roof" })).viewing.id,
+    "travel.trip": trip.id,
+    "travel.booking": (await must("travel.trunk-booking-save", { tripId: trip.id, type: "flight", number: "TP 210", from: "EWR", to: "LIS", date: day(30), time: "21:55", endTime: "09:50", confirmationCode: "QX7T2M", cost: 640 })).booking.id,
+    "restaurant.booking": table.id, "restaurant.order": order.id,
+    "restaurant.dish": (await must("food.pass-dish-save", { name: "Lemon sole", price: 24, section: "Mains", allergenStatus: "declared", allergens: ["fish"], lines: [{ name: "Sole", qty: 1, unit: "ea", costPerUnit: 7 }] })).dish.id,
     "marketing.campaign": (await must("marketing.board-campaign-create", { name: "Spring open day", goal: "Get neighbours to visit" })).campaign.id,
     "crypto.coin": "bitcoin",
     "bounties.commission": (await must("bounties.board-create", { title: "Draw a shop sign", brief: "A hand-painted sign for the front window.", kind: "design", due: day(20), steps: ["Sketch", "Final"] })).commission.id,
@@ -261,6 +274,8 @@ describe("Real Estate, Marketing, Crypto and Bounties", () => {
   it("puts a viewing on the calendar once, whichever app the button is in", async () => {
     const { must, as, ids, ref } = await desk(), before = events(), on = ref("realestate.viewing");
     const took = await must("handoff.confirm", { ref: on, step: "viewing-calendar", input: {} });
+    const put = globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => `calendar.event:${e.id}` === took.made);
+    assert.equal(new Date(put.start).toLocaleString("en-CA", { timeZone: NOW.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), "11:00", "eleven where the home is, wherever the server is");
     assert.equal(events(), before + 1);
     assert.deepEqual(took.thread.nodes.map((n) => n.kind), ["realestate.home", "realestate.viewing", "calendar.event"]);
     assert.equal((await must("realestate.viewing-confirm", { id: ids["realestate.viewing"], tz: NOW.tz })).alreadyBooked, true, "Real Estate knows it is there");
@@ -330,6 +345,48 @@ describe("Real Estate, Marketing, Crypto and Bounties", () => {
     assert.match(coin, /0\.5 BTC, got .*2025, paid \$12,000\.00, First one/); assert.ok(!/worth/i.test(coin));
     assert.match(await said("realestate.viewing"), /4 Mill Lane[\s\S]*Ask about the roof/);
     assert.match(await said("bounties.commission"), /\[ \] Sketch/);
+  });
+});
+
+describe("Restaurant", () => {
+  it("puts a table on the calendar at the kitchen's own clock time, for as long as it's held, and takes it off again", async () => {
+    const { must, ids, ref } = await desk(), on = ref("restaurant.booking");
+    const took = await must("handoff.confirm", { ref: on, step: "table-calendar", input: {} }), id = took.made.split(":")[1];
+    const event = () => globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => e.id === id);
+    const at = (iso) => new Date(iso).toLocaleString("en-CA", { timeZone: NOW.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    assert.deepEqual([at(event().start), at(event().end)], ["19:00", "20:30"]);
+    assert.equal((await must("food.pass-booking-calendar", { bookingId: ids["restaurant.booking"], tz: NOW.tz })).deduped, true);
+    await must("handoff.undo", { id: took.undo });
+    assert.ok(!event() || event().deletedAt);
+    // Booked again, then cancelled: the evening is free in both places.
+    const again = await must("food.pass-booking-calendar", { bookingId: ids["restaurant.booking"], tz: NOW.tz });
+    await must("food.pass-booking-transition", { bookingId: ids["restaurant.booking"], to: "cancelled" });
+    const left = globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => e.id === again.eventId);
+    assert.ok(!left || left.deletedAt);
+  });
+
+  it("passes an order's cost on only when the kitchen works in dollars", async () => {
+    const { must, ref } = await desk(), say = async () => (await must("handoff.card", { ref: ref("restaurant.order") })).text;
+    assert.match(await say(), /8 lb Butter/); assert.match(await say(), /\$36\.00/);
+    await must("food.pass-settings-save", { currency: "EUR" });
+    assert.ok(!(await say()).includes("$"));
+  });
+});
+
+describe("Travel", () => {
+  it("puts a flight on the calendar at the airport's own clock, and takes it off again", async () => {
+    const { must, ref } = await desk(), on = ref("travel.booking"), took = await must("handoff.confirm", { ref: on, step: "travel-calendar", input: {} });
+    const event = () => globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => `calendar.event:${e.id}` === took.made);
+    assert.equal(new Date(event().start).toLocaleString("en-CA", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), "21:55");
+    assert.deepEqual(took.thread.nodes.map((n) => n.kind), ["travel.trip", "travel.booking", "calendar.event"]);
+    await must("handoff.undo", { id: took.undo }); assert.ok(!event() || event().deletedAt);
+  });
+  it("blocks the days of a trip, and passes a fare on only in dollars", async () => {
+    const { must, ids, ref } = await desk(), took = await must("handoff.confirm", { ref: ref("travel.trip"), step: "trip-calendar", input: {} });
+    const e = globalThis._concordSTATE.calendarLens.events.get("ana").find((x) => `calendar.event:${x.id}` === took.made); assert.deepEqual([e.allDay, e.start, e.end], [true, day(30), day(36)]);
+    await must("handoff.undo", { id: took.undo });
+    const say = async () => (await must("handoff.card", { ref: ref("travel.booking") })).text; assert.match(await say(), /\$640\.00/); assert.ok(!(await say()).includes("QX7T2M"), "the code stays in Travel");
+    await must("travel.trunk-booking-save", { tripId: ids["travel.trip"], id: ids["travel.booking"], currency: "EUR" }); assert.ok(!(await say()).includes("640"));
   });
 });
 

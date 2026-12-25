@@ -107,9 +107,11 @@ function Toast({ type, message, href, linkLabel, duration = TOAST_DURATION, onCl
   return (
     <div
       className={`flex items-center gap-3 px-4 py-3 rounded-lg border ${bg} ${border} w-full sm:w-auto sm:min-w-[300px] max-w-md animate-slide-in shadow-lg`}
+      // Solid under the tint: a message has to be readable over a light app as well as a dark one.
+      style={{ backgroundColor: '#17171f', color: '#fff' }}
     >
       <Icon className={`w-5 h-5 ${text} flex-shrink-0`} />
-      <p className="flex-1 text-sm text-white">{message}</p>
+      <p className="flex-1 text-sm">{message}</p>
       {href && href.startsWith('/') && (
         <a href={href} className={`text-sm underline ${text}`}>
           {linkLabel || 'Open'}

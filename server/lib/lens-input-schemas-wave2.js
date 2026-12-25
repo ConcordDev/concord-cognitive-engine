@@ -619,7 +619,6 @@ export const WAVE2 = {
     "loyalty-account-add": { "tier": ["~i", "none", "basic", "silver", "gold", "platinum", "diamond"] },
     "loyalty-points-log-add": { "delta": "num" },
     "place-add": { "kind": ["~i", "hotel", "attraction", "restaurant", "beach", "museum", "tour", "transport"], "priceLevel": "num>=0" },
-    "price-watch-create": { "kind": ["~i", "flight", "hotel", "car"], "targetPrice": "num>=0" },
     "travel-doc-add": { "expiryDate": "date", "kind": ["~i", "passport", "visa", "insurance", "ticket", "reservation", "vaccination", "other"] },
     "trip-create": { "endDate": "date", "startDate": "date", "travelers": "num>=0" },
   },

@@ -8,8 +8,6 @@
  *  - FIX-app-maker-005: the apps list gains a sort control.
  *  - FIX-artistry-004: ProjectStudio gains project search (title /
  *    description / discipline / tool / tag) + a discipline filter.
- *  - FIX-travel-007: the trips workspace gains search over own + shared
- *    trips (name / destination) with an honest no-match state.
  *  - FIX-veterinary-006: the patient list gains search over the fields
  *    its rows show (name / breed / species / owner).
  */
@@ -43,7 +41,6 @@ vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () =>
 vi.mock('framer-motion', () => ({
   motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) }),
 }));
-vi.mock('@/components/travel/TripWorkspace', () => ({ TripWorkspace: () => null }));
 
 const agItems = vi.fn();
 vi.mock('@/lib/hooks/use-lens-data', () => ({
@@ -61,7 +58,6 @@ import { RecordsPanel } from '@/components/agriculture/RecordsPanel';
 import { AdvancedAnalytics } from '@/components/analytics/AdvancedAnalytics';
 import { AppsPanel } from '@/components/app-maker/AppsPanel';
 import { ProjectStudio } from '@/components/artistry/ProjectStudio';
-import { TripWorkspaceSection } from '@/components/travel/TripWorkspaceSection';
 import { PatientsPanel } from '@/components/veterinary/PatientsPanel';
 
 function envelope(result: unknown) {
@@ -206,35 +202,6 @@ describe('FIX-artistry-004 — project search + discipline filter', () => {
     await waitFor(() => expect(screen.queryByText('Ink Study')).toBeNull());
     fireEvent.change(screen.getByLabelText('Search projects'), { target: { value: 'zzz-no-match' } });
     await screen.findByText('No projects match your search.');
-  });
-});
-
-// ── FIX-travel-007 ─────────────────────────────────────────────────────────
-
-describe('FIX-travel-007 — trip search', () => {
-  beforeEach(() => {
-    lensRun.mockImplementation(async (_d: unknown, action: string) => {
-      if (action === 'trip-list') {
-        return envelope({
-          trips: [
-            { id: 't1', name: 'Alps Trek', destination: 'Chamonix', status: 'upcoming', startDate: '2026-05-01', endDate: '2026-05-07' },
-            { id: 't2', name: 'Beach Week', destination: 'Lisbon', status: 'draft', startDate: '', endDate: '' },
-          ],
-        });
-      }
-      if (action === 'trip-shared-list') return envelope({ trips: [] });
-      return envelope({});
-    });
-  });
-
-  it('searches trips by destination and reports no-match honestly', async () => {
-    render(<TripWorkspaceSection />);
-    await screen.findByText('Alps Trek');
-    fireEvent.change(screen.getByLabelText('Search trips'), { target: { value: 'lisbon' } });
-    await waitFor(() => expect(screen.queryByText('Alps Trek')).toBeNull());
-    expect(screen.getByText('Beach Week')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Search trips'), { target: { value: 'zzz-no-match' } });
-    await screen.findByText('No trips match your search.');
   });
 });
 

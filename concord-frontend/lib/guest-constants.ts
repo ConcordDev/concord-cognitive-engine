@@ -20,6 +20,11 @@ export const GUEST_HEADER = 'x-concord-guest';
 export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'lens.list',
   'lens.get',
+  'food.pass-page',
+  'food.pass-sample',
+  'travel.trunk-page',
+  'travel.trunk-peek',
+  'travel.trunk-sample',
   'code.snippets-list',
   'code.snapshots-list',
   'studio.groove-list',

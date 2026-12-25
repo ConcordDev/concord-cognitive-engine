@@ -3,7 +3,7 @@
 // artistry-capability-map.md item 12 ("No native image upload/blob-storage
 // pipeline for project images (URL-only)"). ProjectStudio's images field
 // now offers a real file-upload control (FileReader -> base64 ->
-// artistry.project-image-upload, the same idiom as TravelDocsPanel.tsx /
+// artistry.project-image-upload, the same idiom as
 // PatientChartPanel.tsx) ALONGSIDE the pre-existing free-text `url|caption`
 // textarea — both keep working. Uploaded images are referenced by a
 // stable `artistry-img:<id>` string, resolved back to a real `data:` URL

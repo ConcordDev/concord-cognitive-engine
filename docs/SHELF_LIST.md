@@ -47,12 +47,12 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 21 | Language | `linguistics` | Learn and explore | `srs`, `translation` | `docs/lens-specs/linguistics-product-sheet.md` | language.md (Not ready) |
 | 22 | Council | `council` | Talk and meet | `alliance`, `vote` | `docs/lens-specs/council-product-sheet.md` | council.md (Not ready) |
 | 23 | Analytics | `analytics` | Build and analyse | `global`, `hypothesis`, `ml`, `temporal` | `docs/lens-specs/analytics-product-sheet.md` | analytics-walk.md (Not ready) |
-| 24 | Restaurant | `restaurant`, inside `food` until its own page ships | Work | none | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
+| 24 | Restaurant (The Pass) | `restaurant` | Work | none | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
 | 25 | Productivity | `productivity` | Everyday | `attention`, `goals` | `docs/lens-specs/productivity-product-sheet.md` | not yet |
 | 26 | Docs | `docs` | Work | `collab` | `docs/lens-specs/docs-product-sheet.md` | not yet |
 | 27 | Daily | `daily` | Everyday | `cognitive-replay`, `reflection`, `self` | `docs/lens-specs/daily-product-sheet.md` | not yet |
 | 28 | Fitness | `fitness` | Health | none | `docs/lens-specs/fitness-product-sheet.md` | not yet |
-| 29 | Travel | `travel` | Everyday | none | `docs/lens-specs/travel-product-sheet.md` | not yet |
+| 29 | Travel (The Steamer Trunk) | `travel` | Everyday | none | `docs/lens-specs/travel-product-sheet.md` | not yet |
 | 30 | Atlas | `atlas` | Everyday | none | `docs/lens-specs/atlas-product-sheet.md` | not yet |
 | 31 | Whiteboard | `whiteboard` | Create | none | `docs/lens-specs/whiteboard-product-sheet.md` | not yet |
 | 32 | Sports | `sports` | Play | none | `docs/lens-specs/sports-product-sheet.md` | not yet |

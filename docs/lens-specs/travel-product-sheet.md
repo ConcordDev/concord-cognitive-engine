@@ -1,5 +1,9 @@
 # Travel — product sheet
 
+> **Superseded (2026-12-25).** Travel is now the Steamer Trunk. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/travel.md`](../lens-dossiers/travel.md). The rest is history.
+
 Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
 
 **One line:** plan a trip day by day on a map, get every booking into one timeline, plan it with the people you travel with, and carry it with you, without Concord ever selling you a ticket.
