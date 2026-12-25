@@ -131,6 +131,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.parry — SY-C08 parry to riposte. Default OFF.</summary>
         public const string CombatParry = "cf.combat.parry";
 
+        /// <summary>cf.combat.perilCounters — SY-C09 peril counters + perfect dodge. Default OFF.</summary>
+        public const string CombatPerilCounters = "cf.combat.perilCounters";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -168,6 +171,7 @@ namespace Concordia.Aura
             { CombatWeaponSwitch, false },
             { CombatBlockArc, false },
             { CombatParry, false },
+            { CombatPerilCounters, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
