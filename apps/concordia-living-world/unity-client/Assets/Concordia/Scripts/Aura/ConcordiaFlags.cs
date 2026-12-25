@@ -101,6 +101,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.dayNight — AR-W28 day/night. Default OFF.</summary>
         public const string WorldDayNight = "cf.world.dayNight";
 
+        /// <summary>cf.world.weather — AR-W29 weather. Default OFF.</summary>
+        public const string WorldWeather = "cf.world.weather";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -125,6 +128,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { WorldWeather, false },
             { WorldDayNight, false },
             { InputGamepadLook, false },
             { FeelShakeSettings, false },
