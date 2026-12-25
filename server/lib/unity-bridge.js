@@ -110,6 +110,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.containers': false, // SY-G08 containers
   'cf.gear.forgePanel': false, // SY-G09 forge/fabrication panel
   'cf.gear.craftPath': false, // SY-G10 server craft path
+  'cf.gear.gatheringNodes': false, // SY-G13 gathering nodes (all lands)
 });
 
 const FLAG_ENV = Object.freeze({
@@ -172,6 +173,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.containers': 'CONCORDIA_FF_GEAR_CONTAINERS',
   'cf.gear.forgePanel': 'CONCORDIA_FF_GEAR_FORGE_PANEL',
   'cf.gear.craftPath': 'CONCORDIA_FF_GEAR_CRAFT_PATH',
+  'cf.gear.gatheringNodes': 'CONCORDIA_FF_GEAR_GATHERING_NODES',
 });
 
 /**

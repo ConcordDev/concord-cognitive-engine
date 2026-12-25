@@ -76,6 +76,7 @@ const EXPECTED_FLAGS = {
   "cf.gear.containers": false, // SY-G08
   "cf.gear.forgePanel": false, // SY-G09
   "cf.gear.craftPath": false, // SY-G10
+  "cf.gear.gatheringNodes": false, // SY-G13
 };
 
 const stubDeps = {

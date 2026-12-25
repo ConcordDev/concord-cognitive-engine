@@ -203,6 +203,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.craftPath — SY-G10 server craft path. Default OFF.</summary>
         public const string GearCraftPath = "cf.gear.craftPath";
 
+        /// <summary>cf.gear.gatheringNodes — SY-G13 gathering nodes (all lands). Default OFF.</summary>
+        public const string GearGatheringNodes = "cf.gear.gatheringNodes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -264,6 +267,7 @@ namespace Concordia.Aura
             { GearContainers, false },
             { GearForgePanel, false },
             { GearCraftPath, false },
+            { GearGatheringNodes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
