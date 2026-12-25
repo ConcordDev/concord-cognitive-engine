@@ -302,6 +302,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.organicPlacement — CP-06 Organic placement tables (125). Default OFF.</summary>
         public const string HubOrganicPlacement = "cf.hub.organicPlacement";
 
+        /// <summary>cf.hub.hubkitFamilies — CP-08 HubKit family classification. Default OFF.</summary>
+        public const string HubHubkitFamilies = "cf.hub.hubkitFamilies";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -396,6 +399,7 @@ namespace Concordia.Aura
             { PlayProgressionSlot, false },
             { UiColorblindPalettes, false },
             { HubOrganicPlacement, false },
+            { HubHubkitFamilies, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

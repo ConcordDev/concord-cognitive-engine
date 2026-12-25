@@ -109,6 +109,7 @@ const EXPECTED_FLAGS = {
   "cf.play.progressionSlot": false, // AD-A32
   "cf.ui.colorblindPalettes": false, // AU-P13
   "cf.hub.organicPlacement": false, // CP-06
+  "cf.hub.hubkitFamilies": false, // CP-08
 };
 
 const stubDeps = {

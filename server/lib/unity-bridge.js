@@ -143,6 +143,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.play.progressionSlot': false, // AD-A32 Progression slot (Play check)
   'cf.ui.colorblindPalettes': false, // AU-P13 Colorblind palettes
   'cf.hub.organicPlacement': false, // CP-06 Organic placement tables (125)
+  'cf.hub.hubkitFamilies': false, // CP-08 HubKit family classification
 });
 
 const FLAG_ENV = Object.freeze({
@@ -238,6 +239,7 @@ const FLAG_ENV = Object.freeze({
   'cf.play.progressionSlot': 'CONCORDIA_FF_PLAY_PROGRESSION_SLOT',
   'cf.ui.colorblindPalettes': 'CONCORDIA_FF_UI_COLORBLIND_PALETTES',
   'cf.hub.organicPlacement': 'CONCORDIA_FF_HUB_ORGANIC_PLACEMENT',
+  'cf.hub.hubkitFamilies': 'CONCORDIA_FF_HUB_HUBKIT_FAMILIES',
 });
 
 /**
