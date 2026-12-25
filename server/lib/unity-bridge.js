@@ -167,6 +167,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.economy.servicesSparks': false, // CI-15 Services/repair/rewards to Sparks
   'cf.economy.worldMarketScreen': false, // CI-G15 World market screen (Sparks)
   'cf.economy.dualWalletHud': false, // CI-G16 Dual wallet HUD
+  'cf.economy.dtuWorldObjects': false, // CI-05 DTUs as in-world objects
 });
 
 const FLAG_ENV = Object.freeze({
@@ -286,6 +287,7 @@ const FLAG_ENV = Object.freeze({
   'cf.economy.servicesSparks': 'CONCORDIA_FF_ECONOMY_SERVICES_SPARKS',
   'cf.economy.worldMarketScreen': 'CONCORDIA_FF_ECONOMY_WORLD_MARKET_SCREEN',
   'cf.economy.dualWalletHud': 'CONCORDIA_FF_ECONOMY_DUAL_WALLET_HUD',
+  'cf.economy.dtuWorldObjects': 'CONCORDIA_FF_ECONOMY_DTU_WORLD_OBJECTS',
 });
 
 /**
