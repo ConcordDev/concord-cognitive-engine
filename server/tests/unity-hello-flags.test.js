@@ -138,6 +138,7 @@ const EXPECTED_FLAGS = {
   "cf.economy.spellbookDtu": false, // CI-07
   "cf.economy.housing": false, // CI-09
   "cf.economy.lensDistricts": false, // CI-11
+  "cf.hud.caravanTrade": false, // SY-G17
 };
 
 const stubDeps = {
