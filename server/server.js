@@ -62,6 +62,7 @@ import {
 import { isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject } from "./lib/lens-activity-labels.js";
 import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
+import { lensSyncDomain } from "./lib/lens-sync-domain.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
 import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
 import { buildSky as _buildSky, route as _skyRoute, magnitude as _skyMagnitude, SPECTRAL as _SKY_SPECTRAL } from "./lib/star-chart.js";
@@ -53211,7 +53212,7 @@ app.get("/api/admin/integrity", requireOwner, asyncHandler(async (req, res) => {
   if (runFresh) {
     try {
       // Time-sliced: an owner hitting ?run=true must not freeze every other request for the length of the scan.
-      results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: true });
+      results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: true, lensDomainsOf: dtuLensSyncDomains });
       STATE._lastIntegrityCheck = { ...results, timestamp: Date.now() };
     } catch (e) {
       return res.status(500).json({ ok: false, error: "integrity_check_failed", detail: String(e?.message || e) });
@@ -81097,7 +81098,8 @@ globalThis._txLog = { begin: beginTransaction, complete: completeTransaction, ro
 
 // ── Startup Integrity Check + Cascade Recovery ──────────────────────────────
 try {
-  const integrityResults = runIntegrityCheck(STATE, log, { fix: true, verbose: true });
+  // App copies are left to the lens sync, which runs 30s after boot.
+  const integrityResults = runIntegrityCheck(STATE, log, { fix: true, verbose: true, lensDomainsOf: () => [] });
   STATE._lastIntegrityCheck = { ...integrityResults, timestamp: Date.now() };
   structuredLog("info", "startup_integrity_check", {
     economyOk: integrityResults.economy?.ok,
@@ -82965,7 +82967,7 @@ const INTEGRITY_INTERVAL = 6 * 60 * 60 * 1000;
 // (~60-75 s after every boot; the block ended within ~5 ms of the periodic_integrity_check log line) and every 6 h
 // after. Registered with loopJobs so any remaining stall names itself.
 throttledInterval(() => loopJobs.withJob("integrity_check", async () => {
-  const results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: false });
+  const results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: false, lensDomainsOf: dtuLensSyncDomains });
   STATE._lastIntegrityCheck = { ...results, timestamp: Date.now() };
   structuredLog("info", "periodic_integrity_check", {
     // The summary has no top-level `fixes`; the old `results.fixes || 0` always logged 0.
@@ -93184,8 +93186,17 @@ function applyAutoTagging(dtu) {
 }
 
 /**
- * Sync a single DTU into lens artifacts based on its domain tags.
- * Creates lens artifacts for each domain tag the DTU has.
+ * The app a DTU still needs a copy in: at most one, and none once any app has
+ * its copy. The periodic integrity check asks the same question.
+ */
+function dtuLensSyncDomains(dtu) {
+  const hasCopy = (dtu?.tags || []).some((t) => STATE.lensArtifacts.has(`dtu_lens_${t}_${dtu.id}`));
+  const domain = hasCopy ? null : lensSyncDomain(dtu, LENS_DOMAIN_KEYWORDS);
+  return domain && !STATE.lensArtifacts.has(`dtu_lens_${domain}_${dtu.id}`) ? [domain] : [];
+}
+
+/**
+ * Copy a DTU into the one app it is about (lib/lens-sync-domain.js).
  */
 function syncDTUToLensArtifacts(dtu) {
   try {
@@ -93206,7 +93217,7 @@ function syncDTUToLensArtifacts(dtu) {
     if (vis !== "public" && vis !== "published" && vis !== "marketplace") return 0;
     const ownerId = dtu.ownerId || dtu.createdBy || dtu.entityId || null;
     if (!ownerId) return 0;
-    const domains = (dtu.tags || []).filter(t => LENS_DOMAIN_KEYWORDS[t]);
+    const domains = dtuLensSyncDomains(dtu);
     let synced = 0;
     for (const domain of domains) {
       const key = `dtu_lens_${domain}_${dtu.id}`;
