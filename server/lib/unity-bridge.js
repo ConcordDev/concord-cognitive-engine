@@ -128,6 +128,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.creative.gunsmithingBench': false, // SY-G11 Gunsmithing bench (Creative mode)
   'cf.creative.spellcraftingDesk': false, // SY-G12 Spellcrafting desk
   'cf.mature.ragdolls': false, // MA-05 Ragdolls (mature-gated)
+  'cf.mature.corpses': false, // MA-06 Death presentation + corpses
 });
 
 const FLAG_ENV = Object.freeze({
@@ -208,6 +209,7 @@ const FLAG_ENV = Object.freeze({
   'cf.creative.gunsmithingBench': 'CONCORDIA_FF_CREATIVE_GUNSMITHING_BENCH',
   'cf.creative.spellcraftingDesk': 'CONCORDIA_FF_CREATIVE_SPELLCRAFTING_DESK',
   'cf.mature.ragdolls': 'CONCORDIA_FF_MATURE_RAGDOLLS',
+  'cf.mature.corpses': 'CONCORDIA_FF_MATURE_CORPSES',
 });
 
 /**

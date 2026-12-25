@@ -257,6 +257,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.ragdolls — MA-05 Ragdolls (mature-gated). Default OFF.</summary>
         public const string MatureRagdolls = "cf.mature.ragdolls";
 
+        /// <summary>cf.mature.corpses — MA-06 Death presentation + corpses. Default OFF.</summary>
+        public const string MatureCorpses = "cf.mature.corpses";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -336,6 +339,7 @@ namespace Concordia.Aura
             { CreativeGunsmithingBench, false },
             { CreativeSpellcraftingDesk, false },
             { MatureRagdolls, false },
+            { MatureCorpses, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
