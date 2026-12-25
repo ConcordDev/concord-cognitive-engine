@@ -120,7 +120,7 @@ export function ChooseYourBrain({ onComplete }: Props) {
                 </span>
               )}
             </div>
-            <h3 className="text-lg font-bold text-white mb-1">Private — Concord&rsquo;s shared AI</h3>
+            <h3 className="text-lg font-bold text-white mb-1">Standard — Concord&rsquo;s shared AI</h3>
             <p className="text-sm text-gray-300 leading-snug">
               For now, Concord&rsquo;s AI runs on a cloud model from an outside provider. What you send to the AI, and any saved work it uses, goes to that provider. Everything else you do on the site does not.
             </p>
@@ -154,7 +154,7 @@ export function ChooseYourBrain({ onComplete }: Props) {
             <h3 className="text-lg font-bold text-white mb-1">High Power — faster, more capable, not private</h3>
             <p className="text-sm text-gray-300 leading-snug">
               Your messages are sent to third-party AI providers (<strong className="text-white">Google Gemini, Mistral, and Groq</strong>) to give you stronger responses.{' '}
-              <strong className="text-amber-300">Some of these providers may use your messages to improve their own AI models</strong> — Groq does not, Gemini and Mistral&rsquo;s free tiers do. Private Mode does not use these three.
+              <strong className="text-amber-300">Some of these providers may use your messages to improve their own AI models</strong> — Groq does not, Gemini and Mistral&rsquo;s free tiers do. Standard Mode does not use these three.
             </p>
             {highPowerAllowed ? (
               <p className="text-[11px] text-amber-400/80 mt-3 font-medium">You can switch back at any time in Settings.</p>
@@ -183,7 +183,7 @@ export function ChooseYourBrain({ onComplete }: Props) {
                 : 'bg-lattice-border text-gray-400 cursor-not-allowed',
             )}
           >
-            {mutation.isPending ? 'Saving…' : selected === 'private' ? 'Stay Private' : 'Continue with High Power'}
+            {mutation.isPending ? 'Saving…' : selected === 'private' ? 'Stay on Standard' : 'Continue with High Power'}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
