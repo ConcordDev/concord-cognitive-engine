@@ -87,6 +87,8 @@ test("a yes to the assistant's own question is not small talk", () => {
 test("what chat really sends: six short questions later, still no brevity instruction", async () => {
   for (const x of ["jazz", "opera", "tea", "maps", "trains", "winter"]) await chat(`what is your opinion of ${x}?`, "s-brief");
   const all = await chat("tell me what you think about chess", "s-brief");
-  assert.doesNotMatch(all, BRIEF);
+  // The tool list has fields named "brief"; those lines are not instructions about the reply.
+  assert.deepEqual(all.split("\n").filter((l) => BRIEF.test(l) && !/^- \w+: .*Params: \{/.test(l)), []);
+  assert.match(all, /as fully as the question needs/);
   assert.match(await chat("yo", "s-brief"), /short friendly hey/);
 });
