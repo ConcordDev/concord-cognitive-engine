@@ -171,3 +171,45 @@ const BY_FILE = new Map(CURRENCY_MAP.map((e) => [e.file, e]));
 export function currencyClassForFile(file) {
   return BY_FILE.get(file) || null;
 }
+
+// ── CI-01 provenance boundary (Concordia Batch 2) ────────────────────────
+// Provenance decides the currency at every Concordia surface boundary:
+// gameplay earnings/costs, NPC vendors, and game-made items are Sparks;
+// a user-made DTU sold user-to-user (creator storefront included) is
+// Concord Coin — record-only while money is off (the money gate, not this
+// helper, enforces that). Unknown provenance guesses nothing: callers get
+// null / a denial, never a default currency. This helper moves no money,
+// touches no ledger, and migrates nothing.
+
+const PROVENANCE_CURRENCY = Object.freeze({
+  gameplay: "sparks",
+  npc_vendor: "sparks",
+  game_made_item: "sparks",
+  quest_reward: "sparks",
+  user_dtu_sale: "concord_coin",
+  creator_storefront: "concord_coin",
+});
+
+/** "sparks" | "concord_coin" | null (unknown provenance — do not guess). */
+export function currencyForProvenance(origin) {
+  return PROVENANCE_CURRENCY[origin] ?? null;
+}
+
+/**
+ * Boundary check for a priced Concordia leg. Returns null when allowed,
+ * else { ok:false, status:403, code, error }. A price-0 (free) leg has
+ * no currency movement and is always allowed.
+ */
+export function currencyBoundaryDenial({ origin, currency, amount } = {}) {
+  if (amount === 0) return null;
+  const expected = currencyForProvenance(origin);
+  if (!expected) {
+    return { ok: false, status: 403, code: "CURRENCY_PROVENANCE_UNKNOWN",
+      error: `refused: unknown provenance ${JSON.stringify(origin ?? null)} — currency is decided by provenance, never guessed` };
+  }
+  if (currency !== expected) {
+    return { ok: false, status: 403, code: "CURRENCY_PROVENANCE_MISMATCH",
+      error: `refused: ${origin} settles in ${expected}, not ${JSON.stringify(currency ?? null)} (Sparks = gameplay, Concord Coin = user-made DTU sales only)` };
+  }
+  return null;
+}
