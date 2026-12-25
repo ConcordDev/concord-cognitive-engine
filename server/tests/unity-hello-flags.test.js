@@ -117,6 +117,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.marketPlaza": false, // CP-W03
   "cf.hub.academyObservatory": false, // CP-W04
   "cf.hub.industrialDistricts": false, // CP-W05
+  "cf.hub.zones": false, // CP-W06
 };
 
 const stubDeps = {

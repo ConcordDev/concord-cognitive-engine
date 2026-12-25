@@ -151,6 +151,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.marketPlaza': false, // CP-W03 Market + plaza districts (stalls, storefront anchors)
   'cf.hub.academyObservatory': false, // CP-W04 Academy + observatory districts
   'cf.hub.industrialDistricts': false, // CP-W05 Industrial + riverside + landing + forge + Creative bench
+  'cf.hub.zones': false, // CP-W06 Hub zones
 });
 
 const FLAG_ENV = Object.freeze({
@@ -254,6 +255,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.marketPlaza': 'CONCORDIA_FF_HUB_MARKET_PLAZA',
   'cf.hub.academyObservatory': 'CONCORDIA_FF_HUB_ACADEMY_OBSERVATORY',
   'cf.hub.industrialDistricts': 'CONCORDIA_FF_HUB_INDUSTRIAL_DISTRICTS',
+  'cf.hub.zones': 'CONCORDIA_FF_HUB_ZONES',
 });
 
 /**
