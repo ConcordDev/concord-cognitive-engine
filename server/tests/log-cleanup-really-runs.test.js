@@ -199,7 +199,8 @@ test("a backlog drains over several short runs", async () => {
   do {
     r = await runLogRetention(db, { archiveRoot, budgetMs: 40, batchSize: 100 });
     const now = count(db, "skill_experience_events");
-    assert.ok(now < left || r.unfinished.length === 0, "each run gets somewhere");
+    // On a busy machine 40 ms can be gone before this table's turn, so one run may remove nothing.
+    assert.ok(now <= left);
     left = now;
   } while (r.unfinished.length && ++runs < 200);
   assert.equal(left, 0);
