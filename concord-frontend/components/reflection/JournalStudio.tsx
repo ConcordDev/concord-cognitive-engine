@@ -7,7 +7,7 @@
  * Covers the full backlog:
  *   - Rich entry editor: photos/media, location + live weather
  *   - Daily writing reminders
- *   - End-to-end encryption (private journal at rest)
+ *   - Passphrase encryption (stored encrypted; not end-to-end)
  *   - Timeline / map browsing
  *   - Audio / voice journaling (record + client transcription)
  *   - Year-in-review + journal export (md / json / text)
@@ -453,7 +453,7 @@ function EntryEnrichPanel({
       <section className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
           {entry.encrypted ? <Lock className="h-3 w-3 text-rose-400" /> : <Unlock className="h-3 w-3" />}
-          End-to-end encryption {entry.encrypted && <span className="text-rose-400">(encrypted)</span>}
+          Passphrase encryption {entry.encrypted && <span className="text-rose-400">(encrypted)</span>}
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -474,7 +474,7 @@ function EntryEnrichPanel({
           )}
         </div>
         <p className="text-[10px] text-zinc-400">
-          Encryption seals the entry&apos;s text and title. Location, weather, and media captions stay visible — they are how the entry is found and placed. The passphrase is never stored — losing it means losing the entry.
+          Encryption seals the entry&apos;s text and title. Location, weather, and media captions stay visible — they are how the entry is found and placed. The passphrase goes to Concord to lock or open the entry, so this is not end-to-end encryption. It is never stored: lose it and the entry is lost.
         </p>
       </section>
     </div>

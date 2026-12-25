@@ -25,6 +25,7 @@ installSlowSyncIoOnce();
 import expressRateLimit from "express-rate-limit";
 import { findActiveUserRowByEmail, emailsMatchIgnoreCase } from "./lib/user-email-lookup.js";
 import { whiteboardRoomAllowed } from "./lib/whiteboard-room.js";
+import { docRoomAllowed, liveDocLevel } from "./lib/doc-access.js";
 import { lensExhaustEmitTarget } from "./lib/lens-dtu-emit.js";
 import { podPick as _podPick } from "./lib/pod-profile.js";
 import { createDtuQualityService as _createDtuQualityService, dtuQualityMode as _dtuQualityMode } from "./lib/dtu-quality/service.js";
@@ -11515,7 +11516,7 @@ async function tryInitWebSockets(server) {
   // (replaces the prior lamport-clock last-write-wins layer).
   try {
     const { attachYjsSync } = await import("./lib/yjs-realtime.js");
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: (q) => liveDocLevel({ ...q, state: STATE, db }) });
   } catch (yjsErr) {
     structuredLog("warn", "yjs_realtime_attach_failed", { error: String(yjsErr?.message || yjsErr) });
   }
@@ -11843,6 +11844,14 @@ async function tryInitWebSockets(server) {
       if (whiteboardMatch && !whiteboardRoomAllowed(STATE, socket.data.userId, whiteboardMatch[1])) {
         console.warn('[ws] Non-member whiteboard room join blocked:', { userId: socket.data.userId, room });
         socket.emit('error', { code: 'UNAUTHORIZED', message: 'Join this board before listening' });
+        return;
+      }
+
+      // SECURITY: a live document's room carries its text and comments, so
+      // joining it needs the same access as opening it (lib/doc-access.js).
+      if (!docRoomAllowed({ state: STATE, db, room, userId: socket.data.userId })) {
+        console.warn('[ws] Document room join blocked:', { userId: socket.data.userId, room });
+        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to open this document' });
         return;
       }
 
@@ -54824,8 +54833,8 @@ registerLensAction("daily", "analyze", (ctx, artifact, _params) => {
   const sentimentScore = words.length > 0 ? Math.round(((moodScores.positive - moodScores.negative) / Math.max(1, moodScores.positive + moodScores.negative + moodScores.neutral)) * 100) / 100 : 0;
   return { ok: true, analysis: { mood: mood || detectedMood, detectedMood, sentimentScore, moodScores, themes: tags, wordCount: words.length, analyzedAt: nowISO() } };
 });
-registerLensAction("daily", "detect_patterns", (_ctx, _artifact, _params) => {
-  const allEntries = _lensDomainArtifacts("daily");
+registerLensAction("daily", "detect_patterns", (ctx, _artifact, _params) => {
+  const allEntries = _lensDomainArtifacts("daily").filter((entry) => _lensIsOwnerActor(ctx, entry));
   const tagFrequency = {};
   const moodFrequency = {};
   const tagCooccurrence = {};
@@ -54872,7 +54881,7 @@ registerLensAction("daily", "detect_patterns", (_ctx, _artifact, _params) => {
   return { ok: true, patterns, cooccurrences, moodDistribution: moodFrequency, totalEntriesAnalyzed: allEntries.length, detectedAt: nowISO() };
 });
 registerLensAction("daily", "generate_insights", (ctx, artifact, _params) => {
-  const allEntries = _lensDomainArtifacts("daily");
+  const allEntries = _lensDomainArtifacts("daily").filter((entry) => _lensIsOwnerActor(ctx, entry));
   const currentTags = artifact.data?.tags || [];
   const currentMood = artifact.data?.mood || null;
   const insights = [];
@@ -65383,11 +65392,12 @@ structuredLog("info", "module_loaded", { module: "Wave 10: New Feature APIs" });
 // ---- Database/Tables System ----
 const DATABASES = new Map(); // dbId -> { id, name, schema, rows, views, createdAt }
 
-function createDatabase(name, schema = []) {
+function createDatabase(name, schema = [], ownerId = null) {
   const id = uid("db");
   const db = {
     id,
     name,
+    ownerId,
     schema: schema.map(col => ({
       id: uid("col"),
       name: col.name,
@@ -65488,18 +65498,23 @@ function addDatabaseView(dbId, view) {
 }
 
 // ---- Daily Notes ----
-const DAILY_NOTES = new Map(); // dateStr -> dtuId
+// A daily note belongs to one account. They used to be kept by date alone, so
+// everyone who opened a day opened (and listed) the same note.
+function _ownsDtu(ctx, dtu) {
+  const owner = dtu?.ownerId || dtu?.userId || dtu?.createdBy || dtu?.author || null;
+  return !!owner && viewerIdFormsFromCtx(ctx).includes(String(owner));
+}
+function _ownDailyNotes(ctx) {
+  return dtusArray().filter((d) => d.type === "daily_note" && d.date && _ownsDtu(ctx, d));
+}
 
-function getOrCreateDailyNote(dateStr = null) {
-  const date = dateStr || new Date().toISOString().split("T")[0];
+function getOrCreateDailyNote(ctx, dateStr = null) {
+  const ownerId = viewerIdFromCtx(ctx);
+  if (!ownerId) return { ok: false, error: "sign_in_required", message: "Sign in to keep a daily note." };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) ? String(dateStr) : new Date().toISOString().split("T")[0];
+  const existing = _ownDailyNotes(ctx).find((d) => d.date === date);
+  if (existing) return { ok: true, dtu: existing, isNew: false };
 
-  if (DAILY_NOTES.has(date)) {
-    const dtuId = DAILY_NOTES.get(date);
-    const dtu = STATE.dtus.get(dtuId);
-    if (dtu) return { ok: true, dtu, isNew: false };
-  }
-
-  // Create new daily note
   const dtu = {
     id: uid("dtu"),
     title: `Daily Note: ${date}`,
@@ -65508,31 +65523,31 @@ function getOrCreateDailyNote(dateStr = null) {
     tier: "regular",
     type: "daily_note",
     date,
+    // A person's own page: without this the write counts as system output,
+    // whose title check drops the second person's note for the same day.
+    source: "user",
+    ownerId,
+    visibility: "private",
     createdAt: nowISO(),
     updatedAt: nowISO()
   };
 
-  upsertDTU(dtu, { broadcast: true });
-  DAILY_NOTES.set(date, dtu.id);
-
+  upsertDTU(dtu, { broadcast: false });
+  if (!STATE.dtus.has(dtu.id)) return { ok: false, error: "note_not_saved", message: "The note could not be saved." };
   return { ok: true, dtu, isNew: true };
 }
 
-function listDailyNotes(limit = 30) {
-  const notes = [];
-  for (const [date, dtuId] of DAILY_NOTES) {
-    const dtu = STATE.dtus.get(dtuId);
-    if (dtu) notes.push({ date, dtu });
-  }
+function listDailyNotes(ctx, limit = 30) {
+  const notes = _ownDailyNotes(ctx).map((dtu) => ({ date: dtu.date, dtu }));
   notes.sort((a, b) => b.date.localeCompare(a.date));
   return { ok: true, notes: notes.slice(0, limit) };
 }
 
 // ---- Calendar View Data ----
-function getCalendarData(year, month) {
+function getCalendarData(ctx, year, month) {
   const dtus = dtusArray().filter(d => {
     const created = new Date(d.createdAt);
-    return created.getFullYear() === year && created.getMonth() === month - 1;
+    return created.getFullYear() === year && created.getMonth() === month - 1 && ctxMayReadDtu(ctx, d);
   });
 
   const byDay = {};
@@ -65546,8 +65561,8 @@ function getCalendarData(year, month) {
 }
 
 // ---- Kanban View ----
-function getKanbanData(groupField = "tier") {
-  const dtus = dtusArray();
+function getKanbanData(ctx, groupField = "tier") {
+  const dtus = dtusArray().filter((d) => ctxMayReadDtu(ctx, d));
   const columns = {};
 
   for (const dtu of dtus) {
@@ -65713,15 +65728,19 @@ async function analyzeImage(imageBuffer, prompt = "Describe this image in detail
 }
 
 // ---- Daily Digest ----
-async function generateDailyDigest(date = null) {
+// A signed-in caller's digest is about their own work; a guest's covers what is
+// public. It used to list, and summarize, everyone's titles for the day.
+async function generateDailyDigest(ctx, date = null) {
+  const signedIn = !!viewerIdFromCtx(ctx);
+  const inScope = (d) => (signedIn ? _ownsDtu(ctx, d) : ctxMayReadDtu(ctx, d));
   const targetDate = date || new Date().toISOString().split("T")[0];
   const dayStart = new Date(targetDate + "T00:00:00Z").toISOString();
   const dayEnd = new Date(targetDate + "T23:59:59Z").toISOString();
 
   // Get DTUs created/updated today
   const todaysDTUs = dtusArray().filter(d =>
-    (d.createdAt >= dayStart && d.createdAt <= dayEnd) ||
-    (d.updatedAt >= dayStart && d.updatedAt <= dayEnd)
+    ((d.createdAt >= dayStart && d.createdAt <= dayEnd) ||
+    (d.updatedAt >= dayStart && d.updatedAt <= dayEnd)) && inScope(d)
   );
 
   const created = todaysDTUs.filter(d => d.createdAt >= dayStart && d.createdAt <= dayEnd);
@@ -66222,13 +66241,16 @@ function cleanupReminders() {
 // Run cleanup every 6 hours
 throttledInterval(cleanupReminders, 6 * 60 * 60 * 1000, "reminder_cleanup");
 
-function createReminder(dtuId, reminderAt, message = null) {
+function createReminder(ctx, dtuId, reminderAt, message = null) {
+  const ownerId = viewerIdFromCtx(ctx);
+  if (!ownerId) return { ok: false, error: "sign_in_required" };
   const dtu = STATE.dtus.get(dtuId);
-  if (!dtu) return { ok: false, error: "DTU not found" };
+  if (!dtu || !ctxMayReadDtu(ctx, dtu)) return { ok: false, error: "DTU not found" };
 
   const id = uid("rem");
   REMINDERS.set(id, {
     id,
+    ownerId,
     dtuId,
     dtuTitle: dtu.title,
     reminderAt,
@@ -66240,22 +66262,24 @@ function createReminder(dtuId, reminderAt, message = null) {
   return { ok: true, reminderId: id };
 }
 
-function getDueReminders() {
+function getDueReminders(ctx) {
   const now = nowISO();
+  const viewerId = viewerIdFromCtx(ctx);
   const due = [];
 
   for (const [, reminder] of REMINDERS) {
-    if (!reminder.completed && reminder.reminderAt <= now) {
-      due.push(reminder);
+    if (viewerId && reminder.ownerId === viewerId && !reminder.completed && reminder.reminderAt <= now) {
+      const { ownerId: _ownerId, ...mine } = reminder;
+      due.push(mine);
     }
   }
 
   return { ok: true, reminders: due };
 }
 
-function completeReminder(reminderId) {
+function completeReminder(ctx, reminderId) {
   const reminder = REMINDERS.get(reminderId);
-  if (!reminder) return { ok: false, error: "Reminder not found" };
+  if (!reminder || reminder.ownerId !== viewerIdFromCtx(ctx)) return { ok: false, error: "Reminder not found" };
   reminder.completed = true;
   return { ok: true };
 }
@@ -66600,20 +66624,35 @@ function installTheme(themeId) {
 // Database endpoints require authentication
 app.post("/api/databases", requireAuth(), (req, res) => {
   try {
-    const result = createDatabase(req.body.name, req.body.schema || []);
+    const result = createDatabase(req.body.name, req.body.schema || [], req.user.id);
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
-app.get("/api/databases/:id", requireAuth(), (req, res) => {
+// A database is its creator's: an id alone opens nothing. The limit is on top of
+// the site-wide one, so ids can't be guessed at speed.
+const _databaseLimiter = expressRateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: _rateLimitKey,
+  message: { ok: false, error: "Too many requests to databases. Try again in a minute." },
+});
+function requireOwnDatabase(req, res, next) {
+  const found = DATABASES.get(req.params.id);
+  if (!found || found.ownerId !== req.user?.id) return res.status(404).json({ ok: false, error: "Database not found" });
+  next();
+}
+
+app.get("/api/databases/:id", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const db = DATABASES.get(req.params.id);
-  if (!db) return res.status(404).json({ ok: false, error: "Database not found" });
   res.json({ ok: true, database: db });
 });
 
-app.post("/api/databases/:id/rows", requireAuth(), (req, res) => {
+app.post("/api/databases/:id/rows", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseRow(req.params.id, req.body);
     res.json(result);
@@ -66622,12 +66661,12 @@ app.post("/api/databases/:id/rows", requireAuth(), (req, res) => {
   }
 });
 
-app.get("/api/databases/:id/query", requireAuth(), (req, res) => {
+app.get("/api/databases/:id/query", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const result = queryDatabase(req.params.id, req.query);
   res.json(result);
 });
 
-app.post("/api/databases/:id/views", requireAuth(), (req, res) => {
+app.post("/api/databases/:id/views", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseView(req.params.id, req.body);
     res.json(result);
@@ -66637,23 +66676,24 @@ app.post("/api/databases/:id/views", requireAuth(), (req, res) => {
 });
 
 app.get("/api/daily", (req, res) => {
-  const result = getOrCreateDailyNote(req.query.date);
+  const result = getOrCreateDailyNote(makeCtx(req), req.query.date);
+  if (!result.ok) return res.status(result.error === "sign_in_required" ? 401 : 500).json(result);
   res.json(result);
 });
 
 app.get("/api/daily/list", (req, res) => {
-  const result = listDailyNotes(Number(req.query.limit || 30));
+  const result = listDailyNotes(makeCtx(req), Number(req.query.limit || 30));
   res.json(result);
 });
 
 app.get("/api/views/calendar", (req, res) => {
   const year = Number(req.query.year || new Date().getFullYear());
   const month = Number(req.query.month || new Date().getMonth() + 1);
-  res.json(getCalendarData(year, month));
+  res.json(getCalendarData(makeCtx(req), year, month));
 });
 
 app.get("/api/views/kanban", (req, res) => {
-  res.json(getKanbanData(req.query.groupBy || "tier"));
+  res.json(getKanbanData(makeCtx(req), req.query.groupBy || "tier"));
 });
 
 app.post("/api/embed/parse", (req, res) => {
@@ -66682,13 +66722,13 @@ app.post("/api/vision/analyze", express.raw({ type: "image/*", limit: "20mb" }),
 }));
 
 app.get("/api/digest", asyncHandler(async (req, res) => {
-  const result = await generateDailyDigest(req.query.date);
+  const result = await generateDailyDigest(makeCtx(req), req.query.date);
   res.json(result);
 }));
 
 // POST /api/digest — frontend daily lens triggers digest generation via POST
 app.post("/api/digest", asyncHandler(async (req, res) => {
-  const result = await generateDailyDigest(req.body?.date || null);
+  const result = await generateDailyDigest(makeCtx(req), req.body?.date || null);
   res.json(result);
 }));
 
@@ -66779,7 +66819,7 @@ app.get("/api/feeds/sources", (req, res) => {
 
 app.post("/api/reminders", (req, res) => {
   try {
-    const result = createReminder(req.body?.dtuId || "", req.body?.reminderAt || null, req.body?.message || "");
+    const result = createReminder(makeCtx(req), req.body?.dtuId || "", req.body?.reminderAt || null, req.body?.message || "");
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -66787,12 +66827,12 @@ app.post("/api/reminders", (req, res) => {
 });
 
 app.get("/api/reminders/due", (req, res) => {
-  res.json(getDueReminders());
+  res.json(getDueReminders(makeCtx(req)));
 });
 
 app.post("/api/reminders/:id/complete", (req, res) => {
   try {
-    res.json(completeReminder(req.params.id));
+    res.json(completeReminder(makeCtx(req), req.params.id));
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -72187,18 +72227,19 @@ if (ATS) {
 // GET /api/affect/state — current affective state for a session
 app.get("/api/affect/state", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const state = ATS.getAffectState(sessionId);
   if (!state) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, state });
 });
 
 // FIX-affect-002: ATS sessions are per-caller (the middleware derives
-// user_<id> / an anon fingerprint). A write naming any other session is
-// refused unless the caller is an operator — the lens opens on the
+// user_<id> / an anon fingerprint). A read or a write naming any other
+// session is refused unless the caller is an operator — the lens opens on the
 // shared "default" session, so without this any member could reset or
 // drive shared state.
-function atsWriteSession(req, requested) {
+function atsOwnSession(req, requested) {
   const own = req._atsSessionId || "default";
   const isOperator = req.user?.role === "admin" || req.user?.role === "sovereign";
   const target = requested || own;
@@ -72208,7 +72249,7 @@ function atsWriteSession(req, requested) {
 // POST /api/affect/event — apply an affect event
 app.post("/api/affect/event", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = atsWriteSession(req, req.body?.source?.sessionId || req.body?.sessionId);
+  const sessionId = atsOwnSession(req, req.body?.source?.sessionId || req.body?.sessionId);
   if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const result = ATS.emitAffectEvent(sessionId, req.body);
   if (!result.ok) return res.status(400).json(result);
@@ -72218,7 +72259,8 @@ app.post("/api/affect/event", (req, res) => {
 // GET /api/affect/policy — current policy for a session
 app.get("/api/affect/policy", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const policy = ATS.getSessionPolicy(sessionId);
   if (!policy) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, policy, derivations: ATS.POLICY_DERIVATIONS || null });
@@ -72227,7 +72269,7 @@ app.get("/api/affect/policy", (req, res) => {
 // POST /api/affect/reset — reset to baseline or cooldown
 app.post("/api/affect/reset", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = atsWriteSession(req, req.body?.sessionId);
+  const sessionId = atsOwnSession(req, req.body?.sessionId);
   if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const mode = req.body?.mode || "baseline";
   const result = ATS.resetAffect(sessionId, mode);
@@ -72237,7 +72279,8 @@ app.post("/api/affect/reset", (req, res) => {
 // GET /api/affect/events — recent events for a session
 app.get("/api/affect/events", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const limit = Math.min(Number(req.query.limit) || 50, 500);
   const events = ATS.getAffectEvents(sessionId, limit);
   res.json({ ok: true, events, count: events.length });
