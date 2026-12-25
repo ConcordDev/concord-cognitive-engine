@@ -398,6 +398,9 @@ namespace Concordia.Aura
         /// <summary>cf.standing.effects — AD-A26 Reputation effects. Default OFF.</summary>
         public const string StandingEffects = "cf.standing.effects";
 
+        /// <summary>cf.play.skillSheet — AD-A31 Skill sheet upgrade. Default OFF.</summary>
+        public const string PlaySkillSheet = "cf.play.skillSheet";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -524,6 +527,7 @@ namespace Concordia.Aura
             { HudCaravanTrade, false },
             { StandingPanel, false },
             { StandingEffects, false },
+            { PlaySkillSheet, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

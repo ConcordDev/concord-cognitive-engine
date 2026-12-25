@@ -141,6 +141,7 @@ const EXPECTED_FLAGS = {
   "cf.hud.caravanTrade": false, // SY-G17
   "cf.standing.panel": false, // AD-A25
   "cf.standing.effects": false, // AD-A26
+  "cf.play.skillSheet": false, // AD-A31
 };
 
 const stubDeps = {
