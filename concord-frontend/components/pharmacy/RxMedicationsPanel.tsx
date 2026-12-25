@@ -20,6 +20,9 @@ interface AdherenceRow { medId: string; name: string; pct: number | null; person
 interface Person { id: string; kind: string; displayName: string }
 // A medicine with no person, or the account holder's own person, is the holder's.
 const SELF = 'self';
+// One label pair from pharmacy.drugInteractionCheck (openFDA drug labels).
+interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
+interface PairNotice extends LabelPair { owner: string }
 interface MedDetailSchedule { times: string[]; doseAmount: string; daysOfWeek: number[] }
 interface MedDetail {
   // med-detail returns the raw stored record — it does NOT carry the
@@ -38,6 +41,8 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const [adherence, setAdherence] = useState<{ overall: number | null; perMed: AdherenceRow[] }>({ overall: null, perMed: [] });
   const [people, setPeople] = useState<Person[]>([]);
   const [whose, setWhose] = useState<string>('all');
+  const [pairs, setPairs] = useState<PairNotice[]>([]);
+  const [pairNote, setPairNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +87,40 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // Standing label check: each person's own active medicines are checked
+  // against each other's FDA labels whenever that list changes, so a known
+  // pair (warfarin + aspirin) stays flagged on the list, not only on add.
+  // One person's medicine is never paired with someone else's.
+  const pairKey = JSON.stringify(
+    Object.entries(
+      meds.filter((m) => !m.archived).reduce<Record<string, string[]>>((acc, m) => {
+        const o = !m.personId || m.personId === people.find((p) => p.kind === 'self')?.id ? SELF : m.personId;
+        (acc[o] ||= []).push(m.name);
+        return acc;
+      }, {}),
+    ).map(([o, names]) => [o, [...names].sort()]).filter(([, names]) => names.length >= 2).sort(),
+  );
+  useEffect(() => {
+    const groups = JSON.parse(pairKey) as [string, string[]][];
+    if (groups.length === 0) { setPairs([]); setPairNote(null); return; }
+    let cancelled = false;
+    void (async () => {
+      const found: PairNotice[] = [];
+      let failed = false;
+      for (const [owner, names] of groups) {
+        try {
+          const r = await lensRun<{ interactions?: LabelPair[] }>('pharmacy', 'drugInteractionCheck', { medications: names });
+          if (r.data?.ok === false) { failed = true; continue; }
+          for (const x of r.data?.result?.interactions || []) found.push({ ...x, owner });
+        } catch { failed = true; }
+      }
+      if (cancelled) return;
+      setPairs(found);
+      setPairNote(failed ? 'The drug labels could not be read just now, so this list has not been checked for pairs.' : null);
+    })();
+    return () => { cancelled = true; };
+  }, [pairKey]);
 
   // pharmacy-001: Escape closes the unsaved Add-medication form and
   // resets it, discarding the draft.
@@ -200,6 +239,13 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
           ))}
         </div>
       )}
+
+      {pairs.filter((x) => whose === 'all' || x.owner === whose).map((x, i) => (
+        <div key={`pair-${i}`} role="alert" data-testid="rx-pair" className="rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-100">
+          <strong>Review with a pharmacist:</strong> {x.drug1} + {x.drug2}{mixed ? ` (for ${nameOf(x.owner)})` : ''}. The {x.labelName} label says: &ldquo;{x.sentence}&rdquo;{x.labelDate ? ` (label dated ${x.labelDate})` : ''}
+        </div>
+      ))}
+      {pairNote && <p className="text-[11px] text-zinc-400">{pairNote}</p>}
 
       {/* Today's doses */}
       <section>
