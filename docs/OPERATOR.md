@@ -182,24 +182,35 @@ The most important metric: `rate(concord_heartbeat_skipped_total[5m])`. If it's 
 
 ## Background AI
 
-Citizens, dreams, quality checks and autogen call the models on their own. They
-run at full pace only while a real person is using Concord (signed in, active in
-the last 10 minutes, not a test account, an agent or an API key, and not a tab
-left open with no input for five minutes). Otherwise the whole site makes at most
-six such calls an hour. People's own requests are never held back by this.
+Citizens, dreams, quality checks and autogen call the models on their own.
+`CONCORD_AI_INTENSITY` decides when. The default is `idle`, and production does
+not need to set it.
+
+| `CONCORD_AI_INTENSITY` | What runs |
+|---|---|
+| `idle` (default, also for a typo) | nothing, unless there is demand |
+| `low` | as idle, plus the daily jobs that keep a budget of their own |
+| `normal` | always on |
+| `off` | nothing, demand or not |
+
+Demand means a real person active in the last 30 minutes (signed in; not a test
+account, an agent or an API key, nor a tab left open with no input for five
+minutes), or work somebody asked for, such as an admin's trigger. Without it no
+background model is called, NPCs start no conversations, their empty practice
+isn't recorded and only people's accounts dream. Except at `normal`, NPCs talk
+only in worlds with a player in them. Health checks, cleanup and the repair
+observer always run, and people's own requests are never held back by this.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `CONCORD_BACKGROUND_AI` | `normal` | `off` stops background calls, `idle` keeps the trickle always |
-| `CONCORD_BACKGROUND_AI_PER_HOUR` | `60` | calls per subsystem per hour at full pace |
+| `CONCORD_BACKGROUND_AI_ACTIVE_MINUTES` | `30` | how long somebody counts as here |
+| `CONCORD_BACKGROUND_AI_PER_HOUR` | `60` | calls per subsystem per hour |
 | `CONCORD_BACKGROUND_AI_CAPS` | | caps for single subsystems, `communication:20,dream:5` |
-| `CONCORD_BACKGROUND_AI_IDLE_PER_HOUR` | `6` | calls per hour for everything together when idle |
-| `CONCORD_BACKGROUND_SPAN_SAMPLE` | `0.01` | share of background calls that leave full telemetry rows |
 
 A model that answers 404 or 5xx, or not at all, three times in a row is left
 alone for 5 minutes, then longer each time up to 6 hours. `GET
-/api/admin/background-governor` shows the pace, who spent it, what was refused and
-what is being left alone, under `providers.backgroundAi`. Exact daily counts per
+/api/admin/background-governor` shows the intensity, whether there is demand, who
+spent it, what was refused and what is being left alone, under `providers.backgroundAi`. Exact daily counts per
 subsystem are in `ai_usage_daily` (`ai_allowance_feature`, `background:<name>`).
 
 ## Updating

@@ -433,8 +433,7 @@ function _snapshotForWorker(moduleCtx) {
   return {
     tickCount: moduleCtx.tickCount,
     reason: moduleCtx.reason,
-    // A worker counts on its own, so at the idle trickle only the main thread spends.
-    backgroundAi: backgroundAiLevel() === "idle" ? "off" : backgroundAiLevel(),
+    backgroundAi: backgroundAiLevel(), // a worker can't see who is online
     // Forward env-derived knobs the workers might need.
     settings: {
       heartbeatMs: settings.heartbeatMs ?? 60_000,

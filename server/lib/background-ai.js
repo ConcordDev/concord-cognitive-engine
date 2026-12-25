@@ -5,15 +5,15 @@
 // passes lib/ai-checkpoint.js; one that no person is waiting for is asked here
 // first. A person's own request is never refused here.
 //
-//   CONCORD_BACKGROUND_AI = off | idle | normal   (default: normal)
-//     normal  full pace while somebody real is using Concord, idle when not
-//     idle    always the slow trickle
-//     off     no background model calls at all
-//   CONCORD_BACKGROUND_AI_ACTIVE_MINUTES   how long after someone's last request they count as here (10)
-//   CONCORD_BACKGROUND_AI_PER_HOUR         calls per subsystem per hour at full pace (60)
+//   CONCORD_AI_INTENSITY = idle | low | normal   (default, and for anything else: idle)
+//     idle    nothing unless there is demand: a real person active in the last
+//             half hour, or work somebody asked for (options.demand below)
+//     low     idle, plus the budgeted daily jobs (options.job below)
+//     normal  always on, still under the caps here and the background governor
+//     off     also accepted: no background model calls, demand or not
+//   CONCORD_BACKGROUND_AI_ACTIVE_MINUTES   how long after someone's last request they count as here (30)
+//   CONCORD_BACKGROUND_AI_PER_HOUR         calls per subsystem per hour (60)
 //   CONCORD_BACKGROUND_AI_CAPS             per subsystem, e.g. "communication:20,dream:5" (0 stops one)
-//   CONCORD_BACKGROUND_AI_IDLE_PER_HOUR    calls per hour for everything together when idle (6)
-//   CONCORD_BACKGROUND_SPAN_SAMPLE         share of background calls that leave a full telemetry row (0.01)
 //
 // A model that keeps answering 404 or 5xx, or doesn't answer, is left alone:
 // 5 minutes after three failures in a row, doubling to 6 hours, with one try
@@ -22,10 +22,9 @@
 // Until configureBackgroundAi() runs (scripts, unit tests) nothing is limited.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
 
 const HOUR = 3_600_000;
-const LEVELS = new Set(["off", "idle", "normal"]);
+const LEVELS = new Set(["off", "idle", "low", "normal"]);
 const FAILS_TO_STOP = 3;
 const FIRST_WAIT = 5 * 60_000;
 const LONGEST_WAIT = 6 * HOUR;
@@ -50,18 +49,24 @@ export function configureBackgroundAi({ peopleHere = null } = {}) { _here = peop
 export function setBackgroundAiLevel(level) { _fixed = LEVELS.has(level) ? level : null; }
 
 export function backgroundAiSetting() {
-  const v = String(process.env.CONCORD_BACKGROUND_AI || "normal").trim().toLowerCase();
+  const v = String(process.env.CONCORD_AI_INTENSITY || "").trim().toLowerCase();
   if (["0", "false", "none"].includes(v)) return "off";
-  return LEVELS.has(v) ? v : "idle"; // a typo must not mean full pace
+  return LEVELS.has(v) ? v : "idle"; // unset or a typo must not mean full pace
 }
 
-/** The pace right now, or null when nothing is limited in this process. */
+const personHere = () => !!_here?.(num("CONCORD_BACKGROUND_AI_ACTIVE_MINUTES", 30) * 60_000);
+
+/** The pace right now, or null when nothing is limited in this process. Demand turns idle and low into normal. */
 export function backgroundAiLevel() {
-  if (_fixed) return _fixed;
+  const asked = storage.getStore()?.demand === true;
+  if (_fixed) return asked && _fixed !== "off" ? "normal" : _fixed;
   if (!_here) return null;
   const setting = backgroundAiSetting();
-  return setting === "normal" && !_here(num("CONCORD_BACKGROUND_AI_ACTIVE_MINUTES", 10) * 60_000) ? "idle" : setting;
+  return setting !== "off" && (asked || personHere()) ? "normal" : setting;
 }
+
+/** May work that nobody asked for run at all, model or not? True where nothing is limited. */
+export const backgroundAiOpen = () => [null, "normal"].includes(backgroundAiLevel());
 
 export function subsystemCap(name) {
   for (const pair of String(process.env.CONCORD_BACKGROUND_AI_CAPS || "").split(",")) {
@@ -71,10 +76,17 @@ export function subsystemCap(name) {
   return num("CONCORD_BACKGROUND_AI_PER_HOUR", 60);
 }
 
-/** Name the work this is done for. The outermost name is kept unless `inner` says it knows better. */
-export function runAsBackground(subsystem, fn, { inner = false, admitted = false } = {}) {
+/**
+ * Name the work this is done for. The outermost name is kept unless `inner` says it knows better.
+ *   demand  somebody asked for this work (an admin's trigger, a proof run), so it counts as demand
+ *   job     one of the daily jobs that keeps its own budget, allowed at "low"
+ */
+export function runAsBackground(subsystem, fn, { inner = false, admitted = false, demand = false, job = false } = {}) {
   const now = storage.getStore();
-  return storage.run({ subsystem: (!inner && now?.subsystem) || String(subsystem).slice(0, 60), admitted: admitted || now?.admitted === true }, fn);
+  return storage.run({
+    subsystem: (!inner && now?.subsystem) || String(subsystem).slice(0, 60),
+    admitted: admitted || now?.admitted === true, demand: demand || now?.demand === true, job: job || now?.job === true,
+  }, fn);
 }
 /** "emergent:em_12:dream" -> "dream"; "world:npc:dialogue" -> "world:npc:dialogue"; ids are dropped. */
 export function subsystemOf(callerId) {
@@ -96,20 +108,12 @@ function verdict(name, ts) {
   const level = backgroundAiLevel();
   if (!level) return null;
   if (level === "off") return "off";
-  if (lastHour(name, ts).length >= subsystemCap(name)) return "subsystem_cap";
-  if (level === "idle") {
-    let all = 0; for (const k of _recent.keys()) all += lastHour(k, ts).length;
-    // An hour's worth of full pace just before everyone left must not block the trickle for ever, only until it ages out.
-    if (all >= num("CONCORD_BACKGROUND_AI_IDLE_PER_HOUR", 6)) return "nobody_here";
-  }
-  return null;
+  if (level !== "normal" && !(level === "low" && storage.getStore()?.job)) return "nobody_here";
+  return lastHour(name, ts).length >= subsystemCap(name) ? "subsystem_cap" : null;
 }
 
 /** Would a call be allowed? Spends nothing; lets work stop before it writes tasks or prompts. */
 export const backgroundAiRefusal = (subsystem, ts = Date.now()) => verdict(subsystem, ts);
-
-/** Whether any background work is worth starting (its own caps still apply). */
-export const backgroundAiOpen = (ts = Date.now()) => verdict("", ts) === null;
 
 /** Admit one background call. Later steps of work already under way are counted, not refused. */
 export function admitBackgroundAi(subsystem, ts = Date.now()) {
@@ -145,19 +149,12 @@ export function noteTarget(target, status, ts = Date.now()) {
   _dead.set(target, d);
 }
 
-/** Whether this background call leaves full telemetry rows, and how many calls each stands for. Every row of one call gets the same answer. */
-export function sampleBackgroundRow(callId) {
-  const share = Math.min(1, num("CONCORD_BACKGROUND_SPAN_SAMPLE", 0.01));
-  const spot = createHash("sha1").update(String(callId)).digest().readUInt32BE(0) / 2 ** 32;
-  return { keep: spot < share, oneIn: share > 0 ? Math.max(1, Math.round(1 / share)) : 0 };
-}
-
 /** For the admin page: the pace, who is spending it, and what is being left alone. */
 export function backgroundAiStatus(ts = Date.now()) {
   const subsystems = {};
   for (const [k, c] of _counts) subsystems[k] = { ...c, lastHour: lastHour(k, ts).length, capPerHour: subsystemCap(k) };
   return {
-    setting: backgroundAiSetting(), level: backgroundAiLevel(), since: new Date(_since).toISOString(), subsystems,
+    intensity: backgroundAiSetting(), demand: personHere(), pace: backgroundAiLevel(), since: new Date(_since).toISOString(), subsystems,
     leftAlone: [..._dead].filter(([, d]) => d.fails >= FAILS_TO_STOP).map(([target, d]) => ({ target, status: d.status, fails: d.fails, nextTry: new Date(d.until).toISOString() })),
   };
 }

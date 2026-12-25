@@ -22,6 +22,7 @@ let _db = null;
 let _heartbeatRegistry = null;
 let _started = false;
 let _tickCounter = 0;
+let _backgroundAi = null;
 
 function _log(level, event, data = {}) {
   try {
@@ -136,6 +137,8 @@ async function _runTick(tickMsg) {
   if (!_started || !_heartbeatRegistry) return;
   _tickCounter = Number(tickMsg.tickCount) || (_tickCounter + 1);
   try {
+    _backgroundAi ||= await import("../lib/background-ai.js");
+    _backgroundAi.setBackgroundAiLevel(tickMsg.backgroundAi); // a shard can't see who is online
     await _heartbeatRegistry.tickAllRegistered({
       state: { settings: tickMsg.settings || {} },
       db: _db,

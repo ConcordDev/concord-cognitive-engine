@@ -2,7 +2,6 @@
 // Thread management for durable agent execution with per-step checkpointing.
 // Integrates with agent-loop.js via the addListener tracer hook.
 
-import { sampleRow } from "../inference-metering.js";
 import crypto from "node:crypto";
 import { addListener } from "./tracer.js";
 
@@ -161,7 +160,6 @@ export function updateThreadStatus(db, threadId, status, accumulatedState) {
 export function wireSpanPersistence(db) {
   return addListener((span) => {
     try {
-      if (sampleRow(span.inferenceId)?.keep === false) return;
       db.prepare(`
         INSERT INTO inference_spans
         (inference_id, span_type, brain_used, model_used, tokens_in, tokens_out,

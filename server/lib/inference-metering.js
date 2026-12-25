@@ -12,19 +12,7 @@
 //   recordInferenceSpan(db, span)               -> { ok }
 //   aggregateInferenceCosts(db, { sinceHours })  -> { calls, tokensIn, tokensOut, byBrain, costUsd, ... }
 
-import { currentAiCaller } from "./ai-caller.js";
-import { isBackgroundAiCall } from "./ai-allowance.js";
-import { backgroundAiLevel, sampleBackgroundRow } from "./background-ai.js";
 import { aggregateCosts, formatCost } from "./inference/cost-model.js";
-
-/**
- * Calls nobody asked for keep one full row in a hundred; a person's calls keep
- * every row. Exact daily counts stay in ai_usage_daily (lib/ai-allowance.js).
- * @returns {{keep: boolean, oneIn: number}|null} null = keep it, it stands for itself
- */
-export function sampleRow(callId) {
-  return backgroundAiLevel() && isBackgroundAiCall(currentAiCaller()) ? sampleBackgroundRow(callId) : null;
-}
 
 /**
  * Write one inference span. Best-effort; a minimal build without the table is a
@@ -35,17 +23,14 @@ export function sampleRow(callId) {
 export function recordInferenceSpan(db, span = {}) {
   if (!db || !span) return { ok: false };
   try {
-    const id = String(span.inferenceId || `inf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
-    const sample = sampleRow(id);
-    if (sample && !sample.keep) return { ok: true, sampledOut: true };
     db.prepare(`
       INSERT INTO inference_spans
         (inference_id, span_type, brain_used, model_used, tokens_in, tokens_out,
          latency_ms, step_count, tool_name, lens_id, caller_id, error)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      id,
-      `${span.spanType || "chat"}${sample?.oneIn > 1 ? `:1in${sample.oneIn}` : ""}`,
+      String(span.inferenceId || `inf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`),
+      String(span.spanType || "chat"),
       span.brainUsed || null, span.modelUsed || null,
       Math.max(0, Number(span.tokensIn) || 0), Math.max(0, Number(span.tokensOut) || 0),
       Math.max(0, Number(span.latencyMs) || 0), Math.max(0, Number(span.stepCount) || 0),
@@ -76,13 +61,6 @@ export function aggregateInferenceCosts(db, { sinceHours = 24 } = {}) {
     return empty;
   }
   if (!rows.length) return empty;
-  // A sampled background row ("infer:1in100") stands for that many calls.
-  let calls = 0;
-  rows = rows.map((r) => {
-    const n = Number(/:1in(\d+)$/.exec(r.span_type || "")?.[1]) || 1;
-    calls += n;
-    return n === 1 ? r : { ...r, weight: n, tokens_in: (Number(r.tokens_in) || 0) * n, tokens_out: (Number(r.tokens_out) || 0) * n };
-  });
 
   let tokensIn = 0, tokensOut = 0;
   const byBrain = {};
@@ -91,7 +69,7 @@ export function aggregateInferenceCosts(db, { sinceHours = 24 } = {}) {
     tokensOut += Number(r.tokens_out) || 0;
     const b = r.brain_used || "unknown";
     if (!byBrain[b]) byBrain[b] = { calls: 0, tokensIn: 0, tokensOut: 0 };
-    byBrain[b].calls += r.weight || 1;
+    byBrain[b].calls++;
     byBrain[b].tokensIn += Number(r.tokens_in) || 0;
     byBrain[b].tokensOut += Number(r.tokens_out) || 0;
   }
@@ -100,7 +78,7 @@ export function aggregateInferenceCosts(db, { sinceHours = 24 } = {}) {
   try { costUsd = aggregateCosts(rows).totalUsd; } catch { /* cost-model optional */ }
 
   return {
-    calls,
+    calls: rows.length,
     tokensIn, tokensOut,
     byBrain,
     costUsd,

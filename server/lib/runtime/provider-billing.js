@@ -105,11 +105,11 @@ export function aggregateBilledTelemetry(db, { missionId, path } = {}) {
 
   let sql = `
     SELECT
-      SUM(COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS invocations,
-      SUM(prompt_tokens * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS prompt_tokens,
-      SUM(completion_tokens * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS completion_tokens,
-      SUM(cached_prompt_tokens * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS cached_prompt_tokens,
-      SUM(total_usd * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS total_usd,
+      COUNT(*) AS invocations,
+      SUM(prompt_tokens) AS prompt_tokens,
+      SUM(completion_tokens) AS completion_tokens,
+      SUM(cached_prompt_tokens) AS cached_prompt_tokens,
+      SUM(total_usd) AS total_usd,
       AVG(latency_ms) AS avg_latency_ms
     FROM provider_billing_telemetry WHERE 1=1
   `;

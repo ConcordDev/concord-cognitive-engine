@@ -10,6 +10,7 @@ import { emitFeedEvent } from "./feed.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import { recordIdleOutcome, trySpendIdleModelCallDetailed, lastIdleSampleSig, setIdleSampleSig } from "../lib/idle-budget.js";
 import { isCitizenDormant } from "../lib/citizen-policy.js";
+import { backgroundAiOpen } from "../lib/background-ai.js";
 
 const IDLE_ACTIONS = ["browse_lens", "observe_substrate", "dream", "communicate"];
 
@@ -194,6 +195,8 @@ function recentCommunicationCount(emergentId, windowMs, db) {
  */
 export async function runIdleBehavior(emergentIdentity, db, realtimeEmit) {
   const action = chooseIdleAction(emergentIdentity);
+  // Nobody is here to see it: no brain action, and no budget spent on one.
+  if (action !== "browse_lens" && !backgroundAiOpen()) return { action: "throttled", throttledBy: "no_demand" };
 
   switch (action) {
     case "browse_lens": {

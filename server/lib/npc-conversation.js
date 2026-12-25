@@ -9,6 +9,8 @@
 // speaker's authored backstory. No LLM is needed, so every world talks.
 
 import crypto from "node:crypto";
+import { backgroundAiLevel, backgroundAiOpen, backgroundAiSetting } from "./background-ai.js";
+import { getWorldUserCount } from "./city-presence.js";
 
 export const CONVERSATION_COOLDOWN_S = Number(process.env.CONCORD_NPC_DIALOGUE_COOLDOWN_S || 30 * 60);
 const TTL_S = Number(process.env.CONCORD_NPC_DIALOGUE_TTL_S || 15 * 60);
@@ -74,6 +76,17 @@ export function composeExchange(a, b, ctx = {}) {
   else reply = pick([`Fair enough. I'm ${b.name} — I do ${pretty(b.work)} work.`, "Hm. Stay safe out there.", `Every ${pretty(a.work)} says that.`], `${seed}:r`);
   lines.push({ from: b.id, to: a.id, text: reply });
   return lines;
+}
+
+/** May citizens of this world talk? Only with a player there to hear them, unless CONCORD_AI_INTENSITY=normal. */
+export function someoneCanHear(db, worldId) {
+  if (backgroundAiLevel() === null) return true; // nothing is limited in this process
+  if (!backgroundAiOpen()) return false;
+  if (backgroundAiSetting() === "normal" || getWorldUserCount(worldId) > 0) return true;
+  // A world shard has no live presence; the visit log is what it can see.
+  try {
+    return !!db.prepare("SELECT 1 FROM world_visits v JOIN users u ON u.id = v.user_id WHERE v.world_id = ? AND v.departed_at IS NULL LIMIT 1").get(worldId);
+  } catch { return false; }
 }
 
 /** True when the pair talked within the cooldown. */

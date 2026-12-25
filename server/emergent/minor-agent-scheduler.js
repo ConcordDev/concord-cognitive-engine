@@ -59,7 +59,7 @@ export class MinorAgentScheduler {
 
   /** Tick all agents in batches to avoid GPU/CPU pile-up. */
   async tickAll() {
-    // Nobody here and the trickle is spent: claim no tasks, write nothing.
+    // No demand (lib/background-ai.js): claim no tasks, write nothing.
     if (!backgroundAiOpen()) { this.flushLastActive(); return; }
     const entries = [...this.agents.entries()];
     for (let i = 0; i < entries.length; i += this._maxConcurrent) {

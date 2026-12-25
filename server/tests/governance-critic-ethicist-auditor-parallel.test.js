@@ -108,8 +108,7 @@ let repairServer, utilityServer, T;
 
 before(async () => {
   process.env.NODE_ENV = process.env.NODE_ENV || "test";
-  // Called here with no person attached, so it would share the idle trickle with boot work.
-  process.env.CONCORD_BACKGROUND_AI_IDLE_PER_HOUR = "10000";
+  process.env.CONCORD_AI_INTENSITY = "normal"; // these calls have no person attached
   process.env.CONCORD_NO_LISTEN = process.env.CONCORD_NO_LISTEN || "true";
   if (!process.env.STATE_PATH) {
     process.env.STATE_PATH = path.join(os.tmpdir(), `concord-governance-parallel-state-${process.pid}-${Date.now()}.json`);

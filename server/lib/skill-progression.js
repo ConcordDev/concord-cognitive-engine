@@ -3,6 +3,7 @@
 
 import crypto from "crypto";
 import { tryUnlockEvolution, composeEvolutionBeat } from "./skill-evolution.js";
+import { backgroundAiOpen } from "./background-ai.js";
 
 export const EXPERIENCE_RATES = {
   practice:              1,
@@ -80,6 +81,11 @@ export async function awardExperience(skill, eventType, context, db) {
   if (!baseRate) return { awarded: 0, newLevel: skill.skill_level || 1, grinding: false };
 
   const meaningful = verifyMeaningfulEvent(skill, eventType, context);
+
+  // A citizen's empty practice while nobody is here changes nothing worth keeping.
+  if (!meaningful && !context.userId && !backgroundAiOpen()) {
+    return { awarded: 0, newLevel: skill.skill_level || 1, grinding: false };
+  }
 
   if (meaningful && detectGrinding(skill.id, context.userId, db)) {
     return { awarded: 0, newLevel: skill.skill_level || 1, grinding: true };
