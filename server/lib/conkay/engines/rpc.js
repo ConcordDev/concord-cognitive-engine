@@ -73,7 +73,7 @@ export function resolveRpcEndpoint(engineId, env = process.env) {
   return typeof url === "string" && url.length > 0 ? url : null;
 }
 
-let hostProbe = { key: null, at: 0, engines: new Set(), reachable: false };
+const hostProbes = new Map(); // address -> what it answered, and when
 
 /**
  * The one call out to the engine host. The address is the operator's own setting
@@ -88,19 +88,32 @@ function askHost(url, token, timeoutMs, body) {
   });
 }
 
-/** Which engines the shared compute machine has installed right now (asked at most every 30 s). */
+/** What one compute machine has installed right now (asked at most every 30 s), or null when it can't be reached. */
+async function askInstalled(url, token, timeoutMs) {
+  const known = hostProbes.get(url);
+  if (known && Date.now() - known.at <= 30_000) return known.engines;
+  let engines = null;
+  try {
+    const res = await askHost(new URL("/engines", url), token, timeoutMs);
+    if (res.ok) engines = new Set((await res.json()).engines);
+  } catch { /* off or unreachable: nothing there */ }
+  hostProbes.set(url, { at: Date.now(), engines });
+  return engines;
+}
+
+/** Which engines run on another machine: each one asked for at the address runEngine would use for it. */
 export async function remoteEngines(env = process.env, { timeoutMs = 2500 } = {}) {
-  const url = env.CONKAY_ENGINE_RPC_URL, token = env.CONKAY_ENGINE_RPC_TOKEN;
-  if (!url || !token) return { configured: false, reachable: false, engines: new Set() };
-  if (hostProbe.key !== url || Date.now() - hostProbe.at > 30_000) {
-    let engines = new Set(), reachable = false;
-    try {
-      const res = await askHost(new URL("/engines", url), token, timeoutMs);
-      if (res.ok) { engines = new Set((await res.json()).engines); reachable = true; }
-    } catch { /* off or unreachable: nothing there */ }
-    hostProbe = { key: url, at: Date.now(), engines, reachable };
-  }
-  return { configured: true, reachable: hostProbe.reachable, engines: hostProbe.engines };
+  const none = { configured: false, reachable: false, engines: new Set() };
+  if (!env.CONKAY_ENGINE_RPC_TOKEN) return none;
+  const at = new Map(listEngines().map((e) => [e.id, resolveRpcEndpoint(e.id, env)]).filter(([, url]) => url));
+  if (!at.size) return none;
+  const urls = [...new Set(at.values())];
+  const answers = new Map(await Promise.all(urls.map(async (url) => [url, await askInstalled(url, env.CONKAY_ENGINE_RPC_TOKEN, timeoutMs)])));
+  return {
+    configured: true,
+    reachable: urls.some((url) => answers.get(url)),
+    engines: new Set([...at].filter(([id, url]) => answers.get(url)?.has(id)).map(([id]) => id)),
+  };
 }
 
 function refusal(engineId, entry, reason, failures, started) {

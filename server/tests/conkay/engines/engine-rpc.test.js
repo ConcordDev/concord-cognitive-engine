@@ -172,3 +172,16 @@ test("one shared URL serves every engine; runEngine uses it only when the engine
   assert.equal(unauthorized.status, 401);
   assert.deepEqual((await remoteEngines({})).configured, false);
 });
+
+test("the engine list shows an engine served from its own URL, with no shared URL set", async () => {
+  const { engineFleetReport } = await import("../../../lib/conkay/engines/index.js");
+  const away = { RPC_FIXTURE_BIN: "/nowhere/bin" };
+  const row = async (e) => { const r = await engineFleetReport({ ...away, ...e }); return [r.engines.find((x) => x.id === "rpc-fixture").remote, r.computeHost]; };
+  assert.deepEqual(await row(env()), [true, { configured: true, reachable: true }]);
+  // Its own address wins over the shared one, as it does when the engine runs.
+  const elsewhere = { ...env(), CONKAY_ENGINE_RPC_URL: "http://127.0.0.1:9/run" };
+  assert.deepEqual(await row(elsewhere), [true, { configured: true, reachable: true }]);
+  const wrong = { CONKAY_ENGINE_RPC_URL: baseUrl, CONKAY_ENGINE_RPC_FIXTURE_RPC_URL: "http://127.0.0.1:9/run", CONKAY_ENGINE_RPC_TOKEN: TOKEN };
+  assert.equal((await row(wrong))[0], false, "a dead address of its own is not covered up by the shared one");
+  assert.deepEqual(await row({ CONKAY_ENGINE_RPC_FIXTURE_RPC_URL: baseUrl }), [false, { configured: false, reachable: false }], "no token: never asked");
+});
