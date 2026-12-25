@@ -1,0 +1,24 @@
+# Runs Concord's heartbeat on this machine instead of the live server.
+# Install steps: deploy/dell/README.md
+[Unit]
+Description=Concord heartbeat worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=concord
+WorkingDirectory=/opt/concord-cognitive-engine
+# Readable by root only: it holds the shared token.
+EnvironmentFile=/etc/concord/heartbeat-worker.env
+ExecStart=/usr/bin/node --max-old-space-size=2048 server/workers/heartbeat-worker.js
+Restart=always
+RestartSec=15
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
