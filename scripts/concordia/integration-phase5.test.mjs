@@ -288,10 +288,11 @@ test("status sweep ledger validation (when BATCHES-status.csv present beside wt)
   }
   assert.equal(counts["done-headless"] + counts["partial-headless"]
     + counts["partial-blocked"], 270);
-  assert.deepEqual(counts, { "done-headless": 121,
-    "partial-headless": 148, "partial-blocked": 1 }); // Pass 3 convention sweep: 82 done->partial (203 classified), total 270
+  assert.deepEqual(counts, { "done-headless": 97,
+    "partial-headless": 172, "partial-blocked": 1 }); // Pass 3 sweep 121/148/1, Pass 4 keep-done relabels 24 more, total 270
   const byId = new Map(rows.map((r) => [r[idIdx], r[resIdx]]));
-  for (const id of ["SY-01", "PF-05", "WF-08", "AD-04", "CP-12"])
+  for (const id of ["SY-01", "PF-05", "WF-08", "AD-04", "CP-12",
+    "P0-09", "AN-05", "SY-05", "P0-11", "P0-13", "CI-09", "SY-G12", "WF-01"])
     assert.match(byId.get(id), /^partial-headless /, id);
   assert.match(byId.get("CP-03"), /^partial-blocked /);
 });

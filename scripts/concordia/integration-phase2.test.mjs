@@ -542,7 +542,7 @@ test("structural C#: all 31 Phase-2 classes described, probes invoke behaviour, 
   // record-only status while money is off. No CC route in either panel.
   const vendor = fs.readFileSync(path.join(AURA, "VendorPanel.cs"), "utf8");
   assert.match(vendor, /ConcordRest\.Get\("\/api\/npc-shop\/catalog"\)/);
-  assert.match(vendor, /ConcordRest\.Post\("\/api\/npc-shop\/" \+ npcId \+ "\/buy"/);
+  assert.match(vendor, /ConcordRest\.Post\(\s*"\/api\/npc-shop\/" \+ Uri\.EscapeDataString\(npcId\) \+ "\/buy"/);
   assert.match(vendor, /402/);
   assert.match(vendor, /ConcordiaFlags\.EconVendors/);
   const storefront = fs.readFileSync(
