@@ -11,6 +11,7 @@ import { getAtlasState } from "./atlas-epistemic.js";
 import { promoteAtlasDtu, addAtlasLink, recomputeScores } from "./atlas-store.js";
 import { runAntiGamingScan } from "./atlas-antigaming.js";
 import logger from '../logger.js';
+import { saveAtlasAction, listAtlasActions } from "../lib/council-records.js";
 
 // ── Council Roles (code-enforced capabilities) ───────────────────────────
 
@@ -67,6 +68,15 @@ function getCouncilState(STATE) {
   return atlas._council;
 }
 
+// Kept in the database, so the audit trail outlives a restart. Memory is only
+// for a build without one.
+function recordAction(STATE, council, event) {
+  try {
+    if (STATE.db) return saveAtlasAction(STATE.db, event);
+  } catch (e) { logger.warn("emergent:atlas-council", "action_not_saved", { action: event.action, error: e?.message }); }
+  council.actions.push(event);
+}
+
 // ── Audit Event Builder ──────────────────────────────────────────────────
 
 function buildAuditEvent(action, actor, dtuId, details = {}) {
@@ -119,7 +129,7 @@ export function councilResolve(STATE, input) {
         reason: "Anti-gaming scan triggered quarantine",
         evidenceRefs: [{ type: "anti_gaming_scan", data: antiGaming.summary }],
       });
-      council.actions.push(event);
+      recordAction(STATE, council, event);
       council.metrics.quarantines++;
       council.metrics.totalActions++;
 
@@ -187,7 +197,6 @@ export function councilResolve(STATE, input) {
     }
   );
 
-  council.actions.push(event);
   council.metrics.totalActions++;
   if (targetStatus === "VERIFIED") council.metrics.promotions++;
   if (targetStatus === "DISPUTED") council.metrics.disputes++;
@@ -210,6 +219,8 @@ export function councilResolve(STATE, input) {
       event.voices = globalThis._runCouncilVoices(dtu, qualiaState);
     }
   } catch (_e) { logger.debug('emergent:atlas-council', 'silent', { error: _e?.message }); }
+
+  recordAction(STATE, council, event); // last, so the voices are kept with it
 
   return {
     ok: true,
@@ -322,7 +333,7 @@ export function councilRequestSources(STATE, dtuId, claimIds, reason, actor) {
     diff: `Sources requested for claims: ${claimIds.length > 0 ? claimIds.join(", ") : "all"}`,
   });
 
-  council.actions.push(event);
+  recordAction(STATE, council, event);
   council.metrics.sourcesRequested++;
   council.metrics.totalActions++;
 
@@ -383,7 +394,7 @@ export function councilMerge(STATE, sourceDtuId, targetDtuId, reason, actor) {
     diff: `Merged ${sourceDtuId} into ${targetDtuId}, transferred ${transferred} claims`,
   });
 
-  council.actions.push(event);
+  recordAction(STATE, council, event);
   council.metrics.merges++;
   council.metrics.totalActions++;
 
@@ -399,6 +410,7 @@ export function councilMerge(STATE, sourceDtuId, targetDtuId, reason, actor) {
 // ── Council Action Log (Audit) ───────────────────────────────────────────
 
 export function getCouncilActions(STATE, options = {}) {
+  if (STATE.db) return { ok: true, ...listAtlasActions(STATE.db, options) };
   const council = getCouncilState(STATE);
   let actions = council.actions;
 
@@ -434,7 +446,8 @@ export function getCouncilMetrics(STATE) {
 
   return {
     ok: true,
-    ...council.metrics,
+    ...council.metrics, // counted since the last restart, except the total
+    ...(STATE.db && { totalActions: listAtlasActions(STATE.db, { limit: 1 }).total }),
     queueSize: queue.total,
     queueBreakdown: queue.breakdown,
     capabilities: Object.values(COUNCIL_CAN),
