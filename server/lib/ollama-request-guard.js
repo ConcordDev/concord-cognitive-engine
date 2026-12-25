@@ -219,7 +219,7 @@ export function installOllamaRequestGuard(brains, env = process.env) {
           if (GENERATION_PATHS.has(pathname)) {
             let model = null;
             try { model = JSON.parse(init.body).model; } catch { /* not JSON: counted as the main brain */ }
-            checkpoint = { slot: slotForRequest(state.brains, u.origin, model), bodyText: init.body, generate: pathname === "/api/generate", signal: init.signal };
+            checkpoint = { target: `${u.origin}${pathname} ${model || ""}`.trim(), slot: slotForRequest(state.brains, u.origin, model), bodyText: init.body, generate: pathname === "/api/generate", signal: init.signal };
           }
         }
       }

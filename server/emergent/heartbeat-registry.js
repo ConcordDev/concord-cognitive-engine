@@ -48,6 +48,7 @@ import logger from "../logger.js";
 import { isUnderPressure } from "../lib/event-loop-pressure.js";
 import { noteHeartbeatStart, noteHeartbeatEnd } from "../lib/presence-idle.js";
 import * as loopJobs from "../lib/loop-job-tracker.js";
+import { backgroundAiLevel, runAsBackground } from "../lib/background-ai.js";
 // Phase G — per-world flavor lookup. Used by the dispatcher to skip
 // modules that loops.json has disabled for the current world (only
 // meaningful when ctx.worldId is set, i.e. inside a world shard).
@@ -284,7 +285,7 @@ async function _runOne(entry, moduleCtx) {
     if (entry.worker && _heartbeatPool && typeof _heartbeatPool.exec === "function") {
       workPromise = _heartbeatPool.exec(entry.id, _snapshotForWorker(moduleCtx));
     } else {
-      workPromise = Promise.resolve().then(() => entry.handler(moduleCtx));
+      workPromise = Promise.resolve().then(() => runAsBackground(entry.id, () => entry.handler(moduleCtx)));
     }
 
     result = await Promise.race([workPromise, timeoutPromise]);
@@ -432,6 +433,8 @@ function _snapshotForWorker(moduleCtx) {
   return {
     tickCount: moduleCtx.tickCount,
     reason: moduleCtx.reason,
+    // A worker counts on its own, so at the idle trickle only the main thread spends.
+    backgroundAi: backgroundAiLevel() === "idle" ? "off" : backgroundAiLevel(),
     // Forward env-derived knobs the workers might need.
     settings: {
       heartbeatMs: settings.heartbeatMs ?? 60_000,

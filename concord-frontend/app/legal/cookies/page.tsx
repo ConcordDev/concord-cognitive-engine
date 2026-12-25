@@ -29,6 +29,8 @@ These are essential to operate the service and cannot be switched off:
 - **Your preferences & local state** — e.g. \`concord_entered\`,
   cookie-consent status, onboarding completion, theme, and the offline DTU cache
   in IndexedDB. These keep the app usable and remember your choices on this device.
+- **Away mark** — \`concord_away\` is set after five minutes with no input, so an
+  open tab doesn't count as someone using Concord. It says nothing about you.
 
 ### Functional & analytics (consent-gated)
 

@@ -107,6 +107,22 @@ function poolsFor(db, caller, ts) {
   }
   return { kind: "person", staff, key: user.id, error: "ai_allowance_person", cap: getSetting(db, staff ? "ai_allowance.staff_daily_tokens" : "ai_allowance.person_daily_tokens"), shared };
 }
+const SEEN = "person_last_seen_ms";
+/** For lib/presence-idle.js: account columns, and the last time a person was here, shared through the database. */
+export const peopleFromDb = () => ({
+  lookup: (id) => { try { return aiAllowanceDb()?.prepare("SELECT * FROM users WHERE id = ?").get(id); } catch { return null; } },
+  store: {
+    get: () => { try { return Number(aiAllowanceDb()?.prepare("SELECT value_json FROM ai_cost_settings WHERE key = ?").get(SEEN)?.value_json) || 0; } catch { return 0; } },
+    set: (at) => { try { aiAllowanceDb()?.prepare("INSERT INTO ai_cost_settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = unixepoch()").run(SEEN, String(at)); } catch { /* this process still knows */ } },
+  },
+});
+
+/** Is nobody waiting for this call? Same rule as the pools: no caller, or an id that is no account. */
+export function isBackgroundAiCall(caller) {
+  if (!caller) return true;
+  if (caller.userId === "anon") return false;
+  try { return !aiAllowanceDb()?.prepare("SELECT 1 FROM users WHERE id = ?").get(caller.userId); } catch { return false; }
+}
 const people = (db) => ({ key: PEOPLE, cap: getSetting(db, "ai_allowance.people_daily_tokens") });
 // Background work never rests, so its share is released evenly through the day,
 // an hour's worth at a time; otherwise it is gone soon after midnight and the
@@ -160,14 +176,14 @@ function weigh(db, slot, tokens) {
  * Reserve room for one model call.
  * @returns {{ok:true, settle:(actualTokens:number)=>void} | {ok:false, error, message, retryAfterMs}}
  */
-export function reserveAiCall({ caller = null, slot = "conscious", estimate = 0, ts = Date.now() }) {
+export function reserveAiCall({ caller = null, slot = "conscious", estimate = 0, subsystem = null, ts = Date.now() }) {
   let db;
   try {
     db = aiAllowanceDb();
     if (!db) return { ok: true, settle() {} };
     const day = dayKey(ts);
     const held = weigh(db, slot, estimate);
-    const feature = `${caller ? "" : "background:"}${caller?.feature || slot}`;
+    const feature = `${caller && !subsystem ? "" : "background:"}${subsystem || caller?.feature || slot}`;
     const out = locked(db, () => {
       const p = poolsFor(db, caller, ts);
       let error = null;

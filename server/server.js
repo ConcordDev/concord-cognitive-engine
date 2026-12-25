@@ -2131,7 +2131,8 @@ import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getAc
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
-import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { configureAiAllowance, peopleFromDb } from "./lib/ai-allowance.js";
+import { admitBackgroundAi, backgroundAiStatus, configureBackgroundAi } from "./lib/background-ai.js";
 import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
 import createAgentAccountsRouter from "./routes/agent-accounts.js";
 import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
@@ -7094,6 +7095,8 @@ if (db && !READ_REPLICA) {
   // worker threads do the same from CONCORD_ALLOWANCE_DB.
   if (DB_PATH !== ":memory:") process.env.CONCORD_ALLOWANCE_DB = DB_PATH;
   configureAiAllowance(READ_REPLICA ? { dbPath: DB_PATH } : { db });
+  presenceIdle.configurePeople(peopleFromDb());
+  configureBackgroundAi({ peopleHere: presenceIdle.personHere });
 
   // Sprint 32 — load durable csk_ API keys from the api_keys table into
   // the in-memory HASH_INDEX so previously-issued tokens survive pm2
@@ -8497,7 +8500,7 @@ function authMiddleware(req, res, next) {
           // idle-aware subsystems (broadcasts, NPC ticks, consolidation)
           // know to wake up. Wrapped in a guard because ConCORD_PUBLIC
           // boot mode does have a valid req.user set even with no users.
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
         }
       }
     } catch (_e) { /* non-fatal — we're in public mode */ }
@@ -9126,7 +9129,7 @@ function authMiddleware(req, res, next) {
           noteOwnerSeen(user.id);
           // Update sliding idle timer so active sessions stay alive.
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
           return _sovereignGate();
         }
       }
@@ -9142,7 +9145,7 @@ function authMiddleware(req, res, next) {
           req.authMethod = "jwt";
           noteOwnerSeen(user.id);
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
           return _sovereignGate();
         }
       }
@@ -35141,6 +35144,7 @@ try {
 // PR-5: expose heartbeat-registry schedule + skip stats through the background
 // governor status endpoint (no admin auth required).
 try {
+  registerStatusProvider("backgroundAi", backgroundAiStatus);
   registerStatusProvider("heartbeats", () => ({
     ...getRegistryScheduleSummary({ tickMs: Number(process.env.HEARTBEAT_MS) || 15000 }),
     skips: getRegistrySkipStats(),
@@ -42549,7 +42553,8 @@ function startHeartbeat() {
         try {
           const snapshot = buildCognitiveSnapshot();
           // Three-Brain: route heartbeat pipeline through subconscious brain if available
-          const ollamaConfig = BRAIN.subconscious.enabled
+          // Out of background AI: the worker still runs its phase, without a model.
+          const ollamaConfig = !admitBackgroundAi("cognitive-worker").ok ? null : BRAIN.subconscious.enabled
             ? { enabled: true, url: BRAIN.subconscious.url, model: BRAIN.subconscious.model }
             : LLM_PIPELINE?.providers?.ollama?.enabled
               ? { enabled: true, url: LLM_PIPELINE.providers.ollama.url, model: LLM_PIPELINE.providers.ollama.model }
@@ -82204,6 +82209,8 @@ function _deliverWorldChat(routed, senderId) {
   _mirrorRealtimeToGateways("chat:message", message, { userId: senderId });
 }
 
+// AI a player's message sets off is theirs, not background work (lib/background-ai.js).
+const _asPlayer = (fn) => (client, evt, data) => runAsAiCaller({ userId: client?.userId || "anon", feature: "world" }, () => fn(client, evt, data));
 const _gatewayBlockAt = new Map(); // userId → last combat:block over a game gateway
 
 function _onGodotClientMessage(client, evt, data) {
@@ -82212,7 +82219,7 @@ function _onGodotClientMessage(client, evt, data) {
   // authenticated gameplay traffic as real activity — otherwise the idle gate
   // (lib/presence-idle.js, fed by HTTP middleware) decides nobody is online and
   // pauses the city:positions broadcast, so players stop seeing each other.
-  if (userId) { try { _markActivity({ authed: true }); } catch { /* best-effort */ } }
+  if (userId) { try { _markActivity({ authed: true, user: AuthDB.getUser(userId) }); } catch { /* best-effort */ } }
   // Unity /unity-ws uses the same gateway; envelopes are unity:<godot-evt>.
   if (typeof evt === "string" && evt.startsWith("unity:")) evt = evt.slice(6);
   switch (evt) {
@@ -82542,7 +82549,7 @@ if (server) {
       exportKingdom: buildKingdomSnapshot,
       runMacro: _runMacroFromGateway,
       db: STATE?.db || db,
-      onClientMessage: _onGodotClientMessage,
+      onClientMessage: _asPlayer(_onGodotClientMessage),
       onClientClose: _onGodotClientClose,
       verifyApiKeyPair: _godotVerifyApiKeyPair,
     });
@@ -82569,7 +82576,7 @@ if (server) {
       exportKingdom: buildKingdomSnapshot,
       runMacro: _runMacroFromGateway,
       db: STATE?.db || db,
-      onClientMessage: _onGodotClientMessage,
+      onClientMessage: _asPlayer(_onGodotClientMessage),
       onClientClose: _onGodotClientClose,
       verifyApiKeyPair: _godotVerifyApiKeyPair,
     });

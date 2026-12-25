@@ -3,7 +3,8 @@
 // Live provider A/B billing bridge — unifies inference_spans + provider_billing_telemetry
 // at every LLM call site. Never throws.
 
-import { recordInferenceSpan } from "../inference-metering.js";
+import { randomUUID } from "node:crypto";
+import { recordInferenceSpan, sampleRow } from "../inference-metering.js";
 import {
   recordProviderBilling,
   recordProviderBillingFromUsage,
@@ -24,6 +25,10 @@ export function resolveAbTestPath(span = {}) {
  * Used by ctx.llm.chat, infer(), and callBrain wrappers.
  */
 export function meterInferenceWithBilling(db, span = {}) {
+  const id = span.inferenceId || `inf_${randomUUID()}`;
+  const sample = span.missionId ? null : sampleRow(id);
+  if (sample && !sample.keep) return { ok: true, sampledOut: true };
+  span = { ...span, inferenceId: id, ...(sample ? { detail: { ...span.detail, sampledOneIn: sample.oneIn } } : {}) };
   let spanResult = { ok: false };
   try {
     spanResult = recordInferenceSpan(db, span);
@@ -135,10 +140,10 @@ export function compareAbBillingPaths(db, { pathA, pathB, sinceHours = 24 } = {}
   const query = (path) => {
     try {
       return db.prepare(`
-        SELECT COUNT(*) AS invocations,
-               SUM(prompt_tokens) AS prompt_tokens,
-               SUM(completion_tokens) AS completion_tokens,
-               SUM(total_usd) AS total_usd
+        SELECT COALESCE(SUM(COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)), 0) AS invocations,
+               SUM(prompt_tokens * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS prompt_tokens,
+               SUM(completion_tokens * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS completion_tokens,
+               SUM(total_usd * COALESCE(json_extract(detail_json, '$.sampledOneIn'), 1)) AS total_usd
         FROM provider_billing_telemetry
         WHERE path = ? AND created_at >= ?
       `).get(path, sinceSec);
