@@ -52,6 +52,10 @@ namespace Concordia.Aura
         /// <summary>cf.econ.vendors — CI-03 hub NPC vendor panel. Default OFF.</summary>
         public const string EconVendors = "cf.econ.vendors";
 
+        /// <summary>cf.econ.stores — CI-04 creator storefronts. Default OFF;
+        /// purchases are record-only while money is off.</summary>
+        public const string EconStores = "cf.econ.stores";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -63,6 +67,7 @@ namespace Concordia.Aura
             { SaveAutosave, false },
             { SavePlayerState, false },
             { EconVendors, false },
+            { EconStores, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
