@@ -335,6 +335,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.worldMap — AU-W31 World map + minimap markers. Default OFF.</summary>
         public const string HubWorldMap = "cf.hub.worldMap";
 
+        /// <summary>cf.assets.familyResolver — AR-12 One family resolver. Default OFF.</summary>
+        public const string AssetsFamilyResolver = "cf.assets.familyResolver";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -440,6 +443,7 @@ namespace Concordia.Aura
             { HubZones, false },
             { HubTowns, false },
             { HubWorldMap, false },
+            { AssetsFamilyResolver, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

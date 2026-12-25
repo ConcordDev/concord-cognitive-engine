@@ -120,6 +120,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.zones": false, // CP-W06
   "cf.hub.towns": false, // CP-W07
   "cf.hub.worldMap": false, // AU-W31
+  "cf.assets.familyResolver": false, // AR-12
 };
 
 const stubDeps = {

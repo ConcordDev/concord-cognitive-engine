@@ -154,6 +154,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.zones': false, // CP-W06 Hub zones
   'cf.hub.towns': false, // CP-W07 Hub towns (4) with district roles
   'cf.hub.worldMap': false, // AU-W31 World map + minimap markers
+  'cf.assets.familyResolver': false, // AR-12 One family resolver
 });
 
 const FLAG_ENV = Object.freeze({
@@ -260,6 +261,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.zones': 'CONCORDIA_FF_HUB_ZONES',
   'cf.hub.towns': 'CONCORDIA_FF_HUB_TOWNS',
   'cf.hub.worldMap': 'CONCORDIA_FF_HUB_WORLD_MAP',
+  'cf.assets.familyResolver': 'CONCORDIA_FF_ASSETS_FAMILY_RESOLVER',
 });
 
 /**
