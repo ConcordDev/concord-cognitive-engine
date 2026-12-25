@@ -1,0 +1,2364 @@
+diff --git a/concord-frontend/app/lenses/linguistics/page.tsx b/concord-frontend/app/lenses/linguistics/page.tsx
+index 7bd868a50e..b821f4769a 100644
+--- a/concord-frontend/app/lenses/linguistics/page.tsx
++++ b/concord-frontend/app/lenses/linguistics/page.tsx
+@@ -1,209 +1,17 @@
+ 'use client';
+ 
+ /**
+- * Linguistics — one research-tool / language-lab app.
+- *
+- * Single view union. Accordion booleans for lookup/learning/workbench and
+- * the inline notebook pile are extracted to components/linguistics/*Panel.tsx.
+- * Page is a thin shell; panels own their macros and loading/empty/error.
++ * Language — The Phrasebook (approved Ramaj 2026-12-22).
++ * Thin route shell only. The previous linguistics notebook/analysis/
++ * lookup/learning/workbench panels remain in components/linguistics
++ * unmounted for this redesign (do not rewire sentiment/morphology or
++ * gamification surfaces here); existing vocab and decks read through
++ * the phrase-* macros in server/domains/linguistics.js. Translation
++ * stays its own app; machine output enters here only as a pencil
++ * segment the user confirms.
+  */
+-
+-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import {
+-  BookOpen, FileText, Globe, GraduationCap, Hash, Languages,
+-  Plus, Search, Sparkles, Type, Wand2,
+-} from 'lucide-react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { cn } from '@/lib/utils';
+-import { NotebookPanel } from '@/components/linguistics/NotebookPanel';
+-import { AnalyzePanel } from '@/components/linguistics/AnalyzePanel';
+-import { LookupToolsPanel } from '@/components/linguistics/LookupToolsPanel';
+-import { LearningPanel } from '@/components/linguistics/LearningPanel';
+-import { WorkbenchPanel } from '@/components/linguistics/WorkbenchPanel';
+-import {
+-  type LinguisticsView,
+-  type ModeTab,
+-} from '@/components/linguistics/linguistics-shared';
+-
+-const VIEWS: { id: LinguisticsView; label: string; keys: string; hint: string; icon: typeof Languages }[] = [
+-  { id: 'Analyses', label: 'Analyses', keys: '1', hint: 'Morphosyntax notes', icon: FileText },
+-  { id: 'Lexicon', label: 'Lexicon', keys: '2', hint: 'Lexicon entries', icon: BookOpen },
+-  { id: 'Grammars', label: 'Grammars', keys: '3', hint: 'Grammar sketches', icon: Type },
+-  { id: 'Corpora', label: 'Corpora', keys: '4', hint: 'Corpus collections', icon: Hash },
+-  { id: 'Translations', label: 'Translations', keys: '5', hint: 'Parallel text', icon: Globe },
+-  { id: 'Dashboard', label: 'Dashboard', keys: '6', hint: 'Counts overview', icon: Sparkles },
+-  { id: 'analyze', label: 'Analyze', keys: 'a', hint: 'Quick analysis', icon: Type },
+-  { id: 'lookup', label: 'Lookup', keys: 'l', hint: 'Rhyme · dictionary', icon: Search },
+-  { id: 'learning', label: 'Learning', keys: 'w', hint: 'Vocab · quiz · decks', icon: GraduationCap },
+-  { id: 'workbench', label: 'Workbench', keys: 'b', hint: 'Action panel', icon: Wand2 },
+-];
+-
+-const NOTEBOOK_MODES = new Set<LinguisticsView>([
+-  'Analyses', 'Lexicon', 'Grammars', 'Corpora', 'Translations', 'Dashboard',
+-]);
++import Phrasebook from '@/components/linguistics/Phrasebook';
+ 
+ export default function LinguisticsLensPage() {
+-  useLensNav('linguistics');
+-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('linguistics');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<LinguisticsView>('Analyses');
+-  const searchInputRef = useRef<HTMLInputElement>(null);
+-
+-  const openText = useCallback(() => {
+-    setActive('analyze');
+-    let tries = 0;
+-    const focus = () => {
+-      // FIX-linguistics-006: the analyze view's text field is an
+-      // <input> (AnalyzePanel), not a <textarea> — the old
+-      // textarea-only selector never matched, so the FAB switched
+-      // the view and then silently gave up: no focus, no feedback,
+-      // a dead click whenever the analyze view was already up. The
+-      // panel now marks its field data-open-text-target; target it
+-      // first, with the textarea shape kept as a fallback.
+-      const el = document.querySelector<HTMLElement>('[data-lens-theme="linguistics"] [data-open-text-target], [data-lens-theme="linguistics"] main textarea, [data-lens-theme="linguistics"] textarea');
+-      if (el) el.focus();
+-      else if (tries++ < 20) requestAnimationFrame(focus);
+-    };
+-    requestAnimationFrame(focus);
+-  }, []);
+-
+-  useLensCommand(
+-    [
+-      { id: 'open-text', keys: 'o', description: 'Open a text to analyze', category: 'actions' as const, action: openText },
+-      ...VIEWS.map((v) => ({
+-        id: `view-${v.id}`,
+-        keys: v.keys,
+-        description: `${v.label} — ${v.hint}`,
+-        category: 'navigation' as const,
+-        action: () => setActive(v.id),
+-      })),
+-      {
+-        id: 'focus-search',
+-        keys: '/',
+-        description: 'Focus search',
+-        category: 'navigation' as const,
+-        action: () => {
+-          if (NOTEBOOK_MODES.has(active)) searchInputRef.current?.focus();
+-          else setActive('Analyses');
+-        },
+-      },
+-    ],
+-    { lensId: 'linguistics' },
+-  );
+-
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
+-  );
+-
+-
+-  let body: ReactNode = null;
+-  if (NOTEBOOK_MODES.has(active)) {
+-    body = <NotebookPanel mode={active as ModeTab} searchInputRef={searchInputRef} />;
+-  } else if (active === 'analyze') {
+-    body = <AnalyzePanel />;
+-  } else if (active === 'lookup') {
+-    body = <LookupToolsPanel />;
+-  } else if (active === 'learning') {
+-    body = <LearningPanel />;
+-  } else {
+-    body = <WorkbenchPanel />;
+-  }
+-
+-  return (
+-    <LensShell lensId="linguistics" asMain={false}>
+-
+-      <DepthBadge lensId="linguistics" size="sm" className="ml-2" />
+-      <div data-lens-theme="linguistics" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Linguistics</h1>
+-          </div>
+-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 pt-2">
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded-full bg-yellow-500/10 px-2.5 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="linguistics" data={realtimeData || {}} compact />
+-          </div>
+-        </div>
+-
+-        <nav
+-          className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1"
+-          aria-label="Linguistics views"
+-        >
+-          {VIEWS.map((v) => {
+-            const Icon = v.icon;
+-            const on = active === v.id;
+-            return (
+-              <button
+-                key={v.id}
+-                type="button"
+-                onClick={() => setActive(v.id)}
+-                title={`${v.hint} (${v.keys})`}
+-                className={cn(
+-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
+-                )}
+-                aria-current={on ? 'page' : undefined}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {v.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">
+-                  {v.keys}
+-                </kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps}>
+-            {body}
+-          </motion.div>
+-        </AnimatePresence>
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel
+-            domain="linguistics"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={realtimeInsights}
+-            compact
+-          />
+-        )}
+-
+-        <CrossLensRecentsPanel lensId="linguistics" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-
+-        <button
+-          type="button"
+-          onClick={openText}
+-          title="Open a text (O)"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <Plus className="h-4 w-4" />
+-          Open a text
+-        </button>
+-      </div>
+-    </LensShell>
+-  );
++  return <Phrasebook />;
+ }
+diff --git a/concord-frontend/components/linguistics/Phrasebook.tsx b/concord-frontend/components/linguistics/Phrasebook.tsx
+new file mode 100644
+index 0000000000..116b7efaf9
+--- /dev/null
++++ b/concord-frontend/components/linguistics/Phrasebook.tsx
+@@ -0,0 +1,656 @@
++'use client';
++
++/**
++ * Language — The Phrasebook (approved Ramaj 2026-12-22).
++ * Pocket phrasebook/dictionary: onionskin pages, typewriter black,
++ * graphite pencil, berry sole action. Pencil to ink — machine or
++ * unconfirmed output stays pencil grey labelled suggested, and inks
++ * only on server-confirmed user action. Machine output never inks
++ * itself. IPA/example/audio are operator- or source-entered, never
++ * generated here; device voice is labelled as device voice.
++ * Legacy vocab/decks read through the lexicon; old linguistics panels
++ * remain unmounted (analysis/sentiment/gamification unsurfaced).
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'learn' | 'cards' | 'translate' | 'lexicon' | 'progress';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'learn', label: 'Learn' }, { id: 'cards', label: 'Cards' },
++  { id: 'translate', label: 'Translate' }, { id: 'lexicon', label: 'Lexicon' },
++  { id: 'progress', label: 'Progress' },
++];
++const BERRY = '#9d174d';
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('linguistics', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++
++const onionskin: React.CSSProperties = {
++  backgroundColor: '#f7f1df',
++  backgroundImage:
++    'repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,100,70,0.10) 27px 28px), radial-gradient(circle at 15% 10%, rgba(157,23,77,0.06), transparent 40%)',
++};
++const page = 'relative rounded-sm border border-[#d9cba6] bg-[#fffdf4]/95 shadow-[0_3px_10px_rgba(80,60,30,0.16)]';
++const panel = 'rounded-md border border-[#d9cba6] bg-[#fffdf4] shadow-[0_2px_7px_rgba(80,60,30,0.13)]';
++const inputCls = 'w-full rounded border border-[#bfae8a] bg-white px-2.5 py-2 text-sm text-[#1c1917] placeholder:text-[#97876a] focus:outline-none focus:ring-2 focus:ring-[#9d174d]/35';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b5d43]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#1c1917] bg-[#fffdf4] px-3 py-1.5 text-sm font-medium text-[#1c1917] hover:bg-[#f7f1df] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#6b5d43] underline-offset-2 hover:underline disabled:opacity-50';
++
++export default function Phrasebook() {
++  const [room, setRoom] = useState<Room>('learn');
++  const [board, setBoard] = useState<any>(null);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
++  const [segmentEdits, setSegmentEdits] = useState<Record<string, string>>({});
++  const [lookup, setLookup] = useState<any>(null);
++
++  const [settingsForm, setSettingsForm] = useState({ myLanguage: '', myCode: '', targetLanguage: '', targetCode: '', weeklyGoal: '20' });
++  const [phraseForm, setPhraseForm] = useState({ id: '', sourceText: '', targetText: '', ipa: '', example: '', note: '' });
++  const [translateForm, setTranslateForm] = useState({ text: '', manualTarget: '' });
++  const [vocabForm, setVocabForm] = useState({ word: '', definition: '', partOfSpeech: '', example: '', ipa: '', deckId: '' });
++  const [deckForm, setDeckForm] = useState({ name: '', description: '', theme: 'travel' });
++  const [lookupWord, setLookupWord] = useState('');
++  const [calendarForm, setCalendarForm] = useState({ date: '', title: 'Trip phrases review' });
++  const [importText, setImportText] = useState('');
++
++  const load = useCallback(async () => {
++    const raw = await run('phrase-board', {});
++    const b = {
++      settings: { myLanguage: null, targetLanguage: null, weeklyGoal: 20 },
++      phrases: [], segments: [], cards: [], lexicon: { vocab: [], decks: [] },
++      aggregate: null, progress: null, calendar: {}, note: '', ...(raw || {}),
++    };
++    setBoard(b);
++    if (b.settings?.myLanguage) {
++      setSettingsForm((prev) => prev.myLanguage ? prev : {
++        myLanguage: b.settings.myLanguage || '', myCode: b.settings.myCode || '',
++        targetLanguage: b.settings.targetLanguage || '', targetCode: b.settings.targetCode || '',
++        weeklyGoal: String(b.settings.weeklyGoal || 20),
++      });
++    }
++    return b;
++  }, []);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown>, fallbackNote?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      await load();
++      setNotice((typeof r?.note === 'string' ? r.note : null) || fallbackNote || 'Saved — recorded.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const phrases = useMemo(() => {
++    const all = board?.phrases || [];
++    const q = search.trim().toLowerCase();
++    return q ? all.filter((p: any) => `${p.sourceText} ${p.targetText} ${p.ipa || ''}`.toLowerCase().includes(q)) : all;
++  }, [board, search]);
++  const vocab = useMemo(() => {
++    const all = board?.lexicon?.vocab || [];
++    const q = search.trim().toLowerCase();
++    return q ? all.filter((w: any) => `${w.word} ${w.definition || ''}`.toLowerCase().includes(q)) : all;
++  }, [board, search]);
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={onionskin} role="status">Opening the phrasebook…</div>;
++  if (!board) return (
++    <div className="min-h-full p-6 text-sm" style={onionskin}>
++      <p role="alert">{error || 'The phrasebook could not load.'}</p>
++      <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}
++        onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
++        Retry
++      </button>
++    </div>
++  );
++
++  const settings = board.settings;
++  const agg = board.aggregate;
++  const dueCards = (board.cards || []).filter((c: any) => c.dueNow);
++  const nextStep = !settings.myLanguage
++    ? 'Next: choose your language and the language you are learning. Left page yours, right page theirs.'
++    : agg.suggested > 0
++      ? `Next: ${agg.suggested} phrase${agg.suggested === 1 ? '' : 's'} in pencil — check the wording, then Confirm and ink it.`
++      : agg.due > 0
++        ? `Next: ${agg.due} card${agg.due === 1 ? '' : 's'} due for review. Again is fine; pencil is for learning.`
++        : 'Phrasebook in order. Add phrases you actually need, or translate a segment and confirm it yourself.';
++
++  const speak = (text: string, lang?: string | null) => {
++    try {
++      const u = new SpeechSynthesisUtterance(text);
++      if (lang) u.lang = lang;
++      window.speechSynthesis?.speak(u);
++      setNotice('Device voice speaking — a device voice, not a native recording. Check IPA with a speaker or dictionary source.');
++    } catch {
++      setError('Device voice is not available in this browser. No audio was claimed or played.');
++    }
++  };
++  const download = async () => {
++    const r = await act('phrase-export', {});
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'phrasebook.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    let rows: any[] = [];
++    const text = importText.trim();
++    try {
++      if (text.startsWith('[')) rows = JSON.parse(text);
++      else {
++        const [head, ...rest] = text.split('\n').filter(Boolean);
++        const keys = head.split(',').map((k) => k.trim());
++        rows = rest.map((line) => {
++          const vals = line.split(',').map((v) => v.trim());
++          const row: any = {};
++          keys.forEach((k, i) => { row[k] = vals[i]; });
++          return row;
++        });
++      }
++    } catch { setError('Import text is not valid JSON or CSV with a header row.'); return; }
++    const r = await act('phrase-import', { rows });
++    if (r) setNotice(`${r.imported} imported in pencil, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')} ` : '. '}${r.note || ''}`);
++  };
++  const doLookup = async () => {
++    setBusy(true); setError(''); setLookup(null);
++    try {
++      const r = await run('dictionary-lookup', { word: lookupWord, lang: settings.targetCode || 'en' });
++      setLookup(r);
++      setNotice('Dictionary result in pencil — an external source suggestion, not confirmed. Save it to the lexicon only if it fits your meaning.');
++    } catch (e: any) {
++      setError(`Dictionary lookup unavailable or word not found: ${String(e.message || e)}. Nothing was invented.`);
++    } finally { setBusy(false); }
++  };
++
++  const settingsFormEl = (
++    <form className={`${panel} p-4`} onSubmit={(e) => {
++      e.preventDefault();
++      act('phrase-settings-save', {
++        ...settingsForm,
++        weeklyGoal: settingsForm.weeklyGoal ? Number(settingsForm.weeklyGoal) : undefined,
++      });
++    }}>
++      <h3 className="font-serif text-lg font-extrabold">{settings.myLanguage ? 'Languages' : 'Choose your languages'}</h3>
++      <div className="mt-3 grid grid-cols-2 gap-3">
++        <span><label className={labelCls} htmlFor="my-language">My language</label>
++          <input id="my-language" className={inputCls} value={settingsForm.myLanguage} onChange={(e) => setSettingsForm({ ...settingsForm, myLanguage: e.target.value })} placeholder="English" required /></span>
++        <span><label className={labelCls} htmlFor="my-code">My language code</label>
++          <input id="my-code" className={inputCls} value={settingsForm.myCode} onChange={(e) => setSettingsForm({ ...settingsForm, myCode: e.target.value })} placeholder="en" /></span>
++        <span><label className={labelCls} htmlFor="target-language">Learning language</label>
++          <input id="target-language" className={inputCls} value={settingsForm.targetLanguage} onChange={(e) => setSettingsForm({ ...settingsForm, targetLanguage: e.target.value })} placeholder="Portuguese" required /></span>
++        <span><label className={labelCls} htmlFor="target-code">Learning language code</label>
++          <input id="target-code" className={inputCls} value={settingsForm.targetCode} onChange={(e) => setSettingsForm({ ...settingsForm, targetCode: e.target.value })} placeholder="pt" /></span>
++        <span><label className={labelCls} htmlFor="weekly-goal">Weekly review goal</label>
++          <input id="weekly-goal" className={inputCls} inputMode="numeric" value={settingsForm.weeklyGoal} onChange={(e) => setSettingsForm({ ...settingsForm, weeklyGoal: e.target.value })} /></span>
++      </div>
++      <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Save languages</button>
++      <p className="mt-1 text-xs text-[#6b5d43]">Codes help device voice and dictionary lookup; names are what the pages show. Nothing is assumed from locale.</p>
++    </form>
++  );
++
++  return (
++    <div className="relative min-h-full text-[#1c1917]" style={onionskin}>
++      <div className="relative mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Language rooms" className="flex flex-wrap items-center gap-1.5">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold text-[#1c1917] shadow-[inset_0_-3px_0_#9d174d]' : 'text-[#6b5d43] hover:text-[#1c1917]'}`}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-auto w-full max-w-xs">
++            <label className={labelCls} htmlFor="phrase-search">Search phrasebook</label>
++            <input id="phrase-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Phrase, word, IPA…" />
++          </span>
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#9d174d]/50 bg-[#fffdf4] px-3 py-2 text-sm font-medium text-[#6d1036]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#4a3f2c]">{board.note}</p>
++        {agg && (
++          <p className="mt-1 text-sm font-semibold">
++            {agg.phrases} phrases · {agg.inked} inked · {agg.suggested} in pencil · {agg.due} cards due · {agg.mastered} mastered · {agg.vocab} lexicon words
++          </p>
++        )}
++
++        {room === 'learn' && (
++          <section aria-label="Learn" className="mt-4">
++            {!settings.myLanguage && <div className="mb-4 max-w-xl">{settingsFormEl}</div>}
++            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#6b5d43]">
++              Open spread · showing {phrases.length} of {board.phrases.length} phrases{search.trim() ? ` for “${search.trim()}”` : ''} · {settings.myLanguage || 'my language'} → {settings.targetLanguage || 'target language'}
++            </p>
++            <div className="relative grid overflow-hidden rounded-md lg:grid-cols-2"
++              style={{ boxShadow: '0 10px 28px rgba(80,60,30,0.25), 6px 6px 0 rgba(217,203,166,0.55), 12px 12px 0 rgba(217,203,166,0.35), -6px 6px 0 rgba(217,203,166,0.45)' }}>
++              <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 hidden w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-[#8a7350]/25 to-transparent lg:block" />
++              <div className={`${page} rounded-r-none p-5`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#6b5d43]">My language · left page</p>
++                <h2 className="font-serif text-4xl font-extrabold leading-tight">{settings.myLanguage || 'My language'}</h2>
++                <p className="font-serif italic text-[#6b5d43]">entries you know — say it there</p>
++                <div className="mt-4 space-y-0">
++                  {phrases.length === 0 && <p className="py-6 text-sm text-[#6b5d43]">No phrases yet. Add one you actually need below — it starts in pencil until you confirm it.</p>}
++                  {phrases.map((p: any) => (
++                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[#e4d8ba] py-4 pl-9">
++                      <span aria-hidden className="absolute left-0 top-5 flex h-6 w-6 items-center justify-center rounded-full border text-xs"
++                        style={{ borderColor: p.inked ? BERRY : '#bfae8a', color: p.inked ? BERRY : '#8a8378' }}>{p.inked ? '✓' : '✎'}</span>
++                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[#1c1917]' : 'italic text-[#8a8378]'}`}>{p.sourceText}</p>
++                      {p.example && <p className="text-sm italic text-[#6b5d43]">{p.example}</p>}
++                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6b5d43]">
++                        <span className="rounded-sm border border-[#d9cba6] bg-[#f7f1df] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">{p.inked ? 'Inked · confirmed' : 'In pencil'}</span>
++                        <span>{p.inked ? 'Inked — confirmed by you' : 'Suggested — not confirmed yet'} · {p.sourceKind}</span>
++                      </p>
++                    </div>
++                  ))}
++                </div>
++              </div>
++              <div className={`${page} rounded-l-none p-5`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.24em]" style={{ color: BERRY }}>Other language · right page</p>
++                <h2 className="font-serif text-4xl font-extrabold italic leading-tight">{settings.targetLanguage || 'Learning language'}</h2>
++                <p className="font-serif italic text-[#6b5d43]">entries you're learning — hear it back</p>
++                <div className="mt-4 space-y-0">
++                  {phrases.length === 0 && <p className="py-6 text-sm text-[#6b5d43]">Target phrases align here, row by row with the left page.</p>}
++                  {phrases.map((p: any) => (
++                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[#e4d8ba] py-4 pl-9">
++                      <span aria-hidden className="absolute left-0 top-5 flex h-6 w-6 items-center justify-center rounded-full border text-xs"
++                        style={{ borderColor: p.inked ? BERRY : '#bfae8a', color: p.inked ? BERRY : '#8a8378' }}>{p.inked ? '✓' : '✎'}</span>
++                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[#1c1917]' : 'italic text-[#8a8378]'}`}>
++                        {p.inked && <span aria-label="inked" className="mr-1" style={{ color: BERRY }}>✓</span>}{p.targetText}
++                      </p>
++                      <p className="font-mono text-sm text-[#6b5d43]">{p.ipa ? `/${p.ipa}/` : 'IPA not recorded — never invented here'}</p>
++                      <span className="mt-1 w-fit rounded-sm border border-[#d9cba6] bg-[#f7f1df] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#6b5d43]">{p.inked ? 'Inked · confirmed' : 'Suggested — not confirmed yet'}</span>
++                      <div className="mt-1 flex flex-wrap gap-3">
++                        {!p.inked && (
++                          <button type="button" disabled={busy} className="rounded px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50"
++                            style={{ backgroundColor: BERRY }}
++                            onClick={() => act('phrase-confirm', { id: p.id })}>
++                            Confirm and ink it
++                          </button>
++                        )}
++                        <button type="button" className={btnLink} onClick={() => speak(p.targetText, settings.targetCode)}>Speak (device voice)</button>
++                        <button type="button" className={btnLink} onClick={() => setPhraseForm({
++                          id: p.id, sourceText: p.sourceText, targetText: p.targetText,
++                          ipa: p.ipa || '', example: p.example || '', note: p.note || '',
++                        })}>Edit phrase</button>
++                        <button type="button" disabled={busy} className={btnLink}
++                          onClick={() => act('phrase-delete', { id: p.id })}>Delete phrase</button>
++                      </div>
++                    </div>
++                  ))}
++                </div>
++              </div>
++            </div>
++            <p className="mt-4 rounded border-l-4 bg-[#fffdf4] px-3 py-2 text-sm font-semibold" style={{ borderColor: BERRY }}>{nextStep}</p>
++
++            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Phrasebook at a glance">
++              <div className={`${panel} p-4`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Today's review queue</p>
++                <p className="mt-1 font-serif text-4xl font-extrabold">{agg.due} <span className="text-base font-normal">cards due</span></p>
++                <p className="text-xs text-[#6b5d43]">{agg.mastered} mastered · {agg.suggested} in pencil · {agg.inked} inked</p>
++                <button type="button" className={`${btnMain} mt-3 w-full`} style={{ backgroundColor: BERRY }} onClick={() => setRoom('cards')}>Review now</button>
++              </div>
++              <div className={`${panel} p-4`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Translate</p>
++                <p className="mt-1 font-serif text-4xl font-extrabold">{board.segments.length} <span className="text-base font-normal">pencil segments</span></p>
++                <p className="text-xs text-[#6b5d43]">Machine output stays in pencil until you confirm it.</p>
++                <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('translate')}>Open Translate</button>
++              </div>
++              <div className={`${panel} p-4`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Lexicon — saved words</p>
++                <p className="mt-1 font-serif text-4xl font-extrabold">{agg.vocab} <span className="text-base font-normal">words · {agg.decks} decks</span></p>
++                <p className="text-xs text-[#6b5d43]">Local word lists, kept in your lexicon and export.</p>
++                <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('lexicon')}>Open Lexicon</button>
++              </div>
++              <div className={`${panel} p-4`}>
++                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Progress — this week</p>
++                <p className="mt-1 font-serif text-4xl font-extrabold">{board.progress?.reviewsThisWeek ?? 0} <span className="text-base font-normal">reviews · goal {board.progress?.weeklyGoal ?? settings.weeklyGoal}</span></p>
++                <div className="mt-2 flex h-10 items-end gap-1" aria-hidden>
++                  {(board.progress?.weekly || []).map((d: any) => {
++                    const max = Math.max(1, ...(board.progress?.weekly || []).map((x: any) => x.reviews));
++                    return <div key={d.day} className="flex-1 rounded-t" style={{ height: `${Math.max(8, (d.reviews / max) * 100)}%`, backgroundColor: d.reviews ? BERRY : '#e4d8ba' }} />;
++                  })}
++                </div>
++                <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('progress')}>Open Progress</button>
++              </div>
++            </div>
++
++            <div className="mt-4 grid gap-4 lg:grid-cols-2">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('phrase-add', { ...phraseForm, id: phraseForm.id || undefined })
++                  .then((r) => r && setPhraseForm({ id: '', sourceText: '', targetText: '', ipa: '', example: '', note: '' }));
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">{phraseForm.id ? 'Edit phrase — back to pencil' : 'Add a phrase in pencil'}</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="phrase-source">Phrase in {settings.myLanguage || 'my language'}</label>
++                    <input id="phrase-source" className={inputCls} value={phraseForm.sourceText} onChange={(e) => setPhraseForm({ ...phraseForm, sourceText: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="phrase-target">Phrase in {settings.targetLanguage || 'target language'}</label>
++                    <input id="phrase-target" className={inputCls} value={phraseForm.targetText} onChange={(e) => setPhraseForm({ ...phraseForm, targetText: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="phrase-ipa">IPA (optional, from a source)</label>
++                    <input id="phrase-ipa" className={`${inputCls} font-mono`} value={phraseForm.ipa} onChange={(e) => setPhraseForm({ ...phraseForm, ipa: e.target.value })} placeholder="Leave blank if unsure" /></span>
++                  <span><label className={labelCls} htmlFor="phrase-example">Example (optional)</label>
++                    <input id="phrase-example" className={inputCls} value={phraseForm.example} onChange={(e) => setPhraseForm({ ...phraseForm, example: e.target.value })} /></span>
++                </div>
++                <div className="mt-3 flex gap-2">
++                  <button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: BERRY }}>
++                    {phraseForm.id ? 'Save edit in pencil' : 'Add phrase in pencil'}
++                  </button>
++                  {phraseForm.id && <button type="button" className={btnQuiet} onClick={() => setPhraseForm({ id: '', sourceText: '', targetText: '', ipa: '', example: '', note: '' })}>Cancel edit</button>}
++                </div>
++                <p className="mt-1 text-xs text-[#6b5d43]">Editing an inked phrase returns it to pencil until you confirm the new wording. IPA is never generated here.</p>
++              </form>
++              {settings.myLanguage && settingsFormEl}
++            </div>
++          </section>
++        )}
++
++        {room === 'cards' && (
++          <section aria-label="Cards" className="mt-4">
++            <div className={`${panel} p-4`}>
++              <h3 className="font-serif text-xl font-extrabold">Today's review queue · {dueCards.length} due</h3>
++              <p className="mt-1 text-sm text-[#6b5d43]">
++                Cards come from inked phrases and lexicon words only — pencil suggestions are not drilled as fact.
++                Again returns to level 0, Good +1, Easy +2; mastered is level 5 with a berry check.
++              </p>
++              {dueCards.length === 0 && <p className="mt-4 text-sm">Nothing due. Ink a phrase or add a lexicon word, or come back when the next review lands.</p>}
++              <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
++                {dueCards.map((c: any) => (
++                  <article key={`${c.kind}-${c.id}`} className={`${page} p-4`}>
++                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#6b5d43]">
++                      {c.kind} · level {c.level}{c.mastered ? ' · mastered ✓' : ''}
++                    </p>
++                    <h4 className="mt-2 font-serif text-2xl font-extrabold">{c.front}</h4>
++                    <p className="font-mono text-sm text-[#6b5d43]">{c.ipa || 'IPA not recorded'}</p>
++                    {revealed[`${c.kind}-${c.id}`]
++                      ? <p className="mt-3 rounded bg-[#f7f1df] px-3 py-2 font-serif text-lg">{c.back}{c.example ? <span className="block text-sm text-[#6b5d43]">{c.example}</span> : null}</p>
++                      : <button type="button" className={`${btnQuiet} mt-3`}
++                          onClick={() => setRevealed((r) => ({ ...r, [`${c.kind}-${c.id}`]: true }))}>
++                          Reveal answer
++                        </button>}
++                    <div className="mt-4 flex flex-wrap gap-2">
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act('phrase-grade', { kind: c.kind, id: c.id, grade: 'again' })}>Again</button>
++                      <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: BERRY }}
++                        onClick={() => act('phrase-grade', { kind: c.kind, id: c.id, grade: 'good' })}>Good</button>
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act('phrase-grade', { kind: c.kind, id: c.id, grade: 'easy' })}>Easy</button>
++                      <button type="button" className={btnLink} onClick={() => speak(c.kind === 'phrase' ? c.back : c.front, settings.targetCode)}>Speak (device voice)</button>
++                    </div>
++                  </article>
++                ))}
++              </div>
++              {(board.cards || []).length > dueCards.length && (
++                <p className="mt-3 text-xs text-[#6b5d43]">{board.cards.length - dueCards.length} card(s) scheduled later — not due, not drilled early by default.</p>
++              )}
++            </div>
++          </section>
++        )}
++
++        {room === 'translate' && (
++          <section aria-label="Translate" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <form className={`${panel} p-4`} onSubmit={(e) => e.preventDefault()}>
++              <h3 className="font-serif text-xl font-extrabold">Translate a segment</h3>
++              <p className="mt-1 text-sm text-[#6b5d43]">
++                Machine output stays pencil grey — suggested, not confirmed yet — and never inks itself.
++                If the translation engine is unavailable, nothing is fabricated; write your own and save it in pencil.
++              </p>
++              <label className={`${labelCls} mt-3`} htmlFor="translate-text">Text to translate</label>
++              <textarea id="translate-text" className={inputCls} rows={4} value={translateForm.text}
++                onChange={(e) => setTranslateForm({ ...translateForm, text: e.target.value })}
++                placeholder={`From ${settings.myLanguage || 'your language'} to ${settings.targetLanguage || 'target language'}…`} />
++              <p className="mt-1 text-xs text-[#6b5d43]">{translateForm.text.length} characters (counted from your text)</p>
++              <div className="mt-3 flex flex-wrap gap-2">
++                <button type="button" disabled={busy || !translateForm.text.trim()} className={btnMain} style={{ backgroundColor: BERRY }}
++                  onClick={() => act('phrase-translate', { text: translateForm.text, targetLanguage: settings.targetLanguage })}>
++                  Machine translate (pencil)
++                </button>
++              </div>
++              <label className={`${labelCls} mt-4`} htmlFor="manual-target">Your translation (optional)</label>
++              <textarea id="manual-target" className={inputCls} rows={3} value={translateForm.manualTarget}
++                onChange={(e) => setTranslateForm({ ...translateForm, manualTarget: e.target.value })}
++                placeholder="Write it yourself; it still starts in pencil until you confirm." />
++              <button type="button" disabled={busy || !translateForm.text.trim()} className={`${btnQuiet} mt-2`}
++                onClick={() => act('phrase-segment-save', {
++                  sourceText: translateForm.text, targetText: translateForm.manualTarget, sourceKind: 'operator',
++                }).then((r) => r && setTranslateForm({ text: '', manualTarget: '' }))}>
++                Save segment in pencil
++              </button>
++            </form>
++
++            <div className={`${panel} p-4`}>
++              <h3 className="font-serif text-xl font-extrabold">Pencil segments · {board.segments.length}</h3>
++              {board.segments.length === 0 && <p className="mt-2 text-sm text-[#6b5d43]">No pencil segments. Machine or manual translations land here first — never straight into ink.</p>}
++              <div className="mt-3 space-y-3">
++                {board.segments.map((seg: any) => (
++                  <article key={seg.id} className="rounded border border-dashed border-[#bfae8a] bg-[#fffdf4] p-3">
++                    <p className="text-xs font-bold uppercase tracking-wide text-[#8a8378]">
++                      Suggested — not confirmed yet · {seg.sourceKind}{seg.model ? ` · ${seg.model}` : ''} · {seg.chars} chars
++                    </p>
++                    <p className="mt-1 font-serif text-lg italic text-[#5f594f]">{seg.sourceText}</p>
++                    <label className={labelCls} htmlFor={`segment-${seg.id}`}>Translation to confirm</label>
++                    <textarea id={`segment-${seg.id}`} className={`${inputCls} italic text-[#5f594f]`} rows={2}
++                      value={segmentEdits[seg.id] ?? seg.targetText}
++                      onChange={(e) => setSegmentEdits((m) => ({ ...m, [seg.id]: e.target.value }))} />
++                    <div className="mt-2 flex flex-wrap gap-2">
++                      <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: BERRY }}
++                        onClick={() => act('phrase-segment-confirm', {
++                          id: seg.id, targetText: segmentEdits[seg.id] ?? seg.targetText,
++                        })}>
++                        Confirm and ink it
++                      </button>
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act('phrase-segment-delete', { id: seg.id })}>Discard pencil</button>
++                    </div>
++                  </article>
++                ))}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'lexicon' && (
++          <section aria-label="Lexicon" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,460px)_1fr]">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('phrase-vocab-add', { ...vocabForm, deckId: vocabForm.deckId || undefined })
++                  .then((r) => r && setVocabForm({ word: '', definition: '', partOfSpeech: '', example: '', ipa: '', deckId: '' }));
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">Add a word you choose</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="vocab-word">Word</label>
++                    <input id="vocab-word" className={inputCls} value={vocabForm.word} onChange={(e) => setVocabForm({ ...vocabForm, word: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="vocab-pos">Part of speech</label>
++                    <input id="vocab-pos" className={inputCls} value={vocabForm.partOfSpeech} onChange={(e) => setVocabForm({ ...vocabForm, partOfSpeech: e.target.value })} /></span>
++                  <span className="col-span-2"><label className={labelCls} htmlFor="vocab-definition">Definition in your words / from a source</label>
++                    <textarea id="vocab-definition" className={inputCls} rows={2} value={vocabForm.definition} onChange={(e) => setVocabForm({ ...vocabForm, definition: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="vocab-ipa">IPA (optional)</label>
++                    <input id="vocab-ipa" className={`${inputCls} font-mono`} value={vocabForm.ipa} onChange={(e) => setVocabForm({ ...vocabForm, ipa: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="vocab-deck">Deck</label>
++                    <select id="vocab-deck" aria-label="Deck" className={`${inputCls} min-h-11`} value={vocabForm.deckId} onChange={(e) => setVocabForm({ ...vocabForm, deckId: e.target.value })}>
++                      <option value="">No deck</option>
++                      {board.lexicon.decks.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
++                    </select></span>
++                  <span className="col-span-2"><label className={labelCls} htmlFor="vocab-example">Example (optional)</label>
++                    <input id="vocab-example" className={inputCls} value={vocabForm.example} onChange={(e) => setVocabForm({ ...vocabForm, example: e.target.value })} /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Save word to lexicon</button>
++                <p className="mt-1 text-xs text-[#6b5d43]">No definition is auto-fetched or invented on this form.</p>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Dictionary lookup (external source)</h3>
++                <div className="mt-3 flex items-end gap-2">
++                  <span className="flex-1"><label className={labelCls} htmlFor="lookup-word">Lookup word</label>
++                    <input id="lookup-word" className={inputCls} value={lookupWord} onChange={(e) => setLookupWord(e.target.value)} /></span>
++                  <button type="button" disabled={busy || !lookupWord.trim()} className={btnQuiet} onClick={doLookup}>Look up</button>
++                </div>
++                {lookup && (
++                  <div className="mt-3 rounded border border-dashed border-[#bfae8a] p-3 text-sm italic text-[#5f594f]">
++                    <p className="text-xs font-bold uppercase tracking-wide not-italic">Suggested — external dictionary, not confirmed</p>
++                    {(lookup.entries || []).slice(0, 2).map((entry: any, i: number) => (
++                      <div key={i} className="mt-2">
++                        <p className="font-serif text-lg not-italic text-[#1c1917]">{entry.word} <span className="font-mono text-sm">{entry.phonetic || ''}</span></p>
++                        {(entry.meanings || []).slice(0, 2).map((m: any, j: number) => (
++                          <p key={j}>{m.partOfSpeech}: {(m.definitions || [])[0]?.definition}</p>
++                        ))}
++                      </div>
++                    ))}
++                    <button type="button" className={`${btnQuiet} mt-2 not-italic`} onClick={() => {
++                      const entry = (lookup.entries || [])[0];
++                      const meaning = entry?.meanings?.[0];
++                      setVocabForm({
++                        word: entry?.word || lookupWord,
++                        definition: meaning?.definitions?.[0]?.definition || '',
++                        partOfSpeech: meaning?.partOfSpeech || '',
++                        example: meaning?.definitions?.[0]?.example || '',
++                        ipa: entry?.phonetic || '', deckId: '',
++                      });
++                      setNotice('Dictionary suggestion copied into the form in pencil — review it, then Save word to confirm it as yours.');
++                    }}>Copy suggestion into form</button>
++                  </div>
++                )}
++              </div>
++
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('phrase-deck-create', deckForm).then((r) => r && setDeckForm({ name: '', description: '', theme: 'travel' }));
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">Decks · {board.lexicon.decks.length}</h3>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {board.lexicon.decks.map((d: any) => (
++                    <li key={d.id}><strong>{d.name}</strong> · {d.theme} · {d.wordCount} words · {d.mastered} mastered</li>
++                  ))}
++                  {board.lexicon.decks.length === 0 && <li className="text-[#6b5d43]">No decks yet. Local word lists live here and in the export.</li>}
++                </ul>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="deck-name">Deck name</label>
++                    <input id="deck-name" className={inputCls} value={deckForm.name} onChange={(e) => setDeckForm({ ...deckForm, name: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="deck-theme">Deck theme</label>
++                    <input id="deck-theme" className={inputCls} value={deckForm.theme} onChange={(e) => setDeckForm({ ...deckForm, theme: e.target.value })} /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create deck</button>
++              </form>
++            </div>
++
++            <div className={`${page} p-5`}>
++              <h3 className="font-serif text-xl font-extrabold">Lexicon · showing {vocab.length} of {board.lexicon.vocab.length} words</h3>
++              {vocab.length === 0 && <p className="mt-3 text-sm text-[#6b5d43]">No saved words match. Add words you meet; older vocabulary records read through here.</p>}
++              <div className="mt-3 space-y-0">
++                {vocab.map((w: any) => (
++                  <article key={w.id} className="border-b border-[#e4d8ba] py-3">
++                    <p className="font-serif text-xl font-bold">
++                      {w.mastered && <span style={{ color: BERRY }}>✓ </span>}{w.word}
++                      <span className="ml-2 font-mono text-sm font-normal text-[#6b5d43]">{w.ipa || 'IPA not recorded'}</span>
++                      <span className="ml-2 text-xs uppercase tracking-wide text-[#6b5d43]">{w.partOfSpeech || ''} · level {w.level}</span>
++                    </p>
++                    <p className="text-sm">{w.definition || 'Definition not recorded — add yours from a source you trust.'}</p>
++                    {w.example && <p className="text-sm italic text-[#6b5d43]">{w.example}</p>}
++                    {w.etymology && <p className="text-xs text-[#6b5d43]">Origin (source record): {w.etymology}</p>}
++                    <button type="button" className={btnLink} onClick={() => speak(w.word, settings.targetCode)}>Speak (device voice)</button>
++                  </article>
++                ))}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'progress' && (
++          <section aria-label="Progress" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h3 className="font-serif text-xl font-extrabold">This week, from graded reviews</h3>
++              {board.progress && (
++                <>
++                  <p className="mt-1 text-sm">
++                    {board.progress.reviewsThisWeek} reviews · {board.progress.correctThisWeek} correct
++                    {board.progress.accuracyThisWeek != null ? ` · ${board.progress.accuracyThisWeek}% accuracy` : ' · accuracy not shown until reviews exist'}
++                    {' '}· goal {board.progress.weeklyGoal} reviews/week
++                  </p>
++                  <div className="mt-4 flex h-36 items-end gap-2" aria-label="Weekly review bars">
++                    {board.progress.weekly.map((d: any) => {
++                      const max = Math.max(1, ...board.progress.weekly.map((x: any) => x.reviews));
++                      return (
++                        <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
++                          <span className="text-xs font-bold">{d.reviews}</span>
++                          <div className="w-full rounded-t" style={{
++                            height: `${Math.max(4, (d.reviews / max) * 96)}px`,
++                            backgroundColor: d.reviews ? BERRY : '#e4d8ba',
++                          }} />
++                          <span className="text-[10px] text-[#6b5d43]">{d.day.slice(5)}</span>
++                        </div>
++                      );
++                    })}
++                  </div>
++                  <p className="mt-2 text-xs text-[#6b5d43]">{board.progress.goalBasis}</p>
++                </>
++              )}
++              {agg && <p className="mt-3 text-xs text-[#6b5d43]">{agg.basis}</p>}
++              <div className="mt-4">{settingsFormEl}</div>
++            </div>
++
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('phrase-calendar', calendarForm);
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">Trip phrases in Calendar</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="calendar-date">Review / trip date</label>
++                    <input id="calendar-date" type="date" className={inputCls} value={calendarForm.date} onChange={(e) => setCalendarForm({ ...calendarForm, date: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="calendar-title">Calendar title</label>
++                    <input id="calendar-title" className={inputCls} value={calendarForm.title} onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} required /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Add review to Calendar</button>
++                <p className="mt-1 text-xs text-[#6b5d43]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Carry the word list</h3>
++                <button type="button" disabled={busy} className={`${btnMain} mt-2`} style={{ backgroundColor: BERRY }} onClick={download}>Download phrasebook export</button>
++                <label className={`${labelCls} mt-4`} htmlFor="phrase-import">Import phrases — JSON list or CSV with header</label>
++                <textarea id="phrase-import" className={inputCls} rows={4} value={importText} onChange={(e) => setImportText(e.target.value)}
++                  placeholder={'sourceText,targetText\nPlease,Por favor'} />
++                <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={doImport}>Import phrases in pencil</button>
++                <p className="mt-1 text-xs text-[#6b5d43]">Imported phrases stay suggested until you confirm and ink each one.</p>
++                <p className="mt-4 text-sm">
++                  Elsewhere: <Link className="underline" href="/lenses/messages">Messages partner practice</Link> (link only — nobody is contacted from here) ·{' '}
++                  <Link className="underline" href="/lenses/education">Reading Room</Link> (link only) ·{' '}
++                  <Link className="underline" href="/lenses/calendar">Calendar</Link> (review block transfers above).
++                </p>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#d9cba6] pt-3 text-xs text-[#4a3f2c]">
++          <p>
++            Not built / unsurfaced, named: text sentiment/morphology/frequency analysis panels, points/badges/streak
++            gamification, generated word lists or IPA, native-speaker audio recordings (device voice only, labelled),
++            partner matching or messaging sends, signed-out phrasebook sharing. Dictionary/Datamuse external results
++            stay pencil suggestions with source named. Manifest label/tier held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/linguistics-a11y-bundle.test.tsx b/concord-frontend/tests/linguistics-a11y-bundle.test.tsx
+index fcbb369eff..64d8cd9cf5 100644
+--- a/concord-frontend/tests/linguistics-a11y-bundle.test.tsx
++++ b/concord-frontend/tests/linguistics-a11y-bundle.test.tsx
+@@ -11,8 +11,8 @@
+  *   h2, WordLookup's own header h3, entry words h4.
+  * - Learning: the five tool titles are h2 siblings.
+  * - Workbench: the wrapper title is h2, the action panel's h3.
+- * All 6 selects are pinned (4 named by this fix, QuizEngine's two by
+- * their wrapping labels).
++ * All 7 selects are pinned (4 named by this fix, QuizEngine's two by
++ * their wrapping labels, plus the Phrasebook deck select).
+  */
+ import { describe, it, expect, vi } from 'vitest';
+ import { render, screen } from '@testing-library/react';
+@@ -81,6 +81,6 @@ describe('FIX-linguistics-003 — linguistics a11y bundle', () => {
+         i = j + tag.length;
+       }
+     }
+-    expect(count).toBe(6);
++    expect(count).toBe(7);
+   });
+ });
+diff --git a/concord-frontend/tests/linguistics-lens-states.test.tsx b/concord-frontend/tests/linguistics-lens-states.test.tsx
+index 45c1dadd78..12dbbe4ed2 100644
+--- a/concord-frontend/tests/linguistics-lens-states.test.tsx
++++ b/concord-frontend/tests/linguistics-lens-states.test.tsx
+@@ -1,167 +1,68 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
+ /**
+- * /lenses/linguistics — four-UX-state contract for the Linguistics lens.
+- *
+- * Pins that the page renders genuine loading / error (with a WORKING Retry that
+- * RE-FETCHES) / empty / populated states against its real backend channel: the
+- * artifact list (useLensData('linguistics', type) → GET /api/lens/linguistics),
+- * and that the compute-action runner is constructed on the 'linguistics' domain
+- * (a regression to any other id resolves to NO backend receiver).
+- *
+- * No fabricated data — every state is driven by a mocked useLensData standing in
+- * for the real backend in the exact shape it returns. The error surface is the
+- * shared ErrorState (role=alert + a "Try again" button); the test asserts the
+- * underlying refetch fires and the surface recovers to populated, so a
+- * swallowed-fetch → silent-empty regression fails here.
++ * /lenses/linguistics — Phrasebook four-state contract.
++ * Loading / error+Retry refetch / honest empty / populated, all driven
++ * through the real phrase-board channel shape (mocked lensRun).
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act } from '@testing-library/react';
+-import React from 'react';
+-
+-// ── main list channel: useLensData (controls loading/error/empty/populated) ──
+-const lensDataState: {
+-  items: unknown[];
+-  isLoading: boolean;
+-  isError: boolean;
+-  error: Error | null;
+-} = { items: [], isLoading: false, isError: false, error: null };
+-const refetch = vi.fn();
+-
+-// ── compute-action channel: useRunArtifact (wiring assertion) ────────────────
+-const runMutate = vi.fn(() => Promise.resolve({ ok: true, result: {} }));
+-const useRunArtifactSpy = vi.fn();
+-
+-vi.mock('@/lib/hooks/use-lens-data', () => ({
+-  useLensData: () => ({
+-    items: lensDataState.items,
+-    total: lensDataState.items.length,
+-    isLoading: lensDataState.isLoading,
+-    isError: lensDataState.isError,
+-    error: lensDataState.error,
+-    isSeeding: false,
+-    refetch,
+-    create: vi.fn(() => Promise.resolve({})),
+-    update: vi.fn(() => Promise.resolve({})),
+-    remove: vi.fn(() => Promise.resolve({})),
+-    createMut: { isPending: false },
+-    updateMut: { isPending: false },
+-    deleteMut: { isPending: false },
+-  }),
+-}));
++import { render, screen, fireEvent } from '@testing-library/react';
++import Phrasebook from '@/components/linguistics/Phrasebook';
+ 
+-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
+-  useRunArtifact: (domain: string) => {
+-    useRunArtifactSpy(domain);
+-    return { mutate: (...a: unknown[]) => runMutate(...a), mutateAsync: (...a: unknown[]) => runMutate(...a), isPending: false };
+-  },
+-}));
+-
+-vi.mock('@tanstack/react-query', () => ({
+-  useQuery: () => ({ data: null, isLoading: false }),
+-}));
++const lensRunMock = vi.fn();
+ vi.mock('@/lib/api/client', () => ({
+-  api: { get: vi.fn(() => Promise.resolve({ data: null })), post: vi.fn(() => Promise.resolve({ data: {} })), delete: vi.fn(() => Promise.resolve({ data: {} })) },
+-  lensRun: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })),
+-}));
+-
+-// ── headless chrome + heavy side panels: render-only / inert stubs ──────────
+-vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+-}));
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-vi.mock('@/store/ui', () => ({
+-  useUIStore: Object.assign(() => {}, { getState: () => ({ addToast: () => {} }) }),
+-}));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/linguistics/DatamusePanel', () => ({ DatamusePanel: () => null }));
+-vi.mock('@/components/linguistics/DictionaryPanel', () => ({ DictionaryPanel: () => null }));
+-vi.mock('@/components/linguistics/WordLookup', () => ({ WordLookup: () => null }));
+-vi.mock('@/components/linguistics/LinguisticsActionPanel', () => ({ LinguisticsActionPanel: () => null }));
+-vi.mock('@/components/linguistics/VocabularyBuilder', () => ({ VocabularyBuilder: () => null }));
+-vi.mock('@/components/linguistics/QuizEngine', () => ({ QuizEngine: () => null }));
+-vi.mock('@/components/linguistics/ProgressDashboard', () => ({ ProgressDashboard: () => null }));
+-vi.mock('@/components/linguistics/WordDecks', () => ({ WordDecks: () => null }));
+-vi.mock('@/components/linguistics/WordTools', () => ({ WordTools: () => null }));
+-vi.mock('@/components/panel-polish', () => ({ PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children) }));
+-// framer-motion: render plain elements so animated nodes mount synchronously.
+-vi.mock('framer-motion', () => ({
+-  useReducedMotion: () => false,
+-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
+-  motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) }),
+-  AnimatePresence: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
+ }));
+ 
+-import LinguisticsLens from '@/app/lenses/linguistics/page';
+-
+-const ANALYSIS = {
+-  id: 'art_1',
+-  title: 'Vowel Harmony in Finnish',
+-  data: { artifactType: 'Analysis', subfield: 'phonology', language: 'Finnish', description: 'Front/back vowel agreement across suffixes.' },
+-  meta: { tags: [], status: 'active', visibility: 'private' },
+-  createdAt: '2026-06-27', updatedAt: '2026-06-27', version: 1,
++const emptyBoard = {
++  settings: { myLanguage: null, myCode: null, targetLanguage: null, targetCode: null, weeklyGoal: 20 },
++  phrases: [], segments: [], cards: [],
++  lexicon: { vocab: [], decks: [] },
++  aggregate: { phrases: 0, inked: 0, suggested: 0, vocab: 0, decks: 0, due: 0, mastered: 0, basis: 'Counts by state.' },
++  progress: { weekly: Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${18 + i}`, reviews: 0, correct: 0 })), reviewsThisWeek: 0, correctThisWeek: 0, accuracyThisWeek: null, weeklyGoal: 20, goalBasis: 'Graded reviews only.' },
++  calendar: {},
++  note: 'Pencil means suggested — not confirmed yet.',
++};
++const populatedBoard = {
++  ...emptyBoard,
++  settings: { myLanguage: 'English', myCode: 'en', targetLanguage: 'Portuguese', targetCode: 'pt', weeklyGoal: 10 },
++  phrases: [{ id: 'p1', sourceText: 'Hello', targetText: 'Olá', ipa: null, example: null, state: 'suggested', inked: false, sourceKind: 'operator', level: 0, mastered: false }],
++  aggregate: { phrases: 1, inked: 0, suggested: 1, vocab: 0, decks: 0, due: 0, mastered: 0, basis: 'Counts by state.' },
+ };
+ 
+-beforeEach(() => {
+-  lensDataState.items = [];
+-  lensDataState.isLoading = false;
+-  lensDataState.isError = false;
+-  lensDataState.error = null;
+-  refetch.mockReset();
+-  runMutate.mockReset();
+-  runMutate.mockImplementation(() => Promise.resolve({ ok: true, result: {} }));
+-  useRunArtifactSpy.mockReset();
+-});
+-
+-describe('linguistics lens — wiring', () => {
+-  it('drives the compute-action runner on the linguistics domain', () => {
+-    render(<LinguisticsLens />);
+-    expect(useRunArtifactSpy).toHaveBeenCalledWith('linguistics');
+-  });
+-});
++describe('linguistics Phrasebook — four UX states', () => {
++  beforeEach(() => vi.clearAllMocks());
+ 
+-describe('linguistics lens — four UX states', () => {
+-  it('LOADING: shows skeleton placeholders while the list is in flight', () => {
+-    lensDataState.isLoading = true;
+-    const { container } = render(<LinguisticsLens />);
+-    // The content grid renders animate-pulse skeleton rows during load.
+-    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
++  it('LOADING: opening state while phrase-board is in flight', () => {
++    lensRunMock.mockReturnValue(new Promise(() => {}));
++    render(<Phrasebook />);
++    expect(screen.getByRole('status')).toHaveTextContent(/Opening the phrasebook/);
++    expect(lensRunMock).toHaveBeenCalledWith('linguistics', 'phrase-board', {});
+   });
+ 
+-  it('ERROR: a failed load surfaces the real error + a working Retry that re-fetches', async () => {
+-    lensDataState.isError = true;
+-    lensDataState.error = new Error('corpus offline');
+-    const { getByText } = render(<LinguisticsLens />);
+-    // The shared ErrorState surfaces the honest backend message (no silent-empty).
+-    expect(getByText(/corpus offline/i)).toBeInTheDocument();
+-    expect(getByText(/Something went wrong/i)).toBeInTheDocument();
+-
+-    // Retry must re-invoke the backend fetch (refetch), not be a dead button —
+-    // this is the swallowed-fetch → silent-empty regression guard.
+-    await act(async () => { fireEvent.click(getByText('Try again')); });
+-    await waitFor(() => expect(refetch).toHaveBeenCalled());
++  it('ERROR: real error + Retry re-fetches and recovers to populated', async () => {
++    lensRunMock
++      .mockRejectedValueOnce(new Error('phrasebook offline'))
++      .mockResolvedValue({ data: { ok: true, result: populatedBoard } });
++    render(<Phrasebook />);
++    expect(await screen.findByRole('alert')).toHaveTextContent(/phrasebook offline/);
++    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
++    expect(await screen.findByText('Olá')).toBeInTheDocument();
++    expect(lensRunMock.mock.calls.filter((c) => c[1] === 'phrase-board')).toHaveLength(2);
+   });
+ 
+-  it('EMPTY: shows an honest empty cue when the list is empty', () => {
+-    lensDataState.items = [];
+-    const { getAllByText } = render(<LinguisticsLens />);
+-    expect(getAllByText(/No .* yet\. Create one to get started\.|No .* found/i).length).toBeGreaterThan(0);
++  it('EMPTY: honest first-run asks languages, invents no phrases', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: emptyBoard } });
++    render(<Phrasebook />);
++    expect(await screen.findByText(/Choose your languages/)).toBeInTheDocument();
++    expect(screen.getByText(/No phrases yet/)).toBeInTheDocument();
++    expect(screen.getByText(/0 phrases · 0 inked · 0 in pencil/)).toBeInTheDocument();
+   });
+ 
+-  it('POPULATED: renders the real analysis row from the backend list', () => {
+-    lensDataState.items = [ANALYSIS];
+-    const { getAllByText } = render(<LinguisticsLens />);
+-    expect(getAllByText(/Vowel Harmony in Finnish/i).length).toBeGreaterThan(0);
++  it('POPULATED: pencil phrase renders suggested with confirm action', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: populatedBoard } });
++    render(<Phrasebook />);
++    expect(await screen.findByText('Olá')).toBeInTheDocument();
++    expect(screen.getAllByText(/Suggested — not confirmed yet/).length).toBeGreaterThanOrEqual(2);
++    expect(screen.getByRole('button', { name: 'Confirm and ink it' })).toBeInTheDocument();
+   });
+ });
+diff --git a/concord-frontend/tests/linguistics-open-text-target.test.tsx b/concord-frontend/tests/linguistics-open-text-target.test.tsx
+index 018786880d..6712c63c80 100644
+--- a/concord-frontend/tests/linguistics-open-text-target.test.tsx
++++ b/concord-frontend/tests/linguistics-open-text-target.test.tsx
+@@ -29,9 +29,14 @@ describe('linguistics open-a-text target (FIX-linguistics-006)', () => {
+     expect(field?.tagName).toBe('INPUT');
+   });
+ 
+-  it("the FAB's focus selector reaches the marked field, not only textareas", () => {
++  it("the Phrasebook page is the lens shell; no duplicate Open-a-text FAB", () => {
+     const page = read('app/lenses/linguistics/page.tsx');
+-    expect(page).toContain('[data-open-text-target]');
+-    expect(page).toContain("setActive('analyze')");
++    expect(page).toContain("import Phrasebook from '@/components/linguistics/Phrasebook'");
++    expect(page).toContain('return <Phrasebook />');
++    expect(page).not.toContain('Open a text');
++    const phrasebook = read('components/linguistics/Phrasebook.tsx');
++    for (const room of ['Learn', 'Cards', 'Translate', 'Lexicon', 'Progress']) {
++      expect(phrasebook).toContain(`label: '${room}'`);
++    }
+   });
+ });
+diff --git a/concord-frontend/tests/linguistics-phrasebook.test.tsx b/concord-frontend/tests/linguistics-phrasebook.test.tsx
+new file mode 100644
+index 0000000000..a138e9f303
+--- /dev/null
++++ b/concord-frontend/tests/linguistics-phrasebook.test.tsx
+@@ -0,0 +1,100 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++import Phrasebook from '@/components/linguistics/Phrasebook';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++
++const board = {
++  settings: { myLanguage: 'English', myCode: 'en', targetLanguage: 'Portuguese', targetCode: 'pt', weeklyGoal: 10 },
++  phrases: [
++    { id: 'p1', sourceText: 'Where is the station?', targetText: 'Onde fica a estação?', ipa: 'ˈõdʒi ˈfikɐ ɐ istaˈsɐ̃w', example: null, state: 'inked', inked: true, sourceKind: 'operator', level: 5, mastered: true },
++    { id: 'p2', sourceText: 'Good morning', targetText: 'Bom dia', ipa: null, example: null, state: 'suggested', inked: false, sourceKind: 'machine', level: 0, mastered: false },
++  ],
++  segments: [
++    { id: 's1', sourceText: 'Thank you', targetText: 'Obrigado', sourceKind: 'machine', model: 'test-model', chars: 9, state: 'suggested', inked: false },
++  ],
++  cards: [
++    { kind: 'phrase', id: 'p1', front: 'Where is the station?', back: 'Onde fica a estação?', ipa: 'ˈõdʒi', example: null, level: 5, dueNow: true, mastered: true },
++    { kind: 'vocab', id: 'v1', front: 'comboio', back: 'train', ipa: null, example: null, level: 1, dueNow: true, mastered: false },
++  ],
++  lexicon: {
++    vocab: [{ id: 'v1', word: 'comboio', definition: 'train', partOfSpeech: 'noun', example: null, etymology: null, ipa: null, level: 1, mastered: false, legacy: true }],
++    decks: [{ id: 'd1', name: 'TEST Travel', theme: 'travel', wordCount: 1, mastered: 0 }],
++  },
++  aggregate: { phrases: 2, inked: 1, suggested: 1, vocab: 1, decks: 1, due: 2, mastered: 1, basis: 'Phrases count phrasebook entries by pencil/ink state; vocab and decks are counted separately.' },
++  progress: {
++    weekly: Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${18 + i}`, reviews: i === 6 ? 6 : 0, correct: i === 6 ? 5 : 0 })),
++    reviewsThisWeek: 6, correctThisWeek: 5, accuracyThisWeek: 83, weeklyGoal: 10,
++    goalBasis: 'Reviews are graded card events recorded in the last 7 days including today. No streak punishment, points or badges are shown here.',
++  },
++  calendar: {},
++  note: 'Pencil means suggested — not confirmed yet. Ink means you confirmed it and the server stored it. Machine translation stays pencil and never inks itself.',
++};
++
++describe('Language Phrasebook', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: board } });
++  });
++
++  it('learn spread: rooms once, pencil vs ink explicit, IPA only where recorded, no invented audio/native claim', async () => {
++    render(<Phrasebook />);
++    expect(await screen.findByText(/2 phrases · 1 inked · 1 in pencil · 2 cards due · 1 mastered · 1 lexicon words/)).toBeInTheDocument();
++    for (const room of ['Learn', 'Cards', 'Translate', 'Lexicon', 'Progress']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++    expect(screen.getByText('My language · left page')).toBeInTheDocument();
++    expect(screen.getByText('Other language · right page')).toBeInTheDocument();
++    expect(screen.getByRole('heading', { name: 'English' })).toBeInTheDocument();
++    expect(screen.getByRole('heading', { name: 'Portuguese' })).toBeInTheDocument();
++    expect(screen.getByText(/showing 2 of 2 phrases/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Review now' })).toBeInTheDocument();
++    expect(screen.getByText(/Suggested — not confirmed yet · machine/)).toBeInTheDocument();
++    expect(screen.getByText(/Inked — confirmed by you/)).toBeInTheDocument();
++    expect(screen.getByText('IPA not recorded — never invented here')).toBeInTheDocument();
++    expect(screen.getAllByRole('button', { name: 'Confirm and ink it' })).toHaveLength(1);
++    expect(screen.queryByText(/native recording|native speaker audio/i)).toBeNull();
++    expect(screen.getAllByRole('button', { name: 'Speak (device voice)' }).length).toBeGreaterThanOrEqual(2);
++  });
++
++  it('cards only from inked phrases + lexicon, reveal then Again/Good/Easy, mastered named', async () => {
++    render(<Phrasebook />);
++    await screen.findByText(/2 phrases · 1 inked · 1 in pencil/);
++    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
++    expect(screen.getByText(/Today's review queue · 2 due/)).toBeInTheDocument();
++    expect(screen.getByText(/pencil suggestions are not drilled as fact/)).toBeInTheDocument();
++    expect(screen.getByText(/level 5 · mastered/)).toBeInTheDocument();
++    expect(screen.queryByText('Bom dia')).toBeNull();
++    fireEvent.click(screen.getAllByRole('button', { name: 'Reveal answer' })[0]);
++    expect(screen.getByText('Onde fica a estação?')).toBeInTheDocument();
++    for (const grade of ['Again', 'Good', 'Easy']) {
++      expect(screen.getAllByRole('button', { name: grade })).toHaveLength(2);
++    }
++  });
++
++  it('translate segment stays pencil with model/chars; lexicon and progress counts derive from records', async () => {
++    render(<Phrasebook />);
++    await screen.findByText(/2 phrases · 1 inked · 1 in pencil/);
++    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
++    expect(screen.getByText(/Machine output stays pencil grey/)).toBeInTheDocument();
++    expect(screen.getByText(/Suggested — not confirmed yet · machine · test-model · 9 chars/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Text to translate'), { target: { value: 'Hello there' } });
++    expect(screen.getByText('11 characters (counted from your text)')).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Lexicon' }));
++    expect(screen.getByText(/Lexicon · showing 1 of 1 words/)).toBeInTheDocument();
++    expect(screen.getByText('comboio')).toBeInTheDocument();
++    expect(screen.getByText(/No definition is auto-fetched or invented/)).toBeInTheDocument();
++    expect(screen.getByLabelText('Deck')).toHaveClass('min-h-11');
++
++    fireEvent.click(screen.getByRole('button', { name: 'Progress' }));
++    expect(screen.getByText(/6 reviews · 5 correct · 83% accuracy · goal 10 reviews\/week/)).toBeInTheDocument();
++    expect(screen.getByText(/No streak punishment, points or badges/)).toBeInTheDocument();
++    expect(screen.getByText(/Messages partner practice/)).toBeInTheDocument();
++    expect(screen.getByText(/link only — nobody is contacted/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/language.md b/docs/lens-dossiers/language.md
+index b64e9e7b79..4556441d40 100644
+--- a/docs/lens-dossiers/language.md
++++ b/docs/lens-dossiers/language.md
+@@ -1,209 +1,168 @@
+-# Language dossier
+-
+-**Readiness tier: Not ready.** The learner, who the plan says Language is for, can't do their main job: there is no way to say which language you're learning, cards are one-sided English dictionary entries (a Spanish word gets "(no definition)"), review has two buttons and no schedule you can see, and the word tools state wrong analysis as fact ("uncle" = un- + cle; "cansado" = one morpheme, base form). Translation itself works well, but it lives in a separate app whose saves never reach Linguistics, and its header promises "Text never leaves your server", which the plan says is false for some accounts.
+-**To reach Developing:** a language pair on every word and deck, two-sided cards with again / hard / good / easy and a visible next-review date, deck import that splits "word - meaning" and lists what failed, honest wording (no wrong morphology or sentiment shown as fact, a true privacy line, a model label on translations), Learn as the first room, and Translation folded in as a room that saves into the same word store. Then a second walk.
+-
+-Walked 2026-12-17 on concord-os.org as the Conclaude account, desktop 1440 px and phone width (500 px, the narrowest the test browser allows; the checklist asks for 390 px, so re-check there). Browser time zone was UTC. Plan tested against: `docs/lens-specs/linguistics-product-sheet.md` on PR 3288 (Language = Linguistics home + Translation folded in; SRS an optional owner-pick fold). The site chrome that covers buttons (footer, install banner, music bar, help bubble) is fixed in unmerged PR 3286; it shows in this walk (the "Open a text" button couldn't be pressed under the music bar) but isn't counted below.
+-
+-People walked:
+-1. **Lena, an adult learning Spanish with daily practice**: add today's new words, review what's due, take a short quiz, see progress.
+-2. **Marco, a traveller translating signs and phrases**: translate a Spanish sign into English, ask a formal question in Spanish, keep a phrase for later, translate a subtitle file.
+-3. **Ms. Ortiz, a teacher building vocabulary lists for a class**: make a Grade 7 food-words deck, paste a list of Spanish words with meanings, get it ready to hand to a class.
+-
+-All test entries are made up and labelled TEST where a label field existed (list in section 9). Nothing was published, shared or sent.
+-
+-## 1. Identity
+-
+-Language is where you learn a language and get by in it: your own word cards in two languages that come back when they're due, a translator you can trust for signs, messages and subtitles, and a glossary and lexicon that remember the words you care about. The learner comes first, the traveller and translator second, the linguist third.
+-
+-Real jobs (plan, confirmed by this walk):
+-- Learner: add words in the language I'm learning with their meaning in mine; review what's due every day; quiz myself; see my streak and what's coming due.
+-- Traveller / translator: translate a sign, menu or message both ways; keep phrases; use a glossary so names and terms come out the same; translate a document or subtitle file and download it.
+-- Teacher: build a list for a class, import it from a sheet, share it (later: hand it to students).
+-- Linguist: look words up, see pronunciation, collect a corpus and lexicon.
+-
+-Recommended identity (plan, pitch A, "The Phrasebook"): onionskin paper, thumb-index tabs for rooms, berry as the one action colour, Gentium Book Plus for words, Noto Sans for interface and Noto Sans Mono for IPA and timecodes. Signature moment, "pencil to ink": a new card or translation shows in pencil until saved, then inks in; a card you've learned gets its thumb-index tab filled. Owner still picks between A Phrasebook, B Language Lab, C Passport (plan build step 1).
+-
+-### Merge tests
+-
+-| Folded lens | Same intent | Shared workflow | Preserved depth | Verdict |
+-|---|---|---|---|---|
+-| **Translation** into Language | Pass. Learners and travellers both open it to understand or say something in another language. | Pass in principle, fails today: translations, glossary and saved phrases live in a separate store (`translation.js`), so a translated phrase can't become a card and Linguistics' Translations tab showed 0 after my translations. | Pass if built as the plan's Translate room: single, batch, document (.srt round-trip works), glossary (works and persists), register (works for Spanish), Keep as DTU. Nothing here should be dropped. | **Fold**, as the Translate room, with one store shared with Lexicon and cards. |
+-| **SRS (Study)** into Language | Partly. Study reviews notes, chat takeaways and findings from all over Concord, not only words. | Pass for the engine (due queue, grades), fail for the page: Study sits under "Board workspace navigation" and didn't see the 1 vocabulary card due in Linguistics. | Would lose depth if folded: Study's general review of any saved item belongs to everyone, not only learners. | **Don't fold the Study page.** Use its SM-2 engine (`server/domains/srs.js`) as the one review engine for Language cards, and let Study show "Language cards due" as one source. Owner's call. |
+-
+-Where each capability lives in Language's navigation (plan's rooms): **Learn** (today's due cards, add word, quiz, progress), **Review** (the due queue), **Translate** (single, batch, document, glossary, translation memory), **Lexicon** (your words, decks, dictionary lookup, IPA, audio), **Corpus** (texts, analyses, grammars; the linguist's tools). Workbench, Analyses-as-home and the three separate lookup boxes go away.
+-
+-## 2. What "full product" means (build stages)
+-
+-From the plan's jobs and parity Musts, in the order a user meets them:
+-
+-1. **First run:** "What are you learning?" asks for your language and the language you know (default from the browser). Opens on Learn with three offers: Add your first words, Import a list, Translate something. One starter deck of 20 common words in the chosen pair, marked as a starter.
+-2. **Add and learn:** a card has front (target language), back (your language), part of speech, example, audio in the right voice, and notes. Definitions come from a bilingual source for the pair, or the user types them; a missing meaning says so on the card.
+-3. **Review:** due queue with again / hard / good / easy, the next due date shown after each grade, a session summary (reviewed, correct, next due), streak. One engine (SM-2 from `srs.js`).
+-4. **Quiz:** both directions, typed answers with accent-insensitive and case-insensitive matching that says "accent: cansádo → cansado", multiple choice and listening.
+-5. **Decks and import:** decks open, review by deck, rename, export; import a pasted list or CSV with "word - meaning", "word, meaning" or tab, with a report of what was added, skipped and missing a meaning; export CSV and Anki.
+-6. **Translate:** single, batch, document (.txt, .md, .srt, .vtt, .csv) with timecodes untouched; glossary CSV in and out; translation memory and TMX export; register; detect; model label and "machine translation, check before you rely on it" on output; save a phrase to a deck in one tap.
+-7. **Lexicon and lookup:** one lookup box, dictionary for the chosen language (not only English), IPA, audio, examples, related words.
+-8. **Corpus (linguist):** texts, frequency with real tokenisation for the language, concordance; nothing presented as analysis that isn't.
+-9. **Teacher (later stage):** share a deck as a copy to another account; class list.
+-
+-## 3. Walk findings
+-
+-### Top 3 blockers
+-
+-1. **There is no language.** Nowhere in Linguistics can you say what you're learning. Words and decks have no language field, and every lookup goes to the English dictionary (`FREE_DICTIONARY/en/` hard-coded in `vocab-add`, `server/domains/linguistics.js:236`, and `deck-import`, line 685). Lena's Spanish word "madrugada" saved with no meaning and reviewed as "(no definition)"; Word Tools said "word not found: cansado" twice. The teacher's pasted list "manzana - apple" saved "manzana - apple" as one headword with no meaning, and only the stray line "apple" got an English definition. A Spanish learner gets nothing back from the app.
+-2. **Review isn't real spaced repetition, and the learner can't see it.** The vocabulary builder uses a two-button Leitner box ("Didn't know" / "Knew it", `VocabularyBuilder.tsx:141`, `vocab-review` line 328), shows no next-review date and no session summary, and is the 9th of 10 tabs (Analyses, a linguist's notebook, opens first). A quiz of 8 questions gave 1 because words without a meaning are dropped silently. A deck can't be opened, reviewed or exported. Meanwhile a real SM-2 engine sits in `srs.js` and a third in `QuizEngine.tsx`.
+-3. **Analysis and privacy wording states things that aren't true.** Word Tools shows "uncle: un- + cle · 2 morphemes" and "cansado: 1 morpheme · inferred class: base-form" (fixed English affix list, `morphologyBreakdown`, line 76-84); Quick Analysis gives a Flesch-Kincaid grade for a Spanish sentence and "no strongly-marked affixes" for "unhappy"; Translation's header and banner say "Text never leaves your server", which the plan says is false for High Power and own-key accounts (`server/server.js` ~19581-19640), and no translation shows which model made it. Users act on these as facts.
+-
+-### Every issue
+-
+-| # | Where | What happened | Acceptance check |
+-|---|---|---|---|
+-| 1 | Linguistics, anywhere | No language or language pair on words, decks or the app. | First run asks target and native language; every word and deck stores `lang` and `glossLang`; test: a Spanish deck's words show "es → en". |
+-| 2 | Learning > Add word, Word Tools, deck import | English-only dictionary (`/en/` hard-coded, lines 236, 685; WordTools en-US voice). "madrugada", "cansado" find nothing. | Lookup uses the word's language (Wiktionary or a bilingual source for the pair, or the model with a "machine meaning, check it" label); test: "cansado" (es→en) returns "tired". |
+-| 3 | Learning > Add word | Message "Added — no dictionary entry found, edit to add a definition." stays while typing the next word. | Message clears when the word field changes. |
+-| 4 | Learning > word list | Row doesn't show part of speech (card back does). | Row shows word, meaning and part of speech. |
+-| 5 | Learning > Review | Reveal shows "(no definition)" for a word saved without meaning; no prompt to fill it in. | A card with no back shows "Add the meaning" inline, and isn't served until it has one (or is marked as recall-only). |
+-| 6 | Learning > Review | Two grades only; no next-review date; no summary; Due/Learning counts update only after leaving. | Again / Hard / Good / Easy on SM-2; each grade shows "next: in 3 days"; end shows reviewed, correct, next due; test on the engine's intervals. |
+-| 7 | Learning > Quiz | Asked for 8 questions, got 1; words without meaning silently excluded. | Quiz says "Only 1 of your words has a meaning; add meanings to quiz the rest" and offers recall mode. |
+-| 8 | Learning > Quiz | "Cansado" typed with a capital accepted (good); no accent rule shown. | Case-insensitive, accent-tolerant matching that tells you the accent you missed; test pairs for á/a, ñ/n. |
+-| 9 | Learning > Quiz | Page jumped on Finish; progress panel updated only after Finish. | Progress updates per answer; no scroll jump; test with a 3-question quiz. |
+-| 10 | Learning > Decks > Import | "manzana - apple" saved as headword "manzana - apple"; report says "Added 5 word(s), 0 skipped" with no word on missing meanings. | Import splits on " - ", ",", tab or "=" into word and meaning; report lists added, skipped (duplicates) and missing-meaning rows by name; test with a 5-line paste. |
+-| 11 | Learning > Decks | Deck title does nothing; deck can't be opened, reviewed, renamed, exported; its words dump into the main list. | Deck opens to its word list; Review this deck; Export CSV / Anki; rename and delete. |
+-| 12 | Learning > Decks | Deck "0/5 mastered" while words have no meanings. | Mastery counts only cards with both sides. |
+-| 13 | Word Tools | "uncle" → un- + cle, 2 morphemes; "cansado" → 1 morpheme, base form; shown as fact (`morphologyBreakdown` line 76-84). | Remove the affix guess (plan step 3) or replace with a language-aware source and label it; test "uncle" shows no un- split. |
+-| 14 | Word Tools | Two identical toasts "word not found: cansado". | One message, in the panel, saying which language was searched. |
+-| 15 | Word Tools | Pronunciation and audio always English (en-US). | Voice picked by the word's language; test: es word uses an es voice or says none is available. |
+-| 16 | Analyze > Quick Analysis | Flesch-Kincaid grade computed on Spanish text; "no strongly-marked affixes" for "unhappy". | Readability only for English, labelled "English readability"; affix line removed; sentiment and morphology removed per plan step 3. |
+-| 17 | Analyze / frequency action | "Approximate Zipf distribution" printed whenever there are content words (line 94); tokens stripped to a-z. | Remove the Zipf claim or compute a fit and show it; tokeniser keeps accented letters; test "corazón" counts as one word. |
+-| 18 | Lookup | Three lookup boxes on one screen (Datamuse, Dictionary, Word Lookup). | One lookup with tabs for meaning, related words, pronunciation. |
+-| 19 | Lookup > Dictionary | "syntax" first showed "No definitions for that word." then loaded the entry (FIX-linguistics-008 partly fixed). | Shows "Looking up…" until the answer arrives; never a false "not found". |
+-| 20 | Linguistics home | Opens on Analyses (linguist's notebook) with five zero counters; Learning is the 9th tab, off-screen at 500 px and Workbench cut off at 1440 px. | Opens on Learn; rooms are Learn, Review, Translate, Lexicon, Corpus; all fit at 390 px. |
+-| 21 | Linguistics view switch | Clicking a tab marks it active but shows the old view for about 1.5 s; Learning body blank in between. | New view renders on the same frame, or a skeleton for that view; test with a tab-switch timing check. |
+-| 22 | Linguistics header | Status reads "CONNECTING" then "Offline" while everything works. | Indicator reflects the real connection, or is removed. |
+-| 23 | Linguistics header | Data tier "Real. Real but static / open-access dataset." on the user's own words. | Badge reads Workspace (like Calendar's fix); manifest `dataTier` updated. |
+-| 24 | Linguistics vs Translation | Lexicon 0 and Translations 0 in Linguistics after 7 vocab words and 4 translations: three word stores and three translation stores. | One word store and one translation store (plan step 3); a saved translation appears in Lexicon and can become a card. |
+-| 25 | Translation header | "Text never leaves your server" in subtitle and banner; false for some accounts per the plan. | Wording comes from the actual route ("Translated on this server's model" / "Sent to your provider, Kimi"); test both branches. |
+-| 26 | Translation output | No model label or "machine translation" note on any output. | Output shows the model name and a short "check before relying on it" line. |
+-| 27 | Translation, Single | "Prohibido el paso" → "Prohibited passage." Literal; on a sign it means "No entry" / "No trespassing". Shown with no alternative. | Not a blocker for the app, but a reason for issue 26; optional: sign/phrase mode with idiomatic output. |
+-| 28 | Translation > Detect | "Detected: Spanish (56%)" for a plainly Spanish sentence, and the label stayed after I changed the source to English and the text to English. | Confidence is calibrated or hidden; label clears when text or source changes. |
+-| 29 | Translation, Single | Glossary "train station → estación ferroviaria" honoured, accents kept (FIX-translation-003 looks fixed); no sign in the output that the glossary was applied. | Output marks glossary terms; a dropped term is flagged, not silently inserted (plan: `applyDroppedGlossaryTerms`). |
+-| 30 | Translation, register | Formal Spanish correct here ("¿Tiene tiempo? ¿Puede ayudarme?"). The regex in `applyRegister` (`translation.js:177-203`) would still turn "tú tienes" into "usted tiene usted" when the model answers informally. | Remove the regex rewrite; ask the model for the register and check; test "¿Tú tienes tiempo?" formal → "¿Tiene usted tiempo?". |
+-| 31 | Translation > Document | .srt round-trip worked, timecodes kept, glossary applied. No "From" language in document mode; no side-by-side source; downloaded name not shown. | From selector in all modes; source and result side by side; download named `<name>.es.srt`. |
+-| 32 | Translation | Second floating "Translate" button at bottom right duplicates the main one (and sits under the music bar). | One Translate button. |
+-| 33 | Translation | Mode, register and glossary persist across reloads (good); no saved-translations list on the page. | Saved translations list with search, in the Translate room. |
+-| 34 | Linguistics & Translation | "Research workspace navigation" bar (Research, Paper, Science…) on both. | Language shows its own rooms; no host tabs. |
+-| 35 | SRS / Study | Under "Board workspace navigation"; badge "Live. Real, polled live from an external source."; 0 due while Linguistics had 1 due. | If not folded: Study lists "Language cards due" from the shared engine; badge reads Workspace. |
+-| 36 | Phone 500 px | Translation stacks well; Linguistics tab row scrolls, Learning off-screen; "Open a text" button overlaps the help bubble (chrome). | Re-check at 390 px after the rooms change; nothing under the bottom bar. |
+-
+-## 4. Visual direction
+-
+-**One line:** a well-used phrasebook: onionskin paper, ink words in a book face with IPA in mono, thumb-index tabs for the rooms, one berry colour for the action, and cards that ink in when saved.
+-
+-- **Layout.** Top: Language title, the pair chip ("Spanish → English", tap to change), and the thumb-index rooms as tabs on the right edge on desktop (Learn, Review, Translate, Lexicon, Corpus), a bottom segmented bar on phone. Learn: today's due count as a large number, Start review button, Add word field, then recent words. Review: one card centred, max 560 px wide, grades in a row under it. Translate: two equal panes (source, result) with the pair and register above, glossary as a side drawer. Max content width 1200 px.
+-- **Type.** Target-language words Gentium Book Plus 600 (card front 40/48, list 20/28); interface Noto Sans 15/22 (phone 16/24); IPA and timecodes Noto Sans Mono 14 with tabular figures. All three cover Latin, Greek, Cyrillic; add Noto Sans CJK / Arabic / Devanagari for those pairs.
+-- **Colour.** Light: onionskin `#F6F3EA`, card `#FFFDF7`, ink `#22201C`, secondary `#6B655A`, rules `#DDD6C6`, berry `#A1355B` for the one primary action and focus, success moss `#4F7A4A`, "again" brick `#A9443A`. Dark: paper `#141312`, card `#1D1B19`, raised `#26231F`, ink `#EEE9DE`, secondary `#ACA493`, rules `#37332C`, berry `#D66A8F`. AA contrast at minimum; the grade buttons are never colour-only (each has its word).
+-- **Motion.** Card flip 180 ms; pencil-to-ink on save 200 ms; grade press moves the card off 150 ms and shows "next: in 3 days" for 1 s. Reduced motion: state change only.
+-- **Phone width (390 px).** Rooms in a bottom bar of five; Review card full width with grades as four 48 px buttons; Translate panes stack, result under source, with swap between; no floating buttons over content.
+-- **Data viz.** Progress as a 12-week calendar strip of review days (filled squares) and a due forecast bar chart for the next 14 days; mastery as a stacked bar by deck (new, learning, known).
+-- **Visual-help repos.** I didn't open them for this pass; going by what each is for: MengTo/Skills and struqapp/struq-design fit Language (type scale, card layout, empty states, segmented controls). sickn33/agentic-awesome-skills may help with the build workflow. The 3D repos (Moh4696/open-3d-skills, cloudai-x/threejs-skills) aren't needed; the card flip and ink-in are plain CSS.
+-
+-## 5. Code map
+-
+-Front end (`concord-frontend/`):
+-- `app/lenses/linguistics/page.tsx` (209): VIEWS Analyses, Lexicon, Grammars, Corpora, Translations, Dashboard, analyze, lookup, learning, workbench; default 'Analyses'; "Open a text" FAB fixed bottom-8 right-8; RealtimeDataPanel, DTUExportButton, LiveIndicator.
+-- `app/lenses/translation/page.tsx` (275): modes, privacy line at 11, 77, 157; second floating Translate button.
+-- `app/lenses/srs/page.tsx` (430): Study page.
+-- `components/linguistics/`: `VocabularyBuilder.tsx` (244; add 53, review-due 98, grade 106, two buttons 141), `WordDecks.tsx` (204; import 72), `QuizEngine.tsx` (254), `ProgressDashboard.tsx` (163), `WordTools.tsx` (228; morphology call 58, class label 218, en-US voice), `WordLookup.tsx` (136), `DictionaryPanel.tsx` (160), `DatamusePanel.tsx` (163), `LookupToolsPanel.tsx` (25), `AnalyzePanel.tsx` (85), `LinguisticsActionPanel.tsx` (291; Frequency "Zipf" 162, Text stats 160), `NotebookPanel.tsx` (734), `IpaBreakdown.tsx` (113, with test), `LearningPanel.tsx` (37), `WorkbenchPanel.tsx` (20), `linguistics-shared.ts` (120), `dictionary-copy.ts`.
+-- `components/translation/TranslationPanels.tsx` (646; inline hex colours), `translationKeep.ts` (52).
+-- Manifest: `lib/lenses/manifest.ts` translation line 193 (`REAL_LIVE`), srs 767, linguistics 3604 (`REAL_FREE`). `lib/lenses/lens-status.ts:910` merges linguistics into paper (conflicts with the plan; fix with the rooms PR).
+-- Host tabs: `components/common/HostLensNav.tsx` / `DestinationNav.tsx` (source of "Research workspace navigation").
+-
+-Server:
+-- `server/domains/linguistics.js` (737): text analysis 40-72 (Flesch-Kincaid, affix line), `morphologyBreakdown` 76-84, frequency / Zipf 94, `vocab-add` 219 (English dictionary at 236), `vocab-review-due` 318, `vocab-review` 328 (Leitner), `deck-import` 664 (English dictionary at 685, no split of "word - meaning").
+-- `server/domains/translation.js` (646): `applyRegister` 177-203 (regex rewrite), `finishTranslation` 205, `applyDroppedGlossaryTerms`, `MAX_TEXT_LEN`, `MAX_BATCH`.
+-- `server/domains/srs.js` (1353): the SM-2 engine to keep.
+-- `server/domains/scholarly-apis.js` (`live_dictionary`, `live_datamuse`, a second dictionary/Datamuse route); `server/lib/brain-config.js:264` (utility model slot); `server/server.js` ~19581-19640 (where translation can leave the server).
+-- Tests now: front end `tests/translation-lens-states`, `translation-full-build`, `translation-009-fab-clear`, `translation-document-glossary`, `linguistics-lens-states`, `linguistics-a11y-bundle`, `linguistics-open-text-target`, `linguistics-notebook-title-hint`, `linguistics-remainder`, `components/linguistics/__tests__/LinguisticsPanels.coverage.test.tsx`; server `server/tests/linguistics-vocab-domain-parity`, `linguistics-domain-parity`, `linguistics-lens-macros`, `linguistics-build`, `translation-full-build`, `translation.test.js`.
+-- Specs and plans: `docs/lens-specs/linguistics.md`, `linguistics-capability-map.md`, `translation-capability-map.md`, and on PR 3288 `linguistics-product-sheet.md`; northstar images `docs/lens-northstar/127`, `128` (linguistics), `181`, `182` (translation); contracts `content/contracts/derived/linguistics.json`, `translation.json`.
+-
+-## 6. Open fix tickets (audit/fix-list/fix_tickets.jsonl) and which this dossier closes
+-
+-Open:
+-- FIX-linguistics-003 (Lighthouse a11y 87: unlabeled select, contrast, touch size): not measured; closed by step 7 (rooms) with an a11y test.
+-- FIX-linguistics-005 (empty create forms give no message): not re-tested; closed by step 7.
+-- FIX-linguistics-006 (Open a text does nothing): couldn't press it in this walk because the music bar covers it (chrome, PR 3286); code says fixed via `data-open-text-target`; re-check after 3286.
+-- FIX-linguistics-007 (Ctrl+Shift+J taken by ConKay): not re-tested; closed by step 7.
+-- FIX-linguistics-008 (Datamuse / Free Dictionary empty for "syntax"): **partly fixed**: Dictionary now finds "syntax" after a false "No definitions" flash (issue 19). Closed by step 6.
+-- FIX-translation-003 (glossary not honoured, accents dropped): **looks fixed** (estación ferroviaria kept); verify and close.
+-- FIX-translation-004 (register has no effect): **looks fixed** for Spanish formal; regex risk remains (issue 30); closed by step 2.
+-- FIX-translation-005 (Aw Snap crash under Lighthouse): not reproduced.
+-- FIX-translation-006 (empty input silent): **looks fixed** ("Enter text to translate." with buttons disabled); verify and close.
+-- FIX-translation-007 (dark select options white on white): not seen in this browser; re-check on Windows Chrome.
+-- FIX-translation-008 (input lag drops characters): not seen (typing was programmatic); re-check by hand.
+-- FIX-srs-001 to -005: belong to Study; -001 ("All caught up" while a card is due) relates to issue 35.
+-
+-Fixed, pending verify, as seen in this walk:
+-- FIX-linguistics-001 (export nothing), -002 (overlay focus trap), -004 (390 tabs clipped / FAB): -004 **not fixed** at 500 px (Learning off-screen in the tab row); the others not re-tested.
+-- FIX-translation-001 (Keep as DTU / Save no feedback), -002 (Draft in Thread inert), -009 (390 FAB covers input): -002 now explains itself ("stays off until that private DTU reads back"); -009 the FAB didn't show at 500 px; -001 not re-tested.
+-
+-New from this walk: issues 1-36 above. Suggested ticket ids FIX-language-101 to FIX-language-136, in that order.
+-
+-## 7. Build order for Sonnet (smallest first, each with tests)
+-
+-**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+-
+-0. **Owner picks the identity** (A Phrasebook recommended) and whether SRS folds (recommended: share the engine, keep Study separate). No code.
+-1. **Honest words (small).** Translation privacy line from the real route; model label and "machine translation" note on output; Linguistics and Study badges to Workspace; clear stale "Detected" and "Added" messages; one Translate button. Tests: snapshot per branch of the privacy line; detect label clears on edit. (Issues 3, 22, 23, 25, 26, 28, 32.)
+-2. **Stop stating wrong analysis.** Remove `morphologyBreakdown` from Word Tools and Analyze, remove the affix line and sentiment, label readability "English only" and skip it for other languages, drop the Zipf sentence, keep accented letters in tokens, remove the `applyRegister` regex and flag dropped glossary terms instead of inserting them. Tests: "uncle", "cansado", "corazón", "unhappy", "¿Tú tienes tiempo?" formal. (Issues 13, 16, 17, 29, 30.)
+-3. **Language pair on words and decks.** Add `lang` and `glossLang` to words, decks and the user's profile; first-run picker; lookups use the word's language (bilingual source or model with a label); voices by language. Migration: existing words get `lang: 'en'`. Tests: es→en add returns a meaning; WordTools voice per language. (Issues 1, 2, 14, 15.)
+-4. **Import and decks that work.** Split "word - meaning" / comma / tab / "="; report added, skipped, missing by name; deck opens, review by deck, rename, delete, export CSV and Anki; mastery counts two-sided cards only. Tests: 5-line paste fixture; CSV and Anki export round-trip. (Issues 10, 11, 12.)
+-5. **One review engine.** Move Language cards onto `srs.js` SM-2 with again / hard / good / easy; show next due after each grade and a session summary; cards without a back ask for one; quiz explains exclusions and handles accents. Retire the Leitner path and `QuizEngine`'s own scheduler. Tests: interval table per grade; accent matching pairs; quiz with 1 of 8 meaningful words. (Issues 5-9.)
+-6. **One store each, one lookup.** One word store, one translation store (translations, glossary, memory) shared by Translate and Lexicon; "Save as card" on a translation; one lookup box with tabs; no false "not found". Remove the second dictionary/Datamuse route and MyMemory use in `voice.transcript-translate`. Tests: translation saved appears in Lexicon; lookup shows loading until answer. (Issues 18, 19, 24, 33.)
+-7. **Rooms.** Learn (default), Review, Translate, Lexicon, Corpus; redirect `/lenses/translation` → `/lenses/linguistics?room=translate`; drop Workbench and Analyses-as-home; remove host tabs; From selector and side-by-side in document mode; fit 390 px; fix `lens-status.ts:910`. Tests: redirect; tab row fits 390; a11y (FIX-linguistics-003). (Issues 20, 21, 31, 34, 36.)
+-8. **Identity pass.** Apply the chosen look: type, colours, pencil-to-ink, card flip, progress strip and due forecast. Tests: visual snapshots light and dark, reduced motion.
+-9. **Builder walk, then role walk** (plan step 7), then second user walk for Developing.
+-
+-## 8. Finished-product checklist (from LENS_ASSEMBLY_LINE.md)
+-
+-**Users**
+-- [ ] 2-4 roles, each with 3-6 jobs that end outside the app, approved by the owner (plan has learner, translator, linguist; owner approval pending; teacher added by this walk)
+-- [ ] Every job done end to end by an outside tester on a fresh account (Spanish learning, teacher import and deck use can't be done)
+-- [ ] Real-device checks done by the owner, or named and scheduled (phone at 390 px for Review and Translate; audio voices on iPhone and Android)
+-
+-**Depth**
+-- [ ] Every Must in the parity sheet built to its depth spec, with a test (two-language card, four-grade due queue, import failure list, glossary CSV, translation memory / TMX missing; .srt round-trip done)
+-- [ ] No feature graded only as "exists" (decks, Workbench, morphology, Zipf exist but don't do the job)
+-- [ ] What the app won't do is said in the app, with the reason (languages the dictionary doesn't cover; machine translation limits)
+-
+-**First run**
+-- [ ] A new account opens on a starter or a guided empty state (opens on Analyses with zero counters)
+-- [ ] Stock content ships for every shelf a new user can open (no starter deck)
+-- [ ] Every "new" action has a sensible name, type and place (Add word has no language)
+-- [ ] Every empty state says why it's empty and what to do next (Analyses does; Review "(no definition)" doesn't)
+-
+-**In and out**
+-- [ ] Every import the jobs need works (deck paste mis-splits; no CSV or Anki import)
+-- [ ] Every way out round-trips (.srt yes; deck export, glossary CSV, TMX missing)
+-- [ ] Saved work from the old version still loads (needs a migration test in step 3)
+-
+-**Holds up**
+-- [ ] Autosave survives a busy server without error noise or data loss (adds and grades saved; Translation settings persist)
+-- [ ] Edge list per job has tests (accents, capitals, duplicates, long text over the model's context, .vtt)
+-- [ ] Two accounts can't see or change each other's work (not tested; words are scoped by actor in code)
+-
+-**Feels right**
+-- [ ] Main work surface useful at 1280 px; nothing overlaps at 1440 and 1920 px; fits 390 px (tab row overflows at 1440 and 500)
+-- [ ] Shortcuts work whatever has focus (view keys 1-6, a, l, w, b exist; Ctrl+Shift+J conflict open)
+-- [ ] What the user just made stays on screen after create (yes for words and translations)
+-- [ ] The playbook's identity, honesty, kit and rubric gates pass (honesty fails: privacy line, morphology, Zipf, readability, badges)
+-
+-## 9. Test data left in the Conclaude account
+-
+-All private, nothing published, shared or sent:
+-- Vocabulary words: **madrugada** (no meaning), **cansado** ("tired (TEST card)", adjective; reviewed once, quizzed once), **apple**, **manzana - apple**, **pan - bread**, **queso - cheese**, **leche - milk** (the last five from the deck import).
+-- Deck **TEST Grade 7 Unit 3 food words** ("TEST deck for class vocabulary walk"), 5 words.
+-- Progress changed by the review and quiz: 16 points, streak 1.
+-- Translation glossary term **train station → estación ferroviaria** (saved in Translation and persists); Translation settings left on Document mode, To Spanish, formal register.
+-- Uploaded test file **TEST-language-walk.srt** (two subtitle lines) translated in Document mode; not downloaded or kept as DTU. Translations were not saved or kept as DTU.
+-- Not created: no analyses, grammars, corpora, Study cards or published items.
++# Language — The Phrasebook dossier
++
++## 1. Identity and approved look
++
++Language is **The Phrasebook**: a pocket phrasebook/dictionary on onionskin
++pages, typewriter black, graphite pencil, and berry as the sole primary
++action colour. Identity A was picked by Ramaj on 2026-12-22 and the concept
++(`concept-phrasebook.webp`) was **approved by Ramaj on 2026-12-22 09:00 ET**.
++The concept is a layout target only — its invented avatar, version wordmark,
++ghost fragments, garbled IPA, character count and progress numbers are not
++data and are not reproduced.
++
++Signature moment: **pencil to ink**. Machine output, imports, dictionary
++suggestions and unconfirmed operator entries stay pencil grey and labelled
++“suggested — not confirmed yet”. A phrase inks only when the user confirms it
++and the server stores that confirmation; a card shows mastered only at
++Leitner level 5 from graded reviews. Machine output never inks itself.
++
++Rooms, once each: **Learn · Cards · Translate · Lexicon · Progress**.
++
++No new font was added. The approved look names Gentium/Noto faces; this build
++uses existing system serif, sans and mono stacks rather than claiming fonts
++that are not loaded. Adding the named faces, if wanted, belongs with the
++frontend font list in a later pass.
++
++## 2. Product job and standalone use
++
++A learner who has never heard of Concord can choose their language and the
++language they are learning, keep aligned phrase pairs on a two-page spread,
++confirm the wording they trust, review inked phrases and lexicon words as
++cards, translate or hand-write a segment in pencil before confirming it,
++keep decks and saved words, and see weekly progress derived from graded
++reviews.
++
++The route remains `/lenses/linguistics` because that is the existing app
++route and domain. The manifest label/tier/icon and any Language-vs-Linguistics
++renaming are held for the Home pass; no shared menu, top bar, Home, manifest
++or shared hooks were touched.
++
++## 3. Data model, provenance, and legacy preservation
++
++The redesign adds `phrase-*` macros in `server/domains/linguistics.js` on the
++existing linguistics state. Per user, a phrasebook record holds settings
++(my/target language names and optional codes, weekly review goal), phrases,
++pencil segments, a graded-review log and Calendar receipts. Existing legacy
++vocabulary and decks in `STATE.linguisticsLens` read through Lexicon and
++Cards; grading a legacy word updates that same record.
++
++Phrase fields carry source/target text and languages, optional IPA, example
++and note, pencil/ink state, source kind (`operator`, `machine`,
++`machine-confirmed`, `import`), confirmation time, Leitner level/due and
++review counts. Blank IPA/example/note remain null. Phrase audio is null;
++device voice is labelled as device voice, never as a native recording.
++Legacy stored audio is not presented as verified pronunciation in this
++surface.
++
++Counts reconcile on a stated basis: phrases count phrasebook entries split
++by pencil/ink state; vocab and decks are older lexicon records counted
++separately; due/mastered count review cards (inked phrases plus vocab) by
++Leitner level, with mastered at level 5 only. Weekly progress counts graded
++review events in the last seven days including today; accuracy is
++Good/Easy over graded reviews and is absent until reviews exist.
++
++Old linguistics notebook, analysis, lookup, learning and workbench panels
++remain in `components/linguistics/` unmounted for this redesign. Their
++records are preserved where a surface is unsurfaced below; the route shell
++names them do-not-rewire so wrong-analysis and gamification surfaces do not
++return by accident.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Settings require two different operator-chosen languages. Language codes
++  are optional and validated; nothing is assumed from locale. The weekly
++  goal is an operator-chosen review count, not a proficiency claim.
++- Adding or editing a phrase returns it to pencil. Duplicate source phrases
++  are refused so one source does not silently carry two competing confirmed
++  translations. Cross-user phrase access is refused by per-user records.
++- Machine translation is attempted only through the existing
++  `translation.translate` dispatch. If it is absent, fails or returns empty,
++  the result is explicitly unavailable and nothing is fabricated. Successful
++  machine output is stored as a pencil segment with model/source kind and
++  the real source character count; it becomes a phrase only after user
++  confirmation, recorded as `machine-confirmed`.
++- A manual segment may be saved with a blank target as a draft, but a blank
++  target cannot ink. Discarding a segment inks nothing.
++- Cards are built only from inked phrases and lexicon words. Pencil phrases
++  are refused as cards. Again returns to level 0, Good advances one level,
++  Easy two, capped at level 5; due dates use the existing review intervals.
++  Progress shows recorded reviews only — no streak punishment, points,
++  badges or invented fluency score.
++- Manual lexicon entry does not auto-fetch or invent a definition. The
++  external dictionary lookup is labelled an external source suggestion in
++  pencil; copying it into the form does not save it until the user reviews
++  and saves. Lookup failure is stated plainly.
++- IPA is operator/source-entered or absent. It is never generated here.
++  Examples are operator/source text or absent.
++- Export carries provenance and keeps pencil entries labelled suggested.
++  Import lands phrases in pencil, dedupes by source phrase and names
++  rejected rows. No payment, identity or secret fields are part of the
++  phrasebook record or export.
++
++## 5. Ecosystem connections
++
++Counted connection: **Calendar**. “Add review to Calendar” calls the existing
++`calendar.events-create` dispatch with a dated review block, stores the
++returned event id, and dedupes by date plus title on repeat send. Absent or
++failed dispatch is explicitly record-only. No push reminder is claimed.
++
++Link-only, labelled and not counted: Messages partner practice (nobody is
++contacted from Language) and Reading Room. Local word lists are the Lexicon
++decks plus the provenance export; no sync or saved-on-device claim is made.
++
++Translation remains its own app. Language does not copy its store; machine
++output crosses only through the existing dispatch into a pencil segment, and
++the user’s confirmation is the transfer into the phrasebook.
++
++## 6. Unsurfaced and unbuilt, named
++
++Unsurfaced with records preserved where they exist: text sentiment,
++morphology, frequency/readability analysis panels; generated quiz; points,
++badges and streak gamification; Datamuse/pronunciation/etymology/context
++panels beyond the labelled dictionary lookup; notebook analyses, grammars,
++corpora and translation artifacts from the old linguistics shell.
++
++Unbuilt, named in the UI footer: generated word lists or IPA, native-speaker
++audio recordings, partner matching or messaging sends, signed-out phrasebook
++sharing, document/subtitle translation, glossary/translation-memory sync,
++deck sharing to another account, and Anki/CSV deck round-trip beyond the
++phrase JSON/CSV import and JSON export provided here.
++
++Held shared items: manifest label/tier/icon and Language naming for the Home
++pass; concept picture binary for a later PR (`concept-phrasebook.webp` in the
++approved-looks package); named Gentium/Noto font loading if Ramaj wants it,
++with the frontend test font list updated in that same pass.
++
++## 7. Verification
++
++Pins-first server honesty suite:
++`server/tests/linguistics-phrasebook-honesty.test.js` — 8 tests covering
++settings/isolation, pencil-to-ink and edit-returns-to-pencil, duplicate and
++blank-IPA honesty, machine segment/unavailable/confirm, manual blank-target
++refusal, Again/Good/Easy Leitner/mastered/progress reconciliation, legacy
++vocab/deck read-through, and Calendar dedupe/absent honesty plus
++export/import.
++
++Frontend suites: `linguistics-phrasebook.test.tsx` (spread pencil/ink, rooms
++once, cards source/mastered, translate segment provenance, lexicon/progress
++counts), `linguistics-lens-states.test.tsx` rewritten to the Phrasebook
++four-state contract, and the existing linguistics a11y/open-text/notebook/
++remainder suites updated only where the old page contract changed.
++
++Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++with exact walk/test counts, screenshot paths, base/head and held items.
++Readiness remains **Not ready** until a later push choice after Home/stack
++clears, Ramaj merges/deploys, and an independent live second walk passes on
++desktop and fresh-load 390px.
++
++## 8. Product Standard classification
++
++Classification: **standalone language-learning phrasebook, money off**. One
++identity, rooms once, sole berry action colour, honest empty and pencil
++states, server-confirmed ink/mastery signatures, traceable counts,
++provenance on export/import, named unsurfaced substrate, and no invented
++translations, IPA, audio, definitions or fluency claims. It is not a
++certified translator, native-speaker course, messaging/partner service or
++linguistic analysis authority, and must not be described as one. Final
++classification for release remains **Not ready** pending merge, deploy and
++independent live proof as stated above.
+diff --git a/docs/lens-handoffs/language-handoff.md b/docs/lens-handoffs/language-handoff.md
+new file mode 100644
+index 0000000000..48d7357f13
+--- /dev/null
++++ b/docs/lens-handoffs/language-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Language · The Phrasebook (`redesign/language`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Language
++- GitHub branch: `redesign/language` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `0de2d7fbca1f04ea7084735371a0d6ae592d93db`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/language/APPROVED-LOOK.md`
++- Concept picture: `concept-phrasebook.webp` in `~/workspace/lens-redesign/language/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/language-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/linguistics/page.tsx` (M)
++- `concord-frontend/components/linguistics/Phrasebook.tsx` (A)
++- `concord-frontend/tests/linguistics-a11y-bundle.test.tsx` (M)
++- `concord-frontend/tests/linguistics-lens-states.test.tsx` (M)
++- `concord-frontend/tests/linguistics-open-text-target.test.tsx` (M)
++- `concord-frontend/tests/linguistics-phrasebook.test.tsx` (A)
++- `docs/lens-dossiers/language.md` (M)
++- `server/domains/linguistics.js` (M)
++- `server/tests/linguistics-phrasebook-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/language-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Language — The Phrasebook (Tier 1) DONE local
++- Branch local/language-held-20261224 head 0de2d7fbca1f base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (9): server/domains/linguistics.js (+phrase-* macros on existing linguistics vocab/decks state; route stays /lenses/linguistics), server/tests/linguistics-phrasebook-honesty.test.js, concord-frontend/app/lenses/linguistics/page.tsx (thin shell; old notebook/analysis/lookup/learning/workbench panels unmounted do-not-rewire), components/linguistics/Phrasebook.tsx, tests/linguistics-phrasebook.test.tsx, tests/linguistics-lens-states.test.tsx (rewritten to Phrasebook four-state contract), tests/linguistics-a11y-bundle.test.tsx (select count 6→7), tests/linguistics-open-text-target.test.tsx (page contract), docs/lens-dossiers/language.md. No shared menu/top/Home/manifest/hooks; no new font (system serif/sans/mono, Gentium/Noto not claimed).
++- Walk 30/30 exact-final after second polish, populated TEST account: honest empty/settings English→Portuguese goal10 → phrase pencil/IPA as entered → duplicate source refused → confirm ink → edit returns pencil → reconfirm → blank IPA named not invented → search filters → translate chars derived, machine unavailable honest nothing fabricated → manual segment confirm ink → blank-target segment cannot ink → cards inked-only (pencil excluded) reveal Again level0/Good level1/Easy level2 → lexicon deck+word counts, dictionary unavailable honest nothing invented → vocab card Easy → progress 5 reviews/4 correct/80%/goal10 no streak/points → Calendar confirmed+deduped → import 1 imported pencil/1 deduped/1 rejected named → aggregate 5 phrases/3 inked/2 pencil/1 word → export download content-verified (provenance, pencil labelled, counts, no secrets), fresh-load true-390 new context all 5 rooms overflow 0, zero page errors. Evidence ~/workspace/language-build/screenshots/ 00 side-by-side, 01–09; CONCEPT-CRITIQUE.md; walk-final.log via walk-final-run.log; export-download.json.
++- Tests: server 67/67 relevant (8 new phrasebook honesty + linguistics build/domain-parity/lens-macros/vocab-parity); frontend 19/19 relevant (3 new phrasebook + 4 lens-states + 3 a11y + 2 open-text + 1 notebook-title + 6 remainder); eslint touched 0 errors/26 any-warnings. Full typecheck not claimed.
++- Honesty: pencil→ink signature server-confirmed only, machine/import/dictionary suggestions stay pencil labelled suggested, machine unavailable fabricates nothing, edit returns to pencil, duplicate source refused, IPA/example/audio never invented (device voice labelled), cards inked phrases+legacy vocab only, Again/Good/Easy Leitner mastered level5 only, progress graded-review log only, manual vocab no auto-fetch, dictionary external pencil-or-unavailable, legacy vocab/decks read through, export provenance/pencil labelled, import dedupe/rejections named, cross-user isolation pinned.
++- Held: manifest label/tier/icon + Language-vs-Linguistics naming Home pass; concept picture binary for PR (concept-phrasebook.webp); Gentium/Noto font loading if wanted with tests/setup.ts; Messages/Reading Room link-only labelled (Calendar counted transfer; Translation dispatch into pencil segment only).
++- Unsurfaced/unbuilt named: sentiment/morphology/frequency/readability panels, generated quiz, points/badges/streak, Datamuse/pronunciation/etymology/context panels beyond labelled dictionary lookup, notebook analyses/grammars/corpora, generated word lists/IPA, native audio, partner matching/messaging sends, signed-out sharing, document/subtitle translation, glossary/TM sync, deck sharing, Anki round-trip.
++- Remaining after Language: 46 of 50 (Tier 1: 13, Tier 3: 33). Next: Docs.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Language: The Phrasebook (held redesign, money off)`
++
++Body outline:
++- One app: Language redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/linguistics.js b/server/domains/linguistics.js
+index 4dd2747e13..0b7adea21f 100644
+--- a/server/domains/linguistics.js
++++ b/server/domains/linguistics.js
+@@ -706,6 +706,433 @@ export default function registerLinguisticsActions(registerLensAction) {
+     return { ok: true, result: { deckId, added, addedCount: added.length, skipped, skippedCount: skipped.length } };
+   });
+ 
++  // ─── Language — The Phrasebook (approved Ramaj 2026-12-22) ───────────
++  // Pencil to ink: machine/unconfirmed output stays pencil grey and
++  // labelled suggested; it inks only on server-confirmed user action
++  // (phrase confirmed, segment stored, card mastered). Machine output
++  // never inks itself. IPA/example/audio are operator- or source-entered,
++  // never generated here. Legacy vocab/decks read through the lexicon.
++  function phraseDoc(s, userId) {
++    if (!(s.phrasebook instanceof Map)) s.phrasebook = new Map();
++    if (!s.phrasebook.has(userId)) {
++      s.phrasebook.set(userId, {
++        settings: { myLanguage: null, myCode: null, targetLanguage: null, targetCode: null, weeklyGoal: 20 },
++        phrases: [], segments: [], reviewLog: [], calendarLinks: {},
++      });
++    }
++    return s.phrasebook.get(userId);
++  }
++  const phraseDateOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
++  function phraseView(p) {
++    return {
++      id: p.id, sourceText: p.sourceText, targetText: p.targetText,
++      sourceLang: p.sourceLang || null, targetLang: p.targetLang || null,
++      ipa: p.ipa || null, example: p.example || null, note: p.note || null,
++      audio: p.audio || null, state: p.state, inked: p.state === "inked",
++      sourceKind: p.sourceKind || "operator",
++      level: p.level || 0, due: p.due || null,
++      reviewCount: p.reviewCount || 0, correctCount: p.correctCount || 0,
++      mastered: (p.level || 0) >= 5,
++      createdAt: p.createdAt || null, confirmedAt: p.confirmedAt || null,
++    };
++  }
++  function phraseBoard(ctx, params = {}) {
++    const s = getLingState(); if (!s) return null;
++    const userId = lgActor(ctx);
++    const doc = phraseDoc(s, userId);
++    const today = phraseDateOk(params.today) ? params.today : new Date().toISOString().slice(0, 10);
++    const now = Date.parse(`${today}T23:59:59Z`);
++    const phrases = doc.phrases.map(phraseView)
++      .sort((a, b) => String(a.sourceText).localeCompare(String(b.sourceText)));
++    const vocabRaw = lgWords(s, userId);
++    const vocab = vocabRaw.map((w) => ({
++      id: w.id, word: w.word, definition: w.definition || null,
++      partOfSpeech: w.partOfSpeech || null, example: w.example || null,
++      ipa: w.phonetic || null, audio: w.audio || null,
++      etymology: w.etymology || null, tags: w.tags || [], deckId: w.deckId || null,
++      level: w.level || 0, due: w.due || null, mastered: (w.level || 0) >= 5,
++      reviewCount: w.reviewCount || 0, correctCount: w.correctCount || 0,
++      legacy: true,
++    })).sort((a, b) => a.word.localeCompare(b.word));
++    const decksRaw = (s.decks instanceof Map && s.decks.get(userId)) || [];
++    const decks = decksRaw.map((d) => ({
++      id: d.id, name: d.name, description: d.description || "", theme: d.theme || "general",
++      wordCount: vocabRaw.filter((w) => w.deckId === d.id).length,
++      mastered: vocabRaw.filter((w) => w.deckId === d.id && (w.level || 0) >= 5).length,
++    }));
++    const cards = [
++      ...phrases.filter((p) => p.inked).map((p) => ({
++        kind: "phrase", id: p.id, front: p.sourceText, back: p.targetText,
++        ipa: p.ipa, example: p.example, level: p.level, due: p.due,
++        dueNow: !p.due || Date.parse(p.due) <= now, mastered: p.mastered,
++      })),
++      ...vocab.map((w) => ({
++        kind: "vocab", id: w.id, front: w.word, back: w.definition || "(no definition recorded)",
++        ipa: w.ipa, example: w.example, level: w.level, due: w.due,
++        dueNow: !w.due || Date.parse(w.due) <= now, mastered: w.mastered,
++      })),
++    ].sort((a, b) => String(a.due || "").localeCompare(String(b.due || "")));
++    const weekly = [];
++    for (let i = 6; i >= 0; i--) {
++      const day = new Date(Date.parse(`${today}T12:00:00Z`) - i * 86400000).toISOString().slice(0, 10);
++      const rows = doc.reviewLog.filter((r) => String(r.at || "").slice(0, 10) === day);
++      weekly.push({ day, reviews: rows.length, correct: rows.filter((r) => r.correct).length });
++    }
++    const reviewsThisWeek = weekly.reduce((n, d) => n + d.reviews, 0);
++    const correctThisWeek = weekly.reduce((n, d) => n + d.correct, 0);
++    return {
++      today,
++      settings: doc.settings,
++      phrases,
++      segments: doc.segments.map((x) => ({ ...x, inked: false, state: "suggested" })),
++      cards,
++      lexicon: { vocab, decks },
++      aggregate: {
++        phrases: phrases.length,
++        inked: phrases.filter((p) => p.inked).length,
++        suggested: phrases.filter((p) => !p.inked).length,
++        vocab: vocab.length,
++        decks: decks.length,
++        due: cards.filter((c) => c.dueNow).length,
++        mastered: cards.filter((c) => c.mastered).length,
++        basis: "Phrases count phrasebook entries by pencil/ink state; vocab and decks are the older lexicon records, counted separately. Due/mastered count review cards (inked phrases + vocab) by Leitner level; mastered is level 5 only.",
++      },
++      progress: {
++        weekly, reviewsThisWeek, correctThisWeek,
++        accuracyThisWeek: reviewsThisWeek ? Math.round((correctThisWeek / reviewsThisWeek) * 100) : null,
++        weeklyGoal: doc.settings.weeklyGoal,
++        goalBasis: "Reviews are graded card events recorded in the last 7 days including today; accuracy is correct (Good/Easy) over graded reviews. No streak punishment, points or badges are shown here.",
++      },
++      calendar: doc.calendarLinks,
++      note: "Pencil means suggested — not confirmed yet. Ink means you confirmed it and the server stored it. Machine translation stays pencil and never inks itself.",
++    };
++  }
++  function phraseFind(ctx, id) {
++    const s = getLingState(); if (!s) return {};
++    const userId = lgActor(ctx);
++    const doc = phraseDoc(s, userId);
++    return { s, userId, doc, phrase: doc.phrases.find((p) => p.id === id) };
++  }
++
++  registerLensAction("linguistics", "phrase-board", (ctx, _a, params = {}) => {
++    const board = phraseBoard(ctx, params);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++
++  registerLensAction("linguistics", "phrase-settings-save", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const myLanguage = lgClean(params.myLanguage, 60);
++    const targetLanguage = lgClean(params.targetLanguage, 60);
++    if ((myLanguage.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: "Your language name is required." };
++    if ((targetLanguage.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: "Target language name is required." };
++    if (myLanguage.toLowerCase() === targetLanguage.toLowerCase()) {
++      return { ok: false, error: "Your language and target language are the same — a phrasebook needs two sides." };
++    }
++    const weeklyGoal = params.weeklyGoal == null || params.weeklyGoal === ""
++      ? doc.settings.weeklyGoal : Math.round(Number(params.weeklyGoal));
++    if (!Number.isFinite(weeklyGoal) || weeklyGoal < 1 || weeklyGoal > 1000) {
++      return { ok: false, error: "Weekly review goal must be 1–1000." };
++    }
++    const code = (v) => {
++      const c = lgClean(v, 12).toLowerCase();
++      return /^[a-z]{2,8}(-[a-z0-9]{2,8})?$/.test(c) ? c : null;
++    };
++    doc.settings = {
++      myLanguage, myCode: code(params.myCode),
++      targetLanguage, targetCode: code(params.targetCode), weeklyGoal,
++    };
++    saveLing();
++    return { ok: true, result: { settings: doc.settings, note: "Phrasebook languages saved. Left page is yours, right page is the target language." } };
++  });
++
++  registerLensAction("linguistics", "phrase-add", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const sourceText = lgClean(params.sourceText, 500);
++    const targetText = lgClean(params.targetText, 500);
++    if (!sourceText) return { ok: false, error: "Source phrase required (left page)." };
++    if (!targetText) return { ok: false, error: "Target phrase required (right page) — blank translations do not ink." };
++    const existing = params.id ? doc.phrases.find((p) => p.id === params.id) : null;
++    if (params.id && !existing) return { ok: false, error: "Phrase not found." };
++    const dup = doc.phrases.find((p) => p !== existing
++      && p.sourceText.toLowerCase() === sourceText.toLowerCase()
++      && p.targetText.toLowerCase() === targetText.toLowerCase());
++    if (dup) return { ok: false, error: "That phrase pair is already in your phrasebook — duplicate refused." };
++    const dupSource = !existing && doc.phrases.find((p) => p.sourceText.toLowerCase() === sourceText.toLowerCase());
++    if (dupSource) return { ok: false, error: "That source phrase is already in your phrasebook — edit it instead of duplicating it." };
++    const phrase = existing || {
++      id: lgId("ph"), level: 0, due: lgNow(), reviewCount: 0, correctCount: 0, createdAt: lgNow(),
++    };
++    Object.assign(phrase, {
++      sourceText, targetText,
++      sourceLang: lgClean(params.sourceLang, 60) || doc.settings.myLanguage,
++      targetLang: lgClean(params.targetLang, 60) || doc.settings.targetLanguage,
++      ipa: lgClean(params.ipa, 160) || null,
++      example: lgClean(params.example, 500) || null,
++      note: lgClean(params.note, 500) || null,
++      audio: null,
++      state: "suggested", confirmedAt: null,
++      sourceKind: ["operator", "machine", "import"].includes(params.sourceKind) ? params.sourceKind : "operator",
++    });
++    if (!existing) doc.phrases.push(phrase);
++    saveLing();
++    return { ok: true, result: { phrase: phraseView(phrase), note: "Saved in pencil — suggested, not confirmed yet. Confirm and ink it when the wording is right." } };
++  });
++
++  registerLensAction("linguistics", "phrase-confirm", (ctx, _a, params = {}) => {
++    const { phrase } = phraseFind(ctx, params.id);
++    if (!phrase) return { ok: false, error: "Phrase not found." };
++    if (!phrase.targetText) return { ok: false, error: "Target phrase is blank — nothing to ink." };
++    phrase.state = "inked";
++    phrase.confirmedAt = lgNow();
++    if (!phrase.due) phrase.due = lgNow();
++    saveLing();
++    return { ok: true, result: { phrase: phraseView(phrase), note: "Confirmed and inked — stored on the server and added to review cards." } };
++  });
++
++  registerLensAction("linguistics", "phrase-delete", (ctx, _a, params = {}) => {
++    const { doc } = phraseFind(ctx, params.id);
++    if (!doc) return { ok: false, error: "STATE unavailable" };
++    const i = doc.phrases.findIndex((p) => p.id === params.id);
++    if (i < 0) return { ok: false, error: "Phrase not found." };
++    doc.phrases.splice(i, 1);
++    saveLing();
++    return { ok: true, result: { deleted: params.id, note: "Phrase removed from the phrasebook." } };
++  });
++
++  registerLensAction("linguistics", "phrase-segment-save", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const sourceText = lgClean(params.sourceText, 2000);
++    if (!sourceText) return { ok: false, error: "Source text required." };
++    const segment = {
++      id: lgId("seg"), sourceText,
++      targetText: lgClean(params.targetText, 2000),
++      sourceLang: lgClean(params.sourceLang, 60) || doc.settings.myLanguage,
++      targetLang: lgClean(params.targetLang, 60) || doc.settings.targetLanguage,
++      sourceKind: params.sourceKind === "machine" ? "machine" : "operator",
++      model: lgClean(params.model, 120) || null,
++      chars: sourceText.length, state: "suggested", createdAt: lgNow(),
++    };
++    doc.segments.push(segment);
++    saveLing();
++    return { ok: true, result: { segment: { ...segment, inked: false }, note: "Segment saved in pencil — suggested, not confirmed yet. Edit it if needed, then confirm to ink it as a phrase." } };
++  });
++
++  registerLensAction("linguistics", "phrase-translate", async (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const text = lgClean(params.text, 4000);
++    if (!text) return { ok: false, error: "Text to translate required." };
++    const targetLanguage = lgClean(params.targetLanguage, 60) || doc.settings.targetLanguage;
++    if (!targetLanguage) return { ok: false, error: "Set a target language first." };
++    const translate = globalThis.__concordLensActions?.get?.("translation.translate");
++    if (!translate) {
++      return { ok: true, result: { available: false, segment: null, chars: text.length, note: "Machine translation is unavailable here — nothing was fabricated. Write your own translation and save it in pencil, or confirm a phrase you trust." } };
++    }
++    try {
++      const r = await translate(ctx, { id: null, data: {}, meta: {} }, {
++        text, targetLanguage,
++        sourceLanguage: lgClean(params.sourceLanguage, 60) || doc.settings.myLanguage || "auto",
++      });
++      const result = r?.result || r;
++      if (r?.ok === false || !result?.translated) {
++        return { ok: true, result: { available: false, segment: null, chars: text.length, note: "Machine translation is unavailable right now — nothing was fabricated. Write your own translation and save it in pencil." } };
++      }
++      const segment = {
++        id: lgId("seg"), sourceText: text, targetText: lgClean(result.translated, 2000),
++        sourceLang: result.sourceLanguage || doc.settings.myLanguage,
++        targetLang: result.targetLanguage || targetLanguage,
++        sourceKind: "machine", model: result.model || null,
++        chars: text.length, state: "suggested", createdAt: lgNow(),
++      };
++      doc.segments.push(segment);
++      saveLing();
++      return { ok: true, result: { available: true, segment: { ...segment, inked: false }, chars: text.length, note: "Machine output in pencil — suggested, not confirmed yet. It never inks itself; check it, edit if needed, then confirm." } };
++    } catch (_e) {
++      return { ok: true, result: { available: false, segment: null, chars: text.length, note: "Machine translation is unavailable right now — nothing was fabricated." } };
++    }
++  });
++
++  registerLensAction("linguistics", "phrase-segment-confirm", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const i = doc.segments.findIndex((x) => x.id === params.id);
++    if (i < 0) return { ok: false, error: "Segment not found." };
++    const segment = doc.segments[i];
++    const targetText = lgClean(params.targetText != null ? params.targetText : segment.targetText, 500);
++    if (!targetText) return { ok: false, error: "Target translation is blank — a blank segment cannot ink. Write the translation first." };
++    const dup = doc.phrases.find((p) => p.sourceText.toLowerCase() === segment.sourceText.toLowerCase());
++    if (dup) return { ok: false, error: "That source phrase is already in your phrasebook — edit/confirm that entry instead." };
++    const phrase = {
++      id: lgId("ph"), sourceText: segment.sourceText.slice(0, 500), targetText,
++      sourceLang: segment.sourceLang, targetLang: segment.targetLang,
++      ipa: lgClean(params.ipa, 160) || null,
++      example: lgClean(params.example, 500) || null, note: null, audio: null,
++      state: "inked", confirmedAt: lgNow(),
++      sourceKind: segment.sourceKind === "machine" ? "machine-confirmed" : "operator",
++      level: 0, due: lgNow(), reviewCount: 0, correctCount: 0, createdAt: lgNow(),
++    };
++    doc.phrases.push(phrase);
++    doc.segments.splice(i, 1);
++    saveLing();
++    return { ok: true, result: { phrase: phraseView(phrase), note: "Segment confirmed and inked as a phrase — your confirmation is what inked it, not the machine." } };
++  });
++
++  registerLensAction("linguistics", "phrase-segment-delete", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const i = doc.segments.findIndex((x) => x.id === params.id);
++    if (i < 0) return { ok: false, error: "Segment not found." };
++    doc.segments.splice(i, 1);
++    saveLing();
++    return { ok: true, result: { deleted: params.id, note: "Pencil segment discarded. Nothing was inked." } };
++  });
++
++  registerLensAction("linguistics", "phrase-grade", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = lgActor(ctx);
++    const doc = phraseDoc(s, userId);
++    const grade = ["again", "good", "easy"].includes(params.grade) ? params.grade : null;
++    if (!grade) return { ok: false, error: "Grade must be again, good or easy." };
++    let item = null;
++    if (params.kind === "vocab") item = lgWords(s, userId).find((w) => w.id === params.id);
++    else {
++      item = doc.phrases.find((p) => p.id === params.id);
++      if (item && item.state !== "inked") return { ok: false, error: "Suggested pencil phrases are not review cards until confirmed and inked." };
++    }
++    if (!item) return { ok: false, error: "Card not found." };
++    const correct = grade !== "again";
++    item.level = grade === "again" ? 0 : Math.min(5, (item.level || 0) + (grade === "easy" ? 2 : 1));
++    item.reviewCount = (item.reviewCount || 0) + 1;
++    if (correct) item.correctCount = (item.correctCount || 0) + 1;
++    item.due = new Date(Date.now() + REVIEW_INTERVALS[item.level] * 86400000).toISOString();
++    item.lastReviewedAt = lgNow();
++    doc.reviewLog.push({ at: lgNow(), kind: params.kind === "vocab" ? "vocab" : "phrase", id: item.id, grade, correct });
++    if (doc.reviewLog.length > 2000) doc.reviewLog = doc.reviewLog.slice(-2000);
++    try { lgRecordActivity(s, userId, correct ? 5 : 1); } catch (_e) { /* progress substrate optional */ }
++    saveLing();
++    return {
++      ok: true,
++      result: {
++        id: item.id, kind: params.kind === "vocab" ? "vocab" : "phrase",
++        grade, correct, level: item.level, mastered: item.level >= 5,
++        nextReviewInDays: REVIEW_INTERVALS[item.level],
++        note: item.level >= 5
++          ? "Mastered at level 5 — berry check inked by your graded reviews."
++          : grade === "again"
++            ? "Again — back to level 0, due again soon. Nothing is broken; pencil is for learning."
++            : `Recorded ${grade} — level ${item.level}, next review in ${REVIEW_INTERVALS[item.level]} day${REVIEW_INTERVALS[item.level] === 1 ? "" : "s"}.`,
++      },
++    };
++  });
++
++  registerLensAction("linguistics", "phrase-vocab-add", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const word = lgClean(params.word, 80).toLowerCase();
++    if (!word) return { ok: false, error: "Word required." };
++    const list = lgWords(s, lgActor(ctx));
++    if (list.some((w) => w.word === word)) return { ok: false, error: "Word already in your lexicon." };
++    const deckId = lgClean(params.deckId, 60) || null;
++    if (deckId && !(s.decks instanceof Map && (s.decks.get(lgActor(ctx)) || []).some((d) => d.id === deckId))) {
++      return { ok: false, error: "Deck not found." };
++    }
++    const entry = {
++      id: lgId("vw"), word,
++      definition: lgClean(params.definition, 600),
++      partOfSpeech: lgClean(params.partOfSpeech, 30) || null,
++      example: lgClean(params.example, 400) || null,
++      etymology: null, phonetic: lgClean(params.ipa, 160) || null, audio: null,
++      tags: Array.isArray(params.tags) ? params.tags.map((t) => lgClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 6) : [],
++      deckId, level: 0, due: lgNow(), reviewCount: 0, correctCount: 0, addedAt: lgNow(),
++    };
++    list.push(entry);
++    saveLing();
++    return { ok: true, result: { word: entry, note: "Word saved to the lexicon from your entry. No definition was auto-fetched or invented." } };
++  });
++
++  registerLensAction("linguistics", "phrase-deck-create", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const name = lgClean(params.name, 80);
++    if (!name) return { ok: false, error: "Deck name required." };
++    if (!(s.decks instanceof Map)) s.decks = new Map();
++    const userId = lgActor(ctx);
++    if (!s.decks.has(userId)) s.decks.set(userId, []);
++    const deck = {
++      id: lgId("dk"), name,
++      description: lgClean(params.description, 400),
++      theme: lgClean(params.theme, 40) || "general", createdAt: lgNow(),
++    };
++    s.decks.get(userId).push(deck);
++    saveLing();
++    return { ok: true, result: { deck, note: "Deck created. Add words you choose; no word list was generated for you." } };
++  });
++
++  registerLensAction("linguistics", "phrase-calendar", async (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const date = lgClean(params.date, 20);
++    const title = lgClean(params.title, 160) || "Phrasebook review";
++    if (!phraseDateOk(date)) return { ok: false, error: "Calendar date must be a real date." };
++    const key = `${date}|${title.toLowerCase()}`;
++    const existing = doc.calendarLinks[key];
++    if (existing?.confirmed) {
++      return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for that date and title — not added twice." } };
++    }
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this is a record only, no calendar entry or reminder was created." } };
++    try {
++      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00`, end: `${date}T09:30:00`,
++        description: `Phrasebook ${doc.settings.myLanguage || ""} → ${doc.settings.targetLanguage || ""} review. Phrases stay in Language.`,
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
++      doc.calendarLinks[key] = { confirmed: true, eventId, at: lgNow() };
++      saveLing();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Review block in Calendar. In-app only — no push reminder is claimed." } };
++    } catch (_e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
++    }
++  });
++
++  registerLensAction("linguistics", "phrase-export", (ctx, _a, _params = {}) => {
++    const board = phraseBoard(ctx, {});
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    const payload = {
++      provenance: `Phrasebook export ${new Date().toISOString()} — operator records and user-confirmed phrases from Concord. Pencil/suggested entries are labelled state:suggested; machine output is not presented as confirmed.`,
++      settings: board.settings, phrases: board.phrases, segments: board.segments,
++      lexicon: board.lexicon, aggregate: board.aggregate, progress: board.progress,
++    };
++    return { ok: true, result: { filename: "phrasebook.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: "Export downloaded with provenance; pencil entries stay labelled suggested." } };
++  });
++
++  registerLensAction("linguistics", "phrase-import", (ctx, _a, params = {}) => {
++    const s = getLingState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = phraseDoc(s, lgActor(ctx));
++    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 500) : null;
++    if (!rows) return { ok: false, error: "Import rows must be a list of phrase pairs." };
++    let imported = 0; let deduped = 0; const rejected = [];
++    rows.forEach((row, idx) => {
++      const sourceText = lgClean(row.sourceText, 500);
++      const targetText = lgClean(row.targetText, 500);
++      if (!sourceText || !targetText) { rejected.push({ row: idx + 1, reason: "Needs source and target phrase." }); return; }
++      if (doc.phrases.some((p) => p.sourceText.toLowerCase() === sourceText.toLowerCase())) { deduped++; return; }
++      doc.phrases.push({
++        id: lgId("ph"), sourceText, targetText,
++        sourceLang: doc.settings.myLanguage, targetLang: doc.settings.targetLanguage,
++        ipa: lgClean(row.ipa, 160) || null, example: lgClean(row.example, 500) || null,
++        note: null, audio: null, state: "suggested", confirmedAt: null,
++        sourceKind: "import", level: 0, due: lgNow(), reviewCount: 0, correctCount: 0, createdAt: lgNow(),
++      });
++      imported++;
++    });
++    saveLing();
++    return { ok: true, result: { imported, deduped, rejected, note: "Imported phrases land in pencil — suggested until you confirm and ink each one. Duplicates skipped, rejections named." } };
++  });
++
+   // Lens export (S-LIN-5): the generic export's artifact half covers the
+   // five Notebook collections, but vocabulary words + decks live in this
+   // domain's STATE Maps, invisible to lens.list — this provider surfaces
+diff --git a/server/tests/linguistics-phrasebook-honesty.test.js b/server/tests/linguistics-phrasebook-honesty.test.js
+new file mode 100644
+index 0000000000..6a79d99bed
+--- /dev/null
++++ b/server/tests/linguistics-phrasebook-honesty.test.js
+@@ -0,0 +1,203 @@
++// Language — The Phrasebook honesty pins (approved Ramaj 2026-12-22).
++// Pencil to ink: machine/unconfirmed output stays pencil, inks only on
++// server confirmation. Machine output never inks itself.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerLinguisticsActions from "../domains/linguistics.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`linguistics.${name}`);
++  if (!fn) throw new Error(`linguistics.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerLinguisticsActions(register); });
++const A = { actor: { userId: "phrase_a" }, userId: "phrase_a" };
++const B = { actor: { userId: "phrase_b" }, userId: "phrase_b" };
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++
++function setup() {
++  const s = call("phrase-settings-save", A, {
++    myLanguage: "English", myCode: "en", targetLanguage: "Portuguese", targetCode: "pt",
++    weeklyGoal: 10,
++  });
++  assert.equal(s.ok, true, s.error);
++  return s.result.settings;
++}
++
++describe("language phrasebook honesty", () => {
++  it("settings operator-chosen languages/goal; cross-user isolation", () => {
++    setup();
++    assert.equal(call("phrase-settings-save", A, { myLanguage: "English", targetLanguage: "English" }).ok, false);
++    assert.equal(call("phrase-settings-save", A, { myLanguage: "E", targetLanguage: "Portuguese" }).ok, false);
++    assert.equal(call("phrase-settings-save", A, { myLanguage: "English", targetLanguage: "Portuguese", weeklyGoal: 0 }).ok, false);
++    const board = call("phrase-board", B, {}).result;
++    assert.equal(board.phrases.length, 0);
++    assert.equal(board.settings.myLanguage, null);
++  });
++
++  it("phrase starts pencil suggested, inks only on confirm, edit returns to pencil", () => {
++    setup();
++    const added = call("phrase-add", A, {
++      sourceText: "Where is the station?", targetText: "Onde fica a estação?",
++      ipa: "ˈõdɨ ˈfikɐ ɐ ɨʃtɐˈsɐ̃w", example: "Onde fica a estação, por favor?",
++      sourceKind: "operator",
++    });
++    assert.equal(added.ok, true, added.error);
++    assert.equal(added.result.phrase.state, "suggested");
++    assert.equal(added.result.phrase.inked, false);
++    assert.match(added.result.note, /pencil|suggested/i);
++    let board = call("phrase-board", A, {}).result;
++    assert.equal(board.aggregate.phrases, 1);
++    assert.equal(board.aggregate.suggested, 1);
++    assert.equal(board.aggregate.inked, 0);
++    const confirmed = call("phrase-confirm", A, { id: added.result.phrase.id });
++    assert.equal(confirmed.ok, true, confirmed.error);
++    assert.equal(confirmed.result.phrase.state, "inked");
++    assert.equal(confirmed.result.phrase.inked, true);
++    assert.ok(confirmed.result.phrase.confirmedAt);
++    const edited = call("phrase-add", A, {
++      id: added.result.phrase.id, sourceText: "Where is the station?",
++      targetText: "Onde é a estação?", ipa: "", example: "",
++    });
++    assert.equal(edited.ok, true, edited.error);
++    assert.equal(edited.result.phrase.state, "suggested");
++    board = call("phrase-board", A, {}).result;
++    assert.equal(board.aggregate.phrases, 1);
++    assert.equal(board.aggregate.inked, 0);
++    assert.equal(call("phrase-confirm", B, { id: added.result.phrase.id }).ok, false);
++  });
++
++  it("duplicate phrase refused; IPA/example never invented when blank", () => {
++    setup();
++    call("phrase-add", A, { sourceText: "Thank you", targetText: "Obrigado" });
++    const dup = call("phrase-add", A, { sourceText: "thank you", targetText: "Obrigada" });
++    assert.equal(dup.ok, false);
++    assert.match(dup.error, /already|duplicate/i);
++    const board = call("phrase-board", A, {}).result;
++    assert.equal(board.phrases[0].ipa, null);
++    assert.equal(board.phrases[0].example, null);
++    assert.equal(board.phrases[0].audio, null);
++  });
++
++  it("machine translation stays pencil segment; unavailable honest; confirm stores inked phrase", async () => {
++    setup();
++    const absent = await call("phrase-translate", A, { text: "Good morning", targetLanguage: "Portuguese" });
++    assert.equal(absent.ok, true);
++    assert.equal(absent.result.available, false);
++    assert.equal(absent.result.segment, null);
++    assert.match(absent.result.note, /unavailable|not.*fabricat/i);
++    globalThis.__concordLensActions = new Map([["translation.translate", async () => ({
++      ok: true,
++      result: { translated: "Bom dia", targetLanguage: "Portuguese", sourceLanguage: "English", chars: 12, model: "test-model" },
++    })]]);
++    const machine = await call("phrase-translate", A, { text: "Good morning", targetLanguage: "Portuguese" });
++    assert.equal(machine.ok, true, machine.error);
++    assert.equal(machine.result.available, true);
++    assert.equal(machine.result.segment.state, "suggested");
++    assert.equal(machine.result.segment.inked, false);
++    assert.equal(machine.result.segment.sourceKind, "machine");
++    assert.equal(machine.result.segment.chars, 12);
++    let board = call("phrase-board", A, {}).result;
++    assert.equal(board.aggregate.inked, 0);
++    assert.equal(board.segments.length, 1);
++    const confirmed = call("phrase-segment-confirm", A, {
++      id: machine.result.segment.id, targetText: "Bom dia",
++    });
++    assert.equal(confirmed.ok, true, confirmed.error);
++    assert.equal(confirmed.result.phrase.state, "inked");
++    assert.equal(confirmed.result.phrase.sourceKind, "machine-confirmed");
++    board = call("phrase-board", A, {}).result;
++    assert.equal(board.aggregate.inked, 1);
++    assert.equal(board.segments.length, 0);
++  });
++
++  it("manual segment draft pencil; empty target cannot ink", async () => {
++    setup();
++    const draft = call("phrase-segment-save", A, {
++      sourceText: "The bill, please", targetText: "A conta, por favor", sourceKind: "operator",
++    });
++    assert.equal(draft.ok, true, draft.error);
++    assert.equal(draft.result.segment.state, "suggested");
++    const blank = call("phrase-segment-save", A, { sourceText: "Hello", targetText: "" });
++    assert.equal(blank.ok, true);
++    const refused = call("phrase-segment-confirm", A, { id: blank.result.segment.id, targetText: "" });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /target|translation/i);
++  });
++
++  it("cards Again/Good/Easy Leitner, mastered only level 5, counts reconcile", () => {
++    setup();
++    const p = call("phrase-add", A, { sourceText: "Water", targetText: "Água" }).result.phrase;
++    // Suggested phrases are not review cards until inked.
++    assert.equal(call("phrase-board", A, {}).result.cards.length, 0);
++    call("phrase-confirm", A, { id: p.id });
++    let board = call("phrase-board", A, {}).result;
++    assert.equal(board.cards.length, 1);
++    assert.equal(board.aggregate.due, 1);
++    let graded = call("phrase-grade", A, { kind: "phrase", id: p.id, grade: "good" });
++    assert.equal(graded.result.level, 1);
++    assert.equal(graded.result.mastered, false);
++    graded = call("phrase-grade", A, { kind: "phrase", id: p.id, grade: "easy" });
++    assert.equal(graded.result.level, 3);
++    graded = call("phrase-grade", A, { kind: "phrase", id: p.id, grade: "again" });
++    assert.equal(graded.result.level, 0);
++    for (let i = 0; i < 3; i++) graded = call("phrase-grade", A, { kind: "phrase", id: p.id, grade: "easy" });
++    assert.equal(graded.result.level, 5);
++    assert.equal(graded.result.mastered, true);
++    board = call("phrase-board", A, {}).result;
++    assert.equal(board.aggregate.mastered, 1);
++    assert.equal(board.progress.reviewsThisWeek, 6);
++    assert.equal(board.progress.correctThisWeek, 5);
++    assert.equal(board.progress.weekly.length, 7);
++    assert.equal(board.progress.weekly.reduce((n, d) => n + d.reviews, 0), 6);
++  });
++
++  it("legacy vocab/decks read through lexicon and cards; manual vocab no auto-fetch claim", async () => {
++    setup();
++    const deck = call("deck-create", A, { name: "TEST deck", theme: "travel" }).result.deck;
++    const vocab = await call("vocab-add", A, {
++      word: "saudade", definition: "A deep longing (operator-entered).",
++      partOfSpeech: "noun", deckId: deck.id, autoFetch: false,
++    });
++    assert.equal(vocab.ok, true, vocab.error);
++    const board = call("phrase-board", A, {}).result;
++    assert.equal(board.lexicon.vocab.length, 1);
++    assert.equal(board.lexicon.vocab[0].legacy, true);
++    assert.equal(board.lexicon.decks[0].wordCount, 1);
++    assert.equal(board.cards.some((c) => c.kind === "vocab" && c.id === vocab.result.word.id), true);
++    const graded = call("phrase-grade", A, { kind: "vocab", id: vocab.result.word.id, grade: "good" });
++    assert.equal(graded.ok, true, graded.error);
++    assert.equal(graded.result.level, 1);
++  });
++
++  it("calendar dedupe/absent honest, export provenance, import dedupe/rejections", async () => {
++    setup();
++    call("phrase-add", A, { sourceText: "Hello", targetText: "Olá" });
++    const absent = await call("phrase-calendar", A, { date: "2027-05-01", title: "Trip phrases review" });
++    assert.equal(absent.result.calendarConfirmed, false);
++    assert.match(absent.result.note, /record only/);
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { calls++; return { ok: true, result: { event: { id: "cal_lang_1" } } }; }]]);
++    const first = await call("phrase-calendar", A, { date: "2027-05-01", title: "Trip phrases review" });
++    const second = await call("phrase-calendar", A, { date: "2027-05-01", title: "Trip phrases review" });
++    assert.equal(first.result.calendarConfirmed, true);
++    assert.equal(second.result.deduped, true);
++    assert.equal(calls, 1);
++    const imp = call("phrase-import", A, { rows: [
++      { sourceText: "Please", targetText: "Por favor" },
++      { sourceText: "Hello", targetText: "Olá" },
++      { sourceText: "", targetText: "X" },
++    ] });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    const board = call("phrase-board", A, {}).result;
++    assert.equal(board.phrases.find((p) => p.sourceText === "Please").state, "suggested");
++    const exp = call("phrase-export", A, {});
++    assert.match(exp.result.provenance, /operator records|confirmed/i);
++    assert.equal(JSON.parse(exp.result.content).phrases.length, 2);
++    assert.equal(exp.result.content.includes("cardNumber"), false);
++  });
++});

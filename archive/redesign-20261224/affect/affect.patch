@@ -1,0 +1,1181 @@
+diff --git a/concord-frontend/components/mind/MindApp.tsx b/concord-frontend/components/mind/MindApp.tsx
+index 3c6c75ed95..4ad38e9483 100644
+--- a/concord-frontend/components/mind/MindApp.tsx
++++ b/concord-frontend/components/mind/MindApp.tsx
+@@ -30,6 +30,7 @@ import { CoursesPanel } from '@/components/meditation/CoursesPanel';
+ import { SoundscapePlayer } from '@/components/meditation/SoundscapePlayer';
+ import { InsightsPanel } from '@/components/meditation/InsightsPanel';
+ import { PatternsPanel } from '@/components/mind/PatternsPanel';
++import { WeatherInside } from '@/components/mind/WeatherInside';
+ import { MhMoodPanel } from '@/components/mental-health/MhMoodPanel';
+ import { MhSleepPanel } from '@/components/mental-health/MhSleepPanel';
+ import { MhFactorsPanel } from '@/components/mental-health/MhFactorsPanel';
+@@ -72,7 +73,7 @@ export function MindApp() {
+   const [place, setPlace] = useState<MindPlace>('today');
+   const [writing, setWriting] = useState<'journal' | 'worksheets'>('journal');
+   const [practise, setPractise] = useState<'sit' | 'breathe' | 'library' | 'courses' | 'sounds' | 'foryou' | 'history'>('sit');
+-  const [patterns, setPatterns] = useState<'overview' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
++  const [patterns, setPatterns] = useState<'overview' | 'weather' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
+   const [help, setHelp] = useState<'lines' | 'plan' | 'try' | 'talk' | 'lookup'>('lines');
+   const [preset, setPreset] = useState<PractisePreset | null>(null);
+   const [tick, setTick] = useState(0);
+@@ -141,10 +142,11 @@ export function MindApp() {
+ 
+           <div data-place="patterns" hidden={hid(place === 'patterns')}>
+             <Sub label="Patterns" value={patterns} onChange={setPatterns} items={[
+-              { id: 'overview', label: 'Overview' }, { id: 'mood', label: 'Mood log' }, { id: 'sleep', label: 'Sleep' },
++              { id: 'overview', label: 'Overview' }, { id: 'weather', label: 'Weather inside' }, { id: 'mood', label: 'Mood log' }, { id: 'sleep', label: 'Sleep' },
+               { id: 'factors', label: 'Your factors' }, { id: 'checkups', label: 'Check-ups' }, { id: 'report', label: 'Report' },
+             ]} />
+             <div hidden={hid(patterns === 'overview')}><PatternsPanel key={tick} /></div>
++            <div hidden={hid(patterns === 'weather')}><WeatherInside key={tick} /></div>
+             <div hidden={hid(patterns === 'mood')}><MhMoodPanel onChange={bump} /></div>
+             <div hidden={hid(patterns === 'sleep')}><MhSleepPanel onChange={bump} /></div>
+             <div hidden={hid(patterns === 'factors')}><MhFactorsPanel onChange={bump} /></div>
+diff --git a/concord-frontend/components/mind/WeatherInside.tsx b/concord-frontend/components/mind/WeatherInside.tsx
+new file mode 100644
+index 0000000000..f0d2f881e7
+--- /dev/null
++++ b/concord-frontend/components/mind/WeatherInside.tsx
+@@ -0,0 +1,505 @@
++'use client';
++
++/**
++ * Mind Patterns — The Weather Inside (Affect room, approved Ramaj
++ * 2026-12-22 12:22 ET). Ridge-and-valley landscape, mood map as a
++ * soft two-axis field (energy × pleasant) with isobar contours and a
++ * trail of recorded check-in markers, latest ringed apricot.
++ * Rooms once: Mood Map · Triggers · Coping · Share. Stone grey,
++ * mist, sage, dawn apricot sole action. Get help now top-right.
++ *
++ * Care rules: no counters or scores, no diagnosis
++ * claims, no alarm red, "Mind is not therapy" footer. The marker
++ * moves only on a recorded check-in; word, energy slider and marker
++ * agree from that one recorded state (nothing pre-selected).
++ * Missed days are a labelled gap — nothing broken. Triggers are
++ * "often before" association with counts, never causal. Share
++ * toggles off by default; summary aggregate-only, nothing sent.
++ */
++import { useCallback, useEffect, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++import { CrisisCard } from '@/components/mental-health/CrisisCard';
++
++type Tab = 'map' | 'triggers' | 'coping' | 'share';
++const TABS: { id: Tab; label: string }[] = [
++  { id: 'map', label: 'Mood Map' }, { id: 'triggers', label: 'Triggers' },
++  { id: 'coping', label: 'Coping' }, { id: 'share', label: 'Share' },
++];
++const WORDS = ['Heavy', 'Flat', 'Steady', 'Bright'];
++const STARTER_FACTORS = ['Sleep', 'Exercise', 'Caffeine', 'Alcohol', 'Work', 'Social', 'Family', 'Weather', 'Outdoors', 'Screen time'];
++const APRICOT = '#F2B48C';
++const SAGE = '#8FAF9A';
++const todayLocal = () => {
++  const d = new Date();
++  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
++};
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('mental-health', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++
++function Landscape({ board }: { board: any }) {
++  const markers: any[] = board.markers || [];
++  const px = (m: any) => 6 + (m.energy / 10) * 88;
++  const py = (m: any) => 92 - (m.pleasantPct / 100) * 84;
++  const trail = markers.map((m) => `${px(m)},${py(m)}`).join(' ');
++  return (
++    <div className="relative overflow-hidden rounded-xl border border-white/10" role="img"
++      aria-label={board.latest
++        ? `Mood map. Latest recorded check-in ${board.latest.word}, energy ${board.latest.energy} of 10, on ${board.latest.date}. ${markers.length} recorded markers on the trail.`
++        : markers.length
++          ? `Mood map. ${markers.length} recorded markers on the trail. The latest check-in has no energy recorded, so it is not plotted and no marker is ringed as now.`
++          : 'Mood map. No check-in recorded yet, so no marker — the landscape is waiting, nothing is broken.'}>
++      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="block h-[420px] w-full sm:h-[520px]" aria-hidden="true">
++        <defs>
++          <linearGradient id="wi-sky" x1="0" y1="0" x2="1" y2="1">
++            <stop offset="0" stopColor="#3a4148" /><stop offset="0.45" stopColor="#6d6a5e" />
++            <stop offset="0.75" stopColor="#c99a72" /><stop offset="1" stopColor="#e8bd93" />
++          </linearGradient>
++          <linearGradient id="wi-far" x1="0" y1="0" x2="0" y2="1">
++            <stop offset="0" stopColor="#5c665f" /><stop offset="1" stopColor="#39413c" />
++          </linearGradient>
++          <linearGradient id="wi-mid" x1="0" y1="0" x2="0" y2="1">
++            <stop offset="0" stopColor="#46524a" /><stop offset="1" stopColor="#252a28" />
++          </linearGradient>
++          <linearGradient id="wi-near" x1="0" y1="0" x2="0" y2="1">
++            <stop offset="0" stopColor="#2e3833" /><stop offset="1" stopColor="#171b1a" />
++          </linearGradient>
++        </defs>
++        <rect width="100" height="100" fill="url(#wi-sky)" />
++        <circle cx="78" cy="26" r="13" fill="#F2B48C" opacity="0.35" />
++        <circle cx="78" cy="26" r="6.5" fill="#F6C79E" opacity="0.55" />
++        <path d="M0,46 Q25,41 50,45 T100,43 L100,50 Q75,54 50,51 T0,53 Z" fill="#E9EDEA" opacity="0.13" />
++        <path d="M0,61 Q30,56 55,60 T100,58 L100,65 Q70,69 45,66 T0,68 Z" fill="#E9EDEA" opacity="0.10" />
++        {[18, 30, 42, 54].map((r) => (
++          <ellipse key={r} cx="72" cy="30" rx={r} ry={r * 0.32} fill="none" stroke="#E9EDEA" strokeOpacity="0.16" strokeWidth="0.25" />
++        ))}
++        {[14, 24, 34].map((r) => (
++          <ellipse key={r} cx="18" cy="78" rx={r} ry={r * 0.3} fill="none" stroke="#E9EDEA" strokeOpacity="0.12" strokeWidth="0.25" />
++        ))}
++        <path d="M0,52 L14,40 L28,47 L42,34 L58,44 L72,32 L86,42 L100,36 L100,100 L0,100 Z" fill="url(#wi-far)" opacity="0.85" />
++        <path d="M0,66 L16,54 L32,62 L48,50 L64,60 L80,50 L100,58 L100,100 L0,100 Z" fill="url(#wi-mid)" opacity="0.92" />
++        <path d="M0,82 L20,70 L40,78 L60,68 L80,76 L100,70 L100,100 L0,100 Z" fill="url(#wi-near)" />
++        {markers.length > 1 && (
++          <polyline points={trail} fill="none" stroke="#E9EDEA" strokeOpacity="0.65" strokeWidth="0.35" strokeDasharray="1.2 1.2" vectorEffect="non-scaling-stroke" />
++        )}
++        {markers.map((m) => (
++          <g key={m.id}>
++            {m.isNow && <ellipse cx={px(m)} cy={py(m)} rx="2.1" ry="3.4" fill="none" stroke={APRICOT} strokeWidth="0.45" />}
++            <ellipse cx={px(m)} cy={py(m)} rx={m.isNow ? 1.05 : 0.78} ry={m.isNow ? 1.7 : 1.25}
++              fill={m.isNow ? APRICOT : '#cfd8cf'} fillOpacity={m.isNow ? 1 : 0.75} stroke="#1C1F1E" strokeWidth="0.25" />
++          </g>
++        ))}
++      </svg>
++      <span className="absolute left-3 top-3 text-[12.5px] text-[#E9EDEA]/90">↑ pleasant</span>
++      <span className="absolute bottom-9 left-3 text-[12.5px] text-[#E9EDEA]/80">↓ unpleasant</span>
++      <span className="absolute bottom-2.5 left-3 text-[12.5px] text-[#E9EDEA]/90">← low energy</span>
++      <span className="absolute bottom-2.5 right-3 text-[12.5px] text-[#E9EDEA]/90">high energy →</span>
++      {board.latest ? (
++        <span className="absolute rounded-md bg-black/55 px-2 py-1 text-[12px] font-semibold text-[#E9EDEA]"
++          style={{
++            left: `${Math.min(78, Math.max(4, px(board.latest) - 6))}%`,
++            top: `${Math.max(3, py(board.latest) - 15)}%`,
++          }}>
++          {board.latest.date === board.today ? 'now — recorded' : `latest — recorded ${board.latest.date}`}
++          {' '}· {board.latest.word}
++        </span>
++      ) : markers.length ? (
++        <span className="absolute left-1/2 top-[42%] -translate-x-1/2 rounded-md bg-black/50 px-3 py-2 text-center text-[13.5px] text-[#E9EDEA]">
++          Latest check-in has no energy recorded,<br />so it is not plotted. Nothing is broken.
++        </span>
++      ) : (
++        <span className="absolute left-1/2 top-[42%] -translate-x-1/2 rounded-md bg-black/50 px-3 py-2 text-center text-[13.5px] text-[#E9EDEA]">
++          No check-in recorded yet — no marker.<br />The weather is waiting; nothing is broken.
++        </span>
++      )}
++      {board.gaps.missedDays > 0 && markers.length > 0 && (
++        <span className="absolute bottom-12 left-[38%] max-w-[220px] text-[12px] leading-snug text-[#E9EDEA]/85">
++          gap — no check-in on {board.gaps.missedDays} of the last 14 days, nothing broken
++        </span>
++      )}
++    </div>
++  );
++}
++
++export function WeatherInside() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [tab, setTab] = useState<Tab>('map');
++  const [word, setWord] = useState('');
++  const [energy, setEnergy] = useState(5);
++  const [factors, setFactors] = useState<string[]>([]);
++  const [customFactor, setCustomFactor] = useState('');
++  const [note, setNote] = useState('');
++  const [date, setDate] = useState(todayLocal());
++  const [risk, setRisk] = useState(false);
++  const [copingForm, setCopingForm] = useState({ title: '', note: '' });
++  const [ideas, setIdeas] = useState<{ strategies: string[]; note?: string } | null>(null);
++  const [ideaKinds, setIdeaKinds] = useState<string[]>([]);
++  const [share, setShare] = useState({ weeklyPattern: false, copingList: false });
++  const [summary, setSummary] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const b = await run('weather-board', { today: todayLocal() });
++      setBoard(b);
++      setShare(b.share);
++      return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act = async (fn: () => Promise<any>, reload = true) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note);
++      if (reload) await load();
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  if (!board) {
++    return <p role={loadError ? 'alert' : 'status'} className="text-sm">{loadError || 'Opening the weather…'}</p>;
++  }
++
++  const panel = 'rounded-xl border border-white/10 bg-[#252A28] p-4';
++  const input = 'w-full min-h-11 rounded-lg border border-white/20 bg-[#1C1F1E] px-3 py-2 text-sm text-[#E9EDEA] placeholder:text-[#E9EDEA]/40';
++  const triggerRows = (limit: number) => (
++    <div>
++      {board.triggers.slice(0, limit).map((t: any) => (
++        <div key={t.name} className="border-b border-white/10 py-2.5 last:border-0">
++          <p className="flex flex-wrap items-baseline gap-2 text-[14.5px]">
++            <strong>{t.name}</strong>
++            <span className="text-[12.5px] opacity-70">in {t.count} of {t.ofCheckins} check-ins</span>
++          </p>
++          <div className="mt-1.5 h-2 rounded-full bg-white/10" role="img"
++            aria-label={`Bar: ${t.name} in ${t.count} of ${t.ofCheckins} check-ins`}>
++            <div className="h-2 rounded-full" style={{ width: `${t.ofCheckins ? (t.count / t.ofCheckins) * 100 : 0}%`, backgroundColor: SAGE }} />
++          </div>
++          <p className="mt-1 text-[13px] opacity-85">{t.wording}</p>
++        </div>
++      ))}
++      {board.triggers.length === 0 && (
++        <p className="text-[13.5px] opacity-80">No factors recorded yet. Tag a check-in with what was part of the day — sleep, work, outdoors — and rows appear here from your own check-ins, with counts.</p>
++      )}
++      <p className="mt-2 text-[12px] opacity-60">Bar length = share of your check-ins carrying that factor. “Often before” is association, never proof of cause.</p>
++    </div>
++  );
++  const copingCards = (
++    <div>
++      {board.coping.map((c: any) => (
++        <div key={c.id} className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2.5">
++          <span className="min-w-0 flex-1">
++            <span className="block text-[14.5px] font-medium">{c.title}</span>
++            <span className="block text-[12.5px] opacity-70">
++              {c.note ? `${c.note} · ` : ''}helped {c.helpedCount}×{c.lastHelped ? ` · last ${c.lastHelped}` : ' · not marked yet'}
++            </span>
++          </span>
++          <button type="button" disabled={busy || c.helpedToday}
++            className="min-h-11 rounded-lg border border-white/25 px-3 text-sm disabled:opacity-50"
++            onClick={() => void act(() => run('weather-coping-helped', { id: c.id, date: todayLocal() }))}>
++            {c.helpedToday ? 'Helped today ✓' : 'This helped today'}
++          </button>
++          <button type="button" disabled={busy} className="min-h-11 px-2 text-sm underline opacity-70"
++            onClick={() => void act(() => run('weather-coping-delete', { id: c.id }))}>
++            Remove
++          </button>
++        </div>
++      ))}
++      {board.coping.length === 0 && (
++        <p className="text-[13.5px] opacity-80">Nothing on your list yet. Add what has helped you before, in your own words — it only counts as helped when you tap that it did.</p>
++      )}
++    </div>
++  );
++
++  return (
++    <section aria-label="The Weather Inside" className="rounded-xl bg-[#1C1F1E] p-3 text-[#E9EDEA] sm:p-4">
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 pb-2">
++        <nav aria-label="Weather Inside rooms" className="flex flex-nowrap gap-1 overflow-x-auto">
++          {TABS.map((t) => (
++            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
++              className="min-h-11 px-3 py-2 text-[15px]"
++              style={tab === t.id ? { fontWeight: 800, boxShadow: `inset 0 -3px 0 ${APRICOT}` } : { opacity: 0.75 }}>
++              {t.label}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto flex items-center gap-3">
++          <span className="hidden text-[12.5px] opacity-70 sm:inline">
++            {board.lastCheckin ? `Last check-in · ${board.lastCheckin.date}` : 'No check-in yet'}
++          </span>
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-lg border border-white/15 bg-[#252A28] px-3 py-2 text-sm">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-lg border border-white/25 bg-[#252A28] px-3 py-2 text-sm">{error}</p>}
++      {risk && <div className="mt-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
++
++      {tab === 'map' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div>
++            <Landscape board={board} />
++            <p className="mt-2.5 flex flex-wrap justify-between gap-2 text-[13.5px] opacity-90">
++              <span>Weather passes. A check-in only moves the marker — it never judges the day.</span>
++              <span>{board.checkins} check-in{board.checkins === 1 ? '' : 's'} recorded
++                {board.unplotted ? ` · ${board.unplotted} without energy, not plotted` : ''}</span>
++            </p>
++            <p className="mt-1 text-[12.5px] opacity-65">{board.gaps.wording}</p>
++          </div>
++          <div className="space-y-4">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!word) { setError('Pick a word first — Heavy, Flat, Steady or Bright. Nothing is pre-selected.'); return; }
++              const res = await act(() => run('weather-checkin', {
++                word, energy, factors, note, date, today: todayLocal(),
++              }));
++              if (res) {
++                setRisk(Boolean(res.riskFlag));
++                setWord(''); setFactors([]); setNote(''); setDate(todayLocal());
++              }
++            }}>
++              <h3 className="text-[19px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>Check in</h3>
++              <p className="text-[13px] opacity-75">How does it feel right now?</p>
++              <div role="radiogroup" aria-label="How does it feel" className="mt-3 grid grid-cols-4 gap-2">
++                {WORDS.map((w) => (
++                  <button key={w} type="button" role="radio" aria-checked={word === w}
++                    onClick={() => { setWord(w); setError(''); }}
++                    className="min-h-11 rounded-lg border px-1 py-2.5 text-[14px] font-medium"
++                    style={word === w
++                      ? { backgroundColor: '#33463a', borderColor: SAGE, color: '#E9EDEA' }
++                      : { borderColor: 'rgba(255,255,255,0.18)', color: '#E9EDEA' }}>
++                    {w}
++                  </button>
++                ))}
++              </div>
++              <label className="mt-4 block text-[13px]">
++                <span className="flex justify-between"><span>energy</span>
++                  <span>{energy <= 3 ? 'low' : energy <= 6 ? 'mid' : 'high'} · {energy}/10</span></span>
++                <input aria-label="Energy" type="range" min="0" max="10" step="1" value={energy}
++                  onChange={(e) => setEnergy(Number(e.target.value))}
++                  className="mt-1 w-full accent-[#8FAF9A]" />
++              </label>
++              <div className="mt-3">
++                <p className="text-[13px] opacity-80">What was part of today? (optional)</p>
++                <div className="mt-1.5 flex flex-wrap gap-1.5">
++                  {STARTER_FACTORS.map((f) => (
++                    <button key={f} type="button" aria-pressed={factors.includes(f)}
++                      onClick={() => setFactors(factors.includes(f) ? factors.filter((x) => x !== f) : [...factors, f])}
++                      className="min-h-11 rounded-full border px-3 text-[13px]"
++                      style={factors.includes(f) ? { backgroundColor: '#33463a', borderColor: SAGE } : { borderColor: 'rgba(255,255,255,0.2)' }}>
++                      {f}
++                    </button>
++                  ))}
++                </div>
++                <input aria-label="Add your own factor" className={`${input} mt-2`} value={customFactor}
++                  onChange={(e) => setCustomFactor(e.target.value)}
++                  onKeyDown={(e) => {
++                    if (e.key === 'Enter') {
++                      e.preventDefault();
++                      const name = customFactor.trim();
++                      if (name && !factors.includes(name)) setFactors([...factors, name]);
++                      setCustomFactor('');
++                    }
++                  }}
++                  placeholder="Add your own, press Enter" />
++              </div>
++              <textarea aria-label="Note" className={`${input} mt-3`} rows={2} value={note}
++                onChange={(e) => setNote(e.target.value)} placeholder="A line about it, if you like (private, never shared)" />
++              <label className="mt-2 block text-[13px] opacity-80">Day
++                <input aria-label="Check-in day" type="date" max={todayLocal()} className={`${input} mt-1`} value={date}
++                  onChange={(e) => setDate(e.target.value)} />
++                <span className="mt-1 block text-[12px] opacity-65">Today, or an earlier day you are recording late — it is labelled with that day.</span>
++              </label>
++              <button type="submit" disabled={busy || !word}
++                className="mt-4 min-h-11 w-full rounded-lg px-4 py-2.5 text-[15px] font-bold text-[#2b1d10] disabled:opacity-50"
++                style={{ backgroundColor: APRICOT }}>
++                Record check-in
++              </button>
++              <p className="mt-1.5 text-center text-[12px] opacity-65">
++                {word ? 'Saved only when you record.' : 'Pick a word first — nothing is pre-selected, and the marker has not moved.'}
++              </p>
++            </form>
++
++            <div className={panel}>
++              <p className="flex items-baseline justify-between gap-2">
++                <h3 className="text-[17px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>What tends to come before</h3>
++                <span className="rounded-full border border-white/20 px-2 py-0.5 text-[11px] opacity-80">from your check-ins</span>
++              </p>
++              <div className="mt-1">{triggerRows(3)}</div>
++            </div>
++
++            <div className={panel}>
++              <h3 className="text-[17px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>Coping — what has helped you</h3>
++              <div className="mt-2">{copingCards}</div>
++            </div>
++
++            <div className={panel}>
++              <h3 className="text-[17px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>Share</h3>
++              <p className="text-[13px] opacity-80">Share a summary, only if you want. Nothing is shared until you turn it on in the Share tab — you can stop sharing any time.</p>
++              <p className="mt-1 text-[12.5px] opacity-65">
++                Weekly pattern {board.share.weeklyPattern ? 'on' : 'off'} · Coping list {board.share.copingList ? 'on' : 'off'}
++              </p>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'triggers' && (
++        <div className={`${panel} mt-4`}>
++          <h3 className="text-[19px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>What tends to come before</h3>
++          <p className="text-[13px] opacity-75">From your check-ins only. A factor sitting beside heavier days is an association to notice, never a cause and never a judgement.</p>
++          <div className="mt-2">{triggerRows(50)}</div>
++        </div>
++      )}
++
++      {tab === 'coping' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[19px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>What has helped you</h3>
++            <div className="mt-2">{copingCards}</div>
++            <form className="mt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const res = await act(() => run('weather-coping-add', copingForm));
++              if (res) setCopingForm({ title: '', note: '' });
++            }}>
++              <input aria-label="Coping card title" required className={input} value={copingForm.title}
++                onChange={(e) => setCopingForm({ ...copingForm, title: e.target.value })}
++                placeholder="e.g. Step outside for ten minutes" />
++              <input aria-label="Coping card note" className={`${input} mt-2`} value={copingForm.note}
++                onChange={(e) => setCopingForm({ ...copingForm, note: e.target.value })}
++                placeholder="A note to yourself (optional)" />
++              <button type="submit" disabled={busy} className="mt-3 min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[#2b1d10] disabled:opacity-50" style={{ backgroundColor: APRICOT }}>
++                Add to my list
++              </button>
++            </form>
++          </div>
++          <div className={panel}>
++            <h3 className="text-[19px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>General ideas</h3>
++            <p className="text-[13px] opacity-75">Plain self-help suggestions, not clinical advice and not picked for you by any diagnosis. Add one to your list only if it has actually helped.</p>
++            <div className="mt-2 flex flex-wrap gap-1.5">
++              {['anxiety', 'depression', 'stress', 'anger', 'grief'].map((k) => (
++                <button key={k} type="button" aria-pressed={ideaKinds.includes(k)}
++                  onClick={() => setIdeaKinds(ideaKinds.includes(k) ? ideaKinds.filter((x) => x !== k) : [...ideaKinds, k])}
++                  className="min-h-11 rounded-full border px-3 text-[13px] capitalize"
++                  style={ideaKinds.includes(k) ? { backgroundColor: '#33463a', borderColor: SAGE } : { borderColor: 'rgba(255,255,255,0.2)' }}>
++                  {k}
++                </button>
++              ))}
++            </div>
++            <button type="button" disabled={busy || ideaKinds.length === 0}
++              className="mt-3 min-h-11 rounded-lg border border-white/25 px-4 text-sm disabled:opacity-50"
++              onClick={async () => {
++                const res = await act(() => run('copingStrategies', { triggers: ideaKinds }), false);
++                if (res) setIdeas(res);
++              }}>
++              Show general ideas
++            </button>
++            {ideas && (
++              <ul className="mt-3 space-y-1.5 text-[14px]">
++                {ideas.note && <li className="opacity-75">{ideas.note}</li>}
++                {ideas.strategies.map((s) => (
++                  <li key={s} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2">
++                    <span className="flex-1">{s}</span>
++                    <button type="button" disabled={busy} className="min-h-11 px-2 text-sm underline"
++                      onClick={() => void act(() => run('weather-coping-add', { title: s }))}>
++                      Add to my list
++                    </button>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++        </div>
++      )}
++
++      {tab === 'share' && (
++        <div className={`${panel} mt-4 max-w-3xl`}>
++          <h3 className="text-[19px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>Share a summary, only if you want</h3>
++          <p className="text-[13.5px] opacity-80">
++            Toggles are off by default. The summary is aggregate only — counts and words, never your notes.
++            Nothing is sent from here and nobody is searched or notified; you copy or download it and share it yourself.
++          </p>
++          {([
++            ['weeklyPattern', 'Share weekly pattern'],
++            ['copingList', 'Share coping list'],
++          ] as const).map(([key, label]) => (
++            <label key={key} className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2 text-[14.5px]">
++              <span>{label}</span>
++              <input type="checkbox" aria-label={label} checked={share[key]} className="h-5 w-5 accent-[#8FAF9A]"
++                onChange={(e) => setShare({ ...share, [key]: e.target.checked })} />
++            </label>
++          ))}
++          <div className="mt-3 flex flex-wrap gap-2">
++            <button type="button" disabled={busy} className="min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[#2b1d10] disabled:opacity-50" style={{ backgroundColor: APRICOT }}
++              onClick={async () => {
++                const saved = await act(() => run('weather-share-save', share));
++                if (saved) {
++                  const s = await act(() => run('weather-share-summary', { today: todayLocal() }), false);
++                  if (s) setSummary(s.text);
++                }
++              }}>
++              Save sharing choices
++            </button>
++            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
++              onClick={async () => {
++                const s = await act(() => run('weather-share-summary', { today: todayLocal() }), false);
++                if (s) setSummary(s.text);
++              }}>
++              Preview summary
++            </button>
++            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
++              onClick={() => {
++                const tomorrow = new Date(Date.now() + 86400000);
++                const d = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
++                void act(() => run('weather-calendar', { title: 'Weather check-in', date: d }), false);
++              }}>
++              Calendar reminder tomorrow
++            </button>
++          </div>
++          {summary && (
++            <div className="mt-3">
++              <pre className="whitespace-pre-wrap rounded-lg border border-white/10 bg-[#1C1F1E] p-3 text-[13.5px] leading-relaxed">{summary}</pre>
++              <div className="mt-2 flex gap-2">
++                <button type="button" className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
++                  onClick={async () => { await navigator.clipboard?.writeText(summary).catch(() => {}); setNotice('Summary copied. Sharing it is your choice, in your own words, wherever you paste it.'); }}>
++                  Copy summary
++                </button>
++                <button type="button" className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
++                  onClick={() => {
++                    const blob = new Blob([summary], { type: 'text/plain' });
++                    const url = URL.createObjectURL(blob);
++                    const a = document.createElement('a');
++                    a.href = url; a.download = 'weather-inside-summary.txt'; a.click();
++                    URL.revokeObjectURL(url);
++                    setNotice('Summary downloaded to your computer. Nothing was sent anywhere.');
++                  }}>
++                  Download summary
++                </button>
++              </div>
++            </div>
++          )}
++          <p className="mt-3 text-[12.5px] opacity-65">Nothing is shared until you turn it on. You can stop sharing any time — turning both off returns the summary to empty.</p>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[12.5px] opacity-80">
++        <span>Journal in Mind (Journal place) · Patterns in Calendar (reminder above) · Notes on your computer (summary download)</span>
++        <span>Mind is not therapy. If things feel unsafe, use <strong>Get help now</strong> at the top of Mind.</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-55">
++        Not here, named: drafting/live presence (no such record), counters or scores, diagnosis or treatment claims,
++        people search or sending a summary to anyone, manifest label held for the Home pass. The standalone Affect
++        lens (ATS session state) is a different surface and is untouched.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/mind-weather-inside.test.tsx b/concord-frontend/tests/mind-weather-inside.test.tsx
+new file mode 100644
+index 0000000000..7f5e847189
+--- /dev/null
++++ b/concord-frontend/tests/mind-weather-inside.test.tsx
+@@ -0,0 +1,77 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Mind Patterns — The Weather Inside (approved Ramaj 2026-12-22
++// 12:22 ET). Marker only from recorded check-ins, nothing
++// pre-selected, gap labelled nothing-broken, triggers association
++// with counts, share off by default. Mock = weather-board shape.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args) }));
++vi.mock('@/components/mental-health/CrisisCard', () => ({ CrisisCard: () => <div>Crisis card</div> }));
++
++import { WeatherInside } from '@/components/mind/WeatherInside';
++
++const BOARD = {
++  today: '2026-12-24', checkins: 2, unplotted: 0,
++  markers: [
++    { id: 'm1', date: '2026-12-20', at: '2026-12-20T09:00:00.000Z', word: 'Heavy', mood: 2, energy: 2, pleasantPct: 25, isNow: false },
++    { id: 'm2', date: '2026-12-24', at: '2026-12-24T09:00:00.000Z', word: 'Bright', mood: 5, energy: 8, pleasantPct: 100, isNow: true },
++  ],
++  latest: { id: 'm2', date: '2026-12-24', at: '2026-12-24T09:00:00.000Z', word: 'Bright', mood: 5, energy: 8, pleasantPct: 100, isNow: true },
++  lastCheckin: { date: '2026-12-24', at: '2026-12-24T09:00:00.000Z', word: 'Bright' },
++  gaps: { missedDays: 3, windowDays: 14, wording: 'Gap — no check-in on 3 of the last 14 days. Nothing broken; the trail just rests there.' },
++  triggers: [{
++    name: 'Sleep', count: 3, ofCheckins: 5, smallN: false,
++    wording: 'Sleep — often before heavier check-ins: in 3 of 5 check-ins. Association from your check-ins, never proof of cause.',
++  }],
++  coping: [{ id: 'c1', title: 'Step outside for ten minutes', note: '', helpedCount: 1, lastHelped: '2026-12-24', helpedToday: true }],
++  share: { weeklyPattern: false, copingList: false },
++  words: ['Heavy', 'Flat', 'Steady', 'Bright'],
++  note: 'Mind is not therapy. Weather passes; a check-in only moves the marker — it never judges the day.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'weather-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Recorded.' } } };
++  });
++});
++
++describe('weather inside', () => {
++  it('rooms once, now-recorded marker agrees with latest, gap labelled, nothing pre-selected', async () => {
++    render(<WeatherInside />);
++    await screen.findByText(/now — recorded · Bright/);
++    for (const tab of ['Mood Map', 'Triggers', 'Coping', 'Share']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/gap — no check-in on 3 of the last 14 days, nothing broken/)).toBeTruthy();
++    expect(screen.queryByRole('button', { name: 'Get help now' })).toBeNull(); // Mind header carries it; not duplicated in room
++    for (const w of ['Heavy', 'Flat', 'Steady', 'Bright']) {
++      expect(screen.getByRole('radio', { name: w }).getAttribute('aria-checked')).toBe('false');
++    }
++    expect(screen.getByRole('button', { name: 'Record check-in' })).toBeDisabled();
++    expect(document.body.textContent).not.toMatch(/Tue 12 May|day streak|your diagnosis is/i);
++    expect(screen.getAllByText(/Mind is not therapy/).length).toBeGreaterThan(0);
++  });
++
++  it('triggers association with counts and bar scale; coping helped state honest', async () => {
++    render(<WeatherInside />);
++    await screen.findByText(/What tends to come before/);
++    expect(screen.getByText(/often before heavier check-ins: in 3 of 5/)).toBeTruthy();
++    expect(screen.getAllByText(/never proof of cause/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/Bar length = share of your check-ins/)).toBeTruthy();
++    expect(screen.getAllByText(/Step outside for ten minutes/).length).toBeGreaterThan(0);
++    expect(screen.getByRole('button', { name: /Helped today/ })).toBeDisabled();
++  });
++
++  it('share toggles off by default, nothing sent wording', async () => {
++    render(<WeatherInside />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
++    await screen.findByText(/Share a summary, only if you want/);
++    expect(screen.getByLabelText('Share weekly pattern')).not.toBeChecked();
++    expect(screen.getByLabelText('Share coping list')).not.toBeChecked();
++    expect(screen.getByText(/Nothing is sent from here and nobody is searched/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/affect.md b/docs/lens-dossiers/affect.md
+index da87d945d2..8327fdd8d6 100644
+--- a/docs/lens-dossiers/affect.md
++++ b/docs/lens-dossiers/affect.md
+@@ -154,3 +154,59 @@ at the writer's seat) · CS-affect-nt-affect-export_nothing-183.
+   frame; the owner/operator notes are clear when they appear, but a
+   first-time member has no way to know the controls they see are scoped
+   to their own session only.
++
++## 8. The Weather Inside (Mind Patterns room, 2026-12-24 local build)
++
++Approved look: Weather Inside, Ramaj 2026-12-22 12:22 ET
++(`~/workspace/lens-redesign/affect/APPROVED-LOOK.md`,
++`concept-weatherinside.webp`). A room inside Mind Patterns
++(Overview · **Weather inside** · Mood log · Sleep · Your factors ·
++Check-ups · Report), not a standalone lens; the standalone Affect
++lens and its ATS session state above are untouched and remain a
++different surface from personal mood data.
++
++Rooms once inside Weather: Mood Map · Triggers · Coping · Share.
++Stone grey `#1C1F1E`/`#252A28`, mist, sage, dawn apricot sole
++action; Fraunces/Nunito Sans/Recursive (already listed in
++`tests/setup.ts`). Plain-text Get help now in the Mind header on every place
++(not duplicated inside the room); "Mind is not therapy"
++footer.
++
++- **Mood Map**: ridge-and-valley SVG landscape (no photo), isobar
++  contours, two-axis field energy × pleasant with each axis labelled
++  once, dotted trail of recorded markers, latest ringed apricot
++  "now — recorded" (or "latest — recorded <date>"). Marker moves
++  only on a recorded check-in: word (Heavy/Flat/Steady/Bright,
++  nothing pre-selected) + energy 0–10 + optional factors/note/day
++  recorded together into the one mood store, so marker, selection
++  and button agree from one recorded state. Backfill for an earlier
++  day is labelled with that day; future days refused. Entries
++  without energy are counted as unplotted, never placed. Missed
++  days are a labelled gap — "nothing broken", no streak/flame/
++  counter/score anywhere, no alarm red, no diagnosis claim.
++  Note text runs the existing risk check; a flag surfaces the
++  crisis card, as in CheckIn.
++- **Triggers**: factor aggregates from the person's check-ins with
++  counts ("in 3 of 5 check-ins"), bar =
++  share of check-ins carrying the factor (scale stated), wording
++  "often before … association, never proof of cause"; under 3
++  check-ins named too-few-to-read.
++- **Coping**: own cards in own words; helped-count only from the
++  person's "This helped today" tap, deduped per day. General ideas
++  from `copingStrategies` labelled general self-help suggestions,
++  not clinical advice; adding one to the list is the person's tap.
++- **Share**: weekly-pattern and coping-list toggles off by default,
++  persisted only on save; summary aggregate-only (counts, words,
++  top factors, coping titles/helped counts), notes/feelings text
++  never included; nothing is sent and nobody is searched/notified —
++  copy or download only. Calendar check-in reminder via dispatch,
++  confirmed + deduped, record-only named if absent. Journal is the
++  Mind Journal place (link-only, not counted).
++- Held/unbuilt: drafting/live presence (no such record), people
++  search/sending, streaks/scores, diagnosis/treatment, manifest
++  label for the Home pass, concept binary outside repo.
++- **Product Standard: Not ready.** Local held build; ready requires
++  Ramaj's push choice after Home/stack, merge/deploy by Ramaj, and
++  an independent live second walk desktop + fresh-load 390px.
++  Local proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++  and `~/workspace/affect-build/`.
+diff --git a/docs/lens-handoffs/affect-handoff.md b/docs/lens-handoffs/affect-handoff.md
+new file mode 100644
+index 0000000000..00182df734
+--- /dev/null
++++ b/docs/lens-handoffs/affect-handoff.md
+@@ -0,0 +1,67 @@
++# Handoff — Affect · The Weather Inside (`redesign/affect`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Affect
++- GitHub branch: `redesign/affect` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `b5ab543cedcb95d58071a8b4440cd773b39a09b2`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/affect/APPROVED-LOOK.md`
++- Concept picture: `concept-weatherinside.webp` in `~/workspace/lens-redesign/affect/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/affect-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/components/mind/MindApp.tsx` (M)
++- `concord-frontend/components/mind/WeatherInside.tsx` (A)
++- `concord-frontend/tests/mind-weather-inside.test.tsx` (A)
++- `docs/lens-dossiers/affect.md` (M)
++- `server/domains/mentalhealth.js` (M)
++- `server/tests/mentalhealth-weather-inside-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/affect-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Affect — The Weather Inside (Tier 1, Mind Patterns room) DONE local
++- Branch `local/affect-held-20261224`, head `b5ab543ce`, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR. Note: service restarted mid-build (servers down, frontend/backend restarted capped/Turbopack, mind route rewarmed 200); worktree/files intact, no work lost.
++- 6 files: `server/domains/mentalhealth.js` (+weather-board/checkin/coping-add/helped/delete/share-save/share-summary/calendar over the one mood store), `server/tests/mentalhealth-weather-inside-honesty.test.js`, `components/mind/WeatherInside.tsx`, `components/mind/MindApp.tsx` (Patterns sub-place "Weather inside", keyed on tick so Today check-ins refresh it; existing places/panels untouched), `tests/mind-weather-inside.test.tsx`, `docs/lens-dossiers/affect.md` §8. No shared menu/top/Home/manifest/hooks; no new font (Fraunces/Nunito Sans/Recursive already listed).
++- Approved: Weather Inside Ramaj 2026-12-22 12:22 ET, room inside Mind Patterns not standalone lens; standalone Affect/ATS untouched. Rooms Mood Map · Triggers · Coping · Share once; stone grey/mist/sage, dawn apricot sole action. Marker only on recorded word+energy check-in (nothing pre-selected, Record disabled until word, panel clears on save, backfill labelled with its day, future refused); no-energy entries counted unplotted and latest-unplotted named with no false "now" ring; gaps labelled nothing broken; no counters/scores/diagnosis/alarm red; risk note surfaces crisis card; triggers counts "in X of Y", bar=share labelled, association never causal, small-n named, numeric mood average removed from board/wording; coping own cards, helped only own tap deduped/day, general ideas labelled not clinical advice; share toggles off default, summary aggregate-only notes excluded, nothing sent/no people search, copy+download; Get help now in Mind header only (duplicate in room removed); "Mind is not therapy" footer.
++- Proof: exact-final populated TEST walk 21/21 after second polish (`weather07937094`: empty honest/share off → Heavy -4d labelled latest/gap → Heavy/Flat/Bright trail now-recorded 4 → Triggers Sleep 3 of 4 association + Outdoors too-few → coping add/helped 1× disabled second tap + general ideas labelled → share off summary nothing shared/no notes → on aggregate+coping → download content-verified → Calendar confirmed then deduped → Today Okay no-energy unplotted no false now → Steady today now-recorded 6); fresh-load true-390 Mind places + Weather tabs overflow 0; server 131/131 across 10 mental-health/mind suites (5 new pins); frontend 19/19 across 6 mind suites (3 new + step1/3/8/11/13); ESLint touched 0 errors/12 warnings; zero page errors; full typecheck not claimed.
++- Critique/polish fixes: marker ellipse stretch compensated, now-label clear of ring, dawn glow+mist bands, duplicate Get help now removed, stale board after Today check-in fixed via tick key, unplotted-latest label, phone tabs one scrollable row, streak/flame wording removed (step11 pin). Concept nits not reproduced: invented May date/time, duplicate axis labels, hero/panel disagreement, unscaled trigger bars, illustrative coping/share.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, people search/sending summary (no destination), drafting/live presence (no record), counters/scores/diagnosis/treatment by design. Calendar + Files (summary download) counted; Journal link-only labelled.
++- Evidence: `~/workspace/affect-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `summary-download.txt`.
++- Count basis 50 incl. Restaurant: done 14, remaining 36 of 50 (Tier 1: 3, Tier 3: 33), next App Maker. Quality checkpoint 3 after Automotive/Education/Affect/App Maker/Game Design, before Agents. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Affect: The Weather Inside (held redesign, money off)`
++
++Body outline:
++- One app: Affect redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/mentalhealth.js b/server/domains/mentalhealth.js
+index 1f5ed247da..143d69719f 100644
+--- a/server/domains/mentalhealth.js
++++ b/server/domains/mentalhealth.js
+@@ -1586,4 +1586,279 @@ export default function registerMentalhealthActions(registerLensAction) {
+     return { ok: true, result: { summary, csv, text: lines.join("\n"), ...out } };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++  // ── The Weather Inside (Affect room in Mind Patterns, approved
++  // Ramaj 2026-12-22 12:22 ET) ─────────────────────────────────────
++  // Mood map over the one mood store: word (Heavy/Flat/Steady/Bright)
++  // + energy 0–10 recorded together, so marker, selection and button
++  // agree from one recorded state. Missed days are a labelled gap.
++  // Triggers are factor aggregates with counts — "often before"
++  // association, never causal. Coping helped-counts only from the
++  // person's own tap, deduped per day. Share toggles off by default;
++  // summary is aggregate-only, notes never included, nothing sent.
++  const WEATHER_WORDS = { Heavy: 2, Flat: 3, Steady: 4, Bright: 5 };
++  function weatherStores(s) {
++    if (!(s.weatherCoping instanceof Map)) s.weatherCoping = new Map();
++    if (!(s.weatherShare instanceof Map)) s.weatherShare = new Map();
++    if (!(s.weatherReceipts instanceof Map)) s.weatherReceipts = new Map();
++    return s;
++  }
++  function weatherValidDay(v) {
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
++    if (!m) return null;
++    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
++    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
++    return `${m[1]}-${m[2]}-${m[3]}`;
++  }
++  function weatherEntries(s, uid) {
++    return [...(s.moods.get(uid) || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at).localeCompare(String(b.at)));
++  }
++  function weatherMarker(e, isNow) {
++    const energy = e.energy10 != null ? Number(e.energy10)
++      : e.energy != null ? Number(e.energy) * 2 : null;
++    if (energy == null || !Number.isFinite(energy)) return null;
++    const word = e.weatherWord || (e.label ? e.label[0].toUpperCase() + e.label.slice(1) : null);
++    return {
++      id: e.id, date: e.date, at: e.at, word, mood: e.mood,
++      energy: Math.max(0, Math.min(10, energy)),
++      pleasantPct: Math.round(((Math.max(1, Math.min(5, e.mood)) - 1) / 4) * 100),
++      isNow: !!isNow,
++    };
++  }
++  function weatherBoard(ctx, s, uid, today) {
++    weatherStores(s);
++    const entries = weatherEntries(s, uid);
++    const markersAll = entries.map((e, i) => weatherMarker(e, i === entries.length - 1)).filter(Boolean);
++    const markers = markersAll.slice(-14);
++    const latestEntry = entries.at(-1) || null;
++    const latest = latestEntry ? weatherMarker(latestEntry, true) : null;
++    // Gaps: days with no check-in inside the last 14 days up to today.
++    const have = new Set(entries.map((e) => e.date));
++    let missedDays = 0;
++    const cursor = new Date(`${today}T00:00:00Z`);
++    for (let i = 0; i < 14; i++) {
++      const d = new Date(cursor.getTime() - i * 86400000).toISOString().slice(0, 10);
++      if (!have.has(d)) missedDays++;
++    }
++    const factorNames = new Map((s.factors.get(uid) || []).map((f) => [f.id, f.name]));
++    const byFactor = new Map();
++    for (const e of entries) {
++      for (const fid of e.factors || []) {
++        const name = factorNames.get(fid);
++        if (!name) continue;
++        if (!byFactor.has(name)) byFactor.set(name, []);
++        byFactor.get(name).push(e);
++      }
++    }
++    const avg = (list) => list.length ? Math.round((list.reduce((n, e) => n + e.mood, 0) / list.length) * 10) / 10 : null;
++    const triggers = [...byFactor.entries()].map(([name, withList]) => {
++      const without = entries.filter((e) => !withList.includes(e));
++      const avgWith = avg(withList), avgWithout = avg(without);
++      const smallN = withList.length < 3;
++      const wording = smallN
++        ? `${name} — in ${withList.length} of ${entries.length} check-ins. Too few check-ins to read a pattern yet; association only, never proof of cause.`
++        : `${name} — often before ${avgWith != null && avgWithout != null && avgWith < avgWithout ? "heavier" : "these"} check-ins: in ${withList.length} of ${entries.length} check-ins. Association from your check-ins, never proof of cause.`;
++      return { name, count: withList.length, ofCheckins: entries.length, smallN, wording };
++    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
++    const coping = [...(s.weatherCoping.get(uid) || [])].map((c) => ({
++      id: c.id, title: c.title, note: c.note || "",
++      helpedCount: (c.helpedDates || []).length,
++      lastHelped: (c.helpedDates || []).at(-1) || null,
++      helpedToday: (c.helpedDates || []).includes(today),
++    }));
++    const share = { weeklyPattern: false, copingList: false, ...(s.weatherShare.get(uid) || {}) };
++    return {
++      today,
++      checkins: entries.length,
++      markers,
++      latest,
++      lastCheckin: latestEntry ? { date: latestEntry.date, at: latestEntry.at, word: latest?.word || latestEntry.label || null } : null,
++      unplotted: entries.length - markersAll.length,
++      gaps: {
++        missedDays, windowDays: 14,
++        wording: missedDays
++          ? `Gap — no check-in on ${missedDays} of the last 14 days. Nothing broken; the trail just rests there.`
++          : "A check-in on every one of the last 14 days. Either way, the day is never judged.",
++      },
++      triggers,
++      coping,
++      share,
++      words: Object.keys(WEATHER_WORDS),
++      note: "Mind is not therapy. Weather passes; a check-in only moves the marker — it never judges the day. Attention to yourself is enough.",
++    };
++  }
++
++  registerLensAction("mental-health", "weather-board", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const today = weatherValidDay(params.today) || mhDay(mhNow());
++    return { ok: true, result: weatherBoard(ctx, s, mhAid(ctx), today) };
++  });
++
++  registerLensAction("mental-health", "weather-checkin", (ctx, _a, params = {}) => {
++    try {
++      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const word = mhClean(params.word, 20);
++      if (!(word in WEATHER_WORDS)) return { ok: false, error: "Pick a word first: Heavy, Flat, Steady or Bright." };
++      const energy = Number(params.energy);
++      if (!Number.isFinite(energy) || energy < 0 || energy > 10) {
++        return { ok: false, error: "Energy must be between 0 and 10." };
++      }
++      const today = weatherValidDay(params.today) || mhDay(mhNow());
++      const date = params.date ? weatherValidDay(params.date) : today;
++      if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD)." };
++      if (date > today) return { ok: false, error: "A check-in cannot be recorded for a future day." };
++      const userId = mhAid(ctx);
++      const factorList = mhListB(s.factors, userId);
++      const factorIds = [];
++      for (const raw of (Array.isArray(params.factors) ? params.factors : []).slice(0, 25)) {
++        const name = mhClean(raw, 40);
++        if (!name) continue;
++        let f = factorList.find((x) => x.name.toLowerCase() === name.toLowerCase());
++        if (!f) {
++          const starter = STARTER_FACTORS.find((x) => x.name.toLowerCase() === name.toLowerCase());
++          f = { id: mhId("fac"), name: starter ? starter.name : name, group: starter ? starter.group : "activity", icon: null, createdAt: mhNow() };
++          factorList.push(f);
++        }
++        if (!factorIds.includes(f.id)) factorIds.push(f.id);
++      }
++      const entry = {
++        id: mhId("mood"), mood: WEATHER_WORDS[word], label: word.toLowerCase(),
++        weatherWord: word, feelings: [],
++        energy: Math.round(energy / 2), energy10: Math.round(energy * 10) / 10,
++        factors: factorIds, note: mhClean(params.note, 500) || null,
++        date, at: mhNow(),
++      };
++      mhListB(s.moods, userId).push(entry);
++      saveMhState();
++      return {
++        ok: true,
++        result: {
++          entry: { id: entry.id, date: entry.date, word, energy: entry.energy10 },
++          marker: weatherMarker(entry, true),
++          riskFlag: riskCheck(entry.note).flag,
++          note: `Recorded ${word.toLowerCase()}, energy ${entry.energy10}/10${date === today ? "" : ` for ${date}`}. The marker moved because you recorded it — saved only when you record.`,
++        },
++      };
++    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
++  });
++
++  registerLensAction("mental-health", "weather-coping-add", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    weatherStores(s);
++    const title = mhClean(params.title, 120);
++    if (!title) return { ok: false, error: "Name what has helped, in your own words." };
++    const card = { id: mhId("cope"), title, note: mhClean(params.note, 300) || null, helpedDates: [], createdAt: mhNow() };
++    mhListB(s.weatherCoping, mhAid(ctx)).push(card);
++    saveMhState();
++    return { ok: true, result: { card: { id: card.id, title: card.title, note: card.note || "", helpedCount: 0, lastHelped: null }, note: "On your coping list. It counts as helped only when you tap that it helped." } };
++  });
++
++  registerLensAction("mental-health", "weather-coping-helped", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    weatherStores(s);
++    const date = weatherValidDay(params.date) || mhDay(mhNow());
++    const card = (s.weatherCoping.get(mhAid(ctx)) || []).find((c) => c.id === String(params.id || ""));
++    if (!card) return { ok: false, error: "coping card not found" };
++    if (!Array.isArray(card.helpedDates)) card.helpedDates = [];
++    const deduped = card.helpedDates.includes(date);
++    if (!deduped) { card.helpedDates.push(date); card.helpedDates.sort(); saveMhState(); }
++    return {
++      ok: true,
++      result: {
++        deduped,
++        card: { id: card.id, title: card.title, note: card.note || "", helpedCount: card.helpedDates.length, lastHelped: card.helpedDates.at(-1) || null },
++        note: deduped ? `Already marked as helped on ${date} — counted once.` : `Marked as helped on ${date}. Your record, your words.`,
++      },
++    };
++  });
++
++  registerLensAction("mental-health", "weather-coping-delete", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    weatherStores(s);
++    const list = s.weatherCoping.get(mhAid(ctx)) || [];
++    const i = list.findIndex((c) => c.id === String(params.id || ""));
++    if (i < 0) return { ok: false, error: "coping card not found" };
++    list.splice(i, 1);
++    saveMhState();
++    return { ok: true, result: { deleted: params.id, note: "Coping card removed. Check-ins are untouched." } };
++  });
++
++  registerLensAction("mental-health", "weather-share-save", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    weatherStores(s);
++    const share = { weeklyPattern: params.weeklyPattern === true, copingList: params.copingList === true };
++    s.weatherShare.set(mhAid(ctx), share);
++    saveMhState();
++    return {
++      ok: true,
++      result: {
++        share,
++        note: share.weeklyPattern || share.copingList
++          ? "Saved. The summary below includes only the sections you turned on, aggregate only — notes are never included, and nothing is sent from here."
++          : "Sharing is off. Nothing is shared until you turn a section on.",
++      },
++    };
++  });
++
++  registerLensAction("mental-health", "weather-share-summary", (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const today = weatherValidDay(params.today) || mhDay(mhNow());
++    const board = weatherBoard(ctx, s, mhAid(ctx), today);
++    const lines = [`The Weather Inside — summary to ${today} (self-reported check-ins, not a clinical assessment)`];
++    if (!board.share.weeklyPattern && !board.share.copingList) {
++      lines.push("Nothing is shared. Turn on a section in Share and this summary will include only that aggregate.");
++    }
++    if (board.share.weeklyPattern) {
++      const entries = weatherEntries(s, mhAid(ctx));
++      const words = {};
++      for (const e of entries) { const w = e.weatherWord || e.label || "unworded"; words[w] = (words[w] || 0) + 1; }
++      lines.push(`Weekly pattern: ${board.checkins} check-in${board.checkins === 1 ? "" : "s"} recorded in total.`);
++      lines.push(`Words recorded: ${Object.entries(words).map(([w, n]) => `${w} × ${n}`).join(", ") || "none yet"}.`);
++      if (board.triggers.length) {
++        lines.push(`Often before (association from check-ins, never proof of cause): ${board.triggers.slice(0, 3).map((t) => `${t.name} in ${t.count} of ${t.ofCheckins}`).join("; ")}.`);
++      }
++    }
++    if (board.share.copingList) {
++      lines.push(board.coping.length
++        ? `Coping list — what has helped: ${board.coping.map((c) => `${c.title} (helped ${c.helpedCount}×)`).join("; ")}.`
++        : "Coping list: nothing recorded yet.");
++    }
++    lines.push("Notes and feelings text are never included in this summary.");
++    return {
++      ok: true,
++      result: {
++        text: lines.join("\n"), share: board.share,
++        note: "Aggregate only. Nothing is sent from here — copy or download it and share it yourself, only if you want to.",
++      },
++    };
++  });
++
++  registerLensAction("mental-health", "weather-calendar", async (ctx, _a, params = {}) => {
++    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    weatherStores(s);
++    const userId = mhAid(ctx);
++    const title = mhClean(params.title, 200) || "Weather check-in";
++    const date = weatherValidDay(params.date);
++    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the reminder." };
++    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
++    if (s.weatherReceipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that title and date — no duplicate made." } };
++    }
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    }
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: "A gentle Weather Inside check-in reminder. A missed day is a gap, nothing broken.",
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    s.weatherReceipts.set(key, { at: mhNow() });
++    saveMhState();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. A reminder only — the check-in is recorded when you record it.` } };
++  });
++
+ }
+diff --git a/server/tests/mentalhealth-weather-inside-honesty.test.js b/server/tests/mentalhealth-weather-inside-honesty.test.js
+new file mode 100644
+index 0000000000..2b26700259
+--- /dev/null
++++ b/server/tests/mentalhealth-weather-inside-honesty.test.js
+@@ -0,0 +1,126 @@
++// Mind Patterns — The Weather Inside (Affect, approved Ramaj
++// 2026-12-22 12:22 ET). Marker moves only on a recorded check-in;
++// word + energy agree with the marker from one recorded state;
++// missed days are a labelled gap, nothing broken; triggers are
++// "often before" association with counts, never causal; coping
++// helped-count only from the person's own tap, deduped per day;
++// share summary aggregate-only, toggles off by default, notes never
++// included; no streak/score/diagnosis fields anywhere.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerMentalhealthActions from "../domains/mentalhealth.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`mental-health.${name}`);
++  assert.ok(fn, `mental-health.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++const me = "weather-me-1a2b";
++const other = "weather-other-3c4d";
++const ctxMe = { actor: { userId: me }, userId: me };
++const ctxOther = { actor: { userId: other }, userId: other };
++
++before(() => { registerMentalhealthActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map(), mentalHealthLens: {} };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++describe("weather inside honesty", () => {
++  it("empty board honest: no marker, no invented weather, share off by default", () => {
++    const board = call("weather-board", ctxMe, { today: "2026-12-24" });
++    assert.equal(board.ok, true, board.error);
++    assert.equal(board.result.markers.length, 0);
++    assert.equal(board.result.latest, null);
++    assert.equal(board.result.checkins, 0);
++    assert.deepEqual(board.result.share, { weeklyPattern: false, copingList: false });
++    assert.match(board.result.note, /not therapy|never judges/i);
++    assert.equal(/streak|score|diagnos/i.test(JSON.stringify(board.result)), false);
++  });
++
++  it("check-in word+energy is the marker; gaps labelled; future/invalid refused; isolation", () => {
++    assert.equal(call("weather-checkin", ctxMe, { word: "Ecstatic", energy: 5, date: "2026-12-24" }).ok, false);
++    assert.equal(call("weather-checkin", ctxMe, { word: "Steady", energy: 11, date: "2026-12-24" }).ok, false);
++    assert.equal(call("weather-checkin", ctxMe, { word: "Steady", energy: 5, date: "2026-12-25", today: "2026-12-24" }).ok, false);
++    const a = call("weather-checkin", ctxMe, { word: "Heavy", energy: 2, factors: ["Sleep"], note: "rough night TEST", date: "2026-12-20", today: "2026-12-24" });
++    assert.equal(a.ok, true, a.error);
++    const b = call("weather-checkin", ctxMe, { word: "Bright", energy: 8, factors: ["Outdoors"], date: "2026-12-24", today: "2026-12-24" });
++    assert.equal(b.ok, true, b.error);
++    const board = call("weather-board", ctxMe, { today: "2026-12-24" });
++    assert.equal(board.result.checkins, 2);
++    assert.equal(board.result.markers.length, 2);
++    assert.equal(board.result.latest.word, "Bright");
++    assert.equal(board.result.latest.energy, 8);
++    assert.equal(board.result.latest.isNow, true);
++    assert.equal(board.result.markers[0].word, "Heavy");
++    // Dec 21-23 missed inside the trail window: labelled gap, nothing broken.
++    assert.ok(board.result.gaps.missedDays >= 3);
++    assert.match(board.result.gaps.wording, /nothing broken/i);
++    const otherBoard = call("weather-board", ctxOther, { today: "2026-12-24" });
++    assert.equal(otherBoard.result.checkins, 0);
++    assert.equal(JSON.stringify(otherBoard.result).includes("rough night"), false);
++  });
++
++  it("triggers carry counts + association wording, never causal; small n named", () => {
++    for (const [date, word, energy, factors] of [
++      ["2026-12-18", "Heavy", 2, ["Sleep"]],
++      ["2026-12-19", "Heavy", 3, ["Sleep"]],
++      ["2026-12-20", "Flat", 4, ["Sleep"]],
++      ["2026-12-22", "Bright", 8, ["Outdoors"]],
++      ["2026-12-24", "Steady", 6, ["Outdoors"]],
++    ]) {
++      assert.equal(call("weather-checkin", ctxMe, { word, energy, factors, date, today: "2026-12-24" }).ok, true);
++    }
++    const board = call("weather-board", ctxMe, { today: "2026-12-24" });
++    const sleep = board.result.triggers.find((t) => t.name === "Sleep");
++    assert.ok(sleep);
++    assert.equal(sleep.count, 3);
++    assert.equal(sleep.ofCheckins, 5);
++    assert.match(sleep.wording, /often before|in 3 of 5 check-ins/i);
++    assert.match(sleep.wording, /never proof|not proof|association/i);
++    assert.equal(/causes|caused|because of/i.test(sleep.wording), false);
++    const outdoors = board.result.triggers.find((t) => t.name === "Outdoors");
++    assert.equal(outdoors.smallN, true);
++    assert.match(outdoors.wording, /too few/i);
++  });
++
++  it("coping helped only by own tap deduped per day; share summary aggregate-only, notes excluded", () => {
++    call("weather-checkin", ctxMe, { word: "Steady", energy: 6, factors: ["Outdoors"], note: "private note TEST", date: "2026-12-24", today: "2026-12-24" });
++    const card = call("weather-coping-add", ctxMe, { title: "Step outside for ten minutes", note: "round the block" });
++    assert.equal(card.ok, true, card.error);
++    const id = card.result.card.id;
++    assert.equal(card.result.card.helpedCount, 0);
++    const h1 = call("weather-coping-helped", ctxMe, { id, date: "2026-12-24" });
++    assert.equal(h1.result.card.helpedCount, 1);
++    const h2 = call("weather-coping-helped", ctxMe, { id, date: "2026-12-24" });
++    assert.equal(h2.result.card.helpedCount, 1);
++    assert.equal(h2.result.deduped, true);
++    assert.equal(call("weather-coping-helped", ctxOther, { id, date: "2026-12-24" }).ok, false);
++    // Share off by default: summary contains nothing until toggled on.
++    const off = call("weather-share-summary", ctxMe, { today: "2026-12-24" });
++    assert.equal(off.ok, true);
++    assert.match(off.result.text, /nothing.*shared|turned on/i);
++    assert.equal(off.result.text.includes("Step outside"), false);
++    const saved = call("weather-share-save", ctxMe, { weeklyPattern: true, copingList: true });
++    assert.equal(saved.ok, true);
++    const on = call("weather-share-summary", ctxMe, { today: "2026-12-24" });
++    assert.match(on.result.text, /1 check-in/);
++    assert.match(on.result.text, /Step outside for ten minutes/);
++    assert.equal(on.result.text.includes("private note"), false);
++    assert.match(on.result.note, /nothing is sent|download|copy/i);
++  });
++
++  it("calendar check-in reminder confirmed once, deduped, impossible date refused", async () => {
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true }; }]]);
++    assert.equal((await call("weather-calendar", ctxMe, { title: "Weather check-in", date: "2026-02-30" })).ok, false);
++    const first = await call("weather-calendar", ctxMe, { title: "Weather check-in", date: "2026-12-25" });
++    assert.equal(first.result.confirmed, true);
++    const second = await call("weather-calendar", ctxMe, { title: "Weather check-in", date: "2026-12-25" });
++    assert.equal(second.result.deduped, true);
++    assert.equal(created, 1);
++  });
++});

@@ -1,0 +1,1885 @@
+diff --git a/concord-frontend/app/lenses/ocean/page.tsx b/concord-frontend/app/lenses/ocean/page.tsx
+index 8836e45f56..185599bd33 100644
+--- a/concord-frontend/app/lenses/ocean/page.tsx
++++ b/concord-frontend/app/lenses/ocean/page.tsx
+@@ -1,180 +1,26 @@
+ 'use client';
+ 
+-import { useEffect, useState } from 'react';
+-import { useQuery } from '@tanstack/react-query';
++/**
++ * Ocean — The Tide Staff (approved Ramaj 2026-12-22 11:08 ET).
++ * Thin shell; rooms live once inside TideStaff. Old tide/wave/live/
++ * logbook/map panels are unmounted, records preserved, named in
++ * the staff footer and dossier.
++ */
+ import { LensShell } from '@/components/lens/LensShell';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { TidePredictions } from '@/components/ocean/TidePredictions';
+-import { NoaaTidesPanel } from '@/components/ocean/NoaaTidesPanel';
+-import { NoaaStationExplorer } from '@/components/ocean/NoaaStationExplorer';
+-import { WikipediaSearchPanel } from '@/components/wiki/WikipediaSearchPanel';
+-import { WaveEcosystemPanel } from '@/components/ocean/WaveEcosystemPanel';
+-import { TidalSalinityPanel } from '@/components/ocean/TidalSalinityPanel';
+-import { SpotLog } from '@/components/ocean/SpotLog';
+-import { LiveMarinePanel } from '@/components/ocean/LiveMarinePanel';
+-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+-import { TideActionStack } from '@/components/ocean/TideActionStack';
+-import dynamic from 'next/dynamic';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { lensRun } from '@/lib/api/client';
+-import {
+-  Waves,
+-  Clock,
+-  Activity,
+-  BookOpen,
+-  Map,
+-  Plus,
+-} from 'lucide-react';
+-
+-const MapView = dynamic(() => import('@/components/common/MapView'), { ssr: false });
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { LensFeedPanel } from '@/components/feeds/LensFeedPanel';
+-
+-type OceanTab = 'tides' | 'waves' | 'live' | 'logbook' | 'map';
+-
+-const TABS: { key: OceanTab; label: string; keys: string; icon: typeof Waves }[] = [
+-  { key: 'tides', label: 'Tides', keys: 't', icon: Clock },
+-  { key: 'waves', label: 'Waves & Water', keys: 'w', icon: Waves },
+-  { key: 'live', label: 'Live Marine', keys: 'l', icon: Activity },
+-  { key: 'logbook', label: 'Logbook', keys: 'b', icon: BookOpen },
+-  { key: 'map', label: 'Map', keys: 'm', icon: Map },
+-];
+-
+-interface Spot { id: string; name: string; kind: string; lat: number | null; lon: number | null; notes: string }
++import { TideStaff } from '@/components/ocean/TideStaff';
+ 
+ export default function OceanLensPage() {
+   useLensNav('ocean');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('ocean');
+-
+-  const [activeTab, setActiveTab] = useState<OceanTab>('tides');
+-  // Fetched-state lifetime (Ocean S3 / F3): a view stays mounted once it
+-  // has been visited (hidden while inactive), so loaded predictions,
+-  // action enablement, and directory results survive view switches —
+-  // conditional rendering unmounted the Tides view and evaporated all
+-  // of it. The Map view is the exception: it owns no fetched panel
+-  // state (its spots come from the page-level query) and its Leaflet
+-  // surface does not tolerate hidden mounting, so it stays conditional.
+-  const [visited, setVisited] = useState<OceanTab[]>(['tides']);
+-  useEffect(() => {
+-    setVisited((v) => (v.includes(activeTab) ? v : [...v, activeTab]));
+-  }, [activeTab]);
+-
+-  useLensCommand(
+-    [
+-      { id: 'tab-tides', keys: 't', description: 'Tides', category: 'navigation', action: () => setActiveTab('tides') },
+-      { id: 'tab-waves', keys: 'w', description: 'Waves & water', category: 'navigation', action: () => setActiveTab('waves') },
+-      { id: 'tab-live', keys: 'l', description: 'Live marine', category: 'navigation', action: () => setActiveTab('live') },
+-      { id: 'tab-logbook', keys: 'b', description: 'Logbook', category: 'navigation', action: () => setActiveTab('logbook') },
+-      { id: 'tab-map', keys: 'm', description: 'Map', category: 'navigation', action: () => setActiveTab('map') },
+-    ],
+-    { lensId: 'ocean' }
+-  );
+-
+-  const { data: spots = [] } = useQuery({
+-    queryKey: ['ocean', 'spot-list', 'map'],
+-    queryFn: async () => {
+-      const r = await lensRun<{ spots: Spot[] }>('ocean', 'spot-list', {});
+-      return r.data?.ok ? r.data.result?.spots ?? [] : [];
+-    },
+-    enabled: activeTab === 'map',
+-  });
+-
+-  const tabs = TABS.map((t) => ({ id: t.key, label: t.label, icon: t.icon, keys: t.keys }));
+-
+   return (
+     <LensShell lensId="ocean" asMain={false}>
+-
+-      <DepthBadge lensId="ocean" size="sm" className="ml-2" />
+       <NorthStarFrame
+         lensId="ocean"
+-        crumb="Ocean Operations"
+-        subtitle="Tides, marine forecasts, live vessel & buoy data, and a personal dive/surf/fishing logbook"
+-        actions={(
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="ocean" data={realtimeData || {}} compact />
+-          </>
+-        )}
+-        tabs={tabs}
+-        activeTab={activeTab}
+-        onTab={(id) => setActiveTab(id as OceanTab)}
+-        tabsLabel="Ocean views"
+-        cta={{ label: 'Log a spot', icon: Plus, onClick: () => setActiveTab('logbook'), title: 'Open the logbook (B)' }}
++        crumb="Ocean"
++        subtitle="The tide staff rises to the observed waterline — prediction dashed, gap in plain words"
+       >
+-      <div className="space-y-4">
+-        {visited.includes('tides') && (
+-          <div className="space-y-4" hidden={activeTab !== 'tides'}>
+-            <NoaaTidesPanel />
+-            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+-              <TidePredictions />
+-            </section>
+-            <section>
+-              <TideActionStack />
+-            </section>
+-            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+-              <NoaaStationExplorer />
+-            </section>
+-          </div>
+-        )}
+-
+-        {visited.includes('waves') && (
+-          <div className="space-y-4" hidden={activeTab !== 'waves'}>
+-            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+-              <WaveEcosystemPanel />
+-            </section>
+-            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+-              <TidalSalinityPanel />
+-            </section>
+-          </div>
+-        )}
+-
+-        {visited.includes('live') && (
+-          <section hidden={activeTab !== 'live'}>
+-            <LiveMarinePanel />
+-          </section>
+-        )}
+-
+-        {visited.includes('logbook') && (
+-          <section hidden={activeTab !== 'logbook'}>
+-            <LensFeedButton domain="ocean" />
+-            <SpotLog />
+-          </section>
+-        )}
+-
+-        {activeTab === 'map' && (
+-          <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+-            <h3 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+-              <Map className="w-4 h-4 text-cyan-400" /> Logged Spots
+-            </h3>
+-            <MapView
+-              markers={spots
+-                .filter((s) => s.lat != null && s.lon != null)
+-                .map((s) => ({ lat: s.lat as number, lng: s.lon as number, label: s.name, popup: `${s.kind}${s.notes ? ` — ${s.notes}` : ''}` }))}
+-              className="h-[500px]"
+-              center={[0, -30]}
+-              zoom={3}
+-            />
+-            {spots.length === 0 && (
+-              <p className="text-[11px] text-gray-500 mt-2">No geotagged spots yet — add one with coordinates in the Logbook tab.</p>
+-            )}
+-          </div>
+-        )}
+-
+-        <RealtimeDataPanel data={insights} />
+-
+-        {/* Live Web Feed */}
+-        <div className="px-4 mb-2">
+-          <LensFeedPanel lensId="ocean" />
+-        </div>
+-
+-        {/* Live Wikipedia oceanography reference. */}
+-        <WikipediaSearchPanel domain="ocean" title="Wikipedia · oceanography" />
+-      </div>
++        <TideStaff />
+       </NorthStarFrame>
+     </LensShell>
+   );
+diff --git a/concord-frontend/components/ocean/TideStaff.tsx b/concord-frontend/components/ocean/TideStaff.tsx
+new file mode 100644
+index 0000000000..4968ea03d6
+--- /dev/null
++++ b/concord-frontend/components/ocean/TideStaff.tsx
+@@ -0,0 +1,798 @@
++'use client';
++
++/**
++ * Ocean — The Tide Staff (approved Ramaj 2026-12-22 11:08 ET).
++ * Rooms once: Tides · Waves & Water · Live Vessels · Logbook · Alerts.
++ * Weathered timber staff, enamel white, depth-band blues, harbour
++ * red sole action. Waterline rises only to NOAA observed readings;
++ * dashed prediction joins NOAA high/low extremes (interpolation
++ * labelled); gap computed server-side at the latest reading.
++ * No invented station, vessels, weather, or alert state.
++ */
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Tides', 'Waves & Water', 'Live Vessels', 'Logbook', 'Alerts'] as const;
++type Tab = (typeof TABS)[number];
++const RED = '#C0392B';
++const DEEP = '#1D4E79';
++const STATION_KEY = 'ocean:station';
++
++async function run(action: string, input: Record<string, unknown> = {}, inlineError = false) {
++  const r: any = inlineError
++    ? await lensRun({ domain: 'ocean', action, input, inlineError: true })
++    : await lensRun('ocean', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++const fmtLocal = (iso: string | null | undefined) => iso
++  ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
++  : '—';
++const fmtHeight = (v: number | null | undefined, unit: string) =>
++  v == null || !Number.isFinite(v) ? '—' : `${Math.round(v * 100) / 100} ${unit}`;
++
++function interpPrediction(preds: any[], tMs: number): number | null {
++  if (!preds.length) return null;
++  const before = [...preds].reverse().find((x) => Date.parse(x.time) <= tMs);
++  const after = preds.find((x) => Date.parse(x.time) > tMs);
++  if (before && after) {
++    const frac = (tMs - Date.parse(before.time)) / (Date.parse(after.time) - Date.parse(before.time));
++    return before.height + (after.height - before.height) * (1 - Math.cos(Math.PI * frac)) / 2;
++  }
++  return (before || after)?.height ?? null;
++}
++
++function TideChart({ tide, stationName }: { tide: any; stationName: string }) {
++  const W = 960, H = 390, x0 = 118, x1 = 930, y0 = 34, y1 = 322;
++  const obs: any[] = tide?.observed || [];
++  const preds: any[] = tide?.predictions || [];
++  const unit = tide?.heightUnit || 'm';
++  const centre = tide?.latestObserved ? Date.parse(tide.latestObserved.time)
++    : tide?.when ? Date.parse(tide.when) : null;
++  const tMin = centre ? centre - 18 * 3600000 : 0;
++  const tMax = centre ? centre + 24 * 3600000 : 1;
++  const inWindow = (x: any) => { const t = Date.parse(x.time); return t >= tMin && t <= tMax; };
++  const obsWindow = centre ? obs.filter(inWindow) : obs;
++  const allHeights = [...obsWindow, ...preds.filter(inWindow)].map((x) => x.height).filter(Number.isFinite);
++  const hMin = allHeights.length ? Math.floor((Math.min(...allHeights, 0) - 0.3) * 2) / 2 : 0;
++  const hMax = allHeights.length ? Math.ceil((Math.max(...allHeights, 1) + 0.3) * 2) / 2 : 4;
++  const X = (t: number) => x0 + ((t - tMin) / Math.max(1, tMax - tMin)) * (x1 - x0);
++  const Y = (h: number) => y1 - ((h - hMin) / Math.max(1, hMax - hMin)) * (y1 - y0);
++  const obsLine = obsWindow.map((x) => `${X(Date.parse(x.time))},${Y(x.height)}`).join(' ');
++  const obsArea = obsWindow.length
++    ? `M ${X(Date.parse(obsWindow[0].time))} ${y1} L ${obsWindow.map((x) => `${X(Date.parse(x.time))} ${Y(x.height)}`).join(' L ')} L ${X(Date.parse(obsWindow[obsWindow.length - 1].time))} ${y1} Z`
++    : '';
++  const predPts: string[] = [];
++  if (preds.length > 1) {
++    const step = Math.max(1, Math.floor((tMax - tMin) / 160));
++    for (let t = tMin; t <= tMax; t += step) {
++      const h = interpPrediction(preds, t);
++      if (h != null) predPts.push(`${X(t)},${Y(h)}`);
++    }
++  }
++  const latest = tide?.latestObserved;
++  const marks = [];
++  for (let h = Math.ceil(hMin); h <= hMax; h += 1) marks.push(h);
++  return (
++    <svg viewBox={`0 0 ${W} ${H}`} role="img" className="w-full"
++      aria-label={latest
++        ? `Tide staff for ${stationName}: observed ${fmtHeight(latest.height, unit)} at ${fmtLocal(latest.time)}, gap ${tide.gap == null ? 'unknown' : `${tide.gap} ${unit}`}`
++        : 'Tide staff, no observed waterline loaded'}>
++      <defs>
++        <linearGradient id="staff-timber" x1="0" x2="1">
++          <stop offset="0%" stopColor="#7A5636" /><stop offset="55%" stopColor="#5D4028" /><stop offset="100%" stopColor="#7A5636" />
++        </linearGradient>
++        <linearGradient id="staff-water" x1="0" y1="0" x2="0" y2="1">
++          <stop offset="0%" stopColor="#7FB8DC" /><stop offset="100%" stopColor={DEEP} />
++        </linearGradient>
++      </defs>
++      <rect x="0" y="0" width={W} height={H} fill="#EEF4F8" rx="14" />
++      <rect x={x0 - 74} y="14" width="62" height={y1 - 4} fill="url(#staff-timber)" rx="5" />
++      {marks.map((h) => (
++        <g key={h}>
++          <line x1={x0} x2={x1} y1={Y(h)} y2={Y(h)} stroke="#C7D8E4" strokeDasharray="3 5" />
++          <text x={x0 - 43} y={Y(h) + 4} fontSize="12.5" fontWeight="800" textAnchor="middle" fill="#F7F5EF">{h} {unit}</text>
++          <line x1={x0 - 18} x2={x0 - 4} y1={Y(h)} y2={Y(h)} stroke="#F7F5EF" strokeWidth="2.5" />
++        </g>
++      ))}
++      <text x={x0 - 43} y={y1 + 26} fontSize="12" fontWeight="900" textAnchor="middle" fill="#5D4028">TIDE</text>
++      <text x={x0 - 43} y={y1 + 42} fontSize="12" fontWeight="900" textAnchor="middle" fill="#5D4028">STAFF</text>
++      {obsArea && <path d={obsArea} fill="url(#staff-water)" opacity="0.88" />}
++      {predPts.length > 1 && (
++        <polyline points={predPts.join(' ')} fill="none" stroke={DEEP} strokeWidth="2.6" strokeDasharray="8 6" />
++      )}
++      {obsWindow.length > 1 && <polyline points={obsLine} fill="none" stroke="#123A5C" strokeWidth="3.2" />}
++      {preds.filter((p) => Date.parse(p.time) >= tMin && Date.parse(p.time) <= tMax).slice(0, 8).map((p) => (
++        <g key={p.time + p.type}>
++          <circle cx={X(Date.parse(p.time))} cy={Y(p.height)} r="5" fill="#FFF" stroke={DEEP} strokeWidth="2.5" />
++          <text x={X(Date.parse(p.time))} y={Y(p.height) + (p.type === 'high' ? -14 : 24)}
++            fontSize="12.5" fontWeight="800" textAnchor="middle" fill="#123A5C"
++            stroke="#EEF4F8" strokeWidth="3.5" paintOrder="stroke">
++            {p.type === 'high' ? 'High' : 'Low'} {fmtHeight(p.height, unit)}
++          </text>
++        </g>
++      ))}
++      {latest && (
++        <g>
++          <line x1={X(Date.parse(latest.time))} x2={X(Date.parse(latest.time))} y1={y0} y2={y1} stroke={RED} strokeWidth="2" />
++          <circle cx={X(Date.parse(latest.time))} cy={Y(latest.height)} r="6.5" fill={RED} stroke="#FFF" strokeWidth="2" />
++          <text x={X(Date.parse(latest.time))} y={y0 - 10} fontSize="13" fontWeight="900" textAnchor="middle" fill={RED}>
++            Latest {fmtLocal(latest.time)}
++          </text>
++        </g>
++      )}
++      {!latest && (
++        <text x={(x0 + x1) / 2} y={(y0 + y1) / 2} fontSize="19" fontWeight="800" textAnchor="middle" fill="#41617C">
++          {tide ? 'No observed waterline from NOAA for this window' : 'Choose a NOAA station — no waterline invented'}
++        </text>
++      )}
++      <g fontSize="13" fontWeight="800" fill="#123A5C">
++        <line x1={x1 - 250} x2={x1 - 214} y1="24" y2="24" stroke="#123A5C" strokeWidth="3.2" />
++        <text x={x1 - 206} y="28">Observed</text>
++        <line x1={x1 - 118} x2={x1 - 82} y1="24" y2="24" stroke={DEEP} strokeWidth="2.6" strokeDasharray="8 6" />
++        <text x={x1 - 74} y="28">Predicted</text>
++      </g>
++      <text x={x0} y={H - 12} fontSize="12" fill="#41617C">
++        Heights {unit}, datum MLLW · times shown in your timezone · dashed line interpolates NOAA high/low extremes
++      </text>
++    </svg>
++  );
++}
++
++export function TideStaff() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Tides');
++  const [busy, setBusy] = useState(false);
++  const [fetching, setFetching] = useState('');
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [station, setStation] = useState({ id: '', name: '', units: 'metric' });
++  const [tide, setTide] = useState<any>(null);
++  const [tideError, setTideError] = useState('');
++  const [directory, setDirectory] = useState<any>(null);
++  const [dirState, setDirState] = useState('');
++  const [dirQuery, setDirQuery] = useState('');
++  const [coords, setCoords] = useState({ lat: '', lon: '' });
++  const [forecast, setForecast] = useState<any>(null);
++  const [surf, setSurf] = useState<any>(null);
++  const [buoyId, setBuoyId] = useState('');
++  const [buoy, setBuoy] = useState<any>(null);
++  const [waveForm, setWaveForm] = useState({ height: '', period: '', wind: '' });
++  const [wave, setWave] = useState<any>(null);
++  const [salinityText, setSalinityText] = useState('');
++  const [salinity, setSalinity] = useState<any>(null);
++  const [bbox, setBbox] = useState({ lat: '', lon: '', span: '0.5' });
++  const [vessels, setVessels] = useState<any>(null);
++  const [spotForm, setSpotForm] = useState({ name: '', kind: 'surf', lat: '', lon: '', stationId: '', notes: '' });
++  const [sessionForm, setSessionForm] = useState({ spotId: '', date: '', waveHeightM: '', waterTempC: '', conditions: '', rating: '4', notes: '' });
++  const [alertForm, setAlertForm] = useState({ stationId: '', stationName: '', tideType: 'both', leadMinutes: '60', label: '' });
++  const [alertCheck, setAlertCheck] = useState<any>(null);
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async () => {
++    try { setBoard(await run('staff-board')); }
++    catch (e: any) { setLoadError(String(e.message || e)); }
++  }, []);
++  useEffect(() => {
++    try {
++      const raw = localStorage.getItem(STATION_KEY);
++      if (raw) {
++        const p = JSON.parse(raw);
++        if (p.id) { setStation({ id: p.id, name: p.name || '', units: p.units || 'metric' }); setAlertForm((f) => ({ ...f, stationId: p.id, stationName: p.name || '' })); }
++      }
++    } catch { /* no saved station */ }
++    void load();
++  }, [load]);
++
++  const act = async (fn: () => Promise<any>, note?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note); else if (note) setNotice(note);
++      if (r?.board) setBoard(r.board); else await load();
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++  const external = async (label: string, fn: () => Promise<any>, set: (v: any) => void, unavailable: string) => {
++    setBusy(true); setError(''); setFetching(label);
++    try { set(await fn()); }
++    catch { set({ unavailable }); }
++    finally { setBusy(false); setFetching(''); }
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Raising the tide staff…'}</p>;
++
++  const panel = 'rounded-2xl border border-[#B9CBD8] bg-[#FDFCF8] p-4 shadow-[0_2px_0_rgba(29,78,121,0.14)]';
++  const input = 'w-full min-h-11 rounded-xl border border-[#9FB6C6] bg-white px-3 py-2 text-sm text-[#17344A] placeholder:text-[#17344A]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border-2 border-[#6B4A2F]/50 px-4 py-2 text-sm font-extrabold text-[#17344A] disabled:opacity-50';
++  const unit = tide?.heightUnit || (station.units === 'english' ? 'ft' : 'm');
++  const nextCheck = alertCheck?.alerts?.filter((a: any) => a.notifyAt)
++    ?.sort((a: any, b: any) => String(a.notifyAt).localeCompare(String(b.notifyAt)))[0];
++
++  const fetchTide = async (id: string, name: string, units: string) => {
++    setBusy(true); setError(''); setTideError(''); setFetching('tide from NOAA CO-OPS');
++    try {
++      const r = await run('staff-tide', { stationId: id, units }, true);
++      setTide(r);
++      try { localStorage.setItem(STATION_KEY, JSON.stringify({ id, name, units })); } catch { /* storage off */ }
++      setNotice(`NOAA tide read for station ${id}${name ? ` (${name})` : ''} · fetched ${fmtLocal(r.fetchedAt)}.`);
++    } catch {
++      setTide(null);
++      setTideError('NOAA tide data unreachable from this server — no waterline or prediction shown in its place.');
++    } finally { setBusy(false); setFetching(''); }
++  };
++
++  return (
++    <section aria-label="Ocean The Tide Staff" className="rounded-[24px] bg-[#E8EEF2] p-3 text-[#17344A] sm:p-5"
++      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(29,78,121,0.055) 0 1px, transparent 1px 26px)' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Tide Staff rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
++              style={tab === t ? { backgroundColor: DEEP, color: '#F7F5EF' } : { color: '#17344A', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.counts.spots} spots · {board.counts.sessions} sessions · {board.counts.alertsEnabled}/{board.counts.alerts} alerts on
++          {tide?.latestObserved ? ` · observed ${fmtHeight(tide.latestObserved.height, unit)}` : ''}
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#B9CBD8] bg-[#FDFCF8] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#6B4A2F]/60 bg-[#FDFCF8] px-4 py-2.5 text-sm font-semibold">{error}</p>}
++      {fetching && <p role="status" className="mt-3 text-sm font-bold">Fetching {fetching}…</p>}
++
++      {tab === 'Tides' && (
++        <div className="mt-4 space-y-4">
++          <div className={panel}>
++            <div className="flex flex-wrap items-end justify-between gap-3">
++              <div>
++                <h3 className="text-[20px] font-black">{station.name || (station.id ? `Station ${station.id}` : 'No station chosen')} — tide height</h3>
++                {tide?.latestObserved ? (
++                  <p className="text-[15px]">
++                    <strong className="text-[34px] font-black leading-none">{fmtHeight(tide.latestObserved.height, unit)}</strong>{' '}
++                    observed at {fmtLocal(tide.latestObserved.time)} · NOAA CO-OPS · station {tide.stationId}
++                    {tide.gap != null && tide.predictedAtLatest != null && (
++                      <> · <strong>{Math.abs(tide.gap)} {unit} {tide.gap >= 0 ? 'above' : 'below'} prediction</strong>
++                      {' '}(predicted {fmtHeight(tide.predictedAtLatest, unit)}, interpolated)</>
++                    )}
++                  </p>
++                ) : (
++                  <p className="text-sm opacity-75">Waterline rises only to a NOAA observed reading. Nothing is plotted until a station read succeeds.</p>
++                )}
++              </div>
++              <p className="flex gap-2 text-[13px] font-extrabold">
++                <span className="rounded-full bg-[#DCEBF5] px-3 py-2">Next high {tide?.nextHigh ? `${fmtHeight(tide.nextHigh.height, unit)} · ${fmtLocal(tide.nextHigh.time)}` : '—'}</span>
++                <span className="rounded-full bg-[#DCEBF5] px-3 py-2">Next low {tide?.nextLow ? `${fmtHeight(tide.nextLow.height, unit)} · ${fmtLocal(tide.nextLow.time)}` : '—'}</span>
++              </p>
++            </div>
++            <div className="mt-3 overflow-hidden rounded-2xl border border-[#B9CBD8]">
++              <TideChart tide={tide} stationName={station.name || station.id || 'chosen station'} />
++            </div>
++            {tideError && <p role="alert" className="mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: RED }}>{tideError}</p>}
++            {tide && <p className="mt-2 text-[12px] opacity-65">{tide.basis} {tide.note}</p>}
++          </div>
++
++          <div className="grid items-start gap-4 lg:grid-cols-2">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!station.id.trim()) { setError('Enter a NOAA station ID, or pick one from the directory.'); return; }
++              await fetchTide(station.id.trim(), station.name.trim(), station.units);
++            }}>
++              <h3 className="text-[17px] font-black">NOAA station</h3>
++              <p className="text-[12.5px] opacity-70">Saved on this device only. Example from the dossier: Boston 8443970 — entered by you, never assumed.</p>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="NOAA station ID" required className={input} value={station.id}
++                  onChange={(e) => setStation({ ...station, id: e.target.value })} placeholder="Station ID" />
++                <input aria-label="Station name" className={input} value={station.name}
++                  onChange={(e) => setStation({ ...station, name: e.target.value })} placeholder="Station name (your label)" />
++                <select aria-label="Height units" className={input} value={station.units}
++                  onChange={(e) => setStation({ ...station, units: e.target.value })}>
++                  <option value="metric">Metric (m)</option>
++                  <option value="english">English (ft)</option>
++                </select>
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: RED }}>Read tide</button>
++              {board.spots.filter((s: any) => s.stationId).length > 0 && (
++                <p className="mt-3 flex flex-wrap gap-2">
++                  {board.spots.filter((s: any) => s.stationId).map((s: any) => (
++                    <button key={s.id} type="button" disabled={busy} className={ghost}
++                      onClick={() => { setStation({ ...station, id: s.stationId, name: s.name }); void fetchTide(s.stationId, s.name, station.units); }}>
++                      {s.name} · {s.stationId}
++                    </button>
++                  ))}
++                </p>
++              )}
++            </form>
++
++            <div className={panel}>
++              <h3 className="text-[17px] font-black">Station directory</h3>
++              <p className="text-[12.5px] opacity-70">NOAA MDAPI tide-prediction stations by state, fetched on request. Distances are not claimed — pick by name/coordinates.</p>
++              <form className="mt-2 flex gap-2" onSubmit={async (e) => {
++                e.preventDefault();
++                await external('station directory from NOAA MDAPI',
++                  () => run('noaa-stations', { state: dirState.trim().toUpperCase() || undefined, type: 'tidepredictions' }, true),
++                  setDirectory, 'NOAA station directory unreachable from this server');
++              }}>
++                <input aria-label="Directory state" className={input} value={dirState}
++                  onChange={(e) => setDirState(e.target.value)} placeholder="State, e.g. MA" maxLength={2} />
++                <button type="submit" disabled={busy} className={ghost}>Fetch stations</button>
++              </form>
++              {directory?.unavailable && <p className="mt-2 text-sm font-bold">Directory unavailable: {directory.unavailable}.</p>}
++              {directory?.stations && (
++                <>
++                  <input aria-label="Search stations" className={`${input} mt-2`} value={dirQuery}
++                    onChange={(e) => setDirQuery(e.target.value)} placeholder={`Search ${directory.count} stations`} />
++                  <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
++                    {directory.stations
++                      .filter((s: any) => `${s.name} ${s.id} ${s.state}`.toLowerCase().includes(dirQuery.toLowerCase()))
++                      .slice(0, 30)
++                      .map((s: any) => (
++                        <li key={s.id}>
++                          <button type="button" disabled={busy}
++                            className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5 text-left text-[13.5px]"
++                            onClick={() => { setStation({ ...station, id: s.id, name: s.name }); void fetchTide(s.id, s.name, station.units); }}>
++                            <strong>{s.name}</strong>
++                            <span className="opacity-65">{s.state} · {s.id} · {s.latitude}, {s.longitude}</span>
++                          </button>
++                        </li>
++                      ))}
++                  </ul>
++                  <p className="mt-1 text-[12px] opacity-65">Source NOAA MDAPI · showing up to 30 matches.</p>
++                </>
++              )}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Waves & Water' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Marine forecast</h3>
++            <p className="text-[12.5px] opacity-70">Open-Meteo Marine hourly wave/swell/SST at coordinates you enter or a saved spot. Forecast, not observation.</p>
++            <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
++              e.preventDefault();
++              await external('marine forecast from Open-Meteo',
++                () => run('marine-forecast', { lat: Number(coords.lat), lon: Number(coords.lon), hours: 48 }, true),
++                setForecast, 'Open-Meteo Marine unreachable from this server');
++            }}>
++              <input aria-label="Forecast latitude" type="number" step="any" required className={input} value={coords.lat}
++                onChange={(e) => setCoords({ ...coords, lat: e.target.value })} placeholder="Latitude" />
++              <input aria-label="Forecast longitude" type="number" step="any" required className={input} value={coords.lon}
++                onChange={(e) => setCoords({ ...coords, lon: e.target.value })} placeholder="Longitude" />
++              <button type="submit" disabled={busy} className={`${primary} col-span-2`} style={{ backgroundColor: RED }}>Fetch marine forecast</button>
++            </form>
++            {board.spots.filter((s: any) => s.lat != null && s.lon != null).length > 0 && (
++              <p className="mt-2 flex flex-wrap gap-2">
++                {board.spots.filter((s: any) => s.lat != null && s.lon != null).map((s: any) => (
++                  <button key={s.id} type="button" className={ghost}
++                    onClick={() => setCoords({ lat: String(s.lat), lon: String(s.lon) })}>
++                    Use {s.name}
++                  </button>
++                ))}
++              </p>
++            )}
++            {forecast?.unavailable && <p className="mt-3 text-sm font-bold">Forecast unavailable: {forecast.unavailable}. No waves invented.</p>}
++            {forecast?.series && (
++              <div className="mt-3">
++                <p className="text-[14px]"><strong>Peak wave {forecast.peakWaveHeight ?? '—'} m</strong> over {forecast.hours} forecast hours ·
++                  first hour wave {forecast.series[0]?.waveHeight ?? '—'} m · period {forecast.series[0]?.wavePeriod ?? '—'} s ·
++                  SST {forecast.series.find((x: any) => x.seaSurfaceTemp != null)?.seaSurfaceTemp ?? '—'} °C · source Open-Meteo Marine</p>
++                <svg viewBox="0 0 640 150" className="mt-2 w-full" role="img" aria-label="Forecast wave height series">
++                  {forecast.series.map((x: any, i: number) => {
++                    const max = Math.max(0.5, forecast.peakWaveHeight || 0.5);
++                    const h = x.waveHeight == null ? 0 : (x.waveHeight / max) * 118;
++                    return <rect key={x.time} x={8 + i * 13} y={132 - h} width="9" height={h} rx="2" fill={DEEP} opacity="0.82" />;
++                  })}
++                  <text x="8" y="148" fontSize="11" fill="#41617C">Hourly forecast wave height (m), GMT series as returned</text>
++                </svg>
++              </div>
++            )}
++            <div className="mt-4 border-t border-[#B9CBD8] pt-3">
++              <h4 className="text-[15px] font-extrabold">Surf score</h4>
++              <p className="text-[12.5px] opacity-70">Derived score from Open-Meteo swell/period/wind/chop at the 12:00 GMT forecast slice: 40% swell height (ideal ~2.5 m) + 30% period + 20% low wind + 10% low chop. A planning score, not a safety verdict.</p>
++              <button type="button" disabled={busy || !coords.lat || !coords.lon} className={`${ghost} mt-2`}
++                onClick={() => void external('surf score inputs from Open-Meteo',
++                  () => run('surf-score', { lat: Number(coords.lat), lon: Number(coords.lon) }, true),
++                  setSurf, 'Open-Meteo unreachable from this server')}>
++                Score these coordinates
++              </button>
++              {surf?.unavailable && <p className="mt-2 text-sm font-bold">Surf score unavailable: {surf.unavailable}.</p>}
++              {surf && !surf.unavailable && (
++                <p className="mt-2 text-[14px]"><strong>{surf.score}/100 · {surf.rating}</strong> — swell {surf.components.swellHeightM} m @ {surf.components.swellPeriodS} s ·
++                  wind-wave {surf.components.windWaveHeightM} m · wind {surf.components.windSpeedKmh} km/h · source Open-Meteo</p>
++              )}
++            </div>
++          </div>
++
++          <div className="space-y-4">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">NDBC buoy</h3>
++              <p className="text-[12.5px] opacity-70">NOAA NDBC realtime observation for a buoy ID you enter. Missing fields stay missing.</p>
++              <form className="mt-2 flex gap-2" onSubmit={async (e) => {
++                e.preventDefault();
++                await external('buoy observation from NOAA NDBC',
++                  () => run('ndbc-buoy', { buoyId }, true), setBuoy, 'NOAA NDBC unreachable from this server');
++              }}>
++                <input aria-label="Buoy ID" required className={input} value={buoyId}
++                  onChange={(e) => setBuoyId(e.target.value)} placeholder="Buoy ID" />
++                <button type="submit" disabled={busy} className={ghost}>Read buoy</button>
++              </form>
++              {buoy?.unavailable && <p className="mt-2 text-sm font-bold">Buoy unavailable: {buoy.unavailable}.</p>}
++              {buoy && !buoy.unavailable && (
++                <p className="mt-2 text-[14px] leading-relaxed">
++                  <strong>Buoy {buoy.buoyId}</strong> · observed {fmtLocal(buoy.observedAt)} · wave {buoy.waveHeightM ?? '—'} m ·
++                  dominant period {buoy.dominantWavePeriodS ?? '—'} s · wind {buoy.windSpeedMs ?? '—'} m/s ·
++                  water {buoy.waterTempC ?? '—'} °C · air {buoy.airTempC ?? '—'} °C · source NOAA NDBC
++                </p>
++              )}
++            </div>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Wave calculator</h3>
++              <p className="text-[12.5px] opacity-70">Entered height/period only: wavelength 1.56·T², deep-water speed 1.56·T, energy density from height. Not a forecast.</p>
++              <form className="mt-2 grid grid-cols-3 gap-2" onSubmit={async (e) => {
++                e.preventDefault();
++                const r = await act(() => run('waveAnalysis', {
++                  waveHeightMeters: Number(waveForm.height), wavePeriodSeconds: Number(waveForm.period),
++                  windSpeedKnots: waveForm.wind === '' ? undefined : Number(waveForm.wind),
++                }));
++                if (r) setWave(r);
++              }}>
++                <input aria-label="Wave height metres" type="number" step="any" min="0" required className={input} value={waveForm.height}
++                  onChange={(e) => setWaveForm({ ...waveForm, height: e.target.value })} placeholder="Height m" />
++                <input aria-label="Wave period seconds" type="number" step="any" min="0" required className={input} value={waveForm.period}
++                  onChange={(e) => setWaveForm({ ...waveForm, period: e.target.value })} placeholder="Period s" />
++                <input aria-label="Wind knots" type="number" step="any" className={input} value={waveForm.wind}
++                  onChange={(e) => setWaveForm({ ...waveForm, wind: e.target.value })} placeholder="Wind kt" />
++                <button type="submit" disabled={busy} className={`${ghost} col-span-3`}>Compute wave</button>
++              </form>
++              {wave && wave.status !== 'NOT_COMPUTED' && (
++                <p className="mt-2 text-[14px]">Wavelength {wave.wavelength} · speed {wave.speed} · energy {wave.energyDensity} ·
++                  sea state {wave.seaState}{wave.beaufortScale != null ? ` · Beaufort ${wave.beaufortScale}` : ''}. {wave.navigationAdvisory}</p>
++              )}
++              {wave?.status === 'NOT_COMPUTED' && <p className="mt-2 text-sm font-bold">{wave.message}</p>}
++            </div>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Salinity profile</h3>
++              <p className="text-[12.5px] opacity-70">One reading per line: depth, salinity, temperature (temperature optional). Lines without depth+salinity are dropped, never defaulted.</p>
++              <form className="mt-2" onSubmit={async (e) => {
++                e.preventDefault();
++                const readings = salinityText.split('\n').map((line) => {
++                  const [depth, salinity, temperature] = line.split(/[,\s]+/).filter(Boolean);
++                  return { depth: depth === undefined ? undefined : Number(depth), salinity: salinity === undefined ? undefined : Number(salinity), temperature: temperature === undefined ? undefined : Number(temperature) };
++                });
++                const r = await act(() => run('salinityProfile', { readings }));
++                if (r) setSalinity(r);
++              }}>
++                <textarea aria-label="Salinity readings" className={`${input} min-h-24`} value={salinityText}
++                  onChange={(e) => setSalinityText(e.target.value)} placeholder={'0, 30, 18\n10, 34, 12'} />
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Build profile</button>
++              </form>
++              {salinity?.readings?.length > 0 && (
++                <p className="mt-2 text-[14px]">{salinity.readings.length} readings · mean salinity {salinity.avgSalinity} ·
++                  max depth {salinity.maxDepth} · halocline {salinity.haloclineDepth} · {salinity.waterMass}. {salinity.basis}</p>
++              )}
++              {salinity && salinity.readings?.length === 0 && <p className="mt-2 text-sm font-bold">{salinity.message}</p>}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Live Vessels' && (
++        <div className={`${panel} mt-4`}>
++          <h3 className="text-[19px] font-black">Live vessels (AIS)</h3>
++          {!board.aisConfigured ? (
++            <div className="mt-3 rounded-2xl border-2 border-dashed border-[#9FB6C6] bg-[#EEF4F8] p-5">
++              <p className="text-[17px] font-extrabold">AIS feed not connected yet — live positions unavailable.</p>
++              <p className="mt-1 text-sm opacity-80">
++                No vessel count, dots, or sample traffic are shown. An operator can configure an AISHub
++                contributor username on the server (<code>AISHUB_USERNAME</code>); credentials are never
++                entered or stored in this lens.
++              </p>
++            </div>
++          ) : (
++            <>
++              <p className="text-[12.5px] opacity-70">AISHub feed configured on the server. Fetch a bounding box around coordinates you enter; positions are as reported by AIS.</p>
++              <form className="mt-2 grid grid-cols-3 gap-2" onSubmit={async (e) => {
++                e.preventDefault();
++                const lat = Number(bbox.lat), lon = Number(bbox.lon), span = Number(bbox.span) || 0.5;
++                await external('vessels from AISHub',
++                  () => run('ais-vessels', { latMin: lat - span, latMax: lat + span, lonMin: lon - span, lonMax: lon + span }, true),
++                  setVessels, 'AISHub unreachable from this server');
++              }}>
++                <input aria-label="Vessel centre latitude" type="number" step="any" required className={input} value={bbox.lat}
++                  onChange={(e) => setBbox({ ...bbox, lat: e.target.value })} placeholder="Centre latitude" />
++                <input aria-label="Vessel centre longitude" type="number" step="any" required className={input} value={bbox.lon}
++                  onChange={(e) => setBbox({ ...bbox, lon: e.target.value })} placeholder="Centre longitude" />
++                <input aria-label="Vessel box span degrees" type="number" step="any" min="0.01" className={input} value={bbox.span}
++                  onChange={(e) => setBbox({ ...bbox, span: e.target.value })} placeholder="Span °" />
++                <button type="submit" disabled={busy} className={`${primary} col-span-3`} style={{ backgroundColor: RED }}>Fetch vessels</button>
++              </form>
++              {vessels?.unavailable && <p className="mt-3 text-sm font-bold">Vessels unavailable: {vessels.unavailable}.</p>}
++              {vessels?.vessels && (
++                <div className="mt-3">
++                  <p className="font-extrabold">{vessels.count} vessels reported in the box · source AISHub</p>
++                  {vessels.vessels.slice(0, 30).map((v: any) => (
++                    <p key={v.mmsi} className="mt-1.5 rounded-lg bg-black/5 px-3 py-2 text-[13.5px]">
++                      <strong>{v.name}</strong> · {v.type} · {v.lat}, {v.lon} · {v.speed} kn · course {v.heading}°
++                      {v.destination ? ` · to ${v.destination}` : ''}{v.lastSeen ? ` · last seen ${v.lastSeen}` : ''}
++                    </p>
++                  ))}
++                </div>
++              )}
++            </>
++          )}
++        </div>
++      )}
++
++      {tab === 'Logbook' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Spots ({board.counts.spots})</h3>
++            {board.spots.length === 0 && <p className="mt-2 text-sm opacity-75">No spots yet. Add a harbour, break, dive site, or fishing mark you actually use.</p>}
++            {board.spots.map((s: any) => (
++              <p key={s.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{s.name}</strong>
++                <span className="opacity-70">{s.kind}{s.lat != null ? ` · ${s.lat}, ${s.lon}` : ' · no coordinates'}{s.stationId ? ` · station ${s.stationId}` : ''}</span>
++                <span className="font-bold">{s.sessionCount} sessions</span>
++                {s.notes && <span className="opacity-70">— {s.notes}</span>}
++                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
++                  onClick={() => void act(() => run('spot-delete', { id: s.id }), `Spot “${s.name}” deleted with its sessions.`)}>
++                  Delete
++                </button>
++              </p>
++            ))}
++            <form className="mt-4 border-t border-[#B9CBD8] pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('spot-add', {
++                  name: spotForm.name, kind: spotForm.kind,
++                  lat: spotForm.lat === '' ? undefined : Number(spotForm.lat),
++                  lon: spotForm.lon === '' ? undefined : Number(spotForm.lon),
++                  stationId: spotForm.stationId || undefined, notes: spotForm.notes,
++                });
++                return { ...res, note: `Spot “${res.spot.name}” recorded (${res.spot.kind}).` };
++              });
++              if (r) setSpotForm({ name: '', kind: 'surf', lat: '', lon: '', stationId: '', notes: '' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <input aria-label="Spot name" required className={`${input} col-span-2`} value={spotForm.name}
++                  onChange={(e) => setSpotForm({ ...spotForm, name: e.target.value })} placeholder="Spot name" />
++                <select aria-label="Spot kind" className={input} value={spotForm.kind}
++                  onChange={(e) => setSpotForm({ ...spotForm, kind: e.target.value })}>
++                  {['surf', 'dive', 'fishing', 'swim', 'other'].map((x) => <option key={x} value={x}>{x}</option>)}
++                </select>
++                <input aria-label="Spot station ID" className={input} value={spotForm.stationId}
++                  onChange={(e) => setSpotForm({ ...spotForm, stationId: e.target.value })} placeholder="NOAA station ID" />
++                <input aria-label="Spot latitude" type="number" step="any" className={input} value={spotForm.lat}
++                  onChange={(e) => setSpotForm({ ...spotForm, lat: e.target.value })} placeholder="Latitude" />
++                <input aria-label="Spot longitude" type="number" step="any" className={input} value={spotForm.lon}
++                  onChange={(e) => setSpotForm({ ...spotForm, lon: e.target.value })} placeholder="Longitude" />
++                <input aria-label="Spot notes" className={`${input} col-span-2`} value={spotForm.notes}
++                  onChange={(e) => setSpotForm({ ...spotForm, notes: e.target.value })} placeholder="Notes" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: RED }}>Add spot</button>
++            </form>
++          </div>
++
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Sessions ({board.counts.sessions})</h3>
++            <p className="text-[12.5px] opacity-70">
++              {board.avgRating != null ? `Average rating ${board.avgRating}/5 across ${board.ratedCount} rated sessions.` : 'No rated sessions yet.'}
++              {' '}Conditions are your record, not a feed.
++            </p>
++            {board.sessions.slice(0, 12).map((x: any) => (
++              <p key={x.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{x.spotName}</strong><span>{x.date}</span>
++                {x.rating != null && <span>{'★'.repeat(x.rating)}{'☆'.repeat(5 - x.rating)}</span>}
++                {x.waveHeightM != null && <span>wave {x.waveHeightM} m</span>}
++                {x.waterTempC != null && <span>water {x.waterTempC} °C</span>}
++                {x.conditions && <span className="opacity-70">{x.conditions}</span>}
++                {x.notes && <span className="opacity-70">— {x.notes}</span>}
++                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
++                  onClick={() => void act(() => run('session-delete', { id: x.id }), 'Session deleted.')}>
++                  Delete
++                </button>
++              </p>
++            ))}
++            <form className="mt-4 border-t border-[#B9CBD8] pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const spotId = sessionForm.spotId || board.spots[0]?.id;
++              if (!spotId) { setError('Add a spot first.'); return; }
++              const r = await act(async () => {
++                const res = await run('session-log', {
++                  spotId, date: sessionForm.date || undefined,
++                  waveHeightM: sessionForm.waveHeightM === '' ? undefined : Number(sessionForm.waveHeightM),
++                  waterTempC: sessionForm.waterTempC === '' ? undefined : Number(sessionForm.waterTempC),
++                  conditions: sessionForm.conditions, rating: Number(sessionForm.rating), notes: sessionForm.notes,
++                });
++                return { ...res, note: `Session at ${res.session.spotName} logged for ${res.session.date}.` };
++              });
++              if (r) setSessionForm({ spotId: '', date: '', waveHeightM: '', waterTempC: '', conditions: '', rating: '4', notes: '' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <select aria-label="Session spot" className={input} value={sessionForm.spotId}
++                  onChange={(e) => setSessionForm({ ...sessionForm, spotId: e.target.value })}>
++                  <option value="">First spot</option>
++                  {board.spots.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
++                </select>
++                <input aria-label="Session date" type="date" className={input} value={sessionForm.date}
++                  onChange={(e) => setSessionForm({ ...sessionForm, date: e.target.value })} />
++                <input aria-label="Session wave height" type="number" step="any" className={input} value={sessionForm.waveHeightM}
++                  onChange={(e) => setSessionForm({ ...sessionForm, waveHeightM: e.target.value })} placeholder="Wave m (observed)" />
++                <input aria-label="Session water temperature" type="number" step="any" className={input} value={sessionForm.waterTempC}
++                  onChange={(e) => setSessionForm({ ...sessionForm, waterTempC: e.target.value })} placeholder="Water °C" />
++                <input aria-label="Session conditions" className={input} value={sessionForm.conditions}
++                  onChange={(e) => setSessionForm({ ...sessionForm, conditions: e.target.value })} placeholder="Conditions" />
++                <label className="text-[13px] font-extrabold">Rating 1–5
++                  <input aria-label="Session rating" type="number" min="1" max="5" className={`${input} mt-1`} value={sessionForm.rating}
++                    onChange={(e) => setSessionForm({ ...sessionForm, rating: e.target.value })} />
++                </label>
++                <input aria-label="Session notes" className={`${input} col-span-2`} value={sessionForm.notes}
++                  onChange={(e) => setSessionForm({ ...sessionForm, notes: e.target.value })} placeholder="Notes" />
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Log session</button>
++            </form>
++            <div className="mt-5 border-t border-[#B9CBD8] pt-3">
++              <h4 className="text-[15px] font-extrabold">Export / import logbook</h4>
++              <p className="mt-2 flex flex-wrap gap-2">
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => {
++                    const r = await act(() => run('staff-export'));
++                    if (r) {
++                      const url = URL.createObjectURL(new Blob([r.content], { type: 'application/json' }));
++                      const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                      URL.revokeObjectURL(url);
++                    }
++                  }}>
++                  Export logbook JSON
++                </button>
++                {(['csv', 'gpx'] as const).map((format) => (
++                  <button key={format} type="button" disabled={busy} className={ghost}
++                    onClick={async () => {
++                      const r = await act(() => run('session-export', { format }));
++                      if (r) {
++                        const url = URL.createObjectURL(new Blob([r.content], { type: r.mimeType }));
++                        const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                        URL.revokeObjectURL(url);
++                        setNotice(`Sessions exported as ${format.toUpperCase()} (${r.count} rows${r.skipped ? `, ${r.skipped} without coordinates skipped` : ''}).`);
++                      }
++                    }}>
++                    Sessions {format.toUpperCase()}
++                  </button>
++                ))}
++                <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import logbook JSON</button>
++                <input ref={fileRef} type="file" accept="application/json" aria-label="Import logbook JSON file" className="hidden"
++                  onChange={async (e) => {
++                    const file = e.target.files?.[0]; if (!file) return;
++                    await act(async () => run('staff-import', { content: await file.text() }));
++                    e.target.value = '';
++                  }} />
++              </p>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Alerts' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid items-start gap-4 lg:grid-cols-2">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Tide alerts ({board.counts.alertsEnabled} on)</h3>
++              <p className="text-[12.5px] opacity-70">
++                An alert is a saved rule. Checking re-reads NOAA predictions and computes the notify time;
++                nothing is pushed to your phone from here — add the window to Calendar if you want a reminder there.
++              </p>
++              {board.alerts.length === 0 && <p className="mt-2 text-sm opacity-75">No alerts yet. Set one for a station you launch from.</p>}
++              {board.alerts.map((a: any) => (
++                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                  <strong>{a.stationName}</strong>
++                  <span className="opacity-70">{a.tideType} tide · {a.leadMinutes} min before · station {a.stationId}{a.label ? ` · ${a.label}` : ''}</span>
++                  <button type="button" disabled={busy} aria-pressed={a.enabled}
++                    className="ml-auto min-h-11 rounded-full px-4 py-2 text-[13px] font-extrabold text-white"
++                    style={{ backgroundColor: a.enabled ? RED : '#8AA0B0' }}
++                    onClick={() => void act(() => run('staff-alert-toggle', { id: a.id, enabled: !a.enabled }))}>
++                    {a.enabled ? 'On' : 'Off'}
++                  </button>
++                  <button type="button" disabled={busy} className="min-h-11 px-2 text-[12.5px] font-extrabold underline"
++                    onClick={() => void act(() => run('tide-alert-delete', { id: a.id }), `Alert for ${a.stationName} deleted.`)}>
++                    Delete
++                  </button>
++                </p>
++              ))}
++              <button type="button" disabled={busy || board.counts.alertsEnabled === 0}
++                className={`${primary} mt-4`} style={{ backgroundColor: RED }}
++                onClick={() => void external('alert check from NOAA predictions',
++                  () => run('tide-alerts-check', {}, true), setAlertCheck,
++                  'NOAA predictions unreachable from this server')}>
++                Check alerts against NOAA
++              </button>
++              {alertCheck?.unavailable && <p className="mt-2 text-sm font-bold">Alert check unavailable: {alertCheck.unavailable}.</p>}
++              {alertCheck?.alerts && (
++                <div className="mt-3">
++                  <p className="text-[12.5px] opacity-70">Checked {fmtLocal(alertCheck.checkedAt)} · predictions GMT from NOAA, shown in your timezone.</p>
++                  {alertCheck.alerts.map((a: any) => (
++                    <div key={a.alertId} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                      {a.nextTide ? (
++                        <>
++                          <p><strong>{a.stationName}</strong> · next {a.nextTide.type} tide {a.nextTide.height} m at {fmtLocal(a.nextTide.time)} ·
++                            notify {fmtLocal(a.notifyAt)}{a.due ? ' · due now' : ` · in ${a.minutesUntilNotify} min`}</p>
++                          <button type="button" disabled={busy} className={`${ghost} mt-2`}
++                            onClick={() => void act(() => run('staff-calendar', {
++                              title: `${a.nextTide.type === 'high' ? 'High' : 'Low'} tide ${a.stationName}`,
++                              start: a.notifyAt, end: a.nextTide.time,
++                              description: `Ocean The Tide Staff: ${a.nextTide.type} tide ${a.nextTide.height} m at ${a.nextTide.time} (NOAA prediction GMT, checked ${alertCheck.checkedAt}). Re-check before launching.`,
++                            }))}>
++                            Add window to Calendar
++                          </button>
++                        </>
++                      ) : (
++                        <p><strong>{a.stationName}</strong> · next tide unavailable from NOAA right now — no time invented.</p>
++                      )}
++                    </div>
++                  ))}
++                </div>
++              )}
++            </div>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('tide-alert-add', {
++                  stationId: alertForm.stationId, stationName: alertForm.stationName || alertForm.stationId,
++                  tideType: alertForm.tideType, leadMinutes: Number(alertForm.leadMinutes), label: alertForm.label,
++                });
++                return { ...res, note: `Tide alert on for ${res.alert.stationName} (${res.alert.tideType}, ${res.alert.leadMinutes} min before). Check it against NOAA to read the next window.` };
++              });
++              if (r) setAlertForm({ stationId: station.id, stationName: station.name, tideType: 'both', leadMinutes: '60', label: '' });
++            }}>
++              <h3 className="text-[18px] font-black">Set tide alert</h3>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Alert station ID" required className={input} value={alertForm.stationId}
++                  onChange={(e) => setAlertForm({ ...alertForm, stationId: e.target.value })} placeholder="NOAA station ID" />
++                <input aria-label="Alert station name" className={input} value={alertForm.stationName}
++                  onChange={(e) => setAlertForm({ ...alertForm, stationName: e.target.value })} placeholder="Station name" />
++                <select aria-label="Alert tide type" className={input} value={alertForm.tideType}
++                  onChange={(e) => setAlertForm({ ...alertForm, tideType: e.target.value })}>
++                  <option value="both">High and low</option>
++                  <option value="high">High only</option>
++                  <option value="low">Low only</option>
++                </select>
++                <label className="text-[13px] font-extrabold">Lead minutes
++                  <input aria-label="Alert lead minutes" type="number" min="0" max="720" className={`${input} mt-1`} value={alertForm.leadMinutes}
++                    onChange={(e) => setAlertForm({ ...alertForm, leadMinutes: e.target.value })} />
++                </label>
++                <input aria-label="Alert label" className={`${input} col-span-2`} value={alertForm.label}
++                  onChange={(e) => setAlertForm({ ...alertForm, label: e.target.value })} placeholder="Label, e.g. launch window" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: RED }}>Set tide alert</button>
++            </form>
++          </div>
++          <p className="rounded-2xl border border-[#B9CBD8] bg-[#FDFCF8] px-4 py-3 text-[15px] font-bold">
++            {nextCheck
++              ? <>Next: {nextCheck.nextTide.type} tide at {fmtLocal(nextCheck.nextTide.time)} ({nextCheck.stationName}) · notify {fmtLocal(nextCheck.notifyAt)} — from the NOAA check above, re-check before launching.</>
++              : <>Next window unknown until alerts are checked against NOAA — no launch window is guessed here.</>}
++          </p>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#B9CBD8] pt-3 text-[12.5px] font-semibold opacity-85">
++        <span>Calendar tide windows in Alerts · Files via logbook export · Earth/Sky link-only, not counted</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-65">
++        Not here, named: map of spots, marine-ecosystem health score (count-based verdict dropped),
++        NWS marine-alert feed ingest, Wikipedia panel, realtime/insights furniture (old panels unmounted,
++        spots/sessions/alerts preserved); manifest label held for the Home pass.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/ocean-008-light-card.test.tsx b/concord-frontend/tests/ocean-008-light-card.test.tsx
+index df449a7dc8..79a6fa2fcd 100644
+--- a/concord-frontend/tests/ocean-008-light-card.test.tsx
++++ b/concord-frontend/tests/ocean-008-light-card.test.tsx
+@@ -1,63 +1,35 @@
+-// FIX-ocean-008 pin — the Tide Predictions card follows the
+-// theme. Its section sat on a fixed bg-[#111] panel while the
+-// heading's text-white flipped dark in Light theme, leaving
+-// the heading at 1.07:1. Ocean page panels now use lattice
+-// theme tokens so Light theme gets a light palette.
++// FIX-ocean-008 successor pin — the Tide Staff surface is an enamel
++// light panel with ink text by construction, never a fixed dark
++// panel whose heading flips unreadable in Light theme.
+ import { describe, it, expect, vi, afterEach } from 'vitest';
+ import { render, cleanup, screen } from '@testing-library/react';
+-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ import React from 'react';
+ 
+ afterEach(() => cleanup());
+-
+ vi.mock('@/lib/api/client', () => ({
+-  lensRun: async () => ({ data: { ok: true, result: { spots: [] }, error: null } }),
++  lensRun: async () => ({
++    data: { ok: true, result: {
++      spots: [], sessions: [], alerts: [], byKind: {}, avgRating: null, ratedCount: 0,
++      aisConfigured: false, counts: { spots: 0, sessions: 0, alerts: 0, alertsEnabled: 0 },
++      note: 'Choose a NOAA station.',
++    }, error: null },
++  }),
+ }));
+ vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+ vi.mock('@/components/lens/NorthStarFrame', () => ({
+-  NorthStarFrame: ({ tabs, onTab, children }: { tabs: Array<{ id: string; label: string }>; onTab: (id: string) => void; children: React.ReactNode }) => (
+-    <div>
+-      {tabs.map((t) => <button key={t.id} onClick={() => onTab(t.id)}>{t.label}</button>)}
+-      {children}
+-    </div>
+-  ),
++  NorthStarFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
+-vi.mock('@/components/feeds/LensFeedPanel', () => ({ LensFeedPanel: () => null }));
+-vi.mock('@/components/wiki/WikipediaSearchPanel', () => ({ WikipediaSearchPanel: () => null }));
+-vi.mock('@/components/ocean/TidePredictions', () => ({ TidePredictions: () => <div>tide-predictions-marker</div> }));
+-vi.mock('@/components/ocean/TideActionStack', () => ({ TideActionStack: () => null }));
+-vi.mock('@/components/ocean/NoaaStationExplorer', () => ({ NoaaStationExplorer: () => null }));
+-vi.mock('@/components/ocean/WaveEcosystemPanel', () => ({ WaveEcosystemPanel: () => null }));
+-vi.mock('@/components/ocean/TidalSalinityPanel', () => ({ TidalSalinityPanel: () => null }));
+-vi.mock('@/components/ocean/SpotLog', () => ({ SpotLog: () => null }));
+-vi.mock('@/components/ocean/LiveMarinePanel', () => ({ LiveMarinePanel: () => null }));
+-vi.mock('@/components/ocean/NoaaTidesPanel', () => ({ NoaaTidesPanel: () => null }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({ useRealtimeLens: () => ({ latestData: null, isLive: false, lastUpdated: null, insights: null }) }));
+-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+-vi.mock('@/components/common/MapView', () => ({ default: () => null }));
+ 
+ import OceanLensPage from '@/app/lenses/ocean/page';
+ 
+-describe('FIX-ocean-008 — Tide Predictions card follows the theme', () => {
+-  it('the card section uses lattice theme tokens, not a fixed dark panel', async () => {
+-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+-    const { container } = render(
+-      <QueryClientProvider client={qc}>
+-        <OceanLensPage />
+-      </QueryClientProvider>,
+-    );
+-    const marker = await screen.findByText('tide-predictions-marker');
+-    const section = marker.closest('section');
+-    expect(section).toBeTruthy();
+-    expect(section?.className).toContain('bg-lattice-surface');
+-    expect(section?.className).toContain('border-lattice-border');
++describe('FIX-ocean-008 — Tide Staff card follows the light enamel identity', () => {
++  it('staff section is light enamel with ink text, not a fixed dark panel', async () => {
++    const { container } = render(<OceanLensPage />);
++    const section = await screen.findByLabelText('Ocean The Tide Staff');
++    expect(section.className).toContain('bg-[#E8EEF2]');
++    expect(section.className).toContain('text-[#17344A]');
+     expect(container.innerHTML).not.toContain('bg-[#111]');
++    expect(screen.getByText(/No station chosen/)).toBeTruthy();
+   });
+ });
+diff --git a/concord-frontend/tests/ocean-page-state.test.tsx b/concord-frontend/tests/ocean-page-state.test.tsx
+index a95016c48e..cc6f45b6e4 100644
+--- a/concord-frontend/tests/ocean-page-state.test.tsx
++++ b/concord-frontend/tests/ocean-page-state.test.tsx
+@@ -1,72 +1,61 @@
+-// ocean-page-state.test.tsx — Ocean S3 (B9, 2026-11-03): the page keeps
+-// a visited view mounted (hidden), so the Tides view's fetched state
+-// survives a view switch — conditional rendering unmounted it (F3).
+-// The panels are stubbed; the stateful counter stands in for fetched
+-// state: an unmounting page resets it.
+-
+-import { describe, it, expect, vi } from 'vitest';
++// Ocean Tide Staff state contract (supersedes S3 keep-mounted views):
++// fetched tide state lives in the TideStaff component, so switching
++// rooms and back keeps the read waterline/gap without refetching.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
+ import { render, screen, fireEvent } from '@testing-library/react';
+-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+-import { useState } from 'react';
+-
+-vi.mock('@/lib/api/client', () => ({
+-  lensRun: async () => ({ data: { ok: true, result: { spots: [] }, error: null } }),
+-}));
+ 
+-// ── S3 — page-level keep-mounted ─────────────────────────────────────
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
+ vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+ vi.mock('@/components/lens/NorthStarFrame', () => ({
+-  NorthStarFrame: ({ tabs, onTab, children }: { tabs: Array<{ id: string; label: string }>; onTab: (id: string) => void; children: React.ReactNode }) => (
+-    <div>
+-      {tabs.map((t) => <button key={t.id} onClick={() => onTab(t.id)}>{t.label}</button>)}
+-      {children}
+-    </div>
+-  ),
++  NorthStarFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
+-vi.mock('@/components/feeds/LensFeedPanel', () => ({ LensFeedPanel: () => null }));
+-vi.mock('@/components/wiki/WikipediaSearchPanel', () => ({ WikipediaSearchPanel: () => null }));
+-vi.mock('@/components/ocean/TidePredictions', () => ({ TidePredictions: () => null }));
+-vi.mock('@/components/ocean/TideActionStack', () => ({ TideActionStack: () => null }));
+-vi.mock('@/components/ocean/NoaaStationExplorer', () => ({ NoaaStationExplorer: () => null }));
+-vi.mock('@/components/ocean/WaveEcosystemPanel', () => ({ WaveEcosystemPanel: () => null }));
+-vi.mock('@/components/ocean/TidalSalinityPanel', () => ({ TidalSalinityPanel: () => null }));
+-vi.mock('@/components/ocean/SpotLog', () => ({ SpotLog: () => null }));
+-vi.mock('@/components/ocean/LiveMarinePanel', () => ({ LiveMarinePanel: () => null }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({ useRealtimeLens: () => ({ latestData: null, isLive: false, lastUpdated: null, insights: null }) }));
+-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+-vi.mock('@/components/common/MapView', () => ({ default: () => null }));
+-
+-// The stateful stand-in for the Tides view's anchor panel: if the page
+-// unmounts the view on a tab switch, this counter resets.
+-vi.mock('@/components/ocean/NoaaTidesPanel', () => ({
+-  NoaaTidesPanel: () => {
+-    const [n, setN] = useState(0);
+-    return <button onClick={() => setN(n + 1)}>tides-count {n}</button>;
+-  },
+-}));
+ 
+ import OceanLensPage from '@/app/lenses/ocean/page';
+ 
+-function wrap(node: React.ReactNode) {
+-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+-  return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
+-}
++const BOARD = {
++  spots: [], sessions: [], alerts: [], byKind: {}, avgRating: null, ratedCount: 0,
++  aisConfigured: false, counts: { spots: 0, sessions: 0, alerts: 0, alertsEnabled: 0 },
++  note: 'Choose a NOAA station to read its tide — no station is assumed.',
++};
++const TIDE = {
++  stationId: '8443970', units: 'metric', heightUnit: 'm', datum: 'MLLW',
++  when: '2026-12-24T12:00:00.000Z', fetchedAt: '2026-12-24T12:01:00.000Z',
++  observed: [{ time: '2026-12-24T12:00:00.000Z', height: 3.0 }],
++  predictions: [
++    { time: '2026-12-24T06:00:00.000Z', height: 0.5, type: 'low' },
++    { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
++  ],
++  latestObserved: { time: '2026-12-24T12:00:00.000Z', height: 3.0 },
++  predictedAtLatest: 2.79, gap: 0.21,
++  nextHigh: { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
++  nextLow: null, observedUnavailable: false, predictionUnavailable: false,
++  source: 'NOAA CO-OPS Tides & Currents', basis: 'interpolation labelled', note: 'separate products',
++};
++
++beforeEach(() => {
++  localStorage.clear();
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (...args: unknown[]) => {
++    const spec = args[0] as any;
++    const action = typeof spec === 'string' ? args[1] : spec.action;
++    if (action === 'staff-board') return { data: { ok: true, result: BOARD } };
++    if (action === 'staff-tide') return { data: { ok: true, result: TIDE } };
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
+ 
+-describe('S3 — the Tides view keeps its state across view switches', () => {
+-  it('a visited view stays mounted (hidden) while another view is active', async () => {
+-    wrap(<OceanLensPage />);
+-    const counter = await screen.findByRole('button', { name: /tides-count 0/ });
+-    fireEvent.click(counter);
+-    expect(screen.getByRole('button', { name: /tides-count 1/ })).toBeTruthy();
++describe('Tide Staff — fetched tide state survives room switches', () => {
++  it('read waterline and gap remain after Logbook and back', async () => {
++    render(<OceanLensPage />);
++    fireEvent.change(await screen.findByLabelText('NOAA station ID'), { target: { value: '8443970' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Read tide' }));
++    await screen.findByText(/0\.21 m above prediction/);
+     fireEvent.click(screen.getByRole('button', { name: 'Logbook' }));
++    expect(await screen.findByText(/Spots \(0\)/)).toBeTruthy();
+     fireEvent.click(screen.getByRole('button', { name: 'Tides' }));
+-    expect(screen.getByRole('button', { name: /tides-count 1/ })).toBeTruthy();
++    expect(screen.getByText(/0\.21 m above prediction/)).toBeTruthy();
++    expect(screen.getByText(/Next high 2\.8 m/)).toBeTruthy();
+   });
+ });
+diff --git a/concord-frontend/tests/ocean-tidestaff.test.tsx b/concord-frontend/tests/ocean-tidestaff.test.tsx
+new file mode 100644
+index 0000000000..b28985bfbc
+--- /dev/null
++++ b/concord-frontend/tests/ocean-tidestaff.test.tsx
+@@ -0,0 +1,81 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Ocean The Tide Staff (approved Ramaj 2026-12-22 11:08 ET).
++// Rooms once, gap agrees, AIS honest, no invented harbour/vessels.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { TideStaff } from '@/components/ocean/TideStaff';
++
++const BOARD = {
++  spots: [], sessions: [], alerts: [], byKind: {}, avgRating: null, ratedCount: 0,
++  aisConfigured: false,
++  counts: { spots: 0, sessions: 0, alerts: 0, alertsEnabled: 0 },
++  note: 'Choose a NOAA station to read its tide — no station is assumed. Live vessels need an AIS feed configured on the server; until then no vessel count is shown.',
++};
++const TIDE = {
++  stationId: '8443970', units: 'metric', heightUnit: 'm', datum: 'MLLW',
++  when: '2026-12-24T12:00:00.000Z', fetchedAt: '2026-12-24T12:01:00.000Z',
++  observed: [
++    { time: '2026-12-24T11:48:00.000Z', height: 2.85 },
++    { time: '2026-12-24T12:00:00.000Z', height: 3.0 },
++  ],
++  predictions: [
++    { time: '2026-12-24T06:00:00.000Z', height: 0.5, type: 'low' },
++    { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
++    { time: '2026-12-24T18:30:00.000Z', height: 0.4, type: 'low' },
++  ],
++  latestObserved: { time: '2026-12-24T12:00:00.000Z', height: 3.0 },
++  predictedAtLatest: 2.79, gap: 0.21,
++  nextHigh: { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
++  nextLow: { time: '2026-12-24T18:30:00.000Z', height: 0.4, type: 'low' },
++  observedUnavailable: false, predictionUnavailable: false,
++  source: 'NOAA CO-OPS Tides & Currents',
++  basis: 'Solid waterline = NOAA observed readings. Dashed prediction joins NOAA high/low extremes; interpolation labelled.',
++  note: 'Observed and predicted are separate NOAA products.',
++};
++
++beforeEach(() => {
++  localStorage.clear();
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (...args: unknown[]) => {
++    const spec = args[0] as any;
++    const action = typeof spec === 'string' ? args[1] : spec.action;
++    if (action === 'staff-board') return { data: { ok: true, result: BOARD } };
++    if (action === 'staff-tide') return { data: { ok: true, result: TIDE } };
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
++
++describe('ocean tide staff', () => {
++  it('rooms once, empty staff honest, no invented harbour or vessels', async () => {
++    render(<TideStaff />);
++    await screen.findByText(/No station chosen/);
++    for (const tab of ['Tides', 'Waves & Water', 'Live Vessels', 'Logbook', 'Alerts']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/no waterline invented/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Port Isaac|12 vessels|9455517|44013/);
++  });
++
++  it('read tide: observed headline, gap above prediction, next high/low agree', async () => {
++    render(<TideStaff />);
++    fireEvent.change(await screen.findByLabelText('NOAA station ID'), { target: { value: '8443970' } });
++    fireEvent.change(screen.getByLabelText('Station name'), { target: { value: 'Boston TEST' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Read tide' }));
++    await screen.findByText(/0\.21 m above prediction/);
++    expect(screen.getByText(/observed at/)).toBeTruthy();
++    expect(screen.getAllByText(/3 m/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/Next high 2\.8 m/)).toBeTruthy();
++    expect(screen.getByText(/Next low 0\.4 m/)).toBeTruthy();
++    expect(screen.getByText(/interpolation labelled/)).toBeTruthy();
++  });
++
++  it('live vessels: AIS not connected, no count shown', async () => {
++    render(<TideStaff />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Live Vessels' }));
++    expect(await screen.findByText(/AIS feed not connected yet — live positions unavailable/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/\d+ vessels (nearby|reported)/);
++  });
++});
+diff --git a/docs/lens-dossiers/ocean.md b/docs/lens-dossiers/ocean.md
+index a448f2508e..7e72f95a2e 100644
+--- a/docs/lens-dossiers/ocean.md
++++ b/docs/lens-dossiers/ocean.md
+@@ -154,3 +154,47 @@ logbook; live_tides rides free-api-live.js beside it.
+   record): its chains close — spot → score → map, alert reading the
+   same predictions the panel shows. The redesign surface is the
+   state management and labelling layer, not the wiring.
++
++## 8. Redesign build — The Tide Staff (approved Ramaj 2026-12-22 11:08 ET)
++
++Local held build. Rooms once: Tides · Waves & Water · Live
++Vessels · Logbook · Alerts. Weathered timber staff, enamel white,
++depth-band blues, harbour red sole action.
++
++- `staff-tide` reads NOAA CO-OPS observed `water_level` and hilo
++  `predictions` for a station the user chooses (directory by state
++  or saved spot station; no station assumed, Boston never
++  auto-loaded). Solid waterline only to the latest observed
++  reading; dashed prediction joins hilo extremes with cosine
++  interpolation labelled as interpolation; gap = observed minus
++  interpolated prediction at the latest reading, pinned against a
++  mocked NOAA payload including a future reading that must be
++  excluded. Partial failure renders the surviving product and
++  names the missing one; total failure is a plain refusal with
++  sanitised wording. Heights carry unit + MLLW datum; times are
++  GMT from NOAA, rendered in the viewer's timezone and labelled.
++- Waves & Water: Open-Meteo Marine forecast + derived surf score
++  (weights and 12:00 GMT slice stated, not a safety verdict),
++  NDBC buoy, entered-value wave calculator (params now accepted,
++  formulas stated), salinity profile from entered readings
++  (missing values dropped, never defaulted to 35 — pinned).
++  Marine-ecosystem count-based health verdict dropped, named.
++- Live Vessels: AIS not-connected state is the honest surface
++  until an operator configures AISHub on the server; no vessel
++  count/dots/sample. Board carries only `aisConfigured` boolean.
++- Logbook: spots/sessions over existing records, counts and
++  rated-average basis reconcile, JSON export/import dedupe
++  (alert on/off travels), session CSV/GPX downloads.
++- Alerts: saved rules with working on/off toggle (`staff-alert-
++  toggle`) so toggle, counts, and check agree; check re-reads
++  NOAA predictions, notify = tide minus lead; Calendar window
++  confirmed+deduped from the checked prediction. Nothing is
++  pushed to a phone from this lens, stated in the room.
++- Unsurfaced named: spot map, NWS feed ingest, Wikipedia,
++  realtime/insights furniture (old panels unmounted, records
++  preserved), manifest label held for Home pass.
++- **Not ready:** push choice after Home/stack, Ramaj
++  merge/deploy, independent live second walk desktop +
++  fresh-load 390px. Local proof in
++  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++  `~/workspace/ocean-build/`.
+diff --git a/docs/lens-handoffs/ocean-handoff.md b/docs/lens-handoffs/ocean-handoff.md
+new file mode 100644
+index 0000000000..e64514823a
+--- /dev/null
++++ b/docs/lens-handoffs/ocean-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Ocean · The Tide Staff (`redesign/ocean`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Ocean
++- GitHub branch: `redesign/ocean` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `b963ed921027959ca36ff77ab5e6358ce14e1146`
++- Base main: `14f742fcc768e21c6406325d00f9f91c5c419094`
++- Approved look: `~/workspace/lens-redesign/ocean/APPROVED-LOOK.md`
++- Concept picture: `concept-tidestaff.webp` in `~/workspace/lens-redesign/ocean/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/ocean-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/ocean/page.tsx` (M)
++- `concord-frontend/components/ocean/TideStaff.tsx` (A)
++- `concord-frontend/tests/ocean-008-light-card.test.tsx` (M)
++- `concord-frontend/tests/ocean-page-state.test.tsx` (M)
++- `concord-frontend/tests/ocean-tidestaff.test.tsx` (A)
++- `docs/lens-dossiers/ocean.md` (M)
++- `server/domains/ocean.js` (M)
++- `server/tests/ocean-tidestaff-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/ocean-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Ocean — The Tide Staff (Tier 3) DONE local
++- Branch `local/ocean-held-20261224`, head `b963ed921`, base/main `14f742fcc768e21c6406325d00f9f91c5c419094` (Death PR #3376 merged during build; Ocean commit `0acf5e5a7` on `8c87de5f` cherry-picked onto latest main, no Ocean/Calendar files in the move, pins/frontend rerun + desktop walk rerun on new base). Local only, no push/PR.
++- 8 files: `server/domains/ocean.js` (+staff-board/tide/alert-toggle/export/import/calendar; waveAnalysis/salinityProfile entered-params + missing-value fixes; tide-alerts-check GMT parse + transport fixes), `server/tests/ocean-tidestaff-honesty.test.js` (6 pins), `components/ocean/TideStaff.tsx`, ocean page thin shell (old tide/wave/live/logbook/map/Wikipedia/realtime panels unmounted, records preserved), `tests/ocean-tidestaff.test.tsx`, page-state + ocean-008 contracts rewritten to Tide Staff, dossier §8 appended. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Tide Staff Ramaj 2026-12-22 11:08 ET. Rooms Tides · Waves & Water · Live Vessels · Logbook · Alerts once; timber staff/enamel/depth blues, harbour red sole action. Waterline rises only to NOAA CO-OPS observed water_level (future readings filtered server-side, pinned); dashed prediction joins hilo extremes, cosine interpolation labelled, gap = observed − interpolated at latest reading pinned; station user-chosen (directory by state/saved spot/typed, device-saved, Boston example only, none auto-loaded); units metric/english, MLLW datum, GMT→viewer timezone labelled; partial NOAA failure renders surviving product, total failure plain sanitised refusal.
++- Depth/honesty: marine forecast Open-Meteo sourced-or-unavailable, surf score weights + 12:00 GMT slice stated not safety verdict, NDBC buoy, wave calculator formulas from entered values, salinity entered readings missing dropped never defaulted (NaN→null→0 wire bug fixed+pinned); AIS not-connected honest state, no vessel count/dots/sample, operator env path only, board carries aisConfigured boolean; spots/sessions counts + rated-average basis reconcile, JSON export/import dedupe (alert on/off travels), session CSV/GPX downloads; alerts real on/off toggle counts/check agree, check re-reads NOAA (GMT hilo parse bug + cached-fetch guard transport fixed, notify=tide−lead pinned), Calendar window confirmed+deduped from checked prediction, nothing pushed to phone stated, next-step bar only from check state.
++- Proof: populated TEST walk 21/21 on pre-move base (`ocean29713252`, tideLive=true alertCheckLive=true: empty honest → live NOAA Boston observed+gap+next → directory → forecast/surf/buoy sourced-or-unavailable → wave 156m → salinity mean 32 → AIS not connected → spot/session counts → export verified → import deduped → CSV verified → alert on/off/on → live NOAA check → Calendar confirmed+deduped → next bar agrees → fresh-390 overflow 0 → zero errors). After cherry-pick: pins 6/6 + frontend 4/4 rerun; frontend compile thrash under memory pressure solved sequential (backend stopped while Turbopack compiled, then restarted); desktop walk steps 1–19 PASS on new base (live tide+alert+Calendar again), mobile step timed out transiently; mobile completion `walk-mobile.mjs` same TEST user PASS fresh-load 390 every room overflow 0 zero errors. Server 42 pass/1 skip of 43 across 5 ocean suites; frontend 13/13 across 5 suites; ESLint touched 0 errors/43 warnings; full typecheck not claimed.
++- Critique/polish: chart window latest-18h…+24h, height padding, staff labels on timber, salinity null fix, alert-check parse/transport fix, walk denominator corrected. Concept nits not reproduced: Port Isaac/date/station 9455517/buoy defaults/distances, observed fill into future, headline/marker disagreement, 12 vessels beside disconnected AIS, toggle/next-alert disagreement, stored-on-this-computer copy, duplicate rooms.
++- Held/unbuilt: manifest/Home, concept binary, spot map, marine-ecosystem count verdict (dropped named), NWS feed ingest/Wikipedia/realtime furniture, AIS success path until operator configures AISHub. Calendar + Files counted; Earth/Sky link-only labelled.
++- Evidence: `~/workspace/ocean-build/screenshots/00-concept-vs-build.png` + 01–07 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-mobile.mjs`.
++- Count basis 50 incl. Restaurant: done 20, remaining 30 of 50 (Tier 1: 0, Tier 3: 30), next Council. Quality checkpoint 4 after Council, before Analytics. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Ocean: The Tide Staff (held redesign, money off)`
++
++Body outline:
++- One app: Ocean redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/ocean.js b/server/domains/ocean.js
+index 8b6ba0dc8b..8272a9a801 100644
+--- a/server/domains/ocean.js
++++ b/server/domains/ocean.js
+@@ -24,12 +24,12 @@ import { waveEnergyDensity } from "../lib/ocean-wave-energy.js";
+ 
+ export default function registerOceanActions(registerLensAction) {
+   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+-  const waveAnalysisSync = (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["waveHeightMeters>0", "wavePeriodSeconds>0"]); if (_req.missing.length) return notComputed(_req.missing, "Wave analysis needs significant wave height (m) and period (s). For live values use ocean.marine-forecast (Open-Meteo Marine)."); const height = _req.values.waveHeightMeters; const period = _req.values.wavePeriodSeconds; const windSpeed = optNum(data.windSpeedKnots); const wavelength = 1.56 * period * period; const deepWaterSpeed = 1.56 * period; const energy = waveEnergyDensity(height); const beaufort = windSpeed === null ? null : windSpeed < 1 ? 0 : windSpeed < 4 ? 1 : windSpeed < 7 ? 2 : windSpeed < 11 ? 3 : windSpeed < 17 ? 4 : windSpeed < 22 ? 5 : windSpeed < 28 ? 6 : windSpeed < 34 ? 7 : 8; return { ok: true, result: { significantWaveHeight: `${height}m`, period: `${period}s`, wavelength: `${Math.round(wavelength)}m`, speed: `${Math.round(deepWaterSpeed*10)/10} m/s`, energyDensity: `${Math.round(energy)} J/m²`, beaufortScale: beaufort, seaState: height < 0.5 ? "calm" : height < 1.25 ? "slight" : height < 2.5 ? "moderate" : height < 4 ? "rough" : "very-rough", navigationAdvisory: height > 3 ? "Small craft advisory" : "Below 3 m. Check the marine forecast before going out" } }; };
++  const waveAnalysisSync = (ctx, artifact, params = {}) => { const data = { ...(artifact?.data || {}), ...(params || {}) }; const _req = needNums(data, ["waveHeightMeters>0", "wavePeriodSeconds>0"]); if (_req.missing.length) return notComputed(_req.missing, "Wave analysis needs significant wave height (m) and period (s). For live values use ocean.marine-forecast (Open-Meteo Marine)."); const height = _req.values.waveHeightMeters; const period = _req.values.wavePeriodSeconds; const windSpeed = optNum(data.windSpeedKnots); const wavelength = 1.56 * period * period; const deepWaterSpeed = 1.56 * period; const energy = waveEnergyDensity(height); const beaufort = windSpeed === null ? null : windSpeed < 1 ? 0 : windSpeed < 4 ? 1 : windSpeed < 7 ? 2 : windSpeed < 11 ? 3 : windSpeed < 17 ? 4 : windSpeed < 22 ? 5 : windSpeed < 28 ? 6 : windSpeed < 34 ? 7 : 8; return { ok: true, result: { significantWaveHeight: `${height}m`, period: `${period}s`, wavelength: `${Math.round(wavelength)}m`, speed: `${Math.round(deepWaterSpeed*10)/10} m/s`, energyDensity: `${Math.round(energy)} J/m²`, beaufortScale: beaufort, seaState: height < 0.5 ? "calm" : height < 1.25 ? "slight" : height < 2.5 ? "moderate" : height < 4 ? "rough" : "very-rough", navigationAdvisory: height > 3 ? "Small craft advisory" : "Below 3 m. Check the marine forecast before going out" } }; };
+   // With lat/lon and no explicit height/period, take the current-hour
+   // significant wave height + period from Open-Meteo Marine (keyless).
+   registerLensAction("ocean", "waveAnalysis", (ctx, artifact, params = {}) => {
+-    const d = artifact?.data || {};
+-    const lat = Number(d.lat ?? params.lat), lon = Number(d.lon ?? params.lon);
++    const d = { ...(artifact?.data || {}), ...(params || {}) };
++    const lat = Number(d.lat), lon = Number(d.lon);
+     const have = needNums(d, ["waveHeightMeters>0", "wavePeriodSeconds>0"]);
+     if (!have.missing.length || !(Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180)) return waveAnalysisSync(ctx, artifact, params);
+     return (async () => {
+@@ -52,7 +52,23 @@ export default function registerOceanActions(registerLensAction) {
+   // harmonic predictions (noaa-tide-prediction below) and returns NOT_COMPUTED
+   // when no station is given or NOAA is unreachable.
+   registerLensAction("ocean", "tidalPrediction", async (ctx, artifact, params = {}) => { const data = artifact?.data || {}; const stationId = String(params.stationId || data.stationId || "").trim(); if (!stationId) return notComputed(["stationId"], "Tide prediction needs a NOAA CO-OPS station ID (e.g. 9414290 = San Francisco). Find one at tidesandcurrents.noaa.gov."); const r = await noaaTidePrediction(ctx, artifact, { ...params, stationId, beginDate: params.beginDate || data.beginDate, endDate: params.endDate || data.endDate, units: params.units || data.units }); if (!r.ok) return notComputed([], r.error, { stationId, source: "noaa-tides-and-currents" }); const preds = r.result.predictions || []; const now = Date.now(); const ts = (t) => Date.parse(String(t).replace(" ", "T") + "Z"); const next = (type) => preds.find((x) => x.type === type && ts(x.time) >= now) || null; return { ok: true, result: { ...r.result, location: data.location || stationId, nextHigh: next("high"), nextLow: next("low"), provenance: { source: "NOAA CO-OPS Tides & Currents predictions API", url: NOAA_TIDES_BASE, product: "predictions", datum: "MLLW", timeZone: "GMT" } } }; });
+-  registerLensAction("ocean", "salinityProfile", (ctx, artifact, _params) => { const readings = artifact.data?.readings || []; if (readings.length === 0) return { ok: true, result: { message: "Add depth/salinity readings to build profile." } }; const sorted = readings.map(r => ({ depth: parseFloat(r.depth) || 0, salinity: parseFloat(r.salinity) || 35, temperature: parseFloat(r.temperature) || 15 })).sort((a,b) => a.depth - b.depth); const avgSalinity = sorted.reduce((s,r) => s + r.salinity, 0) / sorted.length; const halocline = sorted.find((r,i) => i > 0 && Math.abs(r.salinity - sorted[i-1].salinity) > 1); return { ok: true, result: { readings: sorted, avgSalinity: Math.round(avgSalinity*10)/10, maxDepth: sorted[sorted.length-1]?.depth || 0, haloclineDepth: halocline?.depth || "none detected", waterMass: avgSalinity > 36 ? "subtropical" : avgSalinity > 34 ? "temperate" : "sub-polar" } }; });
++  registerLensAction("ocean", "salinityProfile", (ctx, artifact, params = {}) => {
++    const raw = Array.isArray(params?.readings) ? params.readings : (artifact?.data?.readings || []);
++    const sorted = raw
++      .filter((r) => r?.depth != null && r?.depth !== "" && r?.salinity != null && r?.salinity !== "")
++      .map((r) => ({ depth: Number(r?.depth), salinity: Number(r?.salinity),
++        temperature: Number.isFinite(Number(r?.temperature)) && r?.temperature !== "" && r?.temperature != null ? Number(r.temperature) : null }))
++      .filter((r) => Number.isFinite(r.depth) && Number.isFinite(r.salinity))
++      .sort((a, b) => a.depth - b.depth);
++    if (sorted.length === 0) return { ok: true, result: { readings: [], message: "Add depth/salinity readings to build profile — readings without both values are not defaulted." } };
++    const avgSalinity = sorted.reduce((sum, r) => sum + r.salinity, 0) / sorted.length;
++    const halocline = sorted.find((r, i) => i > 0 && Math.abs(r.salinity - sorted[i - 1].salinity) > 1);
++    return { ok: true, result: { readings: sorted, avgSalinity: Math.round(avgSalinity * 10) / 10,
++      maxDepth: sorted[sorted.length - 1]?.depth || 0,
++      haloclineDepth: halocline?.depth ?? "none detected",
++      waterMass: avgSalinity > 36 ? "subtropical" : avgSalinity > 34 ? "temperate" : "sub-polar",
++      basis: "Descriptive profile of entered readings only; water-mass word from mean salinity bands (>36 subtropical, >34 temperate, else sub-polar)." } };
++  });
+   registerLensAction("ocean", "marineEcosystem", (ctx, artifact, _params) => { const species = artifact.data?.species || []; if (!species.length) return notComputed(["species"], "Add at least one species to score the ecosystem — an empty inventory has no health verdict."); const byTrophic = {}; for (const s of species) { const lvl = s.trophicLevel || "primary"; byTrophic[lvl] = (byTrophic[lvl] || 0) + 1; } const diversity = species.length; const shannonIndex = species.length > 1 ? Math.round(Math.log(species.length) * 100) / 100 : 0; return { ok: true, result: { speciesCount: diversity, trophicLevels: byTrophic, shannonDiversityIndex: shannonIndex, ecosystemHealth: diversity > 20 ? "thriving" : diversity > 10 ? "moderate" : diversity > 3 ? "stressed" : "critical", threatened: species.filter(s => s.threatened || s.endangered).length, invasive: species.filter(s => s.invasive).length } }; });
+ 
+   /**
+@@ -676,14 +692,25 @@ export default function registerOceanActions(registerLensAction) {
+           station: alert.stationId, time_zone: "gmt", units: "metric",
+           format: "json", interval: "hilo",
+         });
+-        const data = await cachedFetchJson(`${NOAA_TIDES_BASE}?${qs.toString()}`, { ttlMs: 30 * 60 * 1000 });
++        // Fixed NOAA base + encoded params, same transport as the
++        // other CO-OPS macros in this domain.
++        const resp = await fetch(`${NOAA_TIDES_BASE}?${qs.toString()}`);
++        if (!resp.ok) throw new Error(`noaa ${resp.status}`);
++        const data = await resp.json();
++        if (data.error) throw new Error("noaa error");
++        const parseGmt = (t) => {
++          const ms = Date.parse(String(t).replace(" ", "T") + "Z");
++          return Number.isFinite(ms) ? ms : NaN;
++        };
+         const preds = (data?.predictions || [])
+-          .map((p) => ({ time: p.t, height: parseFloat(p.v), type: p.type === "H" ? "high" : "low" }))
+-          .filter((p) => new Date(p.time + "Z").getTime() > now.getTime())
+-          .filter((p) => alert.tideType === "both" || p.type === alert.tideType);
++          .map((p) => ({ time: Number.isFinite(parseGmt(p.t)) ? new Date(parseGmt(p.t)).toISOString() : null,
++            height: parseFloat(p.v), type: p.type === "H" ? "high" : "low" }))
++          .filter((p) => p.time && Date.parse(p.time) > now.getTime() && Number.isFinite(p.height))
++          .filter((p) => alert.tideType === "both" || p.type === alert.tideType)
++          .sort((a, b) => a.time.localeCompare(b.time));
+         const next = preds[0] || null;
+         if (next) {
+-          const tideMs = new Date(next.time + "Z").getTime();
++          const tideMs = Date.parse(next.time);
+           const notifyMs = tideMs - alert.leadMinutes * 60000;
+           out.push({
+             alertId: alert.id, stationName: alert.stationName, tideType: alert.tideType,
+@@ -697,7 +724,7 @@ export default function registerOceanActions(registerLensAction) {
+           out.push({ alertId: alert.id, stationName: alert.stationName, error: "no upcoming tide" });
+         }
+       } catch (e) {
+-        out.push({ alertId: alert.id, stationName: alert.stationName, error: String(e instanceof Error ? e.message : e) });
++        out.push({ alertId: alert.id, stationName: alert.stationName, error: "noaa_unavailable" });
+       }
+     }
+     return { ok: true, result: { alerts: out, count: out.length, checkedAt: now.toISOString() } };
+@@ -810,4 +837,218 @@ export default function registerOceanActions(registerLensAction) {
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++  // ─── The Tide Staff (approved Ramaj 2026-12-22 11:08 ET) ───
++  // Waterline rises only to NOAA observed readings; prediction is
++  // NOAA high/low hilo with labelled cosine interpolation between
++  // bracketing extremes. No station, vessel, or alert state invented.
++  function staffState() {
++    const s = getOceanState(); if (!s) return null;
++    if (!(s.alerts instanceof Map)) s.alerts = new Map();
++    if (!(s.staffReceipts instanceof Map)) s.staffReceipts = new Map();
++    return s;
++  }
++  function staffBoard(ctx) {
++    const s = staffState(); if (!s) return null;
++    const userId = ocActor(ctx);
++    const sessions = [...ocSessions(s, userId)].sort((a, b) => String(b.date).localeCompare(String(a.date)));
++    const spots = ocSpots(s, userId).map((sp) => ({
++      ...sp, sessionCount: sessions.filter((se) => se.spotId === sp.id).length,
++    }));
++    const alerts = ocAlerts(s, userId);
++    const rated = sessions.filter((x) => x.rating != null);
++    const byKind = {};
++    for (const sp of spots) byKind[sp.kind] = (byKind[sp.kind] || 0) + 1;
++    return {
++      spots, sessions, alerts, byKind,
++      avgRating: rated.length ? Math.round((rated.reduce((n, x) => n + x.rating, 0) / rated.length) * 10) / 10 : null,
++      ratedCount: rated.length,
++      aisConfigured: Boolean(process.env.AISHUB_USERNAME),
++      counts: { spots: spots.length, sessions: sessions.length, alerts: alerts.length,
++        alertsEnabled: alerts.filter((a) => a.enabled).length },
++      note: "Choose a NOAA station to read its tide — no station is assumed. Live vessels need an AIS feed configured on the server; until then no vessel count is shown.",
++    };
++  }
++  registerLensAction("ocean", "staff-board", (ctx, _a, _params = {}) => {
++    const board = staffBoard(ctx);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++
++  registerLensAction("ocean", "staff-tide", async (_ctx, _a, params = {}) => {
++    const stationId = ocClean(params.stationId, 40);
++    if (!stationId) return { ok: false, error: "station_required", message: "Choose a NOAA station first — no station is assumed." };
++    const units = ["metric", "english"].includes(params.units) ? params.units : "metric";
++    const when = Number.isFinite(Date.parse(params.when)) ? new Date(params.when) : new Date();
++    const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
++    const begin = ymd(new Date(when.getTime() - 86400000));
++    const end = ymd(new Date(when.getTime() + 2 * 86400000));
++    const fetchProduct = async (product, extra = {}) => {
++      const qs = new URLSearchParams({
++        product, application: "Concord-OS", begin_date: begin, end_date: end,
++        datum: "MLLW", station: stationId, time_zone: "gmt", units, format: "json", ...extra,
++      });
++      const r = await fetch(`${NOAA_TIDES_BASE}?${qs.toString()}`);
++      if (!r.ok) throw new Error(`noaa ${r.status}`);
++      const data = await r.json();
++      if (data.error) throw new Error("noaa error");
++      return data;
++    };
++    const parseT = (t) => {
++      const ms = Date.parse(String(t).replace(" ", "T") + "Z");
++      return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
++    };
++    let predictions = null, observed = null, predError = false, obsError = false;
++    try {
++      const data = await fetchProduct("predictions", { interval: "hilo" });
++      predictions = (data.predictions || [])
++        .map((x) => ({ time: parseT(x.t), height: Number(x.v),
++          type: x.type === "H" ? "high" : x.type === "L" ? "low" : String(x.type || "").toLowerCase() }))
++        .filter((x) => x.time && Number.isFinite(x.height))
++        .sort((a, b) => a.time.localeCompare(b.time));
++      if (!predictions.length) predError = true;
++    } catch { predError = true; }
++    try {
++      const data = await fetchProduct("water_level");
++      const rows = (data.data || [])
++        .map((x) => ({ time: parseT(x.t), height: Number(x.v) }))
++        .filter((x) => x.time && Number.isFinite(x.height) && x.time <= when.toISOString())
++        .sort((a, b) => a.time.localeCompare(b.time));
++      const stride = Math.max(1, Math.ceil(rows.length / 240));
++      observed = rows.filter((_, i) => i % stride === 0 || i === rows.length - 1);
++      if (!observed.length) obsError = true;
++    } catch { obsError = true; }
++    if (predError && obsError) {
++      return { ok: false, error: "noaa_unavailable",
++        message: "NOAA tide data unreachable from this server — no waterline or prediction shown in its place." };
++    }
++    const latestObserved = observed?.length ? observed[observed.length - 1] : null;
++    let predictedAtLatest = null;
++    if (latestObserved && predictions?.length) {
++      const t = Date.parse(latestObserved.time);
++      const before = [...predictions].reverse().find((x) => Date.parse(x.time) <= t);
++      const after = predictions.find((x) => Date.parse(x.time) > t);
++      if (before && after) {
++        const frac = (t - Date.parse(before.time)) / (Date.parse(after.time) - Date.parse(before.time));
++        predictedAtLatest = Math.round((before.height
++          + (after.height - before.height) * (1 - Math.cos(Math.PI * frac)) / 2) * 1000) / 1000;
++      } else if (before) predictedAtLatest = before.height;
++    }
++    const nextOf = (type) => predictions?.find((x) => x.type === type && Date.parse(x.time) > when.getTime()) || null;
++    return { ok: true, result: {
++      stationId, units, heightUnit: units === "english" ? "ft" : "m", datum: "MLLW",
++      when: when.toISOString(), fetchedAt: new Date().toISOString(),
++      observed: observed || [], predictions: predictions || [],
++      latestObserved, predictedAtLatest,
++      gap: latestObserved && predictedAtLatest != null
++        ? Math.round((latestObserved.height - predictedAtLatest) * 1000) / 1000 : null,
++      nextHigh: nextOf("high"), nextLow: nextOf("low"),
++      observedUnavailable: obsError, predictionUnavailable: predError,
++      source: "NOAA CO-OPS Tides & Currents",
++      basis: "Solid waterline = NOAA observed water_level readings (6-minute, GMT, MLLW), shown only up to the latest reading. Dashed prediction joins NOAA high/low (hilo) predictions; the value at the latest reading is cosine interpolation between bracketing extremes, labelled as interpolation, not an hourly NOAA product. Gap = observed minus interpolated prediction at the same time.",
++      note: obsError
++        ? "Observed water level unavailable from NOAA for this station/window — prediction only, no waterline invented."
++        : predError
++          ? "NOAA predictions unavailable — observed waterline only, no dashed prediction invented."
++          : "Observed and predicted are separate NOAA products; the gap is computed at the latest observed reading.",
++    } };
++  });
++
++  registerLensAction("ocean", "staff-alert-toggle", (ctx, _a, params = {}) => {
++    const s = staffState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const alert = ocAlerts(s, ocActor(ctx)).find((x) => x.id === params.id);
++    if (!alert) return { ok: false, error: "alert not found" };
++    alert.enabled = typeof params.enabled === "boolean" ? params.enabled : !alert.enabled;
++    saveOcean();
++    return { ok: true, result: { alert, board: staffBoard(ctx),
++      note: `Tide alert for ${alert.stationName} ${alert.enabled ? "on" : "off"}. Checking reads NOAA predictions; nothing is pushed to your phone from here.` } };
++  });
++
++  registerLensAction("ocean", "staff-export", (ctx, _a, _params = {}) => {
++    const board = staffBoard(ctx);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    const payload = {
++      kind: "concord-tidestaff-export", version: 1, exportedAt: ocNow(),
++      provenance: "Exported from Ocean The Tide Staff. Spots, sessions and tide alerts (including on/off state). NOAA/AIS source data does not travel.",
++      spots: board.spots, sessions: board.sessions, alerts: board.alerts,
++    };
++    return { ok: true, result: { filename: "tidestaff-export.json",
++      content: JSON.stringify(payload, null, 2),
++      note: "Tide Staff logbook exported — spots, sessions and alerts. Source data stays with NOAA/AIS." } };
++  });
++
++  registerLensAction("ocean", "staff-import", (ctx, _a, params = {}) => {
++    try {
++      const s = staffState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = ocActor(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      if (!payload || payload.kind !== "concord-tidestaff-export" || !Array.isArray(payload.spots)) {
++        return { ok: false, error: "invalid_import", message: "That is not a Tide Staff export — nothing was imported." };
++      }
++      let imported = 0, deduped = 0;
++      const spotMap = new Map();
++      const spots = ocSpots(s, userId);
++      for (const src of payload.spots.slice(0, 500)) {
++        const existing = src?.id ? spots.find((x) => x.importedFrom === src.id || x.id === src.id) : null;
++        if (existing) { deduped++; spotMap.set(src.id, existing.id); continue; }
++        const spot = { ...src, id: ocId("spot"), importedFrom: src.id || null,
++          name: ocClean(src.name, 160) || "Imported spot" };
++        delete spot.sessionCount;
++        spots.push(spot); imported++;
++        if (src?.id) spotMap.set(src.id, spot.id);
++      }
++      const mergeList = (arr, rows, prefix, remap) => {
++        let n = 0;
++        for (const src of (Array.isArray(rows) ? rows : []).slice(0, 1000)) {
++          if (src?.id && arr.some((x) => x.importedFrom === src.id || x.id === src.id)) continue;
++          const row = { ...src, id: ocId(prefix), importedFrom: src.id || null };
++          if (remap) remap(row);
++          arr.push(row); n++;
++        }
++        return n;
++      };
++      const sessionsImported = mergeList(ocSessions(s, userId), payload.sessions, "ses",
++        (row) => { row.spotId = spotMap.get(row.spotId) || row.spotId; });
++      const alertsImported = mergeList(ocAlerts(s, userId), payload.alerts, "alrt");
++      saveOcean();
++      const anything = imported + sessionsImported + alertsImported;
++      return { ok: true, result: { deduped: anything === 0 && deduped > 0, imported,
++        sessionsImported, alertsImported, skipped: deduped, board: staffBoard(ctx),
++        note: anything ? `Imported ${imported} spots, ${sessionsImported} sessions, ${alertsImported} alerts.`
++          : "Already imported — no duplicates made." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("ocean", "staff-calendar", async (ctx, _a, params = {}) => {
++    const s = staffState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = ocActor(ctx);
++    const title = ocClean(params?.title || "Tide window", 160);
++    const startMs = Date.parse(params?.start);
++    if (!Number.isFinite(startMs)) {
++      return { ok: false, error: "invalid_date", message: "Give a real start time for the tide window." };
++    }
++    const endMs = Number.isFinite(Date.parse(params?.end)) && Date.parse(params.end) > startMs
++      ? Date.parse(params.end) : startMs + 30 * 60000;
++    const start = new Date(startMs).toISOString();
++    const end = new Date(endMs).toISOString();
++    const key = `calendar:${userId}:${title.toLowerCase()}:${start}`;
++    if (s.staffReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that tide window — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No event was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start, end, allDay: false,
++        description: ocClean(params?.description, 500)
++          || "Ocean The Tide Staff tide window. Times from NOAA predictions as checked in Ocean; re-check before launching.",
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No event was created." } };
++    }
++    s.staffReceipts.set(key, { at: ocNow() });
++    saveOcean();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Tide window in Calendar for ${start}.` } };
++  });
++
++
+ }
+diff --git a/server/tests/ocean-tidestaff-honesty.test.js b/server/tests/ocean-tidestaff-honesty.test.js
+new file mode 100644
+index 0000000000..7fbfac93d1
+--- /dev/null
++++ b/server/tests/ocean-tidestaff-honesty.test.js
+@@ -0,0 +1,151 @@
++// Ocean The Tide Staff honesty pins (approved Ramaj 2026-12-22 11:08 ET).
++// Waterline only from NOAA observed readings, prediction dashed hilo
++// interpolation labelled, gap agrees with series, no invented
++// station/vessels/alert state, counts reconcile, import dedupes.
++import { describe, it, before, beforeEach, afterEach } from "node:test";
++import assert from "node:assert/strict";
++import registerOceanActions from "../domains/ocean.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`ocean.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "ocean", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerOceanActions(registerLensAction); });
++const realFetch = globalThis.fetch;
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; delete process.env.AISHUB_USERNAME; });
++afterEach(() => { globalThis.fetch = realFetch; });
++const A = { actor: { userId: "staff-a" }, userId: "staff-a" };
++const B = { actor: { userId: "staff-b" }, userId: "staff-b" };
++const WHEN = "2026-12-24T12:00:00.000Z";
++
++function mockNoaa() {
++  globalThis.fetch = async (url) => {
++    const u = String(url);
++    if (u.includes("product=predictions")) {
++      return { ok: true, json: async () => ({ predictions: [
++        { t: "2026-12-24 06:00", v: "0.500", type: "L" },
++        { t: "2026-12-24 12:18", v: "2.800", type: "H" },
++        { t: "2026-12-24 18:30", v: "0.400", type: "L" },
++        { t: "2026-12-25 00:40", v: "2.900", type: "H" },
++      ] }) };
++    }
++    if (u.includes("product=water_level")) {
++      return { ok: true, json: async () => ({ data: [
++        { t: "2026-12-24 11:48", v: "2.850", s: "0.01", f: "0,0" },
++        { t: "2026-12-24 11:54", v: "2.920", s: "0.01", f: "0,0" },
++        { t: "2026-12-24 12:00", v: "3.000", s: "0.01", f: "0,0" },
++        { t: "2026-12-24 13:00", v: "3.500", s: "0.01", f: "0,0" },
++      ] }) };
++    }
++    throw new Error("unexpected fetch " + u);
++  };
++}
++
++describe("ocean tide staff honesty", () => {
++  it("board: no invented station/vessels, counts reconcile, isolation", async () => {
++    const spot = (await call("spot-add", A, { name: "Harbour TEST", kind: "surf", lat: 42.36, lon: -71.05, stationId: "8443970" })).result.spot;
++    await call("session-log", A, { spotId: spot.id, date: "2026-12-23", waveHeightM: 1.2, rating: 4, notes: "TEST session" });
++    await call("tide-alert-add", A, { stationId: "8443970", stationName: "Boston TEST", tideType: "high", leadMinutes: 60 });
++    const b = (await call("staff-board", A, {})).result;
++    assert.equal(b.counts.spots, 1);
++    assert.equal(b.counts.sessions, 1);
++    assert.equal(b.counts.alerts, 1);
++    assert.equal(b.spots[0].sessionCount, 1);
++    assert.equal(b.aisConfigured, false);
++    assert.doesNotMatch(JSON.stringify(b), /Port Isaac|12 vessels|9455517/i);
++    assert.match(b.note, /no station|choose.*station|AIS/i);
++    assert.equal((await call("staff-board", B, {})).result.counts.spots, 0);
++  });
++
++  it("staff tide: observed only to now, gap agrees, next high/low, source labelled", async () => {
++    mockNoaa();
++    const r = await call("staff-tide", A, { stationId: "8443970", units: "metric", when: WHEN });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const t = r.result;
++    assert.equal(t.stationId, "8443970");
++    assert.equal(t.datum, "MLLW");
++    assert.match(t.source, /NOAA/i);
++    assert.equal(t.latestObserved.height, 3.0);
++    assert.ok(t.observed.every((x) => x.time <= WHEN), "no future observed points");
++    assert.ok(t.predictedAtLatest > 2.6 && t.predictedAtLatest < 2.85, `interp ${t.predictedAtLatest}`);
++    assert.ok(Math.abs(t.gap - (t.latestObserved.height - t.predictedAtLatest)) < 0.011, "gap agrees with series");
++    assert.equal(t.nextHigh.height, 2.8);
++    assert.equal(t.nextLow.height, 0.4);
++    assert.match(t.basis, /interpolat|high\/low/i);
++  });
++
++  it("staff tide unavailable: plain refusal, no heights invented", async () => {
++    globalThis.fetch = async () => { throw new Error("connect ECONNREFUSED 10.0.0.1"); };
++    const r = await call("staff-tide", A, { stationId: "8443970", when: WHEN });
++    assert.equal(r.ok, false);
++    assert.match(r.message || r.error, /NOAA.*unreachable|unavailable/i);
++    assert.doesNotMatch(JSON.stringify(r), /10\.0\.0\.1|latestObserved|2\.8/);
++    const noStation = await call("staff-tide", A, { when: WHEN });
++    assert.equal(noStation.ok, false);
++    assert.match(noStation.message || noStation.error, /station/i);
++  });
++
++  it("alert toggle agrees with board; export/import dedupe; calendar dedupe", async () => {
++    const spot = (await call("spot-add", A, { name: "Pier TEST", kind: "fishing", lat: 41.7, lon: -73.9 })).result.spot;
++    await call("session-log", A, { spotId: spot.id, date: "2026-12-23", rating: 5 });
++    const alert = (await call("tide-alert-add", A, { stationId: "8443970", stationName: "Boston TEST", tideType: "both", leadMinutes: 30 })).result.alert;
++    assert.equal(alert.enabled, true);
++    const off = await call("staff-alert-toggle", A, { id: alert.id, enabled: false });
++    assert.equal(off.result.alert.enabled, false);
++    assert.equal((await call("staff-board", A, {})).result.alerts[0].enabled, false);
++    const ex = await call("staff-export", A, {});
++    assert.equal(JSON.parse(ex.result.content).kind, "concord-tidestaff-export");
++    const imp1 = await call("staff-import", B, { content: ex.result.content });
++    assert.equal(imp1.result.deduped, false);
++    assert.equal(imp1.result.board.counts.spots, 1);
++    assert.equal(imp1.result.board.counts.sessions, 1);
++    assert.equal(imp1.result.board.alerts[0].enabled, false, "disabled state travels");
++    const imp2 = await call("staff-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal(imp2.result.board.counts.spots, 1);
++    assert.equal((await call("staff-import", B, { content: "{no" })).ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    assert.equal((await call("staff-calendar", A, { title: "High tide TEST", start: "not-a-date" })).ok, false);
++    const c1 = await call("staff-calendar", A, { title: "High tide Boston TEST", start: "2026-12-24T11:18:00.000Z", end: "2026-12-24T11:48:00.000Z" });
++    assert.equal(c1.result.confirmed, true); assert.equal(created, 1);
++    const c2 = await call("staff-calendar", A, { title: "High tide Boston TEST", start: "2026-12-24T11:18:00.000Z", end: "2026-12-24T11:48:00.000Z" });
++    assert.equal(c2.result.deduped, true); assert.equal(created, 1);
++  });
++
++  it("alert check parses NOAA GMT hilo times and computes notify", async () => {
++    const future = new Date(Date.now() + 3 * 3600000);
++    const past = new Date(Date.now() - 3600000);
++    const fmt = (d) => d.toISOString().slice(0, 16).replace("T", " ");
++    globalThis.fetch = async () => ({ ok: true, json: async () => ({ predictions: [
++      { t: fmt(past), v: "0.500", type: "L" },
++      { t: fmt(future), v: "2.800", type: "H" },
++    ] }) });
++    await call("tide-alert-add", A, { stationId: "8443970", stationName: "Boston TEST", tideType: "high", leadMinutes: 60 });
++    const r = await call("tide-alerts-check", A, {});
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const row = r.result.alerts[0];
++    assert.ok(row.nextTide, JSON.stringify(row));
++    assert.equal(row.nextTide.type, "high");
++    assert.equal(row.nextTide.height, 2.8);
++    assert.ok(Math.abs(Date.parse(row.nextTide.time) - Date.parse(row.notifyAt) - 3600000) < 1000,
++      "notify = tide minus lead");
++  });
++
++  it("wave + salinity calculators take entered values, missing stays missing", async () => {
++    const w = await call("waveAnalysis", A, { waveHeightMeters: 2, wavePeriodSeconds: 10, windSpeedKnots: 12 });
++    assert.equal(w.ok, true, JSON.stringify(w));
++    assert.match(JSON.stringify(w.result), /156m/);
++    const s = await call("salinityProfile", A, { readings: [
++      { depth: 0, salinity: 30, temperature: 18 },
++      { depth: 10, salinity: 34, temperature: 12 },
++      { depth: 20, salinity: null },
++    ] });
++    assert.equal(s.ok, true, JSON.stringify(s));
++    assert.equal(s.result.readings.length, 2, "reading without salinity is not defaulted to 35");
++    assert.equal(s.result.avgSalinity, 32);
++  });
++});

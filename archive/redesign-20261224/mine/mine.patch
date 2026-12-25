@@ -1,0 +1,1410 @@
+diff --git a/concord-frontend/app/lenses/mining/page.tsx b/concord-frontend/app/lenses/mining/page.tsx
+index 0b2056b1db..2fb9a95b87 100644
+--- a/concord-frontend/app/lenses/mining/page.tsx
++++ b/concord-frontend/app/lenses/mining/page.tsx
+@@ -1,91 +1,27 @@
+ 'use client';
+ 
+ /**
+- * Mining lens: north-star chrome over site registry, geology, mine planning,
+- * fleet, GIS, MSHA lookup, environmental compliance and quick calculators.
+- * Every tab is a purpose-built workbench over the real `mining` macros.
++ * Mine — The Long Section (approved Ramaj 2026-12-22 08:56 ET).
++ * Thin shell; rooms live once inside LongSection. Old geology /
++ * plan / fleet / GIS / environmental / calcs workbenches are
++ * unmounted, records preserved, named in the section footer and
++ * dossier. MSHA lookup stays mounted in Safety/Permits.
+  */
+-
+-import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { MshaLookup } from '@/components/mining/MshaLookup';
+-import { MiningActionPanel } from '@/components/mining/MiningActionPanel';
+-import { MineSiteManager } from '@/components/mining/MineSiteManager';
+-import { GeologyWorkbench } from '@/components/mining/GeologyWorkbench';
+-import { MinePlanWorkbench } from '@/components/mining/MinePlanWorkbench';
+-import { FleetManager } from '@/components/mining/FleetManager';
+-import { GisPitMap } from '@/components/mining/GisPitMap';
+-import { EnvironmentalCompliance } from '@/components/mining/EnvironmentalCompliance';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { Hammer as Pickaxe, Mountain, Gem, HardHat, Truck, Map, Calculator, ShieldCheck } from 'lucide-react';
+-
+-type ModeTab = 'Sites' | 'Geology' | 'Plan' | 'Fleet' | 'Map' | 'MSHA' | 'Environmental' | 'Calcs';
+-
+-const MODE_TABS: {key: ModeTab; label: string; keys: string; hint: string; icon: typeof Pickaxe }[] = [
+-  { key: 'Sites', label: 'Sites & Safety', keys: 's', hint: 'Site registry, production, incident log, ops dashboard', icon: Mountain },
+-  { key: 'Geology', label: 'Geology', keys: 'g', hint: 'Drill-hole database, 3D block model, grade-tonnage curve', icon: Gem },
+-  { key: 'Plan', label: 'Mine Plan', keys: 'p', hint: 'Open-pit shell design and JORC / NI 43-101 reserve reporting', icon: Pickaxe },
+-  { key: 'Fleet', label: 'Fleet & Schedule', keys: 'f', hint: 'Equipment management and production scheduling', icon: Truck },
+-  { key: 'Map', label: 'GIS Map', keys: 'm', hint: 'Geo-referenced sites and drill collars', icon: Map },
+-  { key: 'MSHA', label: 'MSHA Compliance', keys: 'h', hint: 'Real federal mine and violations lookup', icon: HardHat },
+-  { key: 'Environmental', label: 'Environmental', keys: 'e', hint: 'Permit / inspection compliance and reclamation status', icon: ShieldCheck },
+-  { key: 'Calcs', label: 'Quick Calcs', keys: 'c', hint: 'Ore grade, blast design, safety metrics, resource estimate', icon: Calculator },
+-];
++import { useLensNav } from '@/hooks/useLensNav';
++import { LongSection } from '@/components/mining/LongSection';
+ 
+ export default function MiningLensPage() {
+-  const [activeMode, setActiveMode] = useState<ModeTab>('Sites');
+-
+-  useLensCommand(
+-    [
+-      ...MODE_TABS.map((t) => ({
+-        id: `tab-${t.key}`,
+-        keys: t.keys,
+-        description: `${t.label} — ${t.hint}`,
+-        category: 'navigation' as const,
+-        action: () => setActiveMode(t.key),
+-      })),
+-      { id: 'mining-new-site', keys: 'n', description: 'Add a mine site', category: 'actions' as const, action: () => setActiveMode('Sites') },
+-    ],
+-    { lensId: 'mining' },
+-  );
+-
+-
++  useLensNav('mining');
+   return (
+     <LensShell lensId="mining" asMain={false}>
+-
+-      <DepthBadge lensId="mining" size="sm" className="ml-2" />
+       <NorthStarFrame
+         lensId="mining"
+-        crumb="Mining Operations"
+-        subtitle="Mine sites, geology, pit planning, fleet and MSHA compliance."
+-        tabs={MODE_TABS.map((t) => ({ id: t.key, label: t.label, keys: t.keys, hint: t.hint, icon: t.icon }))}
+-        activeTab={activeMode}
+-        onTab={(id) => setActiveMode(id as ModeTab)}
+-        // FIX-mining-005: on the Sites tab the floating CTA only switches
+-        // to the tab the user is already on, and at 390px it floated over
+-        // the panel's inline site-entry form row. The inline form is the
+-        // add path there, so the CTA shows only from the other tabs.
+-        cta={activeMode === 'Sites' ? undefined : { label: 'Add a site', icon: Mountain, onClick: () => setActiveMode('Sites'), title: 'Add a mine site (N)' }}
++        crumb="Mine"
++        subtitle="Drill traces from saved intervals — estimate hatched, never drilled"
+       >
+-        {activeMode === 'Sites' && <MineSiteManager />}
+-        {activeMode === 'Geology' && <GeologyWorkbench />}
+-        {activeMode === 'Plan' && <MinePlanWorkbench />}
+-        {activeMode === 'Fleet' && <FleetManager />}
+-        {activeMode === 'Map' && <GisPitMap />}
+-        {activeMode === 'MSHA' && (
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-            <MshaLookup />
+-          </div>
+-        )}
+-        {activeMode === 'Environmental' && <EnvironmentalCompliance />}
+-        {activeMode === 'Calcs' && (
+-          <PipingProvider>
+-            <MiningActionPanel />
+-          </PipingProvider>
+-        )}
++        <LongSection />
+       </NorthStarFrame>
+     </LensShell>
+   );
+diff --git a/concord-frontend/components/mining/LongSection.tsx b/concord-frontend/components/mining/LongSection.tsx
+new file mode 100644
+index 0000000000..f853d6c958
+--- /dev/null
++++ b/concord-frontend/components/mining/LongSection.tsx
+@@ -0,0 +1,618 @@
++'use client';
++
++/**
++ * Mine — The Long Section (approved Ramaj 2026-12-22 08:56 ET).
++ * Geological long-section hero: pit benches + strata, angled drill
++ * traces banded by recorded grade, monotonic depth ruler, legend
++ * "Estimate — hatched, not drilled". Rooms once: Sites · Sections ·
++ * Drilling · Production · Safety/Permits. Drafting-linen, sepia,
++ * graphite, malachite sole action. Trace extends only by saved
++ * interval; selection derived once server-side so section and
++ * panel agree. Metric units stated.
++ */
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++import { MshaLookup } from '@/components/mining/MshaLookup';
++
++const TABS = ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits'] as const;
++type Tab = (typeof TABS)[number];
++const MALACHITE = '#0E7A5F';
++const STRATA = ['#E9E2D0', '#DFD3B8', '#D3C2A3', '#C4AE8C', '#B39A76', '#A18664'];
++const gradeColor = (g: number) => (g >= 3 ? '#8A3B12' : g >= 1.5 ? '#B4622A' : g >= 0.5 ? '#C99A4A' : '#9AA3A8');
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('mining', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++
++function SectionSvg({ board, onSelectHole }: { board: any; onSelectHole: (id: string) => void }) {
++  const W = 920, H = 460, L = 64, R = 24, T = 46, B = 34;
++  const maxDepth = board.ruler.maxDepth;
++  const xs = board.holes.map((h: any) => h.collarX);
++  const oreByCell = new Map<string, any>();
++  for (const b of (board.estimate?.blocks || []).filter((x: any) => x.isOre)) {
++    const k = `${b.ix}-${b.iz}`;
++    if (!oreByCell.has(k) || b.grade > oreByCell.get(k).grade) oreByCell.set(k, b);
++  }
++  const oreBlocks = [...oreByCell.values()];
++  const allX = [...xs, ...oreBlocks.map((b: any) => b.cx)];
++  const minX = allX.length ? Math.min(...allX) - 30 : -30;
++  const maxX = allX.length ? Math.max(...allX) + 60 : 130;
++  const maxCollarZ = Math.max(0, ...board.holes.map((h: any) => h.collarZ || 0));
++  const X = (x: number) => L + ((x - minX) / (maxX - minX)) * (W - L - R);
++  const Y = (depth: number) => T + (depth / maxDepth) * (H - T - B);
++  const pt = (h: any, depth: number) => {
++    const dip = Math.abs(h.dip || -90) * Math.PI / 180;
++    return [X(h.collarX + depth * Math.cos(dip)), Y(depth * Math.sin(dip))] as const;
++  };
++  return (
++    <svg viewBox={`0 0 ${W} ${H}`} role="img" className="w-full"
++      aria-label={`Long section: ${board.holes.length} drill traces, depth ruler 0 to ${maxDepth} metres${board.estimate ? ', hatched estimate blocks' : ''}`}>
++      <defs>
++        <pattern id="estimate-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
++          <rect width="7" height="7" fill="rgba(138,59,18,0.10)" />
++          <line x1="0" y1="0" x2="0" y2="7" stroke="#8A3B12" strokeWidth="1.6" />
++        </pattern>
++      </defs>
++      <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="#F2EDDD" stroke="#6B5B43" />
++      {STRATA.map((c, i) => {
++        const y0 = T + (i * (H - T - B)) / STRATA.length;
++        const y1 = T + ((i + 1) * (H - T - B)) / STRATA.length;
++        const dipPx = 26;
++        return <polygon key={c} points={`${L},${y0} ${W - R},${y0 + dipPx} ${W - R},${y1 + dipPx} ${L},${y1}`}
++          fill={c} opacity={0.55} stroke="rgba(107,91,67,0.35)" strokeWidth="0.7" />;
++      })}
++      {/* pit benches */}
++      <path d={`M ${L + 30} ${T} h 90 l 26 26 h 70 l 26 26 h ${W - L - R - 330} l 26 -26 h 70 l 26 -26 h 40`}
++        fill="none" stroke="#4A4234" strokeWidth="2.5" />
++      <text x={L + 34} y={T - 26} fontSize="13" fontWeight="800" fill="#3E362A">
++        {board.selectedSite ? `${board.selectedSite.name} — long section` : 'No site selected'}
++      </text>
++      <text x={W - R} y={T - 26} fontSize="12" textAnchor="end" fill="#3E362A">N ↑ · metres · scale from collar X</text>
++      {/* depth ruler, monotonic ticks from server */}
++      {board.ruler.ticks.map((d: number) => (
++        <g key={d}>
++          <line x1={L - 8} y1={Y(d)} x2={L} y2={Y(d)} stroke="#4A4234" strokeWidth="1.5" />
++          <line x1={L} y1={Y(d)} x2={W - R} y2={Y(d)} stroke="rgba(74,66,52,0.18)" strokeDasharray="3 5" />
++          <text x={L - 12} y={Y(d) + 4} fontSize="11.5" textAnchor="end" fontFamily="monospace" fill="#3E362A">{d}m</text>
++        </g>
++      ))}
++      {/* hatched estimate blocks — never solid, never a trace */}
++      {oreBlocks.map((b: any, i: number) => {
++        const depth = Math.max(0, maxCollarZ - b.cz);
++        const bw = Math.max(10, ((board.estimate.blockSize) / (maxX - minX)) * (W - L - R));
++        const bh = Math.max(8, (board.estimate.blockSize / maxDepth) * (H - T - B));
++        return <rect key={i} x={X(b.cx) - bw / 2} y={Y(depth) - bh / 2} width={bw} height={bh}
++          fill="url(#estimate-hatch)" fillOpacity={0.5} stroke="#8A3B12" strokeOpacity={0.55} strokeDasharray="4 3" />;
++      })}
++      {board.estimate && (
++        <text x={W - R - 6} y={H - B - 8} fontSize="12.5" fontWeight="800" textAnchor="end" fill="#8A3B12">
++          Estimate — hatched, not drilled
++        </text>
++      )}
++      {/* drill traces: bands only for saved intervals */}
++      {board.holes.map((h: any) => {
++        const selected = board.selectedHole?.id === h.id;
++        const [cx, cy] = pt(h, 0);
++        const [tx, ty] = pt(h, h.totalDepth || h.loggedDepth);
++        return (
++          <g key={h.id}>
++            <line x1={cx} y1={cy} x2={tx} y2={ty} stroke="#8B93A0" strokeWidth={selected ? 2 : 1.2} strokeDasharray="2 5" />
++            {h.intervals.map((iv: any) => {
++              const [x1, y1] = pt(h, iv.from); const [x2, y2] = pt(h, iv.to);
++              return <line key={iv.id} x1={x1} y1={y1} x2={x2} y2={y2}
++                stroke={gradeColor(iv.assayGrade)} strokeWidth={selected ? 9 : 6} strokeLinecap="round" opacity={0.92} />;
++            })}
++            <circle cx={cx} cy={cy} r={selected ? 6 : 4} fill={selected ? MALACHITE : '#4A4234'} />
++            <text x={cx + 8} y={cy - 8} fontSize="12.5" fontWeight={selected ? '900' : '700'}
++              fill={selected ? MALACHITE : '#3E362A'} stroke="#F7F2E2" strokeWidth="3.5" paintOrder="stroke"
++              style={{ cursor: 'pointer' }}
++              onClick={() => onSelectHole(h.id)}>
++              {h.name}{selected ? ' ● selected' : ''}
++            </text>
++          </g>
++        );
++      })}
++      {board.holes.length === 0 && (
++        <text x={W / 2} y={H / 2} fontSize="15" fontWeight="700" textAnchor="middle" fill="#3E362A">
++          No drill traces yet — log a saved interval in Drilling and the trace extends by that interval.
++        </text>
++      )}
++    </svg>
++  );
++}
++
++export function LongSection() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Sections');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [siteForm, setSiteForm] = useState({ name: '', kind: 'surface', commodity: '', productionTonnes: '0' });
++  const [holeForm, setHoleForm] = useState({ name: '', collarX: '0', collarZ: '100', azimuth: '90', dip: '-60', totalDepth: '100' });
++  const [ivForm, setIvForm] = useState({ from: '0', to: '10', lithology: 'oxide', assayGrade: '1.2', recovery: '95' });
++  const [schedForm, setSchedForm] = useState({ name: '', targetTonnage: '10000', truckCount: '4', truckCapacityTonnes: '50', haulCycleMinutes: '20', days: '30' });
++  const [equipForm, setEquipForm] = useState({ name: '', kind: 'haul_truck', engineHours: '0', nextServiceHours: '500' });
++  const [incForm, setIncForm] = useState({ severity: 'near_miss', description: '', date: '' });
++  const [compForm, setCompForm] = useState({ category: 'water_discharge_permit', status: 'compliant', permitNumber: '', expiryDate: '' });
++  const [reclForm, setReclForm] = useState({ phase: 'in_progress', acresDisturbed: '0', acresReclaimed: '0', bondStatus: 'not_posted' });
++  const [calDate, setCalDate] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async (siteId?: string, holeId?: string) => {
++    try {
++      const b = await run('section-board', { ...(siteId ? { siteId } : {}), ...(holeId ? { holeId } : {}) });
++      setBoard(b); return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++  const site = board?.selectedSite || null;
++  const hole = board?.selectedHole || null;
++
++  const act = async (fn: () => Promise<any>, note?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note); else if (note) setNotice(note);
++      if (r?.board) setBoard(r.board);
++      else await load(site?.id, hole?.id);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Drafting the long section…'}</p>;
++
++  const panel = 'rounded-2xl border border-[#6B5B43]/30 bg-[#FBF8EF] p-4 shadow-[0_2px_0_rgba(107,91,67,0.18)]';
++  const input = 'w-full min-h-11 rounded-xl border border-[#6B5B43]/40 bg-white px-3 py-2 text-sm text-[#33291B] placeholder:text-[#33291B]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border-2 border-[#6B5B43]/45 bg-transparent px-4 py-2 text-sm font-extrabold text-[#33291B] disabled:opacity-50';
++  const hero = (
++    <div className="overflow-hidden rounded-2xl border border-[#6B5B43]/35 bg-[#F7F2E2]">
++      <SectionSvg board={board} onSelectHole={(id) => void load(site?.id, id)} />
++      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-[#6B5B43]/25 px-4 py-2.5 text-[12.5px] font-semibold">
++        <span>━ saved interval, banded by recorded grade</span>
++        <span>┄ unlogged tail to total depth</span>
++        <span style={{ color: '#8A3B12' }}>▨ Estimate — hatched, not drilled</span>
++        <span className="ml-auto">{board.ruler.unit} · ruler 0–{board.ruler.maxDepth}m</span>
++      </div>
++    </div>
++  );
++
++  return (
++    <section aria-label="Mine The Long Section" className="rounded-[24px] bg-[#E8EDF2] p-3 text-[#33291B] sm:p-5"
++      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(80,100,130,0.07) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, rgba(80,100,130,0.07) 0 1px, transparent 1px 22px)' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Long section rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
++              style={tab === t ? { backgroundColor: '#33291B', color: '#F7F2E2' } : { color: '#33291B', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.totalSites} site{board.totalSites === 1 ? '' : 's'} · {board.totalHoles} drill hole{board.totalHoles === 1 ? '' : 's'}
++          {site ? ` · open: ${site.name}` : ''}{hole ? ` · ${hole.name} selected` : ''}
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#6B5B43]/30 bg-[#FBF8EF] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#6B5B43]/50 bg-[#FBF8EF] px-4 py-2.5 text-sm font-semibold">{error}</p>}
++
++      {tab === 'Sites' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={panel}>
++            <h2 className="text-[21px] font-black">Sites</h2>
++            <p className="text-[13px] opacity-70">{board.totalSites} recorded · {board.unassignedHoles} unassigned drill holes. Production tonnes are operator-recorded on the site record, not weighed here.</p>
++            {board.totalSites === 0 && <p className="mt-3 text-sm opacity-75">No sites yet. Record one on the right — no site is invented for the section.</p>}
++            <ul className="mt-3 space-y-2">
++              {board.sites.map((x: any) => (
++                <li key={x.id} className="rounded-xl border border-[#6B5B43]/25 bg-white/70 px-3 py-2.5">
++                  <p className="flex flex-wrap items-center gap-2">
++                    <strong className="text-[15.5px]">{x.name}</strong>
++                    <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold capitalize">{x.kind} · {x.commodity} · {x.status}</span>
++                    <span className="text-[12.5px] opacity-70">{x.holeCount} holes · {x.incidentCount} incidents · {x.productionTonnes} t recorded</span>
++                    <span className="ml-auto flex gap-1.5">
++                      <button type="button" disabled={busy} className={ghost}
++                        style={site?.id === x.id ? { backgroundColor: '#33291B', color: '#F7F2E2' } : undefined}
++                        onClick={async () => { await load(x.id); setTab('Sections'); }}>
++                        {site?.id === x.id ? 'Open section' : 'Open'}
++                      </button>
++                      <button type="button" disabled={busy} className={ghost}
++                        onClick={() => { if (window.confirm(`Delete site “${x.name}”? Its drill holes stay, unassigned.`)) void act(() => run('site-delete', { id: x.id }), `Site “${x.name}” deleted.`); }}>
++                        Delete
++                      </button>
++                    </span>
++                  </p>
++                </li>
++              ))}
++            </ul>
++            <div className="mt-5 border-t border-[#6B5B43]/20 pt-4">
++              <h3 className="text-[16px] font-black">Export / import the section</h3>
++              <p className="text-[12.5px] opacity-70">Sites, drill traces from saved intervals, schedules, equipment. Estimates recompute hatched — they never travel as drilled.</p>
++              <p className="mt-2 flex gap-2">
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => {
++                    const r = await act(() => run('section-export', {}));
++                    if (r) {
++                      const blob = new Blob([r.content], { type: 'application/json' });
++                      const url = URL.createObjectURL(blob);
++                      const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                      URL.revokeObjectURL(url);
++                    }
++                  }}>
++                  Export section JSON
++                </button>
++                <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import section JSON</button>
++                <input ref={fileRef} type="file" accept="application/json" aria-label="Import section JSON file" className="hidden"
++                  onChange={async (e) => {
++                    const file = e.target.files?.[0]; if (!file) return;
++                    await act(async () => run('section-import', { content: await file.text() }));
++                    e.target.value = '';
++                  }} />
++              </p>
++            </div>
++          </div>
++          <form className={panel} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(async () => {
++              const res = await run('site-add', { name: siteForm.name, kind: siteForm.kind, commodity: siteForm.commodity, productionTonnes: Number(siteForm.productionTonnes) || 0 });
++              return { ...res, note: `Site “${res.site.name}” recorded. Drill holes logged against it draw its long section.` };
++            });
++            if (r?.site) { await load(r.site.id); setSiteForm({ name: '', kind: 'surface', commodity: '', productionTonnes: '0' }); }
++          }}>
++            <h3 className="text-[18px] font-black">Record a site</h3>
++            <div className="mt-3 space-y-2">
++              <input aria-label="Site name" required className={input} value={siteForm.name} onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })} placeholder="Site name" />
++              <select aria-label="Site kind" className={input} value={siteForm.kind} onChange={(e) => setSiteForm({ ...siteForm, kind: e.target.value })}>
++                {['surface', 'underground', 'placer', 'quarry', 'other'].map((k) => <option key={k} value={k}>{k}</option>)}
++              </select>
++              <input aria-label="Commodity" className={input} value={siteForm.commodity} onChange={(e) => setSiteForm({ ...siteForm, commodity: e.target.value })} placeholder="Commodity, e.g. copper" />
++              <label className="block text-sm font-extrabold">Recorded production (tonnes)
++                <input aria-label="Production tonnes" type="number" min="0" className={`${input} mt-1`} value={siteForm.productionTonnes} onChange={(e) => setSiteForm({ ...siteForm, productionTonnes: e.target.value })} />
++              </label>
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: MALACHITE }}>Record site</button>
++            </div>
++          </form>
++        </div>
++      )}
++
++      {tab === 'Sections' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          {hero}
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">{hole ? hole.name : 'No drill hole selected'}</h3>
++            {hole ? (
++              <>
++                <p className="text-[13px] opacity-75">
++                  Collar X {hole.collarX}m · RL {hole.collarZ}m · azimuth {hole.azimuth}° · dip {hole.dip}° · total depth {hole.totalDepth}m
++                </p>
++                <p className="mt-2 font-mono text-[14px] font-bold">
++                  Logged to {hole.loggedDepth}m · {hole.intervalCount} intervals
++                  {hole.weightedGrade != null ? ` · ${hole.weightedGrade}% weighted grade` : ''}
++                </p>
++                <p className="text-[12px] opacity-65">{hole.gradeBasis}. Grade unit as recorded on intervals.</p>
++                {hole.warnings.map((w: string) => <p key={w} className="mt-1 text-[12.5px] font-bold" style={{ color: '#8A3B12' }}>⚠ {w}</p>)}
++                <ul className="mt-3 space-y-1.5">
++                  {hole.intervals.map((iv: any) => (
++                    <li key={iv.id} className="flex items-center gap-2 rounded-lg bg-white/70 px-2.5 py-1.5 font-mono text-[12.5px]">
++                      <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ backgroundColor: gradeColor(iv.assayGrade) }} />
++                      {iv.from}–{iv.to}m · {iv.lithology.replace(/_/g, ' ')} · {iv.assayGrade}% · recovery {iv.recovery}%
++                    </li>
++                  ))}
++                </ul>
++                {hole.intervals.length === 0 && <p className="mt-2 text-sm opacity-75">No saved intervals — the dashed line is planned depth only, nothing drilled is drawn.</p>}
++              </>
++            ) : <p className="mt-2 text-sm opacity-75">Record a site, then add a drill hole in Drilling.</p>}
++            <div className="mt-4 border-t border-[#6B5B43]/20 pt-3">
++              <p className="text-sm font-extrabold" style={{ color: '#8A3B12' }}>Estimate — hatched, not drilled</p>
++              {board.estimate ? (
++                <p className="mt-1 text-[13px] opacity-80">
++                  {board.estimate.method}. {board.estimate.oreBlocks} of {board.estimate.totalBlocks} blocks at/above {board.estimate.cutoffGrade}% cutoff,
++                  average ore-block grade {board.estimate.avgOreGrade}%, from {board.estimate.composites} saved interval composites, {board.estimate.blockSize}m blocks.
++                  Hatched blocks are interpolation between traces — never a drilled interval.
++                </p>
++              ) : <p className="mt-1 text-[13px] opacity-75">No estimate yet — it appears hatched only after positive-grade intervals are saved.</p>}
++            </div>
++            {board.holes.length > 1 && (
++              <p className="mt-4 flex flex-wrap gap-1.5">
++                {board.holes.map((h: any) => (
++                  <button key={h.id} type="button" disabled={busy} className={ghost}
++                    style={hole?.id === h.id ? { backgroundColor: '#33291B', color: '#F7F2E2' } : undefined}
++                    onClick={() => void load(site?.id, h.id)}>
++                    {h.name}
++                  </button>
++                ))}
++              </p>
++            )}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Drilling' && (
++        <div className="mt-4 space-y-4">
++          {hero}
++          <div className="grid items-start gap-4 lg:grid-cols-2">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!site) { setError('Record a site first.'); return; }
++              const r = await act(async () => {
++                const res = await run('drillhole-add', {
++                  name: holeForm.name, siteId: site.id,
++                  collarX: Number(holeForm.collarX) || 0, collarY: 0, collarZ: Number(holeForm.collarZ) || 0,
++                  azimuth: Number(holeForm.azimuth) || 0, dip: Number(holeForm.dip),
++                  totalDepth: Number(holeForm.totalDepth) || 0,
++                });
++                return { ...res, note: `Drill hole “${res.hole.name}” collared at ${site.name}. Its trace extends only when you save an interval.` };
++              });
++              if (r?.hole) { await load(site.id, r.hole.id); setHoleForm({ ...holeForm, name: '' }); }
++            }}>
++              <h3 className="text-[18px] font-black">Collar a drill hole{site ? ` — ${site.name}` : ''}</h3>
++              <div className="mt-3 grid grid-cols-2 gap-2">
++                <input aria-label="Drill hole name" required className={`${input} col-span-2`} value={holeForm.name} onChange={(e) => setHoleForm({ ...holeForm, name: e.target.value })} placeholder="Hole name, e.g. DH-01" />
++                <label className="text-[13px] font-extrabold">Collar X (m)<input aria-label="Collar X" type="number" className={`${input} mt-1`} value={holeForm.collarX} onChange={(e) => setHoleForm({ ...holeForm, collarX: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Collar RL (m)<input aria-label="Collar RL" type="number" className={`${input} mt-1`} value={holeForm.collarZ} onChange={(e) => setHoleForm({ ...holeForm, collarZ: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Azimuth (°)<input aria-label="Azimuth" type="number" className={`${input} mt-1`} value={holeForm.azimuth} onChange={(e) => setHoleForm({ ...holeForm, azimuth: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Dip (°)<input aria-label="Dip" type="number" className={`${input} mt-1`} value={holeForm.dip} onChange={(e) => setHoleForm({ ...holeForm, dip: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold col-span-2">Total depth (m)<input aria-label="Total depth" type="number" min="0" className={`${input} mt-1`} value={holeForm.totalDepth} onChange={(e) => setHoleForm({ ...holeForm, totalDepth: e.target.value })} /></label>
++              </div>
++              <button type="submit" disabled={busy || !site} className={`${ghost} mt-3`}>Collar hole</button>
++            </form>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!hole) { setError('Collar a drill hole first.'); return; }
++              const r = await act(async () => {
++                const res = await run('drillhole-log-interval', {
++                  holeId: hole.id, from: Number(ivForm.from), to: Number(ivForm.to),
++                  lithology: ivForm.lithology, assayGrade: Number(ivForm.assayGrade), recovery: Number(ivForm.recovery),
++                });
++                return { ...res, note: `Interval ${res.interval.from}–${res.interval.to}m saved on ${hole.name} — trace extended by exactly that interval, banded ${res.interval.assayGrade}%.` };
++              });
++              if (r) setIvForm({ ...ivForm, from: ivForm.to, to: String(Number(ivForm.to) + 10) });
++            }}>
++              <h3 className="text-[18px] font-black">Log interval{hole ? ` — ${hole.name}` : ''}</h3>
++              <p className="text-[12.5px] opacity-70">The trace extends by this interval only when saved. Gaps and overlaps are named on the hole, never smoothed over.</p>
++              <div className="mt-3 grid grid-cols-2 gap-2">
++                <label className="text-[13px] font-extrabold">From (m)<input aria-label="Interval from" type="number" min="0" step="any" required className={`${input} mt-1`} value={ivForm.from} onChange={(e) => setIvForm({ ...ivForm, from: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">To (m)<input aria-label="Interval to" type="number" min="0" step="any" required className={`${input} mt-1`} value={ivForm.to} onChange={(e) => setIvForm({ ...ivForm, to: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Lithology
++                  <select aria-label="Lithology" className={`${input} mt-1`} value={ivForm.lithology} onChange={(e) => setIvForm({ ...ivForm, lithology: e.target.value })}>
++                    {['overburden', 'oxide', 'transition', 'fresh_ore', 'waste', 'fault', 'vein', 'host_rock'].map((l) => <option key={l} value={l}>{l.replace(/_/g, ' ')}</option>)}
++                  </select>
++                </label>
++                <label className="text-[13px] font-extrabold">Assay grade (%)<input aria-label="Assay grade" type="number" min="0" step="any" required className={`${input} mt-1`} value={ivForm.assayGrade} onChange={(e) => setIvForm({ ...ivForm, assayGrade: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Recovery (%)<input aria-label="Recovery" type="number" min="0" max="100" step="any" className={`${input} mt-1`} value={ivForm.recovery} onChange={(e) => setIvForm({ ...ivForm, recovery: e.target.value })} /></label>
++              </div>
++              <button type="submit" disabled={busy || !hole} className={`${primary} mt-3`} style={{ backgroundColor: MALACHITE }}>Save interval</button>
++              {hole && hole.intervals.length > 0 && (
++                <ul className="mt-3 space-y-1">
++                  {hole.intervals.map((iv: any) => (
++                    <li key={iv.id} className="flex items-center gap-2 font-mono text-[12.5px]">
++                      <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: gradeColor(iv.assayGrade) }} />
++                      {iv.from}–{iv.to}m {iv.lithology.replace(/_/g, ' ')} {iv.assayGrade}%
++                      <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 font-sans text-[12.5px] font-extrabold underline"
++                        onClick={() => void act(() => run('drillhole-delete-interval', { holeId: hole.id, intervalId: iv.id }), `Interval ${iv.from}–${iv.to}m removed — trace shortened to saved intervals only.`)}>
++                        Remove
++                      </button>
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Production' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Production{site ? ` — ${site.name}` : ''}</h3>
++            <p className="mt-1 font-mono text-[15px] font-bold">{board.production.recordedTonnes} t recorded</p>
++            <p className="text-[12.5px] opacity-70">{board.production.recordedBasis}.</p>
++            <h4 className="mt-4 text-[15px] font-extrabold">Schedules ({board.production.schedules.length})</h4>
++            {board.production.schedules.length === 0 && <p className="text-sm opacity-75">No production schedule saved yet. Capacity below is arithmetic on your entered trucks/cycle/efficiency — a plan, not moved tonnes.</p>}
++            {board.production.schedules.map((sc: any) => (
++              <p key={sc.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
++                <strong>{sc.name}</strong> · target {sc.targetTonnage}t · capacity {sc.dailyCapacity}t/day · plan {sc.dailyTarget}t/day ·
++                {' '}{sc.daysToTarget} days to target · {sc.feasible ? 'feasible in window' : 'not feasible in window'}
++              </p>
++            ))}
++            <h4 className="mt-4 text-[15px] font-extrabold">Equipment ({board.production.equipment.length} · {board.production.equipmentOperating} operating · {board.production.serviceDueCount} service due)</h4>
++            {board.production.equipment.map((u: any) => (
++              <p key={u.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
++                <strong>{u.name}</strong> · {u.kind.replace(/_/g, ' ')} · {u.status} · {u.engineHours}h · utilization {u.utilization}%
++                {u.serviceDue ? ' · ⚠ service due' : ` · ${u.hoursToService}h to service`}
++              </p>
++            ))}
++            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[#6B5B43]/20 pt-4">
++              <label className="text-sm font-extrabold">Calendar shift plan
++                <input aria-label="Shift plan date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
++              </label>
++              <button type="button" disabled={busy || !site || !calDate} className={ghost}
++                onClick={() => void act(() => run('section-calendar', { siteId: site.id, date: calDate }))}>
++                Add Calendar shift plan
++              </button>
++            </div>
++          </div>
++          <div className="space-y-4">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!site) { setError('Record a site first.'); return; }
++              const r = await act(async () => {
++                const res = await run('production-schedule', {
++                  name: schedForm.name || `Shift plan — ${site.name}`, siteId: site.id,
++                  targetTonnage: Number(schedForm.targetTonnage), truckCount: Number(schedForm.truckCount),
++                  truckCapacityTonnes: Number(schedForm.truckCapacityTonnes), haulCycleMinutes: Number(schedForm.haulCycleMinutes),
++                  shiftHours: 12, shiftsPerDay: 2, efficiency: 0.8, days: Number(schedForm.days), save: true,
++                });
++                return { ...res, note: `Schedule saved: ${res.schedule.dailyCapacity}t/day capacity from your entered fleet, ${res.schedule.daysToTarget} days to ${res.schedule.targetTonnage}t — plan arithmetic, not moved tonnes.` };
++              });
++              if (r) setSchedForm({ ...schedForm, name: '' });
++            }}>
++              <h3 className="text-[17px] font-black">Plan production</h3>
++              <div className="mt-3 grid grid-cols-2 gap-2">
++                <input aria-label="Schedule name" className={`${input} col-span-2`} value={schedForm.name} onChange={(e) => setSchedForm({ ...schedForm, name: e.target.value })} placeholder="Schedule name" />
++                <label className="text-[13px] font-extrabold">Target (t)<input aria-label="Target tonnes" type="number" min="0" className={`${input} mt-1`} value={schedForm.targetTonnage} onChange={(e) => setSchedForm({ ...schedForm, targetTonnage: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Trucks<input aria-label="Truck count" type="number" min="1" className={`${input} mt-1`} value={schedForm.truckCount} onChange={(e) => setSchedForm({ ...schedForm, truckCount: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Truck capacity (t)<input aria-label="Truck capacity" type="number" min="1" className={`${input} mt-1`} value={schedForm.truckCapacityTonnes} onChange={(e) => setSchedForm({ ...schedForm, truckCapacityTonnes: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Cycle (min)<input aria-label="Haul cycle minutes" type="number" min="1" className={`${input} mt-1`} value={schedForm.haulCycleMinutes} onChange={(e) => setSchedForm({ ...schedForm, haulCycleMinutes: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Window (days)<input aria-label="Schedule days" type="number" min="1" className={`${input} mt-1`} value={schedForm.days} onChange={(e) => setSchedForm({ ...schedForm, days: e.target.value })} /></label>
++              </div>
++              <p className="mt-2 text-[12px] opacity-65">Assumes 12h shifts × 2/day × 80% efficiency — stated here, change inputs to test the plan.</p>
++              <button type="submit" disabled={busy || !site} className={`${primary} mt-3`} style={{ backgroundColor: MALACHITE }}>Save schedule</button>
++            </form>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              if (!site) { setError('Record a site first.'); return; }
++              const r = await act(async () => {
++                const res = await run('equipment-add', {
++                  name: equipForm.name, kind: equipForm.kind, siteId: site.id, status: 'operating',
++                  engineHours: Number(equipForm.engineHours) || 0, scheduledHours: 800,
++                  nextServiceHours: Number(equipForm.nextServiceHours) || 500,
++                });
++                return { ...res, note: `Equipment “${res.unit.name}” recorded at ${site.name}.` };
++              });
++              if (r) setEquipForm({ ...equipForm, name: '' });
++            }}>
++              <h3 className="text-[17px] font-black">Record equipment</h3>
++              <div className="mt-3 grid grid-cols-2 gap-2">
++                <input aria-label="Equipment name" required className={`${input} col-span-2`} value={equipForm.name} onChange={(e) => setEquipForm({ ...equipForm, name: e.target.value })} placeholder="Equipment name" />
++                <select aria-label="Equipment kind" className={input} value={equipForm.kind} onChange={(e) => setEquipForm({ ...equipForm, kind: e.target.value })}>
++                  {['haul_truck', 'excavator', 'loader', 'drill_rig', 'dozer', 'grader', 'water_cart', 'other'].map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
++                </select>
++                <label className="text-[13px] font-extrabold">Engine hours<input aria-label="Engine hours" type="number" min="0" className={`${input} mt-1`} value={equipForm.engineHours} onChange={(e) => setEquipForm({ ...equipForm, engineHours: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Next service (h)<input aria-label="Next service hours" type="number" min="0" className={`${input} mt-1`} value={equipForm.nextServiceHours} onChange={(e) => setEquipForm({ ...equipForm, nextServiceHours: e.target.value })} /></label>
++              </div>
++              <button type="submit" disabled={busy || !site} className={`${ghost} mt-3`}>Record equipment</button>
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Safety/Permits' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid items-start gap-4 lg:grid-cols-2">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Safety{site ? ` — ${site.name}` : ''}</h3>
++              <p className="text-[13.5px]">{board.safety.incidentCount} incidents recorded · {board.safety.seriousCount} serious/fatal · {board.safety.violationCount} permit violations · {board.safety.overdueCount} permits overdue</p>
++              <p className="text-[12.5px] opacity-70">Counts from your records only — no safety rating is computed without hours worked and a sourced benchmark.</p>
++              {board.safety.incidents.map((i: any) => (
++                <p key={i.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
++                  <strong className="capitalize">{i.severity.replace(/_/g, ' ')}</strong> · {i.date} · {i.description}
++                </p>
++              ))}
++              <form className="mt-4 border-t border-[#6B5B43]/20 pt-3" onSubmit={async (e) => {
++                e.preventDefault();
++                if (!site) { setError('Record a site first.'); return; }
++                const r = await act(async () => {
++                  const res = await run('incident-log', { siteId: site.id, severity: incForm.severity, description: incForm.description, date: incForm.date || undefined });
++                  return { ...res, note: `Incident recorded at ${site.name} (${res.incident.severity.replace(/_/g, ' ')}). Recording it here reports it to nobody — statutory reporting stays yours.` };
++                });
++                if (r) setIncForm({ severity: 'near_miss', description: '', date: '' });
++              }}>
++                <div className="grid grid-cols-2 gap-2">
++                  <select aria-label="Incident severity" className={input} value={incForm.severity} onChange={(e) => setIncForm({ ...incForm, severity: e.target.value })}>
++                    {['near_miss', 'minor', 'serious', 'fatal'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <input aria-label="Incident date" type="date" className={input} value={incForm.date} onChange={(e) => setIncForm({ ...incForm, date: e.target.value })} />
++                  <input aria-label="Incident description" required className={`${input} col-span-2`} value={incForm.description} onChange={(e) => setIncForm({ ...incForm, description: e.target.value })} placeholder="What happened" />
++                </div>
++                <button type="submit" disabled={busy || !site} className={`${primary} mt-3`} style={{ backgroundColor: MALACHITE }}>Record incident</button>
++              </form>
++              <div className="mt-5 border-t border-[#6B5B43]/20 pt-3">
++                <h4 className="text-[15px] font-extrabold">Reclamation</h4>
++                {site?.reclamation ? (
++                  <p className="mt-1 text-[13.5px]">
++                    {site.reclamation.phase.replace(/_/g, ' ')} · {site.reclamation.acresReclaimed} of {site.reclamation.acresDisturbed} acres reclaimed
++                    {site.reclamationPercent != null ? ` (${site.reclamationPercent}%)` : ''} · bond {site.reclamation.bondStatus.replace(/_/g, ' ')}
++                  </p>
++                ) : <p className="mt-1 text-[13.5px] opacity-75">No reclamation record for this site yet.</p>}
++                <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
++                  e.preventDefault();
++                  if (!site) return;
++                  await act(async () => {
++                    const res = await run('reclamation-update', {
++                      siteId: site.id, phase: reclForm.phase,
++                      acresDisturbed: Number(reclForm.acresDisturbed) || 0,
++                      acresReclaimed: Number(reclForm.acresReclaimed) || 0,
++                      bondStatus: reclForm.bondStatus,
++                    });
++                    return { ...res, note: `Reclamation updated: ${res.reclamation.acresReclaimed} of ${res.reclamation.acresDisturbed} acres (reclaimed never exceeds disturbed).` };
++                  });
++                }}>
++                  <select aria-label="Reclamation phase" className={input} value={reclForm.phase} onChange={(e) => setReclForm({ ...reclForm, phase: e.target.value })}>
++                    {['not_started', 'planning', 'in_progress', 'completed'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <select aria-label="Bond status" className={input} value={reclForm.bondStatus} onChange={(e) => setReclForm({ ...reclForm, bondStatus: e.target.value })}>
++                    {['not_posted', 'posted', 'released', 'forfeited'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <label className="text-[13px] font-extrabold">Acres disturbed<input aria-label="Acres disturbed" type="number" min="0" step="any" className={`${input} mt-1`} value={reclForm.acresDisturbed} onChange={(e) => setReclForm({ ...reclForm, acresDisturbed: e.target.value })} /></label>
++                  <label className="text-[13px] font-extrabold">Acres reclaimed<input aria-label="Acres reclaimed" type="number" min="0" step="any" className={`${input} mt-1`} value={reclForm.acresReclaimed} onChange={(e) => setReclForm({ ...reclForm, acresReclaimed: e.target.value })} /></label>
++                  <button type="submit" disabled={busy || !site} className={`${ghost} col-span-2`}>Update reclamation</button>
++                </form>
++              </div>
++            </div>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Permits & compliance</h3>
++              <p className="text-[12.5px] opacity-70">Your permit records with expiry counted from today. A record here is not a permit — the issuing agency's document governs.</p>
++              {board.safety.compliance.length === 0 && <p className="mt-2 text-sm opacity-75">No compliance records for this site yet.</p>}
++              {board.safety.compliance.map((r: any) => (
++                <p key={r.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
++                  <strong>{r.category.replace(/_/g, ' ')}</strong> · {r.status.replace(/_/g, ' ')}
++                  {r.permitNumber ? ` · ${r.permitNumber}` : ''}
++                  {r.expiryDate ? ` · expires ${r.expiryDate}${r.isOverdue ? ` · ⚠ overdue ${Math.abs(r.daysUntilExpiry)}d` : ` · ${r.daysUntilExpiry}d left`}` : ' · no expiry recorded'}
++                </p>
++              ))}
++              <form className="mt-4 border-t border-[#6B5B43]/20 pt-3" onSubmit={async (e) => {
++                e.preventDefault();
++                if (!site) { setError('Record a site first.'); return; }
++                const r = await act(async () => {
++                  const res = await run('compliance-log', {
++                    siteId: site.id, category: compForm.category, status: compForm.status,
++                    permitNumber: compForm.permitNumber || undefined, expiryDate: compForm.expiryDate || undefined,
++                  });
++                  return { ...res, note: `Compliance record saved (${res.record.category.replace(/_/g, ' ')}, ${res.record.status.replace(/_/g, ' ')}).` };
++                });
++                if (r) setCompForm({ ...compForm, permitNumber: '', expiryDate: '' });
++              }}>
++                <div className="grid grid-cols-2 gap-2">
++                  <select aria-label="Compliance category" className={input} value={compForm.category} onChange={(e) => setCompForm({ ...compForm, category: e.target.value })}>
++                    {['air_quality_permit', 'water_discharge_permit', 'tailings_management', 'land_disturbance_permit', 'blasting_permit', 'reclamation_bond', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <select aria-label="Compliance status" className={input} value={compForm.status} onChange={(e) => setCompForm({ ...compForm, status: e.target.value })}>
++                    {['compliant', 'violation', 'pending_review'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <input aria-label="Permit number" className={input} value={compForm.permitNumber} onChange={(e) => setCompForm({ ...compForm, permitNumber: e.target.value })} placeholder="Permit number" />
++                  <label className="text-[13px] font-extrabold">Expiry<input aria-label="Permit expiry" type="date" className={`${input} mt-1`} value={compForm.expiryDate} onChange={(e) => setCompForm({ ...compForm, expiryDate: e.target.value })} /></label>
++                </div>
++                <button type="submit" disabled={busy || !site} className={`${ghost} mt-3`}>Record compliance</button>
++              </form>
++            </div>
++          </div>
++          <div className="rounded-2xl border border-[#6B5B43]/30 bg-[#FBF8EF] p-4">
++            <h3 className="text-[17px] font-black">MSHA registry lookup (external source)</h3>
++            <p className="mb-3 text-[12.5px] opacity-70">Real US Mine Safety and Health Administration open data by Mine ID — sourced externally, shown as returned, unavailable plainly if the registry cannot be reached.</p>
++            <MshaLookup />
++          </div>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#6B5B43]/30 pt-3 text-[12.5px] font-semibold opacity-85">
++        <span>Calendar shift plan in Production · Files via section export in Sites · ConKay/Marketplace/Local link-only, not counted</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-65">
++        Not here, named: pit optimisation / pit design / grade-tonnage / reserve practice-estimate / GIS map /
++        quick calculators (old workbenches unmounted, records preserved — reserve arithmetic is a practice
++        estimate, never a JORC or NI 43-101 statement); blast design needs a qualified blaster, not a form;
++        manifest label held for the Home pass.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/mining-longsection.test.tsx b/concord-frontend/tests/mining-longsection.test.tsx
+new file mode 100644
+index 0000000000..8f67acc1e9
+--- /dev/null
++++ b/concord-frontend/tests/mining-longsection.test.tsx
+@@ -0,0 +1,71 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Mine Long Section (approved Ramaj 2026-12-22 08:56 ET). Rooms
++// once, hatched estimate legend, selection agreement, gap warning,
++// no invented site/person.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++vi.mock('@/components/mining/MshaLookup', () => ({ MshaLookup: () => <div>MSHA lookup</div> }));
++import { LongSection } from '@/components/mining/LongSection';
++
++const HOLE = {
++  id: 'dh1', name: 'DH-01 TEST', siteId: 's1', collarX: 0, collarY: 0, collarZ: 100,
++  azimuth: 90, dip: -60, totalDepth: 100, intervalCount: 2, loggedDepth: 30, loggedLength: 20,
++  weightedGrade: 2, gradeBasis: 'length-weighted assay grade over logged intervals only (gaps excluded)',
++  warnings: ['gap 10–20 m not logged', 'unlogged 70 m below 30 m — trace stops at last saved interval'],
++  intervals: [
++    { id: 'iv1', from: 0, to: 10, lithology: 'oxide', assayGrade: 1, recovery: 95 },
++    { id: 'iv2', from: 20, to: 30, lithology: 'fresh_ore', assayGrade: 3, recovery: 90 },
++  ],
++};
++const BOARD = {
++  totalSites: 1, totalHoles: 1, unassignedHoles: 0,
++  sites: [{ id: 's1', name: 'Ridge TEST', kind: 'surface', commodity: 'copper', status: 'active', productionTonnes: 1200, incidentCount: 0, holeCount: 1, lat: null, lng: null }],
++  selectedSite: { id: 's1', name: 'Ridge TEST', kind: 'surface', commodity: 'copper', status: 'active', productionTonnes: 1200, lat: null, lng: null, reclamation: null, reclamationPercent: null },
++  holes: [HOLE], selectedHole: HOLE,
++  ruler: { unit: 'metres below collar', maxDepth: 100, ticks: [0, 20, 40, 60, 80, 100] },
++  estimate: { hatched: true, label: 'Estimate — hatched, not drilled', method: 'inverse-distance-weighted block model from saved interval assays', blockSize: 15, cutoffGrade: 0.5, composites: 2, totalBlocks: 40, oreBlocks: 12, avgOreGrade: 1.8, blocks: [{ cx: 10, cz: 85, grade: 2, isOre: true }] },
++  safety: { incidents: [], incidentCount: 0, seriousCount: 0, compliance: [], complianceCount: 0, violationCount: 0, overdueCount: 0 },
++  production: { recordedTonnes: 1200, recordedBasis: 'operator-recorded production tonnes on the site record — not weighed or measured here', schedules: [], equipment: [], equipmentOperating: 0, serviceDueCount: 0 },
++  note: 'Metric units (metres, tonnes, % grade as recorded). Block-model estimate is hatched, not drilled.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'section-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
++
++describe('mine long section', () => {
++  it('rooms once, hatched estimate legend, selected hole agrees, gap named', async () => {
++    render(<LongSection />);
++    await screen.findAllByText(/Estimate — hatched, not drilled/);
++    for (const tab of ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getAllByText(/DH-01 TEST/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/gap 10–20 m not logged/)).toBeTruthy();
++    expect(screen.getByText(/2% weighted grade/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Kennecott|Mercer|DH-15|All changes saved/i);
++    expect(lensRun).toHaveBeenCalledWith('mining', 'section-board', {});
++  });
++
++  it('drilling room has sole Save interval action and interval form', async () => {
++    render(<LongSection />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Drilling' }));
++    expect(await screen.findByRole('button', { name: 'Save interval' })).toBeTruthy();
++    expect(screen.getByLabelText('Interval from')).toBeTruthy();
++    expect(screen.getByLabelText('Assay grade')).toBeTruthy();
++  });
++
++  it('safety room counts from records, MSHA external labelled', async () => {
++    render(<LongSection />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Safety/Permits' }));
++    expect(await screen.findByText(/0 incidents recorded/)).toBeTruthy();
++    expect(screen.getByText(/MSHA registry lookup \(external source\)/)).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/mining-mobile-layout.test.tsx b/concord-frontend/tests/mining-mobile-layout.test.tsx
+index bd2ee8ddcf..c9faf04cca 100644
+--- a/concord-frontend/tests/mining-mobile-layout.test.tsx
++++ b/concord-frontend/tests/mining-mobile-layout.test.tsx
+@@ -1,73 +1,41 @@
+ /**
+- * FIX-mining-005 + FIX-mining-010 — Mining at 390px.
+- *
+- * 005: the NorthStar floating "Add a site" CTA only switches to the Sites
+- * tab; while already on Sites it floated over the panel's inline
+- * site-entry form row. The page now passes the CTA only from the other
+- * tabs — the inline form is the add path on Sites itself.
+- * 010: the shared NorthStarFrame tab strip was a single-row
+- * overflow-x-auto pill strip (trailing tabs clipped at 390px, page
+- * sideways-scrollable). The strip half is cured by the landed shell
+- * genus (c86910c5c, FIX-courtship-004 / fork-008 / deities-007): the
+- * strip scrolls cleanly at 390px — native bar hidden, active pill
+- * kept in view, right-edge fade while more tabs sit off-screen.
+- * This seat's half: the frame root clips stray horizontal overflow
+- * from panel content (overflow-x-clip).
+- *
+- * jsdom has no layout engine, so the pins assert the responsive contract
+- * the classes encode (the desk's live re-walk verifies the rendered fit).
++ * Mine Long Section page contract (approved Ramaj 2026-12-22
++ * 08:56 ET), superseding FIX-mining-005/010 tab contract: rooms
++ * live once inside LongSection (its own scrollable strip, verified
++ * fresh-load 390 in the walk), page is a thin shell with no
++ * floating CTA to cover inline forms at 390px.
+  */
+ import React from 'react';
+-import { fireEvent, render, screen } from '@testing-library/react';
++import { render, screen } from '@testing-library/react';
+ import { describe, expect, it, vi } from 'vitest';
+ 
+ vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/components/mining/MineSiteManager', () => ({ MineSiteManager: () => <div>sites panel</div> }));
+-vi.mock('@/components/mining/GeologyWorkbench', () => ({ GeologyWorkbench: () => <div>geology panel</div> }));
+-vi.mock('@/components/mining/MinePlanWorkbench', () => ({ MinePlanWorkbench: () => null }));
+-vi.mock('@/components/mining/FleetManager', () => ({ FleetManager: () => null }));
+-vi.mock('@/components/mining/GisPitMap', () => ({ GisPitMap: () => null }));
+-vi.mock('@/components/mining/MshaLookup', () => ({ MshaLookup: () => null }));
+-vi.mock('@/components/mining/EnvironmentalCompliance', () => ({ EnvironmentalCompliance: () => null }));
+-vi.mock('@/components/mining/MiningActionPanel', () => ({ MiningActionPanel: () => null }));
+-vi.mock('@/components/panel-polish', () => ({
+-  PipingProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
++vi.mock('@/components/mining/LongSection', () => ({
++  LongSection: () => (
++    <nav aria-label="Long section rooms" className="flex flex-nowrap overflow-x-auto">
++      {['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits'].map((t) => (
++        <button key={t} type="button">{t}</button>
++      ))}
++    </nav>
++  ),
+ }));
+ 
+ import MiningLensPage from '@/app/lenses/mining/page';
+ 
+-describe('FIX-mining-005 — floating CTA vs the site-entry form', () => {
+-  it('shows no floating CTA on the Sites tab, and restores it from other tabs', () => {
++describe('mine long section page shell', () => {
++  it('thin shell: Mine crumb, hatched subtitle, rooms once, no floating CTA', () => {
+     render(<MiningLensPage />);
+-    expect(screen.getByText('sites panel')).toBeTruthy();
++    expect(screen.getByText(/estimate hatched, never drilled/i)).toBeTruthy();
+     expect(screen.queryByTestId('north-star-cta')).toBeNull();
+-    fireEvent.click(screen.getByRole('button', { name: /Geology/ }));
+-    expect(screen.getByText('geology panel')).toBeTruthy();
+-    const cta = screen.getByTestId('north-star-cta');
+-    expect(cta.textContent).toContain('Add a site');
+-    fireEvent.click(cta);
+-    expect(screen.getByText('sites panel')).toBeTruthy();
+-    expect(screen.queryByTestId('north-star-cta')).toBeNull();
+-  });
+-});
+-
+-describe('FIX-mining-010 — tab strip and frame at 390px', () => {
+-  it('scrolls the tab strip cleanly (landed shell genus) and clips horizontal overflow at the frame root', () => {
+-    const { container } = render(<MiningLensPage />);
+-    const nav = screen.getByRole('navigation', { name: 'Mining Operations views' });
+-    expect(nav.className).toContain('no-scrollbar');
++    const nav = screen.getByRole('navigation', { name: 'Long section rooms' });
+     expect(nav.className).toContain('overflow-x-auto');
+     expect(nav.className).not.toContain('flex-wrap');
+-    for (const label of ['Sites & Safety', 'Geology', 'Mine Plan', 'Fleet & Schedule', 'GIS Map', 'MSHA Compliance', 'Environmental', 'Quick Calcs']) {
+-      expect(screen.getByRole('button', { name: new RegExp(label.replace('&', '\\&')) })).toBeTruthy();
++    for (const label of ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
+     }
+-    const frameRoot = container.querySelector('[data-lens-theme="mining"]');
+-    expect(frameRoot).toBeTruthy();
+-    expect(frameRoot!.className).toContain('overflow-x-clip');
+   });
+ });
+diff --git a/docs/lens-dossiers/mining.md b/docs/lens-dossiers/mining.md
+new file mode 100644
+index 0000000000..ae9ce0881f
+--- /dev/null
++++ b/docs/lens-dossiers/mining.md
+@@ -0,0 +1,74 @@
++# Lens dossier — Mine (mining)
++
++## 1. Purpose
++Draw the geological long section of a mine site from real drill
++holes: traces banded by saved assay intervals, hatched block-model
++estimate that can never look drilled, production planning, and
++safety/permit records with MSHA registry lookup.
++
++## 2. Layout map
++The Long Section (approved Ramaj 2026-12-22 08:56 ET).
++Drafting-linen blue-white grid, sepia strata, graphite hatching,
++malachite sole action. Section hero: pit benches, strata bands,
++angled traces, monotonic depth ruler, north/scale note, legend.
++Rooms once: Sites · Sections · Drilling · Production ·
++Safety/Permits.
++
++## 3. Data
++Sites (kind/commodity/status/operator-recorded production tonnes,
++incidents, compliance records, reclamation, optional lat/lng);
++drill holes (collar/azimuth/dip/total depth, saved intervals
++from/to/lithology/assay grade/recovery); production schedules
++(entered fleet arithmetic); equipment (hours/service); IDW block
++model over saved positive-grade composites. New macros:
++section-board/export/import/calendar over existing site/hole/
++compliance/reclamation/schedule/equipment/block-model substrate.
++
++## 4. Core actions
++Record site → collar hole → save interval (trace extends by that
++interval only) → read section with weighted grade, gaps/overlaps/
++unlogged tail named → hatched estimate summary → production
++schedule + equipment + Calendar shift plan → incidents, permits
++with expiry/overdue, reclamation percent, MSHA lookup → export/
++import section (estimates recompute).
++
++## 5. Check specs
++- Trace band only for saved interval; dashed line is planned
++  total depth, never drilled; estimate always hatched + labelled.
++- Selection site+hole derived once server-side; section label and
++  panel agree; hole names unique per record, never duplicated.
++- Depth ruler ticks strictly increasing, metric units stated.
++- Weighted grade length-weighted over logged intervals only,
++  basis stated; gaps excluded, gaps/overlaps/beyond-depth named.
++- Production tonnes operator-recorded basis; schedule capacity
++  arithmetic on entered inputs with assumptions stated; feasible
++  is window arithmetic, not moved tonnes.
++- Safety counts from records; no rating without hours + sourced
++  benchmark; permit record is not a permit; incident recording
++  reports to nobody.
++- MSHA external source labelled, returned as-is or unavailable.
++
++## 6. Known gaps
++- Pit optimisation/design, grade-tonnage, reserve practice
++  estimate, GIS map, quick calculators (ore grade/blast/safety
++  metrics/resource) unsurfaced; old workbenches unmounted,
++  records preserved. Reserve arithmetic is a practice estimate,
++  never JORC/NI 43-101. Blast design needs a qualified blaster.
++- Section is a 2D projection on collar X/dip; azimuth/collar Y
++  recorded but section plane is stated, not a 3D model.
++- No autonomous production measurement; tonnes operator-recorded.
++- Manifest/Home label held; concept binary outside repo.
++
++## 7. Redesign notes
++Concept nits not reproduced: wordmark masthead; invented
++Kennecott Ridge/J. Mercer/avatar/Jun 2025/grades/tonnes; DH-15
++duplicated with selection disagreement; garbled non-monotonic
++ruler; garbled label; "v2.4 · All changes saved" unverified;
++locale-dependent units (metric stated).
++
++## 8. Product Standard
++**Not ready.** Local held build; ready requires Ramaj's push
++choice after Home/stack, merge/deploy by Ramaj, and an
++independent live second walk desktop + fresh-load 390px. Local
++proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++`~/workspace/mine-build/`.
+diff --git a/docs/lens-handoffs/mine-handoff.md b/docs/lens-handoffs/mine-handoff.md
+new file mode 100644
+index 0000000000..b33b18cea9
+--- /dev/null
++++ b/docs/lens-handoffs/mine-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Mine · The Long Section (`redesign/mine`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Mine
++- GitHub branch: `redesign/mine` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `d8f6596d0729da2872394cb176130e53496a0fa3`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/mine/APPROVED-LOOK.md`
++- Concept picture: `concept-longsection.webp` in `~/workspace/lens-redesign/mine/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/mine-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/mining/page.tsx` (M)
++- `concord-frontend/components/mining/LongSection.tsx` (A)
++- `concord-frontend/tests/mining-longsection.test.tsx` (A)
++- `concord-frontend/tests/mining-mobile-layout.test.tsx` (M)
++- `docs/lens-dossiers/mining.md` (A)
++- `server/domains/mining.js` (M)
++- `server/tests/mining-longsection-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/mine-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Mine — The Long Section (Tier 3) DONE local
++- Branch `local/mine-held-20261224`, head recorded in git log at commit, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR. Route/domain is mining.
++- 7 files: `server/domains/mining.js` (+section-board/export/import/calendar over sites/drillholes/compliance/reclamation/schedules/equipment/IDW block-model), `server/tests/mining-longsection-honesty.test.js` (5 pins), `components/mining/LongSection.tsx` (MSHA lookup stays mounted in Safety/Permits), mining page thin shell (old geology/plan/fleet/GIS/environmental/calcs workbenches unmounted, records preserved), `tests/mining-longsection.test.tsx`, mobile-layout contract rewritten to Long Section rooms/no floating CTA, dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Long Section Ramaj 2026-12-22 08:56 ET (header said pending, final line approval governs). Rooms Sites · Sections · Drilling · Production · Safety/Permits once; drafting-linen/sepia/graphite, malachite sole action. Trace extends only by saved interval banded by recorded grade, dashed planned-depth tail distinct; estimate IDW blocks hatched+labelled never solid/drilled, deduped by section cell at 50% hatch after critique; selection site+hole derived once server-side; ruler ticks strictly increasing metric; weighted grade length-weighted logged-only basis stated; gaps/overlaps/beyond-total-depth/unlogged tail named; production tonnes operator-recorded not weighed; schedule capacity arithmetic with 12h×2×80% assumptions stated, feasible = window arithmetic; equipment service-due/utilization derived; safety counts from records, no rating without hours+sourced benchmark, incident recording reports to nobody, permit record not a permit, overdue derived, reclamation percent from acres clamped; MSHA external labelled.
++- Proof: exact-final populated TEST walk 20/20 after hatch polish (`mine59930466`: empty section honest → site Ridge TEST 1200t recorded → collar DH-01 trace not drilled → interval 0–10 saved → interval 20–30 fresh ore → section 2% weighted + gap 10–20 + hatched estimate + selected agrees → DH-02 selection agrees no intervals → reselect DH-01 → production basis → schedule saved plan arithmetic → equipment service due → Calendar shift plan confirmed+deduped → incident serious reports to nobody → permit violation+overdue → reclamation 10/40 25% → MSHA labelled → export content-verified intervals → import deduped); fresh-load true-390 every room overflow 0; server 39/39 across 5 mining suites (5 new pins); frontend 10/10 across 4 suites; ESLint touched 0 errors/24 warnings; zero page errors; full typecheck not claimed.
++- Critique/polish: estimate duplicate-projection rectangle deduped/opacity, dipping strata, label halo. Concept nits not reproduced: wordmark, Kennecott/Mercer/avatar/dates/grades, DH-15 duplicate + selection disagreement, garbled ruler/label, v2.4 all-changes-saved, locale units.
++- Held/unbuilt: manifest/Home, concept binary, pit optimisation/design, grade-tonnage, reserve practice estimate (never JORC/NI 43-101), GIS, quick calculators incl. blast design (qualified blaster), 3D model (2D collar-X/dip projection stated), weighed production. Calendar + Files counted; ConKay/Marketplace/Local link-only labelled.
++- Evidence: `~/workspace/mine-build/screenshots/00-concept-vs-build.png` + 01–07 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`.
++- Count basis 50 incl. Restaurant: done 18, remaining 32 of 50 (Tier 1: 0, Tier 3: 32), next Sky. Quality checkpoint 4 after Sky/Ocean/Council, before Analytics. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Mine: The Long Section (held redesign, money off)`
++
++Body outline:
++- One app: Mine redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/mining.js b/server/domains/mining.js
+index d496bd39d6..d948870cbe 100644
+--- a/server/domains/mining.js
++++ b/server/domains/mining.js
+@@ -1120,4 +1120,225 @@ export default function registerMiningActions(registerLensAction) {
+       return { ok: true, result: { site } };
+     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+   });
++  // ─── The Long Section board (approved Ramaj 2026-12-22 08:56 ET) ──
++  // Geological long-section over the real site/drill-hole/compliance/
++  // production substrate. A drill trace extends only by saved
++  // intervals, banded by recorded assay grade. Block-model estimate
++  // is always hatched, never solid — estimate can never look
++  // drilled. Selection (site + hole) is derived once here so the
++  // section and the panel can never disagree. Metric units stated.
++  function sectionHole(h) {
++    const intervals = [...(h.intervals || [])].sort((a, b) => a.from - b.from);
++    const loggedDepth = intervals.reduce((m, iv) => Math.max(m, iv.to), 0);
++    const loggedLength = intervals.reduce((n, iv) => n + Math.max(0, iv.to - iv.from), 0);
++    const weightedGrade = loggedLength > 0
++      ? Math.round((intervals.reduce((n, iv) => n + Math.max(0, iv.to - iv.from) * (iv.assayGrade || 0), 0) / loggedLength) * 1000) / 1000
++      : null;
++    const warnings = [];
++    for (let i = 1; i < intervals.length; i++) {
++      const prev = intervals[i - 1], cur = intervals[i];
++      if (cur.from > prev.to) warnings.push(`gap ${prev.to}–${cur.from} m not logged`);
++      if (cur.from < prev.to) warnings.push(`overlap ${cur.from}–${prev.to} m logged twice — check intervals`);
++    }
++    if (h.totalDepth > 0 && loggedDepth > h.totalDepth) {
++      warnings.push(`interval past ${h.totalDepth} m total depth (logged to ${loggedDepth} m) — check total depth`);
++    }
++    if (h.totalDepth > 0 && loggedDepth < h.totalDepth) {
++      warnings.push(`unlogged ${Math.round((h.totalDepth - loggedDepth) * 10) / 10} m below ${loggedDepth} m — trace stops at last saved interval`);
++    }
++    return {
++      id: h.id, name: h.name, siteId: h.siteId || null,
++      collarX: h.collarX, collarY: h.collarY, collarZ: h.collarZ,
++      azimuth: h.azimuth, dip: h.dip, totalDepth: h.totalDepth,
++      intervals, intervalCount: intervals.length, loggedDepth,
++      loggedLength: Math.round(loggedLength * 10) / 10,
++      weightedGrade,
++      gradeBasis: weightedGrade == null ? "no logged intervals — no grade"
++        : "length-weighted assay grade over logged intervals only (gaps excluded)",
++      warnings,
++    };
++  }
++  function sectionBoard(s, userId, params = {}) {
++    const sites = mnSites(s, userId);
++    const allHoles = mnHoles(s, userId);
++    const selectedSite = sites.find((x) => x.id === mnClean(params.siteId, 60)) || sites[0] || null;
++    const siteHoles = selectedSite ? allHoles.filter((h) => h.siteId === selectedSite.id) : [];
++    const holes = siteHoles.map(sectionHole);
++    const selectedHole = holes.find((h) => h.id === mnClean(params.holeId, 60)) || holes[0] || null;
++    const maxDepth = Math.max(10, ...holes.map((h) => Math.max(h.totalDepth || 0, h.loggedDepth || 0)));
++    const step = Math.max(5, Math.ceil(maxDepth / 6 / 5) * 5);
++    const ticks = [];
++    for (let d = 0; d <= maxDepth; d += step) ticks.push(d);
++    if (ticks[ticks.length - 1] !== Math.ceil(maxDepth / step) * step) ticks.push(Math.ceil(maxDepth / step) * step);
++    // Hatched estimate from the real IDW block model over saved
++    // positive-grade intervals. Never merged with drilled traces.
++    let estimate = null;
++    const cutoffGrade = params.cutoffGrade != null && Number(params.cutoffGrade) >= 0 ? Number(params.cutoffGrade) : 0.5;
++    const drilled = siteHoles.filter((h) => h.intervals.length > 0);
++    if (drilled.length) {
++      const composites = _miningComposites(drilled);
++      if (composites.length) {
++        const grid = _miningBlockGrid(composites, 15, cutoffGrade, 20, 20, 12);
++        estimate = {
++          hatched: true, label: "Estimate — hatched, not drilled",
++          method: "inverse-distance-weighted block model from saved interval assays",
++          blockSize: 15, cutoffGrade, composites: composites.length,
++          totalBlocks: grid.blocks.length, oreBlocks: grid.oreBlocks,
++          avgOreGrade: grid.oreBlocks > 0 ? Math.round((grid.gradeSum / grid.oreBlocks) * 1000) / 1000 : 0,
++          blocks: grid.blocks.slice(0, 400),
++        };
++      }
++    }
++    const compliance = selectedSite && Array.isArray(selectedSite.complianceRecords)
++      ? selectedSite.complianceRecords.map((r) => {
++          const daysUntilExpiry = r.expiryDate ? mnDaysUntil(r.expiryDate) : null;
++          return { ...r, daysUntilExpiry, isOverdue: daysUntilExpiry != null && daysUntilExpiry < 0 };
++        }) : [];
++    const incidents = selectedSite ? (selectedSite.incidents || []) : [];
++    const schedules = mnSchedules(s, userId)
++      .filter((sc) => !selectedSite || !sc.siteId || sc.siteId === selectedSite.id)
++      .map((sc) => ({ id: sc.id, name: sc.name, siteId: sc.siteId, targetTonnage: sc.targetTonnage,
++        dailyCapacity: sc.dailyCapacity, dailyTarget: sc.dailyTarget, daysToTarget: sc.daysToTarget,
++        feasible: sc.feasible, truckCount: sc.truckCount, createdAt: sc.createdAt }));
++    const equipment = mnFleet(s, userId)
++      .filter((u) => !selectedSite || !u.siteId || u.siteId === selectedSite.id)
++      .map((u) => ({ ...u, hoursToService: Math.round((u.nextServiceHours - u.engineHours) * 10) / 10,
++        serviceDue: u.nextServiceHours - u.engineHours <= 0,
++        utilization: u.scheduledHours > 0 ? Math.round((u.engineHours / u.scheduledHours) * 1000) / 10 : 0 }));
++    const recl = selectedSite?.reclamation || null;
++    return {
++      totalSites: sites.length, totalHoles: allHoles.length,
++      unassignedHoles: allHoles.filter((h) => !h.siteId).length,
++      sites: sites.map((x) => ({ id: x.id, name: x.name, kind: x.kind, commodity: x.commodity,
++        status: x.status, productionTonnes: x.productionTonnes,
++        incidentCount: (x.incidents || []).length,
++        holeCount: allHoles.filter((h) => h.siteId === x.id).length,
++        lat: x.lat ?? null, lng: x.lng ?? null })),
++      selectedSite: selectedSite ? {
++        id: selectedSite.id, name: selectedSite.name, kind: selectedSite.kind,
++        commodity: selectedSite.commodity, status: selectedSite.status,
++        productionTonnes: selectedSite.productionTonnes,
++        lat: selectedSite.lat ?? null, lng: selectedSite.lng ?? null,
++        reclamation: recl,
++        reclamationPercent: recl && recl.acresDisturbed > 0
++          ? Math.round((recl.acresReclaimed / recl.acresDisturbed) * 100) : null,
++      } : null,
++      holes, selectedHole,
++      ruler: { unit: "metres below collar", maxDepth, ticks },
++      estimate,
++      safety: {
++        incidents, incidentCount: incidents.length,
++        seriousCount: incidents.filter((i) => i.severity === "serious" || i.severity === "fatal").length,
++        compliance, complianceCount: compliance.length,
++        violationCount: compliance.filter((r) => r.status === "violation").length,
++        overdueCount: compliance.filter((r) => r.isOverdue).length,
++      },
++      production: {
++        recordedTonnes: selectedSite ? selectedSite.productionTonnes : 0,
++        recordedBasis: "operator-recorded production tonnes on the site record — not weighed or measured here",
++        schedules, equipment,
++        equipmentOperating: equipment.filter((u) => u.status === "operating").length,
++        serviceDueCount: equipment.filter((u) => u.serviceDue).length,
++      },
++      note: "Metric units (metres, tonnes, % grade as recorded). A drill trace extends only by a saved interval, banded by its recorded assay. Block-model estimate is hatched, not drilled — it can never look like a drilled trace. Gaps, overlaps and unlogged tail are named on each hole.",
++    };
++  }
++  registerLensAction("mining", "section-board", (ctx, _a, params = {}) => {
++    const s = getMiningState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: sectionBoard(s, mnActor(ctx), params) };
++  });
++  registerLensAction("mining", "section-export", (ctx, _a, _params = {}) => {
++    const s = getMiningState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = mnActor(ctx);
++    const payload = {
++      kind: "concord-longsection-export", version: 1, exportedAt: new Date().toISOString(),
++      provenance: "Exported from Mine The Long Section. Sites (with incidents, compliance, reclamation), drill holes with saved intervals, production schedules and equipment. Estimates do not travel — they recompute from intervals.",
++      sites: mnSites(s, userId), holes: mnHoles(s, userId),
++      schedules: mnSchedules(s, userId), equipment: mnFleet(s, userId),
++    };
++    return { ok: true, result: { filename: "longsection-export.json", content: JSON.stringify(payload, null, 2),
++      note: "Long section exported — sites, drill traces from saved intervals, schedules and equipment. Estimates recompute on import, never travel as drilled." } };
++  });
++  registerLensAction("mining", "section-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getMiningState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = mnActor(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      if (!payload || payload.kind !== "concord-longsection-export" || !Array.isArray(payload.sites)) {
++        return { ok: false, error: "invalid_import", message: "That is not a Long Section export — nothing was imported." };
++      }
++      const sites = mnSites(s, userId);
++      const siteMap = new Map(); let sitesImported = 0, deduped = 0;
++      for (const src of payload.sites.slice(0, 100)) {
++        const existing = src?.id ? sites.find((x) => x.importedFrom === src.id || x.id === src.id) : null;
++        if (existing) { deduped++; if (src?.id) siteMap.set(src.id, existing.id); continue; }
++        const site = { ...src, id: mnId("ms"), importedFrom: src.id || null,
++          name: mnClean(src.name, 160) || "Imported site",
++          incidents: Array.isArray(src.incidents) ? src.incidents : [],
++          complianceRecords: Array.isArray(src.complianceRecords) ? src.complianceRecords : [] };
++        sites.push(site); sitesImported++;
++        if (src?.id) siteMap.set(src.id, site.id);
++      }
++      const holes = mnHoles(s, userId); let holesImported = 0;
++      for (const src of (Array.isArray(payload.holes) ? payload.holes : []).slice(0, 500)) {
++        if (src?.id && holes.some((h) => h.importedFrom === src.id || h.id === src.id)) continue;
++        holes.push({ ...src, id: mnId("dh"), importedFrom: src.id || null,
++          name: mnClean(src.name, 80) || "Imported hole",
++          siteId: siteMap.get(src.siteId) || null,
++          intervals: (Array.isArray(src.intervals) ? src.intervals : []).filter((iv) => Number(iv.to) > Number(iv.from)) });
++        holesImported++;
++      }
++      const schedules = mnSchedules(s, userId); let schedulesImported = 0;
++      for (const src of (Array.isArray(payload.schedules) ? payload.schedules : []).slice(0, 100)) {
++        const siteId = siteMap.get(src.siteId) || null;
++        if (schedules.some((sc) => sc.name === src.name && sc.targetTonnage === src.targetTonnage && sc.siteId === siteId)) continue;
++        schedules.push({ ...src, id: mnId("sch"), siteId }); schedulesImported++;
++      }
++      const fleet = mnFleet(s, userId); let equipmentImported = 0;
++      for (const src of (Array.isArray(payload.equipment) ? payload.equipment : []).slice(0, 200)) {
++        const siteId = siteMap.get(src.siteId) || null;
++        if (fleet.some((u) => u.name === src.name && u.siteId === siteId)) continue;
++        fleet.push({ ...src, id: mnId("eq"), siteId }); equipmentImported++;
++      }
++      saveMining();
++      const anything = sitesImported + holesImported + schedulesImported + equipmentImported;
++      return { ok: true, result: { deduped: anything === 0 && deduped > 0,
++        imported: sitesImported, holesImported, schedulesImported, equipmentImported, skipped: deduped,
++        board: sectionBoard(s, userId, {}),
++        note: anything ? `Imported ${sitesImported} site${sitesImported === 1 ? "" : "s"}, ${holesImported} drill hole${holesImported === 1 ? "" : "s"} with saved intervals, ${schedulesImported} schedule${schedulesImported === 1 ? "" : "s"}, ${equipmentImported} equipment. Estimates recompute hatched from intervals.`
++          : "Already imported — no duplicates made." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("mining", "section-calendar", async (ctx, _a, params = {}) => {
++    const s = getMiningState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = mnActor(ctx);
++    const site = mnSites(s, userId).find((x) => x.id === mnClean(params?.siteId, 60));
++    if (!site) return { ok: false, error: "site not found" };
++    const date = String(params?.date || "");
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
++    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
++      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the shift plan." };
++    }
++    if (!(s.sectionReceipts instanceof Map)) s.sectionReceipts = new Map();
++    const title = mnClean(params?.title || `Shift plan: ${site.name}`, 160);
++    const key = `calendar:${userId}:${site.id}:${title.toLowerCase()}:${date}`;
++    if (s.sectionReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that site and date — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No shift plan was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: `Mine Long Section: shift plan for ${site.name} (${site.commodity}). Estimate stays hatched, not drilled.`,
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No shift plan was created." } };
++    }
++    s.sectionReceipts.set(key, { at: new Date().toISOString() });
++    saveMining();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Shift plan in Calendar for ${date}.` } };
++  });
++
+ }
+diff --git a/server/tests/mining-longsection-honesty.test.js b/server/tests/mining-longsection-honesty.test.js
+new file mode 100644
+index 0000000000..d81f99eace
+--- /dev/null
++++ b/server/tests/mining-longsection-honesty.test.js
+@@ -0,0 +1,113 @@
++// Mine Long Section honesty pins (approved Ramaj 2026-12-22 08:56 ET).
++// Trace extends only on saved interval; estimate hatched never
++// drilled; selection agrees; ruler monotonic; grades length-weighted
++// over logged intervals only; gaps/overlaps named; metric units.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerMiningActions from "../domains/mining.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`mining.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "mining", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerMiningActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "mine-a" }, userId: "mine-a" };
++const B = { actor: { userId: "mine-b" }, userId: "mine-b" };
++
++describe("mine long section honesty", () => {
++  it("empty board: no invented site/person/hole, ruler monotonic, estimate absent", async () => {
++    const b = (await call("section-board", A, {})).result;
++    assert.equal(b.totalSites, 0); assert.equal(b.totalHoles, 0);
++    assert.equal(b.selectedSite, null); assert.equal(b.selectedHole, null);
++    assert.equal(b.estimate, null);
++    assert.doesNotMatch(JSON.stringify(b), /Kennecott|Mercer|DH-15|All changes saved/i);
++    const ticks = b.ruler.ticks;
++    assert.ok(ticks.every((v, i) => i === 0 || v > ticks[i - 1]), "ruler strictly increasing");
++    assert.match(b.note, /hatched.*not drilled|estimate.*never.*drilled/i);
++    assert.match(b.note, /metres|metric/i);
++  });
++
++  it("saved intervals band the trace: length-weighted grade, gap named, selection agrees", async () => {
++    const site = (await call("site-add", A, { name: "Ridge TEST", kind: "surface", commodity: "copper" })).result.site;
++    const hole = (await call("drillhole-add", A, { name: "DH-01 TEST", siteId: site.id, collarX: 0, collarY: 0, collarZ: 100, azimuth: 90, dip: -60, totalDepth: 100 })).result.hole;
++    const hole2 = (await call("drillhole-add", A, { name: "DH-02 TEST", siteId: site.id, collarX: 50, dip: -90, totalDepth: 80 })).result.hole;
++    await call("drillhole-log-interval", A, { holeId: hole.id, from: 0, to: 10, lithology: "oxide", assayGrade: 1.0, recovery: 95 });
++    await call("drillhole-log-interval", A, { holeId: hole.id, from: 20, to: 30, lithology: "fresh_ore", assayGrade: 3.0, recovery: 90 });
++    const b = (await call("section-board", A, { siteId: site.id, holeId: hole2.id })).result;
++    assert.equal(b.selectedSite.id, site.id);
++    assert.equal(b.selectedHole.id, hole2.id, "panel selection must agree with requested hole");
++    const h1 = b.holes.find((h) => h.id === hole.id);
++    assert.equal(h1.loggedDepth, 30);
++    assert.equal(h1.weightedGrade, 2.0, "(10m*1 + 10m*3)/20m logged");
++    assert.match(h1.gradeBasis, /length-weighted.*logged/i);
++    assert.ok(h1.warnings.some((w) => /gap.*10.*20/i.test(w)), JSON.stringify(h1.warnings));
++    assert.ok(h1.warnings.some((w) => /unlogged.*70/i.test(w)));
++    assert.ok(b.estimate && b.estimate.hatched === true);
++    assert.match(b.estimate.label, /hatched.*not drilled/i);
++    assert.equal((await call("section-board", B, {})).result.totalSites, 0);
++  });
++
++  it("overlap and beyond-total-depth intervals are named, never silently drawn", async () => {
++    const site = (await call("site-add", A, { name: "Overlap TEST" })).result.site;
++    const hole = (await call("drillhole-add", A, { name: "DH-X TEST", siteId: site.id, totalDepth: 50 })).result.hole;
++    await call("drillhole-log-interval", A, { holeId: hole.id, from: 0, to: 30, lithology: "vein", assayGrade: 2 });
++    await call("drillhole-log-interval", A, { holeId: hole.id, from: 20, to: 60, lithology: "vein", assayGrade: 2 });
++    const b = (await call("section-board", A, { siteId: site.id })).result;
++    const h = b.holes[0];
++    assert.ok(h.warnings.some((w) => /overlap/i.test(w)), JSON.stringify(h.warnings));
++    assert.ok(h.warnings.some((w) => /beyond.*total depth|past.*50/i.test(w)));
++  });
++
++  it("safety/permits/production counts reconcile from records", async () => {
++    const site = (await call("site-add", A, { name: "Safe TEST", productionTonnes: 1200 })).result.site;
++    await call("incident-log", A, { siteId: site.id, severity: "serious", description: "Fall TEST", date: "2026-12-20" });
++    await call("incident-log", A, { siteId: site.id, severity: "near_miss", description: "Near TEST", date: "2026-12-21" });
++    await call("compliance-log", A, { siteId: site.id, category: "water_discharge_permit", status: "violation", permitNumber: "P-1 TEST", expiryDate: "2020-01-01" });
++    await call("compliance-log", A, { siteId: site.id, category: "air_quality_permit", status: "compliant", expiryDate: "2099-01-01" });
++    await call("reclamation-update", A, { siteId: site.id, phase: "in_progress", acresDisturbed: 40, acresReclaimed: 10, bondStatus: "posted", bondAmount: 5000 });
++    await call("production-schedule", A, { name: "Shift plan TEST", siteId: site.id, targetTonnage: 10000, truckCount: 4, truckCapacityTonnes: 50, haulCycleMinutes: 20, shiftHours: 12, shiftsPerDay: 2, efficiency: 0.8, days: 30, save: true });
++    await call("equipment-add", A, { name: "Truck 1 TEST", kind: "haul_truck", siteId: site.id, status: "operating", engineHours: 600, scheduledHours: 800, nextServiceHours: 500 });
++    const b = (await call("section-board", A, { siteId: site.id })).result;
++    assert.equal(b.safety.incidentCount, 2);
++    assert.equal(b.safety.seriousCount, 1);
++    assert.equal(b.safety.violationCount, 1);
++    assert.equal(b.safety.overdueCount, 1);
++    assert.equal(b.selectedSite.reclamationPercent, 25);
++    assert.equal(b.production.recordedTonnes, 1200);
++    assert.match(b.production.recordedBasis, /operator-recorded|recorded.*site/i);
++    assert.equal(b.production.schedules.length, 1);
++    assert.equal(b.production.equipment.length, 1);
++    assert.equal(b.production.equipment[0].serviceDue, true);
++  });
++
++  it("export/import dedupes sites holes schedules equipment; calendar dedupes", async () => {
++    const site = (await call("site-add", A, { name: "Export TEST", commodity: "gold" })).result.site;
++    const hole = (await call("drillhole-add", A, { name: "DH-E TEST", siteId: site.id, totalDepth: 60 })).result.hole;
++    await call("drillhole-log-interval", A, { holeId: hole.id, from: 0, to: 10, lithology: "oxide", assayGrade: 1.5 });
++    await call("production-schedule", A, { name: "Plan TEST", siteId: site.id, targetTonnage: 5000, save: true });
++    await call("equipment-add", A, { name: "Rig TEST", kind: "drill_rig", siteId: site.id });
++    const ex = await call("section-export", A, {});
++    assert.equal(JSON.parse(ex.result.content).kind, "concord-longsection-export");
++    const imp1 = await call("section-import", B, { content: ex.result.content });
++    assert.equal(imp1.result.deduped, false);
++    assert.equal(imp1.result.board.totalSites, 1);
++    assert.equal(imp1.result.board.totalHoles, 1);
++    assert.equal(imp1.result.board.holes[0].siteId, imp1.result.board.selectedSite.id);
++    const imp2 = await call("section-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal(imp2.result.board.totalSites, 1);
++    assert.equal(imp2.result.board.totalHoles, 1);
++    assert.equal((await call("section-import", B, { content: "{no" })).ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    assert.equal((await call("section-calendar", A, { siteId: site.id, date: "2026-02-30" })).ok, false);
++    const r1 = await call("section-calendar", A, { siteId: site.id, date: "2026-12-28" });
++    assert.equal(r1.result.confirmed, true); assert.equal(created, 1);
++    const r2 = await call("section-calendar", A, { siteId: site.id, date: "2026-12-28" });
++    assert.equal(r2.result.deduped, true); assert.equal(created, 1);
++  });
++});

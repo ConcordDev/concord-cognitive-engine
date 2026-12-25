@@ -1,0 +1,2099 @@
+diff --git a/concord-frontend/app/lenses/analytics/page.tsx b/concord-frontend/app/lenses/analytics/page.tsx
+index 0048cb98cf..3cee866deb 100644
+--- a/concord-frontend/app/lenses/analytics/page.tsx
++++ b/concord-frontend/app/lenses/analytics/page.tsx
+@@ -1,148 +1,27 @@
+ 'use client';
+ 
+ /**
+- * Analytics — one Bloomberg-style creator analytics desk.
+- *
+- * Single view union. Inline revenue/DTU sections extracted to
+- * AnalyticsDeskPanel; Platform/Event/Advanced/Funnels accordion booleans
+- * folded into the active union. Page is a thin shell.
++ * Analytics — The Green-Bar (approved Ramaj 2026-12-22 09:07 ET).
++ * Thin shell; rooms live once inside GreenBar. Old desk/platform/
++ * events/advanced/funnels panels are unmounted, records preserved,
++ * named in the Green-Bar footer and dossier.
+  */
+-
+-import Link from 'next/link';
+-import { useMemo, useState, type ReactNode } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import {
+-  BarChart3, Coins, FileText, Filter, LineChart, Sparkles, TrendingUp, Zap,
+-} from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
++import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { cn } from '@/lib/utils';
+-import { AnalyticsDeskPanel } from '@/components/analytics/AnalyticsDeskPanel';
+-import { PlatformGrowth } from '@/components/analytics/PlatformGrowth';
+-import { EventAnalytics } from '@/components/analytics/EventAnalytics';
+-import { AdvancedAnalytics } from '@/components/analytics/AdvancedAnalytics';
+-import { FunnelsPanel } from '@/components/analytics/FunnelsPanel';
+-import { type AnalyticsView, type DeskMode } from '@/components/analytics/analytics-shared';
+-
+-const VIEWS: { id: AnalyticsView; label: string; keys: string; hint: string; icon: typeof BarChart3 }[] = [
+-  { id: 'overview', label: 'Overview', keys: 'o', hint: 'Creator overview', icon: BarChart3 },
+-  { id: 'revenue', label: 'Revenue', keys: 'r', hint: 'Revenue breakdown', icon: Coins },
+-  { id: 'dtus', label: 'DTUs', keys: 'd', hint: 'DTU performance', icon: FileText },
+-  { id: 'actions', label: 'Actions', keys: 'a', hint: 'Analyst bench', icon: Zap },
+-  { id: 'platform', label: 'Platform', keys: 'p', hint: 'Platform growth', icon: TrendingUp },
+-  { id: 'events', label: 'Events', keys: 'e', hint: 'Event analytics', icon: LineChart },
+-  { id: 'advanced', label: 'Advanced', keys: 'v', hint: 'Advanced analytics', icon: Sparkles },
+-  { id: 'funnels', label: 'Funnels', keys: 'f', hint: 'Funnel analysis', icon: Filter },
+-];
+-
+-const DESK_MODES = new Set<AnalyticsView>(['overview', 'revenue', 'dtus', 'actions']);
++import { GreenBar } from '@/components/analytics/GreenBar';
+ 
+ export default function AnalyticsPage() {
+   useLensNav('analytics');
+-  useLensIdentity('analytics');
+-  const { isLive, lastUpdated } = useRealtimeLens('analytics');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<AnalyticsView>('overview');
+-
+-  useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `view-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
+-      category: 'navigation' as const,
+-      action: () => setActive(v.id),
+-    })),
+-    { lensId: 'analytics' },
+-  );
+-
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
+-  );
+-
+-  let body: ReactNode = null;
+-  if (DESK_MODES.has(active)) {
+-    body = <AnalyticsDeskPanel mode={active as DeskMode} />;
+-  } else if (active === 'platform') {
+-    body = <PlatformGrowth />;
+-  } else if (active === 'events') {
+-    body = <EventAnalytics />;
+-  } else if (active === 'advanced') {
+-    body = <AdvancedAnalytics />;
+-  } else {
+-    body = <FunnelsPanel />;
+-  }
+-
+   return (
+     <LensShell lensId="analytics" asMain={false}>
+-
+-      <DepthBadge lensId="analytics" size="sm" className="ml-2" />
+-      <div data-lens-theme="analytics" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Analytics</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-          </div>
+-        </div>
+-
+-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Analytics views">
+-          {VIEWS.map((v) => {
+-            const Icon = v.icon;
+-            const on = active === v.id;
+-            return (
+-              <button
+-                key={v.id}
+-                type="button"
+-                onClick={() => setActive(v.id)}
+-                aria-current={on ? 'page' : undefined}
+-                title={`${v.hint} (${v.keys})`}
+-                className={cn(
+-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {v.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps}>
+-            {body}
+-          </motion.div>
+-        </AnimatePresence>
+-
+-        {active !== 'actions' && (
+-          <Link
+-            href="/lenses/chat?context=analytics"
+-            title="Ask the analyst — opens Chat with the Analytics context"
+-            className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-          >
+-            <Zap className="h-4 w-4" />
+-            Ask the analyst
+-          </Link>
+-        )}
+-      </div>
+-      <a href="#analytics-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to analytics content</a>
+-      <CrossLensRecentsPanel lensId="analytics" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
++      <NorthStarFrame
++        lensId="analytics"
++        crumb="Analytics"
++        subtitle="The Green-Bar — procedures on your tables, seed and hash on every sheet, reproduced or diffed"
++      >
++        <GreenBar />
++      </NorthStarFrame>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/analytics/GreenBar.tsx b/concord-frontend/components/analytics/GreenBar.tsx
+new file mode 100644
+index 0000000000..758dbc6c29
+--- /dev/null
++++ b/concord-frontend/components/analytics/GreenBar.tsx
+@@ -0,0 +1,837 @@
++'use client';
++
++/**
++ * Analytics — The Green-Bar (approved Ramaj 2026-12-22 09:07 ET).
++ * Rooms once: Tables · Procedures · Results · Reports · Reproduce.
++ * Pale green fanfold, tractor-feed holes, dot-matrix graphite, olive
++ * sole action. Procedures compute real aggregates from the actor's
++ * tracked-event tables; seed + input hash print on every sheet;
++ * REPRODUCED overstrike only when a re-run returns identical numbers.
++ * A bound Concord Local folder is separate: raw rows never leave the
++ * device there, aggregates only return — labelled where it appears.
++ */
++import { useCallback, useEffect, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Tables', 'Procedures', 'Results', 'Reports', 'Reproduce'] as const;
++type Tab = (typeof TABS)[number];
++const OLIVE = '#5C7A1F';
++const PROCEDURES = [
++  ['describe', 'Describe', 'Distribution of one numeric property'],
++  ['ttest', 't-test', 'Compare means of two groups (Welch)'],
++  ['anova', 'ANOVA', 'Compare means of 3+ groups'],
++  ['regression', 'Regression', 'Relationship between two numeric properties'],
++] as const;
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('analytics', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++const fmt = (v: any) => v == null || v === '' ? '—'
++  : typeof v === 'number' ? v.toLocaleString([], { maximumFractionDigits: 4 }) : String(v);
++const fmtDate = (iso: string | null | undefined) => iso
++  ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
++
++function Sheet({ run: r }: { run: any }) {
++  if (!r) return (
++    <div className="rounded-xl border border-[#B9C9A3] bg-[#F4F7EC] p-6 font-mono text-sm">
++      <p className="font-bold tracking-wide">NO PROCEDURE PRINTED YET</p>
++      <p className="mt-2 opacity-75">Import or track a table, choose a procedure, and run it.
++        The sheet prints n, excluded rows, method, seed and input hash — numbers computed
++        from your rows, never illustrative.</p>
++    </div>
++  );
++  const res = r.result || {};
++  const last = (r.history || [])[r.history.length - 1];
++  const reproduced = Boolean(last?.reproduced);
++  return (
++    <div className="relative overflow-hidden rounded-md border border-[#A9BC8E] shadow-[0_2px_0_rgba(92,122,31,0.25)]"
++      style={{ background: 'repeating-linear-gradient(0deg,#EFF4E2 0 26px,#E2EBCB 26px 52px)' }}>
++      <div aria-hidden="true" className="absolute inset-y-0 left-0 w-6 border-r border-dashed border-[#A9BC8E]"
++        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, #F8FAF2 4.5px, rgba(92,122,31,0.35) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
++      <div aria-hidden="true" className="absolute inset-y-0 right-0 w-6 border-l border-dashed border-[#A9BC8E]"
++        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, #F8FAF2 4.5px, rgba(92,122,31,0.35) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
++      <div className="relative px-9 py-5 font-mono text-[12px] leading-relaxed text-[#2E3A1E] sm:px-11 sm:text-[13px]">
++        <p className="flex flex-wrap justify-between gap-2 font-bold tracking-wide">
++          <span>PROC {String(r.procedure).toUpperCase()} · TABLE {r.table} · N = {r.n}</span>
++          <span>SEED {r.seed}</span>
++        </p>
++        <p className="mt-1 border-y border-dashed border-[#8FA876] py-1 text-[12px]">
++          RUN {fmtDate(r.at)} · HASH {String(r.inputHash).slice(0, 8)}…{String(r.inputHash).slice(-4)}
++          {' '}· {r.excluded} OF {r.tableRows} ROWS EXCLUDED (MISSING / NON-NUMERIC / OTHER GROUP)
++        </p>
++        {Array.isArray(res.groups) && (
++          <table className="mt-3 w-full text-left">
++            <thead><tr className="border-b border-dashed border-[#8FA876]">
++              <th className="py-1 pr-2">GROUP</th><th className="py-1 pr-2">N</th>
++              <th className="py-1 pr-2">MEAN</th><th className="py-1 pr-2">SD</th><th className="py-1">SE</th>
++            </tr></thead>
++            <tbody>{res.groups.map((g: any) => (
++              <tr key={g.label}><td className="py-1 pr-2 font-bold">{g.label}</td>
++                <td className="py-1 pr-2">{g.n}</td><td className="py-1 pr-2">{fmt(g.mean)}</td>
++                <td className="py-1 pr-2">{fmt(g.sd)}</td><td className="py-1">{fmt(g.se)}</td></tr>
++            ))}</tbody>
++          </table>
++        )}
++        {r.procedure === 'describe' && (
++          <div className="mt-3">
++            <p>MEAN {fmt(res.mean)} · SD {fmt(res.sd)} · SE {fmt(res.se)} · MEDIAN {fmt(res.median)}</p>
++            <p>Q1 {fmt(res.q1)} · Q3 {fmt(res.q3)} · MIN {fmt(res.min)} · MAX {fmt(res.max)}</p>
++            <div className="mt-2 space-y-0.5" aria-label="Histogram counts">
++              {(res.histogram || []).map((b: any, i: number) => (
++                <p key={i} className="whitespace-nowrap overflow-hidden">
++                  {fmt(b.from)}–{fmt(b.to)} | {'#'.repeat(Math.min(40, b.count))} {b.count}
++                </p>
++              ))}
++            </div>
++          </div>
++        )}
++        {r.procedure === 'ttest' && (
++          <div className="mt-3">
++            <p>DIFFERENCE ({res.groups?.[1]?.label} − {res.groups?.[0]?.label}) = {fmt(res.diff)}
++              {res.pctDiffVsA != null ? ` · ${fmt(res.pctDiffVsA)}% VS ${res.groups?.[0]?.label}` : ''}</p>
++            <p>WELCH t ({fmt(res.df)}) = {fmt(res.t)} · p (TWO-SIDED) = {fmt(res.p)} · SE DIFF {fmt(res.seDiff)}</p>
++            <p>95% CI [{fmt(res.ci95?.[0])}, {fmt(res.ci95?.[1])}] · BOOTSTRAP 95% CI
++              [{fmt(res.bootstrapCi95?.[0])}, {fmt(res.bootstrapCi95?.[1])}] ({res.bootstrapResamples} RESAMPLES, SEED {r.seed})</p>
++          </div>
++        )}
++        {r.procedure === 'anova' && (
++          <div className="mt-3">
++            <p>GRAND MEAN {fmt(res.grandMean)} · SS BETWEEN {fmt(res.ssBetween)} · SS WITHIN {fmt(res.ssWithin)}</p>
++            <p>F ({res.dfBetween}, {res.dfWithin}) = {fmt(res.f)} · p = {fmt(res.p)} · ETA² {fmt(res.etaSquared)}</p>
++          </div>
++        )}
++        {r.procedure === 'regression' && (
++          <div className="mt-3">
++            <p>{res.yKey} = {fmt(res.intercept)} + {fmt(res.slope)}·{res.xKey}</p>
++            <p>r {fmt(res.r)} · r² {fmt(res.rSquared)} · RESIDUAL SD {fmt(res.residualSd)}</p>
++            <p>SLOPE t ({res.df}) = {fmt(res.t)} · p = {fmt(res.p)} · SE SLOPE {fmt(res.seSlope)}</p>
++          </div>
++        )}
++        <p className="mt-3 border-t border-dashed border-[#8FA876] pt-2 text-[12px]">
++          METHOD {res.method}<br />{res.assumptions}
++        </p>
++        <p className="mt-2 text-center text-[12px] tracking-[0.2em]">END OF PROC {String(r.procedure).toUpperCase()}</p>
++        {reproduced && (
++          <div aria-label="Reproduced stamp"
++            className="pointer-events-none absolute bottom-20 right-9 rotate-[-10deg] rounded border-4 px-3 py-1.5 text-center text-[15px] font-black tracking-widest"
++            style={{ borderColor: OLIVE, color: OLIVE, opacity: 0.72 }}>
++            REPRODUCED
++            <span className="block text-[10px] font-bold tracking-normal">
++              {fmtDate(last.at)} · SEED {r.seed} · HASH {String(r.inputHash).slice(0, 4)}…{String(r.inputHash).slice(-4)}
++            </span>
++          </div>
++        )}
++        {last && !last.reproduced && (
++          <p className="mt-2 rounded border-2 border-[#8A6D1F] bg-[#FBF6E3] px-3 py-2 font-sans text-[13px] font-bold">
++            Latest re-run did not reproduce: {last.diff?.length || 0} field(s) changed
++            (n {r.n} → {last.n}). Original sheet preserved above; diff in Reproduce.
++          </p>
++        )}
++      </div>
++    </div>
++  );
++}
++
++export function GreenBar() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Tables');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [table, setTable] = useState('');
++  const [rows, setRows] = useState<any[]>([]);
++  const [runId, setRunId] = useState('');
++  const [proc, setProc] = useState({ procedure: 'ttest', valueKey: '', groupKey: '', groupA: '', groupB: '', xKey: '', yKey: '', seed: '42' });
++  const [importForm, setImportForm] = useState({ table: '', csv: '' });
++  const [trackForm, setTrackForm] = useState({ name: '', distinctId: '', key: '', value: '' });
++  const [eventProc, setEventProc] = useState({ funnelSteps: '', funnelName: '', cohortEvent: '', returnEvent: '', includes: '', excludes: '', breakdownEvent: '', breakdownKey: '', rangeEvent: '', anchor: '' });
++  const [eventResult, setEventResult] = useState('');
++  const [dashForm, setDashForm] = useState({ name: '', kind: 'metric', eventName: '', propertyKey: '', steps: '' });
++  const [dashDetail, setDashDetail] = useState<any>(null);
++  const [alertForm, setAlertForm] = useState({ name: '', eventName: '', threshold: '', op: 'gt', window: '7' });
++  const [localStatus, setLocalStatus] = useState<any>(null);
++  const [localPath, setLocalPath] = useState('');
++  const [localResult, setLocalResult] = useState('');
++  const [platform, setPlatform] = useState<any>(null);
++
++  const load = useCallback(async () => {
++    try {
++      const b = await run('greenbar-board');
++      setBoard(b);
++      if (!table && b.tables?.[0]) setTable(b.tables[0].name);
++      if (!runId && b.runs?.[0]) setRunId(b.runs[0].id);
++    } catch (e: any) { setLoadError(String(e.message || e)); }
++    try { setLocalStatus(await run('local-status')); }
++    catch {
++      // One retry: status can race first paint/auth; unavailable is
++      // stated plainly only after the retry also fails.
++      await new Promise((r) => setTimeout(r, 1200));
++      try { setLocalStatus(await run('local-status')); } catch { setLocalStatus(null); }
++    }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act = async (fn: () => Promise<any>, note?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note); else if (note) setNotice(note);
++      if (r?.board) setBoard(r.board);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  const selectedTable = board?.tables?.find((t: any) => t.name === table) || board?.tables?.[0] || null;
++  const numericProps = (selectedTable?.properties || []).filter((p: any) => p.numericCount > 0);
++  const groupProps = (selectedTable?.properties || []).filter((p: any) => p.textCount > 0);
++  const currentRun = board?.runs?.find((r: any) => r.id === runId) || board?.runs?.[0] || null;
++
++  useEffect(() => {
++    if (!selectedTable) return;
++    setProc((p) => ({
++      ...p,
++      valueKey: numericProps.some((x: any) => x.key === p.valueKey) ? p.valueKey : (numericProps[0]?.key || ''),
++      xKey: numericProps.some((x: any) => x.key === p.xKey) ? p.xKey : (numericProps[0]?.key || ''),
++      yKey: numericProps.some((x: any) => x.key === p.yKey) ? p.yKey : (numericProps[1]?.key || numericProps[0]?.key || ''),
++      groupKey: groupProps.some((x: any) => x.key === p.groupKey) ? p.groupKey : (groupProps[0]?.key || ''),
++    }));
++    run('event-list', { name: selectedTable.name })
++      .then((r) => setRows(r.events || [])).catch(() => setRows([]));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [selectedTable?.name, board?.counts?.totalEvents]);
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Loading the fanfold…'}</p>;
++
++  const panel = 'self-start w-full rounded-2xl border border-[#B9C9A3] bg-[#FBFCF6] p-4 shadow-[0_2px_0_rgba(92,122,31,0.16)]';
++  const input = 'w-full min-h-11 rounded-xl border border-[#A9BC8E] bg-white px-3 py-2 text-sm text-[#2E3A1E] placeholder:text-[#2E3A1E]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border-2 border-[#5C7A1F]/50 px-4 py-2 text-sm font-extrabold text-[#2E3A1E] disabled:opacity-50';
++  const download = async (input: Record<string, unknown>) => {
++    const r = await act(() => run('greenbar-export', input));
++    if (!r?.content) return;
++    const url = URL.createObjectURL(new Blob([r.content], { type: 'application/json' }));
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'greenbar-report.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const rerun = async (id: string) => {
++    const r = await act(() => run('greenbar-rerun', { runId: id }));
++    if (r) { setRunId(id); setTab('Results'); }
++  };
++
++  return (
++    <section aria-label="Analytics The Green-Bar" className="rounded-[24px] bg-[#EEF3E0] p-3 text-[#2E3A1E] sm:p-5 [&_h3]:font-serif"
++      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(92,122,31,0.07) 0 26px, transparent 26px 52px)' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Green-Bar rooms" className="flex flex-wrap gap-1 pb-1">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
++              style={tab === t ? { backgroundColor: OLIVE, color: '#F7FAEE' } : { color: '#2E3A1E', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.counts.totalEvents} rows · {board.counts.tables} tables · {board.counts.runs} runs
++          {board.counts.firingAlerts ? ` · ${board.counts.firingAlerts} alert(s) firing` : ''}
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#B9C9A3] bg-[#FBFCF6] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#5C7A1F]/60 bg-[#FBFCF6] px-4 py-2.5 text-sm font-semibold">{error}</p>}
++      {!board.viewer.signedIn && (
++        <p className="mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: OLIVE }}>
++          Sign in to see your tracked-event tables and runs. Nothing is shown to signed-out visitors.
++        </p>
++      )}
++      <p className="mt-3 rounded-xl bg-[#E2EBCB] px-4 py-2.5 text-[13px] font-semibold">
++        Aggregates print on the sheet. Tables here are your tracked events in your Concord account;
++        a bound Concord Local folder is separate — there raw rows never leave your computer and only
++        aggregates return. {localStatus
++          ? (localStatus.bound ? 'Local folder: bound.' : 'Local folder: not bound yet (Settings → Local files).')
++          : 'Local folder status unavailable.'}
++      </p>
++
++      {tab === 'Tables' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[340px_1fr]">
++          <div className="space-y-4">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Tables ({board.tables.length})</h3>
++              {board.tables.length === 0 && <p className="mt-2 text-sm opacity-75">
++                No tables yet. Import a CSV or track an event — rows become a table named by the event.</p>}
++              {board.tables.map((t: any) => (
++                <button key={t.name} type="button" onClick={() => setTable(t.name)}
++                  className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px]"
++                  style={selectedTable?.name === t.name
++                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
++                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
++                  <strong className="font-mono">{t.name}</strong>
++                  <span className="opacity-75">{t.rows} rows · {t.distinctUsers} ids</span>
++                </button>
++              ))}
++              <p className="mt-2 text-[12px] opacity-65">Row counts sum to {board.counts.totalEvents} tracked events.</p>
++            </div>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(() => run('greenbar-import', importForm));
++              if (r?.added) { setTable(importForm.table); setImportForm({ table: '', csv: '' }); }
++            }}>
++              <h3 className="text-[18px] font-black">Import CSV table</h3>
++              <p className="mt-1 text-[12.5px] opacity-70">Header row + data rows. Numeric cells stay numeric;
++                an id/distinctId column names the row id. Same file twice adds nothing.</p>
++              <input aria-label="Import table name" required className={`${input} mt-2`} value={importForm.table}
++                onChange={(e) => setImportForm({ ...importForm, table: e.target.value })} placeholder="Table name, e.g. sales_q3" />
++              <textarea aria-label="CSV rows" required className={`${input} mt-2 min-h-28 font-mono text-[12.5px]`} value={importForm.csv}
++                onChange={(e) => setImportForm({ ...importForm, csv: e.target.value })}
++                placeholder={'distinctId,group,value\nr1,A,10\nr2,B,20'} />
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: OLIVE }}>
++                Import rows
++              </button>
++            </form>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const numeric = Number(trackForm.value);
++              const r = await act(async () => {
++                const res = await run('event-track', {
++                  name: trackForm.name, distinctId: trackForm.distinctId || 'anon',
++                  properties: trackForm.key ? { [trackForm.key]: Number.isFinite(numeric) && trackForm.value.trim() !== '' ? numeric : trackForm.value } : {},
++                });
++                const b = await run('greenbar-board');
++                return { ...res, board: b, note: `Tracked one ${trackForm.name} row.` };
++              });
++              if (r) setTable(trackForm.name);
++            }}>
++              <h3 className="text-[18px] font-black">Track one event</h3>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Event name" required className={input} value={trackForm.name}
++                  onChange={(e) => setTrackForm({ ...trackForm, name: e.target.value })} placeholder="Event / table name" />
++                <input aria-label="Distinct id" className={input} value={trackForm.distinctId}
++                  onChange={(e) => setTrackForm({ ...trackForm, distinctId: e.target.value })} placeholder="Distinct id" />
++                <input aria-label="Property key" className={input} value={trackForm.key}
++                  onChange={(e) => setTrackForm({ ...trackForm, key: e.target.value })} placeholder="Property key" />
++                <input aria-label="Property value" className={input} value={trackForm.value}
++                  onChange={(e) => setTrackForm({ ...trackForm, value: e.target.value })} placeholder="Value (number stays numeric)" />
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Track event</button>
++            </form>
++          </div>
++          <div className={panel}>
++            {selectedTable ? (
++              <>
++                <h3 className="font-mono text-[18px] font-black">{selectedTable.name}</h3>
++                <p className="text-[13px] opacity-75">{selectedTable.rows} rows · {selectedTable.distinctUsers} distinct ids
++                  {' '}· {fmtDate(selectedTable.firstAt)} → {fmtDate(selectedTable.lastAt)}</p>
++                <table className="mt-3 w-full text-left text-[13px]">
++                  <thead><tr className="border-b border-[#B9C9A3]">
++                    <th className="py-1 pr-2">Property</th><th className="py-1 pr-2">Numeric</th>
++                    <th className="py-1 pr-2">Text</th><th className="py-1 pr-2">Missing</th><th className="py-1">Top values</th>
++                  </tr></thead>
++                  <tbody>{selectedTable.properties.map((p: any) => (
++                    <tr key={p.key} className="border-b border-[#E2EBCB]">
++                      <td className="py-1.5 pr-2 font-mono font-bold">{p.key}</td>
++                      <td className="py-1.5 pr-2">{p.numericCount}</td><td className="py-1.5 pr-2">{p.textCount}</td>
++                      <td className="py-1.5 pr-2">{p.missing}</td>
++                      <td className="py-1.5">{p.topValues.map((v: any) => `${v.value} (${v.count})`).join(' · ')}</td>
++                    </tr>
++                  ))}</tbody>
++                </table>
++                {selectedTable.properties.length === 0 && <p className="mt-2 text-sm opacity-75">Rows carry no properties yet — procedures need a numeric property.</p>}
++                <h4 className="mt-4 font-extrabold">Recent rows (your account only)</h4>
++                {rows.slice(0, 12).map((e: any) => (
++                  <p key={e.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-[#EEF3E0] px-3 py-2 font-mono text-[12.5px]">
++                    <span>{fmtDate(e.at)} · {e.distinctId} · {JSON.stringify(e.properties)}</span>
++                    <button type="button" disabled={busy} className="ml-auto font-sans font-extrabold underline"
++                      onClick={() => void act(async () => {
++                        const res = await run('event-delete', { id: e.id });
++                        return { ...res, board: await run('greenbar-board'), note: 'Row deleted from your event log.' };
++                      })}>Delete row</button>
++                  </p>
++                ))}
++                <button type="button" className={`${primary} mt-4`} style={{ backgroundColor: OLIVE }}
++                  onClick={() => setTab('Procedures')}>Choose a procedure →</button>
++              </>
++            ) : <p className="text-sm opacity-75">No table selected.</p>}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Procedures' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid items-start gap-4 lg:grid-cols-[340px_1fr]">
++            <div className={panel} role="radiogroup" aria-label="Procedure">
++              <h3 className="text-[18px] font-black">Procedure</h3>
++              {PROCEDURES.map(([id, label, hint]) => (
++                <button key={id} type="button" role="radio" aria-checked={proc.procedure === id}
++                  onClick={() => setProc({ ...proc, procedure: id })}
++                  className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left"
++                  style={proc.procedure === id
++                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
++                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
++                  <strong>{label}</strong><span className="block text-[12.5px] opacity-75">{hint}</span>
++                </button>
++              ))}
++              <p className="mt-3 text-[12.5px] opacity-70">
++                Seed drives the t-test bootstrap; deterministic procedures record it so a re-run
++                is the same computation. Assumptions are stated on the sheet, not claimed checked.
++              </p>
++            </div>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(() => run('greenbar-run', {
++                table: selectedTable?.name, procedure: proc.procedure,
++                valueKey: proc.valueKey, groupKey: proc.groupKey,
++                groupA: proc.groupA || undefined, groupB: proc.groupB || undefined,
++                xKey: proc.xKey, yKey: proc.yKey, seed: parseInt(proc.seed, 10) || 42,
++              }));
++              if (r?.run) { setRunId(r.run.id); setTab('Results'); }
++            }}>
++              <h3 className="text-[18px] font-black">Run on {selectedTable?.name || '—'}</h3>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <label className="text-[12.5px] font-bold">Table
++                  <select aria-label="Table" className={input} value={selectedTable?.name || ''}
++                    onChange={(e) => setTable(e.target.value)}>
++                    {board.tables.map((t: any) => <option key={t.name} value={t.name}>{t.name} ({t.rows})</option>)}
++                  </select></label>
++                <label className="text-[12.5px] font-bold">Seed
++                  <input aria-label="Seed" inputMode="numeric" className={input} value={proc.seed}
++                    onChange={(e) => setProc({ ...proc, seed: e.target.value })} /></label>
++                {(proc.procedure === 'describe' || proc.procedure === 'ttest' || proc.procedure === 'anova') && (
++                  <label className="text-[12.5px] font-bold">Value property
++                    <select aria-label="Value property" className={input} value={proc.valueKey}
++                      onChange={(e) => setProc({ ...proc, valueKey: e.target.value })}>
++                      {numericProps.map((p: any) => <option key={p.key} value={p.key}>{p.key} ({p.numericCount} numeric)</option>)}
++                    </select></label>
++                )}
++                {(proc.procedure === 'ttest' || proc.procedure === 'anova') && (
++                  <label className="text-[12.5px] font-bold">Group property
++                    <select aria-label="Group property" className={input} value={proc.groupKey}
++                      onChange={(e) => setProc({ ...proc, groupKey: e.target.value })}>
++                      {groupProps.map((p: any) => <option key={p.key} value={p.key}>{p.key}</option>)}
++                    </select></label>
++                )}
++                {proc.procedure === 'ttest' && (
++                  <>
++                    <label className="text-[12.5px] font-bold">Group A (blank = auto if 2 groups)
++                      <input aria-label="Group A" className={input} value={proc.groupA} list="greenbar-groups"
++                        onChange={(e) => setProc({ ...proc, groupA: e.target.value })} /></label>
++                    <label className="text-[12.5px] font-bold">Group B
++                      <input aria-label="Group B" className={input} value={proc.groupB} list="greenbar-groups"
++                        onChange={(e) => setProc({ ...proc, groupB: e.target.value })} /></label>
++                    <datalist id="greenbar-groups">
++                      {(groupProps.find((p: any) => p.key === proc.groupKey)?.topValues || [])
++                        .map((v: any) => <option key={v.value} value={v.value} />)}
++                    </datalist>
++                  </>
++                )}
++                {proc.procedure === 'regression' && (
++                  <>
++                    <label className="text-[12.5px] font-bold">X property
++                      <select aria-label="X property" className={input} value={proc.xKey}
++                        onChange={(e) => setProc({ ...proc, xKey: e.target.value })}>
++                        {numericProps.map((p: any) => <option key={p.key} value={p.key}>{p.key}</option>)}
++                      </select></label>
++                    <label className="text-[12.5px] font-bold">Y property
++                      <select aria-label="Y property" className={input} value={proc.yKey}
++                        onChange={(e) => setProc({ ...proc, yKey: e.target.value })}>
++                        {numericProps.map((p: any) => <option key={p.key} value={p.key}>{p.key}</option>)}
++                      </select></label>
++                  </>
++                )}
++              </div>
++              {numericProps.length === 0 && <p className="mt-2 text-sm font-bold">
++                This table has no numeric property yet — import CSV with a numeric column or track one.</p>}
++              <button type="submit" disabled={busy || !selectedTable} className={`${primary} mt-3 w-full`} style={{ backgroundColor: OLIVE }}>
++                Run procedure
++              </button>
++              <p className="mt-1.5 text-center text-[12.5px] opacity-70">
++                Missing/non-numeric rows are excluded and counted on the sheet — never zero-filled.
++              </p>
++            </form>
++          </div>
++
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Event procedures</h3>
++            <p className="text-[12.5px] opacity-70">Funnels, retention, cohorts, breakdowns, paths and range
++              comparisons over the same tracked-event log. Counts only — member id lists are not printed.</p>
++            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
++              <form onSubmit={async (e) => { e.preventDefault();
++                const steps = eventProc.funnelSteps.split(',').map((x) => x.trim()).filter(Boolean);
++                const r = await act(() => run('funnel-build', { steps }));
++                if (r) setEventResult(`Funnel: ${r.steps.map((s: any) => `${s.event} ${s.count} (${s.conversionFromStart}%)`).join(' → ')} · overall ${r.overallConversion}% of ${r.totalStarters} starters.`);
++              }}>
++                <label className="text-[12.5px] font-bold">Funnel steps (comma separated)
++                  <input aria-label="Funnel steps" className={input} value={eventProc.funnelSteps}
++                    onChange={(e) => setEventProc({ ...eventProc, funnelSteps: e.target.value })} placeholder="signup, purchase" /></label>
++                <div className="mt-2 flex flex-wrap gap-2">
++                  <button type="submit" disabled={busy} className={ghost}>Build funnel</button>
++                  <button type="button" disabled={busy} className={ghost} onClick={async () => {
++                    const steps = eventProc.funnelSteps.split(',').map((x) => x.trim()).filter(Boolean);
++                    const r = await act(async () => ({ ...(await run('funnel-save', { name: eventProc.funnelName || steps.join(' → '), steps })),
++                      board: await run('greenbar-board'), note: 'Funnel saved to Reports.' }));
++                    if (r) setTab('Reports');
++                  }}>Save funnel</button>
++                </div>
++                <input aria-label="Funnel name" className={`${input} mt-2`} value={eventProc.funnelName}
++                  onChange={(e) => setEventProc({ ...eventProc, funnelName: e.target.value })} placeholder="Saved funnel name" />
++              </form>
++              <form onSubmit={async (e) => { e.preventDefault();
++                const r = await act(() => run('retention-report', { cohortEvent: eventProc.cohortEvent, returnEvent: eventProc.returnEvent || undefined }));
++                if (r) setEventResult(`Retention ${r.cohortEvent} → ${r.returnEvent}: cohort ${r.cohortSize}; ` +
++                  r.retention.map((d: any) => `day ${d.day} ${d.retained} (${d.pct}%)`).join(' · '));
++              }}>
++                <label className="text-[12.5px] font-bold">Cohort event
++                  <input aria-label="Cohort event" className={input} value={eventProc.cohortEvent}
++                    onChange={(e) => setEventProc({ ...eventProc, cohortEvent: e.target.value })} /></label>
++                <label className="mt-2 block text-[12.5px] font-bold">Return event (blank = same)
++                  <input aria-label="Return event" className={input} value={eventProc.returnEvent}
++                    onChange={(e) => setEventProc({ ...eventProc, returnEvent: e.target.value })} /></label>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Retention report</button>
++              </form>
++              <form onSubmit={async (e) => { e.preventDefault();
++                const includes = eventProc.includes.split(',').map((x) => x.trim()).filter(Boolean);
++                const excludes = eventProc.excludes.split(',').map((x) => x.trim()).filter(Boolean);
++                const r = await act(() => run('cohort-build', { includes, excludes }));
++                if (r) setEventResult(`Cohort did [${includes.join(', ')}]${excludes.length ? ` and not [${excludes.join(', ')}]` : ''}: ${r.size} of ${r.totalUsers} ids (${r.pct}%). Id list not printed.`);
++              }}>
++                <label className="text-[12.5px] font-bold">Cohort includes
++                  <input aria-label="Cohort includes" className={input} value={eventProc.includes}
++                    onChange={(e) => setEventProc({ ...eventProc, includes: e.target.value })} placeholder="signup, purchase" /></label>
++                <label className="mt-2 block text-[12.5px] font-bold">Cohort excludes
++                  <input aria-label="Cohort excludes" className={input} value={eventProc.excludes}
++                    onChange={(e) => setEventProc({ ...eventProc, excludes: e.target.value })} placeholder="refund" /></label>
++                <div className="mt-2 flex flex-wrap gap-2">
++                  <button type="submit" disabled={busy} className={ghost}>Build cohort</button>
++                  <button type="button" disabled={busy} className={ghost} onClick={async () => {
++                    const includes = eventProc.includes.split(',').map((x) => x.trim()).filter(Boolean);
++                    const excludes = eventProc.excludes.split(',').map((x) => x.trim()).filter(Boolean);
++                    await act(async () => ({ ...(await run('cohort-save', { name: includes.join(' + ') || 'cohort', includes, excludes })),
++                      board: await run('greenbar-board'), note: 'Cohort saved to Reports.' }));
++                  }}>Save cohort</button>
++                </div>
++              </form>
++              <form onSubmit={async (e) => { e.preventDefault();
++                const r = await act(() => run('breakdown', { eventName: eventProc.breakdownEvent, dimensions: [eventProc.breakdownKey] }));
++                if (r) setEventResult(`Breakdown ${r.eventName} by ${eventProc.breakdownKey}: ` +
++                  r.rows.map((x: any) => `${(x.dimensions || []).join('/')} ${x.value} (${r.total ? Math.round((x.value / r.total) * 1000) / 10 : 0}%)`).join(' · ') + ` · total ${r.total}.`);
++              }}>
++                <label className="text-[12.5px] font-bold">Breakdown event
++                  <input aria-label="Breakdown event" className={input} value={eventProc.breakdownEvent}
++                    onChange={(e) => setEventProc({ ...eventProc, breakdownEvent: e.target.value })} /></label>
++                <label className="mt-2 block text-[12.5px] font-bold">Breakdown property
++                  <input aria-label="Breakdown property" className={input} value={eventProc.breakdownKey}
++                    onChange={(e) => setEventProc({ ...eventProc, breakdownKey: e.target.value })} /></label>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Breakdown</button>
++              </form>
++              <form onSubmit={async (e) => { e.preventDefault();
++                const today = new Date(); const iso = (d: Date) => d.toISOString().slice(0, 10);
++                const curFrom = new Date(today.getTime() - 6 * 864e5);
++                const prevTo = new Date(today.getTime() - 7 * 864e5);
++                const prevFrom = new Date(today.getTime() - 13 * 864e5);
++                const r = await act(() => run('range-compare', { eventName: eventProc.rangeEvent || undefined,
++                  current: { from: iso(curFrom), to: iso(today) }, previous: { from: iso(prevFrom), to: iso(prevTo) } }));
++                if (r) setEventResult(`Range compare ${r.eventName}: last 7 days ${r.current.value} vs prior 7 days ${r.previous.value} · delta ${r.delta} (${r.pctChange}%, ${r.direction}).`);
++              }}>
++                <label className="text-[12.5px] font-bold">Range event (blank = all)
++                  <input aria-label="Range event" className={input} value={eventProc.rangeEvent}
++                    onChange={(e) => setEventProc({ ...eventProc, rangeEvent: e.target.value })} /></label>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Compare last 7d vs prior 7d</button>
++              </form>
++              <form onSubmit={async (e) => { e.preventDefault();
++                const r = await act(() => run('path-analysis', { anchorEvent: eventProc.anchor || undefined, maxSteps: 5 }));
++                if (r) setEventResult(r.message ? `Paths: ${r.message}.`
++                  : `Paths: ${r.journeys} journeys, ${r.nodes.length} step nodes, top links ` +
++                    r.links.slice(0, 5).map((l: any) => `${String(l.source).replace(/^\d+:/, '')}→${String(l.target).replace(/^\d+:/, '')} ${l.value}`).join(' · ') + '.');
++              }}>
++                <label className="text-[12.5px] font-bold">Path anchor event (blank = start)
++                  <input aria-label="Path anchor" className={input} value={eventProc.anchor}
++                    onChange={(e) => setEventProc({ ...eventProc, anchor: e.target.value })} /></label>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Path analysis</button>
++              </form>
++            </div>
++            {eventResult && <p role="status" className="mt-3 rounded-xl bg-[#EEF3E0] px-4 py-3 font-mono text-[13px]">{eventResult}</p>}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Results' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[1fr_340px]">
++          <Sheet run={currentRun} />
++          <div className="space-y-4">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Plain-language summary</h3>
++              {currentRun ? (
++                <>
++                  <p className="mt-2 text-[16px] font-semibold leading-relaxed">{currentRun.summary}</p>
++                  {currentRun.result?.p != null && (
++                    <p className="mt-2 text-[13.5px] opacity-80">
++                      {currentRun.result.p < 0.05
++                        ? `p = ${fmt(currentRun.result.p)}: under a no-difference model, a gap this large would be uncommon. That is evidence about the model, not proof of cause.`
++                        : `p = ${fmt(currentRun.result.p)}: not clear evidence of a difference at the 0.05 level. Absence of evidence is not evidence of no effect.`}
++                    </p>
++                  )}
++                  <p className="mt-2 text-[13px] opacity-75">
++                    n={currentRun.n} used · {currentRun.excluded} excluded of {currentRun.tableRows} rows ·
++                    seed {currentRun.seed} · hash {String(currentRun.inputHash).slice(0, 12)}…
++                  </p>
++                  <div className="mt-3 flex flex-wrap gap-2">
++                    <button type="button" disabled={busy} className={primary} style={{ backgroundColor: OLIVE }}
++                      onClick={() => void rerun(currentRun.id)}>Re-run to reproduce</button>
++                    <button type="button" disabled={busy} className={ghost}
++                      onClick={() => void download({ runId: currentRun.id })}>Export report JSON</button>
++                    <button type="button" disabled={busy} className={ghost}
++                      onClick={() => void act(() => run('greenbar-calendar', { runId: currentRun.id }))}>
++                      Schedule re-run in Calendar</button>
++                  </div>
++                  <p className="mt-2 text-[12px] opacity-65">Same table + procedure + seed = same numbers.
++                    If rows changed, the re-run prints the diff instead of stamping.</p>
++                </>
++              ) : <p className="mt-2 text-sm opacity-75">Run a procedure first.</p>}
++            </div>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Runs ({board.runs.length})</h3>
++              {board.runs.map((r: any) => (
++                <button key={r.id} type="button" onClick={() => setRunId(r.id)}
++                  className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-[13px]"
++                  style={currentRun?.id === r.id
++                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
++                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
++                  <strong className="font-mono">{r.procedure} · {r.table}</strong>
++                  <span className="block opacity-75">{fmtDate(r.at)} · n={r.n} · seed {r.seed}
++                    {r.reproducedCount ? ` · reproduced ×${r.reproducedCount}` : ''}</span>
++                </button>
++              ))}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Reports' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className="space-y-4">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const config: Record<string, unknown> = {};
++              if (dashForm.eventName) config.eventName = dashForm.eventName;
++              if (dashForm.propertyKey) config.propertyKey = dashForm.propertyKey;
++              if (dashForm.steps) config.steps = dashForm.steps.split(',').map((x) => x.trim()).filter(Boolean);
++              const r = await act(async () => ({ ...(await run('dashboard-save', {
++                name: dashForm.name,
++                widgets: [{ kind: dashForm.kind, title: `${dashForm.kind} ${dashForm.eventName || ''}`.trim(), config }],
++              })), board: await run('greenbar-board'), note: 'Dashboard saved.' }));
++              if (r) setDashForm({ ...dashForm, name: '' });
++            }}>
++              <h3 className="text-[18px] font-black">Saved dashboards ({board.dashboards.length})</h3>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Dashboard name" required className={input} value={dashForm.name}
++                  onChange={(e) => setDashForm({ ...dashForm, name: e.target.value })} placeholder="Dashboard name" />
++                <select aria-label="Widget kind" className={input} value={dashForm.kind}
++                  onChange={(e) => setDashForm({ ...dashForm, kind: e.target.value })}>
++                  {['metric', 'trend', 'topEvents', 'segment', 'funnel', 'retention'].map((k) =>
++                    <option key={k} value={k}>{k}</option>)}
++                </select>
++                <input aria-label="Widget event" className={input} value={dashForm.eventName}
++                  onChange={(e) => setDashForm({ ...dashForm, eventName: e.target.value })} placeholder="Event name" />
++                <input aria-label="Widget property" className={input} value={dashForm.propertyKey}
++                  onChange={(e) => setDashForm({ ...dashForm, propertyKey: e.target.value })} placeholder="Property (segment)" />
++                <input aria-label="Widget steps" className={`${input} col-span-2`} value={dashForm.steps}
++                  onChange={(e) => setDashForm({ ...dashForm, steps: e.target.value })} placeholder="Funnel steps, comma separated" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: OLIVE }}>
++                Save dashboard</button>
++              {board.dashboards.map((d: any) => (
++                <p key={d.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
++                  <strong>{d.name}</strong><span className="opacity-70">{d.widgetCount} widget(s) · {fmtDate(d.updatedAt)}</span>
++                  <button type="button" className="ml-auto font-extrabold underline" onClick={async () => {
++                    const r = await act(() => run('dashboard-get', { id: d.id }));
++                    if (r?.dashboard) setDashDetail(r.dashboard);
++                  }}>Open</button>
++                  <button type="button" className="font-extrabold underline" onClick={() => void act(async () => ({
++                    ...(await run('dashboard-delete', { id: d.id })), board: await run('greenbar-board'),
++                    note: 'Dashboard deleted. Event rows untouched.' }))}>Delete</button>
++                </p>
++              ))}
++              {dashDetail && (
++                <div className="mt-3 rounded-xl border border-[#B9C9A3] p-3 font-mono text-[12.5px]">
++                  <p className="font-bold">{dashDetail.name}</p>
++                  {dashDetail.widgets.map((w: any) => (
++                    <p key={w.id} className="mt-1">{w.title} ({w.kind}): {JSON.stringify(w.data).slice(0, 300)}</p>
++                  ))}
++                </div>
++              )}
++            </form>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Saved funnels &amp; cohorts</h3>
++              {board.funnels.length === 0 && board.cohorts.length === 0 &&
++                <p className="mt-2 text-sm opacity-75">None saved yet — build one in Procedures.</p>}
++              {board.funnels.map((f: any) => (
++                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
++                  <strong>{f.name}</strong>
++                  <span className="opacity-75">{f.result.steps.map((s: any) => `${s.event} ${s.count}`).join(' → ')}
++                    {' '}· overall {f.result.overallConversion}%</span>
++                  <button type="button" className="ml-auto font-extrabold underline" onClick={() => void act(async () => ({
++                    ...(await run('funnel-delete', { id: f.id })), board: await run('greenbar-board'), note: 'Funnel deleted.' }))}>Delete</button>
++                </p>
++              ))}
++              {board.cohorts.map((c: any) => (
++                <p key={c.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
++                  <strong>{c.name}</strong>
++                  <span className="opacity-75">{c.result.size} of {c.result.totalUsers} ids ({c.result.pct}%)</span>
++                  <button type="button" className="ml-auto font-extrabold underline" onClick={() => void act(async () => ({
++                    ...(await run('cohort-delete', { id: c.id })), board: await run('greenbar-board'), note: 'Cohort deleted.' }))}>Delete</button>
++                </p>
++              ))}
++            </div>
++          </div>
++          <div className="space-y-4">
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => ({ ...(await run('alert-save', {
++                name: alertForm.name, eventName: alertForm.eventName || undefined,
++                threshold: parseFloat(alertForm.threshold), op: alertForm.op,
++                window: parseInt(alertForm.window, 10) || 7, kind: 'threshold', metric: 'count',
++              })), board: await run('greenbar-board'), note: 'Alert saved. It evaluates here — nothing is pushed to your phone.' }));
++              if (r) setAlertForm({ ...alertForm, name: '' });
++            }}>
++              <h3 className="text-[18px] font-black">Alerts ({board.alerts.length})</h3>
++              <p className="text-[12.5px] opacity-70">Threshold over a rolling window, evaluated when you open
++                this room. No push, email, or message is sent by an alert.</p>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Alert name" required className={input} value={alertForm.name}
++                  onChange={(e) => setAlertForm({ ...alertForm, name: e.target.value })} placeholder="Alert name" />
++                <input aria-label="Alert event" className={input} value={alertForm.eventName}
++                  onChange={(e) => setAlertForm({ ...alertForm, eventName: e.target.value })} placeholder="Event (blank = all)" />
++                <input aria-label="Alert threshold" required inputMode="numeric" className={input} value={alertForm.threshold}
++                  onChange={(e) => setAlertForm({ ...alertForm, threshold: e.target.value })} placeholder="Threshold count" />
++                <select aria-label="Alert operator" className={input} value={alertForm.op}
++                  onChange={(e) => setAlertForm({ ...alertForm, op: e.target.value })}>
++                  <option value="gt">fires above</option><option value="lt">fires below</option>
++                </select>
++                <input aria-label="Alert window days" inputMode="numeric" className={input} value={alertForm.window}
++                  onChange={(e) => setAlertForm({ ...alertForm, window: e.target.value })} placeholder="Window days" />
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Save alert</button>
++              {board.alerts.map((a: any) => (
++                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
++                  <strong>{a.name}</strong>
++                  <span className="opacity-75">{a.detail} · {a.firing ? 'FIRING' : 'ok'}</span>
++                  <button type="button" className="ml-auto font-extrabold underline" onClick={async () => {
++                    const r = await act(() => run('alert-evaluate', { id: a.id }));
++                    if (r?.alert) setNotice(`${r.alert.name}: ${r.alert.detail} — ${r.alert.firing ? 'firing' : 'ok'}. Nothing was sent.`);
++                  }}>Evaluate</button>
++                  <button type="button" className="font-extrabold underline" onClick={() => void act(async () => ({
++                    ...(await run('alert-delete', { id: a.id })), board: await run('greenbar-board'), note: 'Alert deleted.' }))}>Delete</button>
++                </p>
++              ))}
++            </form>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Report export &amp; platform counts</h3>
++              <p className="text-[13px] opacity-75">Export carries aggregates, parameters, seed and hash —
++                raw rows and distinct ids never travel. No import: a report cannot fabricate a run.</p>
++              <div className="mt-3 flex flex-wrap gap-2">
++                <button type="button" disabled={busy} className={primary} style={{ backgroundColor: OLIVE }}
++                  onClick={() => void download({})}>Export all runs JSON</button>
++                <button type="button" disabled={busy} className={ghost} onClick={async () => {
++                  const r = await act(() => run('global-summary'));
++                  if (r) setPlatform(r);
++                }}>Load platform counts</button>
++              </div>
++              {platform && (
++                <p className="mt-3 rounded-xl bg-[#EEF3E0] px-3 py-2 font-mono text-[12.5px]">
++                  PLATFORM-WIDE (not your tables): {platform.totalWorlds} worlds · {platform.totalBuildings} buildings
++                  {' '}· {platform.totalEvents} world events · {platform.totalDtus} DTUs ({platform.publicDtus} public)
++                  {' '}· {platform.activeUsers} active visitors · {platform.totalCitations} citations.
++                  Revenue/active figures are not claimed here.
++                </p>
++              )}
++              <p className="mt-3 text-[12.5px] opacity-70">
++                Reading Room report and Marketplace price-0 share are link-only, not counted —
++                use the export file. Concord Local folder data stays on your device (Reproduce room).
++              </p>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Reproduce' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Run log ({board.runs.length})</h3>
++            <p className="text-[12.5px] opacity-70">Same table + procedure + seed = same numbers.
++              A changed table prints both sheets&apos; diff; the original is never overwritten.</p>
++            {board.runs.length === 0 && <p className="mt-2 text-sm opacity-75">No runs yet.</p>}
++            {board.runs.map((r: any) => {
++              const last = (r.history || [])[r.history.length - 1];
++              return (
++                <div key={r.id} className="mt-2 rounded-xl bg-[#EEF3E0] px-3 py-2.5 text-[13px]">
++                  <p><strong className="font-mono">{r.procedure} · {r.table}</strong>
++                    <span className="opacity-75"> · {fmtDate(r.at)} · n={r.n} · excluded {r.excluded}
++                      {' '}· seed {r.seed} · hash {String(r.inputHash).slice(0, 8)}…</span></p>
++                  <p className="mt-0.5 opacity-85">{r.summary}</p>
++                  {last && (last.reproduced
++                    ? <p className="mt-1 font-extrabold" style={{ color: OLIVE }}>
++                        REPRODUCED {fmtDate(last.at)} — identical numbers (×{r.reproducedCount}).</p>
++                    : <div className="mt-1">
++                        <p className="font-extrabold">Not reproduced {fmtDate(last.at)} — what changed:</p>
++                        <ul className="mt-1 list-disc pl-5 font-mono text-[12px]">
++                          {(last.diff || []).slice(0, 12).map((d: any, i: number) => (
++                            <li key={i}>{d.field}: {String(fmt(d.before)).slice(0, 24)} → {String(fmt(d.after)).slice(0, 24)}</li>
++                          ))}
++                        </ul>
++                      </div>)}
++                  <div className="mt-2 flex flex-wrap gap-2">
++                    <button type="button" disabled={busy} className={ghost}
++                      aria-label={`Re-run ${r.procedure} on ${r.table} to reproduce`}
++                      onClick={() => void rerun(r.id)}>Re-run to reproduce</button>
++                    <button type="button" disabled={busy} className={ghost}
++                      aria-label={`View ${r.procedure} sheet for ${r.table}`}
++                      onClick={() => { setRunId(r.id); setTab('Results'); }}>View sheet</button>
++                    <button type="button" disabled={busy} className={ghost}
++                      aria-label={`Delete ${r.procedure} run for ${r.table}`}
++                      onClick={() => void act(() => run('greenbar-delete-run', { runId: r.id }))}>Delete run</button>
++                  </div>
++                </div>
++              );
++            })}
++          </div>
++          <div className="space-y-4">
++            <Sheet run={currentRun} />
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              setLocalResult('');
++              const r = await act(() => run('local-analyze', { path: localPath }));
++              if (r) setLocalResult(JSON.stringify(r).slice(0, 1200));
++            }}>
++              <h3 className="text-[18px] font-black">Concord Local folder</h3>
++              <p className="text-[13px] opacity-75">
++                {localStatus?.bound
++                  ? 'A folder is bound to Analytics. Analysis runs on your device/browser; aggregates only return, raw rows never leave.'
++                  : 'No folder is bound to Analytics yet. Bind one of your granted folders in Settings → Local files. Until then nothing is read, written, or run — the path below will say so plainly.'}
++              </p>
++              <input aria-label="Local data path" className={`${input} mt-2 font-mono`} value={localPath}
++                onChange={(e) => setLocalPath(e.target.value)} placeholder="Workspace-relative CSV/JSON path" />
++              <button type="submit" disabled={busy || !localPath} className={`${ghost} mt-3`}>
++                Analyse local file (aggregates only)</button>
++              {localResult && <p className="mt-2 break-words rounded-xl bg-[#EEF3E0] px-3 py-2 font-mono text-[12px]">{localResult}</p>}
++            </form>
++          </div>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#B9C9A3] pt-3 text-[12.5px] font-semibold opacity-85">
++        <span>Files via Green-Bar export · Calendar re-run reminder counted when confirmed ·
++          Reading Room / Marketplace / Local link-only, not counted.</span>
++        <span>Not here, named: creator revenue/DTU desk, platform live desk, analyst bench calculators,
++          Ask-the-analyst chat (context scoping held), keep-menu (old panels unmounted, records preserved);
++          manifest label held for the Home pass.</span>
++      </footer>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/analytics-greenbar.test.tsx b/concord-frontend/tests/analytics-greenbar.test.tsx
+new file mode 100644
+index 0000000000..9a1e7f1afa
+--- /dev/null
++++ b/concord-frontend/tests/analytics-greenbar.test.tsx
+@@ -0,0 +1,96 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Analytics The Green-Bar (approved Ramaj 2026-12-22 09:07 ET).
++// Rooms once, sheet numbers from server run, stamp only after
++// identical re-run, local-folder honesty, no invented concept data.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { GreenBar } from '@/components/analytics/GreenBar';
++
++const RUN = {
++  id: 'run1', at: '2026-12-24T12:00:00.000Z', table: 'sale TEST', procedure: 'ttest',
++  params: { table: 'sale TEST', procedure: 'ttest', valueKey: 'value', groupKey: 'group', groupA: 'A', groupB: 'B', seed: 42 },
++  seed: 42, n: 6, tableRows: 6, excluded: 0,
++  inputHash: 'a'.repeat(64), reproducedCount: 0, lastReproducedAt: null, history: [],
++  summary: 'B − A = 10 (83.333333% vs A); Welch t(4) = 6.123724, p = 0.003602.',
++  result: {
++    groups: [
++      { label: 'A', n: 3, mean: 12, sd: 2, se: 1.154701 },
++      { label: 'B', n: 3, mean: 22, sd: 2, se: 1.154701 },
++    ],
++    diff: 10, pctDiffVsA: 83.333333, seDiff: 1.632993, t: 6.123724, df: 4, p: 0.003602,
++    ci95: [5.466, 14.534], bootstrapCi95: [6, 14], bootstrapResamples: 2000,
++    method: 'Welch two-sample t-test (unequal variances), alpha 0.05; bootstrap percentile CI from seed 42.',
++    assumptions: 'Independence and approximate normality are not checked by this run.',
++  },
++};
++const BOARD = {
++  viewer: { signedIn: true },
++  tables: [{
++    name: 'sale TEST', rows: 6, distinctUsers: 6,
++    firstAt: '2026-12-24T11:00:00.000Z', lastAt: '2026-12-24T11:05:00.000Z',
++    properties: [
++      { key: 'group', numericCount: 0, textCount: 6, missing: 0, topValues: [{ value: 'A', count: 3 }, { value: 'B', count: 3 }] },
++      { key: 'value', numericCount: 6, textCount: 0, missing: 0, topValues: [{ value: '10', count: 1 }] },
++    ],
++  }],
++  runs: [RUN], dashboards: [], funnels: [], cohorts: [], alerts: [],
++  counts: { totalEvents: 6, tables: 1, runs: 1, dashboards: 0, funnels: 0, cohorts: 0, alerts: 0, firingAlerts: 0, distinctUsers: 6 },
++  note: 'Tables are your tracked events.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (...args: unknown[]) => {
++    const action = args[1] as string;
++    if (action === 'greenbar-board') return { data: { ok: true, result: BOARD } };
++    if (action === 'local-status') return { data: { ok: true, result: { bound: false, lensId: 'analytics' } } };
++    if (action === 'event-list') return { data: { ok: true, result: { events: [], total: 6 } } };
++    if (action === 'greenbar-rerun') {
++      const reproduced = { ...RUN, reproducedCount: 1, lastReproducedAt: '2026-12-24T12:05:00.000Z',
++        history: [{ at: '2026-12-24T12:05:00.000Z', reproduced: true, n: 6, excluded: 0, inputHash: RUN.inputHash, summary: RUN.summary, diff: [] }] };
++      return { data: { ok: true, result: { run: reproduced, reproduced: true, diff: [],
++        board: { ...BOARD, runs: [reproduced] },
++        note: 'REPRODUCED — same table, procedure and seed 42 returned identical numbers.' } } };
++    }
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
++
++describe('analytics green-bar', () => {
++  it('rooms once, table inventory reconciles, local honesty, no concept inventions', async () => {
++    render(<GreenBar />);
++    await screen.findByText(/Tables \(1\)/);
++    for (const tab of ['Tables', 'Procedures', 'Results', 'Reports', 'Reproduce']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/6 rows · 6 distinct ids/)).toBeTruthy();
++    expect(screen.getByText(/Local folder: not bound yet/)).toBeTruthy();
++    expect(screen.getByText(/raw rows never leave your computer/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/sales_q3|412 rows|14 MAY|1,284/);
++  });
++
++  it('sheet prints server numbers; stamp only after identical re-run', async () => {
++    render(<GreenBar />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
++    expect(await screen.findByText(/PROC TTEST · TABLE sale TEST · N = 6/)).toBeTruthy();
++    expect(screen.getByText(/DIFFERENCE \(B − A\) = 10/)).toBeTruthy();
++    expect(screen.getByText(/not checked by this run/)).toBeTruthy();
++    expect(screen.queryByLabelText('Reproduced stamp')).toBeNull();
++    fireEvent.click(screen.getByRole('button', { name: 'Re-run to reproduce' }));
++    expect(await screen.findByLabelText('Reproduced stamp')).toBeTruthy();
++    expect(screen.getAllByText(/REPRODUCED/).length).toBeGreaterThan(0);
++  });
++
++  it('procedures room offers t-test/regression/ANOVA with seed', async () => {
++    render(<GreenBar />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Procedures' }));
++    expect(await screen.findByRole('radio', { name: /t-test/ })).toBeTruthy();
++    expect(screen.getByRole('radio', { name: /ANOVA/ })).toBeTruthy();
++    expect(screen.getByRole('radio', { name: /Regression/ })).toBeTruthy();
++    expect((screen.getByLabelText('Seed') as HTMLInputElement).value).toBe('42');
++    expect(screen.getByRole('button', { name: 'Run procedure' })).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/analytics-page-analyst-link.test.tsx b/concord-frontend/tests/analytics-page-analyst-link.test.tsx
+index 6734c1feb0..93ca50d4e3 100644
+--- a/concord-frontend/tests/analytics-page-analyst-link.test.tsx
++++ b/concord-frontend/tests/analytics-page-analyst-link.test.tsx
+@@ -1,17 +1,10 @@
+ /**
+- * /lenses/analytics — the floating "Ask the analyst" control (Review 4, F13).
+- *
+- * The button used to open the in-lens actions bench while wearing the
+- * analyst's name; the real analyst is the Chat surface at
+- * /lenses/chat?context=analytics (the same destination the Lens tools menu's
+- * "Ask about Analytics" already uses). These tests pin the fixed routing:
+- * the control is a link to that destination, and the actions bench remains
+- * reachable via its own tab.
+- *
+- * Heavy children (shell, desk panels) are mocked to null/passthrough — the
+- * behaviour under test is the page shell's own routing.
++ * /lenses/analytics — The Green-Bar page shell (approved Ramaj
++ * 2026-12-22 09:07 ET). The floating "Ask the analyst" pill is gone:
++ * dossier FIX-analytics-005 holds chat context scoping (the brain
++ * answered platform-scope figures against actor-scoped data), so the
++ * label over-promised. The page mounts GreenBar rooms once instead.
+  */
+-
+ import { describe, it, expect, vi } from 'vitest';
+ import { render, screen } from '@testing-library/react';
+ import React from 'react';
+@@ -20,55 +13,27 @@ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children?: React.ReactNode }) =>
+     React.createElement('div', null, children),
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({
+-  CrossLensRecentsPanel: () => null,
+-}));
+-vi.mock('@/components/lens/LiveIndicator', () => ({
+-  LiveIndicator: () => null,
+-}));
+-vi.mock('@/components/analytics/AnalyticsDeskPanel', () => ({
+-  AnalyticsDeskPanel: () => null,
+-}));
+-vi.mock('@/components/analytics/PlatformGrowth', () => ({
+-  PlatformGrowth: () => null,
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children, subtitle }: { children?: React.ReactNode; subtitle?: string }) =>
++    React.createElement('div', null, React.createElement('p', null, subtitle), children),
+ }));
+-vi.mock('@/components/analytics/EventAnalytics', () => ({
+-  EventAnalytics: () => null,
+-}));
+-vi.mock('@/components/analytics/AdvancedAnalytics', () => ({
+-  AdvancedAnalytics: () => null,
+-}));
+-vi.mock('@/components/analytics/FunnelsPanel', () => ({
+-  FunnelsPanel: () => null,
++vi.mock('@/components/analytics/GreenBar', () => ({
++  GreenBar: () => React.createElement('section', { 'aria-label': 'Analytics The Green-Bar' }, 'Green-Bar rooms'),
+ }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => undefined }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => undefined }));
+-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => undefined }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ isLive: true, lastUpdated: null }),
+-}));
+-vi.mock('framer-motion', () => ({
+-  useReducedMotion: () => false,
+-  AnimatePresence: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement(React.Fragment, null, children),
+-  motion: new Proxy({}, {
+-    get: () => (props: Record<string, unknown>) =>
+-      React.createElement('div', props, props.children as React.ReactNode),
+-  }),
+-}));
+ 
+ import AnalyticsPage from '@/app/lenses/analytics/page';
+ 
+-describe('analytics page — Ask the analyst routing (F13)', () => {
+-  it('the analyst control links to Chat with the analytics context', () => {
++describe('analytics page — Green-Bar shell', () => {
++  it('mounts the Green-Bar with seed/hash subtitle', () => {
+     render(<AnalyticsPage />);
+-    const link = screen.getByRole('link', { name: /Ask the analyst/ });
+-    expect(link.getAttribute('href')).toBe('/lenses/chat?context=analytics');
++    expect(screen.getByLabelText('Analytics The Green-Bar')).toBeTruthy();
++    expect(screen.getByText(/seed and hash on every sheet/)).toBeTruthy();
+   });
+ 
+-  it('the actions bench remains reachable via its own tab', () => {
++  it('no Ask-the-analyst pill while chat context scoping is held', () => {
+     render(<AnalyticsPage />);
+-    expect(screen.getByRole('button', { name: /Actions/ })).toBeTruthy();
++    expect(screen.queryByRole('link', { name: /Ask the analyst/ })).toBeNull();
++    expect(screen.queryByRole('button', { name: /Actions/ })).toBeNull();
+   });
+ });
+diff --git a/docs/lens-dossiers/analytics.md b/docs/lens-dossiers/analytics.md
+index 5fa71a01d0..d48aff00ae 100644
+--- a/docs/lens-dossiers/analytics.md
++++ b/docs/lens-dossiers/analytics.md
+@@ -116,3 +116,47 @@ chat-context fix.
+ - "Ask the analyst" promises lens-scoped answers in its label and
+   placement; until the context scoping lands, the label over-promises.
+ No visual decisions here — look and feel are Ramaj's.
++
++## 8. Redesign build — The Green-Bar (approved Ramaj 2026-12-22 09:07 ET)
++
++Local held build. Rooms once: Tables · Procedures · Results ·
++Reports · Reproduce. Pale green fanfold, tractor-feed holes,
++dot-matrix graphite, olive sole action; existing font stacks
++(approved Doto/Libre Franklin/PT Mono held, no new font).
++
++- Tables are the actor's tracked-event tables (rows/distinct ids/
++  property inventory reconcile to the event log), CSV import with
++  content-hash dedupe, single-event track, row delete. Source
++  honesty: tracked events live in the Concord account; a bound
++  Concord Local folder is separate — raw rows never leave the
++  device there, aggregates only return (`local-status`/
++  `local-analyze` surfaced plainly, not-bound state named).
++- Procedures compute real statistics server-side: describe
++  (n/mean/sample SD/SE/quartiles/histogram), Welch t-test with
++  seeded bootstrap CI, one-way ANOVA, OLS regression — plus event
++  procedures (funnel/retention/cohort/breakdown/range/path) over
++  the same log, counts only. Excluded missing/non-numeric/other-
++  group rows counted on the sheet, never zero-filled; tiny or
++  ambiguous groups refused with the reason; assumptions stated
++  not-checked, p interpreted as model evidence not cause.
++- Every run records seed + SHA-256 input hash over the exact rows
++  and parameters used. Re-run stamps REPRODUCED only on identical
++  numbers; changed data prints the field diff and preserves the
++  original sheet. Export carries aggregates/params/seed/hash —
++  raw rows and distinct ids never travel; no import.
++- Reports wire saved dashboards (computed widgets), funnels,
++  cohorts, threshold alerts (evaluated in-room; nothing pushed),
++  platform global counts labelled platform-wide. Calendar re-run
++  reminder confirmed+deduped. Reading Room/Marketplace/Local
++  link-only, not counted.
++- Unsurfaced named: creator revenue/DTU desk, platform live desk,
++  analyst-bench calculators (funnelAnalysis/cohortAnalysis/
++  detectAnomalies/trendForecast artifact shapes), Ask-the-analyst
++  chat (FIX-analytics-005 context scoping still held — pill
++  removed rather than over-promising), keep-menu; old panels
++  unmounted, records preserved.
++- **Not ready:** push choice after Home/stack, Ramaj
++  merge/deploy, independent live second walk desktop +
++  fresh-load 390px. Local proof in
++  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++  `~/workspace/analytics-build/`.
+diff --git a/docs/lens-handoffs/analytics-handoff.md b/docs/lens-handoffs/analytics-handoff.md
+new file mode 100644
+index 0000000000..5980c9249d
+--- /dev/null
++++ b/docs/lens-handoffs/analytics-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Analytics · The Green-Bar (`redesign/analytics`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Analytics
++- GitHub branch: `redesign/analytics` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `73ee7f57e27cf898a2c60676d1477b301c43ac9e`
++- Base main: `14f742fcc768e21c6406325d00f9f91c5c419094`
++- Approved look: `~/workspace/lens-redesign/analytics/APPROVED-LOOK.md`
++- Concept picture: `concept-greenbar.webp` in `~/workspace/lens-redesign/analytics/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/analytics-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/analytics/page.tsx` (M)
++- `concord-frontend/components/analytics/GreenBar.tsx` (A)
++- `concord-frontend/tests/analytics-greenbar.test.tsx` (A)
++- `concord-frontend/tests/analytics-page-analyst-link.test.tsx` (M)
++- `docs/lens-dossiers/analytics.md` (M)
++- `server/domains/analytics.js` (M)
++- `server/tests/analytics-greenbar-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/analytics-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Analytics — The Green-Bar (Tier 3) DONE local
++- Branch `local/analytics-held-20261224`, head `73ee7f57e27cf898a2c60676d1477b301c43ac9e`, base/main `14f742fcc768e21c6406325d00f9f91c5c419094` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 7 files: `server/domains/analytics.js` (+greenbar-board/run/rerun/delete-run/import/export/calendar over tracked-event tables; dashboard retention widget computed, was unknown-kind), `server/tests/analytics-greenbar-honesty.test.js` (7 pins), `components/analytics/GreenBar.tsx`, analytics page thin shell (creator/platform/bench panels unmounted, records preserved), `tests/analytics-greenbar.test.tsx` (3), `tests/analytics-page-analyst-link.test.tsx` (page contract rewritten: Green-Bar shell, no Ask-the-analyst pill while FIX-analytics-005 held), dossier §8 appended preserving B9 audit. No shared menu/top/Home/manifest/hooks; no new font (approved Doto/Libre Franklin/PT Mono held, existing stacks).
++- Approved: The Green-Bar Ramaj 2026-12-22 09:07 ET (header pending, final line governs). Rooms Tables · Procedures · Results · Reports · Reproduce once; pale green fanfold bars, tractor-feed holes, dot-matrix graphite, olive sole action. Sheet PROC/table/N/SEED, run date, SHA-256 input hash over exact rows+params, excluded count; REPRODUCED overstrike only on identical same-table/procedure/seed re-run, changed data prints field diff (array-recursive, hash truncated) and preserves original sheet.
++- Depth/honesty: real server statistics — describe (n/mean/sample SD/SE/quartiles/counted histogram), Welch t-test + seeded bootstrap CI (2000 resamples), one-way ANOVA, OLS regression (perfect-fit JSON-safe) — plus event procedures funnel/retention/cohort (counts only, no member ids)/breakdown/range/path over the same log. Excluded missing/non-numeric/other-group rows counted never zero-filled; ambiguous/tiny groups refused named; assumptions stated NOT checked, p = model evidence not cause. Source honesty: tracked-event tables are account data on the server; bound Concord Local folder separate, raw rows never leave device there, aggregates only return — local-status/local-analyze surfaced, not-bound plain. CSV import content-hash dedupe, single track, row delete; dashboards computed widgets (retention fixed+pinned), saved funnels/cohorts, threshold alerts evaluated in-room nothing pushed, platform global counts labelled platform-wide not your tables. Export aggregates/params/seed/hash only, raw rows/distinct ids never travel, no import by design.
++- Proof: exact-final populated TEST walk 25/25 (`green24857963`, after retention-widget server change + backend restart: empty honest local not-bound → CSV import 6 rows inventory reconciles → same CSV deduped → t-test sheet diff 10/Welch t(4)=6.1237/p=0.0036/seed 42/no stamp → identical re-run REPRODUCED stamp → regression spend=1+2·value r²1 → ANOVA grand mean 21 F/eta² → funnel 100% + saved → retention day0 6/6 → cohort 6 of 13 counts only → breakdown A 3 (50%) → range last7 6 vs prior 0 → path 1 journey → dashboard metric widget value 6 → alert FIRING nothing pushed → platform counts labelled → export download content-verified aggregates-only no distinctId → changed-data re-run 20-field diff n 6→7 original preserved → Calendar re-run reminder confirmed+deduped → local analyse not-bound plain refusal → fresh-load true-390 every room overflow 0 → zero page errors). Server 123/123 across 10 analytics suites (7 new pins); frontend 53/53 across 17 analytics suites (3 new + analyst-link rewritten); ESLint touched 0 errors/47 warnings; full typecheck not claimed.
++- Critique/polish fixes: local-status first-paint race retry; breakdown dimensions/value shape + derived pct; path depth-prefix strip; stamp moved off SE column smaller/72% opacity; percent/summary precision rounded; diff array recursion + hash truncation; retention widget; phone sheet mono 12px. Concept nits not reproduced: invented May 2026 dates/sales_q3 counts/Group B 12%/$154.30/p=0.003, sheet wordmark, v1.4.2 hash, Local-locked claim, garbled histogram, ambiguous diff column, assumptions-checked claim, duplicate furniture.
++- Held/unbuilt: manifest/Home + approved fonts, concept binary for PR, creator revenue/DTU desk, platform live desk, analyst-bench calculators (funnelAnalysis/cohortAnalysis/detectAnomalies/trendForecast), Ask-the-analyst chat (FIX-analytics-005 context scoping held, pill removed), keep-menu, world-summary (no world picker) — named, records preserved; bound-Local success path not walked (no folder bound on VM), not-bound refusal walked. Files (export download verified) + Calendar (re-run reminder confirmed+deduped) counted; Reading Room/Marketplace/Local link-only labelled, Marketplace share/selling off.
++- Evidence: `~/workspace/analytics-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`.
++- Count basis 50 incl. Restaurant: done 22, remaining 28 of 50 (Tier 1: 0, Tier 3: 28), next Government. Quality checkpoint 5 after Government/Database/Security/Nonprofit, before Agriculture. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Analytics: The Green-Bar (held redesign, money off)`
++
++Body outline:
++- One app: Analytics redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/analytics.js b/server/domains/analytics.js
+index 834dcd14c6..30b2394d53 100644
+--- a/server/domains/analytics.js
++++ b/server/domains/analytics.js
+@@ -404,7 +404,7 @@ export default function registerAnalyticsActions(registerLensAction) {
+ 
+   // ─── [M] Custom report builder — saved dashboards + widget layout ────
+   // A dashboard is { id, name, widgets: [{ id, kind, title, config, x,y,w,h }] }.
+-  // kind ∈ metric|trend|funnel|segment|topEvents — each computed live.
++  // kind ∈ metric|trend|funnel|segment|topEvents|retention — each computed live.
+   const WIDGET_KINDS = new Set(["metric", "trend", "funnel", "segment", "topEvents", "retention"]);
+ 
+   function computeWidget(log, w) {
+@@ -443,6 +443,28 @@ export default function registerAnalyticsActions(registerLensAction) {
+       for (const e of matched) { const v = String(e.properties?.[propKey] ?? "(not set)"); buckets[v] = (buckets[v] || 0) + 1; }
+       return { segments: Object.entries(buckets).map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count) };
+     }
++    if (w.kind === "retention") {
++      const cohortEvent = anClean(cfg.eventName, 80);
++      const returnEvent = anClean(cfg.returnEvent, 80) || cohortEvent;
++      if (!cohortEvent) return { message: "retention widget needs eventName (cohort event)" };
++      const cohortByUser = {}; const returnDaysByUser = {};
++      for (const e of scoped) {
++        const day = e.at.slice(0, 10);
++        if (e.name === cohortEvent && (!cohortByUser[e.distinctId] || day < cohortByUser[e.distinctId])) cohortByUser[e.distinctId] = day;
++        if (e.name === returnEvent) (returnDaysByUser[e.distinctId] = returnDaysByUser[e.distinctId] || new Set()).add(day);
++      }
++      const cohortSize = Object.keys(cohortByUser).length;
++      const retention = [];
++      for (let d = 0; d <= 7; d++) {
++        let retained = 0;
++        for (const [user, startDay] of Object.entries(cohortByUser)) {
++          const target = new Date(new Date(startDay).getTime() + d * 86400000).toISOString().slice(0, 10);
++          if (returnDaysByUser[user]?.has(target)) retained++;
++        }
++        retention.push({ day: d, retained, pct: cohortSize > 0 ? Math.round((retained / cohortSize) * 1000) / 10 : 0 });
++      }
++      return { cohortEvent, returnEvent, cohortSize, retention };
++    }
+     return { message: "unknown widget kind" };
+   }
+ 
+@@ -973,4 +995,542 @@ export default function registerAnalyticsActions(registerLensAction) {
+       };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+   });
++  // ─── The Green-Bar (approved Ramaj 2026-12-22 09:07 ET) ───
++  // Statistical procedures over the actor's own tracked-event tables.
++  // Aggregates print on the sheet; raw rows stay in the actor's event
++  // log and never enter a report export. Concord Local bound-folder
++  // analysis is separate (local-status/local-analyze): there raw rows
++  // never leave the device. Seed + input hash recorded per run;
++  // REPRODUCED only when a re-run returns identical numbers.
++  function gbRuns(s, userId) {
++    if (!(s.greenbarRuns instanceof Map)) s.greenbarRuns = new Map();
++    if (!s.greenbarRuns.has(userId)) s.greenbarRuns.set(userId, []);
++    return s.greenbarRuns.get(userId);
++  }
++  function gbImports(s, userId) {
++    if (!(s.greenbarImports instanceof Map)) s.greenbarImports = new Map();
++    if (!s.greenbarImports.has(userId)) s.greenbarImports.set(userId, new Set());
++    return s.greenbarImports.get(userId);
++  }
++  const gbSignedIn = (ctx) => Boolean(ctx?.actor?.userId || (ctx?.userId && ctx.userId !== "anon"));
++  const gbRound = (v, p = 6) => {
++    if (!Number.isFinite(v)) return null;
++    const f = 10 ** p;
++    return Math.round(v * f) / f;
++  };
++  const gbNum = (v) => {
++    if (typeof v === "number") return Number.isFinite(v) ? v : null;
++    if (typeof v === "string" && v.trim() !== "") {
++      const n = Number(v);
++      return Number.isFinite(n) ? n : null;
++    }
++    return null;
++  };
++  const gbMean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
++  const gbVar = (xs) => xs.length < 2 ? 0
++    : xs.reduce((a, x) => a + (x - gbMean(xs)) ** 2, 0) / (xs.length - 1);
++  const gbQuantile = (sorted, q) => {
++    if (!sorted.length) return null;
++    const pos = (sorted.length - 1) * q;
++    const lo = Math.floor(pos), hi = Math.ceil(pos);
++    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
++  };
++  function gbDescribe(xs) {
++    const sorted = [...xs].sort((a, b) => a - b);
++    const mean = gbMean(xs), sd = Math.sqrt(gbVar(xs));
++    return {
++      n: xs.length, mean: gbRound(mean), sd: gbRound(sd),
++      se: gbRound(xs.length ? sd / Math.sqrt(xs.length) : 0),
++      median: gbRound(gbQuantile(sorted, 0.5)),
++      q1: gbRound(gbQuantile(sorted, 0.25)), q3: gbRound(gbQuantile(sorted, 0.75)),
++      min: gbRound(sorted[0]), max: gbRound(sorted[sorted.length - 1]),
++    };
++  }
++  // Regularized incomplete beta (continued fraction) for t/F p-values.
++  function gbBetaCf(a, b, x) {
++    const MAX = 200, EPS = 3e-12, FPMIN = 1e-300;
++    const qab = a + b, qap = a + 1, qam = a - 1;
++    let c = 1, d = 1 - qab * x / qap;
++    if (Math.abs(d) < FPMIN) d = FPMIN;
++    d = 1 / d;
++    let h = d;
++    for (let m = 1; m <= MAX; m++) {
++      const m2 = 2 * m;
++      let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
++      d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
++      c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
++      d = 1 / d; h *= d * c;
++      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
++      d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
++      c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
++      d = 1 / d;
++      const del = d * c; h *= del;
++      if (Math.abs(del - 1) < EPS) break;
++    }
++    return h;
++  }
++  function gbLogGamma(x) {
++    const cof = [76.18009172947146, -86.50532032941677, 24.01409824083091,
++      -1.231739572450155, 0.001208650973866179, -0.000005395239384953];
++    let y = x, tmp = x + 5.5;
++    tmp -= (x + 0.5) * Math.log(tmp);
++    let ser = 1.000000000190015;
++    for (const c of cof) ser += c / ++y;
++    return -tmp + Math.log(2.5066282746310005 * ser / x);
++  }
++  function gbIncompleteBeta(x, a, b) {
++    if (x <= 0) return 0;
++    if (x >= 1) return 1;
++    const bt = Math.exp(gbLogGamma(a + b) - gbLogGamma(a) - gbLogGamma(b)
++      + a * Math.log(x) + b * Math.log(1 - x));
++    return x < (a + 1) / (a + b + 2)
++      ? bt * gbBetaCf(a, b, x) / a
++      : 1 - bt * gbBetaCf(b, a, 1 - x) / b;
++  }
++  const gbTPValue = (t, df) => {
++    if (!Number.isFinite(t)) return 0;
++    return gbRound(gbIncompleteBeta(df / (df + t * t), df / 2, 0.5));
++  };
++  const gbFPValue = (f, d1, d2) => {
++    if (!Number.isFinite(f)) return 0;
++    return gbRound(1 - gbIncompleteBeta((d1 * f) / (d1 * f + d2), d1 / 2, d2 / 2));
++  };
++  function gbTCritical(df, alpha = 0.05) {
++    let lo = 0, hi = 100;
++    for (let i = 0; i < 80; i++) {
++      const mid = (lo + hi) / 2;
++      if (gbTPValue(mid, df) > alpha) lo = mid; else hi = mid;
++    }
++    return (lo + hi) / 2;
++  }
++  function gbRng(seed) {
++    let a = (Number(seed) >>> 0) || 42;
++    return () => {
++      a |= 0; a = a + 0x6D2B79F5 | 0;
++      let t = Math.imul(a ^ a >>> 15, 1 | a);
++      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
++      return ((t ^ t >>> 14) >>> 0) / 4294967296;
++    };
++  }
++  async function gbHash(text) {
++    const { createHash } = await import("node:crypto");
++    return createHash("sha256").update(text).digest("hex");
++  }
++  function gbTables(log) {
++    const byName = new Map();
++    for (const e of log) {
++      if (!byName.has(e.name)) byName.set(e.name, []);
++      byName.get(e.name).push(e);
++    }
++    return [...byName.entries()].map(([name, rows]) => {
++      const propKeys = new Map();
++      for (const e of rows) {
++        for (const [k, v] of Object.entries(e.properties || {})) {
++          if (!propKeys.has(k)) propKeys.set(k, { key: k, numericCount: 0, textCount: 0, values: new Map() });
++          const p = propKeys.get(k);
++          if (gbNum(v) !== null) p.numericCount++; else p.textCount++;
++          const label = String(v).slice(0, 60);
++          p.values.set(label, (p.values.get(label) || 0) + 1);
++        }
++      }
++      const sorted = [...rows].sort((a, b) => a.at.localeCompare(b.at));
++      return {
++        name, rows: rows.length,
++        distinctUsers: new Set(rows.map((e) => e.distinctId)).size,
++        firstAt: sorted[0]?.at || null, lastAt: sorted[sorted.length - 1]?.at || null,
++        properties: [...propKeys.values()].map((p) => ({
++          key: p.key, numericCount: p.numericCount, textCount: p.textCount,
++          missing: rows.length - p.numericCount - p.textCount,
++          topValues: [...p.values.entries()].map(([value, count]) => ({ value, count }))
++            .sort((a, b) => b.count - a.count).slice(0, 8),
++        })).sort((a, b) => a.key.localeCompare(b.key)),
++      };
++    }).sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
++  }
++  function gbBoard(s, ctx) {
++    if (!gbSignedIn(ctx)) {
++      return { viewer: { signedIn: false }, tables: [], runs: [], dashboards: [],
++        funnels: [], cohorts: [], alerts: [],
++        counts: { totalEvents: 0, tables: 0, runs: 0, dashboards: 0, funnels: 0, cohorts: 0, alerts: 0, firingAlerts: 0 },
++        note: "Sign in to see your tracked-event tables. Nothing is shown to signed-out visitors." };
++    }
++    const userId = anActor(ctx);
++    const log = anEvents(s, userId);
++    const tables = gbTables(log);
++    const runs = [...gbRuns(s, userId)].sort((a, b) => b.at.localeCompare(a.at));
++    const alerts = anAlerts(s, userId).map((a) => ({ ...a, ...evaluateAlert(log, a) }));
++    return {
++      viewer: { signedIn: true },
++      tables, runs,
++      dashboards: anDashboards(s, userId).map((d) => ({
++        id: d.id, name: d.name, widgetCount: d.widgets.length,
++        widgets: d.widgets, createdAt: d.createdAt, updatedAt: d.updatedAt,
++      })),
++      funnels: anFunnels(s, userId).map((f) => ({ ...f, result: computeFunnel(log, f.steps) })),
++      cohorts: anCohorts(s, userId).map((c) => ({ ...c, result: computeCohort(log, c) })),
++      alerts,
++      counts: {
++        totalEvents: log.length, tables: tables.length, runs: runs.length,
++        dashboards: anDashboards(s, userId).length, funnels: anFunnels(s, userId).length,
++        cohorts: anCohorts(s, userId).length, alerts: alerts.length,
++        firingAlerts: alerts.filter((a) => a.firing).length,
++        distinctUsers: new Set(log.map((e) => e.distinctId)).size,
++      },
++      note: "Tables are your tracked events in your Concord account; procedures compute aggregates from them. A bound Concord Local folder is separate: there raw rows never leave your device and only aggregates return.",
++    };
++  }
++  async function gbCompute(s, ctx, params) {
++    const userId = anActor(ctx);
++    const table = anClean(params.table, 80);
++    const procedure = anClean(params.procedure, 24);
++    const seed = Number.isFinite(parseInt(params.seed, 10)) ? parseInt(params.seed, 10) : 42;
++    const rows = anEvents(s, userId).filter((e) => e.name === table);
++    if (!table || rows.length === 0) return { error: "table_not_found", message: `No tracked-event table named "${table || "(blank)"}" in your account.` };
++    const cleanParams = { table, procedure, seed };
++    let used = [], result = null, summary = "";
++    if (procedure === "describe" || procedure === "ttest" || procedure === "anova") {
++      const valueKey = anClean(params.valueKey, 40);
++      if (!valueKey) return { error: "value_key_required", message: "Choose the numeric property to analyse." };
++      cleanParams.valueKey = valueKey;
++      const numeric = rows.map((e) => ({ e, v: gbNum(e.properties?.[valueKey]) })).filter((x) => x.v !== null);
++      if (procedure === "describe") {
++        if (numeric.length < 1) return { error: "no_numeric_rows", message: `No numeric "${valueKey}" values in ${table}; missing/non-numeric rows are excluded, never zero-filled.` };
++        used = numeric;
++        const xs = numeric.map((x) => x.v);
++        const d = gbDescribe(xs);
++        const bins = [];
++        if (d.min === d.max) bins.push({ from: d.min, to: d.max, count: xs.length });
++        else {
++          const width = (d.max - d.min) / 10;
++          for (let i = 0; i < 10; i++) {
++            const from = d.min + i * width, to = from + width;
++            bins.push({ from: gbRound(from), to: gbRound(to),
++              count: xs.filter((x) => x >= from && (i === 9 ? x <= to : x < to)).length });
++          }
++        }
++        result = { ...d, histogram: bins, method: `Descriptive statistics over numeric ${valueKey}; sample SD (n−1).` };
++        summary = `${table} ${valueKey}: n=${d.n}, mean ${d.mean}, SD ${d.sd}, median ${d.median}.`;
++      } else {
++        const groupKey = anClean(params.groupKey, 40);
++        if (!groupKey) return { error: "group_key_required", message: "Choose the grouping property." };
++        cleanParams.groupKey = groupKey;
++        const grouped = new Map();
++        for (const x of numeric) {
++          const g = x.e.properties?.[groupKey];
++          if (g == null || String(g).trim() === "") continue;
++          const label = String(g).slice(0, 60);
++          if (!grouped.has(label)) grouped.set(label, []);
++          grouped.get(label).push(x);
++        }
++        if (procedure === "ttest") {
++          let groupA = anClean(params.groupA, 60), groupB = anClean(params.groupB, 60);
++          const labels = [...grouped.keys()].sort();
++          if (!groupA || !groupB) {
++            if (labels.length !== 2) {
++              return { error: "choose_groups", message: `Choose two groups to compare — usable groups in ${groupKey} are: ${labels.join(", ") || "none"}.` };
++            }
++            [groupA, groupB] = labels;
++          }
++          cleanParams.groupA = groupA; cleanParams.groupB = groupB;
++          const aRows = grouped.get(groupA) || [], bRows = grouped.get(groupB) || [];
++          if (aRows.length < 2 || bRows.length < 2) {
++            return { error: "tiny_group", message: `Each group needs at least 2 numeric rows (got ${groupA}: ${aRows.length}, ${groupB}: ${bRows.length}). No test was run.` };
++          }
++          used = [...aRows, ...bRows];
++          const a = aRows.map((x) => x.v), b = bRows.map((x) => x.v);
++          const da = gbDescribe(a), db = gbDescribe(b);
++          const va = gbVar(a), vb = gbVar(b);
++          const seDiff = Math.sqrt(va / a.length + vb / b.length);
++          const diff = db.mean - da.mean;
++          const t = seDiff > 0 ? diff / seDiff : (diff === 0 ? 0 : Infinity);
++          const df = seDiff > 0
++            ? (va / a.length + vb / b.length) ** 2
++              / ((va / a.length) ** 2 / (a.length - 1) + (vb / b.length) ** 2 / (b.length - 1))
++            : a.length + b.length - 2;
++          const crit = gbTCritical(df);
++          const rng = gbRng(seed);
++          const boots = [];
++          for (let i = 0; i < 2000; i++) {
++            const ma = gbMean(Array.from({ length: a.length }, () => a[Math.floor(rng() * a.length)]));
++            const mb = gbMean(Array.from({ length: b.length }, () => b[Math.floor(rng() * b.length)]));
++            boots.push(mb - ma);
++          }
++          boots.sort((x, y) => x - y);
++          result = {
++            groups: [{ label: groupA, ...da }, { label: groupB, ...db }],
++            diff: gbRound(diff),
++            pctDiffVsA: da.mean !== 0 ? gbRound((diff / Math.abs(da.mean)) * 100, 2) : null,
++            seDiff: gbRound(seDiff), t: gbRound(t), df: gbRound(df),
++            p: gbTPValue(t, df),
++            ci95: [gbRound(diff - crit * seDiff), gbRound(diff + crit * seDiff)],
++            bootstrapCi95: [gbRound(gbQuantile(boots, 0.025)), gbRound(gbQuantile(boots, 0.975))],
++            bootstrapResamples: 2000,
++            method: `Welch two-sample t-test (unequal variances), alpha 0.05; bootstrap percentile CI from seed ${seed}.`,
++            assumptions: "Independence and approximate normality are not checked by this run — inspect the distribution and how rows were collected before acting on p.",
++          };
++          summary = `${groupB} − ${groupA} = ${gbRound(result.diff, 4)} (${result.pctDiffVsA}% vs ${groupA}); Welch t(${gbRound(result.df, 2)}) = ${gbRound(result.t, 4)}, p = ${gbRound(result.p, 4)}.`;
++        } else {
++          const labels = [...grouped.keys()].sort();
++          if (labels.length < 2) return { error: "need_groups", message: `ANOVA needs at least 2 usable groups in ${groupKey} (found ${labels.length}).` };
++          const tiny = labels.filter((l) => grouped.get(l).length < 2);
++          if (tiny.length) return { error: "tiny_group", message: `Each group needs at least 2 numeric rows; too small: ${tiny.join(", ")}. No test was run.` };
++          used = labels.flatMap((l) => grouped.get(l));
++          const all = used.map((x) => x.v);
++          const grand = gbMean(all);
++          let ssb = 0, ssw = 0;
++          const groups = labels.map((label) => {
++            const xs = grouped.get(label).map((x) => x.v);
++            const d = gbDescribe(xs);
++            ssb += xs.length * (d.mean - grand) ** 2;
++            ssw += xs.reduce((acc, x) => acc + (x - d.mean) ** 2, 0);
++            return { label, ...d };
++          });
++          const dfBetween = labels.length - 1, dfWithin = all.length - labels.length;
++          const msb = ssb / dfBetween, msw = dfWithin > 0 ? ssw / dfWithin : 0;
++          const f = msw > 0 ? msb / msw : (msb > 0 ? Infinity : 0);
++          result = {
++            groups, grandMean: gbRound(grand),
++            ssBetween: gbRound(ssb), ssWithin: gbRound(ssw),
++            dfBetween, dfWithin, f: gbRound(f), p: gbFPValue(f, dfBetween, dfWithin),
++            etaSquared: gbRound(ssb + ssw > 0 ? ssb / (ssb + ssw) : 0),
++            method: "One-way ANOVA over numeric values by group; eta-squared is share of total variance between groups.",
++            assumptions: "Independence, approximate normality within groups, and similar variances are not checked by this run.",
++          };
++          summary = `ANOVA F(${dfBetween}, ${dfWithin}) = ${gbRound(result.f, 4)}, p = ${gbRound(result.p, 4)}, eta² = ${gbRound(result.etaSquared, 4)}.`;
++        }
++      }
++    } else if (procedure === "regression") {
++      const xKey = anClean(params.xKey, 40), yKey = anClean(params.yKey, 40);
++      if (!xKey || !yKey) return { error: "xy_required", message: "Choose numeric x and y properties." };
++      cleanParams.xKey = xKey; cleanParams.yKey = yKey;
++      const pairs = rows.map((e) => ({ e, x: gbNum(e.properties?.[xKey]), y: gbNum(e.properties?.[yKey]) }))
++        .filter((p) => p.x !== null && p.y !== null);
++      if (pairs.length < 3) return { error: "tiny_sample", message: `Regression needs at least 3 rows with numeric ${xKey} and ${yKey} (got ${pairs.length}).` };
++      used = pairs;
++      const xs = pairs.map((p) => p.x), ys = pairs.map((p) => p.y);
++      const mx = gbMean(xs), my = gbMean(ys);
++      let sxy = 0, sxx = 0, syy = 0;
++      pairs.forEach((p) => { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; syy += (p.y - my) ** 2; });
++      if (sxx === 0) return { error: "no_x_variance", message: `Every ${xKey} value is identical — a slope cannot be estimated.` };
++      const slope = sxy / sxx, intercept = my - slope * mx;
++      const r = syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
++      const residuals = pairs.map((p) => p.y - (intercept + slope * p.x));
++      const sse = residuals.reduce((a, v) => a + v * v, 0);
++      const df = pairs.length - 2;
++      const residualSd = Math.sqrt(df > 0 ? sse / df : 0);
++      const seSlope = residualSd / Math.sqrt(sxx);
++      const t = seSlope > 0 ? slope / seSlope : (slope === 0 ? 0 : Infinity);
++      result = {
++        xKey, yKey, slope: gbRound(slope), intercept: gbRound(intercept),
++        r: gbRound(r), rSquared: gbRound(r * r),
++        residualSd: gbRound(residualSd), seSlope: gbRound(seSlope),
++        t: gbRound(t), df, p: gbTPValue(t, df),
++        method: "Ordinary least squares y on x over rows with both values numeric; association, not causation.",
++        assumptions: "Linearity, independence, and constant residual spread are not checked by this run.",
++      };
++      summary = `${yKey} = ${result.intercept} + ${result.slope}·${xKey}; r² = ${result.rSquared}, p = ${result.p}.`;
++    } else {
++      return { error: "unknown_procedure", message: `Procedure "${procedure}" is not on the Green-Bar. Choose describe, ttest, anova, or regression.` };
++    }
++    const inputRows = used.map((u) => [u.e.id,
++      cleanParams.valueKey ? u.e.properties?.[cleanParams.valueKey] : null,
++      cleanParams.groupKey ? u.e.properties?.[cleanParams.groupKey] : null,
++      cleanParams.xKey ? u.e.properties?.[cleanParams.xKey] : null,
++      cleanParams.yKey ? u.e.properties?.[cleanParams.yKey] : null,
++    ]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
++    const inputHash = await gbHash(JSON.stringify({ cleanParams, inputRows }));
++    return {
++      params: cleanParams, seed, table, procedure,
++      n: used.length, tableRows: rows.length, excluded: rows.length - used.length,
++      inputHash, result, summary,
++    };
++  }
++  function gbDiff(before, after, path = "", out = []) {
++    if (JSON.stringify(before) === JSON.stringify(after)) return out;
++    if (before && after && typeof before === "object" && typeof after === "object") {
++      if (Array.isArray(before) && Array.isArray(after)) {
++        for (let i = 0; i < Math.max(before.length, after.length); i++) {
++          gbDiff(before[i], after[i], `${path}[${i}]`, out);
++        }
++        return out;
++      }
++      if (!Array.isArray(before) && !Array.isArray(after)) {
++        for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
++          gbDiff(before[k], after[k], path ? `${path}.${k}` : k, out);
++        }
++        return out;
++      }
++    }
++    out.push({ field: path || "result", before: before ?? null, after: after ?? null });
++    return out.slice(0, 40);
++  }
++
++  registerLensAction("analytics", "greenbar-board", (ctx) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: gbBoard(s, ctx) };
++  });
++
++  registerLensAction("analytics", "greenbar-run", async (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (!gbSignedIn(ctx)) return { ok: false, error: "auth_required", message: "Sign in to run a procedure on your tables." };
++    const computed = await gbCompute(s, ctx, params);
++    if (computed.error) return { ok: false, error: computed.error, message: computed.message };
++    const run = {
++      id: anId("run"), at: anNow(), ...computed,
++      reproducedCount: 0, lastReproducedAt: null, history: [],
++    };
++    const runs = gbRuns(s, anActor(ctx));
++    runs.push(run);
++    if (runs.length > 100) runs.splice(0, runs.length - 100);
++    saveAnalytics();
++    return { ok: true, result: { run, board: gbBoard(s, ctx),
++      note: `Procedure printed: ${run.summary} Excluded ${run.excluded} of ${run.tableRows} rows (missing/non-numeric/other group), never zero-filled.` } };
++  });
++
++  registerLensAction("analytics", "greenbar-rerun", async (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (!gbSignedIn(ctx)) return { ok: false, error: "auth_required", message: "Sign in to re-run a procedure." };
++    const run = gbRuns(s, anActor(ctx)).find((r) => r.id === params.runId);
++    if (!run) return { ok: false, error: "run_not_found", message: "That run is not in your run log." };
++    const computed = await gbCompute(s, ctx, run.params);
++    if (computed.error) return { ok: false, error: computed.error, message: `Re-run could not compute: ${computed.message}` };
++    const diff = gbDiff(
++      { n: run.n, excluded: run.excluded, inputHash: run.inputHash, result: run.result },
++      { n: computed.n, excluded: computed.excluded, inputHash: computed.inputHash, result: computed.result });
++    const reproduced = diff.length === 0;
++    const entry = { at: anNow(), reproduced, n: computed.n, excluded: computed.excluded,
++      inputHash: computed.inputHash, summary: computed.summary, diff };
++    run.history = [...(run.history || []), entry].slice(-20);
++    if (reproduced) { run.reproducedCount = (run.reproducedCount || 0) + 1; run.lastReproducedAt = entry.at; }
++    saveAnalytics();
++    return { ok: true, result: { run, reproduced, diff, board: gbBoard(s, ctx),
++      note: reproduced
++        ? `REPRODUCED — same table, procedure and seed ${run.seed} returned identical numbers (hash ${run.inputHash.slice(0, 8)}…).`
++        : `Not reproduced — ${diff.length} field(s) changed since the original run. Original sheet preserved; diff printed in Reproduce.` } };
++  });
++
++  registerLensAction("analytics", "greenbar-delete-run", (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const runs = gbRuns(s, anActor(ctx));
++    const i = runs.findIndex((r) => r.id === params.runId);
++    if (i < 0) return { ok: false, error: "run_not_found", message: "That run is not in your run log." };
++    runs.splice(i, 1);
++    saveAnalytics();
++    return { ok: true, result: { deleted: params.runId, board: gbBoard(s, ctx), note: "Run removed from your log. Source event rows were not touched." } };
++  });
++
++  function gbParseCsv(text) {
++    const rows = [];
++    let row = [], field = "", quoted = false;
++    const src = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
++    for (let i = 0; i < src.length; i++) {
++      const ch = src[i];
++      if (quoted) {
++        if (ch === '"' && src[i + 1] === '"') { field += '"'; i++; }
++        else if (ch === '"') quoted = false;
++        else field += ch;
++      } else if (ch === '"') quoted = true;
++      else if (ch === ",") { row.push(field); field = ""; }
++      else if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
++      else field += ch;
++    }
++    if (field !== "" || row.length) { row.push(field); rows.push(row); }
++    return rows.filter((r) => r.some((c) => String(c).trim() !== ""));
++  }
++  registerLensAction("analytics", "greenbar-import", async (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (!gbSignedIn(ctx)) return { ok: false, error: "auth_required", message: "Sign in to import a table into your account." };
++    const table = anClean(params.table, 80);
++    const csv = String(params.csv || "");
++    if (!table) return { ok: false, error: "table_required", message: "Name the table these rows belong to." };
++    if (csv.length > 200000) return { ok: false, error: "csv_too_large", message: "Paste at most 200,000 characters per import." };
++    const parsed = gbParseCsv(csv);
++    if (parsed.length < 2) return { ok: false, error: "csv_empty", message: "CSV needs a header row plus at least one data row." };
++    const header = parsed[0].map((h) => anClean(h, 40)).filter(Boolean);
++    if (!header.length) return { ok: false, error: "csv_no_header", message: "CSV header row is empty." };
++    const dataRows = parsed.slice(1, 1001);
++    const contentHash = await gbHash(`${table}\n${csv}`);
++    const imports = gbImports(s, anActor(ctx));
++    if (imports.has(contentHash)) {
++      return { ok: true, result: { added: 0, deduped: true, board: gbBoard(s, ctx),
++        note: `Same CSV already imported into ${table} — no duplicate rows added.` } };
++    }
++    const log = anEvents(s, anActor(ctx));
++    const idIdx = header.findIndex((h) => ["distinctId", "distinct_id", "id", "user"].includes(h));
++    let added = 0;
++    dataRows.forEach((cells, ri) => {
++      const properties = {};
++      header.forEach((h, ci) => {
++        if (ci === idIdx) return;
++        const raw = String(cells[ci] ?? "").trim();
++        if (raw === "") return;
++        const n = gbNum(raw);
++        properties[h] = n !== null ? n : raw.slice(0, 200);
++      });
++      log.push({
++        id: anId("ev"), name: table,
++        distinctId: idIdx >= 0 && String(cells[idIdx] || "").trim()
++          ? anClean(cells[idIdx], 80) : "csv-import",
++        properties, at: anNow(),
++      });
++      added++;
++    });
++    if (log.length > EVENT_CAP) log.splice(0, log.length - EVENT_CAP);
++    imports.add(contentHash);
++    saveAnalytics();
++    return { ok: true, result: { added, deduped: false, board: gbBoard(s, ctx),
++      note: `Imported ${added} row(s) into ${table} as your tracked events${idIdx < 0 ? " (no id column — rows share distinctId csv-import)" : ""}. Re-importing the same file adds nothing.` } };
++  });
++
++  registerLensAction("analytics", "greenbar-export", (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (!gbSignedIn(ctx)) return { ok: false, error: "auth_required", message: "Sign in to export your report." };
++    const board = gbBoard(s, ctx);
++    const run = params.runId ? board.runs.find((r) => r.id === params.runId) : null;
++    if (params.runId && !run) return { ok: false, error: "run_not_found", message: "That run is not in your run log." };
++    const payload = {
++      kind: "concord-greenbar-report", version: 1, exportedAt: anNow(),
++      provenance: "Exported from Analytics The Green-Bar. Aggregate results, procedure parameters, seed and input hash only — raw event rows and distinct ids are never included. Re-running the same procedure/seed on the same table reproduces these numbers.",
++      tables: board.tables.map(({ name, rows, distinctUsers, firstAt, lastAt, properties }) =>
++        ({ name, rows, distinctUsers, firstAt, lastAt, properties })),
++      run: run || null,
++      runs: run ? undefined : board.runs,
++      counts: board.counts,
++    };
++    return { ok: true, result: { filename: "greenbar-report.json",
++      content: JSON.stringify(payload, null, 2),
++      note: "Green-Bar report exported — aggregates, seed and hash only; raw rows never travel." } };
++  });
++
++  registerLensAction("analytics", "greenbar-calendar", async (ctx, _a, params = {}) => {
++    const s = getAnalyticsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (!gbSignedIn(ctx)) return { ok: false, error: "auth_required", message: "Sign in to schedule a re-run reminder." };
++    const run = gbRuns(s, anActor(ctx)).find((r) => r.id === params.runId);
++    if (!run) return { ok: false, error: "run_not_found", message: "That run is not in your run log." };
++    if (!(s.greenbarReceipts instanceof Map)) s.greenbarReceipts = new Map();
++    const key = `calendar:${anActor(ctx)}:${run.id}`;
++    if (s.greenbarReceipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for this run — no duplicate made." } };
++    }
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No event was created anywhere else." } };
++    const start = new Date(Date.now() + 86400000);
++    start.setHours(9, 0, 0, 0);
++    try {
++      const res = await dispatch({ actor: { userId: anActor(ctx) }, userId: anActor(ctx) },
++        { id: null, data: {}, meta: {} }, {
++          title: `Re-run ${run.procedure} on ${run.table} (seed ${run.seed})`,
++          start: start.toISOString(), end: new Date(start.getTime() + 1800000).toISOString(),
++          allDay: false,
++          description: `Analytics Green-Bar reproduce check. Original: ${run.summary} Hash ${run.inputHash.slice(0, 12)}…`,
++        });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No event was created." } };
++    }
++    s.greenbarReceipts.set(key, { at: anNow() });
++    saveAnalytics();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Re-run reminder in Calendar for ${start.toISOString()}.` } };
++  });
++
+ }
+diff --git a/server/tests/analytics-greenbar-honesty.test.js b/server/tests/analytics-greenbar-honesty.test.js
+new file mode 100644
+index 0000000000..c89f3ae6f8
+--- /dev/null
++++ b/server/tests/analytics-greenbar-honesty.test.js
+@@ -0,0 +1,175 @@
++// Analytics The Green-Bar honesty pins (approved Ramaj 2026-12-22 09:07 ET).
++// Real statistics over the actor's own tracked-event tables; excluded
++// rows counted, seed/hash recorded, REPRODUCED only on identical
++// re-run, changed data prints diff, export aggregates only.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAnalyticsActions from "../domains/analytics.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`analytics.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "analytics", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerAnalyticsActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "green-a", username: "Ana TEST" }, userId: "green-a" };
++const B = { actor: { userId: "green-b", username: "Ben TEST" }, userId: "green-b" };
++const ANON = { actor: {}, userId: null };
++
++async function seedSales(ctx = A) {
++  const rows = [
++    ["A", 10], ["A", 12], ["A", 14], ["B", 20], ["B", 22], ["B", 24],
++  ];
++  for (let i = 0; i < rows.length; i++) {
++    await call("event-track", ctx, { name: "sale TEST", distinctId: `cust-${i}`,
++      properties: { group: rows[i][0], value: rows[i][1], spend: rows[i][1] * 2 + 1 } });
++  }
++}
++
++describe("analytics green-bar honesty", () => {
++  it("board tables reconcile, isolation, anon empty", async () => {
++    await seedSales();
++    const board = (await call("greenbar-board", A, {})).result;
++    assert.equal(board.viewer.signedIn, true);
++    assert.equal(board.counts.totalEvents, 6);
++    assert.equal(board.tables.reduce((s, t) => s + t.rows, 0), 6);
++    const table = board.tables.find((t) => t.name === "sale TEST");
++    assert.equal(table.rows, 6);
++    assert.equal(table.distinctUsers, 6);
++    const valueProp = table.properties.find((p) => p.key === "value");
++    assert.equal(valueProp.numericCount, 6);
++    const groupProp = table.properties.find((p) => p.key === "group");
++    assert.deepEqual(groupProp.topValues.map((v) => v.value).sort(), ["A", "B"]);
++    const boardB = (await call("greenbar-board", B, {})).result;
++    assert.equal(boardB.counts.totalEvents, 0, "other actor sees none of A's tables");
++    assert.equal(boardB.tables.length, 0);
++    const anon = (await call("greenbar-board", ANON, {})).result;
++    assert.equal(anon.viewer.signedIn, false);
++    assert.equal(anon.tables.length, 0);
++  });
++
++  it("Welch t-test known numbers, seeded bootstrap, identical re-run reproduces", async () => {
++    await seedSales();
++    const run = await call("greenbar-run", A, { table: "sale TEST", procedure: "ttest",
++      valueKey: "value", groupKey: "group", groupA: "A", groupB: "B", seed: 42 });
++    assert.equal(run.ok, true, JSON.stringify(run));
++    const r = run.result.run;
++    assert.equal(r.n, 6); assert.equal(r.excluded, 0); assert.equal(r.seed, 42);
++    assert.match(r.inputHash, /^[a-f0-9]{64}$/);
++    assert.equal(r.result.groups[0].mean, 12);
++    assert.equal(r.result.groups[1].mean, 22);
++    assert.equal(r.result.groups[0].sd, 2);
++    assert.equal(r.result.diff, 10);
++    assert.ok(Math.abs(r.result.t - 6.1237) < 0.001, `t=${r.result.t}`);
++    assert.ok(Math.abs(r.result.df - 4) < 0.001);
++    assert.ok(r.result.p > 0.002 && r.result.p < 0.006, `p=${r.result.p}`);
++    assert.ok(r.result.bootstrapCi95[0] < 10 && r.result.bootstrapCi95[1] > 10);
++    assert.match(r.result.assumptions, /not checked/i);
++    const again = await call("greenbar-rerun", A, { runId: r.id });
++    assert.equal(again.ok, true, JSON.stringify(again));
++    assert.equal(again.result.reproduced, true, "same table/procedure/seed -> same numbers");
++    assert.equal(again.result.run.reproducedCount, 1);
++    assert.deepEqual(again.result.diff, []);
++  });
++
++  it("excluded rows counted; ambiguous groups and tiny groups refused", async () => {
++    await seedSales();
++    await call("event-track", A, { name: "sale TEST", distinctId: "cust-x", properties: { group: "A" } });
++    await call("event-track", A, { name: "sale TEST", distinctId: "cust-y", properties: { group: "C", value: "oops" } });
++    const run = await call("greenbar-run", A, { table: "sale TEST", procedure: "describe", valueKey: "value", seed: 7 });
++    assert.equal(run.ok, true, JSON.stringify(run));
++    assert.equal(run.result.run.n, 6);
++    assert.equal(run.result.run.excluded, 2, "missing + non-numeric counted, never zero-filled");
++    assert.equal(run.result.run.result.mean, 17);
++    const ambiguous = await call("greenbar-run", A, { table: "sale TEST", procedure: "ttest", valueKey: "value", groupKey: "group", seed: 7 });
++    // C has no numeric rows, so only A/B are usable groups: this runs.
++    assert.equal(ambiguous.ok, true, JSON.stringify(ambiguous));
++    await call("event-track", A, { name: "sale TEST", distinctId: "cust-z", properties: { group: "C", value: 99 } });
++    const three = await call("greenbar-run", A, { table: "sale TEST", procedure: "ttest", valueKey: "value", groupKey: "group", seed: 7 });
++    assert.equal(three.ok, false);
++    assert.match(three.message || three.error, /choose|groups/i);
++    const tiny = await call("greenbar-run", A, { table: "sale TEST", procedure: "ttest",
++      valueKey: "value", groupKey: "group", groupA: "A", groupB: "C", seed: 7 });
++    assert.equal(tiny.ok, false);
++    assert.match(tiny.message || tiny.error, /at least 2/i);
++  });
++
++  it("ANOVA and regression known numbers, finite JSON", async () => {
++    const groups = [["A", 10], ["A", 12], ["B", 20], ["B", 22], ["C", 30], ["C", 32]];
++    for (let i = 0; i < groups.length; i++) {
++      await call("event-track", A, { name: "trial TEST", distinctId: `u${i}`,
++        properties: { arm: groups[i][0], score: groups[i][1], x: i + 1, y: 2 * (i + 1) + 1 } });
++    }
++    const anova = await call("greenbar-run", A, { table: "trial TEST", procedure: "anova",
++      valueKey: "score", groupKey: "arm", seed: 42 });
++    assert.equal(anova.ok, true, JSON.stringify(anova));
++    assert.equal(anova.result.run.result.grandMean, 21);
++    assert.ok(anova.result.run.result.f > 50);
++    assert.ok(anova.result.run.result.p < 0.01);
++    assert.ok(anova.result.run.result.etaSquared > 0.9);
++    const reg = await call("greenbar-run", A, { table: "trial TEST", procedure: "regression",
++      xKey: "x", yKey: "y", seed: 42 });
++    assert.equal(reg.ok, true, JSON.stringify(reg));
++    assert.equal(reg.result.run.result.slope, 2);
++    assert.equal(reg.result.run.result.intercept, 1);
++    assert.equal(reg.result.run.result.r, 1);
++    assert.doesNotMatch(JSON.stringify(reg.result), /Infinity|NaN/);
++  });
++
++  it("changed data re-run prints diff and preserves original; export aggregates only; calendar dedupe", async () => {
++    await seedSales();
++    const run = (await call("greenbar-run", A, { table: "sale TEST", procedure: "ttest",
++      valueKey: "value", groupKey: "group", groupA: "A", groupB: "B", seed: 42 })).result.run;
++    await call("event-track", A, { name: "sale TEST", distinctId: "cust-new", properties: { group: "B", value: 40 } });
++    const again = await call("greenbar-rerun", A, { runId: run.id });
++    assert.equal(again.ok, true, JSON.stringify(again));
++    assert.equal(again.result.reproduced, false);
++    assert.ok(again.result.diff.length > 0, "diff names what changed");
++    assert.match(JSON.stringify(again.result.diff), /n|mean|diff/);
++    assert.equal(again.result.run.result.diff, 10, "original result preserved");
++    assert.equal(again.result.run.history.length, 1);
++    const ex = await call("greenbar-export", A, { runId: run.id });
++    assert.equal(ex.ok, true);
++    const payload = JSON.parse(ex.result.content);
++    assert.equal(payload.kind, "concord-greenbar-report");
++    assert.doesNotMatch(ex.result.content, /cust-/, "raw row ids never exported");
++    assert.match(payload.provenance, /aggregate/i);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    const c1 = await call("greenbar-calendar", A, { runId: run.id });
++    assert.equal(c1.result.confirmed, true, JSON.stringify(c1)); assert.equal(created, 1);
++    const c2 = await call("greenbar-calendar", A, { runId: run.id });
++    assert.equal(c2.result.deduped, true); assert.equal(created, 1);
++  });
++
++  it("CSV import creates table rows once; same file deduped", async () => {
++    const csv = "distinctId,group,value\nr1,A,10\nr2,A,12\nr3,B,20\nr4,B,22\n";
++    const first = await call("greenbar-import", A, { table: "imported TEST", csv });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    assert.equal(first.result.added, 4);
++    const second = await call("greenbar-import", A, { table: "imported TEST", csv });
++    assert.equal(second.result.added, 0);
++    assert.equal(second.result.deduped, true);
++    const board = (await call("greenbar-board", A, {})).result;
++    assert.equal(board.tables.find((t) => t.name === "imported TEST").rows, 4);
++    const bad = await call("greenbar-import", A, { table: "x TEST", csv: "only-header\n" });
++    assert.equal(bad.ok, false);
++  });
++
++  it("dashboard retention widget computes cohort retention, never unknown-kind", async () => {
++    await seedSales();
++    const saved = await call("dashboard-save", A, { name: "Retention TEST",
++      widgets: [{ kind: "retention", title: "retention sale TEST", config: { eventName: "sale TEST" } }] });
++    assert.equal(saved.ok, true, JSON.stringify(saved));
++    const got = await call("dashboard-get", A, { id: saved.result.dashboard.id });
++    assert.equal(got.ok, true, JSON.stringify(got));
++    const data = got.result.dashboard.widgets[0].data;
++    assert.equal(data.cohortSize, 6);
++    assert.equal(data.retention[0].retained, 6);
++    assert.equal(data.retention[0].pct, 100);
++    assert.doesNotMatch(JSON.stringify(data), /unknown widget kind/);
++  });
++});

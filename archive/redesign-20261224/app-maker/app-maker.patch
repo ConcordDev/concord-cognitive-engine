@@ -1,0 +1,1809 @@
+diff --git a/concord-frontend/app/lenses/app-maker/page.tsx b/concord-frontend/app/lenses/app-maker/page.tsx
+index d5b0ae0258..061c8b32c2 100644
+--- a/concord-frontend/app/lenses/app-maker/page.tsx
++++ b/concord-frontend/app/lenses/app-maker/page.tsx
+@@ -1,110 +1,26 @@
+ 'use client';
+ 
+ /**
+- * App Maker — one Bubble / Glide / Retool-shaped no-code desk.
+- *
+- * Single `active` union. Former stacked scroll (studio + compute actions +
+- * apps list + template deploy + NPM accordion) is folded into panels under
+- * components/app-maker/.
++ * App Maker — Lively Studio (v2 approved Ramaj 2026-12-22 17:47 ET).
++ * Thin shell: rooms live once inside LivelyStudio. Old Studio/Compute/
++ * Apps/Packages panels are unmounted (records preserved, named in the
++ * studio footer and dossier).
+  */
+-
+-import { useState, type ComponentType } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import { Boxes, Layout, Package, Plus, Zap } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { ConnectiveTissueBar } from '@/components/lens/ConnectiveTissueBar';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { StudioPanel } from '@/components/app-maker/StudioPanel';
+-import { ActionsPanel } from '@/components/app-maker/ActionsPanel';
+-import { AppsPanel } from '@/components/app-maker/AppsPanel';
+-import { PackagesPanel } from '@/components/app-maker/PackagesPanel';
+-import { AppMakerProjectProvider } from '@/components/app-maker/AppMakerProjectContext';
+-
+-type AppMakerView = 'studio' | 'actions' | 'apps' | 'packages';
+-
+-const VIEWS: { id: AppMakerView; label: string; keys: string; hint: string; icon: typeof Boxes }[] = [
+-  { id: 'studio', label: 'Studio', keys: 's', hint: 'No-code builder', icon: Layout },
+-  { id: 'actions', label: 'Compute', keys: 'c', hint: 'Scaffold · complexity · wireframe', icon: Zap },
+-  { id: 'apps', label: 'Apps', keys: 'a', hint: 'Create · deploy · promote', icon: Boxes },
+-  { id: 'packages', label: 'Packages', keys: 'p', hint: 'NPM search', icon: Package },
+-];
+-
+-const PANELS: Record<AppMakerView, ComponentType> = {
+-  studio: StudioPanel,
+-  actions: ActionsPanel,
+-  apps: AppsPanel,
+-  packages: PackagesPanel,
+-};
++import { LivelyStudio } from '@/components/app-maker/LivelyStudio';
+ 
+ export default function AppMakerLens() {
+   useLensNav('app-maker');
+-  useLensIdentity('app-maker');
+-  const { latestData: realtimeData, alerts: realtimeAlerts, isLive, lastUpdated } = useRealtimeLens('app-maker');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<AppMakerView>('studio');
+-
+-  useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `view-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
+-      category: 'navigation' as const,
+-      action: () => setActive(v.id),
+-    })),
+-    { lensId: 'app-maker' },
+-  );
+-
+-  const Panel = PANELS[active];
+-
+   return (
+     <LensShell lensId="app-maker" asMain={false}>
+-
+-      <DepthBadge lensId="app-maker" size="sm" className="ml-2" />
+       <NorthStarFrame
+         lensId="app-maker"
+         crumb="App Maker"
+-        subtitle="Compose apps from primitives, one view machine"
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="app-maker" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </>
+-        }
+-        tabs={VIEWS}
+-        activeTab={active}
+-        onTab={(id) => setActive(id as AppMakerView)}
+-        tabsLabel="App Maker views"
+-        cta={{ label: 'New app', icon: Plus, onClick: () => setActive('apps'), title: 'Create and deploy an app' }}
++        subtitle="Snap parts together, save the page, publish a snapshot"
+       >
+-        <main className="py-6">
+-          <AppMakerProjectProvider>
+-            <AnimatePresence mode="wait">
+-              <motion.div
+-                key={active}
+-                initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+-                animate={{ opacity: 1, y: 0 }}
+-                exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+-                transition={{ duration: reduceMotion ? 0 : 0.16 }}
+-              >
+-                <Panel />
+-              </motion.div>
+-            </AnimatePresence>
+-          </AppMakerProjectProvider>
+-        </main>
+-
+-        <ConnectiveTissueBar lensId="app_maker" />
++        <LivelyStudio />
+       </NorthStarFrame>
+     </LensShell>
+   );
+diff --git a/concord-frontend/components/app-maker/LivelyStudio.tsx b/concord-frontend/components/app-maker/LivelyStudio.tsx
+new file mode 100644
+index 0000000000..1e54714205
+--- /dev/null
++++ b/concord-frontend/components/app-maker/LivelyStudio.tsx
+@@ -0,0 +1,753 @@
++'use client';
++
++/**
++ * App Maker — Lively Studio (v2 approved Ramaj 2026-12-22 17:47 ET).
++ * Warm off-white, chunky rounded cards, coral sole primary, category
++ * colours on numbered snap-together part tiles. Rooms once:
++ * Apps · Editor · Data · Workflows · Connectors · Components · Ask ·
++ * Code · Preview · Publish · History.
++ *
++ * Honesty: a part snaps in only when its page is saved (unsaved parts
++ * are labelled unsaved, preview shows saved state); publish = a
++ * confirmed snapshot in History, never a hosted link (Copy link stays
++ * disabled, no URL is invented); saved state only from server
++ * responses; counts reconcile from kit-board; preview rows are
++ * session TEST data; connector credentials are never stored (hint
++ * only server-side, never exported); Ask is a deterministic checklist
++ * from real state, labelled not a chat/AI. Old Studio/Compute/Apps/
++ * Packages panels are unmounted, records preserved.
++ */
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Apps', 'Editor', 'Data', 'Workflows', 'Connectors', 'Components', 'Ask', 'Code', 'Preview', 'Publish', 'History'] as const;
++type Tab = (typeof TABS)[number];
++const CORAL = '#FF6B57';
++const STARTER_COLORS: Record<string, string> = {
++  inventory: '#FF6B57', booking: '#38BDF8', habit: '#2DD4BF',
++  rsvp: '#A78BFA', recipe: '#FACC15', club: '#4ADE80',
++};
++const CAT_COLORS: Record<string, string> = {
++  input: '#FF6B57', display: '#38BDF8', data: '#A78BFA', container: '#FACC15',
++};
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('app-maker', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++
++export function LivelyStudio() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Apps');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [search, setSearch] = useState('');
++  const [newName, setNewName] = useState('');
++  const [pageId, setPageId] = useState('');
++  const [elements, setElements] = useState<any[]>([]);
++  const [dirty, setDirty] = useState(false);
++  const [selectedEl, setSelectedEl] = useState('');
++  const [partSearch, setPartSearch] = useState('');
++  const [tableName, setTableName] = useState('');
++  const [fieldForm, setFieldForm] = useState({ tableId: '', name: '', type: 'text' });
++  const [wfForm, setWfForm] = useState({ name: '', trigger: 'button_click', action: 'show_toast', target: '' });
++  const [connForm, setConnForm] = useState({ name: '', kind: 'rest', endpoint: '', method: 'GET', authMode: 'none', credential: '' });
++  const [connTest, setConnTest] = useState('');
++  const [libraryName, setLibraryName] = useState('');
++  const [market, setMarket] = useState<any[]>([]);
++  const [previewHtml, setPreviewHtml] = useState('');
++  const [snapshotLabel, setSnapshotLabel] = useState('');
++  const [calDate, setCalDate] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async (projectId?: string) => {
++    try {
++      const b = await run('kit-board', projectId ? { projectId } : {});
++      setBoard(b);
++      return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++  // Bare N focuses the new-app input (F7 regression contract), never while typing.
++  useEffect(() => {
++    const onKey = (e: KeyboardEvent) => {
++      if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey) return;
++      const t = e.target as HTMLElement | null;
++      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
++      const el = document.getElementById('new-app-name');
++      if (el) { e.preventDefault(); el.focus(); }
++    };
++    window.addEventListener('keydown', onKey);
++    return () => window.removeEventListener('keydown', onKey);
++  }, []);
++
++  const sel = board?.selected || null;
++  const page = useMemo(() => sel?.pages?.find((p: any) => p.id === pageId) || sel?.pages?.[0] || null, [sel, pageId]);
++  useEffect(() => {
++    if (page && !dirty) { setElements(page.elements || []); setPageId(page.id); }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [page?.id, sel?.id, sel?.updatedAt]);
++
++  const act = async (fn: () => Promise<any>, reloadProjectId?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note);
++      if (r?.board) setBoard(r.board);
++      else await load(reloadProjectId || sel?.id);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the studio…'}</p>;
++
++  const card = 'rounded-3xl border-2 border-[#2B2118]/10 bg-white p-4 shadow-[0_2px_0_rgba(43,33,24,0.08)]';
++  const input = 'w-full min-h-11 rounded-2xl border-2 border-[#2B2118]/15 bg-[#FFF8F0] px-3 py-2 text-sm text-[#2B2118] placeholder:text-[#2B2118]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border-2 border-[#2B2118]/20 bg-white px-4 py-2 text-sm font-bold text-[#2B2118] disabled:opacity-50';
++  const shownApps = board.projects.filter((p: any) => p.name.toLowerCase().includes(search.toLowerCase()));
++  const stepsBar = (
++    <div className={`${card} mt-4`}>
++      <p className="text-[17px] font-extrabold">Build it like a kit — snap parts together, ship for real</p>
++      <ol className="mt-3 grid gap-2 sm:grid-cols-5">
++        {board.steps.map((s: any) => (
++          <li key={s.n} className={`rounded-2xl border-2 p-3 ${s.done ? 'border-[#2B2118]/15 bg-[#FFF1E6]' : 'border-dashed border-[#2B2118]/25 bg-white'}`}>
++            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-extrabold text-white"
++              style={{ backgroundColor: s.done ? CORAL : '#B8A99A' }}>{s.n}</span>
++            <span className="mt-1.5 block text-[14px] font-extrabold">{s.label}{s.done ? ' ✓' : ''}</span>
++            <span className="block text-[12px] leading-snug opacity-70">{s.basis}</span>
++          </li>
++        ))}
++      </ol>
++      <p className="mt-2 text-[12.5px] opacity-65">A new step is drawn only when the real record exists — step 5 only when a snapshot is confirmed. Snapshot diffs are counted from the two stored snapshots.</p>
++    </div>
++  );
++  const needApp = !sel && (
++    <div className={`${card} mt-4`}>
++      <p className="font-extrabold">No app yet — start something first.</p>
++      <p className="text-sm opacity-75">Pick a starter or start blank in Apps; every other room works on that real app.</p>
++      <button type="button" className={`${primary} mt-3`} style={{ backgroundColor: CORAL }} onClick={() => setTab('Apps')}>Go to Apps</button>
++    </div>
++  );
++
++  return (
++    <section aria-label="App Maker Lively Studio" className="rounded-[28px] bg-[#FFF8F0] p-3 text-[#2B2118] sm:p-5">
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="App Maker rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-3.5 py-2 text-[14.5px] font-bold"
++              style={tab === t ? { backgroundColor: '#2B2118', color: '#FFF8F0' } : { color: '#2B2118', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.total} app{board.total === 1 ? '' : 's'} · {board.draftCount} draft · {board.snapshottedCount} snapshot confirmed
++          {sel ? ` · open: ${sel.name} (${sel.state})` : ''}
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-white px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-2xl border-2 border-[#2B2118]/25 bg-white px-4 py-2.5 text-sm font-semibold">{error}</p>}
++
++      {tab === 'Apps' && (
++        <div className="mt-4">
++          <h2 className="text-[26px] font-black tracking-tight">Start something</h2>
++          <p className="text-sm opacity-75">A starter creates a real saved app — pages, a data table and a workflow you can change. It starts as a draft; nothing is published.</p>
++          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++            {board.starters.map((s: any) => (
++              <div key={s.id} className={card}>
++                <span className="inline-block rounded-full px-3 py-1 text-[12px] font-extrabold text-[#2B2118]" style={{ backgroundColor: STARTER_COLORS[s.id] || '#FACC15' }}>{s.label}</span>
++                <p className="mt-2 min-h-[40px] text-[14px] opacity-80">{s.blurb}</p>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => { const r = await act(() => run('kit-starter', { template: s.id })); if (r) setTab('Editor'); }}>
++                  Start {s.label}
++                </button>
++              </div>
++            ))}
++          </div>
++          <form className={`${card} mt-4 flex flex-wrap items-end gap-3`} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(() => run('projectCreate', { name: newName || 'Untitled App' }));
++            if (r) { setNewName(''); await load(r.project.id); setTab('Editor'); }
++          }}>
++            <label className="min-w-[220px] flex-1 text-sm font-bold">Or start blank
++              <input id="new-app-name" aria-label="New app name" className={`${input} mt-1`} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New app name" />
++            </label>
++            <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}>Create blank app</button>
++          </form>
++          <div className={`${card} mt-4`}>
++            <div className="flex flex-wrap items-center gap-3">
++              <h3 className="text-[19px] font-black">Your apps</h3>
++              <span className="text-[13px] font-bold opacity-70">{board.total} total · {shownApps.length} shown{search ? ` for “${search}”` : ''}{board.total > shownApps.length ? ` · +${board.total - shownApps.length} more — search to narrow` : ''}</span>
++              <input aria-label="Search your apps" className={`${input} ml-auto max-w-[260px]`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your apps" />
++            </div>
++            {board.total === 0 && <p className="mt-3 text-sm opacity-75">No apps yet. The starters above are real starting points, not samples — pick one and it is yours to change.</p>}
++            <ul className="mt-3 space-y-2">
++              {shownApps.slice(0, 12).map((p: any) => (
++                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
++                  <span className="min-w-0 flex-1">
++                    <span className="block truncate text-[15px] font-extrabold">{p.name}</span>
++                    <span className="block text-[12.5px] opacity-70">{p.state} · {p.pageCount} pages · {p.partCount} saved parts · {p.tableCount} tables · {p.workflowCount} workflows · {p.versionCount} snapshots</span>
++                  </span>
++                  <button type="button" disabled={busy} className={sel?.id === p.id ? primary : ghost} style={sel?.id === p.id ? { backgroundColor: CORAL } : undefined}
++                    onClick={async () => { setDirty(false); await load(p.id); setTab('Editor'); }}>
++                    {sel?.id === p.id ? 'Open in Editor' : 'Open'}
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(async () => { const r = await run('projectDuplicate', { projectId: p.id }); return { ...r, note: `Duplicated as “${r.project.name}” — a draft copy; snapshot history does not travel.` }; }, p.id)}>
++                    Duplicate
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => { const name = window.prompt('Rename app', p.name); if (name) void act(() => run('projectRename', { projectId: p.id, name }), p.id); }}>
++                    Rename
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => { if (window.confirm(`Delete “${p.name}” and its snapshots?`)) void act(async () => { const r = await run('projectDelete', { projectId: p.id }); return { ...r, note: `Deleted “${p.name}”.` }; }); }}>
++                    Delete
++                  </button>
++                </li>
++              ))}
++            </ul>
++            {shownApps.length > 12 && <p className="mt-2 text-[12.5px] opacity-65">Showing 12 of {shownApps.length} — search to narrow.</p>}
++          </div>
++          {stepsBar}
++        </div>
++      )}
++
++      {tab !== 'Apps' && needApp}
++
++      {tab === 'Editor' && sel && page && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
++          <div className={card}>
++            <h3 className="text-[18px] font-black">Parts</h3>
++            <input aria-label="Search parts" className={`${input} mt-2`} value={partSearch} onChange={(e) => setPartSearch(e.target.value)} placeholder="Search parts" />
++            <div className="mt-3 grid grid-cols-2 gap-2">
++              {board.palette.filter((p: any) => p.label.toLowerCase().includes(partSearch.toLowerCase())).map((p: any) => (
++                <button key={p.type} type="button" disabled={busy}
++                  className="min-h-[76px] rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-2 text-left"
++                  onClick={() => {
++                    const el = { id: `el_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, type: p.type, x: 24, y: 24 + elements.length * 76, w: p.w, h: p.h, props: { label: p.label } };
++                    setElements([...elements, el]); setSelectedEl(el.id); setDirty(true);
++                    setNotice(`${p.label} part placed — not snapped in yet. It snaps in when you save the page.`);
++                  }}>
++                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-black text-white" style={{ backgroundColor: CAT_COLORS[p.category] || CORAL }}>{p.part}</span>
++                  <span className="mt-1 block text-[13.5px] font-extrabold leading-tight">{p.label}</span>
++                  <span className="block text-[11px] capitalize opacity-60">{p.category}</span>
++                </button>
++              ))}
++            </div>
++            <p className="mt-3 text-[12.5px] opacity-70">A part snaps in when the page is saved. Unsaved parts are labelled unsaved and do not appear in Preview.</p>
++          </div>
++          <div className={card}>
++            <div className="flex flex-wrap items-center gap-2">
++              <h3 className="text-[18px] font-black">{sel.name}</h3>
++              <span className="rounded-full bg-[#FFF1E6] px-3 py-1 text-[12px] font-extrabold">{sel.state}</span>
++              {dirty && <span className="rounded-full border-2 border-dashed border-[#2B2118]/30 px-3 py-1 text-[12px] font-extrabold">Unsaved changes</span>}
++              <span className="ml-auto flex flex-wrap gap-1.5">
++                {sel.pages.map((pg: any) => (
++                  <button key={pg.id} type="button" className={ghost} style={pg.id === page.id ? { borderColor: CORAL } : undefined}
++                    onClick={() => { if (dirty && !window.confirm('Discard unsaved parts on this page?')) return; setDirty(false); setPageId(pg.id); setElements(pg.elements || []); }}>
++                    {pg.name}
++                  </button>
++                ))}
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => { const name = window.prompt('New page name', `Page ${sel.pages.length + 1}`); if (name) { const r = await act(() => run('editorAddPage', { projectId: sel.id, name })); if (r?.page) { setPageId(r.page.id); setElements([]); setDirty(false); } } }}>
++                  + Page
++                </button>
++              </span>
++            </div>
++            <div aria-label={`Editor canvas for ${page.name}`} className="mt-3 min-h-[420px] rounded-3xl border-2 border-dashed border-[#2B2118]/20 bg-[#FFF8F0] p-3"
++              style={{ backgroundImage: 'radial-gradient(rgba(43,33,24,0.12) 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
++              {elements.length === 0 && <p className="p-6 text-center text-sm opacity-70">This page is empty. Tap a part on the left to place it, then save the page to snap it in.</p>}
++              <ul className="space-y-2">
++                {elements.map((el: any, i: number) => {
++                  const pal = board.palette.find((p: any) => p.type === el.type);
++                  const saved = (page.elements || []).some((e: any) => e.id === el.id);
++                  return (
++                    <li key={el.id}>
++                      <button type="button" onClick={() => setSelectedEl(el.id)}
++                        className="flex w-full items-center gap-3 rounded-2xl border-2 bg-white px-3 py-3 text-left"
++                        style={{ borderColor: selectedEl === el.id ? CORAL : 'rgba(43,33,24,0.12)' }}>
++                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white" style={{ backgroundColor: CAT_COLORS[pal?.category] || CORAL }}>{pal?.part ?? '•'}</span>
++                        <span className="min-w-0 flex-1">
++                          {el.type === 'heading' && <span className="block truncate text-[22px] font-black tracking-tight">{el.props?.label || el.type}</span>}
++                          {el.type === 'button' && <span className="inline-block rounded-full px-4 py-1.5 text-[14px] font-extrabold text-white" style={{ backgroundColor: CORAL }}>{el.props?.label || el.type}</span>}
++                          {el.type === 'input' && <span className="block max-w-[320px] truncate rounded-full border-2 border-[#2B2118]/20 bg-[#FFF8F0] px-4 py-1.5 text-[13.5px] opacity-70">{el.props?.label || 'Text input'}…</span>}
++                          {(el.type === 'table' || el.type === 'list') && (
++                            <span className="block">
++                              <span className="block truncate text-[15px] font-extrabold">{el.props?.label || el.type}</span>
++                              <span className="mt-1 flex flex-wrap gap-1">{(sel.tables.find((t: any) => t.id === el.binding?.refId)?.fields || []).map((f: any) => (
++                                <span key={f.id} className="rounded-full bg-[#FFF1E6] px-2 py-0.5 text-[11px] font-bold">{f.name}</span>))}
++                                {!el.binding && <span className="text-[11.5px] opacity-60">not bound to a table yet</span>}</span>
++                            </span>)}
++                          {el.type === 'chart' && <span className="block text-[15px] font-extrabold">{el.props?.label || 'Chart'} <span className="text-[12px] font-semibold opacity-60">— {el.binding ? `bound to ${el.binding.label}` : 'bind to a table; nothing is plotted from invented data'}</span></span>}
++                          {!['heading','button','input','table','list','chart'].includes(el.type) && <span className="block truncate text-[15px] font-extrabold">{el.props?.label || el.type}</span>}
++                          <span className="mt-0.5 block text-[12px] opacity-65">{pal?.label || el.type} · {saved && !dirty ? 'snapped in (saved)' : saved ? 'saved, page has unsaved changes' : 'unsaved — save the page to snap in'}{el.binding ? ` · data: ${el.binding.label}` : ''}</span>
++                        </span>
++                        <span className="text-[12px] font-bold opacity-50">#{i + 1}</span>
++                      </button>
++                    </li>
++                  );
++                })}
++              </ul>
++            </div>
++            <div className="mt-3 flex flex-wrap items-center gap-2">
++              <button type="button" disabled={busy || !dirty} className={primary} style={{ backgroundColor: CORAL }}
++                onClick={async () => {
++                  const r = await act(async () => {
++                    const res = await run('editorSavePage', { projectId: sel.id, pageId: page.id, elements });
++                    return { ...res, note: `Page saved — ${res.elementCount} part${res.elementCount === 1 ? '' : 's'} snapped in on “${page.name}”. Preview now shows exactly this.` };
++                  });
++                  if (r) setDirty(false);
++                }}>
++                Save page — snap parts in
++              </button>
++              <span className="text-[12.5px] opacity-65">{dirty ? 'Preview still shows the last saved page.' : 'Canvas and Preview agree — both show the saved page.'}</span>
++            </div>
++          </div>
++          <div className={card}>
++            <h3 className="text-[18px] font-black">Inspector</h3>
++            {(() => {
++              const el = elements.find((e: any) => e.id === selectedEl);
++              if (!el) return <p className="mt-2 text-sm opacity-75">Select a part on the canvas to rename it, bind it to a table, save it as a component, or remove it.</p>;
++              const pal = board.palette.find((p: any) => p.type === el.type);
++              return (
++                <div className="mt-2 space-y-3">
++                  <p className="text-sm"><strong>Part {pal?.part ?? '—'} · {pal?.label || el.type}</strong>
++                    <span className="block text-[12.5px] opacity-70">{el.binding ? `source: ${el.binding.label} table` : 'no data source bound'}</span></p>
++                  <label className="block text-sm font-bold">Label
++                    <input aria-label="Part label" className={`${input} mt-1`} value={el.props?.label || ''}
++                      onChange={(e) => { setElements(elements.map((x: any) => x.id === el.id ? { ...x, props: { ...x.props, label: e.target.value } } : x)); setDirty(true); }} />
++                  </label>
++                  <label className="block text-sm font-bold">Bind to table (saved parts only)
++                    <select aria-label="Bind to table" className={`${input} mt-1`} value={el.binding?.refId || ''}
++                      onChange={async (e) => {
++                        const tableId = e.target.value;
++                        if (!tableId) { const r = await act(() => run('dataUnbindElement', { projectId: sel.id, pageId: page.id, elementId: el.id })); if (r) setDirty(false); return; }
++                        const r = await act(async () => { const res = await run('dataBindElement', { projectId: sel.id, pageId: page.id, elementId: el.id, source: { kind: 'table', refId: tableId } }); return { ...res, note: `Bound to ${res.binding.label}. Preview captions it from the live table.` }; });
++                        if (r) setDirty(false);
++                      }}>
++                      <option value="">No binding</option>
++                      {sel.tables.map((t: any) => <option key={t.id} value={t.id}>{t.name} ({t.fields.length} fields)</option>)}
++                    </select>
++                  </label>
++                  {dirty && <p className="text-[12.5px] opacity-70">Save the page before binding — bindings attach to saved parts.</p>}
++                  <div className="flex flex-wrap gap-2">
++                    <button type="button" disabled={busy} className={ghost}
++                      onClick={() => void act(async () => { const r = await run('librarySave', { projectId: sel.id, component: { name: el.props?.label || el.type, baseType: el.type, props: el.props || {} } }); return { ...r, note: `Saved “${r.component.name}” to Components — reuse it or publish it free.` }; })}>
++                      Save as component
++                    </button>
++                    <button type="button" disabled={busy} className={ghost}
++                      onClick={() => { setElements(elements.filter((x: any) => x.id !== el.id)); setSelectedEl(''); setDirty(true); }}>
++                      Remove part
++                    </button>
++                  </div>
++                </div>
++              );
++            })()}
++            <div className="mt-4 border-t-2 border-[#2B2118]/10 pt-3">
++              <p className="text-sm font-extrabold">Data tables</p>
++              {sel.tables.length === 0 && <p className="text-[13px] opacity-70">No tables yet — add one in Data.</p>}
++              {sel.tables.map((t: any) => (
++                <p key={t.id} className="mt-1.5 text-[13.5px]"><strong>{t.name}</strong> <span className="opacity-65">schema · {t.fields.map((f: any) => `${f.name}:${f.type}`).join(', ')}</span></p>
++              ))}
++              <p className="mt-1 text-[12px] opacity-60">Tables are schema here; rows are created in Preview sessions and marked TEST.</p>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Data' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Tables</h3>
++            <p className="text-[13px] opacity-70">{sel.tables.length} table{sel.tables.length === 1 ? '' : 's'} · schema only — no row counts are invented; preview rows are session TEST data.</p>
++            {sel.tables.map((t: any) => (
++              <div key={t.id} className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
++                <p className="flex flex-wrap items-center gap-2"><strong>{t.name}</strong>
++                  <span className="text-[12px] opacity-60">{t.fields.length} fields</span>
++                  <button type="button" disabled={busy} className={`${ghost} ml-auto`}
++                    onClick={() => { if (window.confirm(`Delete table “${t.name}”? Bindings to it will name it removed.`)) void act(async () => { const r = await run('dataDeleteTable', { projectId: sel.id, tableId: t.id }); return { ...r, note: `Deleted table “${t.name}”.` }; }); }}>
++                    Delete table
++                  </button></p>
++                <ul className="mt-2 flex flex-wrap gap-1.5">
++                  {t.fields.map((f: any) => (
++                    <li key={f.id} className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold">{f.name} <span className="opacity-55">{f.type}{f.required ? ' · required' : ''}</span></li>
++                  ))}
++                </ul>
++              </div>
++            ))}
++            {sel.tables.length === 0 && <p className="mt-2 text-sm opacity-75">No tables yet. Add your first table below.</p>}
++            <form className="mt-4 flex flex-wrap gap-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => { const res = await run('dataAddTable', { projectId: sel.id, name: tableName }); return { ...res, note: `Table “${res.table.name}” added with an id field — add fields on the right.` }; });
++              if (r) setTableName('');
++            }}>
++              <input aria-label="New table name" required className={`${input} max-w-[280px]`} value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder="New table name" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}>Add table</button>
++            </form>
++          </div>
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Add a field</h3>
++            <form className="mt-3 space-y-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const table = sel.tables.find((t: any) => t.id === (fieldForm.tableId || sel.tables[0]?.id));
++              if (!table) { setError('Add a table first.'); return; }
++              const r = await act(async () => {
++                const res = await run('dataSaveTable', { projectId: sel.id, tableId: table.id, fields: [...table.fields, { name: fieldForm.name, type: fieldForm.type, required: false }] });
++                return { ...res, note: `Field “${fieldForm.name}” (${fieldForm.type}) added to ${table.name} — ${res.table.fields.length} fields now.` };
++              });
++              if (r) setFieldForm({ ...fieldForm, name: '' });
++            }}>
++              <select aria-label="Field table" className={input} value={fieldForm.tableId || sel.tables[0]?.id || ''} onChange={(e) => setFieldForm({ ...fieldForm, tableId: e.target.value })}>
++                {sel.tables.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
++              </select>
++              <input aria-label="Field name" required className={input} value={fieldForm.name} onChange={(e) => setFieldForm({ ...fieldForm, name: e.target.value })} placeholder="Field name, e.g. location" />
++              <select aria-label="Field type" className={input} value={fieldForm.type} onChange={(e) => setFieldForm({ ...fieldForm, type: e.target.value })}>
++                {board.fieldTypes.map((t: string) => <option key={t} value={t}>{t}</option>)}
++              </select>
++              <button type="submit" disabled={busy || sel.tables.length === 0} className={primary} style={{ backgroundColor: CORAL }}>Add field</button>
++            </form>
++            <h3 className="mt-5 text-[17px] font-black">Relations</h3>
++            {sel.relations.length === 0 && <p className="text-[13px] opacity-70">No relations yet. Link two tables when one references the other.</p>}
++            {sel.relations.map((r: any) => (
++              <p key={r.id} className="mt-1.5 flex items-center gap-2 text-sm"><span className="flex-1">{r.label} <span className="opacity-60">({r.kind})</span></span>
++                <button type="button" disabled={busy} className={ghost} onClick={() => void act(() => run('dataDeleteRelation', { projectId: sel.id, relationId: r.id }))}>Remove</button></p>
++            ))}
++            {sel.tables.length >= 2 && (
++              <button type="button" disabled={busy} className={`${ghost} mt-3`}
++                onClick={() => void act(async () => { const r = await run('dataAddRelation', { projectId: sel.id, fromTable: sel.tables[0].id, toTable: sel.tables[1].id, kind: 'one-to-many' }); return { ...r, note: `Relation ${r.relation.label} added.` }; })}>
++                Link {sel.tables[0].name} → {sel.tables[1].name}
++              </button>
++            )}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Workflows' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Workflows in plain words</h3>
++            <p className="text-[13px] opacity-70">Rules run inside Preview. On/Off is saved state; a workflow never sends email or calls an API from this studio — those actions are recorded rules for the published app definition.</p>
++            {sel.workflows.length === 0 && <p className="mt-2 text-sm opacity-75">No workflows yet. Add one on the right.</p>}
++            {sel.workflows.map((w: any) => (
++              <div key={w.id} className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
++                <span className="min-w-0 flex-1">
++                  <span className="block font-extrabold">{w.name}</span>
++                  <span className="block text-[12.5px] opacity-70">When {w.trigger.replace(/_/g, ' ')} → {w.steps.map((s: any) => `${s.action.replace(/_/g, ' ')}${s.target ? ` (${s.target})` : ''}`).join(', ') || 'no steps'}</span>
++                </span>
++                <button type="button" disabled={busy} aria-pressed={w.enabled !== false} className={ghost}
++                  onClick={() => void act(async () => { const r = await run('workflowSave', { projectId: sel.id, workflow: { ...w, enabled: w.enabled === false } }); return { ...r, note: `“${w.name}” is now ${w.enabled === false ? 'On' : 'Off'} — saved.` }; })}>
++                  {w.enabled === false ? 'Off — turn On' : 'On — turn Off'}
++                </button>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={() => void act(async () => { const r = await run('workflowDelete', { projectId: sel.id, workflowId: w.id }); return { ...r, note: `Deleted workflow “${w.name}”.` }; })}>
++                  Delete
++                </button>
++              </div>
++            ))}
++          </div>
++          <form className={card} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(async () => {
++              const res = await run('workflowSave', { projectId: sel.id, workflow: { name: wfForm.name, trigger: wfForm.trigger, enabled: true, steps: [{ action: wfForm.action, target: wfForm.target }] } });
++              return { ...res, note: `Workflow “${res.workflow.name}” saved and On.` };
++            });
++            if (r) setWfForm({ name: '', trigger: 'button_click', action: 'show_toast', target: '' });
++          }}>
++            <h3 className="text-[19px] font-black">Add a workflow</h3>
++            <div className="mt-3 space-y-2">
++              <input aria-label="Workflow name" required className={input} value={wfForm.name} onChange={(e) => setWfForm({ ...wfForm, name: e.target.value })} placeholder="Workflow name" />
++              <label className="block text-sm font-bold">When
++                <select aria-label="Workflow trigger" className={`${input} mt-1`} value={wfForm.trigger} onChange={(e) => setWfForm({ ...wfForm, trigger: e.target.value })}>
++                  {board.workflowTriggers.map((t: string) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
++                </select></label>
++              <label className="block text-sm font-bold">Then
++                <select aria-label="Workflow action" className={`${input} mt-1`} value={wfForm.action} onChange={(e) => setWfForm({ ...wfForm, action: e.target.value })}>
++                  {board.workflowActions.map((t: string) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
++                </select></label>
++              <input aria-label="Workflow target" className={input} value={wfForm.target} onChange={(e) => setWfForm({ ...wfForm, target: e.target.value })} placeholder="Target (table, page or message)" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}>Save workflow</button>
++            </div>
++          </form>
++        </div>
++      )}
++
++      {tab === 'Connectors' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Connectors</h3>
++            <p className="text-[13px] opacity-70">Endpoints must be public URLs — private/loopback addresses are refused by the server. Credentials are never stored: only a masked hint server-side, and exports strip even that.</p>
++            {sel.connectors.length === 0 && <p className="mt-2 text-sm opacity-75">No connectors yet.</p>}
++            {sel.connectors.map((c: any) => (
++              <div key={c.id} className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
++                <p className="font-extrabold">{c.name} <span className="text-[12px] font-bold opacity-60">{c.kind} · {c.method} · {c.status}{c.lastTestedAt ? ` · tested ${c.lastTestedAt.slice(0, 10)}` : ''}</span></p>
++                <p className="break-all text-[12.5px] opacity-70">{c.endpoint}</p>
++                <div className="mt-2 flex gap-2">
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={async () => {
++                      const r = await act(() => run('connectorTest', { projectId: sel.id, connectorId: c.id }), sel.id);
++                      if (r) setConnTest(r.reachable === null ? r.message : r.reachable ? `Reachable — HTTP ${r.httpStatus} in ${r.latencyMs}ms.` : `Not reachable${r.httpStatus ? ` — HTTP ${r.httpStatus}` : ''}. ${r.error || ''} Recorded as error; nothing was faked.`);
++                    }}>
++                    Test connection
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(async () => { const r = await run('connectorDelete', { projectId: sel.id, connectorId: c.id }); return { ...r, note: `Deleted connector “${c.name}”.` }; })}>
++                    Delete
++                  </button>
++                </div>
++              </div>
++            ))}
++            {connTest && <p role="status" className="mt-3 rounded-2xl bg-[#FFF1E6] px-3 py-2 text-sm font-semibold">{connTest}</p>}
++          </div>
++          <form className={card} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(async () => {
++              const res = await run('connectorSave', { projectId: sel.id, connector: connForm });
++              return { ...res, note: `Connector “${res.connector.name}” configured. Status is “configured” until a test actually reaches it.` };
++            });
++            if (r) setConnForm({ name: '', kind: 'rest', endpoint: '', method: 'GET', authMode: 'none', credential: '' });
++          }}>
++            <h3 className="text-[19px] font-black">Add a connector</h3>
++            <div className="mt-3 space-y-2">
++              <input aria-label="Connector name" required className={input} value={connForm.name} onChange={(e) => setConnForm({ ...connForm, name: e.target.value })} placeholder="Connector name" />
++              <select aria-label="Connector kind" className={input} value={connForm.kind} onChange={(e) => setConnForm({ ...connForm, kind: e.target.value })}>
++                {board.connectorKinds.map((k: any) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
++              </select>
++              <input aria-label="Connector endpoint" required className={input} value={connForm.endpoint} onChange={(e) => setConnForm({ ...connForm, endpoint: e.target.value })} placeholder="https://api.example.com/items" />
++              <div className="flex gap-2">
++                <select aria-label="Connector method" className={input} value={connForm.method} onChange={(e) => setConnForm({ ...connForm, method: e.target.value })}>
++                  {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => <option key={m} value={m}>{m}</option>)}
++                </select>
++                <select aria-label="Connector auth" className={input} value={connForm.authMode} onChange={(e) => setConnForm({ ...connForm, authMode: e.target.value })}>
++                  {['none', 'api_key', 'bearer'].map((m) => <option key={m} value={m}>{m}</option>)}
++                </select>
++              </div>
++              <input aria-label="Connector credential" type="password" className={input} value={connForm.credential} onChange={(e) => setConnForm({ ...connForm, credential: e.target.value })} placeholder="Credential (never stored — masked hint only)" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}>Save connector</button>
++            </div>
++          </form>
++        </div>
++      )}
++
++      {tab === 'Components' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Your components</h3>
++            {sel.library.length === 0 && <p className="mt-2 text-sm opacity-75">None saved yet. Select a part in Editor and “Save as component”, or add one here.</p>}
++            {sel.library.map((c: any) => (
++              <div key={c.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
++                <span className="min-w-0 flex-1"><strong>{c.name}</strong> <span className="text-[12.5px] opacity-65">from {c.baseType}{c.fromMarketplace ? ' · installed from marketplace' : ''}</span></span>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={() => void act(async () => { const r = await run('marketPublish', { projectId: sel.id, componentId: c.id }); return { ...r, note: `Published “${r.listing.name}” to the component marketplace — free, no price, installs counted from real installs.` }; })}>
++                  Publish free
++                </button>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={() => void act(async () => { const r = await run('libraryDelete', { projectId: sel.id, componentId: c.id }); return { ...r, note: `Removed component “${c.name}” from this app.` }; })}>
++                  Remove
++                </button>
++              </div>
++            ))}
++            <form className="mt-4 flex flex-wrap gap-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => { const res = await run('librarySave', { projectId: sel.id, component: { name: libraryName, baseType: 'card', props: { label: libraryName } } }); return { ...res, note: `Component “${res.component.name}” saved.` }; });
++              if (r) setLibraryName('');
++            }}>
++              <input aria-label="Component name" required className={`${input} max-w-[280px]`} value={libraryName} onChange={(e) => setLibraryName(e.target.value)} placeholder="Component name" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}>Save component</button>
++            </form>
++          </div>
++          <div className={card}>
++            <h3 className="text-[19px] font-black">Component marketplace</h3>
++            <p className="text-[13px] opacity-70">Free components other builders published. Installing copies it into this app; install counts are real install records. Nothing is for sale.</p>
++            <button type="button" disabled={busy} className={`${ghost} mt-3`}
++              onClick={async () => { const r = await act(() => run('marketBrowse', {}), sel.id); if (r) { setMarket(r.listings); setNotice(`${r.count} component${r.count === 1 ? '' : 's'} in the marketplace.`); } }}>
++              Browse marketplace
++            </button>
++            {market.map((l: any) => (
++              <div key={l.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
++                <span className="min-w-0 flex-1"><strong>{l.name}</strong> <span className="text-[12.5px] opacity-65">{l.category} · {l.baseType} · {l.installs} installs</span>
++                  {l.description && <span className="block text-[12.5px] opacity-70">{l.description}</span>}</span>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={() => void act(async () => { const r = await run('marketInstall', { projectId: sel.id, listingId: l.id }); return { ...r, note: `Installed “${r.component.name}” into ${sel.name}.` }; })}>
++                  Install free
++                </button>
++              </div>
++            ))}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Ask' && sel && (
++        <div className={`${card} mt-4 max-w-3xl`}>
++          <h3 className="text-[19px] font-black">Ask — what next?</h3>
++          <p className="text-[13.5px] opacity-75">This is a checklist read from your real app state, not a chat and not an AI guess. It only points at records that exist or are missing.</p>
++          {(() => {
++            const next = board.steps.find((s: any) => !s.done);
++            return next
++              ? <p className="mt-3 rounded-2xl bg-[#FFF1E6] px-4 py-3 text-[15px]"><strong>Next: step {next.n} — {next.label}.</strong> <span className="opacity-75">{next.basis}</span></p>
++              : <p className="mt-3 rounded-2xl bg-[#FFF1E6] px-4 py-3 text-[15px]"><strong>All five steps are drawn.</strong> <span className="opacity-75">Your latest snapshot is in History; export the code from Code anytime.</span></p>;
++          })()}
++          <ul className="mt-3 space-y-1.5 text-[14px]">
++            <li>{sel.tables.length ? `✓ Data: ${sel.tables.map((t: any) => t.name).join(', ')}` : '○ Data: no tables yet — Data room adds one.'}</li>
++            <li>{sel.partCount ? `✓ Parts: ${sel.partCount} saved across ${sel.pageCount} pages` : '○ Parts: none saved yet — Editor, then Save page.'}</li>
++            <li>{sel.workflows.length ? `✓ Workflows: ${sel.workflows.filter((w: any) => w.enabled !== false).length} on, ${sel.workflows.filter((w: any) => w.enabled === false).length} off` : '○ Workflows: none yet.'}</li>
++            <li>{sel.connectors.length ? `✓ Connectors: ${sel.connectors.map((c: any) => `${c.name} (${c.status})`).join(', ')}` : '○ Connectors: none configured.'}</li>
++            <li>{sel.versionCount ? `✓ Snapshots: ${sel.versionCount} confirmed` : '○ Snapshots: none — Publish saves the first.'}</li>
++          </ul>
++          {stepsBar}
++        </div>
++      )}
++
++      {tab === 'Code' && sel && (
++        <div className={`${card} mt-4`}>
++          <h3 className="text-[19px] font-black">Take the code with you — export anytime</h3>
++          <p className="text-[13.5px] opacity-75">Export is your full app definition as JSON: pages and saved parts, tables, workflows, components and connector endpoints. No credential material is ever in it. Importing the same file twice dedupes.</p>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <button type="button" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}
++              onClick={async () => {
++                const r = await act(() => run('kit-export', { projectId: sel.id }), sel.id);
++                if (r) {
++                  const blob = new Blob([r.content], { type: 'application/json' });
++                  const url = URL.createObjectURL(blob);
++                  const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                  URL.revokeObjectURL(url);
++                }
++              }}>
++              Export app JSON
++            </button>
++            <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import app JSON</button>
++            <input ref={fileRef} type="file" accept="application/json" aria-label="Import app JSON file" className="hidden"
++              onChange={async (e) => {
++                const file = e.target.files?.[0];
++                if (!file) return;
++                const content = await file.text();
++                await act(() => run('kit-import', { content }));
++                e.target.value = '';
++              }} />
++          </div>
++          <details className="mt-4">
++            <summary className="min-h-11 cursor-pointer py-2 text-sm font-extrabold">App definition (saved state)</summary>
++            <pre className="max-h-[420px] overflow-auto rounded-2xl bg-[#2B2118] p-4 text-[12px] leading-relaxed text-[#FFF1E6]">
++              {JSON.stringify({ name: sel.name, state: sel.state, pages: sel.pages, tables: sel.tables, workflows: sel.workflows }, null, 2)}
++            </pre>
++          </details>
++        </div>
++      )}
++
++      {tab === 'Preview' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
++          <div className={card}>
++            <div className="flex flex-wrap items-center gap-3">
++              <h3 className="text-[19px] font-black">Preview — {page?.name}</h3>
++              <span className="text-[12.5px] font-bold opacity-70">Runs your saved pages and tables. Rows created here are session TEST data, never project records.</span>
++              <button type="button" disabled={busy} className={`${primary} ml-auto`} style={{ backgroundColor: CORAL }}
++                onClick={async () => {
++                  const r = await act(() => run('previewRender', { projectId: sel.id, pageId: page?.id }), sel.id);
++                  if (r) { setPreviewHtml(r.html); setNotice(`Preview rendered from saved state — ${r.page.elementCount} parts on “${r.page.name}”. Editor and Preview agree.`); }
++                }}>
++                Render preview
++              </button>
++            </div>
++            {dirty && <p role="alert" className="mt-2 rounded-2xl border-2 border-dashed border-[#2B2118]/30 px-3 py-2 text-sm font-semibold">You have unsaved parts in Editor — Preview shows the last saved page until you save.</p>}
++            {previewHtml
++              ? <iframe title={`Preview of ${sel.name}`} srcDoc={previewHtml} sandbox="allow-scripts" className="mt-3 h-[560px] w-full rounded-3xl border-2 border-[#2B2118]/15 bg-[#020617]" />
++              : <p className="mt-3 rounded-3xl border-2 border-dashed border-[#2B2118]/20 p-8 text-center text-sm opacity-70">Press Render preview — it builds from your saved pages only, so what you see is what is snapped in.</p>}
++          </div>
++          <div className={card}>
++            <h3 className="text-[17px] font-black">What preview runs</h3>
++            <ul className="mt-2 space-y-1.5 text-[13.5px]">
++              <li>{sel.pageCount} saved page{sel.pageCount === 1 ? '' : 's'} · {sel.partCount} saved parts</li>
++              <li>{sel.tables.length} tables: {sel.tables.map((t: any) => `${t.name} (${t.fields.map((f: any) => f.name).join(', ')})`).join(' · ') || 'none'}</li>
++              <li>{sel.workflows.filter((w: any) => w.enabled !== false).length} workflows On</li>
++              <li>Bound parts caption their live table; a removed source names itself removed.</li>
++              <li>Connector endpoints and credentials never enter the preview document.</li>
++            </ul>
++            {stepsBar}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Publish' && sel && (
++        <div className={`${card} mt-4 max-w-3xl`}>
++          <h3 className="text-[22px] font-black">{sel.state === 'Snapshot confirmed' ? 'Snapshot confirmed' : 'Draft — not published yet'}</h3>
++          <p className="mt-1 text-[14.5px] opacity-80">{sel.publishWording}</p>
++          <p className="mt-1 text-[13px] opacity-65">{sel.pageCount} pages · {sel.partCount} saved parts · {sel.tables.length} tables · {sel.workflows.length} workflows · {sel.versionCount} snapshots in History.</p>
++          <div className="mt-4 flex flex-wrap items-end gap-2">
++            <label className="min-w-[220px] flex-1 text-sm font-bold">Snapshot label
++              <input aria-label="Snapshot label" className={`${input} mt-1`} value={snapshotLabel} onChange={(e) => setSnapshotLabel(e.target.value)} placeholder={`Snapshot ${sel.versionCount + 1}`} />
++            </label>
++            <button type="button" disabled={busy} className={primary} style={{ backgroundColor: CORAL }}
++              onClick={async () => {
++                const r = await act(async () => {
++                  const res = await run('deployPublish', { projectId: sel.id, label: snapshotLabel || undefined });
++                  return { ...res, note: `Snapshot “${res.version.label}” confirmed and saved in History. No hosted link was created — there is no public URL to copy yet.` };
++                });
++                if (r) setSnapshotLabel('');
++              }}>
++              Publish snapshot
++            </button>
++            <button type="button" disabled className={ghost} title="No hosted link exists until hosting is wired">Copy link</button>
++          </div>
++          <p className="mt-1.5 text-[12.5px] opacity-65">Copy link stays disabled until real hosting exists — a link is never invented. Share the export from Code instead.</p>
++          <div className="mt-5 flex flex-wrap items-end gap-2 border-t-2 border-[#2B2118]/10 pt-4">
++            <label className="text-sm font-bold">Calendar reminder to publish
++              <input aria-label="Publish reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
++            </label>
++            <button type="button" disabled={busy || !calDate} className={ghost}
++              onClick={() => void act(() => run('kit-calendar', { projectId: sel.id, date: calDate }), sel.id)}>
++              Add Calendar reminder
++            </button>
++          </div>
++          {stepsBar}
++        </div>
++      )}
++
++      {tab === 'History' && sel && (
++        <div className={`${card} mt-4`}>
++          <h3 className="text-[19px] font-black">History — confirmed snapshots</h3>
++          <p className="text-[13px] opacity-70">A step appears only when a snapshot is confirmed. +/− parts are counted from the two stored snapshots. Restoring first auto-saves current state, so restore is reversible.</p>
++          {board.versionsDiff.length === 0 && <p className="mt-2 text-sm opacity-75">No snapshots yet — Publish saves the first one.</p>}
++          <ul className="mt-3 space-y-2">
++            {board.versionsDiff.map((v: any) => (
++              <li key={v.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
++                <span className="min-w-0 flex-1">
++                  <span className="block font-extrabold">{v.label}</span>
++                  <span className="block text-[12.5px] opacity-70">{String(v.createdAt).slice(0, 10)} · {v.pages} pages · {v.parts} parts · {v.tables} tables · {v.workflows} workflows
++                    {v.added !== null ? ` · Last snapshot: +${v.added} parts, −${v.removed} parts vs the one before` : ' · first snapshot'}</span>
++                </span>
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={() => { if (window.confirm(`Restore “${v.label}”? Current state is auto-saved first.`)) void act(async () => { const r = await run('versionRestore', { projectId: sel.id, versionId: v.id }); setDirty(false); return { ...r, note: `Restored “${v.label}”. Your pre-restore state was auto-saved in History.` }; }); }}>
++                  Restore
++                </button>
++              </li>
++            ))}
++          </ul>
++          <button type="button" disabled={busy} className={`${primary} mt-4`} style={{ backgroundColor: CORAL }}
++            onClick={() => void act(async () => { const r = await run('versionSnapshot', { projectId: sel.id }); return { ...r, note: `Snapshot “${r.version.label}” confirmed.` }; })}>
++            Snapshot now
++          </button>
++          {stepsBar}
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t-2 border-[#2B2118]/10 pt-3 text-[12.5px] font-semibold opacity-75">
++        <span>Database tables live in Data · Agents workflows are the rules in Workflows · Files on your computer via Code export · Messages team link held — no hosted link exists yet</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-55">
++        Not here, named: hosted URL/team link (no hosting wired), quest-graph authoring and NPM packages
++        (old panels unmounted, records preserved), scaffold/complexity calculators, manifest label held for
++        the Home pass. Marketplace components are free — nothing is sold.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/app-maker-lens-states.test.tsx b/concord-frontend/tests/app-maker-lens-states.test.tsx
+index ba9d6c10ba..7121b961c6 100644
+--- a/concord-frontend/tests/app-maker-lens-states.test.tsx
++++ b/concord-frontend/tests/app-maker-lens-states.test.tsx
+@@ -1,206 +1,66 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
+ /**
+- * /lenses/app-maker — four-UX-state contract for the App Maker lens.
+- *
+- * Pins that the lens renders genuine loading / error (with a WORKING Retry) /
+- * empty / populated states against its real backend channels:
+- *   • the apps list (apiHelpers.apps.list → GET /api/apps)
+- *   • the compute-action panel (useRunArtifact('app-maker') → POST
+- *     /api/lens/app-maker/:id/run, the HYPHENATED domain the backend registers)
+- *
+- * Load-bearing wiring assertion: the action panel must drive the 'app-maker'
+- * (hyphen) domain — a regression to 'appmaker' would resolve to NO backend
+- * receiver. We assert useRunArtifact was constructed with 'app-maker'.
+- *
+- * a11y: loading is role=status, error is role=alert with a working Retry that
+- * RE-FETCHES (we assert the underlying call count grows + the surface recovers).
+- * No fabricated data — every state is driven by a mocked API standing in for the
+- * real backend in the exact shape the routes/macros return.
++ * /lenses/app-maker — Lively Studio contract (approved Ramaj
++ * 2026-12-22 17:47 ET). Replaces the old Studio/Compute/Apps/Packages
++ * contract: rooms live once inside LivelyStudio, driven by kit-board
++ * on the HYPHENATED 'app-maker' domain. Loading / error / empty /
++ * populated states are genuine, driven by mocked kit-board shapes.
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act } from '@testing-library/react';
++import { render, screen } from '@testing-library/react';
+ import React from 'react';
+ 
+-// ── backend channels: apiHelpers (apps list/create + lens.create) ───────────
+-const appsList = vi.fn();
+-const appsCreate = vi.fn();
+-const appsPromote = vi.fn();
+-const appsValidate = vi.fn();
+-const lensCreate = vi.fn();
+-
+-// ── compute-action channel: useRunArtifact mutate ───────────────────────────
+-const runMutate = vi.fn();
+-const useRunArtifactSpy = vi.fn();
+ const lensRunMock = vi.fn();
+-
+-vi.mock('@/lib/api/client', () => ({
+-  apiHelpers: {
+-    apps: {
+-      list: (...a: unknown[]) => appsList(...a),
+-      create: (...a: unknown[]) => appsCreate(...a),
+-      promote: (...a: unknown[]) => appsPromote(...a),
+-      validate: (...a: unknown[]) => appsValidate(...a),
+-    },
+-    lens: { create: (...a: unknown[]) => lensCreate(...a), update: vi.fn().mockResolvedValue({ data: { ok: true } }) },
+-  },
+-  lensRun: (...a: unknown[]) => lensRunMock(...a),
+-}));
+-// A Studio project is already "open" (set via AppMakerProjectContext in real
+-// use when a user opens a project in the Studio tab) — ActionsPanel resolves
+-// it through this context rather than the apps list above.
+-vi.mock('@/components/app-maker/AppMakerProjectContext', () => ({
+-  AppMakerProjectProvider: ({ children }: { children: React.ReactNode }) => children,
+-  useAppMakerProject: () => ({ activeProjectId: 'proj_1', setActiveProjectId: () => {} }),
+-}));
+-
+-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
+-  useRunArtifact: (domain: string) => {
+-    useRunArtifactSpy(domain);
+-    return { mutateAsync: (...a: unknown[]) => runMutate(...a) };
+-  },
+-}));
+-vi.mock('@/lib/hooks/use-lens-data', () => ({
+-  // No pre-existing artifact → handleAppmakerAction takes the auto-create path.
+-  useLensData: () => ({ items: [] }),
+-}));
+-
+-// ── headless chrome + side panels: render-only / inert stubs ────────────────
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
+ vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+-}));
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-vi.mock('@/store/ui', () => ({
+-  useUIStore: Object.assign(() => {}, { getState: () => ({ addToast: () => {} }) }),
++  LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+ }));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/ConnectiveTissueBar', () => ({ ConnectiveTissueBar: () => null }));
+-vi.mock('@/components/app-maker/NpmPackageSearch', () => ({ NpmPackageSearch: () => null }));
+-vi.mock('@/components/app-maker/AppBuilderStudio', () => ({ AppBuilderStudio: () => null }));
+-// framer-motion: render plain elements so animated nodes mount synchronously.
+-vi.mock('framer-motion', () => ({
+-  useReducedMotion: () => false,
+-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
+-  motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) }),
+-  AnimatePresence: ({ children }: { children?: import('react').ReactNode }) =>
+-    React.createElement(React.Fragment, null, children),
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+ }));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ 
+ import AppMakerLens from '@/app/lenses/app-maker/page';
+ 
+-// The page is a 4-tab view union (Studio/Compute/Apps/Packages) defaulting
+-// to Studio; the compute-action panel (useRunArtifact + Scaffold App) lives
+-// on "Compute" and the apps list lives on "Apps" — neither mounts on the
+-// default tab.
+-function goToTab(getByText: (text: string) => HTMLElement, label: string) {
+-  fireEvent.click(getByText(label));
+-}
+-
+-const APP = { id: 'app_1', name: 'My CRM', status: 'draft', author: 'user_a', version: '0.0.1', createdAt: '2026-06-27' };
+-
+-beforeEach(() => {
+-  appsList.mockReset();
+-  appsCreate.mockReset();
+-  lensCreate.mockReset();
+-  runMutate.mockReset();
+-  useRunArtifactSpy.mockReset();
+-  lensRunMock.mockReset();
+-});
+-
+-describe('app-maker lens — wiring', () => {
+-  it('drives the compute-action panel on the HYPHENATED app-maker domain', async () => {
+-    appsList.mockImplementation(() => Promise.resolve({ data: { apps: [] } }));
+-    const { getByText } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Compute'); });
+-    await waitFor(() => expect(useRunArtifactSpy).toHaveBeenCalledWith('app-maker'));
+-    expect(useRunArtifactSpy).not.toHaveBeenCalledWith('appmaker');
+-  });
+-});
+-
+-describe('app-maker lens — apps list four UX states', () => {
+-  it('LOADING: shows a role=status indicator while the apps list is in flight', async () => {
+-    appsList.mockImplementation(() => new Promise(() => {})); // never resolves
+-    const { getByText, container } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Apps'); });
+-    await waitFor(() => expect(getByText(/Loading your apps/i)).toBeInTheDocument());
+-    expect(container.querySelector('[role="status"]')).toBeTruthy();
++const EMPTY = {
++  total: 0, draftCount: 0, snapshottedCount: 0, projects: [], selected: null,
++  steps: [1, 2, 3, 4, 5].map((n) => ({ n, label: `Step ${n}`, done: false, basis: 'No app yet' })),
++  versionsDiff: [], starters: [{ id: 'inventory', label: 'Inventory', blurb: 'Stock' }],
++  palette: [], fieldTypes: ['text'], workflowTriggers: [], workflowActions: [], connectorKinds: [],
++  note: 'Draft until a snapshot is confirmed — no hosted link exists yet.',
++};
++const POPULATED = {
++  ...EMPTY, total: 1, draftCount: 1,
++  projects: [{ id: 'p1', name: 'My CRM TEST', state: 'Draft', pageCount: 1, partCount: 2, tableCount: 1, workflowCount: 0, versionCount: 0 }],
++  selected: null,
++};
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('app-maker lens — Lively Studio states', () => {
++  it('LOADING: role=status while kit-board is in flight, hyphenated domain', async () => {
++    lensRunMock.mockImplementation(() => new Promise(() => {}));
++    render(<AppMakerLens />);
++    expect(screen.getByRole('status')).toBeTruthy();
++    expect(lensRunMock).toHaveBeenCalledWith('app-maker', 'kit-board', {});
++    expect(lensRunMock).not.toHaveBeenCalledWith('appmaker', expect.anything(), expect.anything());
+   });
+-
+-  it('EMPTY: shows the honest "No apps yet" CTA when the list is empty', async () => {
+-    appsList.mockImplementation(() => Promise.resolve({ data: { apps: [] } }));
+-    const { getByText } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Apps'); });
+-    await waitFor(() => expect(getByText(/No apps yet/i)).toBeInTheDocument());
++  it('EMPTY: honest no-apps state with starters', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: EMPTY } });
++    render(<AppMakerLens />);
++    expect(await screen.findByText(/No apps yet/)).toBeTruthy();
++    expect(screen.getByText('Start something')).toBeTruthy();
+   });
+-
+-  it('ERROR: a failed apps load shows role=alert + a working Retry that re-fetches and recovers', async () => {
+-    let fail = true;
+-    appsList.mockImplementation(() => {
+-      if (fail) return Promise.reject(new Error('apps offline'));
+-      return Promise.resolve({ data: { apps: [APP] } });
+-    });
+-    const { getByText, container } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Apps'); });
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/apps offline/i)).toBeInTheDocument();
+-
+-    const before = appsList.mock.calls.length;
+-    fail = false;
+-    await act(async () => { fireEvent.click(getByText('Retry')); });
+-    await waitFor(() => expect(appsList.mock.calls.length).toBeGreaterThan(before));
+-    // recovers to the populated row
+-    await waitFor(() => expect(getByText('My CRM')).toBeInTheDocument());
++  it('ERROR: role=alert with the failure named', async () => {
++    lensRunMock.mockRejectedValue(new Error('studio offline'));
++    render(<AppMakerLens />);
++    expect(await screen.findByRole('alert')).toBeTruthy();
++    expect(screen.getByText(/studio offline/)).toBeTruthy();
+   });
+-
+-  it('POPULATED: renders the real app row with its status + version', async () => {
+-    appsList.mockImplementation(() => Promise.resolve({ data: { apps: [APP] } }));
+-    const { getByText } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Apps'); });
+-    await waitFor(() => expect(getByText('My CRM')).toBeInTheDocument());
+-    expect(getByText('draft')).toBeInTheDocument();
+-    expect(getByText('v0.0.1')).toBeInTheDocument();
+-  });
+-});
+-
+-describe('app-maker lens — compute-action panel error state + working Retry', () => {
+-  it('ERROR: a failed action shows role=alert + Retry; Retry re-invokes the backend and recovers', async () => {
+-    appsList.mockImplementation(() => Promise.resolve({ data: { apps: [] } }));
+-    // The open project (proj_1, per the AppMakerProjectContext mock above)
+-    // resolves to a real project with one page, so the action proceeds to
+-    // sync-then-run instead of stopping at "no project open".
+-    lensRunMock.mockImplementation(() => Promise.resolve({ data: { ok: true, result: { project: { id: 'proj_1', name: 'My CRM', pages: [{ id: 'pg_1', name: 'Home', route: '/', elements: [] }] } } } }));
+-    lensCreate.mockImplementation(() => Promise.resolve({ data: { artifact: { id: 'art_1' } } }));
+-
+-    let fail = true;
+-    runMutate.mockImplementation(() => {
+-      if (fail) return Promise.resolve({ ok: false, error: 'scaffold offline' });
+-      return Promise.resolve({ ok: true, result: { routes: [{ name: 'Home', path: '/', componentCount: 2, dynamic: false }], fileStructure: [{ path: 'src/App.jsx' }], totalComponents: 2, deepestNesting: 1 } });
+-    });
+-
+-    const { getByText, container, getAllByText } = render(<AppMakerLens />);
+-    await act(async () => { goToTab(getByText, 'Compute'); });
+-    await waitFor(() => expect(getByText('Scaffold App')).toBeInTheDocument());
+-
+-    await act(async () => { fireEvent.click(getByText('Scaffold App')); });
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/scaffold offline/i)).toBeInTheDocument();
+-
+-    const before = runMutate.mock.calls.length;
+-    fail = false;
+-    await act(async () => { fireEvent.click(getByText('Retry')); });
+-    await waitFor(() => expect(runMutate.mock.calls.length).toBeGreaterThan(before));
+-    // recovers to a populated result (the scaffold routes render)
+-    await waitFor(() => expect(getAllByText(/Routes/i).length).toBeGreaterThan(0));
++  it('POPULATED: real app row with draft state and counts', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: POPULATED } });
++    render(<AppMakerLens />);
++    expect(await screen.findByText('My CRM TEST')).toBeTruthy();
++    expect(screen.getByText(/Draft · 1 pages · 2 saved parts/)).toBeTruthy();
+   });
+ });
+diff --git a/concord-frontend/tests/app-maker-lively.test.tsx b/concord-frontend/tests/app-maker-lively.test.tsx
+new file mode 100644
+index 0000000000..67a72b0566
+--- /dev/null
++++ b/concord-frontend/tests/app-maker-lively.test.tsx
+@@ -0,0 +1,84 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// App Maker Lively Studio (approved Ramaj 2026-12-22 17:47 ET).
++// Rooms once, draft wording, copy link disabled, part numbers unique,
++// no invented URL/saved claim. Mock = kit-board shape.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { LivelyStudio } from '@/components/app-maker/LivelyStudio';
++
++const BOARD = {
++  total: 1, draftCount: 1, snapshottedCount: 0,
++  projects: [{ id: 'p1', name: 'Team Stock TEST', state: 'Draft', pageCount: 1, partCount: 4, tableCount: 1, workflowCount: 1, versionCount: 0 }],
++  selected: {
++    id: 'p1', name: 'Team Stock TEST', state: 'Draft', pageCount: 1, partCount: 4, tableCount: 1, workflowCount: 1, versionCount: 0,
++    publishWording: 'Draft — not published yet. Publishing saves a confirmed snapshot; it does not create a hosted link.',
++    deployment: { status: 'undeployed', url: null, deployedAt: null },
++    pages: [{ id: 'pg1', name: 'Home', route: '/', elements: [
++      { id: 'e1', type: 'heading', x: 0, y: 0, w: 280, h: 44, props: { label: 'Team Stock' } },
++      { id: 'e2', type: 'table', x: 0, y: 80, w: 480, h: 280, props: { label: 'Items' }, binding: { kind: 'table', refId: 't1', label: 'Items' } },
++    ] }],
++    tables: [{ id: 't1', name: 'Items', fields: [{ id: 'f1', name: 'name', type: 'text', required: true }, { id: 'f2', name: 'location', type: 'text' }] }],
++    relations: [], workflows: [{ id: 'w1', name: 'Add item tap', trigger: 'button_click', enabled: true, steps: [{ action: 'show_toast', target: 'Item added' }] }],
++    connectors: [], library: [],
++  },
++  steps: [
++    { n: 1, label: 'Pick a starter', done: true, basis: 'Started from the inventory starter' },
++    { n: 2, label: 'Add your data', done: true, basis: '1 table in the data model' },
++    { n: 3, label: 'Snap in parts', done: true, basis: '4 saved parts across 1 page' },
++    { n: 4, label: 'Make it yours', done: true, basis: '1 workflows' },
++    { n: 5, label: 'Publish & share', done: false, basis: 'No snapshot confirmed yet' },
++  ],
++  versionsDiff: [],
++  starters: [{ id: 'inventory', label: 'Inventory', blurb: 'Stock list' }, { id: 'booking', label: 'Booking', blurb: 'Slots' }],
++  palette: [
++    { type: 'button', label: 'Button', category: 'input', w: 120, h: 40, part: 12 },
++    { type: 'table', label: 'Data Table', category: 'data', w: 480, h: 280, part: 22 },
++    { type: 'chart', label: 'Chart', category: 'data', w: 400, h: 260, part: 32 },
++  ],
++  fieldTypes: ['text', 'number'], workflowTriggers: ['button_click'], workflowActions: ['show_toast'],
++  connectorKinds: [{ kind: 'rest', label: 'REST API', authModes: ['none'] }],
++  note: 'Draft until a snapshot is confirmed. Publish saves a snapshot in History — no hosted link exists yet.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'kit-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Done.' } } };
++  });
++});
++
++describe('app maker lively studio', () => {
++  it('rooms once, starters, counts reconcile, no invented URL or saved claim', async () => {
++    render(<LivelyStudio />);
++    await screen.findByText('Start something');
++    for (const tab of ['Apps', 'Editor', 'Data', 'Workflows', 'Connectors', 'Components', 'Ask', 'Code', 'Preview', 'Publish', 'History']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/1 app · 1 draft · 0 snapshot confirmed/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/concord\.app|All changes saved|Updated just now|Tabrt/i);
++    expect(lensRun).toHaveBeenCalledWith('app-maker', 'kit-board', {});
++  });
++
++  it('editor parts numbered unique, unsaved labelled until save', async () => {
++    render(<LivelyStudio />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Editor' }));
++    await screen.findByText('A part snaps in when the page is saved', { exact: false });
++    expect(screen.getByText(/Canvas and Preview agree/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: /Chart/ }));
++    expect(await screen.findByText(/not snapped in yet/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: /Save page/ })).not.toBeDisabled();
++  });
++
++  it('publish draft wording, copy link disabled, one coral primary', async () => {
++    render(<LivelyStudio />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
++    await screen.findByText('Draft — not published yet');
++    expect(screen.getByRole('button', { name: 'Copy link' })).toBeDisabled();
++    expect(screen.getByRole('button', { name: 'Publish snapshot' })).toBeTruthy();
++    expect(screen.getAllByText(/no hosted link/i).length).toBeGreaterThan(0);
++  });
++});
+diff --git a/concord-frontend/tests/app-maker-n-shortcut.test.tsx b/concord-frontend/tests/app-maker-n-shortcut.test.tsx
+index 25dc126559..5341ae48ba 100644
+--- a/concord-frontend/tests/app-maker-n-shortcut.test.tsx
++++ b/concord-frontend/tests/app-maker-n-shortcut.test.tsx
+@@ -1,45 +1,37 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// F7 regression, Lively Studio form: bare N focuses the new-app input
++// on the Apps room (default room), and never fires while typing.
+ import { describe, it, expect, vi } from 'vitest';
+ import { render, screen } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
++import React from 'react';
+ 
++const EMPTY = {
++  total: 0, draftCount: 0, snapshottedCount: 0, projects: [], selected: null,
++  steps: [1, 2, 3, 4, 5].map((n) => ({ n, label: `Step ${n}`, done: false, basis: 'No app yet' })),
++  versionsDiff: [], starters: [], palette: [], fieldTypes: ['text'],
++  workflowTriggers: [], workflowActions: [], connectorKinds: [],
++  note: 'Draft until a snapshot is confirmed.',
++};
+ vi.mock('@/lib/api/client', () => ({
+-  apiHelpers: {
+-    apps: { list: vi.fn().mockResolvedValue({ data: { apps: [] } }), create: vi.fn(), validate: vi.fn(), promote: vi.fn() },
+-  },
++  lensRun: vi.fn().mockResolvedValue({ data: { ok: true, result: { total: 0, draftCount: 0, snapshottedCount: 0, projects: [], selected: null, steps: [1,2,3,4,5].map((n) => ({ n, label: 'Step ' + n, done: false, basis: 'No app yet' })), versionsDiff: [], starters: [], palette: [], fieldTypes: ['text'], workflowTriggers: [], workflowActions: [], connectorKinds: [], note: 'Draft.' } } }),
+ }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], isLive: false, lastUpdated: null }),
++vi.mock('@/components/lens/LensShell', () => ({
++  LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
++}));
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+ }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => ({}) }));
+-vi.mock('@/components/app-maker/StudioPanel', () => ({ StudioPanel: () => <div>studio</div> }));
+-vi.mock('@/components/app-maker/ActionsPanel', () => ({ ActionsPanel: () => <div>actions</div> }));
+-vi.mock('@/components/app-maker/PackagesPanel', () => ({ PackagesPanel: () => <div>packages</div> }));
+ 
+-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+-import { KeyboardProvider } from '@/lib/keyboard';
+ import AppMakerLens from '@/app/lenses/app-maker/page';
+ 
+-// F7: the review's walk flagged the advertised "(press N to focus)" shortcut
+-// as dead ("bare N from the page body does nothing"). Verified during the
+-// app-maker audit that this was already fixed on main by PR #1797 — this is
+-// a regression test locking the correct behavior in, not a new fix.
+ describe('app-maker: bare N shortcut focuses new-app input (F7 regression)', () => {
+-  it('focuses the new-app input after switching to Apps via click, then pressing n', async () => {
+-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+-    render(
+-      <QueryClientProvider client={qc}>
+-        <KeyboardProvider>
+-          <AppMakerLens />
+-        </KeyboardProvider>
+-      </QueryClientProvider>
+-    );
+-    const user = userEvent.setup();
+-    // Switch to Apps tab the way a real user would (click, like the review harness).
+-    const appsTab = await screen.findByRole('button', { name: /apps/i });
+-    await user.click(appsTab);
++  it('pressing n on Apps focuses the new-app input', async () => {
++    render(<AppMakerLens />);
+     const input = await screen.findByPlaceholderText(/New app name/i);
+     expect(document.activeElement).not.toBe(input);
++    const user = userEvent.setup();
+     await user.keyboard('n');
+     expect(document.activeElement).toBe(input);
+   });
+diff --git a/docs/lens-dossiers/app-maker.md b/docs/lens-dossiers/app-maker.md
+new file mode 100644
+index 0000000000..aff906a857
+--- /dev/null
++++ b/docs/lens-dossiers/app-maker.md
+@@ -0,0 +1,79 @@
++# Lens dossier — App Maker
++
++## 1. Purpose
++No-code app builder: starters or blank apps, numbered snap-together
++parts on saved pages, schema data tables, plain-word workflows,
++connectors, reusable components, preview from saved state, publish
++as a confirmed snapshot, history with counted diffs, export/import.
++
++## 2. Layout map
++Lively Studio v2 (approved Ramaj 2026-12-22 17:47 ET; v1 Model Kit
++rejected as boring). Warm off-white, chunky rounded cards, coral
++sole primary, category colours on numbered part tiles. Rooms once:
++Apps · Editor · Data · Workflows · Connectors · Components · Ask ·
++Code · Preview · Publish · History. Build-it-like-a-kit steps 1–5
++under Apps/Ask/Preview/Publish/History; step 5 dashed until a
++snapshot is confirmed.
++
++## 3. Data
++Per-user projects in `STATE.appMakerLens`: pages/elements (with
++data bindings), dataModel tables/fields/relations (schema only —
++rows are preview-session TEST data, never project records),
++workflows, connectors (endpoint + masked credential hint only;
++credentials never stored), componentLibrary, versions (snapshots),
++deployment {status, url:null}. Marketplace listings cross-user,
++free, installs counted from real installs. New kit macros:
++kit-board (counts reconcile, steps from real records, snapshot
++diff from stored element ids), kit-starter (6 seeded starters),
++kit-export/kit-import (dedupe by importedFrom, invalid refused
++whole, credential material stripped), kit-calendar (confirmed +
++deduped dispatch).
++
++## 4. Core actions
++Start starter/blank → place parts (unsaved labelled) → Save page
++snaps parts in → bind part to table → add tables/fields/relations
++→ workflows On/Off → connectors save/test (public URLs only,
++private refused server-side) → save/publish/install components
++free → Preview renders saved state in sandboxed iframe → Publish
++snapshot → History diff/restore (auto-save before restore) →
++export JSON / import deduped → Calendar publish reminder.
++
++## 5. Check specs
++- Publish never invents a hosted URL; Copy link disabled until
++  real hosting exists; draft vs snapshot-confirmed in words.
++- Editor/Preview agree: preview renders saved pages only; unsaved
++  parts labelled and warned in Preview.
++- Part numbers unique; one coral primary per room; saved state
++  only from server responses (no "all changes saved" claim).
++- Counts reconcile: total = draft + snapshot-confirmed; shown +
++  "+N more — search to narrow".
++- Ask is a deterministic checklist from real state, labelled not
++  a chat/AI. Connector test reachable only from a real probe;
++  failure recorded as error, never faked.
++- Isolation: projects per user; import resets deployment/versions.
++
++## 6. Known gaps
++- No hosting: no public URL, team link, or Messages share.
++- Tables schema-only; no persistent app rows outside preview
++  sessions. Workflow send_email/call_api are recorded rules, not
++  executed from the studio. Connector kinds beyond
++  rest/graphql/webhook are not network-probable (named).
++- Quest-graph authoring, NPM packages, scaffold/complexity/
++  wireframe calculators: old panels unmounted, records preserved,
++  macros unsurfaced with reason (separate surfaces, not the
++  approved rooms). Manifest label held for Home pass; concept
++  binary outside repo.
++
++## 7. Redesign notes
++Concept nits not reproduced: garbled/duplicated palette tiles and
++repeated part numbers, two coral Publish primaries, unverified
++saved/live dot, invented counts/value/dates/avatar, Ask "AI"
++badge, confetti over controls. Editor/preview data disagreement
++from v1 is pinned by saved-state-only preview.
++
++## 8. Product Standard
++**Not ready.** Local held build; ready requires Ramaj's push
++choice after Home/stack, merge/deploy by Ramaj, and an
++independent live second walk desktop + fresh-load 390px. Local
++proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++`~/workspace/app-maker-build/`.
+diff --git a/docs/lens-handoffs/app-maker-handoff.md b/docs/lens-handoffs/app-maker-handoff.md
+new file mode 100644
+index 0000000000..57ac68a816
+--- /dev/null
++++ b/docs/lens-handoffs/app-maker-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — App Maker · Lively Studio (`redesign/app-maker`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: App Maker
++- GitHub branch: `redesign/app-maker` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `9decaf4af9696d2508f7a76f280e3a0b5441088d`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/app-maker/APPROVED-LOOK.md`
++- Concept picture: `concept-lively-v2.webp`, `concept-modelkit.webp` in `~/workspace/lens-redesign/app-maker/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/app-maker-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/app-maker/page.tsx` (M)
++- `concord-frontend/components/app-maker/LivelyStudio.tsx` (A)
++- `concord-frontend/tests/app-maker-lens-states.test.tsx` (M)
++- `concord-frontend/tests/app-maker-lively.test.tsx` (A)
++- `concord-frontend/tests/app-maker-n-shortcut.test.tsx` (M)
++- `docs/lens-dossiers/app-maker.md` (A)
++- `server/domains/appmaker.js` (M)
++- `server/tests/appmaker-lively-kit-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/app-maker-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## App Maker — Lively Studio (Tier 1) DONE local
++- Branch `local/app-maker-held-20261224`, head `9decaf4af`, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 8 files: `server/domains/appmaker.js` (+kit-board/starter/export/import/calendar beside existing projects/editor/data/workflows/preview/deploy/versions/library/connectors/bindings/quest/market), `server/tests/appmaker-lively-kit-honesty.test.js`, `components/app-maker/LivelyStudio.tsx`, app-maker page thin shell (old Studio/Compute/Apps/Packages panels unmounted do-not-rewire), `tests/app-maker-lively.test.tsx`, lens-states + n-shortcut contracts rewritten to Lively rooms/kit-board/bare-N focus, dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Lively v2 Ramaj 2026-12-22 17:47 ET (v1 Model Kit rejected boring). Rooms Apps · Editor · Data · Workflows · Connectors · Components · Ask · Code · Preview · Publish · History once; warm off-white/chunky cards/coral sole primary/category-coloured numbered parts (unique numbers). Starter seeds real saved page+table+workflow, draft; part snaps in only on page save, unsaved labelled, Preview renders saved state only + warns unsaved, editor/preview agree; tables schema-only (no invented row counts, preview rows session TEST); workflows plain words On/Off saved, send_email/call_api recorded rules not executed; connectors public-URL only (private refused walked), credentials never stored/exported, test reachable only from real probe; components publish/install free, installs real, nothing sold; Ask deterministic checklist labelled not chat/AI; publish = confirmed snapshot only, no hosted URL, Copy link disabled, step 5 drawn only on snapshot, diff +/− counted from stored snapshots, restore auto-saves first; export content-verified no credential material, import deduped/invalid refused; counts reconcile total=draft+snapshot, shown +N more search.
++- Proof: exact-final populated TEST walk 20/20 after second polish (`kit08500132`: empty honest/rooms once → Inventory starter draft → Chart unsaved → Preview warns → save snaps → preview rendered saved/TEST labelled → table+field schema → workflow On + add → private connector refused "target blocked" → component save/publish free/marketplace → Ask next step 5 → publish draft/copy disabled → snapshot confirmed no link → Calendar confirmed+deduped → +1 part snapshot History diff +1/−0 → export verified → import deduped); fresh-load true-390 every room overflow 0; server kit pins 5/5, relevant suites 37/38 + macros 24/26 with 3 connector failures all example.com assessPublicUrl under no-egress DNS, same failure proven at HEAD base (domain file swapped to HEAD, rerun, restored) — pre-existing/environment, not hidden; frontend 8/8 (3 new + 4 states + 1 n-shortcut); ESLint touched 0 errors/49 warnings; zero page errors; full typecheck not claimed.
++- Critique/polish: canvas list rows → type-true part rendering (heading/app button/input pill/table field chips/chart refuses invented plot); empty screenshot loading frame fixed by walk wait. Concept nits not reproduced: garbled palette/repeated part numbers, two coral primaries, unverified saved/live, invented counts/value/avatar, Ask AI badge, confetti over controls.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, hosted URL/team link/Messages share (no hosting), persistent app rows, workflow email/API execution, non-probable connector kinds named, quest-graph/NPM/scaffold/complexity panels unmounted records preserved, freeform drag positioning (order is layout). Calendar + Files counted; Database/Agents are in-studio rooms, Messages link-only held named.
++- Evidence: `~/workspace/app-maker-build/screenshots/00-concept-vs-build.png` + 01–11 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`.
++- Count basis 50 incl. Restaurant: done 15, remaining 35 of 50 (Tier 1: 2, Tier 3: 33), next Game Design. Quality checkpoint 3 after Game Design, before Agents. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `App Maker: Lively Studio (held redesign, money off)`
++
++Body outline:
++- One app: App Maker redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/appmaker.js b/server/domains/appmaker.js
+index 3cdd9c04a9..3e3040e6a6 100644
+--- a/server/domains/appmaker.js
++++ b/server/domains/appmaker.js
+@@ -1864,4 +1864,230 @@ export default function registerAppmakerActions(registerLensAction) {
+       return { ok: true, result: { unpublished: params.listingId } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
++  // ─── Lively Studio kit board (approved Ramaj 2026-12-22 17:47 ET) ──
++  // One board over the real project substrate. Publish = confirmed
++  // snapshot only; deployment.url stays null, no hosted link is claimed.
++  // Snapshot diff counted from the two stored snapshots' element ids.
++  const KIT_STARTERS = [
++    { id: "inventory", label: "Inventory", blurb: "Stock list with locations and low-stock status",
++      table: { name: "Items", fields: [["name","text",true],["location","text",false],["quantity","number",false],["status","text",false]] },
++      elements: [["heading","Team Stock"],["input","Search items"],["button","Add item"],["table","Items"]],
++      workflow: { name: "Add item tap", trigger: "button_click", steps: [{ action: "show_toast", target: "Item added" }] } },
++    { id: "booking", label: "Booking", blurb: "Slots people can request, you confirm",
++      table: { name: "Bookings", fields: [["name","text",true],["slot","date",true],["status","text",false]] },
++      elements: [["heading","Book a slot"],["form","Request a booking"],["table","Bookings"]],
++      workflow: { name: "Booking request", trigger: "form_submit", steps: [{ action: "create_row", target: "Bookings" }] } },
++    { id: "habit", label: "Habit tracker", blurb: "A gentle daily check-in list",
++      table: { name: "Habits", fields: [["name","text",true],["done_on","date",false],["note","text",false]] },
++      elements: [["heading","Today's habits"],["list","Habits"],["button","Mark done"]],
++      workflow: { name: "Mark done tap", trigger: "button_click", steps: [{ action: "show_toast", target: "Nice — recorded" }] } },
++    { id: "rsvp", label: "Event RSVP", blurb: "Guest list with yes / maybe / no",
++      table: { name: "Guests", fields: [["name","text",true],["reply","text",false],["party_size","number",false]] },
++      elements: [["heading","You're invited"],["form","RSVP"],["table","Guests"]],
++      workflow: { name: "RSVP submit", trigger: "form_submit", steps: [{ action: "create_row", target: "Guests" }] } },
++    { id: "recipe", label: "Recipe box", blurb: "Recipes with ingredients and notes",
++      table: { name: "Recipes", fields: [["title","text",true],["ingredients","text",false],["minutes","number",false]] },
++      elements: [["heading","Recipe box"],["input","Search recipes"],["card","Featured recipe"],["list","Recipes"]],
++      workflow: { name: "Recipe search", trigger: "input_change", steps: [{ action: "set_state", target: "query" }] } },
++    { id: "club", label: "Club roster", blurb: "Members, roles and meeting notes",
++      table: { name: "Members", fields: [["name","text",true],["role","text",false],["joined","date",false]] },
++      elements: [["heading","Club roster"],["table","Members"],["button","Add member"]],
++      workflow: { name: "Add member tap", trigger: "button_click", steps: [{ action: "create_row", target: "Members" }] } },
++  ];
++  const kitPartNumbers = () => ELEMENT_PALETTE.map((el, i) => ({ ...el, part: 12 + i * 2 }));
++  function kitProjectSummary(p) {
++    const partCount = (p.pages || []).reduce((n, pg) => n + (pg.elements || []).length, 0);
++    const snapshotted = p.deployment?.status === "snapshotted" && (p.versions || []).length > 0;
++    return {
++      id: p.id, name: p.name, template: p.template || null,
++      createdAt: p.createdAt, updatedAt: p.updatedAt,
++      pageCount: (p.pages || []).length, tableCount: (p.dataModel?.tables || []).length,
++      workflowCount: (p.workflows || []).length, connectorCount: (p.connectors || []).length,
++      versionCount: (p.versions || []).length, partCount,
++      state: snapshotted ? "Snapshot confirmed" : "Draft",
++      publishWording: snapshotted
++        ? "Snapshot confirmed — saved in History. No hosted link exists yet, so there is no public URL to copy."
++        : "Draft — not published yet. Publishing saves a confirmed snapshot; it does not create a hosted link.",
++      deployment: { status: p.deployment?.status || "undeployed", url: null, deployedAt: p.deployment?.deployedAt || null },
++    };
++  }
++  function kitBoard(s, userId, projectId) {
++    const projects = s.projects.get(userId) || [];
++    const summaries = projects.map(kitProjectSummary);
++    const proj = (projectId && projects.find((p) => p.id === projectId)) || projects[0] || null;
++    let selected = null, steps, versionsDiff = [];
++    if (proj) {
++      const sum = kitProjectSummary(proj);
++      selected = {
++        ...sum,
++        pages: proj.pages, tables: proj.dataModel?.tables || [],
++        relations: proj.dataModel?.relations || [],
++        workflows: proj.workflows || [],
++        connectors: (proj.connectors || []).map((c) => ({
++          id: c.id, name: c.name, kind: c.kind, endpoint: c.endpoint, method: c.method,
++          authMode: c.authMode, status: c.status, lastTestedAt: c.lastTestedAt || null,
++          credentialStored: false,
++        })),
++        library: proj.componentLibrary || [],
++      };
++      const elIds = (snap) => new Set((snap?.pages || []).flatMap((pg) => (pg.elements || []).map((e) => e.id)));
++      versionsDiff = (proj.versions || []).map((v, i) => {
++        const cur = elIds(v.snapshot);
++        const older = proj.versions[i + 1] ? elIds(proj.versions[i + 1].snapshot) : null;
++        return {
++          id: v.id, label: v.label, createdAt: v.createdAt,
++          parts: cur.size,
++          added: older ? [...cur].filter((id) => !older.has(id)).length : null,
++          removed: older ? [...older].filter((id) => !cur.has(id)).length : null,
++          tables: v.snapshot?.dataModel?.tables?.length || 0,
++          workflows: v.snapshot?.workflows?.length || 0,
++          pages: v.snapshot?.pages?.length || 0,
++        };
++      });
++      steps = [
++        { n: 1, label: "Pick a starter", done: true, basis: proj.template ? `Started from the ${proj.template} starter` : "Started blank" },
++        { n: 2, label: "Add your data", done: selected.tables.length > 0, basis: `${selected.tables.length} table${selected.tables.length === 1 ? "" : "s"} in the data model (schema — rows live in preview sessions)` },
++        { n: 3, label: "Snap in parts", done: sum.partCount > 0, basis: `${sum.partCount} saved part${sum.partCount === 1 ? "" : "s"} across ${sum.pageCount} page${sum.pageCount === 1 ? "" : "s"}` },
++        { n: 4, label: "Make it yours", done: (proj.workflows || []).length > 0 || (proj.componentLibrary || []).length > 0 || sum.pageCount > 1, basis: `${sum.workflowCount} workflows · ${(proj.componentLibrary || []).length} saved components · ${sum.pageCount} pages` },
++        { n: 5, label: "Publish & share", done: sum.state === "Snapshot confirmed", basis: sum.state === "Snapshot confirmed" ? `${sum.versionCount} confirmed snapshot${sum.versionCount === 1 ? "" : "s"} in History` : "No snapshot confirmed yet — this step is drawn only when one is" },
++      ];
++    } else {
++      steps = [
++        { n: 1, label: "Pick a starter", done: false, basis: "No app yet" },
++        { n: 2, label: "Add your data", done: false, basis: "No app yet" },
++        { n: 3, label: "Snap in parts", done: false, basis: "No app yet" },
++        { n: 4, label: "Make it yours", done: false, basis: "No app yet" },
++        { n: 5, label: "Publish & share", done: false, basis: "Drawn only when a snapshot is confirmed" },
++      ];
++    }
++    return {
++      projects: summaries, total: summaries.length,
++      draftCount: summaries.filter((x) => x.state === "Draft").length,
++      snapshottedCount: summaries.filter((x) => x.state !== "Draft").length,
++      selected, steps, versionsDiff,
++      starters: KIT_STARTERS.map(({ id, label, blurb }) => ({ id, label, blurb })),
++      palette: kitPartNumbers(),
++      fieldTypes: FIELD_TYPES,
++      workflowTriggers: WORKFLOW_TRIGGERS, workflowActions: WORKFLOW_ACTIONS,
++      connectorKinds: CONNECTOR_KINDS,
++      note: "Draft until a snapshot is confirmed. Publish saves a snapshot in History — no hosted link exists yet, so nothing here is a public URL. A part snaps in only when its page is saved. Preview rows are session test data, marked TEST, never project records.",
++    };
++  }
++  registerLensAction("app-maker", "kit-board", (ctx, _a, params = {}) => {
++    const s = getAppState();
++    return { ok: true, result: kitBoard(s, amActor(ctx), params?.projectId) };
++  });
++  registerLensAction("app-maker", "kit-starter", (ctx, _a, params = {}) => {
++    try {
++      const s = getAppState(); const userId = amActor(ctx);
++      const starter = KIT_STARTERS.find((t) => t.id === params?.template);
++      if (!starter) return { ok: false, error: "unknown_starter", message: "Pick one of the starters shown, or start blank." };
++      const proj = emptyProject(params?.name || starter.label);
++      proj.template = starter.id;
++      const table = {
++        id: amId("tbl"), name: starter.table.name,
++        fields: starter.table.fields.map(([name, type, required], i) => ({
++          id: amId("fld"), name, type, required: !!required, primary: i === 0,
++        })),
++      };
++      proj.dataModel.tables.push(table);
++      proj.pages[0].elements = starter.elements.map(([type, label], i) => {
++        const pal = ELEMENT_PALETTE.find((e) => e.type === type) || ELEMENT_PALETTE[2];
++        const el = { id: amId("el"), type, x: 24, y: 24 + i * 76, w: pal.w, h: pal.h, props: { label } };
++        if (type === "table" || type === "list") el.binding = { kind: "table", refId: table.id, label: table.name, query: "", boundAt: amNow() };
++        return el;
++      });
++      proj.workflows.push({
++        id: amId("wf"), name: starter.workflow.name, trigger: starter.workflow.trigger,
++        enabled: true,
++        steps: starter.workflow.steps.map((st) => ({ id: amId("step"), action: st.action, target: st.target, config: {} })),
++        updatedAt: amNow(),
++      });
++      amList(s.projects, userId).unshift(proj);
++      saveAppState();
++      return { ok: true, result: { project: proj, board: kitBoard(s, userId, proj.id),
++        note: `${starter.label} starter created and saved — its parts are snapped in because the page was saved with them. It is a draft; nothing is published.` } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++  registerLensAction("app-maker", "kit-export", (ctx, _a, params = {}) => {
++    const s = getAppState();
++    const proj = findProject(s, amActor(ctx), params?.projectId);
++    if (!proj) return { ok: false, error: "project_not_found" };
++    const clean = JSON.parse(JSON.stringify(proj));
++    clean.connectors = (clean.connectors || []).map((c) => { const { credentialHint, ...rest } = c; return rest; });
++    delete clean.versions;
++    const payload = {
++      kind: "concord-app-maker-export", version: 1, exportedAt: amNow(),
++      provenance: "Exported from App Maker Lively Studio. Draft/snapshot state travels with it; no hosted URL exists. Connector credentials are never stored or exported — endpoints only, review before sharing.",
++      project: clean,
++    };
++    return { ok: true, result: {
++      filename: `${proj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app"}-export.json`,
++      content: JSON.stringify(payload, null, 2),
++      note: "Take the code with you — export anytime. This file is your app definition (pages, tables, workflows, components). No credential material is in it.",
++    } };
++  });
++  registerLensAction("app-maker", "kit-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getAppState(); const userId = amActor(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      if (!payload || payload.kind !== "concord-app-maker-export" || !payload.project || typeof payload.project !== "object"
++        || !Array.isArray(payload.project.pages) || !payload.project.pages.length) {
++        return { ok: false, error: "invalid_import", message: "That is not an App Maker export with pages — nothing was imported." };
++      }
++      const src = payload.project;
++      const existing = (s.projects.get(userId) || []).find((p) => p.importedFrom && src.id && p.importedFrom === src.id);
++      if (existing) return { ok: true, result: { deduped: true, project: existing, board: kitBoard(s, userId, existing.id),
++        note: "Already imported — no duplicate made." } };
++      const proj = emptyProject(src.name || "Imported app");
++      proj.template = src.template || null;
++      proj.importedFrom = src.id || null;
++      proj.pages = JSON.parse(JSON.stringify(src.pages)).slice(0, 100);
++      proj.dataModel = src.dataModel && Array.isArray(src.dataModel.tables)
++        ? JSON.parse(JSON.stringify(src.dataModel)) : { tables: [], relations: [] };
++      proj.workflows = Array.isArray(src.workflows) ? JSON.parse(JSON.stringify(src.workflows)) : [];
++      proj.componentLibrary = Array.isArray(src.componentLibrary) ? JSON.parse(JSON.stringify(src.componentLibrary)) : [];
++      proj.connectors = (Array.isArray(src.connectors) ? src.connectors : []).map((c) => {
++        const { credentialHint, ...rest } = c || {}; return { ...rest, status: "configured" };
++      });
++      proj.versions = [];
++      proj.deployment = { status: "undeployed", url: null, deployedAt: null };
++      amList(s.projects, userId).unshift(proj);
++      saveAppState();
++      return { ok: true, result: { deduped: false, project: proj, board: kitBoard(s, userId, proj.id),
++        note: "Imported as a draft. Snapshot history and publish state do not travel — publish a snapshot here when ready." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++  registerLensAction("app-maker", "kit-calendar", async (ctx, _a, params = {}) => {
++    const s = getAppState(); const userId = amActor(ctx);
++    const proj = findProject(s, userId, params?.projectId);
++    if (!proj) return { ok: false, error: "project_not_found" };
++    const date = String(params?.date || "");
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
++    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
++      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
++    }
++    if (!(s.kitReceipts instanceof Map)) s.kitReceipts = new Map();
++    const title = amClean(params?.title || `Publish snapshot: ${proj.name}`, 160);
++    const key = `calendar:${userId}:${proj.id}:${title.toLowerCase()}:${date}`;
++    if (s.kitReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that app and date — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: `App Maker: publish a snapshot of ${proj.name}. Snapshot only — no hosted link is created.`,
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    s.kitReceipts.set(key, { at: amNow() });
++    saveAppState();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. It reminds you to snapshot — publishing still happens here.` } };
++  });
++
++
+ }
+diff --git a/server/tests/appmaker-lively-kit-honesty.test.js b/server/tests/appmaker-lively-kit-honesty.test.js
+new file mode 100644
+index 0000000000..329bceb736
+--- /dev/null
++++ b/server/tests/appmaker-lively-kit-honesty.test.js
+@@ -0,0 +1,107 @@
++// App Maker Lively Studio honesty pins (approved Ramaj 2026-12-22 17:47 ET).
++// Publish = confirmed snapshot only, never a hosted URL. Counts reconcile,
++// snapshot diff counted from stored snapshots, export carries no credential
++// material, import dedupes, calendar confirmed+deduped only.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAppmakerActions from "../domains/appmaker.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`app-maker.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "app-maker", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerAppmakerActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "kit-a" }, userId: "kit-a" };
++const B = { actor: { userId: "kit-b" }, userId: "kit-b" };
++
++describe("app maker lively kit honesty", () => {
++  it("empty board: counts zero, steps undone, no invented app or URL", async () => {
++    const r = await call("kit-board", A, {});
++    assert.equal(r.ok, true);
++    const b = r.result;
++    assert.equal(b.total, 0); assert.equal(b.selected, null);
++    assert.equal(b.draftCount + b.snapshottedCount, 0);
++    assert.ok(b.steps.every((s) => !s.done));
++    assert.match(b.note, /not published|no hosted/i);
++    assert.doesNotMatch(JSON.stringify(b), /concord\.app|apps\.concord|All changes saved/i);
++    const nums = b.palette.map((p) => p.part);
++    assert.equal(new Set(nums).size, nums.length, "part numbers unique");
++  });
++
++  it("starter seeds real saved parts+tables; counts reconcile; isolation", async () => {
++    const bad = await call("kit-starter", A, { template: "spaceship" });
++    assert.equal(bad.ok, false);
++    const r = await call("kit-starter", A, { template: "inventory", name: "Team Stock TEST" });
++    assert.equal(r.ok, true);
++    const b = (await call("kit-board", A, { projectId: r.result.project.id })).result;
++    assert.equal(b.total, 1); assert.equal(b.draftCount, 1); assert.equal(b.snapshottedCount, 0);
++    assert.ok(b.selected.tables.length >= 1);
++    assert.ok(b.selected.pages[0].elements.length >= 3);
++    assert.equal(b.selected.partCount, b.selected.pages.reduce((n, p) => n + p.elements.length, 0));
++    assert.deepEqual(b.steps.slice(0, 3).map((s) => s.done), [true, true, true]);
++    assert.equal(b.steps[4].done, false);
++    assert.match(b.selected.publishWording, /Draft — not published yet/);
++    assert.equal(b.selected.deployment.url, null);
++    const other = (await call("kit-board", B, {})).result;
++    assert.equal(other.total, 0);
++  });
++
++  it("publish is snapshot only; diff counted from stored snapshots", async () => {
++    const proj = (await call("kit-starter", A, { template: "habit", name: "Habits TEST" })).result.project;
++    const pub1 = await call("deployPublish", A, { projectId: proj.id, label: "First snapshot" });
++    assert.equal(pub1.result.deployment.url, null);
++    assert.equal(pub1.result.deployment.status, "snapshotted");
++    const page = proj.pages[0];
++    const els = [...page.elements, { id: "el_new_test", type: "text", x: 0, y: 400, w: 200, h: 28, props: { label: "New part TEST" } }];
++    await call("editorSavePage", A, { projectId: proj.id, pageId: page.id, elements: els });
++    await call("versionSnapshot", A, { projectId: proj.id, label: "Second snapshot" });
++    const b = (await call("kit-board", A, { projectId: proj.id })).result;
++    assert.equal(b.snapshottedCount, 1); assert.equal(b.draftCount, 0);
++    assert.equal(b.steps[4].done, true);
++    const latest = b.versionsDiff[0];
++    assert.equal(latest.label, "Second snapshot");
++    assert.equal(latest.added, 1); assert.equal(latest.removed, 0);
++    assert.match(b.selected.publishWording, /Snapshot confirmed/);
++    assert.match(b.selected.publishWording, /no hosted link/i);
++  });
++
++  it("export carries no credential material; import dedupes; invalid refused whole", async () => {
++    const proj = (await call("kit-starter", A, { template: "recipe", name: "Recipe Box TEST" })).result.project;
++    // Plant a connector record directly via save with a public endpoint is
++    // network-assessed; instead verify export shape on a plain project and
++    // that credentialHint keys never appear.
++    const ex = await call("kit-export", A, { projectId: proj.id });
++    assert.equal(ex.ok, true);
++    assert.doesNotMatch(ex.result.content, /credentialHint|api_key|secret/i);
++    const parsed = JSON.parse(ex.result.content);
++    assert.equal(parsed.kind, "concord-app-maker-export");
++    assert.equal(parsed.project.name, "Recipe Box TEST");
++    const imp1 = await call("kit-import", B, { content: ex.result.content });
++    assert.equal(imp1.ok, true); assert.equal(imp1.result.deduped, false);
++    const imp2 = await call("kit-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    const bb = (await call("kit-board", B, {})).result;
++    assert.equal(bb.total, 1);
++    assert.equal(bb.selected.deployment.status, "undeployed");
++    const bad = await call("kit-import", B, { content: "{not json" });
++    assert.equal(bad.ok, false);
++    const bad2 = await call("kit-import", B, { content: JSON.stringify({ kind: "other" }) });
++    assert.equal(bad2.ok, false);
++  });
++
++  it("calendar publish reminder confirmed once, deduped, impossible date refused", async () => {
++    const proj = (await call("projectCreate", A, { name: "Cal TEST" })).result.project;
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    const bad = await call("kit-calendar", A, { projectId: proj.id, date: "2026-02-30" });
++    assert.equal(bad.ok, false);
++    const r1 = await call("kit-calendar", A, { projectId: proj.id, date: "2026-12-28" });
++    assert.equal(r1.result.confirmed, true); assert.equal(created, 1);
++    const r2 = await call("kit-calendar", A, { projectId: proj.id, date: "2026-12-28" });
++    assert.equal(r2.result.deduped, true); assert.equal(created, 1);
++  });
++});

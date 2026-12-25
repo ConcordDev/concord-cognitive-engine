@@ -1,0 +1,2629 @@
+diff --git a/concord-frontend/app/lenses/voice/page.tsx b/concord-frontend/app/lenses/voice/page.tsx
+index 382432a873..150f4cdb77 100644
+--- a/concord-frontend/app/lenses/voice/page.tsx
++++ b/concord-frontend/app/lenses/voice/page.tsx
+@@ -1,162 +1,15 @@
+ 'use client';
+ 
+ /**
+- * Voice lens — one Otter/Descript recording + transcript app.
+- *
+- * Single view union. Accordion booleans for repos/transcripts/otter/actions
+- * are folded into `active`. Transcript analysis macros live only in
+- * VoiceActionPanel. Booth owns MediaRecorder + take artifacts.
++ * Voice — The Sound Spectrograph (approved Ramaj 2026-12-22 17:35 ET).
++ * Thin route shell only. Previous voice panels (booth, transcripts,
++ * meetings, repos, analyze, chat, mesh) remain in components/voice
++ * unmounted for this redesign (do-not-rewire); recordings/live/
++ * meetings/voiceprints/shares read through existing voice macros
++ * plus strip-* in server/domains/voice.js.
+  */
+-
+-import { useMemo, useState, type ComponentType } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import { FileText, Mic, Radio, Sliders, Sparkles } from 'lucide-react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { SessionRail } from '@/components/lens/SessionRail';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { cn } from '@/lib/utils';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { VoiceBoothPanel, requestVoiceRecord } from '@/components/voice/VoiceBoothPanel';
+-import { VoiceTranscripts } from '@/components/voice/VoiceTranscripts';
+-import { VoiceOtterSuite } from '@/components/voice/VoiceOtterSuite';
+-import { VoiceRepos } from '@/components/voice/VoiceRepos';
+-import { VoiceAnalyzeView } from '@/components/voice/VoiceAnalyzeView';
+-
+-type VoiceView = 'booth' | 'transcripts' | 'meetings' | 'library' | 'analyze';
+-
+-const VIEWS: { id: VoiceView; label: string; keys: string; hint: string; icon: typeof Mic }[] = [
+-  { id: 'booth', label: 'Booth', keys: '1', hint: 'Descript recorder', icon: Mic },
+-  { id: 'transcripts', label: 'Transcripts', keys: '2', hint: 'Otter workspace', icon: FileText },
+-  { id: 'meetings', label: 'Meetings', keys: '3', hint: 'Live + studio + bot', icon: Radio },
+-  { id: 'library', label: 'Library', keys: '4', hint: 'Voice tooling repos', icon: Sparkles },
+-  { id: 'analyze', label: 'Analyze', keys: '5', hint: 'Diarize · sentiment', icon: Sliders },
+-];
+-
+-const PANELS: Record<VoiceView, ComponentType> = {
+-  booth: VoiceBoothPanel,
+-  transcripts: VoiceTranscripts,
+-  meetings: VoiceOtterSuite,
+-  library: VoiceRepos,
+-  analyze: VoiceAnalyzeView,
+-};
++import Spectrograph from '@/components/voice/Spectrograph';
+ 
+ export default function VoiceLensPage() {
+-  useLensNav('voice');
+-  useLensIdentity('voice');
+-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
+-    useRealtimeLens('voice');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<VoiceView>('booth');
+-  const record = () => {
+-    setActive('booth');
+-    requestVoiceRecord();
+-  };
+-
+-  useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `view-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
+-      category: 'navigation' as const,
+-      action: () => setActive(v.id),
+-    })),
+-    { lensId: 'voice' },
+-  );
+-
+-  const Panel = PANELS[active];
+-  const motionProps = useMemo(
+-    () =>
+-      reduceMotion
+-        ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-        : {
+-            initial: { opacity: 0, y: 8 },
+-            animate: { opacity: 1, y: 0 },
+-            exit: { opacity: 0, y: -6 },
+-            transition: { duration: 0.16 },
+-          },
+-    [reduceMotion],
+-  );
+-
+-  return (
+-    <LensShell lensId="voice" asMain={false}>
+-
+-      <DepthBadge lensId="voice" size="sm" className="ml-2" />
+-      <div data-lens-theme="voice" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Voice</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[12px] text-amber-300">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="voice" data={{}} compact />
+-          </div>
+-        </div>
+-
+-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Voice views">
+-          {VIEWS.map((v) => {
+-            const Icon = v.icon;
+-            const on = active === v.id;
+-            return (
+-              <button
+-                key={v.id}
+-                type="button"
+-                onClick={() => setActive(v.id)}
+-                aria-current={on ? 'page' : undefined}
+-                title={`${v.hint} (${v.keys})`}
+-                className={cn(
+-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {v.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps}>
+-            <Panel />
+-          </motion.div>
+-        </AnimatePresence>
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel
+-            domain="voice"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={realtimeInsights}
+-            compact
+-          />
+-        )}
+-        <div className="mt-6"><SessionRail lensId="voice" hideWhenEmpty /></div>
+-        <CrossLensRecentsPanel lensId="voice" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
+-
+-        <button
+-          type="button"
+-          onClick={record}
+-          title="Start recording"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <Mic className="h-4 w-4" />
+-          Record
+-        </button>
+-      </div>
+-    </LensShell>
+-  );
++  return <Spectrograph />;
+ }
+diff --git a/concord-frontend/components/voice/Spectrograph.tsx b/concord-frontend/components/voice/Spectrograph.tsx
+new file mode 100644
+index 0000000000..316c2135ae
+--- /dev/null
++++ b/concord-frontend/components/voice/Spectrograph.tsx
+@@ -0,0 +1,1158 @@
++'use client';
++
++/**
++ * Voice — The Sound Spectrograph (approved Ramaj 2026-12-22 17:35 ET).
++ * Putty enamel instrument panel, pale paper strip, grey-black burn
++ * marks, chartreuse sole action. Rooms once: Strips · Record ·
++ * Shared with me · Speakers.
++ *
++ * Honesty by construction: the strip is drawn only from stored
++ * audio peaks (decoded from the actual file) or stated timecodes
++ * (speaker bands). Untimed and legacy transcripts get no strip and
++ * no invented timecodes. Recording consent is ticked and recorded
++ * before a strip/live session starts. Live captions use the
++ * browser SpeechRecognition service (Chrome may send speech to
++ * Google) — disclosed before starting; typed lines stay here.
++ * Voiceprint matching is nearest enrolled print within threshold,
++ * not identity proof; enrollment needs recorded agreement.
++ * Sharing adds an account id and notifies nobody. Summary is
++ * deterministic extractive unless the opt-in AI summary is chosen.
++ * Old voice panels unmounted (do-not-rewire), records preserved.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++import { captureVoiceFeatureVector } from '@/lib/voice/audio-features';
++
++type Room = 'strips' | 'record' | 'shared' | 'speakers';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'strips', label: 'Strips' }, { id: 'record', label: 'Record' },
++  { id: 'shared', label: 'Shared with me' }, { id: 'speakers', label: 'Speakers' },
++];
++const CHART = '#84cc16';
++const panel = 'rounded-xl border border-[#d8d2bd] bg-[#f4f1e6] shadow-[0_2px_10px_rgba(50,45,25,0.08)]';
++const inputCls = 'w-full rounded-lg border border-[#c9c2a8] bg-white px-2.5 py-2 text-sm text-[#26241c] placeholder:text-[#a39a7d] focus:outline-none focus:ring-2 focus:ring-[#84cc16]/40';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a7358]';
++const btnMain = 'rounded-lg px-4 py-2 text-sm font-bold text-[#1a2405] disabled:opacity-50';
++const btnQuiet = 'rounded-lg border border-[#7a7358] bg-white px-3 py-1.5 text-sm font-medium text-[#26241c] hover:bg-[#faf7ec] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#7a7358] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-full border border-[#d8d2bd] bg-white px-2 py-0.5 text-[11px] font-bold text-[#57523e]';
++const BAND = ['#3f3d33', '#6b6753', '#8a8468', '#57523e', '#a39a7d', '#2e2c24'];
++
++const fmtTime = (sec: number | null | undefined) => {
++  if (sec == null || !Number.isFinite(sec)) return '—';
++  const m = Math.floor(sec / 60); const s = Math.round(sec % 60);
++  return `${m}:${String(s).padStart(2, '0')}`;
++};
++
++async function runRaw(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('voice', action, input);
++  const macro = r?.data?.result ?? r?.data ?? r;
++  if (r?.data?.ok === false) throw new Error(r.data.error || `${action} failed`);
++  if (macro?.ok === false) throw new Error(macro.error || `${action} failed`);
++  const data = macro?.result ?? macro;
++  return { data, note: (macro?.note || data?.note) as string | undefined };
++}
++
++async function decodePeaks(blob: Blob, buckets = 96): Promise<{ waveform: number[]; durationSec: number } | null> {
++  try {
++    const buf = await blob.arrayBuffer();
++    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
++    if (!AudioCtx) return null;
++    const ctx = new AudioCtx();
++    try {
++      const audio = await ctx.decodeAudioData(buf);
++      const channel = audio.getChannelData(0);
++      const per = Math.max(1, Math.floor(channel.length / buckets));
++      const waveform: number[] = [];
++      for (let i = 0; i < buckets; i++) {
++        let peak = 0;
++        for (let j = i * per; j < Math.min((i + 1) * per, channel.length); j++) {
++          peak = Math.max(peak, Math.abs(channel[j]));
++        }
++        waveform.push(Math.round(Math.min(1, peak) * 1000) / 1000);
++      }
++      return { waveform, durationSec: Math.max(1, Math.round(audio.duration)) };
++    } finally { void ctx.close(); }
++  } catch { return null; }
++}
++
++export default function Spectrograph() {
++  const [room, setRoom] = useState<Room>('strips');
++  const [loading, setLoading] = useState(true);
++  const [loadError, setLoadError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [board, setBoard] = useState<any>(null);
++  const [search, setSearch] = useState('');
++  const [filter, setFilter] = useState<'all' | 'timed' | 'untimed' | 'audio' | 'highlights'>('all');
++  const [selectedId, setSelectedId] = useState('');
++  const [selectedSegmentId, setSelectedSegmentId] = useState('');
++  const [playhead, setPlayhead] = useState(0);
++  const audioRef = useRef<HTMLAudioElement | null>(null);
++  const [editDraft, setEditDraft] = useState<Record<string, string>>({});
++  const [shareForm, setShareForm] = useState('');
++  const [commentForm, setCommentForm] = useState('');
++  const [translateForm, setTranslateForm] = useState('es');
++  const [renameForm, setRenameForm] = useState('');
++
++  // Record room
++  const [consent, setConsent] = useState(false);
++  const [stripForm, setStripForm] = useState({ title: '', mode: 'timed', lines: '', durationSec: '' });
++  const [pendingAudio, setPendingAudio] = useState<any>(null);
++  const [recordingMic, setRecordingMic] = useState(false);
++  const [micSeconds, setMicSeconds] = useState(0);
++  const recorderRef = useRef<any>(null);
++  const chunksRef = useRef<Blob[]>([]);
++  const micTimerRef = useRef<any>(null);
++  const [liveTitle, setLiveTitle] = useState('');
++  const [liveSession, setLiveSession] = useState<any>(null);
++  const [liveLines, setLiveLines] = useState<any[]>([]);
++  const [liveForm, setLiveForm] = useState({ speaker: 'Speaker 1', text: '', atSec: '' });
++  const liveStartRef = useRef(0);
++  const recognitionRef = useRef<any>(null);
++  const [meetingForm, setMeetingForm] = useState({ title: '', date: '', time: '10:00', url: '' });
++
++  // Shared + speakers
++  const [sharedDetail, setSharedDetail] = useState<any>(null);
++  const [sharedComment, setSharedComment] = useState('');
++  const [printForm, setPrintForm] = useState({ name: '', consent: false });
++  const [identifyResult, setIdentifyResult] = useState<any>(null);
++  const [autoLabelId, setAutoLabelId] = useState('');
++
++  const load = useCallback(async () => {
++    const { data } = await runRaw('strip-board');
++    setBoard(data);
++    setSelectedId((prev) => (data.recordings?.some((r: any) => r.id === prev) ? prev : data.recordings?.[0]?.id || ''));
++    return data;
++  }, []);
++
++  useEffect(() => {
++    load().catch((e) => setLoadError(String(e.message || e))).finally(() => setLoading(false));
++  }, [load]);
++
++  const act = useCallback(async (fn: () => Promise<{ data: any; note?: string }>, reload = true) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (reload) await load();
++      if (r.note) setNotice(r.note);
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const recordings: any[] = board?.recordings || [];
++  const selected = recordings.find((r) => r.id === selectedId) || null;
++  const visible = useMemo(() => recordings.filter((r) => {
++    if (filter === 'timed' && !(r.timing.kind === 'timed' || r.timing.kind === 'live')) return false;
++    if (filter === 'untimed' && (r.timing.kind === 'timed' || r.timing.kind === 'live')) return false;
++    if (filter === 'audio' && !r.hasAudio) return false;
++    if (filter === 'highlights' && !r.segments.some((g: any) => g.highlighted)) return false;
++    const q = search.trim().toLowerCase();
++    return !q || r.title.toLowerCase().includes(q)
++      || r.segments.some((g: any) => g.text.toLowerCase().includes(q) || g.speaker.toLowerCase().includes(q));
++  }), [recordings, filter, search]);
++
++  const speakerConsent = useCallback((name: string) => {
++    const print = (board?.voicePrints || []).find((p: any) => p.name.toLowerCase() === name.toLowerCase());
++    if (!print) return 'not enrolled, never matched';
++    return print.consent?.confirmed
++      ? `Voiceprint — agreed ${new Date(print.consent.at).toLocaleDateString()}`
++      : 'Voiceprint enrolled before consent record — re-enroll to record agreement';
++  }, [board]);
++
++  const copyText = async (text: string, what: string) => {
++    try {
++      await navigator.clipboard.writeText(text);
++      setNotice(`${what} copied. Nothing was sent — paste it where it belongs.`);
++    } catch {
++      setError(`Copy failed in this browser. Select the ${what.toLowerCase()} text manually.`);
++    }
++  };
++
++  const ingestAudioBlob = async (blob: Blob, filename: string) => {
++    setBusy(true); setError('');
++    try {
++      const peaks = await decodePeaks(blob);
++      if (!peaks) {
++        setError('This browser could not decode that audio, so no peaks were drawn. The file was not stored as a strip.');
++        return;
++      }
++      // Raw upload transport: body IS the file. The JSON base64 path
++      // is cut at 10k chars by the global sanitizer and the server
++      // refuses truncated audio (413 upload_truncated) — found in walk.
++      const q = new URLSearchParams({
++        title: stripForm.title || filename, filename, mediaType: 'audio',
++        privacy: 'private', tier: 'regular', duration: String(peaks.durationSec),
++        tags: 'voice,strip',
++      });
++      const csrfMatch = document.cookie.match(/csrf_token=([^;]+)/);
++      const res = await fetch(`/api/media/upload-raw?${q.toString()}`, {
++        method: 'POST', credentials: 'include',
++        headers: {
++          'Content-Type': blob.type || 'application/octet-stream',
++          ...(csrfMatch ? { 'X-CSRF-Token': decodeURIComponent(csrfMatch[1]) } : {}),
++        },
++        body: blob,
++      });
++      const body: any = await res.json().catch(() => ({}));
++      const mediaId = body?.mediaDTU?.id ?? body?.id;
++      if (!res.ok || !mediaId) {
++        setError(`Audio store failed (${res.status}): ${body?.message || body?.error || 'upload refused'}. Nothing was drawn from it.`);
++        return;
++      }
++      setPendingAudio({
++        mediaId, waveform: peaks.waveform, durationSec: peaks.durationSec,
++        mimeType: blob.type || 'audio/wav', filename,
++      });
++      setNotice(`Stored audio ready: ${filename}, ${peaks.durationSec}s, peaks decoded from the actual file. Add title + lines, then save the strip.`);
++    } catch (e: any) {
++      setError(`Audio store failed: ${String(e?.message || e)}. Nothing was drawn from it.`);
++    } finally { setBusy(false); }
++  };
++
++  const startMic = async () => {
++    if (!consent) { setError('Tick the consent box first — everyone here knows we\'re recording.'); return; }
++    try {
++      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
++      const recorder = new MediaRecorder(stream);
++      chunksRef.current = [];
++      recorder.ondataavailable = (e: any) => { if (e.data.size) chunksRef.current.push(e.data); };
++      recorder.onstop = () => {
++        stream.getTracks().forEach((t) => t.stop());
++        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
++        void ingestAudioBlob(blob, `strip-take-${Date.now()}.webm`);
++      };
++      recorderRef.current = recorder;
++      recorder.start();
++      setRecordingMic(true); setMicSeconds(0);
++      micTimerRef.current = setInterval(() => setMicSeconds((s) => s + 1), 1000);
++    } catch {
++      setError('Microphone unavailable or permission refused. Nothing is recording.');
++    }
++  };
++  const stopMic = () => {
++    recorderRef.current?.stop();
++    setRecordingMic(false);
++    if (micTimerRef.current) clearInterval(micTimerRef.current);
++  };
++
++  const parseLines = (raw: string, mode: string) => raw.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
++    // Timed: "0:42 Dana: text" or "42 Dana: text". Untimed: "Dana: text".
++    const timedMatch = line.match(/^(?:(\d+):([0-5]\d)|(\d+))\s+([^:]{1,60}):\s*(.+)$/);
++    if (mode === 'timed' && timedMatch) {
++      const startSec = timedMatch[3] != null ? Number(timedMatch[3]) : Number(timedMatch[1]) * 60 + Number(timedMatch[2]);
++      return { speaker: timedMatch[4].trim(), text: timedMatch[5].trim(), startSec };
++    }
++    const plain = line.match(/^([^:]{1,60}):\s*(.+)$/);
++    if (plain) return { speaker: plain[1].trim(), text: plain[2].trim(), startSec: 0 };
++    return { speaker: 'Speaker 1', text: line, startSec: 0 };
++  });
++
++  if (loading) return <div role="status" className="min-h-full bg-[#e8e3d5] p-6 text-sm">Threading the paper strip…</div>;
++  if (loadError) {
++    return (
++      <div className="min-h-full bg-[#e8e3d5] p-6">
++        <p role="alert" className="rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">
++          The strip cabinet could not load: {loadError}
++        </p>
++        <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: CHART }}
++          onClick={() => { setLoading(true); setLoadError(''); load().catch((e) => setLoadError(String(e.message || e))).finally(() => setLoading(false)); }}>
++          Retry
++        </button>
++      </div>
++    );
++  }
++
++  const stripVisual = (rec: any, compact = false) => {
++    const duration = rec.durationSec || 0;
++    const timed = rec.timing.kind === 'timed' || rec.timing.kind === 'live';
++    if (!rec.hasAudio && !timed) {
++      return (
++        <div className="rounded-lg border border-dashed border-[#a39a7d] bg-[#faf7ec] px-4 py-5 text-center">
++          <p className="font-extrabold">{rec.timing.kind === 'untimed' ? 'Untimed — no audio / No strip' : 'Timing not stated — no strip'}</p>
++          <p className="mt-1 text-sm text-[#57523e]">{rec.stripNote}</p>
++        </div>
++      );
++    }
++    const speakers = [...new Set(rec.segments.map((g: any) => g.speaker))];
++    const spans = rec.segments.map((g: any, i: number) => {
++      const end = i + 1 < rec.segments.length ? rec.segments[i + 1].startSec : Math.max(duration, g.startSec);
++      return { ...g, end, width: duration > 0 ? Math.max(0, (Math.min(end, duration) - g.startSec) / duration) * 100 : 0, left: duration > 0 ? (g.startSec / duration) * 100 : 0 };
++    });
++    return (
++      <div className="overflow-hidden rounded-lg border border-[#26241c] bg-[#faf7ec]">
++        <div className="relative h-28 px-2 pt-2" aria-label={rec.hasAudio ? 'Stored audio peaks strip' : 'Speaker timecode bands strip'}>
++          {rec.hasAudio && rec.audio?.waveform ? (
++            <div className="flex h-20 items-end gap-[1px]">
++              {rec.audio.waveform.map((peak: number, i: number) => (
++                <span key={i} className="flex-1 rounded-t-sm bg-[#3f3d33]"
++                  style={{ height: `${Math.max(3, peak * 100)}%`, opacity: 0.35 + peak * 0.65 }} />
++              ))}
++            </div>
++          ) : (
++            <div className="relative h-20" style={{ backgroundImage: 'repeating-linear-gradient(to right, rgba(87,82,62,0.14) 0 1px, transparent 1px 5%)' }}>
++              {spans.map((g: any) => (
++                <span key={g.id} title={`${g.speaker} ${fmtTime(g.startSec)}`}
++                  className="absolute top-3 flex h-11 items-center overflow-hidden rounded-sm border border-[#faf7ec] px-2 text-[11px] font-bold text-[#faf7ec]"
++                  style={{
++                    left: `${g.left}%`, width: `${Math.max(g.width, 0.8)}%`,
++                    backgroundColor: BAND[speakers.indexOf(g.speaker) % BAND.length],
++                    backgroundImage: 'repeating-linear-gradient(to right, rgba(250,247,236,0.16) 0 2px, transparent 2px 7px)',
++                  }}>
++                  {g.width > 14 ? `${g.speaker} · ${fmtTime(g.startSec)}` : ''}
++                </span>
++              ))}
++            </div>
++          )}
++          {duration > 0 && (
++            <span aria-hidden="true" className="absolute top-0 h-full w-[2px]" style={{ left: `calc(${(playhead / duration) * 100}% )`, backgroundColor: CHART }} />
++          )}
++          <span className="absolute bottom-1 left-2 text-[11px] font-bold text-[#57523e]">0:00</span>
++          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#57523e]">{fmtTime(duration / 2)}</span>
++          <span className="absolute bottom-1 right-2 text-[11px] font-bold text-[#57523e]">{fmtTime(duration)}</span>
++        </div>
++        {!compact && speakers.length > 0 && (
++          <div className="space-y-1 border-t border-[#d8d2bd] px-3 py-2">
++            {speakers.map((name: string, si: number) => (
++              <div key={name} className="relative h-4">
++                <span className="absolute left-0 top-0 w-24 truncate text-[11px] font-bold">{name}</span>
++                <span className="absolute left-24 right-0 top-0 h-4">
++                  {spans.filter((g: any) => g.speaker === name).map((g: any) => (
++                    <span key={g.id} className="absolute top-0.5 h-3 rounded-sm"
++                      style={{ left: `${g.left}%`, width: `${Math.max(g.width, 0.8)}%`, backgroundColor: BAND[si % BAND.length] }} />
++                  ))}
++                </span>
++              </div>
++            ))}
++          </div>
++        )}
++        <p className="border-t border-[#d8d2bd] px-3 py-1.5 text-[11px] text-[#57523e]">
++          {rec.stripNote} Caption: the strip is drawn only from stored audio peaks or stated timecodes — untimed transcripts get no strip.
++        </p>
++      </div>
++    );
++  };
++
++  const transcriptList = (rec: any, editable: boolean) => (
++    <div>
++      {rec.segments.map((g: any) => {
++        const active = selectedSegmentId === g.id
++          || (g.startSec != null && playhead >= g.startSec
++            && (rec.segments[rec.segments.indexOf(g) + 1]?.startSec == null || playhead < rec.segments[rec.segments.indexOf(g) + 1].startSec)
++            && rec.hasAudio);
++        return (
++          <article key={g.id} className={`rounded-lg px-3 py-2.5 ${active ? 'bg-[#eef3d8]' : ''} ${g.highlighted ? 'shadow-[inset_3px_0_0_#84cc16]' : ''}`}>
++            <p className="flex flex-wrap items-center gap-2 text-sm">
++              <button type="button" className="font-mono font-bold text-[#57523e] underline-offset-2 hover:underline"
++                aria-label={`Select line at ${fmtTime(g.startSec)} by ${g.speaker}`}
++                onClick={() => {
++                  setSelectedSegmentId(g.id);
++                  if (g.startSec != null) {
++                    setPlayhead(g.startSec);
++                    if (audioRef.current && rec.hasAudio) {
++                      audioRef.current.currentTime = g.startSec;
++                      void audioRef.current.play().catch(() => {});
++                    }
++                  }
++                }}>
++                {fmtTime(g.startSec)}
++              </button>
++              <strong>{g.speaker}</strong>
++              {g.speakerSource === 'voiceprint' && <span className={chip}>voiceprint-labelled</span>}
++              {g.highlighted && <span className={chip}>highlight</span>}
++            </p>
++            {editDraft[g.id] != null ? (
++              <span className="mt-1 flex gap-2">
++                <input aria-label={`Edit line by ${g.speaker}`} className={inputCls} value={editDraft[g.id]}
++                  onChange={(e) => setEditDraft({ ...editDraft, [g.id]: e.target.value })} />
++                <button type="button" disabled={busy} className={btnQuiet} onClick={() => {
++                  const text = editDraft[g.id];
++                  setEditDraft((d) => { const next = { ...d }; delete next[g.id]; return next; });
++                  void act(() => runRaw('segment-edit', { recordingId: rec.id, segmentId: g.id, text }))
++                    .then((r) => r && setNotice('Line edited. The old summary was cleared — summarize again from the new words.'));
++                }}>Save line</button>
++              </span>
++            ) : (
++              <p className="mt-0.5 text-[15px] leading-relaxed">{g.text}</p>
++            )}
++            {editable && (
++              <p className="mt-1 flex flex-wrap gap-3">
++                <button type="button" disabled={busy} className={btnLink}
++                  onClick={() => act(() => runRaw('highlight-toggle', { recordingId: rec.id, segmentId: g.id }))
++                    .then((r) => r && setNotice(r.data.highlighted ? 'Highlighted — highlights become summary key points.' : 'Highlight removed.'))}>
++                  {g.highlighted ? 'Unhighlight' : 'Highlight'}
++                </button>
++                <button type="button" className={btnLink} onClick={() => setEditDraft({ ...editDraft, [g.id]: g.text })}>Edit</button>
++                <button type="button" className={btnLink}
++                  onClick={() => copyText(`"${g.text}" — ${g.speaker}${g.startSec != null ? `, ${fmtTime(g.startSec)}` : ''} (${rec.title})`, 'Quote')}>
++                  Copy quote
++                </button>
++                <button type="button" className={btnLink} onClick={() => setSelectedSegmentId(g.id)}>Comment</button>
++              </p>
++            )}
++          </article>
++        );
++      })}
++      {rec.segments.length === 0 && <p className="py-3 text-sm text-[#57523e]">Stored audio with no transcript lines yet. Add lines in Record or edit after import.</p>}
++    </div>
++  );
++
++  return (
++    <div className="min-h-full bg-[#e8e3d5] text-[#26241c]">
++      <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <div className="rounded-t-xl bg-[#26241c] px-4 py-2.5 text-[#f4f1e6]">
++          <span className="flex flex-wrap items-center gap-3">
++            <strong className="tracking-wide">SOUND SPECTROGRAPH</strong>
++            <span className="text-xs text-[#c9c2a8]">{recordings.length} strip{recordings.length === 1 ? '' : 's'} · {recordings.filter((r) => r.hasAudio).length} with stored audio · {(board?.sharedWithMe || []).length} shared with you</span>
++            <button type="button" className={`${btnMain} ml-auto`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>
++              ● Record
++            </button>
++          </span>
++        </div>
++        <nav aria-label="Voice rooms" className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#c9c2a8] bg-[#f4f1e6] px-2">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#84cc16]' : 'text-[#7a7358] hover:text-[#26241c]'}`}>
++              {r.label}{r.id === 'shared' && (board?.sharedWithMe || []).length ? ` (${board.sharedWithMe.length})` : ''}
++            </button>
++          ))}
++        </nav>
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#84cc16]/60 bg-white px-3 py-2 text-sm font-medium text-[#365314]">{notice}</p>}
++
++        {room === 'strips' && selected && (
++          <section aria-label="Selected strip" className={`${panel} mt-4 p-4`}>
++            <span className="flex flex-wrap items-baseline gap-3">
++              <h2 className="text-2xl font-extrabold">{selected.title}</h2>
++              <span className="flex flex-wrap gap-1.5">
++                <span className={chip}>{selected.timing.kind} · {selected.timing.source}</span>
++                <span className={chip}>{selected.consent ? `consent recorded ${new Date(selected.consent.at).toLocaleDateString()}` : 'consent not recorded'}</span>
++                {selected.durationSec ? <span className={chip}>{fmtTime(selected.durationSec)}</span> : null}
++                <span className={chip}>{selected.segments.length} lines</span>
++              </span>
++            </span>
++            <div className="mt-3">{stripVisual(selected)}</div>
++            {selected.hasAudio && selected.audio?.mediaId && (
++              <audio ref={audioRef} className="mt-3 w-full" controls
++                src={`/api/media/${encodeURIComponent(selected.audio.mediaId)}/stream`}
++                onTimeUpdate={(e) => setPlayhead((e.target as HTMLAudioElement).currentTime)} />
++            )}
++            {!selected.consent && (
++              <p className="mt-3 rounded bg-[#fdf3d7] px-3 py-2 text-sm">
++                Consent was not recorded for this strip.
++                <button type="button" disabled={busy} className={`${btnLink} ml-2`}
++                  onClick={() => act(() => runRaw('strip-consent', { id: selected.id, confirmed: true }))}>
++                  Record consent confirmation now
++                </button>
++              </p>
++            )}
++          </section>
++        )}
++        {room === 'strips' && (
++          <section aria-label="Strips" className="mt-4 grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
++            <div className={`${panel} h-fit p-3`}>
++              <h2 className="text-lg font-extrabold">Strips <span className={chip}>{recordings.length} recordings</span></h2>
++              <label className={`${labelCls} mt-3`} htmlFor="strip-search">Search strips</label>
++              <input id="strip-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)}
++                placeholder="Title, speaker, or words…" />
++              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Strip filter">
++                {([['all', 'All'], ['timed', 'Timed'], ['untimed', 'Untimed'], ['audio', 'With audio'], ['highlights', 'Highlights']] as const).map(([id, label]) => (
++                  <button key={id} type="button" onClick={() => setFilter(id)}
++                    className={`min-h-11 rounded-full border px-3 py-1.5 text-sm ${filter === id ? 'border-[#26241c] bg-[#26241c] font-bold text-white' : 'border-[#c9c2a8] bg-white'}`}>
++                    {label}
++                  </button>
++                ))}
++              </div>
++              <p className="mt-2 text-xs text-[#57523e]">
++                Showing {Math.min(visible.length, 12)} of {visible.length}
++                {visible.length > 12 ? ` — ${visible.length - 12} more, search to narrow` : ''} · {recordings.length} total
++              </p>
++              <div className="mt-2 space-y-2">
++                {visible.slice(0, 12).map((r) => (
++                  <button key={r.id} type="button" onClick={() => { setSelectedId(r.id); setSelectedSegmentId(''); setPlayhead(0); }}
++                    aria-label={`Open strip ${r.title}`}
++                    className={`w-full rounded-lg border bg-white p-3 text-left ${selected?.id === r.id ? 'border-[#26241c] outline outline-1 outline-[#26241c]' : 'border-[#d8d2bd]'}`}>
++                    <span className="block truncate font-extrabold">{r.title}</span>
++                    <span className="mt-0.5 block text-xs text-[#57523e]">
++                      {new Date(r.createdAt).toLocaleDateString()} · {r.segments.length} lines
++                      {r.durationSec ? ` · ${fmtTime(r.durationSec)}` : ' · untimed'}
++                    </span>
++                    <span className="mt-1.5 flex flex-wrap gap-1">
++                      <span className={chip}>{r.hasAudio ? 'stored audio' : r.timing.kind === 'timed' || r.timing.kind === 'live' ? 'timecode bands' : 'no strip'}</span>
++                      {r.segments.some((g: any) => g.highlighted) && <span className={chip}>{r.segments.filter((g: any) => g.highlighted).length} highlights</span>}
++                      {r.share && <span className={chip}>shared · {r.share.collaborators.length}</span>}
++                      {!r.consent && <span className={chip}>consent not recorded</span>}
++                    </span>
++                  </button>
++                ))}
++                {visible.length === 0 && (
++                  <p className="rounded-lg bg-white p-3 text-sm text-[#57523e]">
++                    No strips yet. Record with consent, upload stored audio, or enter a timed/untimed transcript in Record — nothing is drawn from invented audio.
++                  </p>
++                )}
++              </div>
++              <div className="mt-3 border-t border-[#d8d2bd] pt-3">
++                <span className="flex flex-wrap gap-2">
++                  <button type="button" disabled={busy} className={btnQuiet} onClick={async () => {
++                    const r = await act(() => runRaw('strip-export'), false);
++                    if (!r?.data?.content) return;
++                    const blob = new Blob([r.data.content], { type: 'application/json' });
++                    const url = URL.createObjectURL(blob);
++                    const a = document.createElement('a');
++                    a.href = url; a.download = r.data.filename || 'voice-strips.json'; a.click();
++                    URL.revokeObjectURL(url);
++                  }}>Download strips export</button>
++                  <label className={`${btnQuiet} cursor-pointer`}>
++                    Import strips
++                    <input type="file" accept="application/json" className="hidden" aria-label="Import strips file"
++                      onChange={async (e) => {
++                        const file = e.target.files?.[0];
++                        e.target.value = '';
++                        if (!file) return;
++                        try {
++                          const parsed = JSON.parse(await file.text());
++                          await act(() => runRaw('strip-import', { recordings: parsed.recordings || parsed }));
++                        } catch { setError('That file is not a Voice strips export (JSON with a recordings array).'); }
++                      }} />
++                  </label>
++                </span>
++                <p className="mt-1.5 text-[11px] text-[#7a7358]">Export carries provenance + consent. Voiceprint vectors and audio files never travel in JSON.</p>
++              </div>
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              {selected ? (
++                <>
++                  <div className={`${panel} p-4`}>
++                    <h3 className="font-extrabold">Transcript · {selected.segments.length} lines</h3>
++                    <p className="text-xs text-[#57523e]">
++                      {selected.hasAudio ? 'Click a timecode to play from there. Playing line is soft-highlighted, never underlined.'
++                        : 'Click a line to select it for comments. No stored audio, so nothing plays.'}
++                    </p>
++                    <div className="mt-2">{transcriptList(selected, true)}</div>
++                  </div>
++                </>
++              ) : (
++                <div className={`${panel} p-6 text-center`}>
++                  <p className="text-lg font-extrabold">The paper strip is blank</p>
++                  <p className="mx-auto mt-1 max-w-md text-sm text-[#57523e]">No recording selected. Strips appear only from stored audio or stated timecodes — untimed transcripts are kept honestly strip-less.</p>
++                  <button type="button" className={`${btnMain} mt-4`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>● Record</button>
++                </div>
++              )}
++            </div>
++
++            <div className="space-y-4">
++              {selected && (
++                <>
++                  <div className={`${panel} p-4`}>
++                    <h3 className="font-extrabold">Summary</h3>
++                    {selected.summary ? (
++                      <div className="mt-2 text-sm">
++                        {selected.summary.tldr && <p className="font-medium">{selected.summary.tldr}</p>}
++                        <ul className="mt-1 list-disc space-y-1 pl-5">
++                          {(selected.summary.keyPoints || []).map((k: string, i: number) => <li key={i}>{k}</li>)}
++                        </ul>
++                        <p className="mt-2 text-[11px] text-[#7a7358]">
++                          {selected.summary.tldr ? 'AI summary (opt-in)' : 'Deterministic extractive summary — highlights first, else central sentences. Not AI-written.'}
++                          {' '}Composed {new Date(selected.summary.composedAt).toLocaleString()}.
++                        </p>
++                      </div>
++                    ) : <p className="mt-1 text-sm text-[#57523e]">No summary yet. Highlights become key points; otherwise central sentences are extracted — labelled, not dressed as AI.</p>}
++                    <span className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" disabled={busy || selected.segments.length === 0} className={btnMain} style={{ backgroundColor: CHART }}
++                        onClick={() => act(() => runRaw('recording-summary', { id: selected.id }))
++                          .then((r) => r && setNotice('Summary composed from the transcript words — highlights or central sentences, action cues quoted with who said them.'))}>
++                        Summarize
++                      </button>
++                      <button type="button" disabled={busy || selected.segments.length === 0} className={btnQuiet}
++                        onClick={() => act(() => runRaw('recording-summary-llm', { id: selected.id }))
++                          .then((r) => r && setNotice('AI summary composed (opt-in) and labelled as AI.'))}>
++                        AI summary (opt-in)
++                      </button>
++                      {selected.summary && (
++                        <button type="button" className={btnQuiet}
++                          onClick={() => copyText([
++                            selected.title,
++                            ...(selected.summary.keyPoints || []).map((k: string) => `- ${k}`),
++                            ...((selected.summary.actionItems || []).map((a: any) => `Action (${a.speaker} said): ${a.text}`)),
++                          ].join('\n'), 'Notes')}>
++                          Copy notes
++                        </button>
++                      )}
++                    </span>
++                    <p className="mt-1.5 text-[11px] text-[#7a7358]">AI summary sends the transcript to the configured model. Deterministic summary stays in Concord. Copy notes sends nothing.</p>
++                    {(selected.summary?.actionItems || []).length > 0 && (
++                      <div className="mt-3 border-t border-[#d8d2bd] pt-2">
++                        <h4 className="text-sm font-extrabold">Action items — cue-matched quotes</h4>
++                        {selected.summary.actionItems.map((a: any, i: number) => (
++                          <p key={i} className="mt-1 text-sm">“{a.text}” <span className="text-xs text-[#57523e]">— {a.speaker} said it (owner not assigned by Concord)</span></p>
++                        ))}
++                      </div>
++                    )}
++                  </div>
++
++                  <div className={`${panel} p-4`}>
++                    <h3 className="font-extrabold">{selected.talkTime ? 'Talk time — segment spans' : 'Word share — untimed, not talk time'}</h3>
++                    {(selected.talkTime || selected.wordShare || []).map((t: any) => (
++                      <p key={t.speaker} className="mt-1.5 flex items-center gap-2 text-sm">
++                        <span className="w-24 truncate font-bold">{t.speaker}</span>
++                        <span className="h-2 flex-1 overflow-hidden rounded bg-white">
++                          <span className="block h-full bg-[#57523e]" style={{ width: `${t.share}%` }} />
++                        </span>
++                        <span>{selected.talkTime ? `${fmtTime(t.seconds)} · ` : `${t.words} words · `}{t.share}%</span>
++                      </p>
++                    ))}
++                    <p className="mt-1.5 text-[11px] text-[#7a7358]">
++                      {selected.talkTime
++                        ? `Spans run to the next line or ${fmtTime(selected.durationSec)}; shares sum to 100 on that basis. Overlap is not measured.`
++                        : 'No timecodes, so no talk time is claimed — shares are of transcript words.'}
++                    </p>
++                    <h4 className="mt-3 text-sm font-extrabold">Speakers + consent</h4>
++                    {[...new Set(selected.segments.map((g: any) => g.speaker))].map((name: string) => (
++                      <p key={name} className="mt-1 text-sm"><strong>{name}</strong> — {speakerConsent(name)}</p>
++                    ))}
++                  </div>
++
++                  <div className={`${panel} p-4`}>
++                    <h3 className="font-extrabold">Shared</h3>
++                    <p className="mt-1 text-sm text-[#57523e]">
++                      {selected.share
++                        ? `${selected.share.collaborators.length} collaborator account${selected.share.collaborators.length === 1 ? '' : 's'} can open, play and comment. ${selected.share.commentCount} comments.`
++                        : 'Not shared. Adding an account id lets that account open it in Shared with me — Concord notifies nobody.'}
++                    </p>
++                    {selected.share?.collaborators.map((cid: string) => (
++                      <p key={cid} className="mt-1 flex items-center gap-2 text-sm">
++                        <span className="truncate font-mono text-xs">{cid}</span>
++                        <button type="button" disabled={busy} className={btnLink}
++                          onClick={() => act(() => runRaw('recording-unshare', { id: selected.id, collaborator: cid }))
++                            .then((r) => r && setNotice(`Removed ${cid}. Their access ends; comments they left stay.`))}>
++                          Remove
++                        </button>
++                      </p>
++                    ))}
++                    <form className="mt-2 flex gap-2" onSubmit={(e) => {
++                      e.preventDefault();
++                      act(() => runRaw('recording-share', { id: selected.id, collaborators: [shareForm.trim()] }))
++                        .then((r) => { if (r) { setNotice(`Shared with account ${shareForm.trim()}. Nobody was notified — tell them yourself.`); setShareForm(''); } });
++                    }}>
++                      <input aria-label="Collaborator account id" className={inputCls} value={shareForm}
++                        onChange={(e) => setShareForm(e.target.value)} placeholder="Collaborator account id" required />
++                      <button type="submit" disabled={busy} className={btnQuiet}>Share</button>
++                    </form>
++                    {selected.share && (
++                      <button type="button" disabled={busy} className={`${btnLink} mt-2`}
++                        onClick={() => act(() => runRaw('recording-unshare', { id: selected.id }))
++                          .then((r) => r && setNotice('Unshared. Collaborators can no longer open this strip.'))}>
++                        Unshare entirely
++                      </button>
++                    )}
++                    <h4 className="mt-4 text-sm font-extrabold">Comments{selectedSegmentId ? ' on selected line' : ''}</h4>
++                    {(selected.share?.comments || [])
++                      .filter((c: any) => !selectedSegmentId || c.segmentId === selectedSegmentId)
++                      .map((c: any) => (
++                        <p key={c.id} className="mt-1.5 border-b border-[#e8e3d5] pb-1.5 text-sm">
++                          {c.body} <span className="block text-[11px] text-[#7a7358]">{new Date(c.createdAt).toLocaleString()}</span>
++                          <button type="button" disabled={busy} className={btnLink}
++                            onClick={() => act(() => runRaw('segment-comment-delete', { recordingId: selected.id, commentId: c.id }))
++                              .then((r) => r && setNotice('Comment deleted.'))}>Delete</button>
++                        </p>
++                      ))}
++                    {selectedSegmentId ? (
++                      <form className="mt-2 flex gap-2" onSubmit={(e) => {
++                        e.preventDefault();
++                        act(() => runRaw('segment-comment-add', { recordingId: selected.id, segmentId: selectedSegmentId, body: commentForm }))
++                          .then((r) => { if (r) { setNotice('Comment recorded on that line. Nobody was notified.'); setCommentForm(''); } });
++                      }}>
++                        <input aria-label="Comment on selected line" className={inputCls} value={commentForm} required
++                          onChange={(e) => setCommentForm(e.target.value)} placeholder="Comment on selected line" />
++                        <button type="submit" disabled={busy} className={btnQuiet}>Comment</button>
++                      </form>
++                    ) : <p className="mt-1 text-xs text-[#7a7358]">Select a transcript line to comment on it.</p>}
++                  </div>
++
++                  <div className={`${panel} p-4`}>
++                    <h3 className="font-extrabold">Translate transcript</h3>
++                    <p className="mt-1 text-xs text-[#57523e]">Sends up to 60 lines to the MyMemory translation service — outside Concord. Original lines are kept; translation is labelled machine output.</p>
++                    {selected.translations.map((t: any) => (
++                      <p key={t.targetLang} className="mt-1 text-sm">{t.sourceLang} → {t.targetLang} · {t.segmentCount} lines{t.partial ? ' (partial — 60-line limit)' : ''} · {new Date(t.translatedAt).toLocaleDateString()}</p>
++                    ))}
++                    <form className="mt-2 flex gap-2" onSubmit={(e) => {
++                      e.preventDefault();
++                      act(() => runRaw('transcript-translate', { id: selected.id, targetLang: translateForm, sourceLang: 'en', persist: true }))
++                        .then((r) => r && setNotice(`Machine translation stored (${translateForm})${r.data.translation?.partial ? ' — partial, first 60 lines' : ''}. Check it before quoting.`));
++                    }}>
++                      <input aria-label="Target language code" className={inputCls} value={translateForm} maxLength={8}
++                        onChange={(e) => setTranslateForm(e.target.value.toLowerCase())} placeholder="es" required />
++                      <button type="submit" disabled={busy} className={btnQuiet}>Translate (external)</button>
++                    </form>
++                    <div className="mt-4 border-t border-[#d8d2bd] pt-3">
++                      <form className="flex gap-2" onSubmit={(e) => {
++                        e.preventDefault();
++                        act(() => runRaw('recording-rename', { id: selected.id, title: renameForm }))
++                          .then((r) => { if (r) { setNotice(`Renamed to ${renameForm}.`); setRenameForm(''); } });
++                      }}>
++                        <input aria-label="New strip title" className={inputCls} value={renameForm} required
++                          onChange={(e) => setRenameForm(e.target.value)} placeholder="New title" />
++                        <button type="submit" disabled={busy} className={btnQuiet}>Rename</button>
++                      </form>
++                      <button type="button" disabled={busy} className={`${btnLink} mt-2`}
++                        onClick={() => act(() => runRaw('recording-delete', { id: selected.id }))
++                          .then((r) => { if (r) { setNotice(`Strip deleted: ${selected.title}. Stored audio file, if any, is not deleted by this.`); setSelectedId(''); } })}>
++                        Delete strip
++                      </button>
++                    </div>
++                  </div>
++                </>
++              )}
++            </div>
++          </section>
++        )}
++
++        {room === 'record' && (
++          <section aria-label="Record" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h2 className="text-xl font-extrabold">Record a strip</h2>
++              <p className="mt-1 rounded bg-[#fdf3d7] px-3 py-2 text-sm">
++                Recording notice: only record people who know. Stored audio files go to the Concord server as private media.
++                Live captions use your browser's speech service — in Chrome that can send speech to Google. Typed lines stay here.
++              </p>
++              <label className="mt-3 flex min-h-11 items-center gap-2 text-sm font-bold">
++                <input type="checkbox" className="h-5 w-5 accent-[#65a30d]" checked={consent}
++                  onChange={(e) => setConsent(e.target.checked)} />
++                Everyone here knows we're recording
++              </label>
++              <span className="mt-2 flex flex-wrap items-center gap-2">
++                {!recordingMic ? (
++                  <button type="button" disabled={busy || !consent} className={btnMain} style={{ backgroundColor: CHART }} onClick={startMic}>
++                    ● Record with microphone
++                  </button>
++                ) : (
++                  <button type="button" className={btnMain} style={{ backgroundColor: CHART }} onClick={stopMic}>
++                    ■ Stop ({fmtTime(micSeconds)})
++                  </button>
++                )}
++                <label className={`${btnQuiet} cursor-pointer ${!consent ? 'pointer-events-none opacity-50' : ''}`}>
++                  Upload audio file
++                  <input type="file" accept="audio/*" className="hidden" aria-label="Upload audio file"
++                    onChange={(e) => {
++                      const file = e.target.files?.[0];
++                      e.target.value = '';
++                      if (file) void ingestAudioBlob(file, file.name);
++                    }} />
++                </label>
++              </span>
++              {pendingAudio && (
++                <p className="mt-2 rounded bg-white px-3 py-2 text-sm">
++                  Stored audio ready: <strong>{pendingAudio.filename}</strong> · {pendingAudio.durationSec}s · {pendingAudio.waveform.length} peaks decoded from the file.
++                  <button type="button" className={`${btnLink} ml-2`} onClick={() => setPendingAudio(null)}>Detach</button>
++                </p>
++              )}
++              <form className="mt-4" onSubmit={(e) => {
++                e.preventDefault();
++                const segments = parseLines(stripForm.lines, stripForm.mode);
++                act(() => runRaw('strip-create', {
++                  title: stripForm.title, mode: stripForm.mode, consentConfirmed: consent,
++                  segments, audio: pendingAudio || undefined,
++                  durationSec: pendingAudio?.durationSec ?? (stripForm.durationSec ? Number(stripForm.durationSec) : undefined),
++                })).then((r) => {
++                  if (r) {
++                    setStripForm({ title: '', mode: 'timed', lines: '', durationSec: '' });
++                    setPendingAudio(null);
++                    setRoom('strips');
++                  }
++                });
++              }}>
++                <label className={labelCls} htmlFor="strip-title">Strip title</label>
++                <input id="strip-title" required className={inputCls} value={stripForm.title}
++                  onChange={(e) => setStripForm({ ...stripForm, title: e.target.value })} placeholder="e.g. Planning — paper feed" />
++                <label className={`${labelCls} mt-3`} htmlFor="strip-mode">Timing</label>
++                <select id="strip-mode" aria-label="Timing mode" className={`${inputCls} min-h-11`} value={stripForm.mode}
++                  onChange={(e) => setStripForm({ ...stripForm, mode: e.target.value })}>
++                  <option value="timed">Timed — I have real timecodes</option>
++                  <option value="untimed">Untimed — no timecodes, no strip</option>
++                </select>
++                {stripForm.mode === 'timed' && !pendingAudio && (
++                  <>
++                    <label className={`${labelCls} mt-3`} htmlFor="strip-duration">Total duration seconds (for talk-time spans)</label>
++                    <input id="strip-duration" type="number" min="0" className={inputCls} value={stripForm.durationSec}
++                      onChange={(e) => setStripForm({ ...stripForm, durationSec: e.target.value })} placeholder="e.g. 100" />
++                  </>
++                )}
++                <label className={`${labelCls} mt-3`} htmlFor="strip-lines">
++                  Transcript lines {stripForm.mode === 'timed' ? '(one per line: 0:00 Dana: words)' : '(one per line: Dana: words)'}
++                </label>
++                <textarea id="strip-lines" className={inputCls} rows={6} value={stripForm.lines}
++                  onChange={(e) => setStripForm({ ...stripForm, lines: e.target.value })}
++                  placeholder={stripForm.mode === 'timed'
++                    ? '0:00 Dana: We will ship the strip on Friday.\n0:58 Jonas: I will check the paper feed.'
++                    : 'Dana: Notes from the field.\nJonas: Agreed, follow up tomorrow.'} />
++                <button type="submit" disabled={busy || !consent} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: CHART }}>
++                  Save strip
++                </button>
++                <p className="mt-1.5 text-[11px] text-[#7a7358]">Timed lines must increase. Untimed lines get no strip and no invented timecodes. Consent tick is recorded with the strip.</p>
++              </form>
++            </div>
++
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Live session</h3>
++                <p className="mt-1 text-sm text-[#57523e]">
++                  Browser captions if supported (Chrome/Edge; speech may go to Google), or type final lines yourself with elapsed seconds.
++                  Finalizing mints a timed strip from real elapsed seconds. Ending keeps words, mints nothing.
++                </p>
++                {!liveSession ? (
++                  <form className="mt-3 flex gap-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    if (!consent) { setError('Tick the consent box first — everyone here knows we\'re recording.'); return; }
++                    act(() => runRaw('live-start', { title: liveTitle || undefined, language: 'en-US' }), false)
++                      .then((r) => {
++                        if (!r) return;
++                        setLiveSession(r.data.session);
++                        setLiveLines([]);
++                        liveStartRef.current = Date.now();
++                        setNotice(`Live session started: ${r.data.session.title}. Consent tick recorded in this room; finalize to mint the strip.`);
++                        const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
++                        if (Ctor) {
++                          const rec = new Ctor();
++                          rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US';
++                          rec.onresult = (ev: any) => {
++                            for (let i = ev.resultIndex; i < ev.results.length; i++) {
++                              if (!ev.results[i].isFinal) continue;
++                              const text = ev.results[i][0].transcript.trim();
++                              const atSec = Math.round((Date.now() - liveStartRef.current) / 1000);
++                              void runRaw('live-append', { sessionId: r.data.session.id, text, isFinal: true, speaker: 'Speaker 1', atSec })
++                                .then(() => setLiveLines((lines) => [...lines, { speaker: 'Speaker 1', text, atSec }]))
++                                .catch(() => {});
++                            }
++                          };
++                          recognitionRef.current = rec;
++                          try { rec.start(); } catch { /* typed lines still work */ }
++                        }
++                      });
++                  }}>
++                    <input aria-label="Live session title" className={inputCls} value={liveTitle}
++                      onChange={(e) => setLiveTitle(e.target.value)} placeholder="Live session title" />
++                    <button type="submit" disabled={busy || !consent} className={btnMain} style={{ backgroundColor: CHART }}>Start live</button>
++                  </form>
++                ) : (
++                  <div className="mt-3">
++                    <p className="text-sm"><strong>{liveSession.title}</strong> · {liveLines.length} final lines · elapsed {fmtTime(Math.round((Date.now() - liveStartRef.current) / 1000))}</p>
++                    {liveLines.map((l, i) => (
++                      <p key={i} className="mt-1 text-sm"><span className="font-mono font-bold text-[#57523e]">{fmtTime(l.atSec)}</span> <strong>{l.speaker}:</strong> {l.text}</p>
++                    ))}
++                    <form className="mt-3 grid gap-2 sm:grid-cols-[140px_1fr_90px_auto]" onSubmit={(e) => {
++                      e.preventDefault();
++                      const atSec = liveForm.atSec === '' ? Math.round((Date.now() - liveStartRef.current) / 1000) : Number(liveForm.atSec);
++                      act(() => runRaw('live-append', {
++                        sessionId: liveSession.id, text: liveForm.text, isFinal: true,
++                        speaker: liveForm.speaker, atSec,
++                      }), false).then((r) => {
++                        if (r) {
++                          setLiveLines((lines) => [...lines, { speaker: liveForm.speaker, text: liveForm.text, atSec }]);
++                          setLiveForm({ ...liveForm, text: '', atSec: '' });
++                        }
++                      });
++                    }}>
++                      <input aria-label="Live line speaker" className={inputCls} value={liveForm.speaker}
++                        onChange={(e) => setLiveForm({ ...liveForm, speaker: e.target.value })} placeholder="Speaker" required />
++                      <input aria-label="Live line text" className={inputCls} value={liveForm.text}
++                        onChange={(e) => setLiveForm({ ...liveForm, text: e.target.value })} placeholder="Final line words" required />
++                      <input aria-label="Live line seconds" type="number" min="0" className={inputCls} value={liveForm.atSec}
++                        onChange={(e) => setLiveForm({ ...liveForm, atSec: e.target.value })} placeholder="sec" />
++                      <button type="submit" disabled={busy} className={btnQuiet}>Add line</button>
++                    </form>
++                    <span className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" disabled={busy || liveLines.length === 0} className={btnMain} style={{ backgroundColor: CHART }}
++                        onClick={() => {
++                          recognitionRef.current?.stop?.();
++                          act(() => runRaw('live-finalize', { sessionId: liveSession.id }))
++                            .then((r) => {
++                              if (r) {
++                                setNotice(`Live session finalized as strip: ${r.data.recording.title}. Timecodes are real elapsed seconds.`);
++                                setLiveSession(null); setLiveLines([]); setRoom('strips');
++                              }
++                            });
++                        }}>
++                        Finalize as strip
++                      </button>
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => {
++                          recognitionRef.current?.stop?.();
++                          act(() => runRaw('live-end', { sessionId: liveSession.id }))
++                            .then((r) => { if (r) { setNotice('Live session ended. Words preserved, no strip minted.'); setLiveSession(null); setLiveLines([]); } });
++                        }}>
++                        End without strip
++                      </button>
++                    </span>
++                  </div>
++                )}
++                {(board?.liveSessions || []).length > 0 && (
++                  <p className="mt-3 text-xs text-[#57523e]">
++                    Sessions: {board.liveSessions.map((g: any) => `${g.title} (${g.status}, ${g.wordCount} lines)`).join(' · ')}
++                  </p>
++                )}
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Meetings to record</h3>
++                <p className="mt-1 text-sm text-[#57523e]">Schedule here, remind via Calendar, then open a live session in this room at the time. No bot joins your external meeting — that claim is not made.</p>
++                {(board?.meetings || []).map((m: any) => (
++                  <div key={m.id} className="mt-2 border-b border-[#e8e3d5] pb-2 text-sm">
++                    <p><strong>{m.title}</strong> · {new Date(m.startAt).toLocaleString()} · {m.durationMin} min · <span className={chip}>{m.botStatus}</span></p>
++                    <p className="mt-1 flex flex-wrap gap-3">
++                      <button type="button" disabled={busy} className={btnLink} onClick={() => {
++                        const d = new Date(m.startAt);
++                        act(() => runRaw('strip-calendar', {
++                          title: m.title, date: d.toISOString().slice(0, 10),
++                          time: d.toISOString().slice(11, 16),
++                        }), false);
++                      }}>Add Calendar reminder</button>
++                      {m.botStatus === 'scheduled' && (
++                        <button type="button" disabled={busy} className={btnLink}
++                          onClick={() => {
++                            if (!consent) { setError('Tick the consent box first — everyone here knows we\'re recording.'); return; }
++                            act(() => runRaw('meeting-bot-join', { id: m.id }), false).then((r) => {
++                              if (r) {
++                                setLiveSession(r.data.session);
++                                setLiveLines([]);
++                                liveStartRef.current = Date.now();
++                                setNotice(`Live session opened here for ${m.title}. No bot joined any external meeting — captions/typed lines happen in this room.`);
++                              }
++                            });
++                          }}>
++                          Open live session here
++                        </button>
++                      )}
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act(() => runRaw('meeting-cancel', { id: m.id }))
++                          .then((r) => r && setNotice(`Meeting removed: ${m.title}. Any Calendar reminder stays in Calendar.`))}>
++                        Cancel meeting
++                      </button>
++                    </p>
++                  </div>
++                ))}
++                <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('meeting-schedule', {
++                    title: meetingForm.title,
++                    startAt: new Date(`${meetingForm.date}T${meetingForm.time}:00`).toISOString(),
++                    durationMin: 30, meetingUrl: meetingForm.url || undefined,
++                  })).then((r) => { if (r) { setNotice(`Meeting scheduled: ${meetingForm.title}. Add a Calendar reminder from its row.`); setMeetingForm({ title: '', date: '', time: '10:00', url: '' }); } });
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="meeting-title">Meeting title</label>
++                    <input id="meeting-title" required className={inputCls} value={meetingForm.title}
++                      onChange={(e) => setMeetingForm({ ...meetingForm, title: e.target.value })} placeholder="e.g. Planning review" />
++                  </span>
++                  <span className="grid grid-cols-2 gap-2">
++                    <span>
++                      <label className={labelCls} htmlFor="meeting-date">Date</label>
++                      <input id="meeting-date" required type="date" className={inputCls} value={meetingForm.date}
++                        onChange={(e) => setMeetingForm({ ...meetingForm, date: e.target.value })} />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="meeting-time">Time</label>
++                      <input id="meeting-time" required type="time" className={inputCls} value={meetingForm.time}
++                        onChange={(e) => setMeetingForm({ ...meetingForm, time: e.target.value })} />
++                    </span>
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="meeting-url">Meeting link (optional, stored only)</label>
++                    <input id="meeting-url" className={inputCls} value={meetingForm.url}
++                      onChange={(e) => setMeetingForm({ ...meetingForm, url: e.target.value })} placeholder="https://…" />
++                  </span>
++                  <button type="submit" disabled={busy} className={`${btnQuiet} self-end`}>Schedule meeting</button>
++                </form>
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'shared' && (
++          <section aria-label="Shared with me" className="mt-4 grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
++            <div className={`${panel} h-fit p-4`}>
++              <h2 className="text-lg font-extrabold">Shared with me <span className={chip}>{(board?.sharedWithMe || []).length}</span></h2>
++              <p className="mt-1 text-sm text-[#57523e]">Strips whose owner added your account id. Concord sent no invitation — if you expected one, ask the owner for the strip title.</p>
++              {(board?.sharedWithMe || []).map((item: any) => (
++                <button key={item.recordingId} type="button" className="mt-2 w-full rounded-lg border border-[#d8d2bd] bg-white p-3 text-left"
++                  aria-label={`Open shared strip ${item.title}`}
++                  onClick={() => act(() => runRaw('strip-shared-detail', { recordingId: item.recordingId }), false)
++                    .then((r) => r && setSharedDetail(r.data.recording))}>
++                  <span className="block font-extrabold">{item.title}</span>
++                  <span className="text-xs text-[#57523e]">{item.segmentCount} lines · {item.commentCount} comments · {item.hasAudio ? 'stored audio' : item.timing.kind}</span>
++                </button>
++              ))}
++              {(board?.sharedWithMe || []).length === 0 && <p className="mt-2 text-sm text-[#57523e]">Nothing shared with this account yet. That empty state is the whole truth — no pending invites are hidden.</p>}
++            </div>
++            <div className={`${panel} p-4`}>
++              {sharedDetail ? (
++                <>
++                  <h3 className="text-xl font-extrabold">{sharedDetail.title}</h3>
++                  <div className="mt-3">{stripVisual(sharedDetail)}</div>
++                  {sharedDetail.hasAudio && sharedDetail.audio?.mediaId && (
++                    <audio className="mt-3 w-full" controls src={`/api/media/${encodeURIComponent(sharedDetail.audio.mediaId)}/stream`} />
++                  )}
++                  <div className="mt-3">{transcriptList(sharedDetail, false)}</div>
++                  <h4 className="mt-4 font-extrabold">Comments · {sharedDetail.share?.commentCount ?? 0}</h4>
++                  {(sharedDetail.share?.comments || []).map((c: any) => (
++                    <p key={c.id} className="mt-1.5 border-b border-[#e8e3d5] pb-1.5 text-sm">
++                      {c.body} <span className="block text-[11px] text-[#7a7358]">{new Date(c.createdAt).toLocaleString()}</span>
++                    </p>
++                  ))}
++                  <form className="mt-3 flex gap-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    const segmentId = selectedSegmentId || sharedDetail.segments[0]?.id;
++                    if (!segmentId) { setError('Select a transcript line first.'); return; }
++                    act(() => runRaw('segment-comment-add', { recordingId: sharedDetail.id, segmentId, body: sharedComment }), false)
++                      .then(async (r) => {
++                        if (!r) return;
++                        setNotice('Comment recorded on the shared strip. Nobody was notified.');
++                        setSharedComment('');
++                        const detail = await runRaw('strip-shared-detail', { recordingId: sharedDetail.id });
++                        setSharedDetail(detail.data.recording);
++                        await load();
++                      });
++                  }}>
++                    <input aria-label="Comment on shared strip" className={inputCls} value={sharedComment} required
++                      onChange={(e) => setSharedComment(e.target.value)} placeholder="Comment on selected line (or first line)" />
++                    <button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: CHART }}>Comment</button>
++                  </form>
++                </>
++              ) : (
++                <p className="text-sm text-[#57523e]">Choose a shared strip to open it. You can play stored audio and comment; you cannot edit the owner's transcript.</p>
++              )}
++            </div>
++          </section>
++        )}
++
++        {room === 'speakers' && (
++          <section aria-label="Speakers" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h2 className="text-xl font-extrabold">Speakers + voiceprints</h2>
++              <p className="mt-1 text-sm text-[#57523e]">
++                A voiceprint is an acoustic feature vector from a 3-second sample, stored on the Concord server.
++                Matching is nearest enrolled print within distance 0.35 — a suggestion, not identity proof.
++                Not enrolled means never matched. Delete a print and matching stops.
++              </p>
++              {(board?.voicePrints || []).map((p: any) => (
++                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#e8e3d5] pb-2 text-sm">
++                  <strong>{p.name}</strong>
++                  <span className={chip}>{p.sampleCount} sample{p.sampleCount === 1 ? '' : 's'} · {p.dimensions}-d</span>
++                  <span>{p.consent?.confirmed ? `Voiceprint — agreed ${new Date(p.consent.at).toLocaleDateString()}` : 'enrolled before consent record'}</span>
++                  <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                    onClick={() => act(() => runRaw('voiceprint-delete', { id: p.id }))
++                      .then((r) => r && setNotice(`Voiceprint deleted: ${p.name}. Future lines will not match them.`))}>
++                    Delete print
++                  </button>
++                </div>
++              ))}
++              {(board?.voicePrints || []).length === 0 && <p className="mt-2 text-sm text-[#57523e]">No voiceprints enrolled. Speakers stay as labelled by hand — never matched.</p>}
++              <form className="mt-4" onSubmit={async (e) => {
++                e.preventDefault();
++                if (!printForm.consent) { setError('Voiceprint enrollment needs the speaker\'s recorded agreement — tick the box with them present.'); return; }
++                setBusy(true); setError('');
++                try {
++                  setNotice('Sampling 3 seconds — speaker should talk now…');
++                  const vector = await captureVoiceFeatureVector(3000);
++                  if (!vector) { setError('Microphone unavailable or no usable sample. No voiceprint was enrolled or fabricated.'); return; }
++                  const r = await runRaw('strip-voiceprint-enroll', { name: printForm.name, vector, consentConfirmed: true });
++                  await load();
++                  if (r.note) setNotice(r.note);
++                  setPrintForm({ name: '', consent: false });
++                } catch (err: any) { setError(String(err.message || err)); } finally { setBusy(false); }
++              }}>
++                <label className={labelCls} htmlFor="print-name">Speaker name to enroll</label>
++                <input id="print-name" required className={inputCls} value={printForm.name}
++                  onChange={(e) => setPrintForm({ ...printForm, name: e.target.value })} placeholder="e.g. Dana" />
++                <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-bold">
++                  <input type="checkbox" className="h-5 w-5 accent-[#65a30d]" checked={printForm.consent}
++                    onChange={(e) => setPrintForm({ ...printForm, consent: e.target.checked })} />
++                  This speaker agreed to voiceprint enrollment
++                </label>
++                <button type="submit" disabled={busy || !printForm.consent} className={btnMain} style={{ backgroundColor: CHART }}>
++                  Enroll voice (3s sample)
++                </button>
++              </form>
++              <span className="mt-3 flex flex-wrap gap-2">
++                <button type="button" disabled={busy || (board?.voicePrints || []).length === 0} className={btnQuiet}
++                  onClick={async () => {
++                    setBusy(true); setError('');
++                    try {
++                      setNotice('Listening 3 seconds…');
++                      const vector = await captureVoiceFeatureVector(3000);
++                      if (!vector) { setError('Microphone unavailable or no usable sample. Nobody was identified.'); return; }
++                      const r = await runRaw('voiceprint-identify', { vector });
++                      setIdentifyResult(r.data);
++                    } catch (err: any) { setError(String(err.message || err)); } finally { setBusy(false); }
++                  }}>
++                  Identify speaker (3s)
++                </button>
++              </span>
++              {identifyResult && (
++                <p className="mt-2 rounded bg-white px-3 py-2 text-sm">
++                  {identifyResult.matched
++                    ? <>Nearest enrolled print: <strong>{identifyResult.speaker}</strong> · distance {identifyResult.bestDistance} within 0.35 threshold · match score {Math.round(identifyResult.confidence * 100)}% (distance-derived, not a probability or identity proof).</>
++                    : <>No enrolled print within threshold. Closest distance {identifyResult.bestDistance}. The speaker stays unlabelled — never guessed.</>}
++                </p>
++              )}
++            </div>
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Auto-label a strip</h3>
++                <p className="mt-1 text-sm text-[#57523e]">
++                  Matches each line's stored acoustic vector (live sessions capture one) against enrolled prints.
++                  Lines without a vector, or beyond threshold, keep their hand label — unmatched is reported, never guessed.
++                  This overwrites speaker labels on matched lines.
++                </p>
++                <form className="mt-3 flex gap-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('recording-auto-label-speakers', { id: autoLabelId || selectedId }))
++                    .then((r) => r && setNotice(`Auto-label: ${r.data.relabeled} relabelled, ${r.data.unmatched} unmatched of ${r.data.totalSegments} lines. Unmatched lines kept their labels.`));
++                }}>
++                  <select aria-label="Strip to auto-label" className={`${inputCls} min-h-11`} value={autoLabelId || selectedId}
++                    onChange={(e) => setAutoLabelId(e.target.value)}>
++                    {recordings.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
++                  </select>
++                  <button type="submit" disabled={busy || recordings.length === 0 || (board?.voicePrints || []).length === 0} className={btnQuiet}>
++                    Auto-label speakers
++                  </button>
++                </form>
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Who appears in your strips</h3>
++                {[...new Set(recordings.flatMap((r) => r.segments.map((g: any) => g.speaker)))].map((name: string) => {
++                  const lines = recordings.reduce((n, r) => n + r.segments.filter((g: any) => g.speaker === name).length, 0);
++                  return <p key={name} className="mt-1.5 text-sm"><strong>{name}</strong> · {lines} lines · {speakerConsent(name)}</p>;
++                })}
++                {recordings.length === 0 && <p className="mt-1 text-sm text-[#57523e]">No speakers yet — strips will list them here with consent state.</p>}
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#c9c2a8] pt-3 text-xs text-[#57523e]">
++          <p>
++            Elsewhere: <strong>Calendar</strong> recording reminders (Record → Meetings, confirmed + deduped) ·{' '}
++            <Link className="underline" href="/lenses/docs">Docs</Link> (link only — copy notes there) ·{' '}
++            <Link className="underline" href="/lenses/messages">Messages</Link> (link only — nothing sent) ·{' '}
++            <strong>Files on your computer</strong> via strips export download. Link-only stops copy nothing automatically.
++          </p>
++          <p className="mt-1">
++            Not in the spectrograph yet, named: booth takes/effects, voice chat/mesh, repos library, analyze
++            sentiment/keyword panels (old panels unmounted, records preserved); frequency spectrogram burn
++            (no stored spectrum — peaks and timecode bands only); external meeting bot joining; sending notes
++            or share invitations; speaker diarization from audio alone (labels are hand/live/voiceprint-matched);
++            manifest label held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/voice-lens-states.test.tsx b/concord-frontend/tests/voice-lens-states.test.tsx
+index 753627d0d6..76beaaeac7 100644
+--- a/concord-frontend/tests/voice-lens-states.test.tsx
++++ b/concord-frontend/tests/voice-lens-states.test.tsx
+@@ -1,250 +1,82 @@
+ /**
+- * /lenses/voice — four-UX-state contract for the Voice (Recording Booth) lens.
+- *
+- * Pins that the lens renders genuine loading / error (with a WORKING Retry) /
+- * empty (CTA) / populated states against its real backend channel: the take
+- * artifact list (useLensData('voice', 'take') → GET /api/lens/voice), and that
+- * the compute-action runner is constructed on the 'voice' domain (a regression
+- * to any other id resolves to NO backend receiver for transcriptAnalyze /
+- * speakerDiarize / sentimentScore / keywordSpot).
+- *
+- * a11y: loading is role=status, error is role=alert with a working "Retry"
+- * (components/ui/ErrorState's default retry label, wired to refetch). This closes the
+- * swallowed-fetch → silent-empty defect: a failed voice feed surfaces
+- * role=alert + a recovering Retry, NOT a blank "No takes yet" booth. No
+- * fabricated data — every state is driven by a mocked useLensData standing in
+- * for the real backend in the exact shape it returns.
++ * /lenses/voice — four-UX-state contract for the Voice Spectrograph
++ * lens (approved 2026-12-22). Pins genuine loading / error (working
++ * Retry) / empty (Record CTA) / populated states against its real
++ * backend channel: lensRun('voice', 'strip-board'). A failed board
++ * surfaces role=alert + Retry, never a blank "no strips" cabinet.
++ * No fabricated data — states driven by mocked strip-board payloads
++ * in the exact shape the macro returns.
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act, within } from '@testing-library/react';
+-import React from 'react';
+-
+-// ── main list channel: useLensData (controls loading/error/empty/populated) ──
+-const lensDataState: {
+-  items: unknown[];
+-  isLoading: boolean;
+-  isError: boolean;
+-  error: Error | null;
+-} = { items: [], isLoading: false, isError: false, error: null };
+-const refetch = vi.fn();
+-
+-// ── compute-action channel: useRunArtifact mutate ───────────────────────────
+-const runMutate = vi.fn(() => Promise.resolve({ ok: true, result: {} }));
+-const useRunArtifactSpy = vi.fn();
+-
+-vi.mock('@/lib/hooks/use-lens-data', () => ({
+-  useLensData: () => ({
+-    items: lensDataState.items,
+-    total: lensDataState.items.length,
+-    isLoading: lensDataState.isLoading,
+-    isError: lensDataState.isError,
+-    error: lensDataState.error,
+-    isSeeding: false,
+-    refetch,
+-    create: vi.fn(() => Promise.resolve({})),
+-    update: vi.fn(() => Promise.resolve({})),
+-    remove: vi.fn(() => Promise.resolve({})),
+-    createMut: { isPending: false },
+-    updateMut: { isPending: false },
+-    deleteMut: { isPending: false },
+-  }),
+-}));
+-
+-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
+-  useRunArtifact: (domain: string) => {
+-    useRunArtifactSpy(domain);
+-    return { mutateAsync: (...a: unknown[]) => runMutate(...a), isPending: false };
+-  },
+-}));
++import { render, screen, fireEvent } from '@testing-library/react';
+ 
+-// The compute-action runner: VoiceActionPanel (the 'analyze' tab) calls
+-// apiHelpers.lens.runDomain('voice', <action>, ...) directly — this rebuilt
+-// lens has no useRunArtifact('voice') call anywhere, so the WIRING test spies
+-// on this instead.
+-const runDomainSpy = vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } }));
++const lensRun = vi.hoisted(() => vi.fn());
+ vi.mock('@/lib/api/client', () => ({
+-  api: {
+-    get: vi.fn(() => Promise.resolve({ data: null })),
+-    post: vi.fn(() => Promise.resolve({ data: {} })),
+-    delete: vi.fn(() => Promise.resolve({ data: {} })),
+-    put: vi.fn(() => Promise.resolve({ data: {} })),
+-  },
+-  apiHelpers: {
+-    lens: { runDomain: (...a: unknown[]) => runDomainSpy(...a) },
+-    voice: { transcribe: vi.fn(() => Promise.resolve({ data: {} })), ingest: vi.fn(() => Promise.resolve({ data: {} })) },
+-  },
+-  lensRun: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })),
+-  isForbidden: () => false,
+-}));
+-
+-// ── realtime channel (header LiveIndicator + bottom RealtimeDataPanel) ───────
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-
+-// ── @tanstack/react-query: useMutation / useQueryClient used by the page ─────
+-vi.mock('@tanstack/react-query', () => ({
+-  useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(() => Promise.resolve({})), isPending: false }),
+-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+-}));
+-
+-// ── ui store (toasts) ────────────────────────────────────────────────────────
+-vi.mock('@/store/ui', () => {
+-  const state = { addToast: vi.fn() };
+-  const useUIStore = Object.assign(
+-    (selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state),
+-    { getState: () => state },
+-  );
+-  return { useUIStore };
+-});
+-
+-// ── headless chrome + heavy side panels: render-only / inert stubs ──────────
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
++  lensRun,
++  api: { post: vi.fn(() => Promise.resolve({ data: {} })) },
+ }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/panel-polish', () => ({
+-  PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+-  usePipe: () => ({ publish: vi.fn() }),
+-  useRecallableAction: () => ({ run: vi.fn(), state: 'idle' }),
+-  RecallSlot: () => null,
++vi.mock('@/lib/voice/audio-features', () => ({
++  captureVoiceFeatureVector: vi.fn(() => Promise.resolve(null)),
+ }));
+-// heavy voice children (their own backend macros are covered by the
+-// voice-lens-macros server test) → inert here. VoiceActionPanel is the
+-// exception — it's the actual WIRING surface under test (see below), so it
+-// is deliberately left un-mocked.
+-vi.mock('@/components/voice/VoiceRepos', () => ({ VoiceRepos: () => null }));
+-vi.mock('@/components/voice/VoiceTranscripts', () => ({ VoiceTranscripts: () => null }));
+-vi.mock('@/components/voice/VoiceOtterSuite', () => ({ VoiceOtterSuite: () => null }));
+-vi.mock('@/components/voice/VoiceRecorder', () => ({ VoiceRecorder: () => null }));
+-// framer-motion: render plain elements so animated nodes mount synchronously.
+-vi.mock('framer-motion', () => ({
+-  useReducedMotion: () => false,
+-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
+-  motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) }),
+-  AnimatePresence: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+-}));
+-vi.mock('lucide-react', async (importOriginal) => {
+-  const actual = await importOriginal<Record<string, unknown>>();
+-  const make = (name: string) => {
+-    const Icon = React.forwardRef<SVGSVGElement, Record<string, unknown>>((props, ref) =>
+-      React.createElement('span', { 'data-testid': `icon-${name}`, ref, ...props }));
+-    Icon.displayName = name;
+-    return Icon;
+-  };
+-  return new Proxy(actual, {
+-    get: (target, prop: string) => (prop in target ? make(prop) : (target as Record<string, unknown>)[prop]),
+-  });
+-});
+ 
+-import VoiceLensPage from '@/app/lenses/voice/page';
+-
+-const TAKE = {
+-  id: 'take_1',
+-  title: 'Take 1',
+-  data: {
+-    id: 'take_1',
+-    number: 1,
+-    name: 'Pitch rehearsal',
+-    duration: 95,
+-    timestamp: '2026-06-27T10:00:00.000Z',
+-    starred: false,
+-    isBest: false,
+-    waveformHeights: [0.2, 0.5, 0.3, 0.7],
+-    transcript: 'Good morning, we will ship the release today.',
+-  },
+-  meta: { tags: [], status: 'ready', visibility: 'private' },
+-  createdAt: '2026-06-27', updatedAt: '2026-06-27', version: 1,
++import Spectrograph from '@/components/voice/Spectrograph';
++
++const ok = (result: any) => Promise.resolve({ data: { ok: true, result: { ok: true, result } } });
++const emptyBoard = { recordings: [], sharedWithMe: [], liveSessions: [], meetings: [], voicePrints: [] };
++const populatedBoard = {
++  ...emptyBoard,
++  recordings: [{
++    id: 'rec1', title: 'Planning — paper feed', folder: 'All recordings', durationSec: 100,
++    createdAt: '2026-12-24T12:00:00Z',
++    timing: { kind: 'timed', source: 'timecodes entered by you' },
++    consent: { confirmed: true, at: '2026-12-24T12:00:00Z' },
++    hasAudio: false, audio: null,
++    stripNote: 'No stored audio — bands drawn from stated timecodes only, no spectrogram burn.',
++    segments: [{ id: 's1', speaker: 'Dana', text: 'We will ship Friday.', startSec: 0, highlighted: false, speakerSource: null, hasVector: false }],
++    summary: null, translations: [],
++    talkTime: [{ speaker: 'Dana', seconds: 100, share: 100 }],
++    wordShare: [{ speaker: 'Dana', words: 4, share: 100 }],
++    share: null,
++  }],
+ };
+ 
+-beforeEach(() => {
+-  lensDataState.items = [];
+-  lensDataState.isLoading = false;
+-  lensDataState.isError = false;
+-  lensDataState.error = null;
+-  refetch.mockReset();
+-  runMutate.mockClear();
+-  useRunArtifactSpy.mockClear();
+-  window.localStorage.clear();
+-});
+-
+-describe('voice lens — four UX states', () => {
+-  it('WIRING: the action runner is constructed on the voice domain', async () => {
+-    // The compute actions (transcriptAnalyze/speakerDiarize/sentimentScore/
+-    // keywordSpot) live on the Analyze tab (VoiceActionPanel), not the
+-    // default Booth tab — switch tabs, then fire one action and confirm it
+-    // dispatches through apiHelpers.lens.runDomain('voice', ...), the real
+-    // mechanism this rebuilt lens uses (no useRunArtifact hook call exists
+-    // anywhere in this lens's components).
+-    const { getByRole, getByText, container } = render(<VoiceLensPage />);
+-    // The nav tab and the in-panel action button are both literally labeled
+-    // "Analyze" — scope the tab click to the nav landmark to disambiguate.
+-    const nav = getByRole('navigation', { name: 'Voice views' });
+-    await act(async () => { fireEvent.click(within(nav).getByText(/Analyze/i)); });
+-    await waitFor(() => expect(getByText('transcriptAnalyze')).toBeInTheDocument());
+-    // actAnalyze() no-ops (honest validation, not a fake success) without a
+-    // non-empty transcript.
+-    const textarea = container.querySelector('textarea');
+-    expect(textarea).toBeTruthy();
+-    await act(async () => {
+-      fireEvent.change(textarea as HTMLTextAreaElement, { target: { value: 'Hello there, this is a test transcript.' } });
+-    });
+-    const analyzeBtn = getByText('transcriptAnalyze').closest('button');
+-    expect(analyzeBtn).toBeTruthy();
+-    await act(async () => { fireEvent.click(analyzeBtn as HTMLElement); });
+-    await waitFor(() => expect(runDomainSpy).toHaveBeenCalledWith('voice', 'transcriptAnalyze', expect.anything()));
+-  });
++beforeEach(() => { lensRun.mockReset(); });
+ 
+-  it('LOADING: an in-flight feed shows a role=status indicator', async () => {
+-    lensDataState.isLoading = true;
+-    const { container } = render(<VoiceLensPage />);
+-    await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
++describe('voice spectrograph four states', () => {
++  it('loading is role=status', () => {
++    lensRun.mockImplementation(() => new Promise(() => {}));
++    render(<Spectrograph />);
++    expect(screen.getByRole('status')).toBeTruthy();
++    expect(screen.getByText(/Threading the paper strip/)).toBeTruthy();
+   });
+ 
+-  it('EMPTY: an empty feed shows the honest "No takes yet" booth prompt', async () => {
+-    lensDataState.items = [];
+-    const { getByText } = render(<VoiceLensPage />);
+-    await waitFor(() => expect(getByText(/No takes yet/i)).toBeInTheDocument());
+-    // the prompt is an honest call to action, not a dead/blank label
+-    expect(getByText(/Press record to begin/i)).toBeInTheDocument();
++  it('error is role=alert with a working Retry', async () => {
++    lensRun.mockRejectedValueOnce(new Error('board unavailable'));
++    lensRun.mockImplementation((_d: string, name: string) =>
++      name === 'strip-board' ? ok(emptyBoard) : ok({}));
++    render(<Spectrograph />);
++    expect(await screen.findByRole('alert')).toBeTruthy();
++    expect(screen.getByText(/board unavailable/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
++    expect(await screen.findByText(/The paper strip is blank/)).toBeTruthy();
+   });
+ 
+-  it('ERROR: a failed feed shows role=alert + a working Retry that re-fetches (not a silent empty page)', async () => {
+-    lensDataState.isError = true;
+-    lensDataState.error = new Error('voice store offline');
+-    const { container, getByText } = render(<VoiceLensPage />);
+-
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/voice store offline/i)).toBeInTheDocument();
+-    // a silent-empty page would show the "No takes yet" prompt instead — it must NOT.
+-    expect(() => getByText(/No takes yet/i)).toThrow();
+-
+-    // Retry must re-invoke the backend fetch (refetch), not be a dead button.
+-    // VoiceBoothPanel renders its error via components/ui/ErrorState (like
+-    // the security lens, distinct from the hvac/electrical common/EmptyState
+-    // preset) whose default retry label is literally "Retry".
+-    await act(async () => { fireEvent.click(getByText('Retry')); });
+-    await waitFor(() => expect(refetch).toHaveBeenCalled());
++  it('empty state offers Record, claims no strips', async () => {
++    lensRun.mockImplementation((_d: string, name: string) =>
++      name === 'strip-board' ? ok(emptyBoard) : ok({}));
++    render(<Spectrograph />);
++    expect(await screen.findByText(/The paper strip is blank/)).toBeTruthy();
++    expect(screen.getByText(/No strips yet/)).toBeTruthy();
++    expect(screen.getAllByRole('button', { name: /Record/ }).length).toBeGreaterThanOrEqual(1);
+   });
+ 
+-  it('POPULATED: a real take artifact renders with its name + duration', async () => {
+-    lensDataState.items = [TAKE];
+-    const { getByText, getAllByText } = render(<VoiceLensPage />);
+-    // the take's name renders in the Takes sidebar
+-    await waitFor(() => expect(getByText('Pitch rehearsal')).toBeInTheDocument());
+-    // 95s formats as 01:35 (formatTime) — the real duration from the artifact.
+-    // The newest take is selected on load, so the clock also shows in transport.
+-    expect(getAllByText('01:35').length).toBeGreaterThan(0);
++  it('populated state reads strip-board on the voice domain', async () => {
++    lensRun.mockImplementation((_d: string, name: string) =>
++      name === 'strip-board' ? ok(populatedBoard) : ok({}));
++    render(<Spectrograph />);
++    expect((await screen.findAllByText('Planning — paper feed')).length).toBeGreaterThanOrEqual(2);
++    expect(lensRun.mock.calls[0][0]).toBe('voice');
++    expect(lensRun.mock.calls[0][1]).toBe('strip-board');
++    expect(screen.getByText(/bands drawn from stated timecodes only/)).toBeTruthy();
+   });
+ });
+diff --git a/concord-frontend/tests/voice-spectrograph.test.tsx b/concord-frontend/tests/voice-spectrograph.test.tsx
+new file mode 100644
+index 0000000000..76c8fc05e2
+--- /dev/null
++++ b/concord-frontend/tests/voice-spectrograph.test.tsx
+@@ -0,0 +1,143 @@
++/**
++ * Voice — The Sound Spectrograph frontend pins (approved Ramaj
++ * 2026-12-22 17:35 ET). Rooms once; strip only from stored peaks or
++ * stated timecodes; untimed gets no strip; consent before record;
++ * talk time reconciles; voiceprint consent words; sharing notifies
++ * nobody; summary labelled deterministic vs AI opt-in.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({
++  lensRun,
++  api: { post: vi.fn(() => Promise.resolve({ data: {} })) },
++}));
++vi.mock('@/lib/voice/audio-features', () => ({
++  captureVoiceFeatureVector: vi.fn(() => Promise.resolve(null)),
++}));
++
++import Spectrograph from '@/components/voice/Spectrograph';
++
++const ok = (result: any, note?: string) =>
++  Promise.resolve({ data: { ok: true, result: { ok: true, result, note } } });
++
++const timed = {
++  id: 'rec1', title: 'Planning — paper feed', folder: 'All recordings', durationSec: 100,
++  createdAt: '2026-12-24T12:00:00Z',
++  timing: { kind: 'timed', source: 'timecodes entered by you' },
++  consent: { confirmed: true, at: '2026-12-24T12:00:00Z', note: "Everyone here knows we're recording" },
++  hasAudio: true,
++  audio: { mediaId: 'm1', waveform: [0.2, 0.9, 0.4, 0.3, 0.2, 0.1, 0.2, 0.3], durationSec: 100, mimeType: 'audio/wav', filename: 'take.wav' },
++  stripNote: 'Strip drawn from stored audio peaks. Speaker bands from stated timecodes.',
++  segments: [
++    { id: 's1', speaker: 'Dana', text: 'We will ship the strip on Friday.', startSec: 0, highlighted: true, speakerSource: null, hasVector: false },
++    { id: 's2', speaker: 'Jonas', text: 'I will check the paper feed.', startSec: 58, highlighted: false, speakerSource: null, hasVector: false },
++  ],
++  summary: {
++    keyPoints: ['We will ship the strip on Friday.'],
++    actionItems: [{ text: 'We will ship the strip on Friday.', speaker: 'Dana' }],
++    speakers: ['Dana', 'Jonas'], composedAt: '2026-12-24T12:05:00Z',
++  },
++  translations: [],
++  talkTime: [
++    { speaker: 'Dana', seconds: 58, share: 58 },
++    { speaker: 'Jonas', seconds: 42, share: 42 },
++  ],
++  wordShare: [
++    { speaker: 'Dana', words: 7, share: 58.3 },
++    { speaker: 'Jonas', words: 5, share: 41.7 },
++  ],
++  share: { collaborators: ['user_b'], commentCount: 1, comments: [{ id: 'c1', segmentId: 's1', body: 'Friday works.', createdAt: '2026-12-24T13:00:00Z' }] },
++};
++const untimed = {
++  id: 'rec2', title: 'Field notes', folder: 'All recordings', durationSec: null,
++  createdAt: '2026-12-23T12:00:00Z',
++  timing: { kind: 'untimed', source: 'untimed transcript entered by you' },
++  consent: { confirmed: true, at: '2026-12-23T12:00:00Z' },
++  hasAudio: false, audio: null,
++  stripNote: 'Untimed transcript — no strip, no timecodes invented.',
++  segments: [
++    { id: 's3', speaker: 'Dana', text: 'Four words spoken here today.', startSec: null, highlighted: false, speakerSource: null, hasVector: false },
++    { id: 's4', speaker: 'Jonas', text: 'Two words.', startSec: null, highlighted: false, speakerSource: null, hasVector: false },
++  ],
++  summary: null, translations: [], talkTime: null,
++  wordShare: [
++    { speaker: 'Dana', words: 5, share: 71.4 },
++    { speaker: 'Jonas', words: 2, share: 28.6 },
++  ],
++  share: null,
++};
++const board = {
++  recordings: [timed, untimed],
++  sharedWithMe: [{ recordingId: 'rec9', title: 'Shared planning', createdAt: '2026-12-22T12:00:00Z', segmentCount: 1, commentCount: 0, timing: { kind: 'timed' }, hasAudio: false }],
++  liveSessions: [],
++  meetings: [{ id: 'mt1', title: 'Planning review', startAt: '2026-12-29T15:00:00Z', durationMin: 30, botStatus: 'scheduled' }],
++  voicePrints: [{ id: 'vp1', name: 'Dana', sampleCount: 2, dimensions: 5, createdAt: '2026-12-20T12:00:00Z', updatedAt: '2026-12-21T12:00:00Z', consent: { confirmed: true, at: '2026-12-20T12:00:00Z' } }],
++  note: 'Strips are drawn only from stored audio peaks or stated timecodes.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation((_d: string, name: string) => {
++    if (name === 'strip-board') return ok(board);
++    if (name === 'strip-shared-detail') return ok({
++      recording: { ...timed, id: 'rec9', title: 'Shared planning', share: { collaborators: [], collaboratorCount: 1, commentCount: 0, comments: [] } },
++      isOwner: false,
++    });
++    return ok({});
++  });
++});
++
++describe('Voice Spectrograph', () => {
++  it('rooms once; timed strip peaks + talk time 58/42 sums 100; summary labelled', async () => {
++    render(<Spectrograph />);
++    expect((await screen.findAllByText('Planning — paper feed')).length).toBeGreaterThanOrEqual(2);
++    for (const label of ['Strips', 'Record', 'Shared with me (1)', 'Speakers']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Strip drawn from stored audio peaks/)).toBeTruthy();
++    expect(screen.getByText(/0:58 · 58%/)).toBeTruthy();
++    expect(screen.getByText(/0:42 · 42%/)).toBeTruthy();
++    expect(screen.getByText(/Deterministic extractive summary/)).toBeTruthy();
++    expect(screen.getByText(/owner not assigned by Concord/)).toBeTruthy();
++    expect(screen.getByText(/Voiceprint — agreed/)).toBeTruthy();
++    expect(screen.getByText(/not enrolled, never matched/)).toBeTruthy();
++  });
++
++  it('untimed strip: no strip, no timecodes, word share not talk time', async () => {
++    render(<Spectrograph />);
++    await screen.findAllByText('Planning — paper feed');
++    fireEvent.click(screen.getByRole('button', { name: 'Open strip Field notes' }));
++    expect(screen.getByText('Untimed — no audio / No strip')).toBeTruthy();
++    expect(screen.getByText(/Word share — untimed, not talk time/)).toBeTruthy();
++    expect(screen.getByText(/5 words · 71.4%/)).toBeTruthy();
++    expect(screen.queryByText(/Talk time — segment spans/)).toBeNull();
++  });
++
++  it('record room: consent gate + Chrome/Google + server disclosure, bot honesty', async () => {
++    render(<Spectrograph />);
++    await screen.findAllByText('Planning — paper feed');
++    fireEvent.click(screen.getByRole('button', { name: 'Record', exact: true }));
++    expect(screen.getByText(/Everyone here knows we're recording/)).toBeTruthy();
++    expect(screen.getByText(/Chrome that can send speech to Google/)).toBeTruthy();
++    expect(screen.getByText(/private media/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: /Record with microphone/ })).toBeDisabled();
++    expect(screen.getByText(/No bot joins your external meeting/)).toBeTruthy();
++    fireEvent.click(screen.getByLabelText(/Everyone here knows we're recording/));
++    expect(screen.getByRole('button', { name: /Record with microphone/ })).not.toBeDisabled();
++  });
++
++  it('shared room opens collaborator strip; speakers consent + threshold honesty', async () => {
++    render(<Spectrograph />);
++    await screen.findAllByText('Planning — paper feed');
++    fireEvent.click(screen.getByRole('button', { name: 'Shared with me (1)' }));
++    expect(screen.getByText(/Concord sent no invitation/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Open shared strip Shared planning' }));
++    expect(await screen.findByText(/you cannot edit the owner's transcript|Comment on selected line/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Speakers' }));
++    expect(screen.getByText(/nearest enrolled print within distance 0.35/)).toBeTruthy();
++    expect(screen.getByText(/not identity proof/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: /Enroll voice/ })).toBeDisabled();
++  });
++});
+diff --git a/docs/lens-dossiers/voice.md b/docs/lens-dossiers/voice.md
+new file mode 100644
+index 0000000000..8432516cab
+--- /dev/null
++++ b/docs/lens-dossiers/voice.md
+@@ -0,0 +1,132 @@
++# Voice — The Sound Spectrograph dossier
++
++## 1. Identity and approved look
++
++Picked A — The Sound Spectrograph, Ramaj 2026-12-22 17:34 ET;
++final line in `~/workspace/lens-redesign/voice/APPROVED-LOOK.md`:
++**"Spectrograph approved Ramaj 2026-12-22 17:35 ET."** Concept:
++`concept-spectrograph.webp` (held outside repo; include in the
++later PR). Putty enamel instrument panel, black header band, pale
++paper strip, grey-black peaks/bands, time ruler, speaker bands,
++chartreuse sole action (Record/Summarize/Comment/Enroll), one
++primary per room. No tickets/terrazzo/aqua (Box Office), no
++waveform-as-decoration, no masthead. Rooms once: Strips · Record ·
++Shared with me · Speakers.
++
++## 2. Product job and standalone use
++
++Record a meeting or voice note with consent, see it as a paper
++strip, read the timed transcript, highlight lines, get a labelled
++summary with cue-matched action quotes, check talk time and who
++agreed to what, share with a collaborator account, and enroll
++speaker voiceprints only with recorded agreement. Someone who
++never heard of Concord can run their meeting notes from it;
++untimed transcripts are kept honestly strip-less.
++
++## 3. Data model, provenance, and legacy preservation
++
++Existing `server/domains/voice.js` substrate kept whole:
++recordings/segments/highlights, deterministic + LLM summaries,
++transcript search, live sessions, meetings, voiceprints,
++shares/comments, MyMemory translation, analyze/diarize/sentiment/
++keyword compute macros. Spectrograph adds `strip-board/create/
++attach-audio/consent/voiceprint-enroll/shared-detail/export/
++import/calendar` in the same domain file: timing provenance
++(timed/untimed/live/unstated), consent records, stored-audio
++reference {mediaId, peaks decoded from the actual file, duration},
++talk-time/word-share derivation, transfer receipts. Legacy
++recordings have timing "unstated" — board returns startSec null,
++no strip claimed, because old pseudo-timecodes (8s spacing) cannot
++be distinguished from real ones. Live/meeting finalize now stamps
++timing "live" (real elapsed seconds). App-own files only: voice
++domain, Spectrograph component, tests (lens-states contract
++rewritten to the spectrograph four states), this dossier. No
++shared menu/top/Home/manifest/hooks; no new font. Old panels
++(booth takes/effects, transcripts, meetings, repos, analyze,
++chat, mesh, recorder, studio, live-transcribe, voiceprint-enroll)
++remain in tree unmounted do-not-rewire; booth take artifacts and
++all voice records preserved. Export carries provenance + consent;
++voiceprint vectors and audio files never travel in JSON; import
++dedupes by title, names rejected rows, demotes invalid timing to
++untimed, drops media references.
++
++## 4. Honesty, privacy, and consent boundaries
++
++- Strip drawn only from stored audio peaks or stated timecodes
++  (speaker bands). No frequency spectrogram burn — no stored
++  spectrum exists. Untimed = "Untimed — no audio / No strip";
++  legacy = timing not stated, no strip. Peak decode failure draws
++  nothing (no flat placeholder curve).
++- Consent: "Everyone here knows we're recording" tick required
++  before mic/upload/live/strip save, recorded with date on the
++  strip; legacy strips show consent-not-recorded with a record-now
++  path. Voiceprint enrollment requires the speaker's recorded
++  agreement; legacy prints labelled enrolled-before-consent-record.
++- Live captions disclosure before starting: browser speech
++  service, Chrome may send speech to Google; typed lines stay in
++  Concord. Stored audio goes to the Concord server as private
++  media, stated in-room. Translation sends ≤60 lines to MyMemory,
++  disclosed, partial labelled, original kept.
++- Talk time only from timed segment spans, shares sum to 100 on
++  that basis, overlap not measured; untimed shows word share
++  labelled not talk time. Summary deterministic extractive
++  (highlights/central sentences) labelled not AI; AI summary is
++  opt-in and labelled, transcript sent to configured model.
++  Action items are cue-matched quotes with who said them; owner
++  is not assigned by Concord, no due dates invented.
++- Voiceprint matching: nearest enrolled print within distance
++  0.35, match score distance-derived not probability/identity
++  proof; not enrolled = never matched; auto-label reports
++  relabelled/unmatched and leaves unmatched labels untouched.
++  Board/export never return vectors.
++- Sharing adds an account id, notifies nobody, collaborator sees
++  counts not the owner's id list; shared detail owner/collaborator
++  only; comments notify nobody. Meeting "bot" does not join any
++  external meeting — UI opens a live session in this room and
++  says so. Calendar reminder records nothing by itself.
++- Records owner-scoped; isolation pinned server-side.
++
++## 5. Ecosystem connections
++
++Counted: Calendar recording reminder via existing
++`calendar.events-create` dispatch — confirmed + deduped by title +
++date/time, receipt stored; absent/failed dispatch record-only.
++Files via strips export download, content-verified in the walk;
++import dedupe walked. Link-only, labelled, not counted: Docs
++(copy notes there), Messages (nothing sent). Copy quote/notes is
++clipboard only and says nothing was sent.
++
++## 6. Unsurfaced and unbuilt, named
++
++Booth takes/effects/transport, voice chat/mesh, repos library,
++analyze sentiment/keyword/diarize panels (compute macros remain,
++panels unmounted); frequency spectrogram burn; external meeting
++bot joining; sending notes/share invitations; diarization from
++audio alone; TTS/voice-chat domains (separate lenses/surfaces);
++manifest label held for the Home pass; concept binary held for
++the PR.
++
++## 7. Verification
++
++Pins first: `server/tests/voice-spectrograph-honesty.test.js`
++(consent required, increasing timecodes, talk-time 58/42=100,
++untimed no strip/word share, waveform validation, legacy
++unstated, voiceprint agreement + vector-free board/export,
++sharing collaborator-only/isolation, export/import dedupe/
++demotion/audio-not-carried, Calendar confirm/dedupe/impossible
++date). Frontend pins in `voice-spectrograph.test.tsx` +
++rewritten `voice-lens-states.test.tsx` four-state contract;
++voice-full-build stays green unmounted. Exact-final populated
++TEST walk (consent → timed strip → highlight/summary/share/
++comment → untimed strip → stored-audio upload strip → live
++session finalize → meeting + Calendar → export/import → shared
++second account), fresh-load true-390 every room, concept
++side-by-side + critique in `~/workspace/voice-build/`. Exact
++counts in the overnight queue log entry for this lens.
++
++## 8. Product Standard classification
++
++**Not ready.** Local held build only. Readiness requires a later
++push choice after the Home/stack clears, Ramaj merge + deploy,
++and an independent live second walk on desktop plus fresh-load
++390px. Until then: built and proven locally, nothing more claimed.
+diff --git a/docs/lens-handoffs/voice-handoff.md b/docs/lens-handoffs/voice-handoff.md
+new file mode 100644
+index 0000000000..0a68cfd6ca
+--- /dev/null
++++ b/docs/lens-handoffs/voice-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Voice · The Sound Spectrograph (`redesign/voice`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Voice
++- GitHub branch: `redesign/voice` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `dd621c52eea7298063a8abeba8a11182a9864264`
++- Base main: `6c4e591a51b4cc936d2112f4cfe30d9d58d323a2`
++- Approved look: `~/workspace/lens-redesign/voice/APPROVED-LOOK.md`
++- Concept picture: `concept-spectrograph.webp` in `~/workspace/lens-redesign/voice/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/voice-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/voice/page.tsx` (M)
++- `concord-frontend/components/voice/Spectrograph.tsx` (A)
++- `concord-frontend/tests/voice-lens-states.test.tsx` (M)
++- `concord-frontend/tests/voice-spectrograph.test.tsx` (A)
++- `docs/lens-dossiers/voice.md` (A)
++- `server/domains/voice.js` (M)
++- `server/tests/voice-spectrograph-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/voice-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Voice — The Sound Spectrograph (Tier 1) DONE local
++- Branch `local/voice-held-20261224`, head `dd621c52eea7298063a8abeba8a11182a9864264`, base/main `6c4e591a51b4cc936d2112f4cfe30d9d58d323a2` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 7 files: `server/domains/voice.js` (+strip-board/create/attach-audio/consent/voiceprint-enroll/shared-detail/export/import/calendar beside existing recordings/live/meetings/voiceprints/shares/comments/translate; live+meeting finalize stamp timing "live"), `server/tests/voice-spectrograph-honesty.test.js`, voice page thin shell (old booth/transcripts/meetings/repos/analyze/chat/mesh panels unmounted do-not-rewire), `components/voice/Spectrograph.tsx`, `tests/voice-spectrograph.test.tsx`, `tests/voice-lens-states.test.tsx` (four-state contract rewritten to strip-board channel, Retry preserved), dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Spectrograph Ramaj 2026-12-22 17:35 ET. Rooms Strips · Record · Shared with me · Speakers once; putty/black/chartreuse sole action, strip hero full width, paper strip + ruler + speaker bands, list/search/filters exact counts, transcript soft-highlight/edit/highlight/copy/comment, right rail summary/action quotes/talk time/speaker consent/shared. Strip only from stored audio peaks (decoded actual file, upload-raw transport) or stated timecodes (bands); untimed/legacy no strip, legacy pseudo-timecodes suppressed (startSec null); consent tick recorded before mic/upload/live/save; Chrome/Google + Concord-server storage disclosed; deterministic summary labelled, AI opt-in labelled, action owners not assigned; talk time segment spans sum 100, untimed word share labelled; voiceprint agreement required, nearest-within-0.35 not identity proof, vectors never in board/export; sharing notifies nobody, collaborator-only detail; meeting bot does not join external meeting (live session here); translation MyMemory disclosed ≤60 lines partial labelled.
++- Proof: exact-final populated TEST walk 18/18 after second polish (`strip03452783` + collaborator `stripb03452783`: consent gate → timed strip 58/42 → highlight/summary/action → comment/share → untimed no-strip word-share → stored-audio WAV upload peaks + stream + click-seek → live typed lines finalize 84/16 → meeting + Calendar confirmed/deduped → export verified/no vectors → import dedupe + probe 1/1/1 → speakers gate → collaborator opens/comments → fresh-390); fresh-load true-390 every room overflow 0; server 70/70 across 6 voice suites (8 new pins); frontend 15/15 (4 new + 4 lens-states + 7 full-build unmounted); ESLint touched 0 errors/57 warnings; zero page errors; full typecheck not claimed.
++- Walk-caught fix: JSON base64 media upload refused 413 upload_truncated (sanitizer 10k cut) — rewired to `/api/media/upload-raw` with CSRF header; decode failure draws nothing. Second polish: full-width hero, labelled band blocks + ruler hairlines, duration field for talk-time basis, plural fix.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, booth takes/effects/chat/mesh/repos/analyze panels unmounted records preserved, frequency spectrogram burn/zoom/speed/pause-marking (no stored spectrum), external bot joining, sending notes/invites, diarization from audio alone. Mic record + voiceprint sample/identify + SpeechRecognition captions not walked headless (no mic; typed lines + upload path walked, gates/labels pinned); translation wired+disclosed not walked upstream. Docs/Messages link-only; Calendar + Files counted.
++- Evidence: `~/workspace/voice-build/screenshots/00-concept-vs-build.png` + 01–09 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`, `test-tone.wav` (TEST tone).
++- Count basis 50 incl. Restaurant: done 10, remaining 40 of 50 (Tier 1: 7, Tier 3: 33), next Fashion. Quality checkpoint 2 after Fashion (Forecast/DIY/Creator/Voice/Fashion), before Automotive. Not ready: later push choice, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Voice: The Sound Spectrograph (held redesign, money off)`
++
++Body outline:
++- One app: Voice redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/voice.js b/server/domains/voice.js
+index 6288f7353a..c60a57f101 100644
+--- a/server/domains/voice.js
++++ b/server/domains/voice.js
+@@ -584,6 +584,7 @@ export default function registerVoiceActions(registerLensAction) {
+       id: vcId("rec"),
+       title: session.title,
+       folder: "Live sessions",
++      timing: { kind: "live", source: "live session elapsed seconds" },
+       durationSec: segments.length ? Math.round((segments[segments.length - 1].startSec || 0) + 8) : 0,
+       summary: null,
+       segments,
+@@ -910,6 +911,7 @@ Only use information present in the transcript. Do not invent owners or decision
+       id: vcId("rec"),
+       title: meeting.title,
+       folder: "Meetings",
++      timing: { kind: "live", source: "meeting live session elapsed seconds" },
+       durationSec: segments.length ? Math.round((segments[segments.length - 1].startSec || 0) + 8) : 0,
+       summary: null,
+       segments,
+@@ -1128,4 +1130,394 @@ Only use information present in the transcript. Do not invent owners or decision
+       },
+     };
+   });
++  // ─── Spectrograph strip substrate (approved look 2026-12-22) ──────
++  // Honesty rules: a strip is drawn only from stored audio peaks or
++  // stated timecodes; untimed/legacy transcripts get no strip and no
++  // invented timecodes (board returns startSec null). Creating a
++  // strip requires a recorded consent confirmation. Voiceprint
++  // enrollment through the strip requires recorded agreement; the
++  // board/export never return vectors. Sharing notifies nobody.
++  const stripReceipts = (s) => {
++    if (!(s.stripReceipts instanceof Map)) s.stripReceipts = new Map();
++    return s.stripReceipts;
++  };
++  const validWaveform = (w) => Array.isArray(w) && w.length >= 8 && w.length <= 480
++    && w.every((n) => Number.isFinite(Number(n)) && Number(n) >= 0 && Number(n) <= 1);
++  const cleanAudio = (audio) => {
++    if (!audio) return { ok: true, audio: null };
++    const mediaId = vcClean(audio.mediaId, 120);
++    if (!mediaId) return { ok: false, error: "stored audio needs a media id from the upload" };
++    if (!validWaveform(audio.waveform)) {
++      return { ok: false, error: "waveform must be 8-480 peak values between 0 and 1, decoded from the actual audio" };
++    }
++    const durationSec = Math.max(0, Math.round(vcNum(audio.durationSec)));
++    if (!(durationSec > 0)) return { ok: false, error: "stored audio needs its real duration in seconds" };
++    return { ok: true, audio: {
++      mediaId,
++      waveform: audio.waveform.map((n) => Math.round(Number(n) * 1000) / 1000),
++      durationSec,
++      mimeType: vcClean(audio.mimeType, 80) || null,
++      filename: vcClean(audio.filename, 200) || null,
++    } };
++  };
++  const timingOf = (rec) => {
++    if (rec.timing && ["timed", "untimed", "live"].includes(rec.timing.kind)) return rec.timing;
++    return { kind: "unstated", source: "created before timing provenance was recorded" };
++  };
++  const talkTimeOf = (rec) => {
++    const timing = timingOf(rec);
++    if (timing.kind !== "timed" && timing.kind !== "live") return null;
++    const segs = [...rec.segments].sort((a, b) => a.startSec - b.startSec);
++    const bySpeaker = new Map();
++    let total = 0;
++    segs.forEach((g, i) => {
++      const end = i + 1 < segs.length ? segs[i + 1].startSec : Math.max(rec.durationSec || 0, g.startSec);
++      const seconds = Math.max(0, Math.min(end, rec.durationSec || end) - g.startSec);
++      bySpeaker.set(g.speaker, (bySpeaker.get(g.speaker) || 0) + seconds);
++      total += seconds;
++    });
++    if (!(total > 0)) return null;
++    const rows = [...bySpeaker.entries()].map(([speaker, seconds]) => ({
++      speaker, seconds: Math.round(seconds),
++      share: Math.round((seconds / total) * 1000) / 10,
++    })).sort((a, b) => b.seconds - a.seconds);
++    // Shares reconcile to 100 on the stated basis (segment spans).
++    const drift = Math.round((100 - rows.reduce((n, r) => n + r.share, 0)) * 10) / 10;
++    if (rows.length && drift !== 0) rows[0].share = Math.round((rows[0].share + drift) * 10) / 10;
++    return rows;
++  };
++  const wordShareOf = (rec) => {
++    const bySpeaker = new Map();
++    let total = 0;
++    for (const g of rec.segments) {
++      const words = String(g.text || "").split(/\s+/).filter(Boolean).length;
++      bySpeaker.set(g.speaker, (bySpeaker.get(g.speaker) || 0) + words);
++      total += words;
++    }
++    if (!(total > 0)) return [];
++    return [...bySpeaker.entries()].map(([speaker, words]) => ({
++      speaker, words, share: Math.round((words / total) * 1000) / 10,
++    })).sort((a, b) => b.words - a.words);
++  };
++  const stripView = (s, rec) => {
++    const timing = timingOf(rec);
++    const timed = timing.kind === "timed" || timing.kind === "live";
++    const share = s.shares.get(rec.id) || null;
++    return {
++      id: rec.id, title: rec.title, folder: rec.folder,
++      durationSec: timed || rec.audio ? rec.durationSec : null,
++      createdAt: rec.createdAt,
++      timing,
++      consent: rec.consent || null,
++      hasAudio: !!rec.audio,
++      audio: rec.audio || null,
++      stripNote: rec.audio
++        ? "Strip drawn from stored audio peaks. Speaker bands from stated timecodes."
++        : timed
++          ? "No stored audio — bands drawn from stated timecodes only, no spectrogram burn."
++          : timing.kind === "untimed"
++            ? "Untimed transcript — no strip, no timecodes invented."
++            : "Timing provenance not stated (legacy recording) — no strip claimed.",
++      segments: rec.segments.map((g) => ({
++        id: g.id, speaker: g.speaker, text: g.text,
++        startSec: timed ? g.startSec : null,
++        highlighted: !!g.highlighted,
++        speakerSource: g.speakerSource || null,
++        hasVector: Array.isArray(g.vector),
++      })),
++      summary: rec.summary || null,
++      translations: (rec.translations || []).map((t) => ({
++        sourceLang: t.sourceLang, targetLang: t.targetLang,
++        segmentCount: t.segments.length, partial: t.partial, translatedAt: t.translatedAt,
++      })),
++      talkTime: talkTimeOf(rec),
++      wordShare: wordShareOf(rec),
++      share: share ? {
++        collaborators: share.collaborators,
++        commentCount: (share.comments || []).length,
++        comments: share.comments || [],
++      } : null,
++    };
++  };
++
++  registerLensAction("voice", "strip-board", (ctx, _a, _params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = vcActor(ctx);
++    const recordings = [...vcList(s, userId)]
++      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
++      .map((rec) => stripView(s, rec));
++    const sharedWithMe = [];
++    for (const share of s.shares.values()) {
++      if (!share.collaborators.includes(userId) || share.ownerId === userId) continue;
++      const ownerRecs = s.recordings.get(share.ownerId) || [];
++      const rec = ownerRecs.find((r) => r.id === share.recordingId);
++      if (!rec) continue;
++      sharedWithMe.push({
++        recordingId: rec.id, title: rec.title, createdAt: rec.createdAt,
++        segmentCount: rec.segments.length,
++        commentCount: (share.comments || []).length,
++        timing: timingOf(rec), hasAudio: !!rec.audio,
++      });
++    }
++    return { ok: true, result: {
++      recordings,
++      sharedWithMe,
++      liveSessions: (s.liveSessions.get(userId) || []).map((g) => ({
++        id: g.id, title: g.title, language: g.language, status: g.status,
++        wordCount: g.words.length, startedAt: g.startedAt, recordingId: g.recordingId,
++      })),
++      meetings: [...(s.meetings.get(userId) || [])].sort((a, b) => a.startAt.localeCompare(b.startAt)),
++      voicePrints: printList(s, userId).map((p) => ({
++        id: p.id, name: p.name, sampleCount: p.sampleCount,
++        dimensions: p.vector.length, createdAt: p.createdAt, updatedAt: p.updatedAt,
++        consent: p.consent || null,
++      })),
++      note: "Strips are drawn only from stored audio peaks or stated timecodes. Untimed and legacy transcripts get no strip. Sharing notifies nobody.",
++    } };
++  });
++
++  registerLensAction("voice", "strip-create", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const title = vcClean(params.title, 200);
++    if (!title) return { ok: false, error: "recording title required" };
++    if (params.consentConfirmed !== true) {
++      return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
++    }
++    const mode = params.mode === "untimed" ? "untimed" : "timed";
++    const rawSegments = Array.isArray(params.segments) ? params.segments : [];
++    const segments = [];
++    let prevStart = -1;
++    for (const seg of rawSegments) {
++      const text = vcClean(seg.text, 4000);
++      if (!text) continue;
++      let startSec = 0;
++      if (mode === "timed") {
++        startSec = Number(seg.startSec);
++        if (!Number.isFinite(startSec) || startSec < 0) {
++          return { ok: false, error: "Timed segments need a real start second (0 or more). Use untimed mode if there are no timecodes." };
++        }
++        startSec = Math.round(startSec);
++        if (startSec <= prevStart && segments.length > 0) {
++          return { ok: false, error: "Timed segment start seconds must be strictly increasing — check the timecodes." };
++        }
++        prevStart = startSec;
++      }
++      segments.push({
++        id: vcId("sg"),
++        speaker: vcClean(seg.speaker, 60) || "Speaker 1",
++        text, startSec, highlighted: false,
++      });
++    }
++    if (segments.length === 0 && !params.audio) {
++      return { ok: false, error: "Add at least one transcript line, or stored audio." };
++    }
++    const audioRes = cleanAudio(params.audio);
++    if (!audioRes.ok) return { ok: false, error: audioRes.error };
++    const durationSec = audioRes.audio
++      ? audioRes.audio.durationSec
++      : mode === "timed"
++        ? Math.max(Math.round(vcNum(params.durationSec)), segments.length ? segments[segments.length - 1].startSec : 0)
++        : 0;
++    if (mode === "timed" && segments.length && durationSec < segments[segments.length - 1].startSec) {
++      return { ok: false, error: "Duration is shorter than the last segment start — check the timecodes." };
++    }
++    const recording = {
++      id: vcId("rec"), title,
++      folder: vcClean(params.folder, 80) || "All recordings",
++      durationSec, segments, summary: null, createdAt: vcNow(),
++      timing: { kind: mode, source: mode === "timed" ? "timecodes entered by you" : "untimed transcript entered by you" },
++      consent: { confirmed: true, at: vcNow(), note: vcClean(params.consentNote, 300) || "Everyone here knows we're recording" },
++      ...(audioRes.audio ? { audio: audioRes.audio } : {}),
++    };
++    vcList(s, vcActor(ctx)).push(recording);
++    saveVoice();
++    return { ok: true, result: { recording: stripView(s, recording),
++      note: audioRes.audio
++        ? "Strip saved with stored audio — peaks decoded from the actual file. Consent recorded."
++        : mode === "timed"
++          ? "Strip saved from stated timecodes. No stored audio, so no spectrogram burn. Consent recorded."
++          : "Untimed transcript saved — no strip, no timecodes invented. Consent recorded." } };
++  });
++
++  registerLensAction("voice", "strip-attach-audio", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
++    if (!rec) return { ok: false, error: "recording not found" };
++    const audioRes = cleanAudio(params.audio);
++    if (!audioRes.ok || !audioRes.audio) return { ok: false, error: audioRes.error || "audio required" };
++    rec.audio = audioRes.audio;
++    rec.durationSec = audioRes.audio.durationSec;
++    if (timingOf(rec).kind === "unstated") {
++      rec.timing = { kind: "timed", source: "stored audio attached; segment timecodes as previously entered" };
++    }
++    saveVoice();
++    return { ok: true, result: { recording: stripView(s, rec),
++      note: "Stored audio attached — strip peaks decoded from the actual file." } };
++  });
++
++  registerLensAction("voice", "strip-consent", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
++    if (!rec) return { ok: false, error: "recording not found" };
++    if (params.confirmed !== true) return { ok: false, error: "Confirm everyone knows before recording consent." };
++    rec.consent = { confirmed: true, at: vcNow(), note: vcClean(params.note, 300) || "Everyone here knows we're recording" };
++    saveVoice();
++    return { ok: true, result: { consent: rec.consent, note: "Consent recorded on this strip with its date." } };
++  });
++
++  registerLensAction("voice", "strip-voiceprint-enroll", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (params.consentConfirmed !== true) {
++      return { ok: false, error: "Voiceprint enrollment needs the speaker's recorded agreement first." };
++    }
++    const name = vcClean(params.name, 80);
++    if (!name) return { ok: false, error: "speaker name required" };
++    const vector = normVector(params.vector);
++    if (!vector) return { ok: false, error: "vector required (numeric array of >= 2 acoustic features)" };
++    const arr = printList(s, vcActor(ctx));
++    const consent = { confirmed: true, at: vcNow(), note: vcClean(params.consentNote, 300) || "Speaker agreed to voiceprint enrollment" };
++    const existing = arr.find((p) => p.name.toLowerCase() === name.toLowerCase());
++    if (existing) {
++      const n = existing.sampleCount + 1;
++      existing.vector = existing.vector.map((x, i) => (x * existing.sampleCount + (vector[i] ?? x)) / n);
++      existing.sampleCount = n;
++      existing.updatedAt = vcNow();
++      existing.consent = consent;
++      saveVoice();
++      return { ok: true, result: { voicePrint: { id: existing.id, name: existing.name, sampleCount: n, consent }, refined: true,
++        note: `Voiceprint refined for ${name} — agreement recorded. Matching is nearest enrolled print within threshold, not identity proof.` } };
++    }
++    const print = { id: vcId("vp"), name, vector, sampleCount: 1, createdAt: vcNow(), updatedAt: vcNow(), consent };
++    arr.push(print);
++    saveVoice();
++    return { ok: true, result: { voicePrint: { id: print.id, name, sampleCount: 1, consent }, refined: false,
++      note: `Voiceprint enrolled for ${name} — agreement recorded. Delete it any time in Speakers.` } };
++  });
++
++  registerLensAction("voice", "strip-shared-detail", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = vcActor(ctx);
++    const recId = vcClean(params.recordingId, 80);
++    const share = s.shares.get(recId);
++    const ownsIt = vcList(s, userId).some((r) => r.id === recId);
++    if (!ownsIt && !(share && share.collaborators.includes(userId))) {
++      return { ok: false, error: "recording not found or not shared with you" };
++    }
++    const ownerRecs = share ? (s.recordings.get(share.ownerId) || []) : vcList(s, userId);
++    const rec = ownerRecs.find((r) => r.id === recId);
++    if (!rec) return { ok: false, error: "recording not found" };
++    const view = stripView(s, rec);
++    // Collaborators see counts, not the owner's collaborator id list.
++    if (!ownsIt && view.share) view.share = { collaborators: [], collaboratorCount: share.collaborators.length, commentCount: view.share.commentCount, comments: view.share.comments };
++    return { ok: true, result: { recording: view, isOwner: ownsIt,
++      note: "Shared strip — open, play stored audio if present, and comment. Nothing was sent to you by Concord; the owner added your account id." } };
++  });
++
++  registerLensAction("voice", "strip-export", (ctx, _a, _params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = vcActor(ctx);
++    const payload = {
++      provenance: "Provenance: Voice (The Sound Spectrograph) export — your strips, timing provenance, consent records, summaries, meetings and voiceprint names. Voiceprint vectors are never exported. Stored audio files do not travel in this JSON; media ids are references only.",
++      exportedAt: vcNow(),
++      recordings: [...vcList(s, userId)].map((rec) => stripView(s, rec)),
++      meetings: s.meetings.get(userId) || [],
++      voicePrints: printList(s, userId).map((p) => ({
++        name: p.name, sampleCount: p.sampleCount, consent: p.consent || null, createdAt: p.createdAt,
++      })),
++    };
++    return { ok: true, result: { filename: "voice-strips.json", content: JSON.stringify(payload, null, 2),
++      note: "Export carries provenance and consent records. Voiceprint vectors and audio files are not in it." } };
++  });
++
++  registerLensAction("voice", "strip-import", (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const rows = Array.isArray(params.recordings) ? params.recordings : null;
++    if (!rows) return { ok: false, error: "Import needs a recordings array (a Voice strips export works)." };
++    const mine = vcList(s, vcActor(ctx));
++    let imported = 0, deduped = 0, demoted = 0;
++    const rejected = [];
++    rows.forEach((row, i) => {
++      const title = vcClean(row?.title, 200);
++      if (!title) { rejected.push(`row ${i + 1}: no title`); return; }
++      if (mine.some((r) => r.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
++      const rawSegments = Array.isArray(row.segments) ? row.segments : [];
++      let kind = row.timing?.kind === "timed" || row.timing?.kind === "live" ? "timed" : "untimed";
++      const segments = [];
++      let prevStart = -1;
++      for (const seg of rawSegments) {
++        const text = vcClean(seg.text, 4000);
++        if (!text) continue;
++        let startSec = 0;
++        if (kind === "timed") {
++          startSec = Number(seg.startSec);
++          if (!Number.isFinite(startSec) || startSec < 0 || (segments.length && Math.round(startSec) <= prevStart)) {
++            kind = "untimed"; demoted++;
++            segments.forEach((g) => { g.startSec = 0; });
++            startSec = 0;
++          } else {
++            startSec = Math.round(startSec);
++            prevStart = startSec;
++          }
++        }
++        segments.push({ id: vcId("sg"), speaker: vcClean(seg.speaker, 60) || "Speaker 1", text, startSec, highlighted: !!seg.highlighted });
++      }
++      mine.push({
++        id: vcId("rec"), title,
++        folder: vcClean(row.folder, 80) || "All recordings",
++        durationSec: kind === "timed" ? Math.max(0, Math.round(vcNum(row.durationSec))) : 0,
++        segments,
++        summary: row.summary && Array.isArray(row.summary.keyPoints) ? row.summary : null,
++        createdAt: vcNow(),
++        timing: { kind, source: "imported strip export" },
++        consent: row.consent?.confirmed ? row.consent : null,
++        // Audio file does not travel in JSON — media reference dropped.
++      });
++      imported++;
++    });
++    saveVoice();
++    return { ok: true, result: { imported, deduped, rejected,
++      note: `Import: ${imported} imported, ${deduped} already here (deduped by title), ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}${demoted ? `, ${demoted} with invalid timing demoted to untimed` : ""}. The audio file does not travel in JSON, so imported strips have no stored audio until re-attached. Voiceprint vectors are never imported.` } };
++  });
++
++  registerLensAction("voice", "strip-calendar", async (ctx, _a, params = {}) => {
++    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = vcActor(ctx);
++    const title = vcClean(params.title, 200);
++    if (!title) return { ok: false, error: "reminder title required" };
++    const date = vcClean(params.date, 10);
++    const parsed = new Date(`${date}T12:00:00Z`);
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
++      return { ok: false, error: "Give a real date (YYYY-MM-DD) for the recording reminder." };
++    }
++    const time = /^\d{2}:\d{2}$/.test(vcClean(params.time, 5)) ? vcClean(params.time, 5) : "10:00";
++    const receipts = stripReceipts(s);
++    const key = `calendar:${userId}:${title.toLowerCase()}:${date}T${time}`;
++    if (receipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true,
++        note: "Already in Calendar for that recording and time — no duplicate made. A reminder records nothing by itself." } };
++    }
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    }
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title: `Record: ${title}`,
++        start: `${date}T${time}:00.000Z`,
++        end: new Date(Date.parse(`${date}T${time}:00.000Z`) + 30 * 60000).toISOString(),
++        allDay: false,
++        description: "Voice strip recording reminder. Consent first: everyone here knows we're recording. The reminder records nothing by itself.",
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch (_e) {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    receipts.set(key, { at: vcNow() });
++    saveVoice();
++    return { ok: true, result: { confirmed: true, deduped: false,
++      note: `Recording reminder in Calendar for ${date} ${time}. Reminder only — consent first, nothing records itself.` } };
++  });
++
+ }
+diff --git a/server/tests/voice-spectrograph-honesty.test.js b/server/tests/voice-spectrograph-honesty.test.js
+new file mode 100644
+index 0000000000..0cffb92d60
+--- /dev/null
++++ b/server/tests/voice-spectrograph-honesty.test.js
+@@ -0,0 +1,190 @@
++// Voice Spectrograph honesty pins (approved Ramaj 2026-12-22 17:35 ET).
++// Strip only from stored audio peaks or stated timecodes; untimed
++// transcripts get no strip and no invented timecodes. Recording
++// consent recorded before a strip is created. Voiceprint enrollment
++// requires recorded agreement; board never returns vectors. Sharing
++// notifies nobody; shared detail owner/collaborator only. Talk time
++// derives from segment spans and reconciles; untimed = word share.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerVoiceActions from "../domains/voice.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++const call = (name, ctx, params = {}) => {
++  const fn = ACTIONS.get(`voice.${name}`);
++  assert.ok(fn, `voice.${name} not registered`);
++  return fn(ctx, { id: null, data: params, meta: {} }, params);
++};
++const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
++const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
++
++before(() => { registerVoiceActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++describe("voice spectrograph honesty", () => {
++  it("consent required; timed strip validates increasing timecodes; talk time reconciles", () => {
++    const noConsent = call("strip-create", ctxA, {
++      title: "Planning", mode: "timed",
++      segments: [{ speaker: "Dana", text: "We will ship Friday.", startSec: 0 }],
++    });
++    assert.equal(noConsent.ok, false);
++    assert.match(noConsent.error, /consent/i);
++    const badOrder = call("strip-create", ctxA, {
++      title: "Planning", mode: "timed", consentConfirmed: true,
++      segments: [
++        { speaker: "Dana", text: "First.", startSec: 42 },
++        { speaker: "Jonas", text: "Second.", startSec: 10 },
++      ],
++    });
++    assert.equal(badOrder.ok, false);
++    assert.match(badOrder.error, /increasing/i);
++    const made = call("strip-create", ctxA, {
++      title: "Planning", mode: "timed", consentConfirmed: true, durationSec: 100,
++      segments: [
++        { speaker: "Dana", text: "We will ship the strip on Friday.", startSec: 0 },
++        { speaker: "Jonas", text: "I will check the paper feed.", startSec: 58 },
++      ],
++    });
++    assert.equal(made.ok, true, JSON.stringify(made));
++    const board = call("strip-board", ctxA).result;
++    const rec = board.recordings.find((r) => r.title === "Planning");
++    assert.equal(rec.timing.kind, "timed");
++    assert.equal(rec.consent.confirmed, true);
++    assert.equal(rec.hasAudio, false);
++    const dana = rec.talkTime.find((t) => t.speaker === "Dana");
++    const jonas = rec.talkTime.find((t) => t.speaker === "Jonas");
++    assert.equal(dana.seconds, 58);
++    assert.equal(jonas.seconds, 42);
++    assert.equal(dana.share + jonas.share, 100);
++  });
++
++  it("untimed transcript gets no strip, no timecodes, word share labelled", () => {
++    const made = call("strip-create", ctxA, {
++      title: "Field notes", mode: "untimed", consentConfirmed: true,
++      segments: [
++        { speaker: "Dana", text: "Four words spoken here today.", startSec: 999 },
++        { speaker: "Jonas", text: "Two words.", startSec: 1000 },
++      ],
++    });
++    assert.equal(made.ok, true, JSON.stringify(made));
++    const rec = call("strip-board", ctxA).result.recordings[0];
++    assert.equal(rec.timing.kind, "untimed");
++    assert.equal(rec.talkTime, null);
++    assert.ok(rec.segments.every((g) => g.startSec === null));
++    const dana = rec.wordShare.find((t) => t.speaker === "Dana");
++    assert.equal(dana.words, 5);
++    assert.match(rec.stripNote, /no strip/i);
++  });
++
++  it("stored audio peaks validated; fake waveform values refused", () => {
++    const bad = call("strip-create", ctxA, {
++      title: "Take", mode: "timed", consentConfirmed: true, durationSec: 4,
++      segments: [{ speaker: "Dana", text: "Hello.", startSec: 0 }],
++      audio: { mediaId: "m1", waveform: [0.2, 2.5, 0.4, 0.3, 0.2, 0.1, 0.2, 0.3], durationSec: 4 },
++    });
++    assert.equal(bad.ok, false);
++    assert.match(bad.error, /waveform/i);
++    const made = call("strip-create", ctxA, {
++      title: "Take", mode: "timed", consentConfirmed: true, durationSec: 4,
++      segments: [{ speaker: "Dana", text: "Hello.", startSec: 0 }],
++      audio: { mediaId: "m1", waveform: [0.2, 0.9, 0.4, 0.3, 0.2, 0.1, 0.2, 0.3], durationSec: 4, mimeType: "audio/wav", filename: "take.wav" },
++    });
++    assert.equal(made.ok, true, JSON.stringify(made));
++    const rec = call("strip-board", ctxA).result.recordings[0];
++    assert.equal(rec.hasAudio, true);
++    assert.equal(rec.audio.mediaId, "m1");
++    assert.equal(rec.audio.waveform.length, 8);
++  });
++
++  it("legacy recording timing not stated — no strip claimed", () => {
++    call("recording-create", ctxA, { title: "Old transcript", transcript: "First sentence here. Second sentence follows." });
++    const rec = call("strip-board", ctxA).result.recordings[0];
++    assert.equal(rec.timing.kind, "unstated");
++    assert.equal(rec.talkTime, null);
++    assert.ok(rec.segments.every((g) => g.startSec === null));
++    assert.match(rec.stripNote, /not stated/i);
++  });
++
++  it("voiceprint enrollment requires agreement; board strips vectors", () => {
++    const refused = call("strip-voiceprint-enroll", ctxA, { name: "Dana", vector: [0.1, 0.2, 0.3] });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /agree/i);
++    const made = call("strip-voiceprint-enroll", ctxA, { name: "Dana", vector: [0.1, 0.2, 0.3], consentConfirmed: true });
++    assert.equal(made.ok, true, JSON.stringify(made));
++    const board = call("strip-board", ctxA).result;
++    assert.equal(board.voicePrints.length, 1);
++    assert.equal(board.voicePrints[0].consent.confirmed, true);
++    assert.equal(board.voicePrints[0].vector, undefined);
++    const exp = call("strip-export", ctxA).result;
++    assert.ok(!exp.content.includes('"vector"'));
++    assert.match(exp.content, /Provenance: Voice \(The Sound Spectrograph\)/);
++  });
++
++  it("sharing notifies nobody; shared detail collaborator-only; isolation", async () => {
++    const made = call("strip-create", ctxA, {
++      title: "Shared planning", mode: "timed", consentConfirmed: true, durationSec: 60,
++      segments: [{ speaker: "Dana", text: "We will share these notes.", startSec: 0 }],
++    });
++    const id = made.result.recording.id;
++    const share = call("recording-share", ctxA, { id, collaborators: ["user_b"] });
++    assert.equal(share.ok, true);
++    const boardB = call("strip-board", ctxB).result;
++    assert.equal(boardB.sharedWithMe.length, 1);
++    assert.equal(boardB.sharedWithMe[0].title, "Shared planning");
++    const detailB = call("strip-shared-detail", ctxB, { recordingId: id });
++    assert.equal(detailB.ok, true, JSON.stringify(detailB));
++    assert.equal(detailB.result.recording.segments[0].text, "We will share these notes.");
++    const ctxC = { actor: { userId: "user_c" }, userId: "user_c" };
++    assert.equal(call("strip-shared-detail", ctxC, { recordingId: id }).ok, false);
++    assert.equal(call("strip-board", ctxB).result.recordings.length, 0);
++  });
++
++  it("export/import dedupe, rejected named, audio file not carried", () => {
++    call("strip-create", ctxA, {
++      title: "Take", mode: "timed", consentConfirmed: true, durationSec: 4,
++      segments: [{ speaker: "Dana", text: "Hello.", startSec: 0 }],
++      audio: { mediaId: "m1", waveform: [0.2, 0.9, 0.4, 0.3, 0.2, 0.1, 0.2, 0.3], durationSec: 4 },
++    });
++    const exp = JSON.parse(call("strip-export", ctxA).result.content);
++    const again = call("strip-import", ctxA, { recordings: exp.recordings });
++    assert.equal(again.result.imported, 0);
++    assert.equal(again.result.deduped, 1);
++    const probe = call("strip-import", ctxB, { recordings: [
++      exp.recordings[0],
++      { segments: [{ speaker: "X", text: "No title." }] },
++      { title: "Broken timing", timing: { kind: "timed" }, segments: [
++        { speaker: "X", text: "Later.", startSec: 50 },
++        { speaker: "Y", text: "Earlier.", startSec: 5 },
++      ] },
++    ] });
++    assert.equal(probe.result.imported, 2, JSON.stringify(probe));
++    assert.equal(probe.result.rejected.length, 1);
++    const boardB = call("strip-board", ctxB).result;
++    const importedTake = boardB.recordings.find((r) => r.title === "Take");
++    assert.equal(importedTake.hasAudio, false); // media file does not travel in JSON
++    const broken = boardB.recordings.find((r) => r.title === "Broken timing");
++    assert.equal(broken.timing.kind, "untimed"); // invalid timing demoted, named in note
++    assert.match(probe.result.note, /audio file/i);
++  });
++
++  it("calendar meeting reminder confirmed + deduped; impossible date refused", async () => {
++    const bad = await call("strip-calendar", ctxA, { title: "Record planning", date: "2026-02-30" });
++    assert.equal(bad.ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { event: { id: "e1" } } }; }]]);
++    const first = await call("strip-calendar", ctxA, { title: "Record planning", date: "2026-12-29" });
++    assert.equal(first.result.confirmed, true, JSON.stringify(first));
++    const second = await call("strip-calendar", ctxA, { title: "Record planning", date: "2026-12-29" });
++    assert.equal(second.result.deduped, true);
++    assert.equal(created, 1);
++    delete globalThis.__concordLensActions;
++    const absent = await call("strip-calendar", ctxA, { title: "Record other", date: "2026-12-30" });
++    assert.equal(absent.result.confirmed, false);
++    assert.equal(absent.result.recordOnly, true);
++  });
++});

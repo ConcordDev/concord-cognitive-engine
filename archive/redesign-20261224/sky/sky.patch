@@ -1,0 +1,1560 @@
+diff --git a/concord-frontend/app/lenses/astronomy/page.tsx b/concord-frontend/app/lenses/astronomy/page.tsx
+index fe4b5251b7..05cebeb45f 100644
+--- a/concord-frontend/app/lenses/astronomy/page.tsx
++++ b/concord-frontend/app/lenses/astronomy/page.tsx
+@@ -1,161 +1,26 @@
+ 'use client';
+ 
+ /**
+- * ─────────────────────────────────────────────────────────────────────────
+- * CONCORD // ASTRONOMY  — Stellarium + SkySafari shape (Frontend Rebuild
+- * Program, Wave 2 batch 4 — Space/lab science archetype)
+- * ─────────────────────────────────────────────────────────────────────────
+- * Every panel on this page is real and wired to its own macro in
+- * `server/domains/astronomy.js` — full audit + reference-parity checklist in
+- * `docs/lens-specs/astronomy-capability-map.md`.
+- *
+- * REMOVED (fabrication + duplication the old page shipped):
+- *   - A second, weaker "catalog + observation log" surface built on the
+- *     generic `useLensData('astronomy', 'object' | 'observation', …)`
+- *     artifact CRUD, duplicating what `AstronomySkySection`'s real
+- *     `target-*`/`observation-log`/`session-*` macros already do one scroll
+- *     down the same page.
+- *   - `isVisibleTonight(name)` — a hash of the object's NAME STRING rendered
+- *     as a "Tonight visible / Not visible" badge. Fake astronomical data on
+- *     the same page as the real `celestialPosition` altitude/azimuth math.
+- *   - The auto-generated scaffold shell that ships on every un-rebuilt
+- *     lens page — a manifest-driven quick-action strip, an auto-discovered
+- *     button wall, a "recently mine" card, a generic AI-actions panel, and
+- *     a generic capabilities list — none of which counted as a designed
+- *     feature even though the macros underneath were real.
+- *
+- * ADDED: `AstroCalculators` surfaces three real backend macros
+- * (`planObservation`, `lightTravelTime`, `orbitalMechanics`) that had zero
+- * frontend references before this rebuild.
+- * ─────────────────────────────────────────────────────────────────────────
++ * Sky — The Dome (approved Ramaj 2026-12-22 08:57 ET).
++ * Thin shell; rooms live once inside Dome. Old sky-chart / log /
++ * calculators / live / assistant panels are unmounted, records
++ * preserved, named in the dome footer and dossier.
+  */
+-
+-import { useRef, useState } from 'react';
+-import { Orbit, Plus, Sparkles, CalendarClock, Radio, Bot } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { PipingProvider } from '@/components/panel-polish';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-
+-import { AstronomySkySection } from '@/components/astronomy/AstronomySkySection';
+-import { SkyChartWorkbench } from '@/components/astronomy/SkyChartWorkbench';
+-import { AstroCalculators } from '@/components/astronomy/AstroCalculators';
+-import { NasaExplorer } from '@/components/astronomy/NasaExplorer';
+-import { NasaLivePanel } from '@/components/astronomy/NasaLivePanel';
+-import { SpaceflightNewsPanel } from '@/components/space/SpaceflightNewsPanel';
+-import { UpcomingLaunchesPanel } from '@/components/space/UpcomingLaunchesPanel';
+-import { IssPassPanel } from '@/components/astronomy/IssPassPanel';
+-import { AstronomyActionPanel } from '@/components/astronomy/AstronomyActionPanel';
+-
+-type GroupId = 'sky' | 'log' | 'calc' | 'live' | 'assistant';
+-
+-const GROUPS: { id: GroupId; label: string; hotkey: string; icon: typeof Orbit }[] = [
+-  { id: 'sky', label: 'Sky Chart', hotkey: '1', icon: Sparkles },
+-  { id: 'log', label: 'Observing Log', hotkey: '2', icon: CalendarClock },
+-  { id: 'calc', label: 'Calculators', hotkey: '3', icon: Orbit },
+-  { id: 'live', label: 'Live Data', hotkey: '4', icon: Radio },
+-  { id: 'assistant', label: 'Assistant', hotkey: '5', icon: Bot },
+-];
++import { Dome } from '@/components/astronomy/Dome';
+ 
+ export default function AstronomyLensPage() {
+   useLensNav('astronomy');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('astronomy');
+-  const [group, setGroup] = useState<GroupId>('sky');
+-  const searchInputRef = useRef<HTMLInputElement>(null);
+-
+-  useLensCommand(
+-    [
+-      ...GROUPS.map((g) => ({
+-        id: `group-${g.id}`,
+-        keys: g.hotkey,
+-        description: `Go to ${g.label}`,
+-        category: 'navigation' as const,
+-        action: () => setGroup(g.id),
+-      })),
+-      { id: 'focus-search', keys: '/', description: 'Focus search', category: 'navigation' as const, action: () => searchInputRef.current?.focus() },
+-    ],
+-    { lensId: 'astronomy' }
+-  );
+-
+-  const renderGroup = () => {
+-    switch (group) {
+-      case 'sky':
+-        return <SkyChartWorkbench />;
+-      case 'log':
+-        return <AstronomySkySection />;
+-      case 'calc':
+-        return <AstroCalculators />;
+-      case 'live':
+-        return (
+-          <div className="space-y-4">
+-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+-              <SpaceflightNewsPanel domain="astronomy" />
+-              <UpcomingLaunchesPanel domain="astronomy" />
+-            </div>
+-            <IssPassPanel domain="astronomy" />
+-            <section className="rounded-xl">
+-              <NasaLivePanel />
+-            </section>
+-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <NasaExplorer />
+-            </section>
+-          </div>
+-        );
+-      case 'assistant':
+-        return (
+-          <PipingProvider>
+-            <div className="space-y-3">
+-              <LensFeedButton domain="astronomy" />
+-              <AstronomyActionPanel />
+-            </div>
+-          </PipingProvider>
+-        );
+-      default:
+-        // Unreachable given GroupId's closed union + the switch above
+-        // covers every member, but if a future group is ever added to
+-        // GROUPS without a matching case, this keeps the user looking at
+-        // an honest message instead of a blank screen.
+-        return (
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-6 text-center text-sm text-zinc-400">
+-            No panel is wired for this view yet.
+-          </div>
+-        );
+-    }
+-  };
+-
+-
+   return (
+     <LensShell lensId="astronomy" asMain={false}>
+-
+       <NorthStarFrame
+         lensId="astronomy"
+-        crumb="Astronomy"
+-        subtitle="Celestial catalog, observation logging, and mission-planning calculators"
+-        actions={(
+-          <>
+-            <DepthBadge lensId="astronomy" size="sm" />
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-          </>
+-        )}
+-        tabs={GROUPS.map((g) => ({ id: g.id, label: g.label, icon: g.icon, keys: g.hotkey }))}
+-        activeTab={group}
+-        onTab={(id) => setGroup(id as GroupId)}
+-        tabsLabel="Astronomy views"
+-        cta={{ label: 'Log an observation', icon: Plus, onClick: () => setGroup('log'), title: 'Open the observing log (2)' }}
++        crumb="Sky"
++        subtitle="The dome dial turns to computed azimuth — slit shut below the horizon"
+       >
+-        <div className="min-h-[240px]">{renderGroup()}</div>
+-
+-        {insights && (
+-          <div className="mt-5">
+-            <RealtimeDataPanel domain="astronomy" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-          </div>
+-        )}
++        <Dome />
+       </NorthStarFrame>
+     </LensShell>
+   );
+diff --git a/concord-frontend/components/astronomy/Dome.tsx b/concord-frontend/components/astronomy/Dome.tsx
+new file mode 100644
+index 0000000000..be2e51e99a
+--- /dev/null
++++ b/concord-frontend/components/astronomy/Dome.tsx
+@@ -0,0 +1,773 @@
++'use client';
++
++/**
++ * Sky — The Dome (approved Ramaj 2026-12-22 08:57 ET).
++ * Circular dome/sky hero: dial rotates to server azimuth, slit
++ * opens to altitude, below-horizon/Sun refusal keeps slit shut
++ * with reason. Rooms once: Tonight · Targets · Log ·
++ * Passes/Launches · Planner. Dome-white enamel, galvanised grey,
++ * teak, copper sole action; night dim-red is a function toggle.
++ * No invented location/weather/equipment/hardware: observer
++ * location is yours (device-stored), positions computed, forecast
++ * and passes sourced or plainly unavailable.
++ */
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Tonight', 'Targets', 'Log', 'Passes/Launches', 'Planner'] as const;
++type Tab = (typeof TABS)[number];
++const COPPER = '#B06A45';
++const OBSERVER_KEY = 'astronomy:observer';
++
++async function run(domain: string, action: string, input: Record<string, unknown> = {}, inlineError = false) {
++  // External-source fetches render their own plain unavailable state;
++  // inlineError keeps the shell toast from echoing raw upstream errors.
++  const r: any = inlineError
++    ? await lensRun({ domain, action, input, inlineError: true })
++    : await lensRun(domain, action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++const fmtLocal = (iso: string | null) => iso
++  ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
++  : '— does not occur';
++
++function DomeSvg({ board, night }: { board: any; night: boolean }) {
++  const cx = 260, cy = 245, R = 205;
++  const sel = board.selected;
++  const polar = (alt: number, az: number) => {
++    const r = ((90 - Math.max(0, alt)) / 90) * (R - 30);
++    const a = (az - 90) * Math.PI / 180;
++    return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const;
++  };
++  const slitWidth = sel?.slitOpen
++    ? 16 + (Math.min(90, Math.max(0, sel.altitude)) / 90) * 38
++    : 5;
++  const ink = night ? '#FF6B5E' : '#3A3630';
++  const domeFill = night ? '#160807' : '#F4F1EA';
++  const skyFill = night ? '#050202' : '#22304A';
++  const labelFill = night ? '#FF8A7A' : '#F5EFE0';
++  return (
++    <svg viewBox="0 0 520 520" role="img" className="mx-auto w-full max-w-[640px]"
++      aria-label={sel ? `Dome dial at azimuth ${sel.azimuth} degrees, ${sel.name} altitude ${sel.altitude} degrees, slit ${sel.slitOpen ? 'open' : 'shut'}` : 'Dome, no location set'}>
++      <defs>
++        <clipPath id="dome-sky-clip"><circle cx={cx} cy={cy} r={R} /></clipPath>
++        <radialGradient id="dome-sky-grad" cx="50%" cy="42%" r="72%">
++          <stop offset="0%" stopColor={night ? '#1A0503' : '#2E4066'} />
++          <stop offset="100%" stopColor={skyFill} />
++        </radialGradient>
++      </defs>
++      <circle cx={cx} cy={cy} r={R + 16} fill={domeFill} stroke={night ? '#5E1A14' : '#8B93A0'} strokeWidth="12" />
++      <circle cx={cx} cy={cy} r={R} fill="url(#dome-sky-grad)" />
++      <g clipPath="url(#dome-sky-clip)">
++        {[30, 60].map((alt) => (
++          <circle key={alt} cx={cx} cy={cy} r={((90 - alt) / 90) * (R - 30)} fill="none"
++            stroke={night ? 'rgba(255,107,94,0.35)' : 'rgba(255,255,255,0.28)'} strokeDasharray="3 5" />
++        ))}
++        <text x={cx + 6} y={cy - ((90 - 60) / 90) * (R - 30) - 4} fontSize="10" fill={labelFill} opacity="0.75">ALT 60°</text>
++        <text x={cx + 6} y={cy - ((90 - 30) / 90) * (R - 30) - 4} fontSize="10" fill={labelFill} opacity="0.75">ALT 30°</text>
++        {sel && (
++          <g transform={`rotate(${sel.azimuth} ${cx} ${cy})`}>
++            <rect x={cx - slitWidth / 2} y={cy - R} width={slitWidth} height={R * 2}
++              fill={sel.slitOpen ? 'rgba(176,106,69,0.34)' : 'rgba(150,150,150,0.30)'}
++              stroke={COPPER} strokeWidth="2.5" />
++            <line x1={cx} y1={cy} x2={cx} y2={cy - R} stroke={COPPER} strokeWidth="1.6" strokeDasharray="5 5" />
++          </g>
++        )}
++        {board.objects.filter((o: any) => o.altitude > 0).map((o: any) => {
++          const [x, y] = polar(o.altitude, o.azimuth);
++          const isSel = sel?.name === o.name;
++          const anchor = x > cx + 55 ? 'end' : 'start';
++          const dx = anchor === 'end' ? -9 : 9;
++          return (
++            <g key={o.name}>
++              <circle cx={x} cy={y} r={isSel ? 6.5 : o.kind === 'planet' || o.kind === 'moon' ? 4.2 : 2.2}
++                fill={isSel ? COPPER : labelFill} stroke={isSel ? '#FFF' : 'none'} strokeWidth="1.6" />
++              {(isSel || o.kind === 'planet' || o.kind === 'moon') && (
++                <text x={x + dx} y={y + 4} fontSize="12" fontWeight={isSel ? '900' : '600'}
++                  textAnchor={anchor} fill={labelFill}
++                  stroke={skyFill} strokeWidth="3.5" paintOrder="stroke">{o.name}</text>
++              )}
++            </g>
++          );
++        })}
++      </g>
++      {Array.from({ length: 36 }, (_, i) => i * 10).map((az) => {
++        const a = (az - 90) * Math.PI / 180;
++        const long = az % 30 === 0;
++        return <line key={az} x1={cx + (R - (long ? 13 : 7)) * Math.cos(a)} y1={cy + (R - (long ? 13 : 7)) * Math.sin(a)}
++          x2={cx + R * Math.cos(a)} y2={cy + R * Math.sin(a)} stroke={ink} strokeWidth={long ? 1.8 : 1} opacity="0.8" />;
++      })}
++      {Array.from({ length: 12 }, (_, i) => i * 30).map((az) => {
++        const a = (az - 90) * Math.PI / 180;
++        return (
++          <text key={az} x={cx + (R + 9) * Math.cos(a)} y={cy + (R + 9) * Math.sin(a) + 3.5}
++            fontSize="9.5" fontWeight="700" textAnchor="middle" fill={ink}>{az}</text>
++        );
++      })}
++      {([['N', 0], ['E', 90], ['S', 180], ['W', 270]] as const).map(([label, az]) => {
++        const a = (az - 90) * Math.PI / 180;
++        return (
++          <text key={label} x={cx + (R - 27) * Math.cos(a)} y={cy + (R - 27) * Math.sin(a) + 5}
++            fontSize="15" fontWeight="900" textAnchor="middle" fill={labelFill}
++            stroke={skyFill} strokeWidth="3.5" paintOrder="stroke">{label}</text>
++        );
++      })}
++      <circle cx={cx} cy={cy} r="7" fill={COPPER} stroke="#FFF" strokeWidth="1.5" />
++      <text x={cx} y={cy + R + 50} fontSize="14" fontWeight="800" textAnchor="middle" fill={ink}>
++        {sel ? `Dial ${sel.azimuth}° az · ${sel.name} ${sel.altitude}° alt · slit ${sel.slitOpen ? 'open' : 'SHUT'}` : 'Set observer location to turn the dial'}
++      </text>
++    </svg>
++  );
++}
++
++function NightTimeline({ board, night }: { board: any; night: boolean }) {
++  const n = board.night;
++  if (!n) return null;
++  const marks = [
++    ['sunset', n.sunset], ['astroDusk', n.astroDusk],
++    ['astroDawn', n.astroDawn], ['sunrise', n.sunrise],
++  ].filter(([, v]) => v) as [string, string][];
++  const times = marks.map(([, v]) => new Date(v).getTime());
++  const lo = Math.min(...times), hi = Math.max(...times);
++  const pct = (iso: string) => hi > lo ? ((new Date(iso).getTime() - lo) / (hi - lo)) * 100 : 50;
++  return (
++    <div className="mt-3">
++      <div className="relative h-4 rounded-full" role="img"
++        aria-label={`Night timeline: sunset ${fmtLocal(n.sunset)}, astronomical dark ${fmtLocal(n.astroDusk)} to ${fmtLocal(n.astroDawn)}, sunrise ${fmtLocal(n.sunrise)}`}
++        style={{ background: night
++          ? 'linear-gradient(90deg,#7A2418,#050202 35%,#050202 72%,#7A2418)'
++          : 'linear-gradient(90deg,#C98A5E,#22304A 32%,#101A2E 55%,#22304A 76%,#D9C7A7)' }}>
++        {marks.map(([key, iso]) => (
++          <span key={key} title={`${key} ${fmtLocal(iso)}`}
++            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white"
++            style={{ left: `${pct(iso)}%`, backgroundColor: COPPER }} />
++        ))}
++      </div>
++      <p className="mt-2 text-[13.5px] leading-relaxed">
++        <strong>Tonight (your timezone):</strong> sunset {fmtLocal(n.sunset)} ·
++        astronomical dark {fmtLocal(n.astroDusk)} → {fmtLocal(n.astroDawn)} ·
++        sunrise {fmtLocal(n.sunrise)} · moonrise {fmtLocal(n.moonrise)} · moonset {fmtLocal(n.moonset)}
++      </p>
++      <p className="text-[11.5px] opacity-60">{n.basis}</p>
++    </div>
++  );
++}
++
++export function Dome() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Tonight');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [night, setNight] = useState(false);
++  const [observer, setObserver] = useState<{ latitude: number; longitude: number } | null>(null);
++  const [latInput, setLatInput] = useState('');
++  const [lonInput, setLonInput] = useState('');
++  const [targetForm, setTargetForm] = useState({ name: '', type: 'nebula', constellation: '', magnitude: '', ra: '', dec: '' });
++  const [obsForm, setObsForm] = useState({ targetId: '', date: '', notes: '', rating: '4' });
++  const [sessionForm, setSessionForm] = useState({ date: '', location: '', bortle: '5', seeing: 'good' });
++  const [mountForm, setMountForm] = useState({ name: '', protocol: 'indi', host: 'localhost', port: '7624' });
++  const [planForm, setPlanForm] = useState({ date: '', title: '' });
++  const [wishForm, setWishForm] = useState({ name: '', priority: 'medium' });
++  const [equipmentForm, setEquipmentForm] = useState({ name: '', kind: 'telescope', specs: '' });
++  const [eventForm, setEventForm] = useState({ name: '', date: '', kind: 'meteor_shower', notes: '' });
++  const [passes, setPasses] = useState<any>(null);
++  const [launches, setLaunches] = useState<any>(null);
++  const [forecast, setForecast] = useState<any>(null);
++  const [ephemeris, setEphemeris] = useState<any>(null);
++  const [fetching, setFetching] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async (obs: { latitude: number; longitude: number } | null, targetName?: string) => {
++    try {
++      const b = await run('astronomy', 'dome-board', { ...(obs || {}), ...(targetName ? { targetName } : {}) });
++      setBoard(b); return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => {
++    let obs: { latitude: number; longitude: number } | null = null;
++    try {
++      const raw = localStorage.getItem(OBSERVER_KEY);
++      if (raw) {
++        const p = JSON.parse(raw);
++        if (Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) {
++          obs = p; setObserver(p); setLatInput(String(p.latitude)); setLonInput(String(p.longitude));
++        }
++      }
++    } catch { /* no stored location */ }
++    void load(obs);
++  }, [load]);
++
++  const act = async (fn: () => Promise<any>, note?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note); else if (note) setNotice(note);
++      if (r?.board && !(observer && r.board.needsLocation)) setBoard(r.board);
++      else await load(observer, board?.selected?.name);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++  const commitObserver = async (lat: number, lon: number) => {
++    const o = { latitude: lat, longitude: lon };
++    setObserver(o);
++    try { localStorage.setItem(OBSERVER_KEY, JSON.stringify(o)); } catch { /* storage off */ }
++    setNotice(`Observer location set (${lat}, ${lon}) — stored on this device only, shared by every Sky room.`);
++    await load(o);
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the dome…'}</p>;
++  const sel = board.selected;
++
++  const panel = night
++    ? 'rounded-2xl border border-[#5E1A14] bg-[#160807] p-4 text-[#FFB3A7]'
++    : 'rounded-2xl border border-[#8B93A0]/40 bg-[#FBFAF6] p-4 shadow-[0_2px_0_rgba(90,80,60,0.15)]';
++  const input = night
++    ? 'w-full min-h-11 rounded-xl border border-[#5E1A14] bg-black px-3 py-2 text-sm text-[#FFB3A7] placeholder:text-[#FFB3A7]/40'
++    : 'w-full min-h-11 rounded-xl border border-[#8B93A0]/60 bg-white px-3 py-2 text-sm text-[#2E2A24] placeholder:text-[#2E2A24]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = `min-h-11 rounded-full border-2 px-4 py-2 text-sm font-extrabold disabled:opacity-50 ${night ? 'border-[#5E1A14] text-[#FFB3A7]' : 'border-[#6E6250]/50 text-[#2E2A24]'}`;
++
++  const locationForm = (
++    <form className={panel} onSubmit={async (e) => {
++      e.preventDefault();
++      const lat = parseFloat(latInput), lon = parseFloat(lonInput);
++      if (!Number.isFinite(lat) || lat < -90 || lat > 90) { setError('Latitude must be between -90 and 90.'); return; }
++      if (!Number.isFinite(lon) || lon < -180 || lon > 180) { setError('Longitude must be between -180 and 180.'); return; }
++      setError('');
++      await commitObserver(lat, lon);
++    }}>
++      <h3 className="text-[17px] font-black">Observer location</h3>
++      <p className="text-[12.5px] opacity-75">
++        {observer ? `Set: ${observer.latitude}, ${observer.longitude} (this device only).` : 'Not set — the dome computes nothing and invents no place.'}
++      </p>
++      <div className="mt-2 grid grid-cols-2 gap-2">
++        <label className="text-[13px] font-extrabold">Latitude<input aria-label="Latitude" type="number" step="any" required className={`${input} mt-1`} value={latInput} onChange={(e) => setLatInput(e.target.value)} placeholder="41.7" /></label>
++        <label className="text-[13px] font-extrabold">Longitude<input aria-label="Longitude" type="number" step="any" required className={`${input} mt-1`} value={lonInput} onChange={(e) => setLonInput(e.target.value)} placeholder="-73.9" /></label>
++      </div>
++      <p className="mt-3 flex flex-wrap gap-2">
++        <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: COPPER }}>Set location</button>
++        <button type="button" disabled={busy} className={ghost}
++          onClick={() => {
++            if (!navigator.geolocation) { setError('Geolocation is not available on this device — enter coordinates.'); return; }
++            navigator.geolocation.getCurrentPosition(
++              (pos) => { setLatInput(String(Math.round(pos.coords.latitude * 10000) / 10000)); setLonInput(String(Math.round(pos.coords.longitude * 10000) / 10000)); void commitObserver(Math.round(pos.coords.latitude * 10000) / 10000, Math.round(pos.coords.longitude * 10000) / 10000); },
++              () => setError('Location permission refused — enter coordinates instead. Nothing was recorded.'),
++            );
++          }}>
++          Use my location
++        </button>
++        {observer && (
++          <button type="button" disabled={busy} className={ghost}
++            onClick={async () => {
++              setObserver(null); setLatInput(''); setLonInput('');
++              try { localStorage.removeItem(OBSERVER_KEY); } catch { /* storage off */ }
++              await load(null);
++            }}>
++            Clear
++          </button>
++        )}
++      </p>
++    </form>
++  );
++
++  return (
++    <section aria-label="Sky The Dome"
++      className={`rounded-[24px] p-3 sm:p-5 ${night ? 'bg-black text-[#FFB3A7]' : 'bg-[#E9E6DE] text-[#2E2A24]'}`}
++      style={night ? undefined : { backgroundImage: 'repeating-linear-gradient(0deg, rgba(110,98,80,0.06) 0 1px, transparent 1px 26px)' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Dome rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
++              style={tab === t
++                ? { backgroundColor: night ? '#5E1A14' : '#2E2A24', color: night ? '#FFD9D2' : '#F4F1EA' }
++                : { color: night ? '#FFB3A7' : '#2E2A24', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto flex items-center gap-3 text-[13px] font-bold">
++          <span className="opacity-80">
++            {board.needsLocation ? 'no location set' : `${board.skyState} sky · ${board.visibleCount} objects up · Moon ${Math.round(board.moon.illumination * 100)}% lit`}
++          </span>
++          <button type="button" aria-pressed={night} onClick={() => setNight(!night)} className={ghost}>
++            {night ? '☀ Day enamel' : '● Night red'}
++          </button>
++        </span>
++      </div>
++      {notice && !error && <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold ${night ? 'border-[#5E1A14] bg-[#160807]' : 'border-[#8B93A0]/40 bg-[#FBFAF6]'}`}>{notice}</p>}
++      {error && <p role="alert" className={`mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold ${night ? 'border-[#FF6B5E] bg-[#160807]' : 'border-[#6E6250]/60 bg-[#FBFAF6]'}`}>{error}</p>}
++
++      {tab === 'Tonight' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={panel}>
++            <DomeSvg board={board} night={night} />
++            {sel?.refusal && <p role="alert" className="mt-2 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: COPPER }}>{sel.refusal}</p>}
++            <NightTimeline board={board} night={night} />
++            <p className="mt-1 text-[12px] opacity-65">{board.basis}</p>
++          </div>
++          <div className="space-y-4">
++            {locationForm}
++            <div className={panel}>
++              <h3 className="text-[17px] font-black">{sel ? `${sel.name} — ${sel.kind}` : 'Nothing selected'}</h3>
++              {sel ? (
++                <>
++                  <div className="mt-2 grid grid-cols-3 gap-2 text-center">
++                    {([['Azimuth', `${sel.azimuth}°`], ['Altitude', `${sel.altitude}°`], ['From Sun', `${sel.sunSeparationDeg}°`]] as const).map(([label, value]) => (
++                      <p key={label} className={`rounded-xl px-2 py-2 ${night ? 'bg-black/40' : 'bg-black/5'}`}>
++                        <span className="block text-[10.5px] font-extrabold uppercase tracking-wider opacity-65">{label}</span>
++                        <span className="block text-[24px] font-black leading-tight">{value}</span>
++                      </p>
++                    ))}
++                  </div>
++                  <p className="text-[12.5px] opacity-75">
++                    {sel.constellation ? `${sel.constellation} · ` : ''}{sel.magnitude != null ? `mag ${sel.magnitude} · ` : ''}
++                    {sel.phase ? `${sel.phase} · ` : ''}slit {sel.slitOpen ? 'open to its altitude' : 'shut'}.
++                  </p>
++                  <button type="button" disabled={busy || !sel.slitOpen} className={`${primary} mt-3`} style={{ backgroundColor: COPPER }}
++                    onClick={() => void act(() => run('astronomy', 'dome-slew', { ...(observer || {}), targetName: sel.name }))}>
++                    Queue slew to {sel.name}
++                  </button>
++                  {!board.mount && <p className="mt-2 text-[12.5px] font-bold">No mount profile saved — slew will refuse until you save one below. A profile is not a connected mount.</p>}
++                  {board.mount && <p className="mt-2 text-[12.5px] opacity-75">Mount profile: {board.mount.name} ({board.mount.protocol}, {board.mount.host}:{board.mount.port}) — profile only, driver connection not verified. {board.counts.queuedCommands} queued.</p>}
++                </>
++              ) : <p className="text-sm opacity-75">Set a location and the best-placed object turns the dial.</p>}
++              <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++                e.preventDefault();
++                await act(async () => {
++                  const res = await run('astronomy', 'goto-mount-set', {
++                    name: mountForm.name || 'My Mount', protocol: mountForm.protocol,
++                    host: mountForm.host, port: Number(mountForm.port) || 7624,
++                  });
++                  return { ...res, note: `Mount profile “${res.mount.name}” saved (${res.mount.protocol}). Profile only — no hardware was contacted or verified.` };
++                });
++              }}>
++                <p className="text-sm font-extrabold">Mount profile (INDI/ASCOM)</p>
++                <div className="mt-2 grid grid-cols-2 gap-2">
++                  <input aria-label="Mount name" className={input} value={mountForm.name} onChange={(e) => setMountForm({ ...mountForm, name: e.target.value })} placeholder="Mount name" />
++                  <select aria-label="Mount protocol" className={input} value={mountForm.protocol} onChange={(e) => setMountForm({ ...mountForm, protocol: e.target.value })}>
++                    {['indi', 'ascom', 'lx200', 'stellarium'].map((x) => <option key={x} value={x}>{x}</option>)}
++                  </select>
++                  <input aria-label="Mount host" className={input} value={mountForm.host} onChange={(e) => setMountForm({ ...mountForm, host: e.target.value })} placeholder="Host" />
++                  <input aria-label="Mount port" type="number" className={input} value={mountForm.port} onChange={(e) => setMountForm({ ...mountForm, port: e.target.value })} placeholder="Port" />
++                </div>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Save mount profile</button>
++              </form>
++            </div>
++            <div className={panel}>
++              <h3 className="text-[16px] font-black">Up now, ranked by altitude</h3>
++              {board.needsLocation && <p className="mt-1 text-sm opacity-75">Set a location to rank tonight's objects.</p>}
++              <ul className="mt-2 space-y-1">
++                {board.objects.slice(0, 12).map((o: any) => (
++                  <li key={o.name}>
++                    <button type="button" disabled={busy} onClick={() => void load(observer, o.name)}
++                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13.5px]"
++                      style={sel?.name === o.name ? { backgroundColor: night ? '#2A0D0A' : '#EFE6DA', fontWeight: 800 } : undefined}>
++                      <span className="font-bold">{o.name}</span>
++                      <span className="opacity-65">{o.kind}{o.constellation ? ` · ${o.constellation}` : ''}</span>
++                      <span className="ml-auto font-mono">{o.altitude}° alt · {o.azimuth}° az</span>
++                    </button>
++                  </li>
++                ))}
++              </ul>
++              {board.objects.length > 12 && <p className="mt-1 text-[12px] opacity-65">Top 12 of {board.objects.length} computed objects by altitude.</p>}
++              {board.objects.some((o: any) => o.altitude <= 0) && (
++                <>
++                  <h4 className="mt-4 text-[14px] font-black">Below horizon now — slit stays shut</h4>
++                  <ul className="mt-1 space-y-1">
++                    {board.objects.filter((o: any) => o.altitude <= 0).slice(0, 6).map((o: any) => (
++                      <li key={o.name}>
++                        <button type="button" disabled={busy} onClick={() => void load(observer, o.name)}
++                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] opacity-75"
++                          style={sel?.name === o.name ? { backgroundColor: night ? '#2A0D0A' : '#EFE6DA', fontWeight: 800, opacity: 1 } : undefined}>
++                          <span className="font-bold">{o.name}</span>
++                          <span className="opacity-65">{o.kind}{o.constellation ? ` · ${o.constellation}` : ''}</span>
++                          <span className="ml-auto font-mono">{o.altitude}° alt · {o.azimuth}° az</span>
++                        </button>
++                      </li>
++                    ))}
++                  </ul>
++                </>
++              )}
++              {observer && (
++                <button type="button" disabled={busy} className={`${ghost} mt-3`} onClick={() => void load(observer, 'Sun')}>
++                  Check Sun guard
++                </button>
++              )}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Targets' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Your targets ({board.counts.targets})</h3>
++            {board.counts.targets === 0 && <p className="mt-2 text-sm opacity-75">No targets yet. Add one, or import from the Messier catalogue below.</p>}
++            {board.targets.map((t: any) => (
++              <p key={t.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{t.name}</strong>
++                <span className="opacity-70">{t.type}{t.constellation ? ` · ${t.constellation}` : ''}{t.magnitude != null ? ` · mag ${t.magnitude}` : ''}</span>
++                <span className="font-bold">{t.observed ? `✓ observed ${t.observationCount}×` : 'not observed yet'}</span>
++                <span className="opacity-65">{t.ra || t.dec ? `RA ${t.ra || '—'} · Dec ${t.dec || '—'} (recorded)` : 'no coordinates recorded — no position claimed'}</span>
++                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
++                  onClick={() => void act(() => run('astronomy', 'target-delete', { id: t.id }), `Target “${t.name}” deleted. Observations of it stay in the log.`)}>
++                  Delete
++                </button>
++              </p>
++            ))}
++            <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('astronomy', 'target-add', {
++                  name: targetForm.name, type: targetForm.type, constellation: targetForm.constellation,
++                  magnitude: targetForm.magnitude === '' ? undefined : Number(targetForm.magnitude),
++                  ra: targetForm.ra || undefined, dec: targetForm.dec || undefined,
++                });
++                return { ...res, note: `Target “${res.target.name}” recorded.` };
++              });
++              if (r) setTargetForm({ name: '', type: 'nebula', constellation: '', magnitude: '', ra: '', dec: '' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <input aria-label="Target name" required className={`${input} col-span-2`} value={targetForm.name} onChange={(e) => setTargetForm({ ...targetForm, name: e.target.value })} placeholder="Target name" />
++                <select aria-label="Target type" className={input} value={targetForm.type} onChange={(e) => setTargetForm({ ...targetForm, type: e.target.value })}>
++                  {['planet', 'moon', 'star', 'double_star', 'galaxy', 'nebula', 'cluster', 'comet', 'asteroid', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                </select>
++                <input aria-label="Target constellation" className={input} value={targetForm.constellation} onChange={(e) => setTargetForm({ ...targetForm, constellation: e.target.value })} placeholder="Constellation" />
++                <input aria-label="Target magnitude" type="number" step="any" className={input} value={targetForm.magnitude} onChange={(e) => setTargetForm({ ...targetForm, magnitude: e.target.value })} placeholder="Magnitude" />
++                <input aria-label="Target RA" className={input} value={targetForm.ra} onChange={(e) => setTargetForm({ ...targetForm, ra: e.target.value })} placeholder="RA as recorded (optional)" />
++                <input aria-label="Target Dec" className={input} value={targetForm.dec} onChange={(e) => setTargetForm({ ...targetForm, dec: e.target.value })} placeholder="Dec as recorded (optional)" />
++                <p className="col-span-2 text-[12px] opacity-65">RA/Dec are stored as your record. The dome dial is driven only by computed Sun/Moon/planets/bright stars; a user target does not move the slit unless its body is computed above.</p>
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: COPPER }}>Add target</button>
++            </form>
++          </div>
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Messier catalogue</h3>
++            <p className="text-[12.5px] opacity-70">{board.catalogNote}</p>
++            <ul className="mt-3 space-y-1.5">
++              {board.catalog.map((c: any) => (
++                <li key={c.id} className="flex items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5 text-[13.5px]">
++                  <strong>{c.id} — {c.name}</strong>
++                  <span className="opacity-70">{c.type} · {c.constellation} · mag {c.magnitude}</span>
++                  <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
++                    onClick={() => void act(async () => {
++                      const res = await run('astronomy', 'catalog-import', { catalogId: c.id });
++                      return { ...res, note: `“${res.target.name}” added to your targets from the catalogue.` };
++                    })}>
++                    Add
++                  </button>
++                </li>
++              ))}
++            </ul>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Log' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Observation log ({board.counts.observations})</h3>
++            {board.observations.length === 0 && <p className="mt-2 text-sm opacity-75">Nothing logged yet. Log what you actually saw — the log never back-fills a sighting.</p>}
++            {board.observations.slice(0, 12).map((o: any) => (
++              <p key={o.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{o.targetName}</strong> · {o.date} · {'★'.repeat(o.rating)}{'☆'.repeat(5 - o.rating)}
++                {o.conditions ? ` · ${o.conditions}` : ''}{o.notes ? ` — ${o.notes}` : ''}
++              </p>
++            ))}
++            <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const targetId = obsForm.targetId || board.targets[0]?.id;
++              if (!targetId) { setError('Add a target first in Targets.'); return; }
++              const r = await act(async () => {
++                const res = await run('astronomy', 'observation-log', {
++                  targetId, date: obsForm.date || undefined, notes: obsForm.notes, rating: Number(obsForm.rating),
++                });
++                return { ...res, note: `Observation of ${res.observation.targetName} logged for ${res.observation.date}.` };
++              });
++              if (r) setObsForm({ targetId: '', date: '', notes: '', rating: '4' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <select aria-label="Observation target" className={input} value={obsForm.targetId} onChange={(e) => setObsForm({ ...obsForm, targetId: e.target.value })}>
++                  <option value="">First target</option>
++                  {board.targets.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
++                </select>
++                <input aria-label="Observation date" type="date" className={input} value={obsForm.date} onChange={(e) => setObsForm({ ...obsForm, date: e.target.value })} />
++                <input aria-label="Observation notes" className={`${input} col-span-2`} value={obsForm.notes} onChange={(e) => setObsForm({ ...obsForm, notes: e.target.value })} placeholder="What you saw" />
++                <label className="text-[13px] font-extrabold">Rating 0–5<input aria-label="Observation rating" type="number" min="0" max="5" className={`${input} mt-1`} value={obsForm.rating} onChange={(e) => setObsForm({ ...obsForm, rating: e.target.value })} /></label>
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: COPPER }}>Log observation</button>
++            </form>
++            <div className="mt-5 border-t border-current/20 pt-3">
++              <h4 className="text-[15px] font-extrabold">Export / import the log</h4>
++              <p className="mt-2 flex gap-2">
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => {
++                    const r = await act(() => run('astronomy', 'dome-export', {}));
++                    if (r) {
++                      const blob = new Blob([r.content], { type: 'application/json' });
++                      const url = URL.createObjectURL(blob);
++                      const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                      URL.revokeObjectURL(url);
++                    }
++                  }}>
++                  Export log JSON
++                </button>
++                <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import log JSON</button>
++                <input ref={fileRef} type="file" accept="application/json" aria-label="Import log JSON file" className="hidden"
++                  onChange={async (e) => {
++                    const file = e.target.files?.[0]; if (!file) return;
++                    await act(async () => run('astronomy', 'dome-import', { content: await file.text() }));
++                    e.target.value = '';
++                  }} />
++              </p>
++            </div>
++          </div>
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Sessions ({board.counts.sessions})</h3>
++            {board.sessions.slice(0, 8).map((x: any) => (
++              <p key={x.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{x.date}</strong>{x.location ? ` · ${x.location}` : ''} · Bortle {x.bortle} · seeing {x.seeing} · transparency {x.transparency}
++                {x.notes ? ` — ${x.notes}` : ''}
++              </p>
++            ))}
++            {board.sessions.length === 0 && <p className="mt-2 text-sm opacity-75">No sessions recorded. Bortle/seeing are your own assessment, recorded as entered.</p>}
++            <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('astronomy', 'session-create', {
++                  date: sessionForm.date || undefined, location: sessionForm.location,
++                  bortle: Number(sessionForm.bortle), seeing: sessionForm.seeing, transparency: 'average',
++                });
++                return { ...res, note: `Session recorded for ${res.session.date}.` };
++              });
++              if (r) setSessionForm({ date: '', location: '', bortle: '5', seeing: 'good' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <input aria-label="Session date" type="date" className={input} value={sessionForm.date} onChange={(e) => setSessionForm({ ...sessionForm, date: e.target.value })} />
++                <input aria-label="Session location" className={input} value={sessionForm.location} onChange={(e) => setSessionForm({ ...sessionForm, location: e.target.value })} placeholder="Where (your words)" />
++                <label className="text-[13px] font-extrabold">Bortle 1–9<input aria-label="Bortle class" type="number" min="1" max="9" className={`${input} mt-1`} value={sessionForm.bortle} onChange={(e) => setSessionForm({ ...sessionForm, bortle: e.target.value })} /></label>
++                <label className="text-[13px] font-extrabold">Seeing
++                  <select aria-label="Seeing" className={`${input} mt-1`} value={sessionForm.seeing} onChange={(e) => setSessionForm({ ...sessionForm, seeing: e.target.value })}>
++                    {['excellent', 'good', 'average', 'poor'].map((x) => <option key={x} value={x}>{x}</option>)}
++                  </select>
++                </label>
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Record session</button>
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Passes/Launches' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">ISS passes + observing forecast</h3>
++            <p className="text-[12.5px] opacity-70">
++              ISS passes sampled from wheretheiss.at live positions for your location (next ~95 min);
++              forecast from Open-Meteo (cloud/visibility/humidity, score formula stated). Fetched only when you ask;
++              unavailable is said plainly, never filled in.
++            </p>
++            <p className="mt-3 flex flex-wrap gap-2">
++              <button type="button" disabled={busy || !observer} className={primary} style={{ backgroundColor: COPPER }}
++                onClick={async () => {
++                  setBusy(true); setError(''); setFetching('ISS passes from wheretheiss.at');
++                  try {
++                    const r = await run('space', 'iss-passes', { ...(observer || {}), minElevationDeg: 10 }, true);
++                    setPasses(r);
++                  } catch { setPasses({ unavailable: 'wheretheiss.at unreachable from this server' }); }
++                  finally { setBusy(false); setFetching(''); }
++                }}>
++                Fetch ISS passes
++              </button>
++              <button type="button" disabled={busy || !observer} className={ghost}
++                onClick={async () => {
++                  setBusy(true); setError(''); setFetching('forecast from Open-Meteo');
++                  try {
++                    const r = await run('astronomy', 'observing-forecast', { ...(observer || {}) }, true);
++                    setForecast(r);
++                  } catch { setForecast({ unavailable: 'Open-Meteo unreachable from this server' }); }
++                  finally { setBusy(false); setFetching(''); }
++                }}>
++                Fetch forecast
++              </button>
++            </p>
++            {!observer && <p className="mt-2 text-sm font-bold">Set observer location in Tonight first — passes are for your sky.</p>}
++            {fetching && !fetching.startsWith('launches') && <p role="status" className="mt-3 text-sm font-bold">Fetching {fetching}…</p>}
++            {passes?.unavailable && <p className="mt-3 text-sm font-bold">ISS passes unavailable: {passes.unavailable}. Nothing estimated in its place.</p>}
++            {passes && !passes.unavailable && (
++              <div className="mt-3 text-[13.5px]">
++                <p><strong>{passes.passes?.length ?? passes.count ?? 0} pass(es)</strong> above 10° in the sampled window{passes.source ? ` · source ${passes.source}` : ''}.</p>
++                {(passes.passes || []).slice(0, 5).map((p: any, i: number) => (
++                  <p key={i} className="mt-1 rounded-lg bg-black/5 px-3 py-1.5 font-mono text-[12.5px]">
++                    {fmtLocal(p.startUtc)} → {fmtLocal(p.endUtc)} · peak {fmtLocal(p.peakUtc)}
++                    {p.peakElevationDeg != null ? ` · max ${p.peakElevationDeg}°` : ''}{p.quality ? ` · ${p.quality}` : ''}{p.durationSeconds != null ? ` · ${Math.round(p.durationSeconds / 60)} min sampled` : ''}
++                  </p>
++                ))}
++              </div>
++            )}
++            {forecast?.unavailable && <p className="mt-3 text-sm font-bold">Forecast unavailable: {forecast.unavailable}. No weather invented.</p>}
++            {forecast && !forecast.unavailable && (
++              <div className="mt-3 text-[13.5px]">
++                <p><strong>Open-Meteo forecast</strong> · best 21:00–04:00 UTC sampled hour {forecast.bestWindow ? `${forecast.bestWindow.time} UTC · score ${forecast.bestWindow.observingScore} (${forecast.bestWindow.rating}) · cloud ${forecast.bestWindow.cloudCover}% · visibility ${forecast.bestWindow.visibilityM} m · humidity ${forecast.bestWindow.humidity}%` : '—'}</p>
++                <p className="text-[12px] opacity-65">Score = 60% clear sky + 30% visibility + 10% humidity closeness to 50%, computed from forecast values. The 21:00–04:00 window is UTC as returned, not a claim about your local night; use Tonight for Sun-altitude darkness.</p>
++              </div>
++            )}
++          </div>
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Upcoming launches</h3>
++            <p className="text-[12.5px] opacity-70">Launch Library 2, fetched on request. NET = no earlier than; slips are normal and shown as returned.</p>
++            <button type="button" disabled={busy} className={`${ghost} mt-3`}
++              onClick={async () => {
++                setBusy(true); setError(''); setFetching('launches from Launch Library 2');
++                try { setLaunches(await run('space', 'launch-library-upcoming', { limit: 8 }, true)); }
++                catch (e: any) {
++                  setLaunches({ unavailable: /rate limit/i.test(String(e.message || e))
++                    ? 'Launch Library rate limit — try again in an hour'
++                    : 'Launch Library unreachable from this server' });
++                }
++                finally { setBusy(false); setFetching(''); }
++              }}>
++              Fetch launches
++            </button>
++            {fetching.startsWith('launches') && <p role="status" className="mt-3 text-sm font-bold">Fetching {fetching}…</p>}
++            {launches?.unavailable && <p className="mt-3 text-sm font-bold">Launches unavailable: {launches.unavailable}.</p>}
++            {launches && !launches.unavailable && <p className="mt-3 text-[12.5px] opacity-70">{launches.count} launches · source {launches.source}</p>}
++            {(launches?.launches || []).map((l: any) => (
++              <p key={l.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{l.name}</strong><br />
++                <span className="opacity-75">NET {l.net ? fmtLocal(l.net) : 'TBD'}{l.provider ? ` · ${l.provider}` : ''}{l.pad || l.location ? ` · ${l.pad || l.location}` : ''}</span>
++              </p>
++            ))}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Planner' && (
++        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Ephemeris — next 7 days</h3>
++            <p className="text-[12.5px] opacity-70">Moon phase/illumination and Sun/Moon rise-set computed for your location; times shown in your timezone.</p>
++            <button type="button" disabled={busy || !observer} className={`${primary} mt-3`} style={{ backgroundColor: COPPER }}
++              onClick={async () => {
++                setBusy(true); setError('');
++                try { setEphemeris(await run('astronomy', 'ephemeris-calendar', { ...(observer || {}), days: 7 })); }
++                catch (e: any) { setError(String(e.message || e)); }
++                finally { setBusy(false); }
++              }}>
++              Compute ephemeris
++            </button>
++            {!observer && <p className="mt-2 text-sm font-bold">Set observer location in Tonight first.</p>}
++            {(ephemeris?.calendar || []).map((d: any) => (
++              <p key={d.date} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{d.date}</strong> · {d.moonPhase} {Math.round(d.moonIllumination * 100)}% lit ·
++                sunrise {fmtLocal(d.sunrise)} · sunset {fmtLocal(d.sunset)} · moonrise {fmtLocal(d.moonrise)}
++              </p>
++            ))}
++            <form className="mt-5 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              await act(() => run('astronomy', 'dome-calendar', { date: planForm.date, title: planForm.title || 'Observing session' }));
++            }}>
++              <p className="text-sm font-extrabold">Calendar observing plan</p>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Plan date" type="date" required className={input} value={planForm.date} onChange={(e) => setPlanForm({ ...planForm, date: e.target.value })} />
++                <input aria-label="Plan title" className={input} value={planForm.title} onChange={(e) => setPlanForm({ ...planForm, title: e.target.value })} placeholder="Observe M42" />
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Add Calendar plan</button>
++            </form>
++          </div>
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Wishlist + events</h3>
++            <p className="text-[13px] opacity-75">{board.counts.wishlist} wishlist · {board.counts.events} events · {board.counts.equipment} equipment recorded.</p>
++            {board.wishlist.map((w: any) => (
++              <p key={w.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{w.name}</strong> · {w.priority} priority{w.constellation ? ` · ${w.constellation}` : ''}
++              </p>
++            ))}
++            {board.events.map((ev: any) => (
++              <p key={ev.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
++                <strong>{ev.name}</strong> · {ev.date} · {String(ev.kind).replace(/_/g, ' ')}{ev.notes ? ` — ${ev.notes}` : ''}
++              </p>
++            ))}
++            <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('astronomy', 'wishlist-add', { name: wishForm.name, priority: wishForm.priority });
++                return { ...res, note: `“${res.entry.name}” on the wishlist (${res.entry.priority}).` };
++              });
++              if (r) setWishForm({ name: '', priority: 'medium' });
++            }}>
++              <div className="grid grid-cols-2 gap-2">
++                <input aria-label="Wishlist name" required className={input} value={wishForm.name} onChange={(e) => setWishForm({ ...wishForm, name: e.target.value })} placeholder="Want to see…" />
++                <select aria-label="Wishlist priority" className={input} value={wishForm.priority} onChange={(e) => setWishForm({ ...wishForm, priority: e.target.value })}>
++                  {['high', 'medium', 'low'].map((x) => <option key={x} value={x}>{x}</option>)}
++                </select>
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Add to wishlist</button>
++            </form>
++            <div className="mt-4 border-t border-current/20 pt-3">
++              <p className="text-sm font-extrabold">Equipment recorded</p>
++              {board.equipment.length === 0 && <p className="mt-1 text-[13px] opacity-70">No equipment recorded. Add only gear you actually have; nothing here claims a connected device.</p>}
++              {board.equipment.map((eq: any) => (
++                <p key={eq.id} className="mt-1 text-[13.5px]">{eq.name} · {eq.kind}{eq.specs ? ` · ${eq.specs}` : ''}{eq.aperture ? ` · aperture ${eq.aperture}` : ''}{eq.focalLength ? ` · focal ${eq.focalLength}` : ''}</p>
++              ))}
++              <form className="mt-3" onSubmit={async (e) => {
++                e.preventDefault();
++                const r = await act(async () => {
++                  const res = await run('astronomy', 'equipment-add', { name: equipmentForm.name, kind: equipmentForm.kind, specs: equipmentForm.specs });
++                  return { ...res, note: `Equipment “${res.equipment.name}” recorded (${res.equipment.kind}). Record only — no device contacted.` };
++                });
++                if (r) setEquipmentForm({ name: '', kind: 'telescope', specs: '' });
++              }}>
++                <div className="grid grid-cols-2 gap-2">
++                  <input aria-label="Equipment name" required className={input} value={equipmentForm.name} onChange={(e) => setEquipmentForm({ ...equipmentForm, name: e.target.value })} placeholder="Equipment name" />
++                  <select aria-label="Equipment kind" className={input} value={equipmentForm.kind} onChange={(e) => setEquipmentForm({ ...equipmentForm, kind: e.target.value })}>
++                    {['telescope', 'eyepiece', 'camera', 'binoculars', 'mount', 'filter', 'other'].map((x) => <option key={x} value={x}>{x}</option>)}
++                  </select>
++                  <input aria-label="Equipment specs" className={`${input} col-span-2`} value={equipmentForm.specs} onChange={(e) => setEquipmentForm({ ...equipmentForm, specs: e.target.value })} placeholder="Specs as recorded" />
++                </div>
++                <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Record equipment</button>
++              </form>
++            </div>
++            <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('astronomy', 'event-add', { name: eventForm.name, date: eventForm.date, kind: eventForm.kind, notes: eventForm.notes });
++                return { ...res, note: `Event “${res.event.name}” recorded for ${res.event.date}. Your record, not a sourced prediction.` };
++              });
++              if (r) setEventForm({ name: '', date: '', kind: 'meteor_shower', notes: '' });
++            }}>
++              <p className="text-sm font-extrabold">Record an event</p>
++              <div className="mt-2 grid grid-cols-2 gap-2">
++                <input aria-label="Event name" required className={input} value={eventForm.name} onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })} placeholder="Event name" />
++                <input aria-label="Event date" type="date" required className={input} value={eventForm.date} onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })} />
++                <select aria-label="Event kind" className={input} value={eventForm.kind} onChange={(e) => setEventForm({ ...eventForm, kind: e.target.value })}>
++                  {['eclipse', 'meteor_shower', 'conjunction', 'opposition', 'transit', 'comet', 'other'].map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
++                </select>
++                <input aria-label="Event notes" className={input} value={eventForm.notes} onChange={(e) => setEventForm({ ...eventForm, notes: e.target.value })} placeholder="Notes / source" />
++              </div>
++              <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Record event</button>
++            </form>
++          </div>
++        </div>
++      )}
++
++      <footer className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-[12.5px] font-semibold opacity-85 ${night ? 'border-[#5E1A14]' : 'border-[#8B93A0]/40'}`}>
++        <span>Calendar plan in Planner · Files via log export · Darkroom/Local/Marketplace link-only, not counted</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-65">
++        Not here, named: co-observing rooms, NASA explorer/APOD feed, calculators, AR pointing, sky-chart
++        workbench (old panels unmounted, records preserved); Messier catalogue carries no coordinates so no
++        catalogue position is claimed; manifest label held for the Home pass.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/astronomy-dome.test.tsx b/concord-frontend/tests/astronomy-dome.test.tsx
+new file mode 100644
+index 0000000000..65a8a1b415
+--- /dev/null
++++ b/concord-frontend/tests/astronomy-dome.test.tsx
+@@ -0,0 +1,74 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Sky The Dome (approved Ramaj 2026-12-22 08:57 ET). Rooms once,
++// dial azimuth, slit shut refusal, no invented location/weather.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { Dome } from '@/components/astronomy/Dome';
++
++const BOARD = {
++  needsLocation: false, observer: { latitude: 41.7, longitude: -73.9 }, when: '2026-12-24T05:00:00.000Z',
++  objects: [
++    { name: 'Jupiter', kind: 'planet', altitude: 42.1, azimuth: 210.5, visible: true, sunSeparationDeg: 120 },
++    { name: 'Vega', kind: 'star', constellation: 'Lyra', magnitude: 0, altitude: -12, azimuth: 320, visible: false, sunSeparationDeg: 80 },
++  ],
++  visibleCount: 1,
++  selected: { name: 'Jupiter', kind: 'planet', altitude: 42.1, azimuth: 210.5, visible: true, sunSeparationDeg: 120, slitOpen: true, refusal: null },
++  dial: { azimuth: 210.5, altitude: 42.1, slitOpen: true },
++  sun: { altitude: -40, azimuth: 20 },
++  moon: { altitude: 10, azimuth: 100, illumination: 0.53, phase: 'Waxing Gibbous', visible: true },
++  skyState: 'dark',
++  night: { sunset: '2026-12-23T21:30:00.000Z', astroDusk: '2026-12-23T23:00:00.000Z', astroDawn: '2026-12-24T10:30:00.000Z', sunrise: '2026-12-24T12:15:00.000Z', moonrise: null, moonset: null, basis: 'sampled' },
++  targets: [], observations: [], sessions: [], equipment: [], wishlist: [], events: [],
++  catalog: [{ id: 'M42', name: 'Orion Nebula', type: 'nebula', constellation: 'Orion', magnitude: 4 }],
++  catalogNote: 'Built-in Messier catalogue names/types/magnitudes only — it carries no coordinates.',
++  mount: null, queue: [],
++  counts: { targets: 0, observations: 0, sessions: 0, equipment: 0, wishlist: 0, events: 0, queuedCommands: 0 },
++  basis: 'Positions computed from ephemeris math for the supplied observer location and time.',
++  note: 'Dome dial turns to the server azimuth; slit opens only above the horizon.',
++};
++
++beforeEach(() => {
++  localStorage.clear();
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'dome-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
++
++describe('sky dome', () => {
++  it('rooms once, dial azimuth and slit open from server board', async () => {
++    render(<Dome />);
++    await screen.findByText(/Dial 210\.5° az/);
++    for (const tab of ['Tonight', 'Targets', 'Log', 'Passes/Launches', 'Planner']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/dark sky · 1 objects up · Moon 53% lit/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: 'Queue slew to Jupiter' })).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Oswestry|firmware|az -18/i);
++  });
++
++  it('below-horizon selection keeps slit shut with reason, slew disabled', async () => {
++    lensRun.mockImplementation(async () => ({
++      data: { ok: true, result: {
++        ...BOARD,
++        selected: { name: 'Vega', kind: 'star', altitude: -12, azimuth: 320, visible: false, sunSeparationDeg: 80, slitOpen: false, refusal: 'Vega is below the horizon (-12°) at this time and place — slit stays shut.' },
++        dial: { azimuth: 320, altitude: -12, slitOpen: false },
++      } },
++    }));
++    render(<Dome />);
++    await screen.findByText(/below the horizon \(-12°\)/);
++    expect(screen.getByText(/slit SHUT/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: 'Queue slew to Vega' })).toBeDisabled();
++  });
++
++  it('targets room catalog carries no coordinate claim', async () => {
++    render(<Dome />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Targets' }));
++    expect(await screen.findByText(/names\/types\/magnitudes only/)).toBeTruthy();
++    expect(screen.getByText(/M42 — Orion Nebula/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/sky.md b/docs/lens-dossiers/sky.md
+index 8ce04ec373..de656bf098 100644
+--- a/docs/lens-dossiers/sky.md
++++ b/docs/lens-dossiers/sky.md
+@@ -238,3 +238,40 @@ All private, labelled TEST, nothing published, shared or sent:
+ - Session **2026-12-17 · TEST backyard**, Bortle 5, seeing and transparency average.
+ - GoTo queue item **TEST Sun guard check** (RA 266, Dec -23.4) with no mount saved (NO-MOUNT); queue items can't be deleted from the panel.
+ - Not saved: Session Planner and orbit-calculator inputs; Space countdown filter; Space reentry run (default inputs). No "Save as DTU", no "Remind me", no "Use my location", no Share or Publish.
++
++## 10. Redesign build — The Dome (approved Ramaj 2026-12-22 08:57 ET)
++
++Local held build on the Astronomy lens. Rooms once: Tonight ·
++Targets · Log · Passes/Launches · Planner. Dome-white enamel,
++galvanised grey, teak, copper sole action; night dim-red toggle
++is function (dark-adapted eyes), not a second theme claim.
++
++- `dome-board` computes planets (Keplerian elements) + Moon +
++  bright stars alt/az for the observer's own location/time;
++  azimuth normalised 0–360; dial turns to server azimuth; slit
++  opens only above horizon and outside a 15° Sun guard;
++  below-horizon/Sun refusal keeps slit shut with reason, pinned.
++- Night window sampled from real Sun altitude (sunset -0.833°,
++  astronomical dark -18°), rendered in the observer's timezone;
++  Moon illumination/phase from the same ephemeris. No fixed-UTC
++  "best window", no invented seeing/weather in the board.
++- `dome-slew` refuses Sun, below-horizon, Sun-proximity, unknown
++  target, and no-mount; queues only with a saved mount profile
++  and says the driver connection is not verified — the dossier's
++  Sun-guard gap is closed at the dome surface (legacy
++  `goto-command` remains unsurfaced here).
++- Targets/observations/sessions/equipment/wishlist/events over
++  existing records; Messier catalogue labelled coordinate-free
++  (no catalogue position claimed — full Messier coordinates
++  remain a named gap); export/import dedupe, Calendar plan dedupe.
++- Passes/Launches fetch on request only: ISS passes
++  (wheretheiss.at sampled positions), Open-Meteo forecast with
++  score formula stated, Launch Library 2 — each sourced or
++  plainly unavailable.
++- Unsurfaced named: co-observing, NASA/APOD, calculators, AR,
++  sky-chart workbench (old panels unmounted, records preserved).
++- **Not ready:** push choice after Home/stack, Ramaj
++  merge/deploy, independent live second walk desktop +
++  fresh-load 390px. Local proof in
++  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++  `~/workspace/sky-build/`.
+diff --git a/docs/lens-handoffs/sky-handoff.md b/docs/lens-handoffs/sky-handoff.md
+new file mode 100644
+index 0000000000..f14ab344d8
+--- /dev/null
++++ b/docs/lens-handoffs/sky-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Sky · The Dome (`redesign/sky`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Sky
++- GitHub branch: `redesign/sky` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `014f9c12c33fe1bff634ec8626f291342c2b325a`
++- Base main: `0498c15e8a9099e8fc0b1f5ed008d61949113de7`
++- Approved look: `~/workspace/lens-redesign/sky/APPROVED-LOOK.md`
++- Concept picture: `concept-dome.webp` in `~/workspace/lens-redesign/sky/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/sky-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/astronomy/page.tsx` (M)
++- `concord-frontend/components/astronomy/Dome.tsx` (A)
++- `concord-frontend/tests/astronomy-dome.test.tsx` (A)
++- `docs/lens-dossiers/sky.md` (M)
++- `server/domains/astronomy.js` (M)
++- `server/tests/astronomy-dome-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/sky-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Sky — The Dome (Tier 3) DONE local
++- Branch `local/sky-held-20261224`, head `014f9c12c`, base/main `0498c15e8a9099e8fc0b1f5ed008d61949113de7` (Threads PR #3378 merged during build; Sky commit `8c712825e` on `1cabdedf5` cherry-picked onto latest main, no Sky files in the main move, pins/frontend rerun + desktop walk rerun on new base). Local only, no push/PR. Route/domain is astronomy.
++- 6 files: `server/domains/astronomy.js` (+dome-board/slew/export/import/calendar over existing ephemeris/targets/observations/sessions/equipment/wishlist/events/catalogue/mount queue), `server/tests/astronomy-dome-honesty.test.js` (5 pins), `components/astronomy/Dome.tsx`, astronomy page thin shell (old sky-chart/log/calculators/live/assistant panels unmounted, records preserved), `tests/astronomy-dome.test.tsx`, dossier §10 redesign section appended preserving the 2026-12-17 audit. No shared menu/top/Home/manifest/hooks; no new font; Space files untouched (iss-passes/launch-library read by dispatch only).
++- Approved: The Dome Ramaj 2026-12-22 08:57 ET (header pending, final line governs). Rooms Tonight · Targets · Log · Passes/Launches · Planner once; dome-white enamel/galvanised/teak, copper sole action, night dim-red working toggle. Circular dome hero: degree ring, slit band across dome rotates to server azimuth and widens with altitude only when open; planets/Moon/bright stars computed alt/az ranked, azimuth normalised 0–360; below-horizon and 15° Sun-guard refusals keep slit shut with reason pinned and slew disabled (below-horizon rows selectable so refusal is reachable; Sun guard check button); night timeline band from Sun-altitude sampling (sunset -0.833°, astro dark -18°, pinned sunset<dark<dawn<sunrise after 48h sampler fix), Moon phase/illumination computed; observer location user's own device-stored `astronomy:observer`, geolocation only on explicit click, nothing computed/invented without it.
++- Honesty: slew queues only with saved mount profile, profile≠connected, queued≠moved, unknown/below-horizon/Sun/no-mount refused server-side (legacy goto-command unsurfaced); Messier catalogue labelled coordinate-free, catalogue/user RA-Dec records claim no computed position; targets/observations/sessions counts reconcile, observed flag from log; Bortle/seeing observer-assessed; ISS passes (wheretheiss.at sampled), Open-Meteo forecast (formula + 21:00–04:00 UTC window basis stated, not local-night claim), Launch Library NET — fetched on request, sourced or plain unavailable with sanitised wording + fetching state, raw upstream errors suppressed via inlineError; ephemeris calendar computed; Calendar plan confirmed+deduped; export content-verified (location/mount do not travel), import deduped.
++- Proof: populated TEST walk 25/25 on pre-move base (`sky47676359`, safe target Alkaid: empty honest → set TEST coords computed dial/sky/Moon/timeline → below-horizon slit SHUT → Sun guard → safe slit open → slew no-mount refused → mount profile Pier TEST not connected → slew queued nothing moved → night red → M42 catalogue no coordinates → user target RA/Dec recorded → observation+session counts → observed flag → export verified → import deduped → passes/forecast/launches sourced-or-unavailable → ephemeris → Calendar confirmed+deduped → wishlist/equipment/event reconcile → fresh-390 overflow 0 → zero page errors). After cherry-pick to Threads main: dome pins 5/5 + frontend dome 3/3 rerun, desktop walk steps 1–23 PASS on new base, mobile step hit transient render timeout under compile/network load (894s walk); mobile completion rerun `walk-mobile.mjs` same TEST user PASS — populated dial, fresh-load 390 every room overflow 0, zero page errors, final `10-mobile.png`. Server 110/110 across 7 astronomy suites; frontend 12/12 across dome/keep-menu/loading-placeholders; ESLint touched 0 errors/31 warnings; full typecheck not claimed.
++- Critique/polish: pie-slice slit → copper slit band + degree ring/ticks, compass inside sky haloed, label anchoring, big Azimuth/Altitude/From-Sun stats (concept Distance dropped, not computed), timeline band, sunrise sampler bug fixed+pinned, unavailable sanitised, phone rooms wrap. Concept nits not reproduced: Oswestry/date/weather/avatar/EQ6-R/dew-heater/firmware/connected mount, Saturn az -18, Jupiter distance/seeing, duplicate rooms, garbled timeline, ISS countdown/magnitude invention.
++- Held/unbuilt: manifest/Home, concept binary, ISS path drawn on dome/next-pass countdown, Messier coordinates + user-target computed alt/az, co-observing/NASA-APOD/calculators/AR/sky-chart workbench (named, records preserved), mount driver verification (by design), external success paths not live-proven from this VM (sources unreachable/rate-limited; unavailable walked, success rendered from macro fields). Calendar + Files counted; Darkroom/Local/Marketplace link-only labelled.
++- Evidence: `~/workspace/sky-build/screenshots/00-concept-vs-build.png` + 01–10 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-mobile.mjs`.
++- Count basis 50 incl. Restaurant: done 19, remaining 31 of 50 (Tier 1: 0, Tier 3: 31), next Ocean. Quality checkpoint 4 after Ocean/Council, before Analytics. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Sky: The Dome (held redesign, money off)`
++
++Body outline:
++- One app: Sky redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/astronomy.js b/server/domains/astronomy.js
+index 55fe2765ec..717d0af2a9 100644
+--- a/server/domains/astronomy.js
++++ b/server/domains/astronomy.js
+@@ -1669,4 +1669,286 @@ export default function registerAstronomyActions(registerLensAction) {
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++  // ─── The Dome board (approved Ramaj 2026-12-22 08:57 ET) ─────────
++  // Dome dial rotates to the server-computed azimuth (normalised
++  // 0–360, never negative); slit opens only when the selected
++  // target is above the horizon. Below-horizon and Sun-proximity
++  // refusals keep the slit shut with the reason. No location is
++  // invented: without observer coords the board says so. Mount
++  // profile is a saved profile only — never claimed connected.
++  const domeNormAz = (az) => Math.round((((az % 360) + 360) % 360) * 10) / 10;
++  function domeSeparation(ra1, dec1, ra2, dec2) {
++    const a1 = dec1 * DEG, a2 = dec2 * DEG, dra = (ra1 - ra2) * DEG;
++    return Math.acos(Math.max(-1, Math.min(1,
++      Math.sin(a1) * Math.sin(a2) + Math.cos(a1) * Math.cos(a2) * Math.cos(dra)))) * RAD;
++  }
++  function domeObjects(obs, when) {
++    const sun = sunEquatorial(when);
++    const out = [];
++    const push = (name, kind, eq, extra = {}) => {
++      if (!eq) return;
++      const h = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, when);
++      out.push({
++        name, kind, ra: Math.round(eq.ra * 1000) / 1000, dec: Math.round(eq.dec * 1000) / 1000,
++        altitude: Math.round(h.altitude * 10) / 10,
++        azimuth: domeNormAz(h.azimuth),
++        visible: h.altitude > 0,
++        sunSeparationDeg: Math.round(domeSeparation(eq.ra, eq.dec, sun.ra, sun.dec) * 10) / 10,
++        ...extra,
++      });
++    };
++    for (const name of Object.keys(PLANET_ELEMENTS)) {
++      if (name === "Earth") continue;
++      push(name, "planet", planetEquatorial(name, when));
++    }
++    const moon = moonState(when);
++    push("Moon", "moon", { ra: moon.ra, dec: moon.dec },
++      { phase: moonPhaseName(moon.ageDays), illumination: Math.round(moon.illumination * 1000) / 1000 });
++    for (const st of BRIGHT_STARS) {
++      push(st.name, "star", { ra: st.ra, dec: st.dec },
++        { constellation: st.con, magnitude: st.mag });
++    }
++    out.sort((a, b) => b.altitude - a.altitude);
++    return out;
++  }
++  function domeNight(obs, when) {
++    // Sample Sun altitude across the UTC day containing `when` plus
++    // the next 24h so sunset→sunrise pairs stay together even when
++    // sunrise falls just past UTC noon the next day. Times are
++    // ISO UTC; the client renders them in the observer's timezone.
++    const start = new Date(when); start.setUTCHours(0, 0, 0, 0);
++    const marks = { sunset: null, astroDusk: null, astroDawn: null, sunrise: null };
++    let prev = null;
++    for (let m = 0; m <= 48 * 60; m += 10) {
++      const t = new Date(start.getTime() + m * 60000);
++      const eq = sunEquatorial(t);
++      const alt = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, t).altitude;
++      if (prev !== null) {
++        if (prev >= -0.833 && alt < -0.833 && !marks.sunset) marks.sunset = t.toISOString();
++        if (prev >= -18 && alt < -18 && !marks.astroDusk) marks.astroDusk = t.toISOString();
++        if (prev < -18 && alt >= -18 && marks.astroDusk && !marks.astroDawn) marks.astroDawn = t.toISOString();
++        if (prev < -0.833 && alt >= -0.833 && marks.sunset && !marks.sunrise) marks.sunrise = t.toISOString();
++      }
++      prev = alt;
++    }
++    const moonRS = riseSetTimes((t) => moonState(t), obs.latitude, obs.longitude, start, 0.125);
++    return {
++      ...marks,
++      moonrise: moonRS.rise ? new Date(moonRS.rise).toISOString() : null,
++      moonset: moonRS.set ? new Date(moonRS.set).toISOString() : null,
++      basis: "Sun altitude sampled every 10 min; sunset/sunrise at -0.833°, astronomical dark at -18°. Null means it does not occur in the sampled window (polar day/night).",
++    };
++  }
++  function domeBoard(ctx, params = {}) {
++    const s = getAstroState(); if (!s) return null;
++    const userId = asAid(ctx);
++    const obs = parseObserver(params);
++    const when = parseWhen(params);
++    const targetsRaw = s.targets.get(userId) || [];
++    const observations = [...(s.observations.get(userId) || [])]
++      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
++    const observedIds = new Set(observations.map((o) => o.targetId));
++    const targets = targetsRaw.map((t) => ({ ...t, observed: observedIds.has(t.id),
++      observationCount: observations.filter((o) => o.targetId === t.id).length }));
++    const sessions = [...(s.sessions.get(userId) || [])]
++      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
++    const goto = getGotoState();
++    const mount = goto ? goto.gotoMounts.get(userId) || null : null;
++    const queue = goto ? [...(goto.gotoQueue.get(userId) || [])]
++      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) : [];
++    const base = {
++      when: when.toISOString(),
++      targets, observations, sessions,
++      equipment: s.equipment.get(userId) || [],
++      wishlist: s.wishlist.get(userId) || [],
++      events: s.events.get(userId) || [],
++      catalog: MESSIER_CATALOG,
++      catalogNote: "Built-in Messier catalogue names/types/magnitudes only — it carries no coordinates, so no position is claimed for catalogue objects until you record RA/Dec on a target.",
++      mount, queue,
++      counts: {
++        targets: targets.length, observations: observations.length,
++        sessions: sessions.length, equipment: (s.equipment.get(userId) || []).length,
++        wishlist: (s.wishlist.get(userId) || []).length,
++        events: (s.events.get(userId) || []).length,
++        queuedCommands: queue.filter((c) => c.status === "queued").length,
++      },
++    };
++    if (!obs) {
++      return { ...base, needsLocation: true, observer: null, objects: [],
++        selected: null, dial: null, sun: null, moon: null, skyState: null, night: null,
++        basis: "No observer location supplied — nothing computed, no place invented.",
++        note: "Set your observer location (latitude/longitude) to compute the sky. Location stays on this device; positions are computed from ephemeris math, weather is never invented here." };
++    }
++    const objects = domeObjects(obs, when);
++    const sun = sunEquatorial(when);
++    const sunH = equatorialToHorizontal(sun.ra, sun.dec, obs.latitude, obs.longitude, when);
++    const moon = moonState(when);
++    const moonH = equatorialToHorizontal(moon.ra, moon.dec, obs.latitude, obs.longitude, when);
++    const wanted = asClean(params.targetName, 120).toLowerCase();
++    let selected = null;
++    if (wanted === "sun") {
++      selected = { name: "Sun", kind: "sun", ra: Math.round(sun.ra * 1000) / 1000,
++        dec: Math.round(sun.dec * 1000) / 1000,
++        altitude: Math.round(sunH.altitude * 10) / 10, azimuth: domeNormAz(sunH.azimuth),
++        visible: sunH.altitude > 0, sunSeparationDeg: 0 };
++    } else if (wanted) {
++      selected = objects.find((o) => o.name.toLowerCase() === wanted) || null;
++    }
++    if (!selected) selected = objects.find((o) => o.altitude > 0) || objects[0] || null;
++    if (selected) {
++      const refusal = selected.name === "Sun"
++        ? "The Sun — slit stays shut. Never point optics at the Sun without a certified solar filter."
++        : selected.altitude <= 0
++          ? `${selected.name} is below the horizon (${selected.altitude}°) at this time and place — slit stays shut.`
++          : selected.sunSeparationDeg < 15
++            ? `${selected.name} is ${selected.sunSeparationDeg}° from the Sun — inside the 15° Sun guard, slit stays shut.`
++            : null;
++      selected = { ...selected, slitOpen: !refusal, refusal };
++    }
++    return {
++      ...base, needsLocation: false, observer: obs, objects,
++      visibleCount: objects.filter((o) => o.visible).length,
++      selected,
++      dial: selected ? { azimuth: selected.azimuth, altitude: selected.altitude, slitOpen: selected.slitOpen } : null,
++      sun: { altitude: Math.round(sunH.altitude * 10) / 10, azimuth: domeNormAz(sunH.azimuth) },
++      moon: { altitude: Math.round(moonH.altitude * 10) / 10, azimuth: domeNormAz(moonH.azimuth),
++        illumination: Math.round(moon.illumination * 1000) / 1000,
++        phase: moonPhaseName(moon.ageDays), visible: moonH.altitude > 0 },
++      skyState: sunH.altitude < -18 ? "dark" : sunH.altitude < -0.833 ? "twilight" : "day",
++      night: domeNight(obs, when),
++      basis: "Positions computed from ephemeris math (Keplerian planet elements, low-precision Sun/Moon, J2000 bright-star catalogue) for the supplied observer location and time. Azimuth 0°=north, 90°=east. Seeing/weather not computed here.",
++      note: "Dome dial turns to the server azimuth; slit opens only above the horizon and outside the 15° Sun guard. A saved mount profile is not a connected mount — queued commands wait for a real INDI/ASCOM driver.",
++    };
++  }
++  registerLensAction("astronomy", "dome-board", (ctx, _a, params = {}) => {
++    const board = domeBoard(ctx, params);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++  registerLensAction("astronomy", "dome-slew", (ctx, _a, params = {}) => {
++    try {
++      const obs = parseObserver(params);
++      if (!obs) return { ok: false, error: "latitude and longitude required", message: "Set your observer location before slewing — altitude is computed for your sky, not assumed." };
++      const when = parseWhen(params);
++      const targetName = asClean(params.targetName, 120);
++      if (!targetName) return { ok: false, error: "targetName required" };
++      if (targetName.toLowerCase() === "sun") {
++        return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. The slit stays shut." };
++      }
++      const eq = resolveBodyEquatorial(targetName, when);
++      if (!eq) return { ok: false, error: "unknown_target", message: `“${targetName}” is not a planet, the Moon, or a catalogue bright star — no coordinates, no slew invented.` };
++      const h = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, when);
++      if (h.altitude <= 0) {
++        return { ok: false, error: "below_horizon", message: `Refused: ${targetName} is below the horizon (${Math.round(h.altitude * 10) / 10}°) — slit stays shut.` };
++      }
++      const sun = sunEquatorial(when);
++      const sep = domeSeparation(eq.ra, eq.dec, sun.ra, sun.dec);
++      if (sep < 15) {
++        return { ok: false, error: "sun_guard", message: `Refused: ${targetName} is ${Math.round(sep * 10) / 10}° from the Sun, inside the 15° Sun guard — slit stays shut.` };
++      }
++      const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const mount = s.gotoMounts.get(asAid(ctx)) || null;
++      if (!mount) {
++        return { ok: false, error: "no_mount", message: "No mount profile saved — nothing queued. Save a mount profile first; a profile alone never claims a connected mount." };
++      }
++      const cmd = {
++        id: asId("goto"), targetName,
++        ra: Math.round(eq.ra * 1000) / 1000, dec: Math.round(eq.dec * 1000) / 1000,
++        altAz: { altitude: Math.round(h.altitude * 100) / 100, azimuth: domeNormAz(h.azimuth) },
++        protocol: mount.protocol, status: "queued", belowHorizon: false,
++        sunSeparationDeg: Math.round(sep * 10) / 10, createdAt: asNow(),
++      };
++      asListB(s.gotoQueue, asAid(ctx)).push(cmd);
++      saveAstroState();
++      return { ok: true, result: { command: cmd, board: domeBoard(ctx, { ...params, targetName }),
++        note: `Slew to ${targetName} queued for mount profile “${mount.name}” (${mount.protocol}). Profile saved only — driver connection not verified, nothing has moved yet.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("astronomy", "dome-export", (ctx, _a, _params = {}) => {
++    const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = asAid(ctx);
++    const payload = {
++      kind: "concord-dome-export", version: 1, exportedAt: asNow(),
++      provenance: "Exported from Sky The Dome. Targets, observations, sessions, equipment, wishlist and events. Observer location and mount profile do not travel.",
++      targets: s.targets.get(userId) || [], observations: s.observations.get(userId) || [],
++      sessions: s.sessions.get(userId) || [], equipment: s.equipment.get(userId) || [],
++      wishlist: s.wishlist.get(userId) || [], events: s.events.get(userId) || [],
++    };
++    return { ok: true, result: { filename: "dome-export.json", content: JSON.stringify(payload, null, 2),
++      note: "Dome log exported — targets, observations and sessions. Location and mount profile stay here." } };
++  });
++  registerLensAction("astronomy", "dome-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = asAid(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      if (!payload || payload.kind !== "concord-dome-export" || !Array.isArray(payload.targets)) {
++        return { ok: false, error: "invalid_import", message: "That is not a Dome export — nothing was imported." };
++      }
++      let imported = 0, deduped = 0;
++      const targetMap = new Map();
++      const targets = asListB(s.targets, userId);
++      for (const src of payload.targets.slice(0, 500)) {
++        const existing = src?.id ? targets.find((t) => t.importedFrom === src.id || t.id === src.id) : null;
++        if (existing) { deduped++; if (src?.id) targetMap.set(src.id, existing.id); continue; }
++        const target = { ...src, id: asId("tgt"), importedFrom: src.id || null,
++          name: asClean(src.name, 120) || "Imported target" };
++        targets.push(target); imported++;
++        if (src?.id) targetMap.set(src.id, target.id);
++      }
++      const mergeList = (map, rows, remap) => {
++        const arr = asListB(map, userId); let n = 0;
++        for (const src of (Array.isArray(rows) ? rows : []).slice(0, 1000)) {
++          if (src?.id && arr.some((x) => x.importedFrom === src.id || x.id === src.id)) continue;
++          const row = { ...src, id: asId("imp"), importedFrom: src.id || null };
++          if (remap) remap(row);
++          arr.push(row); n++;
++        }
++        return n;
++      };
++      const observationsImported = mergeList(s.observations, payload.observations,
++        (row) => { row.targetId = targetMap.get(row.targetId) || row.targetId; });
++      const sessionsImported = mergeList(s.sessions, payload.sessions);
++      mergeList(s.equipment, payload.equipment);
++      mergeList(s.wishlist, payload.wishlist);
++      mergeList(s.events, payload.events);
++      saveAstroState();
++      const anything = imported + observationsImported + sessionsImported;
++      return { ok: true, result: { deduped: anything === 0 && deduped > 0, imported,
++        observationsImported, sessionsImported, skipped: deduped,
++        board: domeBoard(ctx, params),
++        note: anything ? `Imported ${imported} targets, ${observationsImported} observations, ${sessionsImported} sessions. Location and mount profile did not travel.`
++          : "Already imported — no duplicates made." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("astronomy", "dome-calendar", async (ctx, _a, params = {}) => {
++    const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = asAid(ctx);
++    const date = String(params?.date || "");
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
++    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
++      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the observing plan." };
++    }
++    if (!(s.domeReceipts instanceof Map)) s.domeReceipts = new Map();
++    const title = asClean(params?.title || "Observing session", 160);
++    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
++    if (s.domeReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that plan and date — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No plan was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T23:00:00.000Z`, end: `${date}T23:30:00.000Z`, allDay: false,
++        description: "Sky The Dome observing plan. Check the dome board for computed altitude/azimuth and the Sun guard before slewing.",
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No plan was created." } };
++    }
++    s.domeReceipts.set(key, { at: asNow() });
++    saveAstroState();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Observing plan in Calendar for ${date}.` } };
++  });
++
+ }
+diff --git a/server/tests/astronomy-dome-honesty.test.js b/server/tests/astronomy-dome-honesty.test.js
+new file mode 100644
+index 0000000000..51661b0433
+--- /dev/null
++++ b/server/tests/astronomy-dome-honesty.test.js
+@@ -0,0 +1,111 @@
++// Sky The Dome honesty pins (approved Ramaj 2026-12-22 08:57 ET).
++// Dial rotates to server azimuth (0-360, never negative), slit
++// opens only above horizon, below-horizon/Sun-proximity refusal
++// keeps slit shut, no invented location/weather/hardware.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAstronomyActions from "../domains/astronomy.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`astronomy.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "astronomy", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerAstronomyActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "dome-a" }, userId: "dome-a" };
++const B = { actor: { userId: "dome-b" }, userId: "dome-b" };
++const OBS = { latitude: 41.7, longitude: -73.9, when: "2026-12-24T05:00:00.000Z" };
++
++describe("sky dome honesty", () => {
++  it("no location: needs location, no invented place/weather/hardware", async () => {
++    const b = (await call("dome-board", A, {})).result;
++    assert.equal(b.needsLocation, true);
++    assert.equal(b.selected, null);
++    assert.equal(b.objects.length, 0);
++    assert.doesNotMatch(JSON.stringify(b), /Oswestry|firmware|seeing|connected mount/i);
++    assert.match(b.note, /set.*location|observer/i);
++  });
++
++  it("computed sky: azimuths 0-360, planets+stars+moon ranked, slit agrees with altitude", async () => {
++    const b = (await call("dome-board", A, OBS)).result;
++    assert.equal(b.needsLocation, false);
++    assert.ok(b.objects.length > 5);
++    assert.ok(b.objects.some((o) => o.kind === "planet"), "planets computed, not just stars");
++    assert.ok(b.objects.every((o) => o.azimuth >= 0 && o.azimuth < 360), "no negative azimuth");
++    assert.ok(b.objects.every((o, i) => i === 0 || b.objects[i - 1].altitude >= o.altitude), "ranked by altitude");
++    assert.ok(b.selected);
++    assert.equal(b.selected.slitOpen, b.selected.altitude > 0);
++    assert.equal(b.dial.azimuth, b.selected.azimuth);
++    assert.ok(b.moon.illumination >= 0 && b.moon.illumination <= 1);
++    assert.ok(["day", "twilight", "dark"].includes(b.skyState));
++    assert.match(b.basis, /ephemeris|computed/i);
++    assert.ok(b.night.sunset && b.night.astroDusk && b.night.astroDawn && b.night.sunrise,
++      `night pair complete: ${JSON.stringify(b.night)}`);
++    assert.ok(b.night.sunset < b.night.astroDusk && b.night.astroDusk < b.night.astroDawn
++      && b.night.astroDawn < b.night.sunrise, "sunset < dark < dawn < sunrise");
++  });
++
++  it("below-horizon and Sun targets: slit shut with reason, slew refused", async () => {
++    const b = (await call("dome-board", A, { ...OBS, targetName: "Sun" })).result;
++    assert.equal(b.selected.name, "Sun");
++    assert.equal(b.selected.slitOpen, false);
++    assert.match(b.selected.refusal, /below horizon|Sun/i);
++    const slewSun = await call("dome-slew", A, { ...OBS, targetName: "Sun" });
++    assert.equal(slewSun.ok, false);
++    assert.match(slewSun.message || slewSun.error, /Sun|below.*horizon/i);
++    const board = (await call("dome-board", A, OBS)).result;
++    const below = board.objects.find((o) => o.altitude <= 0);
++    if (below) {
++      const slewBelow = await call("dome-slew", A, { ...OBS, targetName: below.name });
++      assert.equal(slewBelow.ok, false);
++      assert.match(slewBelow.message || slewBelow.error, /below.*horizon/i);
++    }
++  });
++
++  it("slew queues only with a saved mount profile; no fake connected hardware", async () => {
++    const board = (await call("dome-board", A, OBS)).result;
++    const safe = board.objects.find((o) => o.altitude > 15 && o.sunSeparationDeg > 25 && o.kind !== "moon");
++    assert.ok(safe, `expected a safe target, got ${JSON.stringify(board.objects.slice(0, 3))}`);
++    const noMount = await call("dome-slew", A, { ...OBS, targetName: safe.name });
++    assert.equal(noMount.ok, false);
++    assert.match(noMount.message || noMount.error, /no mount/i);
++    await call("goto-mount-set", A, { name: "Pier TEST", protocol: "indi", host: "localhost", port: 7624 });
++    const queued = await call("dome-slew", A, { ...OBS, targetName: safe.name });
++    assert.equal(queued.ok, true, JSON.stringify(queued));
++    assert.equal(queued.result.command.status, "queued");
++    assert.match(queued.result.note, /profile|driver.*not verified|not.*connected/i);
++    assert.equal(queued.result.command.altAz.azimuth >= 0, true);
++  });
++
++  it("targets/log counts reconcile; export/import dedupe; calendar dedupe", async () => {
++    const target = (await call("target-add", A, { name: "M42 — Orion Nebula TEST", type: "nebula", constellation: "Orion", magnitude: 4 })).result.target;
++    await call("observation-log", A, { targetId: target.id, date: "2026-12-23", notes: "Trapezium split TEST", rating: 4 });
++    await call("session-create", A, { date: "2026-12-23", location: "Backyard TEST", bortle: 5, seeing: "good", transparency: "average" });
++    const b = (await call("dome-board", A, OBS)).result;
++    assert.equal(b.counts.targets, 1);
++    assert.equal(b.counts.observations, 1);
++    assert.equal(b.counts.sessions, 1);
++    assert.equal(b.targets[0].observed, true);
++    assert.equal((await call("dome-board", B, OBS)).result.counts.targets, 0);
++    const ex = await call("dome-export", A, {});
++    assert.equal(JSON.parse(ex.result.content).kind, "concord-dome-export");
++    const imp1 = await call("dome-import", B, { content: ex.result.content });
++    assert.equal(imp1.result.deduped, false);
++    assert.equal(imp1.result.board.counts.targets, 1);
++    assert.equal(imp1.result.board.counts.observations, 1);
++    const imp2 = await call("dome-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal(imp2.result.board.counts.targets, 1);
++    assert.equal((await call("dome-import", B, { content: "{no" })).ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    assert.equal((await call("dome-calendar", A, { date: "2026-02-30", title: "Observe TEST" })).ok, false);
++    const r1 = await call("dome-calendar", A, { date: "2026-12-28", title: "Observe M42 TEST" });
++    assert.equal(r1.result.confirmed, true); assert.equal(created, 1);
++    const r2 = await call("dome-calendar", A, { date: "2026-12-28", title: "Observe M42 TEST" });
++    assert.equal(r2.result.deduped, true); assert.equal(created, 1);
++  });
++});

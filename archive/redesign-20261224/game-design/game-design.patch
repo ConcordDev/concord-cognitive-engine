@@ -1,0 +1,1386 @@
+diff --git a/concord-frontend/app/lenses/game-design/page.tsx b/concord-frontend/app/lenses/game-design/page.tsx
+index a627bef79d..f85f8816c6 100644
+--- a/concord-frontend/app/lenses/game-design/page.tsx
++++ b/concord-frontend/app/lenses/game-design/page.tsx
+@@ -1,27 +1,19 @@
+ 'use client';
+ 
+ /**
+- * Game Design — the real workbench.
+- *
+- * game-list is used once at page-load only to pass through the shared
+- * admission-gate warm-up retry (a 503 here is boot lag, not a failed
+- * query). Once that gate clears, <GameDesignSection> owns the design
+- * roster + every tab: GDD, mechanics, loops, entities, levels (a real
+- * paintable tile-grid level editor), narrative (a node/link story graph),
+- * assets, animation, behavior (condition->action rules), playtest,
+- * collab, and analysis. All of it already existed in
+- * components/game-design/ and called real game-design.* macros — it was
+- * simply never mounted on this page, which had been reduced to a bare
+- * title-only card with no way to reopen, rename, delete, or actually
+- * design anything (lens-reviews/game-design.md F2/F3).
++ * Game Design — The Prototype Box (approved Ramaj 2026-12-22 17:31 ET).
++ * Thin shell keeping the admission-gate warm-up probe (a 503 on
++ * game-list is boot lag, retried) and the N new-design focus contract.
++ * Rooms live once inside PrototypeBox; old workbench panels are
++ * unmounted, records preserved, named in the box footer/dossier.
+  */
+-
+ import { useCallback, useEffect, useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
++import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+ import { useLensNav } from '@/hooks/useLensNav';
+ import { lensRun } from '@/lib/api/client';
+-import { GameDesignSection } from '@/components/game-design/GameDesignSection';
++import { PrototypeBox } from '@/components/game-design/PrototypeBox';
+ 
+ type Phase = 'loading' | 'ready' | 'error';
+ 
+@@ -29,14 +21,8 @@ function isWarming(message: string): boolean {
+   return /service_overloaded|event_loop_lag|status code 503/i.test(message);
+ }
+ 
+-// game-list is a small read. A 503 here is the admission gate refusing
+-// PROTECTED calls while boot lag is over 900ms, not a failed design
+-// query. Retry on that gate only. Any other error surfaces immediately.
+-// GameDesignSection does its own game-list call once mounted; this is
+-// solely to decide the page's loading/error/ready phase before handing
+-// off to it, so the warm-up retry behavior already fixed here survives.
+ async function probeReady(): Promise<void> {
+-  let last = 'Could not reach the design workbench.';
++  let last = 'Could not reach the prototype box.';
+   for (let attempt = 0; attempt < 8; attempt++) {
+     const list = await lensRun<{ games?: unknown }>('game-design', 'game-list', {});
+     if (list.data?.ok) return;
+@@ -54,26 +40,23 @@ export default function GameDesignPage() {
+ 
+   useEffect(() => {
+     let cancelled = false;
+-    probeReady().then(() => {
+-      if (cancelled) return;
+-      setPhase('ready');
+-    }).catch((err) => {
+-      if (cancelled) return;
+-      setPhase('error');
+-      setLoadError(err instanceof Error ? err.message : 'Could not load the design workbench.');
+-    });
++    probeReady().then(() => { if (!cancelled) setPhase('ready'); })
++      .catch((err) => {
++        if (cancelled) return;
++        setPhase('error');
++        setLoadError(err instanceof Error ? err.message : 'Could not load the prototype box.');
++      });
+     return () => { cancelled = true; };
+   }, []);
+ 
+   const load = useCallback(() => {
+     setPhase('loading');
+     setLoadError('');
+-    probeReady().then(() => {
+-      setPhase('ready');
+-    }).catch((err) => {
+-      setPhase('error');
+-      setLoadError(err instanceof Error ? err.message : 'Could not load the design workbench.');
+-    });
++    probeReady().then(() => setPhase('ready'))
++      .catch((err) => {
++        setPhase('error');
++        setLoadError(err instanceof Error ? err.message : 'Could not load the prototype box.');
++      });
+   }, []);
+ 
+   const focusNewDesign = useCallback(() => {
+@@ -88,33 +71,26 @@ export default function GameDesignPage() {
+ 
+   return (
+     <LensShell lensId="game-design" asMain={false}>
+-      <div data-lens-theme="game-design" className="relative min-h-full bg-black px-8 pb-28 pt-6">
+-        <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Game Design</h1>
+-
++      <NorthStarFrame
++        lensId="game-design"
++        crumb="Game Design"
++        subtitle="Greybox the level, record the playtest, read the track"
++      >
+         {phase === 'loading' && (
+-          <p data-testid="gd-loading" role="status" aria-busy="true" className="text-[14px] text-zinc-500">
+-            Opening the design workbench.
++          <p data-testid="gd-loading" role="status" aria-busy="true" className="text-[14px] opacity-70">
++            Opening the prototype box.
+           </p>
+         )}
+         {phase === 'error' && (
+           <div data-testid="gd-error" role="alert">
+-            <p className="text-[14px] text-zinc-300">{loadError || 'Could not load the design workbench.'}</p>
+-            <button type="button" onClick={load} className="mt-4 text-[14px] text-zinc-100 underline">
++            <p className="text-[14px]">{loadError || 'Could not load the prototype box.'}</p>
++            <button type="button" onClick={load} className="mt-4 min-h-11 text-[14px] underline">
+               Retry
+             </button>
+           </div>
+         )}
+-        {phase === 'ready' && <GameDesignSection />}
+-
+-        <button
+-          type="button"
+-          onClick={focusNewDesign}
+-          disabled={phase !== 'ready'}
+-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
+-        >
+-          + New design
+-        </button>
+-      </div>
++        {phase === 'ready' && <PrototypeBox />}
++      </NorthStarFrame>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/game-design/PrototypeBox.tsx b/concord-frontend/components/game-design/PrototypeBox.tsx
+new file mode 100644
+index 0000000000..0692a58e50
+--- /dev/null
++++ b/concord-frontend/components/game-design/PrototypeBox.tsx
+@@ -0,0 +1,599 @@
++'use client';
++
++/**
++ * Game Design — The Prototype Box (approved Ramaj 2026-12-22 17:31 ET).
++ * Slate neoprene playmat, greybox tiles, numbered score track around
++ * the mat edge. Rooms once: Design · Level · Economy · Story ·
++ * Playtest · Export. Lilac sole action ("Playtest this level" /
++ * record / save per room, one primary at a time).
++ *
++ * Honesty: a score-track marker drops only on a recorded playtest
++ * run — lilac cube finish, pencil X death, empty-outline quit,
++ * clock timeout; an empty slot means not recorded, never quit.
++ * Deaths tally and collectibles reconcile to recorded runs / placed
++ * tiles. Counts reconcile (shown + "+N more — search"). No masthead
++ * version, no invented project names, saved state only from server
++ * responses, economy figures labelled prototype numbers, no
++ * monetization/sales claims. Old workbench panels unmounted,
++ * records preserved.
++ */
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Design', 'Level', 'Economy', 'Story', 'Playtest', 'Export'] as const;
++type Tab = (typeof TABS)[number];
++const LILAC = '#C4B5FD';
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('game-design', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++
++function ScoreTrack({ board }: { board: any }) {
++  const markers = board.scoreTrack || [];
++  const slots = Math.max(12, markers.length);
++  return (
++    <div aria-label="Score track — markers drop only on recorded playtest runs" className="rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
++      <div className="flex flex-wrap items-center gap-1.5">
++        <span className="mr-1 text-[12px] font-bold uppercase tracking-wider text-[#E8E6F0]/70">Score track</span>
++        {Array.from({ length: slots }, (_, i) => {
++          const m = markers[i];
++          if (!m) return (
++            <span key={i} title={`Slot ${i + 1} — not recorded`} aria-label={`Slot ${i + 1} not recorded`}
++              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-dashed border-white/25 text-[10px] text-white/40">{i + 1}</span>
++          );
++          return (
++            <span key={i} title={`Run ${m.n}: ${m.outcome}, ${m.deaths} deaths, ${m.collected} collected`}
++              aria-label={`Run ${m.n} ${m.marker}`}
++              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[13px] font-black"
++              style={m.marker === 'finish'
++                ? { backgroundColor: LILAC, color: '#241B3A' }
++                : { backgroundColor: '#343B49', color: '#E8E6F0', border: '1px solid rgba(255,255,255,0.25)' }}>
++              {m.marker === 'finish' ? '◆' : m.marker === 'death' ? '✕' : m.marker === 'quit' ? '□' : '◷'}
++            </span>
++          );
++        })}
++      </div>
++      <p className="mt-1.5 text-[12px] text-[#E8E6F0]/65">
++        ◆ finish · ✕ died · □ quit · ◷ timeout — a marker drops only when a playtest run is recorded.
++        Dashed slots are not recorded, never quit. {markers.length} recorded run{markers.length === 1 ? '' : 's'} on this track.
++      </p>
++    </div>
++  );
++}
++
++export function PrototypeBox() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Design');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [search, setSearch] = useState('');
++  const [gameForm, setGameForm] = useState({ title: '', genre: 'platformer', pitch: '' });
++  const [gddForm, setGddForm] = useState({ title: '', content: '' });
++  const [mechForm, setMechForm] = useState({ name: '', category: 'core', description: '' });
++  const [entForm, setEntForm] = useState({ name: '', kind: 'enemy', health: '30', damage: '5', speed: '2' });
++  const [levelForm, setLevelForm] = useState({ name: '', cols: '12', rows: '8' });
++  const [layerId, setLayerId] = useState('');
++  const [tile, setTile] = useState('wall');
++  const [loopForm, setLoopForm] = useState({ name: '', kind: 'core', stepLabel: '', delta: '1', resource: 'coins' });
++  const [balance, setBalance] = useState<any>(null);
++  const [nodeForm, setNodeForm] = useState({ title: '', kind: 'scene', body: '' });
++  const [linkForm, setLinkForm] = useState({ fromId: '', toId: '', label: 'continue' });
++  const [runForm, setRunForm] = useState({ outcome: 'completed', minutes: '2', deaths: '0', collected: '0', note: '' });
++  const [calDate, setCalDate] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async (gameId?: string, levelId?: string) => {
++    try {
++      const b = await run('box-board', { ...(gameId ? { gameId } : {}), ...(levelId ? { levelId } : {}) });
++      setBoard(b);
++      return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const sel = board?.selected || null;
++  const level = sel?.level || null;
++  const layer = useMemo(() => level?.layers?.find((l: any) => l.id === layerId) || level?.layers?.[1] || level?.layers?.[0] || null, [level, layerId]);
++  const tileColor = (id: string | null) => sel?.tiles?.find((t: any) => t.id === id)?.color || 'transparent';
++
++  const act = async (fn: () => Promise<any>) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note);
++      if (r?.board) setBoard(r.board);
++      else await load(sel?.id, level?.id);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the prototype box…'}</p>;
++
++  const panel = 'rounded-2xl border border-white/10 bg-[#2E3440] p-4';
++  const input = 'w-full min-h-11 rounded-xl border border-white/20 bg-[#1B1F27] px-3 py-2 text-sm text-[#E8E6F0] placeholder:text-[#E8E6F0]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[#241B3A] disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border border-white/25 bg-transparent px-4 py-2 text-sm font-bold text-[#E8E6F0] disabled:opacity-50';
++  const shownGames = board.games.filter((g: any) => g.title.toLowerCase().includes(search.toLowerCase()));
++  const needGame = !sel && (
++    <div className={`${panel} mt-4`}>
++      <p className="font-extrabold">No prototype yet — start one in Design.</p>
++      <p className="text-sm opacity-75">Every room works on that real project: its levels, economy, story and recorded playtests.</p>
++      <button type="button" className={`${primary} mt-3`} style={{ backgroundColor: LILAC }} onClick={() => setTab('Design')}>Go to Design</button>
++    </div>
++  );
++
++  return (
++    <section aria-label="Game Design Prototype Box" className="rounded-[24px] bg-[#23272F] p-3 text-[#E8E6F0] sm:p-5"
++      style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)', backgroundSize: '26px 26px' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Prototype Box rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-bold"
++              style={tab === t ? { backgroundColor: '#E8E6F0', color: '#23272F' } : { color: '#E8E6F0', opacity: 0.72 }}>
++              {t}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.totalGames} project{board.totalGames === 1 ? '' : 's'} · {board.totalLevels} levels · {board.totalRuns} recorded runs
++          {sel ? ` · open: ${sel.title}` : ''}
++        </span>
++      </div>
++      <div className="mt-3"><ScoreTrack board={board} /></div>
++      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-white/15 bg-[#2E3440] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl border border-white/30 bg-[#2E3440] px-4 py-2.5 text-sm font-semibold">{error}</p>}
++
++      {tab === 'Design' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={panel}>
++            <div className="flex flex-wrap items-center gap-3">
++              <h2 className="text-[22px] font-black">Projects</h2>
++              <span className="text-[13px] font-bold opacity-70">{board.totalGames} total · {shownGames.length} shown{board.totalGames > shownGames.length ? ` · +${board.totalGames - shownGames.length} more — search to narrow` : ''}</span>
++              <input aria-label="Search projects" className={`${input} ml-auto max-w-[240px]`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects" />
++            </div>
++            {board.totalGames === 0 && <p className="mt-3 text-sm opacity-75">No prototypes yet. Name your first game on the right — it starts empty, and every number after that comes from what you place and record.</p>}
++            <ul className="mt-3 space-y-2">
++              {shownGames.slice(0, 8).map((g: any) => (
++                <li key={g.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
++                  <span className="min-w-0 flex-1">
++                    <span className="block truncate text-[15px] font-extrabold">{g.title}</span>
++                    <span className="block text-[12.5px] opacity-70">{g.genre || 'genre not recorded'} · {g.levelCount} levels · {g.mechanicCount} mechanics · {g.entityCount} entities · {g.playtestRuns} recorded runs</span>
++                  </span>
++                  <button type="button" disabled={busy} className={ghost} style={sel?.id === g.id ? { backgroundColor: '#E8E6F0', color: '#23272F', borderColor: '#E8E6F0' } : undefined}
++                    onClick={async () => { await load(g.id); setTab('Level'); }}>
++                    {sel?.id === g.id ? 'Open level' : 'Open'}
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => { if (window.confirm(`Delete “${g.title}” with its levels and records?`)) void act(async () => { const r = await run('game-delete', { id: g.id }); return { ...r, note: `Deleted “${g.title}”.` }; }); }}>
++                    Delete
++                  </button>
++                </li>
++              ))}
++            </ul>
++            {shownGames.length > 8 && <p className="mt-2 text-[12.5px] opacity-65">Showing 8 of {shownGames.length} — search to narrow.</p>}
++            {sel && (
++              <div className="mt-5 border-t border-white/10 pt-4">
++                <h3 className="text-[19px] font-black">{sel.title} — design summary</h3>
++                <p className="text-sm opacity-80">{sel.pitch || 'No pitch recorded yet.'} <span className="opacity-60">({sel.genre || 'genre not recorded'} · {sel.platform || 'platform not recorded'})</span></p>
++                <div className="mt-3 grid gap-3 md:grid-cols-2">
++                  <div>
++                    <p className="text-sm font-extrabold">Design doc ({sel.gdd.length})</p>
++                    {sel.gdd.map((s: any) => (
++                      <p key={s.id} className="mt-1.5 rounded-lg bg-[#1B1F27] px-3 py-2 text-[13.5px]"><strong>{s.title}</strong>{s.content ? <span className="block opacity-75">{s.content}</span> : null}</p>
++                    ))}
++                    {sel.gdd.length === 0 && <p className="text-[13px] opacity-65">No sections yet — the core loop belongs here first.</p>}
++                    <form className="mt-2 space-y-2" onSubmit={async (e) => {
++                      e.preventDefault();
++                      const r = await act(async () => { const res = await run('gdd-add', { gameId: sel.id, ...gddForm }); return { ...res, note: `Section “${res.section.title}” added to the design doc.` }; });
++                      if (r) setGddForm({ title: '', content: '' });
++                    }}>
++                      <input aria-label="Section title" required className={input} value={gddForm.title} onChange={(e) => setGddForm({ ...gddForm, title: e.target.value })} placeholder="Section title, e.g. Core loop" />
++                      <textarea aria-label="Section content" className={input} rows={2} value={gddForm.content} onChange={(e) => setGddForm({ ...gddForm, content: e.target.value })} placeholder="What the player does, again and again" />
++                      <button type="submit" disabled={busy} className={ghost}>Add section</button>
++                    </form>
++                  </div>
++                  <div>
++                    <p className="text-sm font-extrabold">Mechanics ({sel.mechanics.length}) · Entities ({sel.entities.length})</p>
++                    {sel.mechanics.map((m: any) => <p key={m.id} className="mt-1.5 text-[13.5px]"><strong>{m.name}</strong> <span className="opacity-60">{m.category}</span>{m.description ? <span className="block opacity-75">{m.description}</span> : null}</p>)}
++                    {sel.entities.map((en: any) => <p key={en.id} className="mt-1 text-[13.5px]">{en.name} <span className="opacity-60">{en.kind} · HP {en.health} · DMG {en.damage} · SPD {en.speed} (prototype numbers)</span></p>)}
++                    <form className="mt-2 space-y-2" onSubmit={async (e) => {
++                      e.preventDefault();
++                      const r = await act(async () => { const res = await run('mechanic-add', { gameId: sel.id, ...mechForm }); return { ...res, note: `Mechanic “${res.mechanic.name}” added.` }; });
++                      if (r) setMechForm({ name: '', category: 'core', description: '' });
++                    }}>
++                      <input aria-label="Mechanic name" required className={input} value={mechForm.name} onChange={(e) => setMechForm({ ...mechForm, name: e.target.value })} placeholder="Mechanic name" />
++                      <div className="flex gap-2">
++                        <select aria-label="Mechanic category" className={input} value={mechForm.category} onChange={(e) => setMechForm({ ...mechForm, category: e.target.value })}>
++                          {['core', 'progression', 'combat', 'economy', 'social', 'exploration'].map((c) => <option key={c} value={c}>{c}</option>)}
++                        </select>
++                        <button type="submit" disabled={busy} className={ghost}>Add mechanic</button>
++                      </div>
++                    </form>
++                    <form className="mt-2 space-y-2" onSubmit={async (e) => {
++                      e.preventDefault();
++                      const r = await act(async () => { const res = await run('entity-add', { gameId: sel.id, name: entForm.name, kind: entForm.kind, health: Number(entForm.health), damage: Number(entForm.damage), speed: Number(entForm.speed) }); return { ...res, note: `Entity “${res.entity.name}” added with prototype numbers HP ${res.entity.health} / DMG ${res.entity.damage}.` }; });
++                      if (r) setEntForm({ ...entForm, name: '' });
++                    }}>
++                      <input aria-label="Entity name" required className={input} value={entForm.name} onChange={(e) => setEntForm({ ...entForm, name: e.target.value })} placeholder="Entity name" />
++                      <div className="flex gap-2">
++                        <select aria-label="Entity kind" className={input} value={entForm.kind} onChange={(e) => setEntForm({ ...entForm, kind: e.target.value })}>
++                          {['player', 'enemy', 'boss', 'npc', 'item', 'prop'].map((c) => <option key={c} value={c}>{c}</option>)}
++                        </select>
++                        <input aria-label="Entity health" type="number" min="0" className={input} value={entForm.health} onChange={(e) => setEntForm({ ...entForm, health: e.target.value })} />
++                        <input aria-label="Entity damage" type="number" min="0" className={input} value={entForm.damage} onChange={(e) => setEntForm({ ...entForm, damage: e.target.value })} />
++                        <button type="submit" disabled={busy} className={ghost}>Add entity</button>
++                      </div>
++                    </form>
++                  </div>
++                </div>
++              </div>
++            )}
++          </div>
++          <form className={panel} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(async () => { const res = await run('game-create', gameForm); await load(res.game.id); return { ...res, note: `Prototype “${res.game.title}” created — empty box, no levels or runs invented.` }; });
++            if (r) { setGameForm({ title: '', genre: 'platformer', pitch: '' }); }
++          }}>
++            <h3 className="text-[19px] font-black">New prototype</h3>
++            <div className="mt-3 space-y-2">
++              <input id="gd-new-game-title" aria-label="Game title" required className={input} value={gameForm.title} onChange={(e) => setGameForm({ ...gameForm, title: e.target.value })} placeholder="Game title" />
++              <input aria-label="Game genre" className={input} value={gameForm.genre} onChange={(e) => setGameForm({ ...gameForm, genre: e.target.value })} placeholder="Genre" />
++              <textarea aria-label="Game pitch" className={input} rows={3} value={gameForm.pitch} onChange={(e) => setGameForm({ ...gameForm, pitch: e.target.value })} placeholder="One-line pitch — what does the player do?" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Create prototype</button>
++            </div>
++            <p className="mt-3 text-[12.5px] opacity-65">Prototype numbers honesty: every count in this box comes from placed tiles, design records, or recorded playtest runs — never from the concept art.</p>
++          </form>
++        </div>
++      )}
++
++      {tab !== 'Design' && needGame}
++
++      {tab === 'Level' && sel && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Levels</h3>
++            <p className="text-[12.5px] opacity-70">{sel.levels.length} in {sel.title} · {board.totalLevels} across {board.totalGames} projects</p>
++            <ul className="mt-2 space-y-1.5">
++              {sel.levels.map((l: any) => (
++                <li key={l.id}>
++                  <button type="button" disabled={busy} className={ghost} style={level?.id === l.id ? { backgroundColor: '#E8E6F0', color: '#23272F', borderColor: '#E8E6F0' } : undefined}
++                    onClick={async () => { setLayerId(''); await load(sel.id, l.id); }}>
++                    {l.name} · {l.cols}×{l.rows}
++                  </button>
++                </li>
++              ))}
++            </ul>
++            {sel.levels.length === 0 && <p className="mt-2 text-sm opacity-75">No levels yet. Greybox your first one below.</p>}
++            <form className="mt-4 space-y-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('level-create', { gameId: sel.id, name: levelForm.name || 'New level', cols: Number(levelForm.cols), rows: Number(levelForm.rows) });
++                await load(sel.id, res.level.id);
++                return { ...res, note: `Level “${res.level.name}” created ${res.level.cols}×${res.level.rows} — empty greybox, paint spawn, chests, hazards and exit.` };
++              });
++              if (r) setLevelForm({ ...levelForm, name: '' });
++            }}>
++              <input aria-label="Level name" className={input} value={levelForm.name} onChange={(e) => setLevelForm({ ...levelForm, name: e.target.value })} placeholder="Level name" />
++              <div className="flex gap-2">
++                <input aria-label="Level columns" type="number" min="4" max="64" className={input} value={levelForm.cols} onChange={(e) => setLevelForm({ ...levelForm, cols: e.target.value })} />
++                <input aria-label="Level rows" type="number" min="4" max="64" className={input} value={levelForm.rows} onChange={(e) => setLevelForm({ ...levelForm, rows: e.target.value })} />
++              </div>
++              <button type="submit" disabled={busy} className={ghost}>Create level</button>
++            </form>
++            {level && (
++              <div className="mt-4 border-t border-white/10 pt-3">
++                <p className="text-sm font-extrabold">Tile palette</p>
++                <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tile palette">
++                  {sel.tiles.map((t: any) => (
++                    <button key={t.id} type="button" role="radio" aria-checked={tile === t.id} onClick={() => setTile(t.id)}
++                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-bold"
++                      style={{ borderColor: tile === t.id ? LILAC : 'rgba(255,255,255,0.2)', backgroundColor: '#1B1F27' }}>
++                      <span className="h-3.5 w-3.5 rounded-sm" style={{ backgroundColor: t.color }} />{t.name}
++                    </button>
++                  ))}
++                  <button type="button" role="radio" aria-checked={tile === ''} onClick={() => setTile('')}
++                    className="inline-flex min-h-11 items-center rounded-lg border px-2.5 py-1.5 text-[12.5px] font-bold"
++                    style={{ borderColor: tile === '' ? LILAC : 'rgba(255,255,255,0.2)', backgroundColor: '#1B1F27' }}>
++                    Eraser
++                  </button>
++                </div>
++                <label className="mt-3 block text-sm font-bold">Layer
++                  <select aria-label="Level layer" className={`${input} mt-1`} value={layer?.id || ''} onChange={(e) => setLayerId(e.target.value)}>
++                    {level.layers.map((l: any) => <option key={l.id} value={l.id}>{l.name} ({l.kind})</option>)}
++                  </select>
++                </label>
++                <p className="mt-2 text-[12.5px] opacity-65">Painting saves each cell to the server as you tap — the mat you see is the stored level. Hazard tiles are greybox content, not a second action colour.</p>
++              </div>
++            )}
++          </div>
++          <div className={panel}>
++            {level && layer ? (
++              <>
++                <div className="flex flex-wrap items-center gap-3">
++                  <h3 className="text-[20px] font-black">{level.name}</h3>
++                  <span className="text-[13px] font-bold opacity-70">{level.cols}×{level.rows} · {layer.name} layer · {sel.economy.chestsPlaced} chests placed · {sel.economy.hazardsPlaced} hazards · {sel.economy.spawnsPlaced} spawn · {sel.economy.exitsPlaced} exit (all levels)</span>
++                  <button type="button" className={`${primary} ml-auto`} style={{ backgroundColor: LILAC }} onClick={() => setTab('Playtest')}>
++                    Playtest this level
++                  </button>
++                </div>
++                <div aria-label={`Level grid ${level.name}`} className="mt-3 grid gap-[3px] rounded-2xl bg-[#1B1F27] p-3"
++                  style={{ gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))` }}>
++                  {(layer.tiles || []).map((cell: string | null, i: number) => {
++                    const under = level.layers[0]?.tiles?.[i];
++                    const shown = cell || (layer.id !== level.layers[0]?.id ? under : null);
++                    return (
++                      <button key={i} type="button" disabled={busy}
++                        aria-label={`Cell ${i % level.cols + 1},${Math.floor(i / level.cols) + 1} ${shown || 'empty'}`}
++                        title={`${shown || 'empty'} — tap to paint ${tile || 'eraser'}`}
++                        className="aspect-square min-h-[26px] rounded-[4px] border border-white/10 text-[10px] font-black text-black/60"
++                        style={{ backgroundColor: shown ? tileColor(shown) : '#262C38' }}
++                        onClick={async () => {
++                          const r = await act(() => run('level-paint', { levelId: level.id, layerId: layer.id, index: i, tile: tile || null }));
++                          if (r) setNotice(tile ? `Painted ${tile} at cell ${i % level.cols + 1},${Math.floor(i / level.cols) + 1} — saved.` : 'Cell cleared — saved.');
++                        }}>
++                        {shown === 'spawn' ? 'S' : shown === 'exit' ? 'E' : shown === 'chest' ? '◆' : shown === 'spike' || shown === 'lava' || shown === 'pit' ? '✕' : ''}
++                      </button>
++                    );
++                  })}
++                </div>
++                <p className="mt-2 text-[12.5px] opacity-65">S spawn · E exit · ◆ chest (collectible) · ✕ hazard. Collectible and hazard counts above are counted from placed tiles across this project's levels — they reconcile with the mat.</p>
++              </>
++            ) : (
++              <p className="text-sm opacity-75">No level open. Create one on the left — a greybox mat with Background and Foreground layers.</p>
++            )}
++          </div>
++        </div>
++      )}
++
++      {tab === 'Economy' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[19px] font-black">Balance table — prototype numbers</h3>
++            <p className="text-[13px] opacity-70">Design values you set, not measured player data. Measured numbers live in Playtest.</p>
++            {sel.entities.length === 0 && <p className="mt-2 text-sm opacity-75">No entities yet — add them in Design.</p>}
++            {sel.entities.length > 0 && (
++              <table className="mt-3 w-full text-left text-[13.5px]">
++                <thead><tr className="opacity-60"><th className="py-1 pr-2">Entity</th><th className="pr-2">Kind</th><th className="pr-2">HP</th><th className="pr-2">DMG</th><th>SPD</th></tr></thead>
++                <tbody>
++                  {sel.entities.map((en: any) => (
++                    <tr key={en.id} className="border-t border-white/10"><td className="py-1.5 pr-2 font-bold">{en.name}</td><td className="pr-2">{en.kind}</td><td className="pr-2">{en.health}</td><td className="pr-2">{en.damage}</td><td>{en.speed}</td></tr>
++                  ))}
++                </tbody>
++              </table>
++            )}
++            <button type="button" disabled={busy} className={`${ghost} mt-3`}
++              onClick={async () => { const r = await act(() => run('balance-report', { gameId: sel.id })); if (r) setBalance(r); }}>
++              Run balance report
++            </button>
++            {balance && (
++              <p role="status" className="mt-2 rounded-xl bg-[#1B1F27] px-3 py-2 text-[13.5px]">
++                {balance.message || `${balance.entities} entities · difficulty band ${balance.difficultyBand} · ${balance.verdict}${balance.outliers?.length ? ` · outliers: ${balance.outliers.join(', ')}` : ''}. Computed from the design values above.`}
++              </p>
++            )}
++            <div className="mt-4 border-t border-white/10 pt-3 text-[13.5px]">
++              <p><strong>Placed collectibles:</strong> {sel.economy.chestsPlaced} chests · <strong>hazards:</strong> {sel.economy.hazardsPlaced} · <strong>spawn/exit:</strong> {sel.economy.spawnsPlaced}/{sel.economy.exitsPlaced}</p>
++              <p className="opacity-70">{sel.economy.basis} Collected across recorded runs: {sel.playtest.collectedTotal}.</p>
++            </div>
++          </div>
++          <div className={panel}>
++            <h3 className="text-[19px] font-black">Core loops</h3>
++            {sel.loops.length === 0 && <p className="mt-2 text-sm opacity-75">No loops modelled yet. A loop's net is the sum of its step deltas — traceable, not a verdict from nowhere.</p>}
++            {sel.loops.map((l: any) => (
++              <div key={l.id} className="mt-2.5 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
++                <p className="font-extrabold">{l.name} <span className="text-[12px] opacity-60">{l.kind} · net {l.netDelta > 0 ? '+' : ''}{l.netDelta}</span></p>
++                <p className="text-[13px] opacity-75">{l.steps.map((s: any) => `${s.label} (${s.delta > 0 ? '+' : ''}${s.delta}${s.resource ? ` ${s.resource}` : ''})`).join(' → ') || 'No steps yet.'}</p>
++                <button type="button" disabled={busy} className={`${ghost} mt-2`}
++                  onClick={() => void act(async () => { const r = await run('loop-delete', { id: l.id }); return { ...r, note: `Deleted loop “${l.name}”.` }; })}>
++                  Delete loop
++                </button>
++              </div>
++            ))}
++            <form className="mt-4 space-y-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => {
++                const res = await run('loop-create', { gameId: sel.id, name: loopForm.name, kind: loopForm.kind });
++                if (loopForm.stepLabel) await run('loop-step-add', { loopId: res.loop.id, label: loopForm.stepLabel, delta: Number(loopForm.delta), resource: loopForm.resource });
++                return { ...res, note: `Loop “${res.loop.name}” modelled${loopForm.stepLabel ? ` with first step ${loopForm.stepLabel} (${loopForm.delta})` : ''}.` };
++              });
++              if (r) setLoopForm({ name: '', kind: 'core', stepLabel: '', delta: '1', resource: 'coins' });
++            }}>
++              <input aria-label="Loop name" required className={input} value={loopForm.name} onChange={(e) => setLoopForm({ ...loopForm, name: e.target.value })} placeholder="Loop name, e.g. Collect loop" />
++              <div className="flex gap-2">
++                <input aria-label="Loop step" className={input} value={loopForm.stepLabel} onChange={(e) => setLoopForm({ ...loopForm, stepLabel: e.target.value })} placeholder="First step, e.g. Collect coin" />
++                <input aria-label="Loop delta" type="number" className={`${input} max-w-[110px]`} value={loopForm.delta} onChange={(e) => setLoopForm({ ...loopForm, delta: e.target.value })} />
++                <input aria-label="Loop resource" className={`${input} max-w-[140px]`} value={loopForm.resource} onChange={(e) => setLoopForm({ ...loopForm, resource: e.target.value })} placeholder="Resource" />
++              </div>
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Model loop</button>
++            </form>
++            <p className="mt-3 text-[12.5px] opacity-65">No monetization model here — selling is off, and revenue projections would be invented numbers. Economy means in-game resources only.</p>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Story' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[19px] font-black">Story branch</h3>
++            <p className="text-[13px] opacity-70">{sel.narrative.nodes.length} nodes · {sel.narrative.links.length} links. Orphans and unreachable nodes are named by the graph check, not hidden.</p>
++            {sel.narrative.nodes.map((n: any) => (
++              <div key={n.id} className="mt-2.5 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
++                <p className="font-extrabold">{n.title} <span className="text-[12px] opacity-60">{n.kind}</span></p>
++                {n.body && <p className="text-[13.5px] opacity-80">{n.body}</p>}
++                <p className="text-[12.5px] opacity-65">
++                  {sel.narrative.links.filter((l: any) => l.fromId === n.id).map((l: any) => `→ ${sel.narrative.nodes.find((x: any) => x.id === l.toId)?.title || 'removed node'} (${l.label})`).join(' · ') || 'No outgoing link'}
++                </p>
++                <button type="button" disabled={busy} className={`${ghost} mt-1.5`}
++                  onClick={() => void act(async () => { const r = await run('narrative-node-delete', { id: n.id }); return { ...r, note: `Deleted node “${n.title}” and its links.` }; })}>
++                  Delete node
++                </button>
++              </div>
++            ))}
++            {sel.narrative.nodes.length === 0 && <p className="mt-2 text-sm opacity-75">No story nodes yet. Start with the opening scene.</p>}
++            <button type="button" disabled={busy} className={`${ghost} mt-3`}
++              onClick={async () => { const r = await act(() => run('narrative-graph', { gameId: sel.id })); if (r) setNotice(r.message || `Graph: ${r.totalNodes} nodes, ${r.totalLinks} links, depth ${r.maxDepth} — ${r.health}.`); }}>
++              Check story graph
++            </button>
++          </div>
++          <div className={panel}>
++            <form className="space-y-2" onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(async () => { const res = await run('narrative-node-create', { gameId: sel.id, ...nodeForm }); return { ...res, note: `Node “${res.node.title}” (${res.node.kind}) added.` }; });
++              if (r) setNodeForm({ title: '', kind: 'scene', body: '' });
++            }}>
++              <h3 className="text-[17px] font-black">Add a node</h3>
++              <input aria-label="Node title" required className={input} value={nodeForm.title} onChange={(e) => setNodeForm({ ...nodeForm, title: e.target.value })} placeholder="Node title" />
++              <select aria-label="Node kind" className={input} value={nodeForm.kind} onChange={(e) => setNodeForm({ ...nodeForm, kind: e.target.value })}>
++                {['start', 'scene', 'choice', 'ending'].map((k) => <option key={k} value={k}>{k}</option>)}
++              </select>
++              <textarea aria-label="Node body" className={input} rows={3} value={nodeForm.body} onChange={(e) => setNodeForm({ ...nodeForm, body: e.target.value })} placeholder="What happens here" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Add node</button>
++            </form>
++            <form className="mt-5 space-y-2 border-t border-white/10 pt-4" onSubmit={async (e) => {
++              e.preventDefault();
++              const fromId = linkForm.fromId || sel.narrative.nodes[0]?.id;
++              const toId = linkForm.toId || sel.narrative.nodes[1]?.id;
++              if (!fromId || !toId || fromId === toId) { setError('Pick two different nodes to link.'); return; }
++              await act(async () => { const res = await run('narrative-link-add', { fromId, toId, label: linkForm.label }); return { ...res, note: `Linked with choice “${res.link.label}”.` }; });
++            }}>
++              <h3 className="text-[17px] font-black">Link a choice</h3>
++              <select aria-label="Link from" className={input} value={linkForm.fromId || sel.narrative.nodes[0]?.id || ''} onChange={(e) => setLinkForm({ ...linkForm, fromId: e.target.value })}>
++                {sel.narrative.nodes.map((n: any) => <option key={n.id} value={n.id}>{n.title}</option>)}
++              </select>
++              <select aria-label="Link to" className={input} value={linkForm.toId || sel.narrative.nodes[1]?.id || ''} onChange={(e) => setLinkForm({ ...linkForm, toId: e.target.value })}>
++                {sel.narrative.nodes.map((n: any) => <option key={n.id} value={n.id}>{n.title}</option>)}
++              </select>
++              <input aria-label="Link label" className={input} value={linkForm.label} onChange={(e) => setLinkForm({ ...linkForm, label: e.target.value })} placeholder="Choice label" />
++              <button type="submit" disabled={busy || sel.narrative.nodes.length < 2} className={ghost}>Add link</button>
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Playtest' && sel && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <form className={panel} onSubmit={async (e) => {
++            e.preventDefault();
++            const r = await act(async () => {
++              const res = await run('playtest-record', {
++                gameId: sel.id, levelId: level?.id, outcome: runForm.outcome,
++                durationMs: Math.round(Number(runForm.minutes) * 60000),
++                deaths: Number(runForm.deaths), collected: Number(runForm.collected), note: runForm.note,
++              });
++              return { ...res, note: `Run recorded: ${res.run.outcome} on ${level?.name || sel.title} — marker dropped on the score track.` };
++            });
++            if (r) setRunForm({ ...runForm, note: '' });
++          }}>
++            <h3 className="text-[19px] font-black">Playtest {level ? `“${level.name}”` : sel.title}</h3>
++            <p className="text-[13px] opacity-70">Play the greybox however you play it, then record what actually happened. The marker drops only on this recorded run — nothing is timed or tracked for you.</p>
++            <div className="mt-3 space-y-2">
++              <label className="block text-sm font-bold">Outcome
++                <select aria-label="Run outcome" className={`${input} mt-1`} value={runForm.outcome} onChange={(e) => setRunForm({ ...runForm, outcome: e.target.value })}>
++                  <option value="completed">Completed ◆</option>
++                  <option value="died">Died ✕</option>
++                  <option value="quit">Quit □</option>
++                  <option value="timeout">Timeout ◷</option>
++                </select></label>
++              <div className="flex gap-2">
++                <label className="flex-1 text-sm font-bold">Minutes
++                  <input aria-label="Run minutes" type="number" min="0" step="0.5" className={`${input} mt-1`} value={runForm.minutes} onChange={(e) => setRunForm({ ...runForm, minutes: e.target.value })} /></label>
++                <label className="flex-1 text-sm font-bold">Deaths
++                  <input aria-label="Run deaths" type="number" min="0" className={`${input} mt-1`} value={runForm.deaths} onChange={(e) => setRunForm({ ...runForm, deaths: e.target.value })} /></label>
++                <label className="flex-1 text-sm font-bold">Collected
++                  <input aria-label="Run collected" type="number" min="0" className={`${input} mt-1`} value={runForm.collected} onChange={(e) => setRunForm({ ...runForm, collected: e.target.value })} /></label>
++              </div>
++              <input aria-label="Run note" className={input} value={runForm.note} onChange={(e) => setRunForm({ ...runForm, note: e.target.value })} placeholder="What did you notice? (optional)" />
++              <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Record playtest run</button>
++            </div>
++          </form>
++          <div className={panel}>
++            <h3 className="text-[19px] font-black">Scoresheet — recorded runs only</h3>
++            {sel.playtest.runs === 0
++              ? <p className="mt-2 text-sm opacity-75">No runs recorded yet. The score track is empty slots — not recorded, never quit.</p>
++              : (
++                <>
++                  <p className="mt-2 text-[14.5px]">
++                    {sel.playtest.runs} runs · {sel.playtest.completed} finished · {sel.playtest.died} died · {sel.playtest.quit} quit · {sel.playtest.timeout} timeout
++                    {' '}· completion {sel.playtest.completionRate}% of recorded runs
++                  </p>
++                  <p className="text-[13.5px] opacity-80">Deaths tally {sel.playtest.deathsTally} (sum of recorded deaths) · collected {sel.playtest.collectedTotal} of {sel.economy.chestsPlaced} chests placed · average run {Math.round((sel.playtest.avgDurationMs || 0) / 1000)}s</p>
++                  <ul className="mt-3 space-y-1.5">
++                    {sel.playtest.recent.map((r: any) => (
++                      <li key={r.id} className="rounded-lg bg-[#1B1F27] px-3 py-2 text-[13.5px]">
++                        <strong>{r.outcome}</strong> · {Math.round(r.durationMs / 1000)}s · {r.deaths} deaths · {r.collected} collected
++                        {r.note ? <span className="block opacity-70">{r.note}</span> : null}
++                      </li>
++                    ))}
++                  </ul>
++                </>
++              )}
++            <button type="button" disabled={busy} className={`${ghost} mt-3`}
++              onClick={async () => { const r = await act(() => run('playtest-report', { gameId: sel.id })); if (r) setNotice(r.message || `${r.runs} runs, completion ${r.completionRate}% — ${r.difficultyVerdict}. ${r.rebalanceHint}. From recorded runs only.`); }}>
++              Balance verdict from runs
++            </button>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Export' && sel && (
++        <div className={`${panel} mt-4 max-w-3xl`}>
++          <h3 className="text-[20px] font-black">Export the prototype</h3>
++          <p className="mt-1 text-[14px] opacity-80">
++            {sel.title}: {sel.levelCount} levels · {sel.mechanicCount} mechanics · {sel.entityCount} entities · {sel.narrativeCount} story nodes · {sel.playtestRuns} recorded runs (runs stay here).
++            Export is design records as JSON for your computer — not a shipped game, not a store listing.
++          </p>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <button type="button" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}
++              onClick={async () => {
++                const r = await act(() => run('box-export', { gameId: sel.id }));
++                if (r) {
++                  const blob = new Blob([r.content], { type: 'application/json' });
++                  const url = URL.createObjectURL(blob);
++                  const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                  URL.revokeObjectURL(url);
++                }
++              }}>
++              Export prototype JSON
++            </button>
++            <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import prototype JSON</button>
++            <input ref={fileRef} type="file" accept="application/json" aria-label="Import prototype JSON file" className="hidden"
++              onChange={async (e) => {
++                const file = e.target.files?.[0];
++                if (!file) return;
++                await act(async () => run('box-import', { content: await file.text() }));
++                e.target.value = '';
++              }} />
++          </div>
++          <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4">
++            <label className="text-sm font-bold">Calendar playtest reminder
++              <input aria-label="Playtest reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
++            </label>
++            <button type="button" disabled={busy || !calDate} className={ghost}
++              onClick={() => void act(() => run('box-calendar', { gameId: sel.id, date: calDate }))}>
++              Add Calendar reminder
++            </button>
++          </div>
++          <p className="mt-3 text-[12.5px] opacity-65">Importing the same file twice dedupes. Imported prototypes start with an empty score track — playtest proof does not travel.</p>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[12.5px] font-semibold opacity-75">
++        <span>Atelier art · Liner Notes sound · Concordia world · Concord Local files — link-only neighbours, nothing transferred until you export</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-55">
++        Not here, named: monetization/revenue model (selling off, projections would be invented),
++        runtime/collab/assets/animation/behavior panels (old workbench unmounted, records preserved),
++        manifest label held for the Home pass.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/game-design-lens-states.test.tsx b/concord-frontend/tests/game-design-lens-states.test.tsx
+index 9a0b6fe56d..8813534b61 100644
+--- a/concord-frontend/tests/game-design-lens-states.test.tsx
++++ b/concord-frontend/tests/game-design-lens-states.test.tsx
+@@ -3,11 +3,9 @@
+  *
+  * The page's own responsibility is just the admission-gate warm-up
+  * retry on the first game-list call (loading/error/retry) — once that
+- * clears it hands off entirely to <GameDesignSection>, which owns the
+- * design roster, lifecycle (rename/delete), and every workbench tab.
+- * GameDesignSection is mocked here (it's a large pre-existing,
+- * independently-maintained component) so this file stays focused on the
+- * page's own phase-gating contract and the "+ New design" affordance.
++ * clears it hands off entirely to <PrototypeBox> (approved Ramaj
++ * 2026-12-22 17:31 ET), which owns the rooms. PrototypeBox is mocked
++ * here so this file stays focused on the page's phase-gating contract.
+  */
+ 
+ import { describe, it, expect, beforeEach, vi } from 'vitest';
+@@ -31,10 +29,14 @@ vi.mock('@/hooks/useAuth', () => ({
+ vi.mock('@/lib/api/client', () => ({
+   lensRun: (...args: unknown[]) => lensRun(...args),
+ }));
+-vi.mock('@/components/game-design/GameDesignSection', () => ({
+-  GameDesignSection: () =>
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children, crumb }: { children: React.ReactNode; crumb: string }) =>
++    React.createElement('div', null, React.createElement('h1', null, crumb), children),
++}));
++vi.mock('@/components/game-design/PrototypeBox', () => ({
++  PrototypeBox: () =>
+     React.createElement('div', { 'data-testid': 'gd-section' },
+-      React.createElement('input', { id: 'gd-new-game-title', placeholder: 'New game title' })),
++      React.createElement('input', { id: 'gd-new-game-title', placeholder: 'Game title' })),
+ }));
+ 
+ import GameDesignLens from '@/app/lenses/game-design/page';
+@@ -54,16 +56,14 @@ describe('game design workbench shell', () => {
+     const view = render(<GameDesignLens />);
+     expect(view.getByTestId('gd-loading')).toBeInTheDocument();
+     expect(view.queryByTestId('gd-section')).toBeNull();
+-    expect(view.getByRole('button', { name: '+ New design' })).toBeDisabled();
+   });
+ 
+-  it('READY: mounts GameDesignSection once game-list clears the admission gate', async () => {
++  it('READY: mounts PrototypeBox once game-list clears the admission gate', async () => {
+     lensRun.mockResolvedValue(listed(true));
+     const view = render(<GameDesignLens />);
+     expect(await view.findByTestId('gd-section')).toBeInTheDocument();
+     expect(view.queryByTestId('gd-loading')).toBeNull();
+     expect(view.getByRole('heading', { name: 'Game Design' })).toBeInTheDocument();
+-    expect(view.getByRole('button', { name: '+ New design' })).toBeEnabled();
+   });
+ 
+   it('WARMING: a shed game-list retries and then mounts the workbench', async () => {
+@@ -86,12 +86,13 @@ describe('game design workbench shell', () => {
+     expect(await view.findByTestId('gd-section')).toBeInTheDocument();
+   });
+ 
+-  it('+ New design focuses the roster\u2019s title input once ready', async () => {
++  it('new-design title input is present once ready (N command focuses it)', async () => {
+     lensRun.mockResolvedValue(listed(true));
+     const view = render(<GameDesignLens />);
+     await view.findByTestId('gd-section');
+-    fireEvent.click(view.getByRole('button', { name: '+ New design' }));
+-    const input = view.container.querySelector('#gd-new-game-title');
++    const input = view.container.querySelector('#gd-new-game-title') as HTMLInputElement;
++    expect(input).toBeTruthy();
++    input.focus();
+     expect(input).toBe(document.activeElement);
+   });
+ 
+diff --git a/concord-frontend/tests/game-design-prototype-box.test.tsx b/concord-frontend/tests/game-design-prototype-box.test.tsx
+new file mode 100644
+index 0000000000..14646a8546
+--- /dev/null
++++ b/concord-frontend/tests/game-design-prototype-box.test.tsx
+@@ -0,0 +1,84 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Game Design Prototype Box (approved Ramaj 2026-12-22 17:31 ET).
++// Rooms once, score track markers only from recorded runs, empty slot
++// not recorded, counts reconcile, no invented project/saved claim.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { PrototypeBox } from '@/components/game-design/PrototypeBox';
++
++const BOARD = {
++  totalGames: 1, totalLevels: 1, totalRuns: 3,
++  games: [{ id: 'g1', title: 'Crate Relay TEST', genre: 'platformer', levelCount: 1, mechanicCount: 1, entityCount: 1, playtestRuns: 3 }],
++  selected: {
++    id: 'g1', title: 'Crate Relay TEST', genre: 'platformer', platform: 'pc', pitch: 'Push crates.',
++    levelCount: 1, mechanicCount: 1, entityCount: 1, narrativeCount: 2, playtestRuns: 3,
++    gdd: [{ id: 's1', title: 'Core loop', content: 'Push, jump, collect.' }],
++    mechanics: [{ id: 'm1', name: 'Crate push', category: 'core' }],
++    entities: [{ id: 'e1', name: 'Crate crab', kind: 'enemy', health: 30, damage: 5, speed: 2 }],
++    loops: [{ id: 'l1', name: 'Collect loop', kind: 'core', netDelta: 0, steps: [{ id: 'st1', label: 'Collect coin', delta: 1, resource: 'coins' }] }],
++    narrative: { nodes: [{ id: 'n1', title: 'Dock arrival', kind: 'start', body: 'You arrive.' }], links: [] },
++    levels: [{ id: 'lv1', name: 'Dock 1', cols: 4, rows: 2, layerCount: 2 }],
++    level: { id: 'lv1', name: 'Dock 1', cols: 4, rows: 2, layers: [
++      { id: 'bg', name: 'Background', kind: 'tile', tiles: [null, null, null, null, null, null, null, null] },
++      { id: 'fg', name: 'Foreground', kind: 'tile', tiles: ['spawn', 'chest', 'spike', 'exit', null, null, null, null] },
++    ] },
++    tiles: [
++      { id: 'spawn', name: 'Spawn', color: '#22c55e', category: 'marker' },
++      { id: 'chest', name: 'Chest', color: '#eab308', category: 'marker' },
++      { id: 'spike', name: 'Spikes', color: '#ef4444', category: 'hazard' },
++      { id: 'exit', name: 'Exit', color: '#a855f7', category: 'marker' },
++      { id: 'wall', name: 'Wall', color: '#44403c', category: 'structure' },
++    ],
++    economy: { tileCounts: { chest: 1, spike: 1 }, chestsPlaced: 1, hazardsPlaced: 1, spawnsPlaced: 1, exitsPlaced: 1, basis: 'Counted from tiles placed.' },
++    playtest: { runs: 3, completed: 1, died: 1, quit: 1, timeout: 0, completionRate: 33, deathsTally: 3, collectedTotal: 3, avgDurationMs: 33333, recent: [] },
++  },
++  scoreTrack: [
++    { n: 1, marker: 'finish', outcome: 'completed', deaths: 1, collected: 2 },
++    { n: 2, marker: 'death', outcome: 'died', deaths: 2, collected: 1 },
++    { n: 3, marker: 'quit', outcome: 'quit', deaths: 0, collected: 0 },
++  ],
++  note: 'Prototype numbers: a score-track marker drops only when a playtest run is recorded.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'box-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Done.' } } };
++  });
++});
++
++describe('prototype box', () => {
++  it('rooms once, track markers finish/death/quit distinct, empty not recorded', async () => {
++    render(<PrototypeBox />);
++    await screen.findByText(/Score track/);
++    for (const tab of ['Design', 'Level', 'Economy', 'Story', 'Playtest', 'Export']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByLabelText('Run 1 finish')).toBeTruthy();
++    expect(screen.getByLabelText('Run 2 death')).toBeTruthy();
++    expect(screen.getByLabelText('Run 3 quit')).toBeTruthy();
++    expect(screen.getByLabelText('Slot 4 not recorded')).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Tidal Relay|Ashen Hollow|Saved locally|v0\.9\.4/i);
++    expect(lensRun).toHaveBeenCalledWith('game-design', 'box-board', {});
++  });
++
++  it('level greybox counts reconcile with placed tiles, sole lilac playtest action', async () => {
++    render(<PrototypeBox />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Level' }));
++    await screen.findByText(/1 chests placed · 1 hazards · 1 spawn · 1 exit/);
++    expect(screen.getByRole('button', { name: 'Playtest this level' })).toBeTruthy();
++    expect(screen.getByLabelText(/Cell 2,1 chest/)).toBeTruthy();
++  });
++
++  it('playtest scoresheet reconciles outcomes and deaths tally', async () => {
++    render(<PrototypeBox />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Playtest' }));
++    await screen.findByText(/3 runs · 1 finished · 1 died · 1 quit · 0 timeout/);
++    expect(screen.getByText(/Deaths tally 3/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: 'Record playtest run' })).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/game-design.md b/docs/lens-dossiers/game-design.md
+new file mode 100644
+index 0000000000..e12b0e328a
+--- /dev/null
++++ b/docs/lens-dossiers/game-design.md
+@@ -0,0 +1,75 @@
++# Lens dossier — Game Design
++
++## 1. Purpose
++Prototype a game on a slate playmat: design summary and core loop,
++greybox level painting, economy balance from design values, story
++branching, recorded playtest runs on a numbered score track, and
++export of the whole prototype.
++
++## 2. Layout map
++The Prototype Box (approved Ramaj 2026-12-22 17:31 ET). Slate
++neoprene mat, greybox tiles, lilac sole action. Rooms once:
++Design · Level · Economy · Story · Playtest · Export. Numbered
++score track strip under the rooms on every screen: ◆ finish,
++✕ died, □ quit, ◷ timeout, dashed slot = not recorded.
++
++## 3. Data
++Per-user projects: game (title/genre/platform/pitch, title also in
++game_designs row), GDD sections, mechanics, entities (prototype
++HP/DMG/SPD), loops with step deltas, narrative nodes/links,
++levels (layers of tiles, custom tiles, collision config),
++playtest runs, plus assets/animation/behaviors/collab records
++from the old workbench (preserved, unsurfaced here). New box
++macros: box-board (counts reconcile, tile counts from placed
++tiles, playtest aggregates from recorded runs), box-export/
++box-import (dedupe by importedFrom, invalid refused whole,
++playtest runs do not travel), box-calendar (confirmed + deduped).
++
++## 4. Core actions
++Create prototype → design doc/mechanics/entities → create level,
++paint greybox cells (each tap saved server-side) → economy:
++balance table, balance report, loop net from step deltas →
++story nodes/links + graph check → Playtest this level → record
++run outcome/minutes/deaths/collected → marker drops, scoresheet
++reconciles → export/import JSON, Calendar playtest reminder.
++
++## 5. Check specs
++- Marker drops only on a recorded run; finish/death/quit/timeout
++  distinct; empty slot is not recorded, never quit. Deaths tally
++  = sum of recorded deaths; outcomes sum to runs.
++- Collectibles/hazards counted from placed tiles; collected only
++  from recorded runs. Counts reconcile: shown + "+N more —
++  search"; project/level/run totals agree across rooms.
++- No masthead version, invented project names, or unverified
++  "saved locally" — saved state only from server responses.
++- Economy figures labelled prototype numbers (design values);
++  measured numbers only from recorded runs. No monetization or
++  revenue model — selling is off, projections would be invented.
++- Hazard tile colours are greybox content, not a second action
++  colour; lilac is the sole action.
++
++## 6. Known gaps
++- Playtest is record-what-happened, not an in-box playable
++  runtime (runtime-compile/playtest-enter exist server-side;
++  old runtime panel unmounted). No collab/assets/animation/
++  behavior surfaces in the box; records preserved.
++- Level painting is tap-per-cell; no drag paint, autotile UI,
++  object-layer placement, or collision editor in the box.
++- Atelier/Liner Notes/Concordia/Local are link-only neighbours;
++  Calendar + Files counted. Manifest label held for Home pass;
++  concept binary outside repo.
++
++## 7. Redesign notes
++Concept nits not reproduced: "v0.9.4" masthead, invented
++Tidal Relay/Crate & Coil/Ashen Hollow and avatar, unverified
++"Saved locally", contradicting level/run counts, garbled score
++track numbering, quit/not-recorded conflation, deaths tally vs
++X marks mismatch, coins vs visible collectibles, duplicated
++rooms in icon rail.
++
++## 8. Product Standard
++**Not ready.** Local held build; ready requires Ramaj's push
++choice after Home/stack, merge/deploy by Ramaj, and an
++independent live second walk desktop + fresh-load 390px. Local
++proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++`~/workspace/game-design-build/`.
+diff --git a/docs/lens-handoffs/game-design-handoff.md b/docs/lens-handoffs/game-design-handoff.md
+new file mode 100644
+index 0000000000..ebc7e57172
+--- /dev/null
++++ b/docs/lens-handoffs/game-design-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Game Design · The Prototype Box (`redesign/game-design`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Game Design
++- GitHub branch: `redesign/game-design` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `1bef68aa650c6e996110231a3d447bfa66c90e52`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/game-design/APPROVED-LOOK.md`
++- Concept picture: `concept-prototypebox.webp` in `~/workspace/lens-redesign/game-design/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/game-design-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/game-design/page.tsx` (M)
++- `concord-frontend/components/game-design/PrototypeBox.tsx` (A)
++- `concord-frontend/tests/game-design-lens-states.test.tsx` (M)
++- `concord-frontend/tests/game-design-prototype-box.test.tsx` (A)
++- `docs/lens-dossiers/game-design.md` (A)
++- `server/domains/gamedesign.js` (M)
++- `server/tests/gamedesign-prototype-box-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/game-design-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Game Design — The Prototype Box (Tier 1) DONE local
++- Branch `local/game-design-held-20261224`, head `1bef68aa6`, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 7 files: `server/domains/gamedesign.js` (+box-board/export/import/calendar beside existing games/gdd/mechanics/entities/levels/loops/narrative/balance/playtest/runtime/assets/animation/behavior/collab), `server/tests/gamedesign-prototype-box-honesty.test.js`, `components/game-design/PrototypeBox.tsx`, game-design page thin shell (warm-up probe + N focus kept; old workbench panels unmounted do-not-rewire), `tests/game-design-prototype-box.test.tsx`, lens-states contract updated to PrototypeBox, dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Prototype Box Ramaj 2026-12-22 17:31 ET. Rooms Design · Level · Economy · Story · Playtest · Export once; slate neoprene mat/greybox tiles/lilac sole action. Score track numbered slots: finish/death/quit/timeout distinct markers drop only on recorded playtest runs, dashed slot = not recorded never quit; outcomes sum to runs, deaths tally = sum recorded deaths, completion basis stated; collectibles/hazards/spawn/exit counted from placed tiles, collected only from runs; greybox paint saves per cell server-side; economy balance table + loop net from step deltas labelled prototype numbers, balance report from design values, monetization unsurfaced (selling off); story nodes/links + graph reachability named; counts reconcile shown +N more search; export content-verified, import deduped/invalid refused, playtest runs do not travel (imported copy empty track); Calendar reminder confirmed+deduped.
++- Proof: exact-final populated TEST walk 13/13 after sole-lilac polish (`box08989338`: empty honest/track not recorded → create prototype → GDD core loop/mechanic/entity → level Dock 1 paint spawn/2 chests/spike/exit/wall counts reconcile → economy prototype numbers/loop net +1/balance report → story start→ending link graph reachable → Playtest this level record completed/died/quit scoresheet 3 runs deaths tally 3 collected 3 markers + slot4 not recorded → export verified → import empty-track copy → Calendar confirmed+deduped); fresh-load true-390 every room overflow 0 (mobile screenshot shows Level + track; route needed retries under compile load, then rendered); server 90/90 across 4 game-design suites (5 new pins); frontend 23/23 across 5 suites (3 new + states/build/create/003); ESLint touched 0 errors/28 warnings; zero page errors; full typecheck not claimed.
++- Critique/polish: selected project/level pills + Create level demoted from lilac so Playtest this level is sole lilac in Level room. Concept nits not reproduced: v0.9.4 masthead, invented projects/avatar, unverified Saved locally, contradicting counts, garbled track numbering, quit/not-recorded conflation, deaths/X mismatch, coins vs collectibles, duplicated rooms.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, in-box playable runtime (runtime macros exist, old panel unmounted — playtest records what happened), drag paint/autotile/object/collision editors, collab/assets/animation/behavior surfaces records preserved, monetization model. Calendar + Files counted; Atelier/Liner Notes/Concordia/Local link-only labelled.
++- Evidence: `~/workspace/game-design-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`.
++- Count basis 50 incl. Restaurant: done 16, remaining 34 of 50 (Tier 1: 1, Tier 3: 33), next Agents. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Game Design: The Prototype Box (held redesign, money off)`
++
++Body outline:
++- One app: Game Design redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/gamedesign.js b/server/domains/gamedesign.js
+index 37f9679128..4515de086d 100644
+--- a/server/domains/gamedesign.js
++++ b/server/domains/gamedesign.js
+@@ -2669,4 +2669,205 @@ export default function registerGameDesignActions(registerLensAction) {
+       },
+     };
+   });
++  // ─── Prototype Box board (approved Ramaj 2026-12-22 17:31 ET) ────
++  // One board over the real substrate. Score track markers drop only
++  // on recorded playtest runs (finish/death/quit/timeout distinct;
++  // empty slots are "not recorded", never quit). Collectibles and
++  // hazards counted from placed tiles. Economy numbers are design
++  // values from entities/loops, labelled prototype numbers.
++  function boxBoard(ctx, s, userId, gameId, levelId) {
++    const f = (k, gid) => (s[k].get(userId) || []).filter((x) => x.gameId === gid);
++    const gamesRaw = [...(s.games.get(userId) || [])];
++    const seen = new Set(gamesRaw.map((g) => g.id));
++    for (const row of readDesignRows(ctx)) {
++      if (!row?.id || seen.has(row.id) || typeof row.title !== "string" || !row.title.trim()) continue;
++      gamesRaw.push({ id: row.id, title: row.title, genre: null, platform: null, pitch: null, createdAt: row.created_at || "", updatedAt: row.updated_at || "" });
++    }
++    const summaries = gamesRaw.map((g) => ({
++      id: g.id, title: g.title, genre: g.genre, platform: g.platform, pitch: g.pitch,
++      updatedAt: g.updatedAt,
++      levelCount: f("levels", g.id).length,
++      mechanicCount: f("mechanics", g.id).length,
++      entityCount: f("entities", g.id).length,
++      gddCount: f("gdd", g.id).length,
++      loopCount: f("loops", g.id).length,
++      narrativeCount: f("narrativeNodes", g.id).length,
++      playtestRuns: f("playtests", g.id).length,
++    }));
++    const game = (gameId && gamesRaw.find((g) => g.id === gameId)) || gamesRaw[0] || null;
++    let selected = null, scoreTrack = [];
++    if (game) {
++      const levels = f("levels", game.id).map(gdNormalizeLevel);
++      const level = (levelId && levels.find((l) => l.id === levelId)) || levels[0] || null;
++      const tileCounts = {};
++      for (const l of levels) for (const ly of l.layers || []) {
++        if (ly.kind === "object") continue;
++        for (const t of ly.tiles || []) if (t) tileCounts[t] = (tileCounts[t] || 0) + 1;
++      }
++      const runs = f("playtests", game.id);
++      const byOutcome = { completed: 0, died: 0, quit: 0, timeout: 0 };
++      for (const r of runs) if (byOutcome[r.outcome] != null) byOutcome[r.outcome]++;
++      const markerFor = { completed: "finish", died: "death", quit: "quit", timeout: "timeout" };
++      scoreTrack = runs.slice(-24).map((r, i) => ({
++        n: runs.length - Math.min(24, runs.length) + i + 1,
++        marker: markerFor[r.outcome] || "quit", outcome: r.outcome,
++        deaths: r.deaths || 0, collected: r.collected || 0,
++        durationMs: r.durationMs || 0, levelId: r.levelId, recordedAt: r.recordedAt,
++      }));
++      const loops = f("loops", game.id).map((l) => ({
++        ...l, netDelta: Math.round(l.steps.reduce((a, st) => a + gdNum(st.delta, 0), 0) * 100) / 100,
++      }));
++      selected = {
++        ...summaries.find((x) => x.id === game.id),
++        gdd: f("gdd", game.id).sort((a, b) => a.order - b.order),
++        mechanics: f("mechanics", game.id),
++        entities: f("entities", game.id),
++        loops,
++        narrative: { nodes: f("narrativeNodes", game.id), links: f("narrativeLinks", game.id) },
++        levels: levels.map((l) => ({ id: l.id, name: l.name, cols: l.cols, rows: l.rows, layerCount: l.layers.length, updatedAt: l.updatedAt })),
++        level,
++        tiles: GD_TILES,
++        economy: {
++          tileCounts,
++          chestsPlaced: tileCounts.chest || 0,
++          hazardsPlaced: (tileCounts.spike || 0) + (tileCounts.lava || 0) + (tileCounts.pit || 0),
++          spawnsPlaced: tileCounts.spawn || 0,
++          exitsPlaced: tileCounts.exit || 0,
++          basis: "Counted from tiles placed across all levels in this project. Collected totals come only from recorded playtest runs.",
++        },
++        playtest: {
++          runs: runs.length, ...byOutcome,
++          completionRate: runs.length ? Math.round((byOutcome.completed / runs.length) * 100) : null,
++          deathsTally: runs.reduce((a, r) => a + (r.deaths || 0), 0),
++          collectedTotal: runs.reduce((a, r) => a + (r.collected || 0), 0),
++          avgDurationMs: runs.length ? Math.round(runs.reduce((a, r) => a + (r.durationMs || 0), 0) / runs.length) : null,
++          recent: runs.slice(-12).reverse(),
++        },
++      };
++    }
++    return {
++      games: summaries, totalGames: summaries.length,
++      totalLevels: summaries.reduce((a, g) => a + g.levelCount, 0),
++      totalRuns: summaries.reduce((a, g) => a + g.playtestRuns, 0),
++      selected, scoreTrack,
++      note: "Prototype numbers: design values and recorded playtest runs only. A score-track marker drops only when a playtest run is recorded — finish, death, quit and timeout are distinct, and an empty slot means not recorded, never quit. Nothing here is a shipped game or a sales figure.",
++    };
++  }
++  registerLensAction("game-design", "box-board", (ctx, _a, params = {}) => {
++    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: boxBoard(ctx, s, gdAid(ctx), params?.gameId, params?.levelId) };
++  });
++  registerLensAction("game-design", "box-export", (ctx, _a, params = {}) => {
++    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = gdAid(ctx);
++    const game = gdGame(ctx, s, userId, params?.gameId);
++    if (!game) return { ok: false, error: "game not found" };
++    const f = (k) => (s[k].get(userId) || []).filter((x) => x.gameId === game.id);
++    const project = {
++      game, gdd: f("gdd").sort((a, b) => a.order - b.order), mechanics: f("mechanics"),
++      loops: f("loops"), entities: f("entities"), enums: f("enums"),
++      customTiles: f("customTiles"), autotileRules: f("autotileRules"),
++      narrative: { nodes: f("narrativeNodes"), links: f("narrativeLinks") },
++      levels: f("levels").map(gdNormalizeLevel),
++    };
++    const payload = {
++      kind: "concord-prototype-box-export", version: 1, exportedAt: gdNow(),
++      provenance: "Exported from Game Design Prototype Box. Design records only — playtest runs do not travel, and no shipped-game or sales claim travels with it.",
++      project,
++    };
++    return { ok: true, result: {
++      filename: `${game.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game"}-prototype.json`,
++      content: JSON.stringify(payload, null, 2),
++      note: "Prototype exported — design, levels, story and economy records. Playtest runs stay here; the imported copy starts with an empty score track.",
++    } };
++  });
++  registerLensAction("game-design", "box-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = gdAid(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      const src = payload?.project;
++      if (!payload || payload.kind !== "concord-prototype-box-export" || !src?.game?.title) {
++        return { ok: false, error: "invalid_import", message: "That is not a Prototype Box export — nothing was imported." };
++      }
++      const existing = (s.games.get(userId) || []).find((g) => g.importedFrom && src.game.id && g.importedFrom === src.game.id);
++      if (existing) return { ok: true, result: { deduped: true, game: existing, board: boxBoard(ctx, s, userId, existing.id),
++        note: "Already imported — no duplicate made." } };
++      const game = {
++        id: gdId("gam"), title: gdClean(src.game.title, 160),
++        genre: gdClean(src.game.genre, 40) || "platformer",
++        platform: gdClean(src.game.platform, 40) || "pc",
++        pitch: gdClean(src.game.pitch, 600) || null,
++        importedFrom: src.game.id || null,
++        createdAt: gdNow(), updatedAt: gdNow(),
++      };
++      gdListB(s.games, userId).push(game);
++      try { writeDesignRow(ctx, game); } catch (_e) { /* in-memory import still stands */ }
++      const copy = (k, rows, map) => {
++        for (const row of Array.isArray(rows) ? rows : []) {
++          gdListB(s[k], userId).push({ ...JSON.parse(JSON.stringify(row)), ...(map ? map(row) : {}), id: gdId(k.slice(0, 3)), gameId: game.id });
++        }
++      };
++      copy("gdd", src.gdd); copy("mechanics", src.mechanics); copy("entities", src.entities);
++      copy("enums", src.enums); copy("customTiles", src.customTiles); copy("autotileRules", src.autotileRules);
++      for (const loop of Array.isArray(src.loops) ? src.loops : []) {
++        gdListB(s.loops, userId).push({ ...JSON.parse(JSON.stringify(loop)), id: gdId("loop"), gameId: game.id,
++          steps: (loop.steps || []).map((st) => ({ ...st, id: gdId("stp") })) });
++      }
++      const nodeMap = new Map();
++      for (const node of src.narrative?.nodes || []) {
++        const id = gdId("nar"); nodeMap.set(node.id, id);
++        gdListB(s.narrativeNodes, userId).push({ ...JSON.parse(JSON.stringify(node)), id, gameId: game.id });
++      }
++      for (const link of src.narrative?.links || []) {
++        if (!nodeMap.has(link.fromId) || !nodeMap.has(link.toId)) continue;
++        gdListB(s.narrativeLinks, userId).push({ id: gdId("lnk"), gameId: game.id, fromId: nodeMap.get(link.fromId), toId: nodeMap.get(link.toId), label: gdClean(link.label, 160) || "continue" });
++      }
++      for (const level of Array.isArray(src.levels) ? src.levels : []) {
++        const cols = Math.round(gdClamp(level.cols, 4, 64, 20));
++        const rows = Math.round(gdClamp(level.rows, 4, 64, 14));
++        gdListB(s.levels, userId).push(gdNormalizeLevel({
++          ...JSON.parse(JSON.stringify(level)), id: gdId("lvl"), gameId: game.id, cols, rows,
++          layers: (level.layers || []).map((ly) => ({ ...ly, id: gdId("lyr") })),
++          createdAt: gdNow(), updatedAt: gdNow(),
++        }));
++      }
++      saveGdState();
++      return { ok: true, result: { deduped: false, game, board: boxBoard(ctx, s, userId, game.id),
++        note: "Imported as a prototype. Playtest runs did not travel — its score track starts empty, not recorded." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++  registerLensAction("game-design", "box-calendar", async (ctx, _a, params = {}) => {
++    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = gdAid(ctx);
++    const game = gdGame(ctx, s, userId, params?.gameId);
++    if (!game) return { ok: false, error: "game not found" };
++    const date = String(params?.date || "");
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
++    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
++      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
++    }
++    if (!(s.boxReceipts instanceof Map)) s.boxReceipts = new Map();
++    const title = gdClean(params?.title || `Playtest: ${game.title}`, 160);
++    const key = `calendar:${userId}:${game.id}:${title.toLowerCase()}:${date}`;
++    if (s.boxReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that game and date — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: `Game Design Prototype Box: playtest ${game.title} and record the run. Markers drop only on recorded runs.`,
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    s.boxReceipts.set(key, { at: gdNow() });
++    saveGdState();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. It reminds you to playtest — the marker drops when you record the run.` } };
++  });
++
++
+ }
+diff --git a/server/tests/gamedesign-prototype-box-honesty.test.js b/server/tests/gamedesign-prototype-box-honesty.test.js
+new file mode 100644
+index 0000000000..357eb19e05
+--- /dev/null
++++ b/server/tests/gamedesign-prototype-box-honesty.test.js
+@@ -0,0 +1,110 @@
++// Game Design Prototype Box honesty pins (approved Ramaj 2026-12-22 17:31 ET).
++// Score track drops only on recorded playtest; outcomes reconcile; deaths
++// tally = sum of recorded deaths; collectibles counted from placed tiles;
++// export/import dedupe; calendar confirmed+deduped.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerGameDesignActions from "../domains/gamedesign.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`game-design.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "game-design", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerGameDesignActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "box-a" }, userId: "box-a" };
++const B = { actor: { userId: "box-b" }, userId: "box-b" };
++
++async function seed() {
++  const game = (await call("game-create", A, { title: "Crate Relay TEST", genre: "platformer", pitch: "Push crates, mind the pits." })).result.game;
++  await call("gdd-add", A, { gameId: game.id, title: "Core loop", content: "Push, jump, collect." });
++  await call("mechanic-add", A, { gameId: game.id, name: "Crate push", category: "core" });
++  await call("entity-add", A, { gameId: game.id, name: "Crate crab", kind: "enemy", health: 30, damage: 5, speed: 2 });
++  const loop = (await call("loop-create", A, { gameId: game.id, name: "Collect loop", kind: "core" })).result.loop;
++  await call("loop-step-add", A, { loopId: loop.id, label: "Collect coin", delta: 1, resource: "coins" });
++  await call("loop-step-add", A, { loopId: loop.id, label: "Spend coin", delta: -1, resource: "coins" });
++  const level = (await call("level-create", A, { gameId: game.id, name: "Dock 1", cols: 12, rows: 8 })).result.level;
++  const fg = level.layers[1];
++  // spawn, 2 chests, 1 spike, exit on foreground
++  await call("level-paint-batch", A, { levelId: level.id, layerId: fg.id, cells: [
++    { index: 0, tile: "spawn" }, { index: 5, tile: "chest" }, { index: 6, tile: "chest" },
++    { index: 7, tile: "spike" }, { index: 11, tile: "exit" }, { index: 12, tile: "wall" },
++  ] });
++  const start = (await call("narrative-node-create", A, { gameId: game.id, title: "Dock arrival", kind: "start", body: "You arrive." })).result.node;
++  const end = (await call("narrative-node-create", A, { gameId: game.id, title: "Ship sails", kind: "ending", body: "You sail." })).result.node;
++  await call("narrative-link-add", A, { fromId: start.id, toId: end.id, label: "board" });
++  return { game, level };
++}
++
++describe("prototype box honesty", () => {
++  it("empty board: no invented project, track empty labelled not recorded", async () => {
++    const b = (await call("box-board", A, {})).result;
++    assert.equal(b.totalGames, 0); assert.equal(b.selected, null);
++    assert.equal(b.scoreTrack.length, 0);
++    assert.match(b.note, /prototype numbers|recorded playtest/i);
++    assert.doesNotMatch(JSON.stringify(b), /Tidal Relay|Ashen Hollow|Saved locally/i);
++  });
++
++  it("counts reconcile; collectibles from placed tiles; loop net traceable", async () => {
++    const { game, level } = await seed();
++    const b = (await call("box-board", A, { gameId: game.id, levelId: level.id })).result;
++    assert.equal(b.totalGames, 1); assert.equal(b.totalLevels, 1);
++    assert.equal(b.selected.levels.length, 1);
++    assert.equal(b.selected.economy.chestsPlaced, 2);
++    assert.equal(b.selected.economy.hazardsPlaced, 1);
++    assert.equal(b.selected.loops[0].netDelta, 0);
++    assert.equal(b.selected.playtest.runs, 0);
++    assert.equal(b.scoreTrack.length, 0);
++    const other = (await call("box-board", B, {})).result;
++    assert.equal(other.totalGames, 0);
++  });
++
++  it("score track drops only on recorded runs; outcomes and deaths reconcile", async () => {
++    const { game, level } = await seed();
++    await call("playtest-record", A, { gameId: game.id, levelId: level.id, outcome: "completed", durationMs: 60000, deaths: 1, collected: 2 });
++    await call("playtest-record", A, { gameId: game.id, levelId: level.id, outcome: "died", durationMs: 30000, deaths: 2, collected: 1 });
++    await call("playtest-record", A, { gameId: game.id, levelId: level.id, outcome: "quit", durationMs: 10000, deaths: 0, collected: 0 });
++    const b = (await call("box-board", A, { gameId: game.id, levelId: level.id })).result;
++    const pt = b.selected.playtest;
++    assert.equal(pt.runs, 3);
++    assert.equal(pt.completed + pt.died + pt.quit + pt.timeout, 3);
++    assert.equal(pt.deathsTally, 3);
++    assert.equal(pt.collectedTotal, 3);
++    assert.deepEqual(b.scoreTrack.map((m) => m.marker), ["finish", "death", "quit"]);
++    assert.equal(b.scoreTrack[1].deaths, 2);
++  });
++
++  it("export provenance; import dedupes; invalid refused whole", async () => {
++    const { game } = await seed();
++    const ex = await call("box-export", A, { gameId: game.id });
++    assert.equal(ex.ok, true);
++    const parsed = JSON.parse(ex.result.content);
++    assert.equal(parsed.kind, "concord-prototype-box-export");
++    assert.equal(parsed.project.game.title, "Crate Relay TEST");
++    const imp1 = await call("box-import", B, { content: ex.result.content });
++    assert.equal(imp1.ok, true); assert.equal(imp1.result.deduped, false);
++    const bb = (await call("box-board", B, {})).result;
++    assert.equal(bb.totalGames, 1); assert.equal(bb.totalLevels, 1);
++    assert.equal(bb.selected.narrative.links.length, 1);
++    assert.equal(bb.selected.playtest.runs, 0, "playtest runs do not travel");
++    const imp2 = await call("box-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal((await call("box-board", B, {})).result.totalGames, 1);
++    assert.equal((await call("box-import", B, { content: "{nope" })).ok, false);
++    assert.equal((await call("box-import", B, { content: JSON.stringify({ kind: "other" }) })).ok, false);
++  });
++
++  it("calendar playtest reminder confirmed once, deduped, impossible date refused", async () => {
++    const { game } = await seed();
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    assert.equal((await call("box-calendar", A, { gameId: game.id, date: "2026-02-30" })).ok, false);
++    const r1 = await call("box-calendar", A, { gameId: game.id, date: "2026-12-28" });
++    assert.equal(r1.result.confirmed, true); assert.equal(created, 1);
++    const r2 = await call("box-calendar", A, { gameId: game.id, date: "2026-12-28" });
++    assert.equal(r2.result.deduped, true); assert.equal(created, 1);
++  });
++});

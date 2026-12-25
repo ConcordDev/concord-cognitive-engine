@@ -1,0 +1,2052 @@
+diff --git a/concord-frontend/app/lenses/whiteboard/page.tsx b/concord-frontend/app/lenses/whiteboard/page.tsx
+index e69d36435f..ed57391610 100644
+--- a/concord-frontend/app/lenses/whiteboard/page.tsx
++++ b/concord-frontend/app/lenses/whiteboard/page.tsx
+@@ -1,36 +1,15 @@
+ 'use client';
+ 
+-import { useState } from 'react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { WhiteboardStudio } from '@/components/whiteboard/WhiteboardStudio';
+-
+ /**
+- * Whiteboard lens per docs/lens-northstar/14: the canvas is the page.
+- * Drawing, boards, templates, analyze/collab and export live in WhiteboardStudio.
++ * Whiteboard — The Glass Wall (approved Ramaj 2026-12-22).
++ * Thin route shell only. Previous WhiteboardStudio/workbench/collab
++ * panels remain in components/whiteboard unmounted for this redesign
++ * (do not rewire); existing boards, shared boards, grants, votes and
++ * comments read through the glass-* macros in
++ * server/domains/whiteboard.js.
+  */
+-export default function WhiteboardLensPage() {
+-  useLensNav('whiteboard');
+-  useLensIdentity('whiteboard');
+-  const [workbenchOpen, setWorkbenchOpen] = useState(false);
++import GlassWall from '@/components/whiteboard/GlassWall';
+ 
+-  useLensCommand(
+-    [
+-      { id: 'whiteboard-help', keys: '?', description: 'Lens help', category: 'navigation', action: () => { /* surfaced via tooltip */ } },
+-      { id: 'whiteboard-workbench', keys: 'w', description: 'Open Whiteboard Workbench', category: 'navigation', action: () => setWorkbenchOpen(true) },
+-    ],
+-    { lensId: 'whiteboard' },
+-  );
+-
+-  return (
+-    <LensShell lensId="whiteboard" asMain={false}>
+-      <WhiteboardStudio
+-        workbenchOpen={workbenchOpen}
+-        onWorkbenchOpen={() => setWorkbenchOpen(true)}
+-        onWorkbenchClose={() => setWorkbenchOpen(false)}
+-      />
+-    </LensShell>
+-  );
++export default function WhiteboardLensPage() {
++  return <GlassWall />;
+ }
+diff --git a/concord-frontend/components/whiteboard/GlassWall.tsx b/concord-frontend/components/whiteboard/GlassWall.tsx
+new file mode 100644
+index 0000000000..5b654efef3
+--- /dev/null
++++ b/concord-frontend/components/whiteboard/GlassWall.tsx
+@@ -0,0 +1,854 @@
++'use client';
++
++/**
++ * Whiteboard — The Glass Wall (approved Ramaj 2026-12-22 09:20 ET).
++ * Frosted-glass canvas, sketch lane converting to clean flow across a
++ * dashed boundary, teal-green sole primary. Dots appear only when a
++ * vote is recorded; one vote per person, winner is the unique tally
++ * maximum and is circled from that one source. Explicit save only —
++ * no autosave claim. Presence is real 30-second pings, aggregate
++ * only. Grouping is deterministic shared-word overlap, not AI.
++ * Old WhiteboardStudio panels remain unmounted (do-not-rewire);
++ * existing boards/shared boards/grants read through glass-* macros.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'boards' | 'canvas' | 'workshop' | 'shared' | 'templates';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'boards', label: 'Boards' }, { id: 'canvas', label: 'Canvas' },
++  { id: 'workshop', label: 'Workshop' }, { id: 'shared', label: 'Shared' },
++  { id: 'templates', label: 'Templates' },
++];
++const TEAL = '#0e7c66';
++const KINDS = ['sticky', 'shape', 'rectangle', 'ellipse', 'diamond', 'text', 'frame'];
++const COLORS: Record<string, string> = {
++  yellow: '#fdf0b3', blue: '#cfe4f7', pink: '#f9d7c4', green: '#d3ecd9', white: '#ffffff', grey: '#e8ecec',
++};
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('whiteboard', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++
++const glass: React.CSSProperties = {
++  backgroundColor: '#e9f1f2',
++  backgroundImage: 'linear-gradient(115deg, rgba(255,255,255,0.75) 0%, rgba(214,232,235,0.55) 34%, rgba(240,247,247,0.8) 58%, rgba(203,226,231,0.6) 100%)',
++};
++const panel = 'rounded-xl border border-white/70 bg-white/75 shadow-[0_4px_18px_rgba(40,80,90,0.10)] backdrop-blur';
++const inputCls = 'w-full rounded-lg border border-[#b9cdd1] bg-white px-2.5 py-2 text-sm text-[#17323a] placeholder:text-[#7d9299] focus:outline-none focus:ring-2 focus:ring-[#0e7c66]/35';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#52707a]';
++const btnMain = 'rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded-lg border border-[#52707a] bg-white/80 px-3 py-1.5 text-sm font-medium text-[#17323a] hover:bg-white disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#52707a] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-full border border-[#b9cdd1] bg-white/80 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#52707a]';
++
++export default function GlassWall() {
++  const [room, setRoom] = useState<Room>('canvas');
++  const [board, setBoard] = useState<any>(null);
++  const [detail, setDetail] = useState<any>(null);
++  const [selectedId, setSelectedId] = useState('');
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [draftTitle, setDraftTitle] = useState('');
++  const [draftEls, setDraftEls] = useState<any[]>([]);
++  const [selectedElId, setSelectedElId] = useState('');
++  const [zoom, setZoom] = useState(0.75);
++  const [newElText, setNewElText] = useState('');
++  const [createForm, setCreateForm] = useState({ title: '', templateId: '' });
++  const [templateTitle, setTemplateTitle] = useState('');
++  const [versionLabel, setVersionLabel] = useState('');
++  const [commentForm, setCommentForm] = useState({ body: '', elementId: '' });
++  const [projectName, setProjectName] = useState('');
++  const [calendarForm, setCalendarForm] = useState({ date: '', title: '' });
++  const [timerForm, setTimerForm] = useState({ minutes: '10', label: 'Vote' });
++  const [cluster, setCluster] = useState<any>(null);
++  const [shareIds, setShareIds] = useState('');
++  const [grantForm, setGrantForm] = useState({ granteeId: '', level: 'view' });
++  const [searchQuery, setSearchQuery] = useState('');
++  const [searchResults, setSearchResults] = useState<any[] | null>(null);
++  const [importText, setImportText] = useState('');
++  const [deleteConfirm, setDeleteConfirm] = useState('');
++  const [nowMs, setNowMs] = useState(Date.now());
++  const dragRef = useRef<any>(null);
++
++  const loadDetail = useCallback(async (id: string) => {
++    if (!id) { setDetail(null); return null; }
++    const d = await run('glass-detail', { id });
++    setDetail(d);
++    setDraftTitle(d.board.title);
++    setDraftEls(JSON.parse(JSON.stringify(d.board.elements || [])));
++    setSelectedElId((prev) => (d.board.elements.some((e: any) => e.id === prev) ? prev : d.board.elements[0]?.id || ''));
++    return d;
++  }, []);
++
++  const load = useCallback(async (keepId?: string) => {
++    const raw = await run('glass-board', {});
++    const b = { boards: [], trash: [], sharedBoards: [], sharedWithMe: [], templates: [], aggregate: null, note: '', ...(raw || {}) };
++    setBoard(b);
++    const all = [...b.boards, ...b.sharedBoards, ...b.sharedWithMe];
++    const id = keepId && all.some((x: any) => x.id === keepId) ? keepId
++      : selectedId && all.some((x: any) => x.id === selectedId) ? selectedId
++      : all[0]?.id || '';
++    setSelectedId(id);
++    if (id) await loadDetail(id); else setDetail(null);
++    return b;
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [loadDetail]);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  useEffect(() => {
++    if (!detail?.timer) return undefined;
++    const t = setInterval(() => setNowMs(Date.now()), 1000);
++    return () => clearInterval(t);
++  }, [detail?.timer]);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown> = {}, keepId?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      await load(keepId || selectedId);
++      setNotice(typeof r?.note === 'string' ? r.note : 'Saved — recorded on the server.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load, selectedId]);
++
++  const dirty = useMemo(() => {
++    if (!detail) return false;
++    return draftTitle !== detail.board.title
++      || JSON.stringify(draftEls) !== JSON.stringify(detail.board.elements || []);
++  }, [detail, draftTitle, draftEls]);
++
++  const selectedEl = draftEls.find((e) => e.id === selectedElId) || null;
++  const viewOnly = detail?.board?.level === 'view';
++  const tally = detail?.tally;
++  const winnerId = tally?.winner?.elementId || '';
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={glass} role="status">Wiping the glass wall…</div>;
++  if (!board) return (
++    <div className="min-h-full p-6 text-sm" style={glass}>
++      <p role="alert">{error || 'The glass wall could not load.'}</p>
++      <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}
++        onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
++        Retry
++      </button>
++    </div>
++  );
++
++  const agg = board.aggregate;
++  const allBoards = [...board.boards, ...board.sharedBoards, ...board.sharedWithMe];
++  const selectBoard = async (id: string, goRoom: Room = 'canvas') => {
++    setSelectedId(id); setRoom(goRoom); setCluster(null);
++    try { await loadDetail(id); } catch (e: any) { setError(String(e.message || e)); }
++  };
++  const updateEl = (id: string, patch: any) => setDraftEls((els) => els.map((e) => (e.id === id ? { ...e, ...patch } : e)));
++  const addElement = (kind: string) => {
++    const text = newElText.trim();
++    if (!text) { setError('Write the words first — blank stickies and shapes are refused.'); return; }
++    setError('');
++    const lane = kind === 'sticky' ? 'sketch' : 'clean';
++    const count = draftEls.filter((e) => e.lane === lane).length;
++    const el = {
++      id: `el_${Date.now().toString(36)}_${draftEls.length}`, kind, lane, text,
++      x: lane === 'sketch' ? 40 + (count % 2) * 230 : 660 + (count % 2) * 240,
++      y: 40 + Math.floor(count / 2) * 150, w: 200, h: 110,
++      color: kind === 'sticky' ? ['yellow', 'blue', 'pink', 'green'][count % 4] : 'white',
++    };
++    setDraftEls((els) => [...els, el]);
++    setSelectedElId(el.id);
++    setNewElText('');
++    setNotice('On the glass as an unsaved edit — Save board puts it on the server. No autosave is claimed.');
++  };
++  const saveBoard = () => act('glass-save', { id: selectedId, title: draftTitle, elements: draftEls }, selectedId);
++  const download = async () => {
++    if (!selectedId) return;
++    const r = await act('glass-export', { id: selectedId }, selectedId);
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'whiteboard.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    let rows: any[] = [];
++    try {
++      const parsed = JSON.parse(importText);
++      rows = Array.isArray(parsed) ? parsed : [parsed?.board ? { title: parsed.board.title, elements: parsed.board.elements } : parsed];
++    } catch { setError('Import text is not valid board JSON.'); return; }
++    const r = await act('glass-import', { rows });
++    if (r) setNotice(`${r.imported} imported, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')}. ` : '. '}${r.note || ''}`);
++  };
++  const timerRemaining = detail?.timer
++    ? Math.max(0, Math.round((new Date(detail.timer.endsAt).getTime() - nowMs) / 1000)) : null;
++
++  const tallyPanel = (big = false) => (
++    <div className={`${panel} p-4`}>
++      <h3 className="text-lg font-extrabold text-[#17323a]">Workshop vote</h3>
++      {!tally || tally.options.length === 0 ? (
++        <p className="mt-2 text-sm text-[#52707a]">No stickies to vote on yet. Dots appear only when a vote is recorded.</p>
++      ) : (
++        <>
++          <p className="mt-1 text-sm text-[#52707a]">{tally.totalVotes} voted of {Math.max(tally.participantCount, tally.totalVotes)} who can open this board</p>
++          <div className="mt-3 space-y-3">
++            {tally.options.map((o: any) => (
++              <div key={o.elementId} className={o.elementId === winnerId ? 'rounded-lg border-2 p-2' : 'p-2'} style={o.elementId === winnerId ? { borderColor: TEAL, backgroundColor: 'rgba(14,124,102,0.08)' } : undefined}>
++                <p className="flex items-baseline gap-2 text-sm">
++                  <strong className="flex-1">{o.text}</strong>
++                  <span className="font-mono font-bold">{o.votes}</span>
++                  {o.elementId === winnerId && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: TEAL }}>Winner</span>}
++                  {detail.myVote === o.elementId && <span className={chip}>your dot</span>}
++                </p>
++                <div className="mt-1 h-2.5 rounded-full bg-[#d7e4e7]" role="img" aria-label={`${o.text}: ${o.votes} votes`}>
++                  <div className="h-2.5 rounded-full" style={{ width: tally.totalVotes ? `${(o.votes / tally.totalVotes) * 100}%` : '0%', backgroundColor: o.elementId === winnerId ? TEAL : '#7fa6b3' }} />
++                </div>
++                {big && (
++                  <button type="button" disabled={busy || viewOnly} className={`${btnQuiet} mt-2`}
++                    onClick={() => act('glass-vote', { id: selectedId, elementId: o.elementId }, selectedId)}>
++                    Vote for {o.text}
++                  </button>
++                )}
++              </div>
++            ))}
++          </div>
++          <p className="mt-3 text-xs text-[#52707a]">{tally.basis}</p>
++          {tally.tied?.length > 1 && <p className="mt-1 text-sm font-semibold text-[#8c5a00]">Tied — no winner is claimed until the tally breaks.</p>}
++        </>
++      )}
++    </div>
++  );
++
++  const versionsPanel = (
++    <div className={`${panel} p-4`}>
++      <h3 className="text-lg font-extrabold text-[#17323a]">Versions</h3>
++      {detail && (
++        <>
++          <p className="mt-2 flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: TEAL }} /> Now — current canvas{dirty ? ' (unsaved edits)' : ''}</p>
++          {detail.versions.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No saved versions yet. The current canvas is not a version until you save one.</p>}
++          {detail.versions.map((v: any) => (
++            <p key={v.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++              <span className={chip}>{v.version}</span> <strong>{v.label}</strong>
++              <span className="text-xs text-[#52707a]">{String(v.createdAt).slice(0, 10)} · {v.elementCount} elements</span>
++              <button type="button" disabled={busy || viewOnly} className={`${btnLink} ml-auto`}
++                onClick={() => act('glass-version-restore', { id: selectedId, versionId: v.id }, selectedId)}>
++                Restore {v.version}
++              </button>
++            </p>
++          ))}
++          <form className="mt-3" onSubmit={(e) => {
++            e.preventDefault();
++            act('glass-version-save', { id: selectedId, label: versionLabel || undefined }, selectedId)
++              .then((r) => r && setVersionLabel(''));
++          }}>
++            <label className={labelCls} htmlFor="version-label">Version label</label>
++            <input id="version-label" className={inputCls} value={versionLabel} onChange={(e) => setVersionLabel(e.target.value)} placeholder="e.g. Before vote" />
++            <button type="submit" disabled={busy || dirty || viewOnly} className={`${btnQuiet} mt-2`}>Save version</button>
++            {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Save the board first — a version keeps the saved canvas, not unsaved edits.</p>}
++          </form>
++        </>
++      )}
++    </div>
++  );
++
++  const commentsPanel = (
++    <div className={`${panel} p-4`}>
++      <h3 className="text-lg font-extrabold text-[#17323a]">Comments <span className={chip}>{detail?.openComments ?? 0} open</span> <span className={chip}>{detail?.resolvedComments ?? 0} resolved</span></h3>
++      {detail?.comments.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No comments yet.</p>}
++      {detail?.comments.map((c: any) => (
++        <div key={c.id} className="mt-2 border-b border-[#d7e4e7] pb-2 text-sm">
++          <p className={c.resolved ? 'text-[#7d9299] line-through' : ''}>{c.body}</p>
++          <p className="mt-0.5 flex items-center gap-2 text-xs text-[#52707a]">
++            {String(c.createdAt).slice(0, 10)}{c.elementId ? ` · on ${draftEls.find((e) => e.id === c.elementId)?.text || 'an element'}` : ' · whole board'}
++            <button type="button" disabled={busy || viewOnly} className={`${btnLink} ml-auto`}
++              onClick={() => act('glass-comment-resolve', { id: selectedId, commentId: c.id, resolved: !c.resolved }, selectedId)}>
++              {c.resolved ? 'Reopen' : 'Resolve'}
++            </button>
++          </p>
++        </div>
++      ))}
++      <form className="mt-3 space-y-2" onSubmit={(e) => {
++        e.preventDefault();
++        act('glass-comment-add', { id: selectedId, body: commentForm.body, elementId: commentForm.elementId || undefined }, selectedId)
++          .then((r) => r && setCommentForm({ body: '', elementId: '' }));
++      }}>
++        <span>
++          <label className={labelCls} htmlFor="comment-body">Comment</label>
++          <input id="comment-body" className={inputCls} value={commentForm.body} required
++            onChange={(e) => setCommentForm({ ...commentForm, body: e.target.value })} placeholder="Check timing on this" />
++        </span>
++        <span>
++          <label className={labelCls} htmlFor="comment-element">Pin to element</label>
++          <select id="comment-element" aria-label="Pin comment to element" className={`${inputCls} min-h-11`} value={commentForm.elementId}
++            onChange={(e) => setCommentForm({ ...commentForm, elementId: e.target.value })}>
++            <option value="">Whole board</option>
++            {draftEls.map((el) => <option key={el.id} value={el.id}>{el.text}</option>)}
++          </select>
++        </span>
++        <button type="submit" disabled={busy || viewOnly || !selectedId} className={btnQuiet}>Add comment</button>
++        <p className="text-xs text-[#52707a]">Comments notify nobody from here.</p>
++      </form>
++    </div>
++  );
++
++  const makeCardsForm = (
++    <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
++      e.preventDefault();
++      act('glass-make-cards', { id: selectedId, projectName }, selectedId);
++    }}>
++      <span className="min-w-[200px] flex-1">
++        <label className={labelCls} htmlFor="project-name">Projects project for the card</label>
++        <input id="project-name" className={inputCls} value={projectName} required
++          onChange={(e) => setProjectName(e.target.value)} placeholder="e.g. Onboarding cards" />
++      </span>
++      <button type="submit" disabled={busy || viewOnly || !tally?.winner} className={btnMain} style={{ backgroundColor: TEAL }}>Make cards</button>
++    </form>
++  );
++
++  return (
++    <div className="relative min-h-full text-[#17323a]" style={glass}>
++      <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Whiteboard rooms" className="flex flex-wrap items-center gap-1.5">
++          {allBoards.length > 0 && (
++            <span className="mr-2">
++              <label className="sr-only" htmlFor="board-picker">Board</label>
++              <select id="board-picker" aria-label="Board" className="min-h-11 max-w-[240px] rounded-lg border border-[#b9cdd1] bg-white/85 px-2 py-1.5 text-base font-bold"
++                value={selectedId} onChange={(e) => selectBoard(e.target.value, room === 'boards' ? 'canvas' : room)}>
++                {allBoards.map((b: any) => <option key={b.id} value={b.id}>{b.title}</option>)}
++              </select>
++            </span>
++          )}
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 rounded-full px-4 py-2 text-base ${room === r.id ? 'bg-[#cfe8e2] font-bold text-[#0b4f42]' : 'text-[#52707a] hover:text-[#17323a]'}`}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-auto flex items-center gap-3 text-sm text-[#52707a]">
++            <span>{detail ? `${detail.presentCount} here` : '0 here'}</span>
++            <button type="button" disabled={busy || !selectedId} className={btnQuiet}
++              onClick={() => act('glass-presence', { id: selectedId }, selectedId)}>Ping presence</button>
++          </span>
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded-lg border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded-lg border border-[#0e7c66]/50 bg-white/85 px-3 py-2 text-sm font-medium text-[#0b4f42]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#33565f]">{board.note}</p>
++        <p className="mt-1 text-sm font-semibold">
++          {agg.boards} boards · {agg.elements} elements · {agg.stickies} stickies · {agg.openComments} open comments · {agg.votes} recorded votes · {agg.sharedBoards} shared · {agg.trash} in trash
++        </p>
++        {viewOnly && <p className="mt-2 rounded-lg border border-[#8c5a00] bg-[#fdf3d7] px-3 py-2 text-sm font-medium">This board is shared with you view-only — editing, voting and commenting need an edit grant from the owner.</p>}
++
++        {room === 'canvas' && (
++          <section aria-label="Canvas" className="mt-4">
++            {!detail ? (
++              <div className={`${panel} p-6`}>
++                <h2 className="text-2xl font-extrabold">A clean glass wall</h2>
++                <p className="mt-2 max-w-xl text-sm text-[#52707a]">No boards yet — nothing is pre-written for you. Create a board, put stickies on the sketch side, convert the keepers to clean flow, then let the workshop vote. Dots appear only when a vote is recorded.</p>
++                <button type="button" className={`${btnMain} mt-4`} style={{ backgroundColor: TEAL }} onClick={() => setRoom('boards')}>Create your first board</button>
++              </div>
++            ) : (
++              <div className="grid gap-4 xl:grid-cols-[64px_minmax(0,1fr)_340px]">
++                <div className={`${panel} flex flex-row flex-wrap items-start gap-1 p-2 xl:flex-col`} aria-label="Canvas tools">
++                  {([['sticky', 'Sticky'], ['shape', 'Shape'], ['text', 'Text'], ['frame', 'Frame']] as const).map(([kind, label]) => (
++                    <button key={kind} type="button" disabled={viewOnly} className="min-h-11 w-full rounded-lg px-1 py-2 text-xs font-semibold text-[#33565f] hover:bg-[#cfe8e2] disabled:opacity-50"
++                      onClick={() => addElement(kind)}>
++                      {label}
++                    </button>
++                  ))}
++                  <span className="w-full px-1 pt-2">
++                    <label className={labelCls} htmlFor="zoom">Zoom</label>
++                    <select id="zoom" aria-label="Canvas zoom" className="min-h-11 w-full rounded-lg border border-[#b9cdd1] bg-white px-0.5 py-1.5 text-xs"
++                      value={String(zoom)} onChange={(e) => setZoom(Number(e.target.value))}>
++                      <option value="0.5">50%</option><option value="0.75">75%</option>
++                      <option value="1">100%</option><option value="1.25">125%</option>
++                    </select>
++                  </span>
++                </div>
++
++                <div>
++                  <div className="flex flex-wrap items-end gap-2">
++                    <span className="min-w-[220px] flex-1">
++                      <label className={labelCls} htmlFor="board-title">Board title</label>
++                      <input id="board-title" className={`${inputCls} text-lg font-bold`} value={draftTitle}
++                        onChange={(e) => setDraftTitle(e.target.value)} />
++                    </span>
++                    <span className="min-w-[220px] flex-[2]">
++                      <label className={labelCls} htmlFor="new-element-text">Words for the next element</label>
++                      <input id="new-element-text" className={inputCls} value={newElText}
++                        onChange={(e) => setNewElText(e.target.value)} placeholder="e.g. Guided first board — then tap Sticky" />
++                    </span>
++                  </div>
++                  <p className="mt-2 text-sm">
++                    {dirty
++                      ? <span className="font-bold text-[#8c5a00]">Unsaved edits on the glass — not stored yet. No autosave is claimed.</span>
++                      : <span className="text-[#52707a]">Saved state matches the server record. Drag elements to move them, then Save board.</span>}
++                  </p>
++
++                  <div className="mt-3 overflow-auto rounded-2xl border border-white/80 bg-white/35 shadow-inner" style={{ height: 640 * zoom + 24 }}>
++                    <div className="relative" style={{ width: 1200, height: 640, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
++                      onPointerMove={(e) => {
++                        const drag = dragRef.current;
++                        if (!drag) return;
++                        updateEl(drag.id, {
++                          x: Math.round(drag.startX + (e.clientX - drag.clientX) / zoom),
++                          y: Math.round(drag.startY + (e.clientY - drag.clientY) / zoom),
++                        });
++                      }}
++                      onPointerUp={() => { dragRef.current = null; }}>
++                      <div className="absolute bottom-0 top-0 border-l-2 border-dashed border-[#7fa6b3]" style={{ left: 600 }} aria-hidden="true" />
++                      <span className="absolute top-3 rounded-full border border-[#b9cdd1] bg-white/85 px-3 py-1 text-xs font-semibold text-[#52707a]" style={{ left: 500 }}>Sketch → clean flow</span>
++                      <span className="absolute left-4 top-12 font-serif text-lg italic text-[#33565f]">Sketch</span>
++                      <span className="absolute top-3 font-serif text-lg italic text-[#33565f]" style={{ left: 640, top: 48 }}>Clean flow</span>
++                      {draftEls.length === 0 && (
++                        <p className="absolute left-6 top-24 max-w-sm text-sm text-[#52707a]">Empty glass. Write words above, tap Sticky for the sketch side or Shape for clean flow. Nothing is pre-written for you.</p>
++                      )}
++                      {draftEls.map((el) => {
++                        const isWinner = el.id === winnerId;
++                        const isSelected = el.id === selectedElId;
++                        const openPins = detail.comments.filter((c: any) => c.elementId === el.id && !c.resolved).length;
++                        return (
++                          <div key={el.id} role="button" tabIndex={0} aria-label={`Element ${el.text}`}
++                            className="absolute cursor-grab select-none p-3 text-sm active:cursor-grabbing"
++                            style={{
++                              left: el.x, top: el.y, width: el.w, minHeight: el.h,
++                              backgroundColor: el.kind === 'sticky' ? COLORS[el.color] || COLORS.yellow : 'rgba(255,255,255,0.92)',
++                              border: isWinner ? `3px solid ${TEAL}` : isSelected ? '2px solid #33565f' : el.lane === 'sketch' ? '1.5px dashed #52707a' : '1px solid #b9cdd1',
++                              borderRadius: el.kind === 'ellipse' ? '50%' : el.kind === 'sticky' ? 4 : 12,
++                              transform: el.lane === 'sketch' && el.kind === 'sticky' ? 'rotate(-1.2deg)' : undefined,
++                              boxShadow: '0 3px 10px rgba(40,80,90,0.14)',
++                              fontFamily: el.lane === 'sketch' ? 'Georgia, serif' : undefined,
++                              fontStyle: el.lane === 'sketch' ? 'italic' : undefined,
++                            }}
++                            onClick={() => setSelectedElId(el.id)}
++                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedElId(el.id); } }}
++                            onPointerDown={(e) => {
++                              if (viewOnly) return;
++                              setSelectedElId(el.id);
++                              dragRef.current = { id: el.id, clientX: e.clientX, clientY: e.clientY, startX: el.x, startY: el.y };
++                            }}>
++                            <span className="block font-semibold leading-snug">{el.text}</span>
++                            <span className="mt-1 flex flex-wrap gap-1">
++                              <span className={chip}>{el.kind}</span>
++                              <span className={chip}>{el.lane}</span>
++                              {isWinner && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: TEAL }}>Winner · {tally.winner.votes}</span>}
++                              {openPins > 0 && <span className={chip}>{openPins} open pin{openPins === 1 ? '' : 's'}</span>}
++                            </span>
++                          </div>
++                        );
++                      })}
++                    </div>
++                  </div>
++                  <p className="mt-1 text-xs text-[#52707a]">Minimap basis: {draftEls.length} elements on a 1200×640 glass at {Math.round(zoom * 100)}% — positions are the saved coordinates, scaled for display only.</p>
++
++                  {selectedEl && (
++                    <div className={`${panel} mt-3 p-4`} aria-label="Element editor">
++                      <h3 className="font-extrabold">Selected element</h3>
++                      <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
++                        <span className="sm:col-span-2">
++                          <label className={labelCls} htmlFor="el-text">Words</label>
++                          <input id="el-text" className={inputCls} value={selectedEl.text} onChange={(e) => updateEl(selectedEl.id, { text: e.target.value })} />
++                        </span>
++                        <span>
++                          <label className={labelCls} htmlFor="el-kind">Kind</label>
++                          <select id="el-kind" aria-label="Element kind" className={`${inputCls} min-h-11`} value={selectedEl.kind} onChange={(e) => updateEl(selectedEl.id, { kind: e.target.value })}>
++                            {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
++                          </select>
++                        </span>
++                        <span>
++                          <label className={labelCls} htmlFor="el-lane">Lane</label>
++                          <select id="el-lane" aria-label="Element lane" className={`${inputCls} min-h-11`} value={selectedEl.lane}
++                            onChange={(e) => updateEl(selectedEl.id, { lane: e.target.value, x: e.target.value === 'clean' && selectedEl.x < 620 ? 660 : e.target.value === 'sketch' && selectedEl.x >= 620 ? 60 : selectedEl.x })}>
++                            <option value="sketch">sketch</option><option value="clean">clean</option>
++                          </select>
++                        </span>
++                        <span>
++                          <label className={labelCls} htmlFor="el-color">Colour</label>
++                          <select id="el-color" aria-label="Element colour" className={`${inputCls} min-h-11`} value={selectedEl.color} onChange={(e) => updateEl(selectedEl.id, { color: e.target.value })}>
++                            {Object.keys(COLORS).map((c) => <option key={c} value={c}>{c}</option>)}
++                          </select>
++                        </span>
++                        {(['x', 'y', 'w', 'h'] as const).map((field) => (
++                          <span key={field}>
++                            <label className={labelCls} htmlFor={`el-${field}`}>{field === 'w' ? 'Width' : field === 'h' ? 'Height' : field.toUpperCase()}</label>
++                            <input id={`el-${field}`} type="number" className={inputCls} value={selectedEl[field]}
++                              onChange={(e) => updateEl(selectedEl.id, { [field]: Number(e.target.value) })} />
++                          </span>
++                        ))}
++                      </div>
++                      <div className="mt-3 flex flex-wrap gap-2">
++                        <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
++                          const copy = { ...selectedEl, id: `el_${Date.now().toString(36)}_copy`, x: selectedEl.x + 24, y: selectedEl.y + 24 };
++                          setDraftEls((els) => [...els, copy]); setSelectedElId(copy.id);
++                        }}>Duplicate element</button>
++                        <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
++                          setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
++                        }}>Delete element</button>
++                        <span className="self-center text-xs text-[#52707a]">Edits join the board only when you Save board.</span>
++                      </div>
++                    </div>
++                  )}
++
++                  <div className={`${panel} mt-3 flex flex-wrap items-center gap-3 p-4`}>
++                    <p className="min-w-[240px] flex-1 text-sm font-medium">
++                      → {dirty ? 'Next: save this board. Unsaved edits are only on this glass.'
++                        : tally?.winner ? `Next: turn the winning idea into cards — "${tally.winner.text}" (${tally.winner.votes} of ${tally.totalVotes}).`
++                        : tally?.totalVotes ? 'Next: break the tie in Workshop — no winner is claimed while votes are level.'
++                        : 'Next: add stickies, save, then vote in Workshop. Dots appear only when a vote is recorded.'}
++                    </p>
++                    {dirty || !tally?.winner ? (
++                      <button type="button" disabled={busy || !dirty || viewOnly} className={btnMain} style={{ backgroundColor: TEAL }} onClick={saveBoard}>Save board</button>
++                    ) : makeCardsForm}
++                  </div>
++                </div>
++
++                <div className="space-y-4">
++                  {tallyPanel(false)}
++                  {versionsPanel}
++                  {commentsPanel}
++                </div>
++              </div>
++            )}
++          </section>
++        )}
++
++        {room === 'boards' && (
++          <section aria-label="Boards" className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
++            <div className="space-y-4">
++              <form className={`${panel} flex flex-wrap items-end gap-2 p-4`} onSubmit={async (e) => {
++                e.preventDefault(); setBusy(true); setError('');
++                try {
++                  const r = await run('glass-search', { query: searchQuery });
++                  setSearchResults(r.results || []); setNotice(r.note);
++                } catch (err: any) { setError(String(err.message || err)); } finally { setBusy(false); }
++              }}>
++                <span className="min-w-[220px] flex-1">
++                  <label className={labelCls} htmlFor="glass-search">Search boards and elements</label>
++                  <input id="glass-search" className={inputCls} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="guided, buddy, onboarding…" />
++                </span>
++                <button type="submit" disabled={busy || !searchQuery.trim()} className={btnQuiet}>Search</button>
++                {searchResults && <button type="button" className={btnLink} onClick={() => setSearchResults(null)}>Clear search</button>}
++              </form>
++              {searchResults && (
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Search — showing {searchResults.length} matches</h3>
++                  {searchResults.map((r: any, i: number) => (
++                    <p key={i} className="mt-2 text-sm">
++                      <span className={chip}>{r.kind}</span>{' '}
++                      <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => selectBoard(r.boardId)}>{r.text}</button>
++                      <span className="text-[#52707a]"> · {r.boardTitle} · matched in {r.matchedIn}</span>
++                    </p>
++                  ))}
++                  {searchResults.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No matches on your boards or shared boards.</p>}
++                </div>
++              )}
++              <div className="grid gap-3 sm:grid-cols-2">
++                {allBoards.map((b: any) => (
++                  <article key={b.id} className={`${panel} p-4`}>
++                    <h3 className="text-lg font-extrabold">{b.title}</h3>
++                    <p className="mt-1 flex flex-wrap gap-1">
++                      <span className={chip}>{b.scope}</span>
++                      <span className={chip}>{b.elementCount} elements</span>
++                      <span className={chip}>{b.stickyCount} stickies</span>
++                      <span className={chip}>{b.totalVotes} votes</span>
++                      <span className={chip}>{b.openComments} open</span>
++                    </p>
++                    <p className="mt-2 text-xs text-[#52707a]">Edited {String(b.updatedAt || '').slice(0, 10)} · sketch {b.sketchCount} · clean {b.cleanCount} · {b.versionCount} versions · {b.participantCount} can open</p>
++                    <div className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" className={btnQuiet} onClick={() => selectBoard(b.id)}>Open board</button>
++                      {b.scope === 'own' && <button type="button" disabled={busy} className={btnQuiet} onClick={() => act('glass-duplicate', { id: b.id }, selectedId)}>Duplicate</button>}
++                    </div>
++                  </article>
++                ))}
++                {allBoards.length === 0 && <p className={`${panel} p-4 text-sm text-[#52707a]`}>No boards yet — create the first one. Nothing is pre-written for you.</p>}
++              </div>
++              {board.trash.length > 0 && (
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Trash · {board.trash.length}</h3>
++                  {board.trash.map((b: any) => (
++                    <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                      <strong>{b.title}</strong> <span className="text-xs text-[#52707a]">{b.elementCount} elements · trashed {String(b.deletedAt || '').slice(0, 10)}</span>
++                      <button type="button" disabled={busy} className={`${btnQuiet} ml-auto`} onClick={() => act('glass-restore', { id: b.id }, selectedId)}>Restore board</button>
++                    </p>
++                  ))}
++                </div>
++              )}
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('glass-create', { title: createForm.title, templateId: createForm.templateId || undefined })
++                  .then((r) => { if (r?.board?.id) { setCreateForm({ title: '', templateId: '' }); selectBoard(r.board.id); } });
++              }}>
++                <h3 className="text-lg font-extrabold">New board</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="new-board-title">Board title</label>
++                <input id="new-board-title" className={inputCls} value={createForm.title} required
++                  onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })} placeholder="e.g. Onboarding ideas" />
++                <label className={`${labelCls} mt-3`} htmlFor="new-board-template">Start from template</label>
++                <select id="new-board-template" aria-label="Start from template" className={`${inputCls} min-h-11`} value={createForm.templateId}
++                  onChange={(e) => setCreateForm({ ...createForm, templateId: e.target.value })}>
++                  <option value="">Blank glass</option>
++                  {board.templates.map((t: any) => <option key={t.id} value={t.id}>{t.name} ({t.elementCount} scaffold frames)</option>)}
++                </select>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}>Create board</button>
++                <p className="mt-2 text-xs text-[#52707a]">Templates are scaffold labels only — no ideas are written for you.</p>
++              </form>
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Export / import</h3>
++                <button type="button" disabled={busy || !selectedId} className={`${btnQuiet} mt-2`} onClick={download}>Download board export</button>
++                <p className="mt-2 text-xs text-[#52707a]">Provenance included; participant and voter identities excluded, votes as aggregates.</p>
++                <label className={`${labelCls} mt-3`} htmlFor="glass-import">Import board JSON</label>
++                <textarea id="glass-import" className={inputCls} rows={5} value={importText} onChange={(e) => setImportText(e.target.value)}
++                  placeholder='[{"title":"Imported board","elements":[{"kind":"sticky","text":"Hello glass","x":0,"y":0,"w":180,"h":110}]}]' />
++                <button type="button" disabled={busy || !importText.trim()} className={`${btnQuiet} mt-2`} onClick={doImport}>Import boards</button>
++                <p className="mt-2 text-xs text-[#52707a]">Duplicate titles dedupe; rejected rows are named. Imported boards carry no votes, comments or versions.</p>
++              </div>
++              {detail?.board?.scope === 'own' && (
++                <form className={`${panel} p-4`} onSubmit={(e) => {
++                  e.preventDefault();
++                  act('glass-delete', { id: selectedId, confirmTitle: deleteConfirm }).then((r) => r && setDeleteConfirm(''));
++                }}>
++                  <h3 className="text-lg font-extrabold">Move board to trash</h3>
++                  <p className="mt-1 text-sm text-[#52707a]">Soft delete: elements, votes and versions restore whole. Shared copies are separate.</p>
++                  <label className={`${labelCls} mt-3`} htmlFor="delete-confirm">Type exact board title</label>
++                  <input id="delete-confirm" className={inputCls} value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={detail.board.title} />
++                  <button type="submit" disabled={busy || deleteConfirm !== detail.board.title} className={`${btnQuiet} mt-2`}>Move to trash</button>
++                </form>
++              )}
++            </div>
++          </section>
++        )}
++
++        {room === 'workshop' && (
++          <section aria-label="Workshop" className="mt-4 grid gap-4 lg:grid-cols-2">
++            {detail ? (
++              <>
++                {tallyPanel(true)}
++                <div className="space-y-4">
++                  <div className={`${panel} p-4`}>
++                    <h3 className="text-lg font-extrabold">Winner into Projects cards</h3>
++                    <p className="mt-1 text-sm text-[#52707a]">
++                      {tally?.winner ? `"${tally.winner.text}" leads with ${tally.winner.votes} of ${tally.totalVotes} recorded votes. Making cards creates the named project if needed and one task with board provenance; sending again dedupes.`
++                        : 'Cards follow a unique winner. Tie or no votes means no card and no invented winner.'}
++                    </p>
++                    <div className="mt-3">{makeCardsForm}</div>
++                    {detail.cardsReceipts.map((r: any) => (
++                      <p key={r.elementId} className="mt-2 text-sm"><span className={chip}>{r.task.ref}</span> {r.text} → {r.project.name}</p>
++                    ))}
++                  </div>
++                  <form className={`${panel} p-4`} onSubmit={(e) => {
++                    e.preventDefault();
++                    act('glass-timer-start', { id: selectedId, minutes: Number(timerForm.minutes), label: timerForm.label }, selectedId);
++                  }}>
++                    <h3 className="text-lg font-extrabold">Workshop timer</h3>
++                    {detail.timer ? (
++                      <p className="mt-2 text-sm"><strong>{detail.timer.label}</strong> — {timerRemaining !== null ? `${Math.floor(timerRemaining / 60)}:${String(timerRemaining % 60).padStart(2, '0')}` : ''} left, derived from the server end time {String(detail.timer.endsAt).slice(11, 16)} UTC.</p>
++                    ) : <p className="mt-2 text-sm text-[#52707a]">No timer running.</p>}
++                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
++                      <span>
++                        <label className={labelCls} htmlFor="timer-minutes">Minutes</label>
++                        <input id="timer-minutes" type="number" min={1} max={240} className={inputCls} value={timerForm.minutes}
++                          onChange={(e) => setTimerForm({ ...timerForm, minutes: e.target.value })} />
++                      </span>
++                      <span>
++                        <label className={labelCls} htmlFor="timer-label">Timer label</label>
++                        <input id="timer-label" className={inputCls} value={timerForm.label}
++                          onChange={(e) => setTimerForm({ ...timerForm, label: e.target.value })} />
++                      </span>
++                    </div>
++                    <div className="mt-3 flex gap-2">
++                      <button type="submit" disabled={busy || viewOnly} className={btnQuiet}>Start timer</button>
++                      <button type="button" disabled={busy || viewOnly || !detail.timer} className={btnQuiet}
++                        onClick={() => act('glass-timer-stop', { id: selectedId }, selectedId)}>Stop timer</button>
++                    </div>
++                  </form>
++                  <div className={`${panel} p-4`}>
++                    <h3 className="text-lg font-extrabold">Group stickies</h3>
++                    <p className="mt-1 text-sm text-[#52707a]">Deterministic shared-word grouping on this server — not AI, and nothing moves until you edit and save. Summary is a draft quoting your stickies and recorded votes.</p>
++                    <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={async () => {
++                      setBusy(true); setError('');
++                      try { const r = await run('glass-cluster', { id: selectedId }); setCluster(r); setNotice(r.note); }
++                      catch (err: any) { setError(String(err.message || err)); } finally { setBusy(false); }
++                    }}>Group by shared words</button>
++                    {cluster && (
++                      <div className="mt-3 space-y-2 text-sm">
++                        {cluster.groups.map((g: any, i: number) => (
++                          <p key={i}><span className={chip}>{g.sharedWords.join(' · ') || 'no shared words'}</span> {g.members.map((m: any) => `"${m.text}"`).join(', ')}</p>
++                        ))}
++                        <p className="rounded-lg border border-[#b9cdd1] bg-white/85 p-3"><strong>Summary — draft, check before using:</strong> {cluster.summaryDraft}</p>
++                        <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
++                          const el = { id: `el_${Date.now().toString(36)}_summary`, kind: 'text', lane: 'clean', text: cluster.summaryDraft.slice(0, 500), x: 660, y: 420, w: 300, h: 140, color: 'white' };
++                          setDraftEls((els) => [...els, el]); setSelectedElId(el.id); setRoom('canvas');
++                          setNotice('Summary draft placed on the glass as an unsaved edit — review it, then Save board. Nothing was saved yet.');
++                        }}>Add summary draft to board</button>
++                      </div>
++                    )}
++                  </div>
++                  <form className={`${panel} p-4`} onSubmit={(e) => {
++                    e.preventDefault();
++                    act('glass-calendar', { id: selectedId, date: calendarForm.date, title: calendarForm.title || undefined }, selectedId);
++                  }}>
++                    <h3 className="text-lg font-extrabold">Session in Calendar</h3>
++                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
++                      <span>
++                        <label className={labelCls} htmlFor="calendar-date">Session date</label>
++                        <input id="calendar-date" type="date" required className={inputCls} value={calendarForm.date}
++                          onChange={(e) => setCalendarForm({ ...calendarForm, date: e.target.value })} />
++                      </span>
++                      <span>
++                        <label className={labelCls} htmlFor="calendar-title">Session title</label>
++                        <input id="calendar-title" className={inputCls} value={calendarForm.title}
++                          onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} placeholder={`Workshop: ${detail.board.title}`} />
++                      </span>
++                    </div>
++                    <button type="submit" disabled={busy || viewOnly} className={`${btnQuiet} mt-3`}>Add session to Calendar</button>
++                    <p className="mt-2 text-xs text-[#52707a]">Server-confirmed and deduped by date + title. No push reminder is claimed.</p>
++                  </form>
++                </div>
++              </>
++            ) : <p className={`${panel} p-4 text-sm text-[#52707a]`}>Create or open a board first — the workshop votes on its stickies.</p>}
++          </section>
++        )}
++
++        {room === 'shared' && (
++          <section aria-label="Shared" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Who can open this board</h3>
++                {detail ? (
++                  <>
++                    <p className="mt-2 text-sm"><strong>{detail.board.participantCount}</strong> people can open {detail.board.scope === 'own' ? 'the shared copy once promoted; the private original is yours alone until then' : 'this board'}, including the owner. <strong>{detail.presentCount} here</strong> by real pings in the last 30 seconds.</p>
++                    <p className="mt-1 text-xs text-[#52707a]">Aggregates only — no per-person wall. Presence cursors are not drawn from invented positions.</p>
++                    <button type="button" disabled={busy} className={`${btnQuiet} mt-3`} onClick={() => act('glass-presence', { id: selectedId }, selectedId)}>Ping presence</button>
++                  </>
++                ) : <p className="mt-2 text-sm text-[#52707a]">Open a board first.</p>}
++              </div>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                const userIds = shareIds.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
++                act('glass-share', { id: selectedId, userIds }, selectedId).then((r) => r && setShareIds(''));
++              }}>
++                <h3 className="text-lg font-extrabold">Share a copy for editing</h3>
++                <p className="mt-1 text-sm text-[#52707a]">Named participants are added immediately and can open and edit the shared copy — a real grant, not a link. Nobody is notified from here. Your private original stays yours; re-sharing updates the shared copy from it.</p>
++                <label className={`${labelCls} mt-3`} htmlFor="share-ids">Participant user ids, one per line</label>
++                <textarea id="share-ids" className={inputCls} rows={3} value={shareIds} onChange={(e) => setShareIds(e.target.value)} placeholder="teammate-user-id" />
++                <button type="submit" disabled={busy || !selectedId || detail?.board?.scope !== 'own'} className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}>Share board</button>
++                {detail && detail.board.scope !== 'own' && <p className="mt-2 text-xs text-[#52707a]">Only the owner promotes a private board. This board is {detail.board.scope}.</p>}
++              </form>
++              {detail?.grants && (
++                <div className={`${panel} p-4`}>
++                  <h3 className="text-lg font-extrabold">Named grants on the private board</h3>
++                  {detail.grants.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No named grants. View grants are read-only and refused at every write; edit grants can save.</p>}
++                  {detail.grants.map((g: any) => (
++                    <p key={g.granteeId} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                      <strong>{g.username || g.granteeId}</strong> <span className={chip}>{g.level}</span>
++                      <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                        onClick={() => act('board-revoke', { boardId: selectedId, granteeId: g.granteeId }, selectedId)}>Revoke</button>
++                    </p>
++                  ))}
++                  <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_140px_auto] sm:items-end" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('board-grant', { boardId: selectedId, granteeId: grantForm.granteeId, level: grantForm.level }, selectedId)
++                      .then((r) => r && setGrantForm({ granteeId: '', level: 'view' }));
++                  }}>
++                    <span>
++                      <label className={labelCls} htmlFor="grant-id">Grantee user id</label>
++                      <input id="grant-id" className={inputCls} value={grantForm.granteeId} required onChange={(e) => setGrantForm({ ...grantForm, granteeId: e.target.value })} />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="grant-level">Level</label>
++                      <select id="grant-level" aria-label="Grant level" className={`${inputCls} min-h-11`} value={grantForm.level} onChange={(e) => setGrantForm({ ...grantForm, level: e.target.value })}>
++                        <option value="view">view</option><option value="edit">edit</option>
++                      </select>
++                    </span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Grant access</button>
++                  </form>
++                </div>
++              )}
++            </div>
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Shared boards · {board.sharedBoards.length}</h3>
++                {board.sharedBoards.map((b: any) => (
++                  <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                    <strong>{b.title}</strong> <span className={chip}>{b.scope}</span>
++                    <span className="text-xs text-[#52707a]">{b.participantCount} can open · {b.elementCount} elements · {b.totalVotes} votes</span>
++                    <button type="button" className={`${btnQuiet} ml-auto`} onClick={() => selectBoard(b.id)}>Open</button>
++                  </p>
++                ))}
++                {board.sharedBoards.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No shared copies yet.</p>}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Shared with me · {board.sharedWithMe.length}</h3>
++                {board.sharedWithMe.map((b: any) => (
++                  <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                    <strong>{b.title}</strong> <span className={chip}>{b.level}</span>
++                    <span className="text-xs text-[#52707a]">{b.elementCount} elements</span>
++                    <button type="button" className={`${btnQuiet} ml-auto`} onClick={() => selectBoard(b.id)}>Open</button>
++                  </p>
++                ))}
++                {board.sharedWithMe.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No named grants to you. Knowing a board id is not membership.</p>}
++              </div>
++              {commentsPanel}
++            </div>
++          </section>
++        )}
++
++        {room === 'templates' && (
++          <section aria-label="Templates" className="mt-4">
++            <div className={`${panel} flex flex-wrap items-end gap-2 p-4`}>
++              <span className="min-w-[240px] flex-1">
++                <label className={labelCls} htmlFor="template-board-title">New board title</label>
++                <input id="template-board-title" className={inputCls} value={templateTitle} onChange={(e) => setTemplateTitle(e.target.value)} placeholder="e.g. Sprint retro — week 12" />
++              </span>
++              <p className="text-sm text-[#52707a]">Templates are scaffold frames with labels only — no ideas, votes or counts are written for you.</p>
++            </div>
++            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++              {board.templates.map((t: any) => (
++                <article key={t.id} className={`${panel} p-4`}>
++                  <h3 className="text-lg font-extrabold">{t.name}</h3>
++                  <p className="mt-1 text-sm text-[#52707a]">{t.elementCount} scaffold frames: {t.labels.join(' · ')}</p>
++                  <div className="mt-3 flex min-h-[72px] flex-wrap gap-1.5" aria-hidden="true">
++                    {t.labels.map((label: string) => (
++                      <span key={label} className="rounded-md border border-dashed border-[#7fa6b3] bg-white/70 px-2 py-3 text-xs font-semibold text-[#52707a]">{label}</span>
++                    ))}
++                  </div>
++                  <button type="button" disabled={busy || !templateTitle.trim()} className={`${btnQuiet} mt-3`} onClick={() => {
++                    act('glass-create', { title: templateTitle, templateId: t.id })
++                      .then((r) => { if (r?.board?.id) { setTemplateTitle(''); selectBoard(r.board.id); } });
++                  }}>Use {t.name}</button>
++                </article>
++              ))}
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#b9cdd1] pt-3 text-xs text-[#33565f]">
++          <p>
++            Elsewhere: Cards in Projects (winner transfer in Workshop, deduped) ·{' '}
++            <Link className="underline" href="/lenses/docs">Write-up in Docs</Link> (link only — nothing is copied automatically) ·{' '}
++            Session in Calendar (Workshop, server-confirmed and deduped) · Export to your computer (Boards).
++          </p>
++          <p className="mt-1">
++            Not in the Glass Wall yet, named: freehand pen drawing, image uploads, realtime co-editing cursors beyond 30-second presence pings,
++            AI board generation or AI summaries (grouping here is shared-word overlap, labelled), publish-as-blueprint, reactions, presentation mode,
++            connector/embed/frame macro panels, and the old studio/workbench panels (unmounted, records preserved). Manifest label/tier held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/whiteboard-glasswall.test.tsx b/concord-frontend/tests/whiteboard-glasswall.test.tsx
+new file mode 100644
+index 0000000000..d2bfa7577d
+--- /dev/null
++++ b/concord-frontend/tests/whiteboard-glasswall.test.tsx
+@@ -0,0 +1,88 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++import GlassWall from '@/components/whiteboard/GlassWall';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++
++const boardView = {
++  id: 'board1', title: 'Onboarding ideas', scope: 'own', elementCount: 3, stickyCount: 2,
++  sketchCount: 2, cleanCount: 1, versionCount: 1, openComments: 1, totalVotes: 1,
++  participantCount: 1, createdAt: '2026-12-24', updatedAt: '2026-12-24', deletedAt: null,
++};
++const board = {
++  boards: [boardView], trash: [], sharedBoards: [], sharedWithMe: [],
++  templates: [{ id: 'retro', name: 'Sprint retrospective', elementCount: 3, labels: ['Start', 'Stop', 'Continue'] }],
++  aggregate: { boards: 1, trash: 0, sharedBoards: 0, sharedWithMe: 0, elements: 3, stickies: 2, openComments: 1, votes: 1, basis: 'Counts from live boards.' },
++  note: 'Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.',
++};
++const detail = {
++  board: {
++    ...boardView, level: 'owner',
++    elements: [
++      { id: 's1', kind: 'sticky', lane: 'sketch', text: 'Guided first board', x: 40, y: 40, w: 200, h: 110, color: 'yellow' },
++      { id: 's2', kind: 'sticky', lane: 'sketch', text: 'Buddy check-in', x: 270, y: 40, w: 200, h: 110, color: 'blue' },
++      { id: 'f1', kind: 'shape', lane: 'clean', text: 'New person joins', x: 660, y: 40, w: 200, h: 110, color: 'white' },
++    ],
++  },
++  versions: [{ id: 'v1id', version: 'v1', label: 'Before vote', elementCount: 3, createdAt: '2026-12-24' }],
++  comments: [{ id: 'c1', elementId: 's1', body: 'Check timing', resolved: false, createdAt: '2026-12-24', mine: true }],
++  openComments: 1, resolvedComments: 0,
++  tally: {
++    options: [
++      { elementId: 's1', text: 'Guided first board', votes: 1 },
++      { elementId: 's2', text: 'Buddy check-in', votes: 0 },
++    ],
++    totalVotes: 1, winner: { elementId: 's1', text: 'Guided first board', votes: 1 },
++    tied: [], participantCount: 1,
++    basis: 'One vote per person; changing your vote moves it. 1 voted of 1 people who can open this board. Bars sum to 1.',
++  },
++  myVote: 's1', timer: null, presentCount: 1, grants: [], cardsReceipts: [],
++  note: 'Current canvas is not a version until you save one.',
++};
++
++describe('Whiteboard Glass Wall', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    lensRunMock.mockImplementation((_domain: string, name: string) =>
++      Promise.resolve({ data: { ok: true, result: name === 'glass-detail' ? detail : board } }));
++  });
++
++  it('canvas: rooms once, sketch/clean lanes, winner circled from tally, explicit save', async () => {
++    render(<GlassWall />);
++    expect(await screen.findByText(/1 boards · 3 elements · 2 stickies/)).toBeInTheDocument();
++    for (const room of ['Boards', 'Canvas', 'Workshop', 'Shared', 'Templates']) {
++      expect(screen.getByRole('navigation', { name: 'Whiteboard rooms' })).toBeInTheDocument();
++      expect(screen.getAllByRole('button', { name: room }).length).toBeGreaterThanOrEqual(1);
++    }
++    expect(screen.getByText(/Dots appear only when a vote is recorded/)).toBeInTheDocument();
++    expect(screen.getByText('Sketch → clean flow')).toBeInTheDocument();
++    expect(screen.getAllByText(/Guided first board/).length).toBeGreaterThanOrEqual(2);
++    expect(screen.getByText(/Winner · 1/)).toBeInTheDocument();
++    expect(screen.getByText(/1 voted of 1 who can open this board/)).toBeInTheDocument();
++    expect(screen.getByText(/Bars sum to 1/)).toBeInTheDocument();
++    expect(screen.getByText(/Saved state matches the server record/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Words for the next element'), { target: { value: 'Checklist that builds itself' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Sticky' }));
++    expect(await screen.findByText(/Unsaved edits on the glass/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Save board' })).not.toBeDisabled();
++  });
++
++  it('workshop/shared/templates honesty', async () => {
++    render(<GlassWall />);
++    await screen.findByText(/1 boards · 3 elements/);
++    fireEvent.click(screen.getByRole('button', { name: 'Workshop' }));
++    expect(screen.getByRole('button', { name: 'Vote for Buddy check-in' })).toBeInTheDocument();
++    expect(screen.getByText(/not AI/)).toBeInTheDocument();
++    expect(screen.getByText(/Cards follow a unique winner|leads with 1 of 1/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'Shared' }));
++    expect(screen.getByText(/real grant, not a link/)).toBeInTheDocument();
++    expect(screen.getByText(/Knowing a board id is not membership/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
++    expect(screen.getByText(/scaffold frames with labels only/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Sprint retrospective/).length).toBeGreaterThanOrEqual(1);
++  });
++});
+diff --git a/docs/lens-dossiers/whiteboard.md b/docs/lens-dossiers/whiteboard.md
+index d32c30df53..4482d64708 100644
+--- a/docs/lens-dossiers/whiteboard.md
++++ b/docs/lens-dossiers/whiteboard.md
+@@ -1,94 +1,156 @@
+-# Lens dossier — Whiteboard
+-
+-Drafted by B2 at the disposition of the lens's CB-1451 tickets
+-(2026-11-29, against main 9ff75eadd2). Evidence levels are marked
+-honestly: the three claimed tickets are security properties read in
+-code per their own terms; the rest of the surface is code-mapped from
+-the same read, not live-walked by this seat.
+-
+-## 1. Purpose
+-A collaborative drawing/thinking canvas. Private boards are a
+-per-user workspace; shared boards are real-time multiplayer (scene +
+-cursors + votes) for invited participants; a platform-ACL layer adds
+-named view/edit grants on individual boards. A second, DTU-backed
+-canvas path (server.js `whiteboard.create/update/get`) stores a
+-board as a DTU with lineage to linked DTUs.
+-
+-## 2. Layout map
+-- Domain surface (server/domains/whiteboard.js): templates (6
+-  starters: SWOT, retro, journey, mind map, …) · private boards
+-  (list/save/load/delete/restore/trash/duplicate) · sharing
+-  (share-board, shared-list, join/leave-shared, board-grant/revoke/
+-  access/shared-with-me) · realtime (broadcast-scene,
+-  broadcast-cursor) · meeting timer · votes (private + shared) ·
+-  comments · AI assists (vision, shapeDetect, layoutOptimize,
+-  clusterGroup, ai-cluster-stickies, ai-summarize-board,
+-  ai-generate-board) · export (board-export-json, exportPrep).
+-- Realtime rooms: `whiteboard:<boardId>` on socket.io for shared
+-  boards; `user:<id>` for owner-scoped notices.
+-- The lens's front end loads boards through the domain actions; the
+-  historical ErrorState failure (any of four queries erroring
+-  replaced the whole lens) was fixed in the walk-3 item-1 build and
+-  deployed live (PR #2402).
+-
+-## 3. Data
+-- STATE.whiteboardLens.boards: Map<userId, Map<boardId, board>> —
+-  private boards.
+-- STATE.whiteboardLens.sharedBoards: Map<boardId, { id, title,
+-  scene, ownerId, participants: Set<userId>, createdAt, updatedAt }>.
+-  Participants normalize from array/object shapes on read
+-  (wbParticipants) because a save/restore round-trip loses the Set.
+-- Platform ACL (lib artifact-acl): per-board view/edit grants,
+-  owner-administered (board-grant/board-revoke), read by
+-  findBoardForUser / wbWriteRefusal (a view-only grantee is refused
+-  at mutating call sites with the reason stated).
+-- DTU path: STATE.dtus entries with machine.kind "whiteboard",
+-  visibility private, ownerId stamped at creation; shadows mirrored
+-  for search (_wbSyncShadows / _wbAttachMirror).
+-
+-## 4. Core actions — status with evidence
+-- Socket room membership (FIX-whiteboard-001): WORKING (code +
+-  test) — joins to `whiteboard:<id>` are gated by
+-  whiteboardRoomAllowed (owner/participant; owner-only for private
+-  boards; "knowing the id is not membership"); the repo's
+-  whiteboard-room-membership.test.js passes against main-now.
+-- join-shared admission (FIX-whiteboard-002): WORKING (code) —
+-  non-members are refused "not_a_member" before any mutation;
+-  participants are seeded only by the owner (share-board invite
+-  list, board-grant via the platform ACL).
+-- Autosave notice scoping (FIX-whiteboard-003): WORKING (code) —
+-  whiteboard.update emits `whiteboard:updated` to the owner's
+-  `user:<id>` room only; the payload is metadata (id + element
+-  count), no scene content.
+-- broadcast-scene / broadcast-cursor: participant-gated in code
+-  ("not a participant" refusals) and room-scoped.
+-- Everything else on the surface (templates, votes, timer, comments,
+-  AI assists, exports): code-mapped, not dispositioned by this
+-  claim; no CB-1451 tickets stand against them.
+-
+-## 5. Check specs
+-~/workspace/b2-audit/cb1451/check-specs-whiteboard.md (the three
+-properties with their code + test evidence), to be rendered in
+-docs/WALK_CHECKS.md format with the wave paperwork.
+-
+-## 6. Known gaps
+-- Room helper vs ACL: whiteboardRoomAllowed does not consult
+-  platform-ACL grants — a view/edit grantee who is not a participant
+-  gets no live room (fail-closed).
+-- Room helper vs restored state: it reads participants with
+-  `.has?.()` without the domain's shape normalization — after a
+-  restore, a legitimate participant can be refused until the domain
+-  next touches the board (fail-closed).
+-- whiteboard:updated edge paths: an ownerless legacy DTU still takes
+-  realtimeEmit's global tier (userId ""), and the native-WebSocket
+-  fallback calls realtimeEmitNative without the scoping opts.
+-- lookup parity: none of these gaps expose content; all err toward
+-  refusal or metadata-only exposure.
+-
+-## 7. Redesign notes
+-None offered — look and feel are the founder's call. Structural
+-observations only: the lens carries two storage paths (STATE boards
+-for the collab surface, DTU boards for the canvas path) whose
+-membership stories differ (participants/ACL vs owner visibility);
+-any future redesign brief should name which path a surface belongs
+-to before layout work starts.
++# Whiteboard — The Glass Wall dossier
++
++## 1. Identity and approved look
++
++Whiteboard is **The Glass Wall**: frosted-glass canvas in pale blue-grey
++daylight, sketch lane converting to clean flow across a dashed boundary,
++liquid-chalk stickies, and teal-green as the sole primary action colour.
++Option C was picked by Ramaj on 2026-12-22 09:14 ET; the v2 concept
++(`concept-glasswall-v2.webp`, cleaner and more advanced at his direction)
++was **approved by Ramaj on 2026-12-22 09:20 ET**. The concept is a layout
++target only — its invented board content, initials, presence circles,
++128-of-340 vote and duplicate winner card are not data and are not
++reproduced. There is one winner source: the recorded tally.
++
++Signature: the **winner is circled in teal only when the recorded tally
++has a unique maximum**. Dots appear only when a vote is recorded; one
++vote per person, changing it moves the dot.
++
++Rooms, once each: **Boards · Canvas · Workshop · Shared · Templates**.
++No new font was added; system sans with serif-italic sketch words.
++
++## 2. Product job and standalone use
++
++A person who has never heard of Concord can create boards (blank or from
++scaffold templates), place stickies/shapes/text/frames on a sketch lane,
++convert keepers to clean flow, drag and edit elements, save explicitly,
++keep and restore versions, comment and resolve pins, run a workshop vote
++with a real timer, group stickies by shared words with a labelled summary
++draft, share a copy with named participants or grant view/edit access,
++search, and export/import boards.
++
++The Canvas room is the concept hero: tool rail, glass canvas with the
++Sketch → clean flow boundary, right rail Workshop vote / Versions /
++Comments, and one plain next-step bar whose sole primary is Save board
++while dirty or Make cards when a unique winner exists.
++
++## 3. Data model, provenance, and legacy preservation
++
++The redesign adds `glass-*` macros in `server/domains/whiteboard.js` over
++the existing substrate: per-user boards (`scene.elements`), shared boards
++with participants, platform-ACL grants, presence pings and templates read
++through the glass board/detail. A per-board glass record adds versions,
++comments, one-vote-per-person votes, timer and Projects/Calendar receipts.
++Legacy elements (`kind`/`type`, `text`/`label`, `w`/`width`) normalize on
++read without mutating the stored scene until an explicit save.
++
++Counts reconcile on a stated basis: boards/elements/stickies/open
++comments/votes count live own boards, trash counted separately, shared
++boards listed apart; tally bars sum to total recorded votes and the
++denominator is people who can open the board (participants, minimum the
++voters themselves). Presence counts only real pings inside 30 seconds.
++
++Old WhiteboardStudio/workbench/collab/moodboard panels remain in
++`components/whiteboard/` unmounted (do-not-rewire in the route shell).
++Their records are preserved where a surface is unsurfaced below. No
++shared menu, top bar, Home, manifest or shared hooks were touched;
++manifest label/tier is held for the Home pass.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Form-first boards: title required, duplicate live titles refused, no
++  silent Untitled accumulation. Templates are scaffold frame labels only,
++  named as such; no ideas, votes or counts are written for you.
++- Explicit save only. Unsaved edits are labelled as only on this glass;
++  no autosave or unverified "Saved" indicator is claimed. Save validates
++  element kinds, words (blank stickies/shapes refused), ids and
++  position/size bounds; a refused save changes nothing.
++- Versions keep the saved canvas only (save is disabled while dirty in
++  the UI and the server snapshots stored elements); restore first keeps a
++  Before-restore copy, so restoring never silently destroys wording.
++- Votes land only on real stickies of a board the caller can open.
++  Shapes/frames are not vote options. One vote per person; re-voting
++  moves the dot. Tie or zero votes means no winner is claimed and Make
++  cards refuses rather than inventing one.
++- Comments pin to real elements or the whole board, resolve/reopen keeps
++  the words, and notify nobody.
++- Grouping is deterministic shared-word overlap on this server, labelled
++  "not AI — check before using"; nothing moves or saves. The summary is a
++  draft quoting stickies and recorded votes; it joins the board only as
++  an unsaved edit the person reviews and saves.
++- Timer remaining time derives from the server end time; stopping clears
++  it. No animated countdown is presented as server truth.
++- Sharing a copy adds named participants immediately — a real edit grant,
++  labelled as such, not a link; nobody is notified. The private original
++  stays the owner's. Named ACL grants keep view/edit semantics: view-only
++  grantees are refused at every write with the reason stated, and knowing
++  a board id is not membership. Presence is aggregate counts from real
++  TTL pings; no cursors are drawn from invented positions.
++- Delete is soft with exact-title confirmation; trash restores whole,
++  shared copies unchanged. Duplicate copies elements only — votes,
++  comments and versions stay with the original. Export carries provenance
++  and excludes participant/voter identities (votes as aggregates). Import
++  dedupes by title, names rejected rows, and imported boards carry no
++  votes/comments/versions. Cross-user isolation is pinned.
++
++## 5. Ecosystem connections
++
++Counted connections: **Projects** and **Calendar**. "Make cards" sends
++the unique winning sticky through the existing `projects.project-create`
++/ `projects.task-create` dispatch (creating the named project only as the
++operator directed, or using their existing same-name project and saying
++so), stores the task receipt with board/vote provenance in the task
++description, and dedupes on re-send. "Session in Calendar" calls
++`calendar.events-create`, stores the event id, dedupes by date plus
++title, and claims no push reminder; absent/failed dispatch is explicitly
++record-only.
++
++Link-only, labelled and not counted: Write-up in Docs (nothing copied
++automatically) and Export to your computer via the provenance download.
++
++## 6. Unsurfaced and unbuilt, named
++
++Unsurfaced with records preserved where they exist: freehand pen strokes
++from the old canvas model, publish-as-blueprint, reactions, presentation
++build, connector/embed/frame macro panels, AI cluster/summarize/generate
++macros, vision/shape-detect/layout analysis, ops/CRDT sync, raster export
++planning, and the old studio/workbench/collab/moodboard panels.
++
++Unbuilt, named in the UI footer: freehand pen drawing in the Glass Wall,
++image uploads, realtime co-editing cursors beyond 30-second presence
++pings, AI board generation or AI summaries, and signed-out board viewing.
++
++Held shared items: manifest label/tier/icon for the Home pass; concept
++picture binary for a later PR (`concept-glasswall-v2.webp` in the
++approved-looks package).
++
++## 7. Verification
++
++Pins-first server honesty suite:
++`server/tests/whiteboard-glasswall-honesty.test.js` — 9 tests covering
++empty aggregate/create/template/isolation, explicit-save validation and
++lane/kind counts, version restore, comments, one-vote tally/winner,
++Projects cards + Calendar dedupe, timer/cluster/summary honesty,
++share/export/import, and soft delete/trash/duplicate.
++
++Frontend suite: `concord-frontend/tests/whiteboard-glasswall.test.tsx` —
++rooms, sketch/clean lanes, winner from tally, dirty-save honesty, and
++Workshop/Shared/Templates honesty copy; existing whiteboard panel suites
++remain for the unmounted panels.
++
++Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++with exact walk/test counts, screenshot paths, base/head and held items.
++Readiness remains **Not ready** until a later push choice after Home/stack
++clears, Ramaj merges/deploys, and an independent live second walk passes on
++desktop and fresh-load 390px.
++
++## 8. Product Standard classification
++
++Classification: **standalone workshop canvas, money off**. One identity,
++rooms once, sole teal action colour, honest empty/dirty/tie states,
++server-confirmed winner/save/version signatures, traceable counts,
++provenance on cards/calendar/export/import, named unsurfaced substrate,
++and no invented boards, votes, presence, summaries or access. It is not a
++realtime co-editor, AI generator or public board host, and must not be
++described as one. Final classification for release remains **Not ready**
++pending merge, deploy and independent live proof as stated above.
+diff --git a/docs/lens-handoffs/whiteboard-handoff.md b/docs/lens-handoffs/whiteboard-handoff.md
+new file mode 100644
+index 0000000000..1f41b43926
+--- /dev/null
++++ b/docs/lens-handoffs/whiteboard-handoff.md
+@@ -0,0 +1,67 @@
++# Handoff — Whiteboard · The Glass Wall (`redesign/whiteboard`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Whiteboard
++- GitHub branch: `redesign/whiteboard` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `3bf5797ad36a2452167befdd29b3152b03b37628`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/whiteboard/APPROVED-LOOK.md`
++- Concept picture: `concept-glasswall-v2.webp`, `concept-glasswall.webp` in `~/workspace/lens-redesign/whiteboard/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/whiteboard-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/whiteboard/page.tsx` (M)
++- `concord-frontend/components/whiteboard/GlassWall.tsx` (A)
++- `concord-frontend/tests/whiteboard-glasswall.test.tsx` (A)
++- `docs/lens-dossiers/whiteboard.md` (M)
++- `server/domains/whiteboard.js` (M)
++- `server/tests/whiteboard-glasswall-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/whiteboard-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Whiteboard — The Glass Wall (Tier 1) DONE local
++- Branch local/whiteboard-held-20261224 head 3bf5797ad36a base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (6): server/domains/whiteboard.js (+glass-* macros on existing boards/sharedBoards/ACL grants/presence/templates substrate; per-board versions/comments/votes/timer/receipts), server/tests/whiteboard-glasswall-honesty.test.js, concord-frontend/app/lenses/whiteboard/page.tsx (thin shell; old studio/workbench/collab panels unmounted do-not-rewire), components/whiteboard/GlassWall.tsx, tests/whiteboard-glasswall.test.tsx, docs/lens-dossiers/whiteboard.md. No shared menu/top/Home/manifest/hooks; no new font.
++- Walk 23/23 exact-final after second polish, populated TEST account: honest empty glass rooms once dots/no-autosave → board Onboarding ideas → 3 sketch stickies + clean shape, unsaved labelled → explicit Save 4 elements/3 stickies counts reconcile → version v1 → comment pin open → resolve counts → vote Buddy then move to Guided (one vote, winner unique, bars sum to 1) → timer server-end derived → stop → shared-word cluster labelled not AI, summary draft quotes winner → Calendar confirmed+deduped → Make cards Projects ONBO-1 + dedupe → card verified in Projects receiving UI (first-run picker handled) → share copy 2 can open real grant, nobody notified → presence 1 here real ping → template retro scaffold frames → search guided matched element → import 1/1 deduped/1 rejected → export content-verified (provenance, 4 elements, tally 1 winner Guided, no voter/participant ids), fresh-load true-390 new context all 5 rooms overflow 0, zero page errors. Evidence ~/workspace/whiteboard-build/screenshots/ 00 side-by-side, 01–07 + 03b Projects receiving + concept; CONCEPT-CRITIQUE.md; walk.mjs; walk-final.log + walk-final-run.log; export-download.json.
++- Tests: server 135/135 all 16 whiteboard suites (9 new glass honesty + 126 existing acl/blueprint/brain/parity/error/honest-save/keep/publish/room/soft-delete/counts/store/scope/voting); frontend 37/37 (2 new glasswall + 35 existing stale-autopick/keep-menu/music-removal/selection/sharing/studio-owner/w120-load); eslint touched 0 errors/37 any-warnings. Full typecheck not claimed.
++- Honesty: dots only on recorded votes, one per person re-vote moves dot, shapes not vote options, tie/no-vote no winner and Make cards refuses; winner circled from single tally source; explicit save only, blank/unknown/out-of-range elements refuse whole save; templates scaffold labels only; versions saved-canvas only with Before-restore; comments pin real elements notify nobody; grouping deterministic shared words labelled not AI, summary draft joins only as reviewed unsaved edit; timer derived from server endsAt; share adds participants immediately real edit grant not a link, private original stays owner's, view grants refused at writes, board id is not membership; presence aggregate real 30s pings no invented cursors; soft delete exact title, duplicate elements only; export excludes voter/participant ids; import dedupe/rejections, no votes/comments/versions invented; legacy elements normalize on read; cross-user isolation pinned.
++- Held: manifest label/tier/icon Home pass; concept picture binary for PR (concept-glasswall-v2.webp); Docs write-up link-only labelled (Projects + Calendar counted transfers).
++- Unsurfaced/unbuilt named: freehand pen drawing, image uploads, realtime co-editing cursors beyond presence pings, AI generate/summarize/cluster macros, vision/shape-detect/layout analysis, publish-as-blueprint, reactions, presentation build, connector/embed/frame macro panels, ops/CRDT sync, raster export planning, old studio/workbench/collab/moodboard panels, signed-out board viewing.
++- Remaining after Whiteboard: 44 of 50 (Tier 1: 11, Tier 3: 33). Next: Forecast.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Whiteboard: The Glass Wall (held redesign, money off)`
++
++Body outline:
++- One app: Whiteboard redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/whiteboard.js b/server/domains/whiteboard.js
+index becbd8ac31..04312805d3 100644
+--- a/server/domains/whiteboard.js
++++ b/server/domains/whiteboard.js
+@@ -2133,4 +2133,546 @@ export default function registerWhiteboardActions(registerLensAction) {
+     }
+     return { ok: true, result: { userId, archetypes } };
+   });
++  // ═══════════════════════════════════════════════════════════════
++  //  The Glass Wall (approved Ramaj 2026-12-22) — glass-* macros over
++  //  the existing boards/sharedBoards substrate. Explicit save only;
++  //  dots appear only when a vote is recorded; winner is the unique
++  //  tally maximum; presence is real TTL pings, aggregate only.
++  // ═══════════════════════════════════════════════════════════════
++  const GLASS_KINDS = ["sticky", "shape", "rectangle", "ellipse", "diamond", "text", "frame"];
++  const GLASS_COLORS = ["yellow", "blue", "pink", "green", "white", "grey"];
++  const GLASS_NOTE = "Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.";
++  function glassStore(s) {
++    if (!s.glassBoards) s.glassBoards = new Map(); // boardId -> {versions,comments,votes,timer,receipts}
++    return s.glassBoards;
++  }
++  function glassRec(s, boardId) {
++    const store = glassStore(s);
++    if (!store.has(boardId)) store.set(boardId, { versions: [], comments: [], votes: {}, timer: null, receipts: { cards: {}, calendar: [] } });
++    const rec = store.get(boardId);
++    if (!Array.isArray(rec.versions)) rec.versions = [];
++    if (!Array.isArray(rec.comments)) rec.comments = [];
++    if (!rec.votes || typeof rec.votes !== "object") rec.votes = {};
++    if (!rec.receipts) rec.receipts = { cards: {}, calendar: [] };
++    if (!rec.receipts.cards) rec.receipts.cards = {};
++    if (!Array.isArray(rec.receipts.calendar)) rec.receipts.calendar = [];
++    return rec;
++  }
++  function glassClean(v, max = 200) { return String(v ?? "").trim().slice(0, max); }
++  function glassElements(board) {
++    const els = Array.isArray(board?.scene?.elements) ? board.scene.elements : [];
++    return els.map((el, i) => {
++      const kindRaw = String(el.kind || el.type || "shape").toLowerCase();
++      const kind = kindRaw === "notecard" ? "sticky" : GLASS_KINDS.includes(kindRaw) ? kindRaw : "shape";
++      return {
++        id: String(el.id || `el_${i + 1}`),
++        kind,
++        lane: el.lane === "clean" ? "clean" : "sketch",
++        text: String(el.text ?? el.label ?? "").slice(0, 500),
++        x: Number.isFinite(Number(el.x)) ? Number(el.x) : 0,
++        y: Number.isFinite(Number(el.y)) ? Number(el.y) : 0,
++        w: Number.isFinite(Number(el.w ?? el.width)) ? Number(el.w ?? el.width) : 180,
++        h: Number.isFinite(Number(el.h ?? el.height)) ? Number(el.h ?? el.height) : 110,
++        color: GLASS_COLORS.includes(el.color) ? el.color : "yellow",
++      };
++    });
++  }
++  function glassValidateElements(raw) {
++    if (!Array.isArray(raw)) return { error: "elements must be a list" };
++    if (raw.length > 300) return { error: "A board holds at most 300 elements in the Glass Wall." };
++    const seen = new Set(); const out = [];
++    for (const el of raw) {
++      const kind = String(el?.kind || "").toLowerCase();
++      if (!GLASS_KINDS.includes(kind)) return { error: `Unknown element kind "${kind}" — nothing was saved.` };
++      const text = glassClean(el.text ?? el.label, 500);
++      if (!text) return { error: "Every element needs words — blank stickies and shapes are refused, nothing was saved." };
++      const id = glassClean(el.id, 80) || nextWbId("el");
++      if (!/^[A-Za-z0-9._-]+$/.test(id)) return { error: "Element ids may use letters, digits, dot, underscore and dash only." };
++      if (seen.has(id)) return { error: `Duplicate element id "${id}" — nothing was saved.` };
++      seen.add(id);
++      const x = Number(el.x), y = Number(el.y), w = Number(el.w), h = Number(el.h);
++      if (![x, y, w, h].every(Number.isFinite) || x < -2000 || x > 4000 || y < -2000 || y > 4000 || w < 40 || w > 1200 || h < 30 || h > 1200) {
++        return { error: "Element position/size is out of range — nothing was saved." };
++      }
++      out.push({ id, kind, lane: el.lane === "clean" ? "clean" : "sketch", text, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color: GLASS_COLORS.includes(el.color) ? el.color : "yellow" });
++    }
++    return { elements: out };
++  }
++  function glassBoardView(s, board, scope) {
++    const els = glassElements(board);
++    const rec = glassRec(s, board.id);
++    return {
++      id: board.id, title: board.title, scope: scope || "own",
++      elementCount: els.length,
++      stickyCount: els.filter((e) => e.kind === "sticky").length,
++      sketchCount: els.filter((e) => e.lane === "sketch").length,
++      cleanCount: els.filter((e) => e.lane === "clean").length,
++      versionCount: rec.versions.length,
++      openComments: rec.comments.filter((c) => !c.resolved).length,
++      totalVotes: Object.keys(rec.votes).length,
++      participantCount: board.participants ? wbParticipants(board).size : 1,
++      createdAt: board.createdAt, updatedAt: board.updatedAt,
++      deletedAt: board.deletedAt || null,
++    };
++  }
++  function glassTally(s, board) {
++    const els = glassElements(board).filter((e) => e.kind === "sticky");
++    const rec = glassRec(s, board.id);
++    const counts = {};
++    for (const elementId of Object.values(rec.votes)) counts[elementId] = (counts[elementId] || 0) + 1;
++    const options = els.map((e) => ({ elementId: e.id, text: e.text, votes: counts[e.id] || 0 }))
++      .sort((a, b) => b.votes - a.votes || a.text.localeCompare(b.text));
++    const totalVotes = options.reduce((n, o) => n + o.votes, 0);
++    const max = options.length ? options[0].votes : 0;
++    const leaders = options.filter((o) => o.votes === max && max > 0);
++    const participantCount = board.participants ? wbParticipants(board).size : 1;
++    return {
++      options, totalVotes,
++      winner: leaders.length === 1 ? leaders[0] : null,
++      tied: leaders.length > 1 ? leaders.map((o) => o.elementId) : [],
++      participantCount,
++      basis: `One vote per person; changing your vote moves it. ${totalVotes} voted of ${Math.max(participantCount, totalVotes)} people who can open this board. Bars sum to ${totalVotes}.`,
++    };
++  }
++  function glassLookup(s, userId, id, write) {
++    const lookup = findBoardForUser(s, userId, id);
++    if (!lookup) return { error: "board not found" };
++    if (write) { const refusal = wbWriteRefusal(lookup); if (refusal) return { error: refusal.error }; }
++    return lookup;
++  }
++  function glassCall(ctx, key, params) {
++    const fn = globalThis.__concordLensActions?.get?.(key);
++    return typeof fn === "function" ? fn(ctx, { id: null, data: params, meta: {} }, params) : null;
++  }
++
++  registerLensAction("whiteboard", "glass-board", (ctx, _a, _p = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const mine = [...(s.boards.get(userId)?.values() || [])];
++    const boards = mine.filter((b) => !b.deletedAt).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).map((b) => glassBoardView(s, b, "own"));
++    const trash = mine.filter((b) => b.deletedAt).map((b) => glassBoardView(s, b, "own"));
++    const sharedBoards = [...s.sharedBoards.values()]
++      .filter((b) => b.ownerId === userId || wbParticipants(b).has(userId))
++      .map((b) => glassBoardView(s, b, b.ownerId === userId ? "shared-owner" : "shared"));
++    const sharedWithMe = [];
++    const acl = wbAcl(ctx);
++    if (acl) {
++      const listed = acl.listSharedWith(userId);
++      for (const g of listed.ok ? listed.grants : []) {
++        const board = s.boards.get(g.ownerId)?.get(g.artifactId);
++        if (board && !board.deletedAt) sharedWithMe.push({ ...glassBoardView(s, board, "granted"), level: g.level });
++      }
++    }
++    return { ok: true, result: {
++      boards, trash, sharedBoards, sharedWithMe,
++      templates: Object.entries(TEMPLATES).map(([id, t]) => ({ id, name: t.name, elementCount: t.elements.length, labels: t.elements.map((e) => e.label) })),
++      aggregate: {
++        boards: boards.length, trash: trash.length, sharedBoards: sharedBoards.length, sharedWithMe: sharedWithMe.length,
++        elements: boards.reduce((n, b) => n + b.elementCount, 0),
++        stickies: boards.reduce((n, b) => n + b.stickyCount, 0),
++        openComments: boards.reduce((n, b) => n + b.openComments, 0),
++        votes: boards.reduce((n, b) => n + b.totalVotes, 0),
++        basis: "Counts from your live boards; trashed boards counted separately; shared boards listed apart.",
++      },
++      note: GLASS_NOTE,
++    } };
++  });
++
++  registerLensAction("whiteboard", "glass-detail", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), false);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const board = lookup.board; const rec = glassRec(s, board.id);
++    const pb = ensurePresenceBucket(s); const pmap = pb.get(board.id);
++    let present = 0;
++    if (pmap) { const now = Date.now(); for (const [uid, p] of pmap) { if (now - p.updatedAt > 30000) pmap.delete(uid); else present++; } }
++    let grants = null;
++    const acl = wbAcl(ctx);
++    if (acl && lookup.scope === "own") {
++      const listed = acl.listGrants(WB_BOARD_KIND, board.id, userId);
++      if (listed.ok) grants = listed.grants.map((g) => ({ granteeId: g.granteeId, username: wbUsername(ctx, g.granteeId), level: g.level, grantedAt: g.createdAt }));
++    }
++    return { ok: true, result: {
++      board: { ...glassBoardView(s, board, lookup.scope), elements: glassElements(board), level: lookup.level || (lookup.scope === "own" ? "owner" : "edit") },
++      versions: rec.versions.map((v, i) => ({ id: v.id, version: `v${rec.versions.length - i}`, label: v.label, elementCount: v.elements.length, createdAt: v.createdAt })),
++      comments: rec.comments.map((c) => ({ id: c.id, elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt, mine: c.authorId === userId })),
++      openComments: rec.comments.filter((c) => !c.resolved).length,
++      resolvedComments: rec.comments.filter((c) => c.resolved).length,
++      tally: glassTally(s, board),
++      myVote: rec.votes[userId] || null,
++      timer: rec.timer && new Date(rec.timer.endsAt).getTime() > Date.now() ? rec.timer : null,
++      presentCount: present,
++      grants,
++      cardsReceipts: Object.values(rec.receipts.cards),
++      note: "Current canvas is not a version until you save one. Presence counts only real pings from the last 30 seconds.",
++    } };
++  });
++
++  registerLensAction("whiteboard", "glass-create", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const title = glassClean(params.title, 80);
++    if (!title) return { ok: false, error: "Board title required — no silent Untitled boards." };
++    const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt);
++    if (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) return { ok: false, error: `A board named "${title}" already exists.` };
++    let elements = [];
++    let note = "Board created empty on the server. Nothing is pre-written for you.";
++    if (params.templateId) {
++      const t = TEMPLATES[String(params.templateId)];
++      if (!t) return { ok: false, error: `unknown template: ${params.templateId}` };
++      elements = t.elements.map((e) => ({ id: nextWbId("el"), kind: GLASS_KINDS.includes(e.kind) ? e.kind : "frame", lane: "sketch", text: e.label, x: Math.round(e.x / 2), y: Math.round(e.y / 2), w: Math.max(120, Math.round(e.w / 2)), h: Math.max(90, Math.round(e.h / 2)), color: "white" }));
++      note = `Board created from the ${t.name} template — scaffold labels only, no ideas were written for you.`;
++    }
++    if (!s.boards.has(userId)) s.boards.set(userId, new Map());
++    const board = { id: nextWbId("board"), title, scene: { elements, appState: {} }, origin: "glass", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
++    s.boards.get(userId).set(board.id, board);
++    saveWhiteboardState();
++    return { ok: true, result: { board: glassBoardView(s, board, "own"), note } };
++  });
++
++  registerLensAction("whiteboard", "glass-save", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const board = lookup.board;
++    const checked = glassValidateElements(params.elements);
++    if (checked.error) return { ok: false, error: checked.error };
++    if (params.title != null) {
++      const title = glassClean(params.title, 80);
++      if (!title) return { ok: false, error: "Board title cannot be blank — nothing was saved." };
++      if (lookup.scope === "own") {
++        const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt && b.id !== board.id);
++        if (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) return { ok: false, error: `A board named "${title}" already exists — nothing was saved.` };
++      }
++      board.title = title;
++    }
++    board.scene = { ...(board.scene || {}), elements: checked.elements, appState: board.scene?.appState || {} };
++    board.updatedAt = nowIsoWb();
++    saveWhiteboardState();
++    const view = glassBoardView(s, board, lookup.scope);
++    return { ok: true, result: { board: view, elementCount: view.elementCount, stickyCount: view.stickyCount, savedAt: board.updatedAt,
++      note: `Saved on the server (${board.updatedAt.slice(0, 10)}): ${view.elementCount} elements, ${view.stickyCount} stickies. No autosave is claimed — edits after this are unsaved until you save again.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-version-save", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const rec = glassRec(s, lookup.board.id);
++    const version = { id: nextWbId("ver"), label: glassClean(params.label, 80) || "Saved version", title: lookup.board.title, elements: glassElements(lookup.board), createdAt: nowIsoWb() };
++    rec.versions.unshift(version); rec.versions = rec.versions.slice(0, 50);
++    saveWhiteboardState();
++    return { ok: true, result: { version: { id: version.id, version: `v${rec.versions.length}`, label: version.label, elementCount: version.elements.length, createdAt: version.createdAt },
++      note: `Version v${rec.versions.length} saved on the server — restore keeps a Before-restore copy first.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-version-restore", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const board = lookup.board; const rec = glassRec(s, board.id);
++    const target = rec.versions.find((v) => v.id === String(params.versionId || ""));
++    if (!target) return { ok: false, error: "version not found" };
++    rec.versions.unshift({ id: nextWbId("ver"), label: "Before restore", title: board.title, elements: glassElements(board), createdAt: nowIsoWb() });
++    board.title = target.title;
++    board.scene = { ...(board.scene || {}), elements: JSON.parse(JSON.stringify(target.elements)), appState: board.scene?.appState || {} };
++    board.updatedAt = nowIsoWb();
++    saveWhiteboardState();
++    return { ok: true, result: {
++      board: { ...glassBoardView(s, board, lookup.scope), elements: glassElements(board) },
++      versions: rec.versions.map((v, i) => ({ id: v.id, version: `v${rec.versions.length - i}`, label: v.label, elementCount: v.elements.length, createdAt: v.createdAt })),
++      note: `Restored "${target.label}". The canvas it replaced was kept as Before restore.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-comment-add", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const body = glassClean(params.body, 1000);
++    if (!body) return { ok: false, error: "Comment words required." };
++    const elementId = params.elementId ? String(params.elementId) : null;
++    if (elementId && !glassElements(lookup.board).some((e) => e.id === elementId)) return { ok: false, error: "element not found on this board" };
++    const rec = glassRec(s, lookup.board.id);
++    const comment = { id: nextWbId("cmt"), elementId, body, resolved: false, authorId: userId, createdAt: nowIsoWb() };
++    rec.comments.push(comment);
++    saveWhiteboardState();
++    return { ok: true, result: { comment: { id: comment.id, elementId, body, resolved: false, createdAt: comment.createdAt },
++      note: "Comment recorded on the board. Nobody is notified from here." } };
++  });
++
++  registerLensAction("whiteboard", "glass-comment-resolve", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const rec = glassRec(s, lookup.board.id);
++    const comment = rec.comments.find((c) => c.id === String(params.commentId || ""));
++    if (!comment) return { ok: false, error: "comment not found" };
++    comment.resolved = params.resolved !== false;
++    saveWhiteboardState();
++    return { ok: true, result: { commentId: comment.id, resolved: comment.resolved,
++      openComments: rec.comments.filter((c) => !c.resolved).length,
++      note: comment.resolved ? "Comment marked resolved — the words stay on the board." : "Comment reopened." } };
++  });
++
++  registerLensAction("whiteboard", "glass-vote", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const elementId = String(params.elementId || "");
++    const el = glassElements(lookup.board).find((e) => e.id === elementId);
++    if (!el) return { ok: false, error: "element not found on this board" };
++    if (el.kind !== "sticky") return { ok: false, error: "Workshop votes land on stickies — shapes and frames are not vote options." };
++    const rec = glassRec(s, lookup.board.id);
++    rec.votes[userId] = elementId;
++    saveWhiteboardState();
++    const tally = glassTally(s, lookup.board);
++    return { ok: true, result: { ...tally, myVote: elementId,
++      note: `Vote recorded for "${el.text}". One vote per person — voting again moves your dot, it never doubles it.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-timer-start", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const minutes = Number(params.minutes);
++    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return { ok: false, error: "Timer runs 1–240 minutes." };
++    const rec = glassRec(s, lookup.board.id);
++    rec.timer = { label: glassClean(params.label, 60) || "Workshop timer", minutes: Math.round(minutes), startedAt: nowIsoWb(), endsAt: new Date(Date.now() + Math.round(minutes) * 60000).toISOString() };
++    saveWhiteboardState();
++    return { ok: true, result: { timer: rec.timer, note: `Timer running until ${rec.timer.endsAt.slice(11, 16)} UTC — remaining time is derived from that server end time, not animated.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-timer-stop", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    glassRec(s, lookup.board.id).timer = null;
++    saveWhiteboardState();
++    return { ok: true, result: { timer: null, note: "Timer stopped and cleared." } };
++  });
++
++  registerLensAction("whiteboard", "glass-cluster", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), false);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const stickies = glassElements(lookup.board).filter((e) => e.kind === "sticky");
++    const stop = new Set(["the", "and", "for", "with", "that", "this", "from", "into", "your", "you"]);
++    const words = (t) => [...new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !stop.has(w)))];
++    const groups = [];
++    for (const st of stickies) {
++      const ws = words(st.text);
++      const group = groups.find((g) => g.words.some((w) => ws.includes(w)));
++      if (group) { group.members.push({ elementId: st.id, text: st.text }); group.words = [...new Set([...group.words, ...ws])]; }
++      else groups.push({ words: ws, members: [{ elementId: st.id, text: st.text }] });
++    }
++    const tally = glassTally(s, lookup.board);
++    const summaryDraft = stickies.length
++      ? `${stickies.length} stickies on "${lookup.board.title}". ${tally.winner ? `Leading by recorded votes: "${tally.winner.text}" (${tally.winner.votes} of ${tally.totalVotes}).` : tally.totalVotes ? "Votes are tied — no winner is claimed." : "No votes recorded yet."} Groups by shared words: ${groups.map((g) => g.members.map((m) => `"${m.text}"`).join(", ")).join(" · ")}.`
++      : `No stickies on "${lookup.board.title}" yet — nothing to summarise.`;
++    return { ok: true, result: {
++      groups: groups.map((g) => ({ sharedWords: g.words.slice(0, 5), members: g.members })),
++      summaryDraft,
++      note: "Grouped by shared words on this server — deterministic word overlap, not AI. Check before using; nothing was moved or saved. The summary is a draft quoting your stickies and recorded votes; it joins the board only if you add it and save.",
++    } };
++  });
++
++  registerLensAction("whiteboard", "glass-make-cards", async (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const board = lookup.board; const rec = glassRec(s, board.id);
++    const tally = glassTally(s, board);
++    if (!tally.winner) return { ok: false, error: tally.totalVotes ? "Votes are tied — cards are made from a unique winner, so no winner is invented here." : "No votes recorded yet — dots appear only when a vote is recorded, and cards follow the winner." };
++    const existing = rec.receipts.cards[tally.winner.elementId];
++    if (existing) return { ok: true, result: { ...existing, deduped: true, note: `Already in Projects as ${existing.task.ref} — sending again made no duplicate card.` } };
++    const projectName = glassClean(params.projectName, 120);
++    if (!projectName) return { ok: false, error: "Name the Projects project the card should land in." };
++    let project = null; let projectNote = "";
++    const created = await glassCall(ctx, "projects.project-create", { name: projectName, description: `Cards from Whiteboard board "${board.title}".` });
++    if (created?.ok && created.result?.project) { project = created.result.project; projectNote = `created project "${projectName}"`; }
++    else {
++      const listed = await glassCall(ctx, "projects.project-list", {});
++      project = (listed?.result?.projects || []).find((p) => String(p.name).toLowerCase() === projectName.toLowerCase()) || null;
++      if (project) projectNote = `used your existing project "${project.name}"`;
++    }
++    if (!project) return { ok: false, error: "Projects did not confirm a project — no card was made and nothing is claimed." };
++    const taskRes = await glassCall(ctx, "projects.task-create", {
++      projectId: project.id, title: tally.winner.text,
++      description: `From Whiteboard (The Glass Wall) board "${board.title}" (${board.id}), winning sticky ${tally.winner.elementId} with ${tally.winner.votes} of ${tally.totalVotes} recorded workshop votes. The board keeps the original; this card is the follow-up.`,
++      labels: ["whiteboard"],
++    });
++    if (!taskRes?.ok || !taskRes.result?.task) return { ok: false, error: "Projects did not confirm the card — nothing is claimed as sent." };
++    const receipt = { elementId: tally.winner.elementId, text: tally.winner.text, votes: tally.winner.votes, totalVotes: tally.totalVotes,
++      project: { id: project.id, name: project.name, key: project.key || null },
++      task: { id: taskRes.result.task.id, ref: taskRes.result.task.ref, title: taskRes.result.task.title }, sentAt: nowIsoWb() };
++    rec.receipts.cards[tally.winner.elementId] = receipt;
++    saveWhiteboardState();
++    return { ok: true, result: { ...receipt, deduped: false,
++      note: `Winner "${tally.winner.text}" is now Projects card ${receipt.task.ref} (${projectNote}). The sticky stays on the board; sending again will not duplicate it.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-calendar", async (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), true);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const date = glassClean(params.date, 10);
++    const title = glassClean(params.title, 120) || `Workshop: ${lookup.board.title}`;
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { ok: false, error: "Session date must be a real YYYY-MM-DD date." };
++    const rec = glassRec(s, lookup.board.id);
++    const key = `${date}|${title.toLowerCase()}`;
++    const existing = rec.receipts.calendar.find((r) => r.key === key);
++    if (existing) return { ok: true, result: { confirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for that date and title — no duplicate session was made." } };
++    const r = await glassCall(ctx, "calendar.events-create", { title, description: `Whiteboard workshop on board "${lookup.board.title}" (${lookup.board.id}).`, start: `${date}T09:00:00.000Z`, end: `${date}T10:00:00.000Z`, allDay: false });
++    const eventId = r?.result?.event?.id || r?.result?.id || null;
++    if (!r?.ok || !eventId) return { ok: true, result: { confirmed: false, deduped: false, note: "Calendar did not confirm — this session is record-only here and no reminder is claimed." } };
++    rec.receipts.calendar.push({ key, date, title, eventId, sentAt: nowIsoWb() });
++    saveWhiteboardState();
++    return { ok: true, result: { confirmed: true, deduped: false, eventId, note: `Session block in Calendar on ${date}. No push reminder is claimed.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-share", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const id = String(params.id || "");
++    const priv = s.boards.get(userId)?.get(id);
++    if (!priv || priv.deletedAt) return { ok: false, error: "private board not found — only the owner promotes a board to shared" };
++    const invited = [...new Set((Array.isArray(params.userIds) ? params.userIds : []).map((u) => String(u || "").trim()).filter(Boolean))].filter((u) => u !== userId);
++    if (!invited.length) return { ok: false, error: "Name at least one participant user id — sharing with nobody changes nothing." };
++    const existingShared = [...s.sharedBoards.values()].find((b) => b.sourcePrivateId === id && b.ownerId === userId);
++    if (existingShared) {
++      const participants = wbParticipants(existingShared);
++      invited.forEach((u) => participants.add(u));
++      existingShared.scene = priv.scene; existingShared.title = priv.title; existingShared.updatedAt = nowIsoWb();
++      saveWhiteboardState();
++      return { ok: true, result: { sharedBoard: glassBoardView(s, existingShared, "shared-owner"), participantCount: participants.size,
++        note: `${participants.size} people can open and edit the shared copy, including you. Participants were added immediately — this is a real grant, not a link. The private original stays yours.` } };
++    }
++    const shared = { id: nextWbId("shared"), title: priv.title, scene: JSON.parse(JSON.stringify(priv.scene || { elements: [] })), ownerId: userId,
++      participants: new Set([userId, ...invited]), createdAt: nowIsoWb(), updatedAt: nowIsoWb(), sourcePrivateId: id };
++    s.sharedBoards.set(shared.id, shared);
++    saveWhiteboardState();
++    return { ok: true, result: { sharedBoard: glassBoardView(s, shared, "shared-owner"), participantCount: shared.participants.size,
++      note: `${shared.participants.size} people can open and edit the shared copy, including you. Participants were added immediately — this is a real grant, not a link. Nobody is notified from here. The private original stays yours.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-presence", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), false);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const pb = ensurePresenceBucket(s);
++    if (!pb.has(lookup.board.id)) pb.set(lookup.board.id, new Map());
++    pb.get(lookup.board.id).set(userId, { userId, name: glassClean(ctx?.actor?.displayName || ctx?.actor?.username || "You", 40), color: "#0e7c66", x: Number(params.x) || 0, y: Number(params.y) || 0, updatedAt: Date.now() });
++    const now = Date.now(); let present = 0;
++    for (const [uid, p] of pb.get(lookup.board.id)) { if (now - p.updatedAt > 30000) pb.get(lookup.board.id).delete(uid); else present++; }
++    return { ok: true, result: { presentCount: present, note: `${present} here by real pings in the last 30 seconds — stale cursors disappear, nobody is invented.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-duplicate", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const src = s.boards.get(userId)?.get(String(params.id || ""));
++    if (!src || src.deletedAt) return { ok: false, error: "board not found" };
++    let title = `${src.title} copy`; let n = 2;
++    const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt);
++    while (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) { title = `${src.title} copy ${n++}`; }
++    const board = { id: nextWbId("board"), title, scene: JSON.parse(JSON.stringify(src.scene || { elements: [] })), origin: "glass", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
++    s.boards.get(userId).set(board.id, board);
++    saveWhiteboardState();
++    return { ok: true, result: { board: glassBoardView(s, board, "own"), note: `Duplicated as "${title}" with its elements. Votes, comments and versions stay with the original.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-delete", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const board = s.boards.get(userId)?.get(String(params.id || ""));
++    if (!board || board.deletedAt) return { ok: false, error: "board not found" };
++    if (String(params.confirmTitle || "") !== board.title) return { ok: false, error: "Type the exact board title to move it to trash — nothing was deleted." };
++    board.deletedAt = nowIsoWb();
++    saveWhiteboardState();
++    return { ok: true, result: { deleted: board.id, note: `"${board.title}" is in trash with its elements, votes and versions. Restore brings it back whole; shared copies are separate and unchanged.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-restore", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const board = s.boards.get(userId)?.get(String(params.id || ""));
++    if (!board) return { ok: false, error: "board not found" };
++    if (!board.deletedAt) return { ok: false, error: "board is not in trash" };
++    board.deletedAt = null;
++    saveWhiteboardState();
++    return { ok: true, result: { restored: board.id, note: `"${board.title}" restored from trash whole.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-search", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const q = glassClean(params.query, 120).toLowerCase();
++    if (!q) return { ok: false, error: "Search words required." };
++    const results = [];
++    const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt);
++    const shared = [...s.sharedBoards.values()].filter((b) => b.ownerId === userId || wbParticipants(b).has(userId));
++    for (const board of [...mine, ...shared]) {
++      if (board.title.toLowerCase().includes(q)) results.push({ boardId: board.id, boardTitle: board.title, kind: "board", text: board.title, matchedIn: "title" });
++      for (const el of glassElements(board)) {
++        if (el.text.toLowerCase().includes(q)) results.push({ boardId: board.id, boardTitle: board.title, kind: el.kind, elementId: el.id, text: el.text, matchedIn: "element" });
++      }
++    }
++    return { ok: true, result: { results: results.slice(0, 50), count: results.length, note: `Showing ${Math.min(results.length, 50)} of ${results.length} matches across your boards and shared boards.` } };
++  });
++
++  registerLensAction("whiteboard", "glass-export", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const lookup = glassLookup(s, userId, String(params.id || ""), false);
++    if (lookup.error) return { ok: false, error: lookup.error };
++    const board = lookup.board; const rec = glassRec(s, board.id);
++    const payload = {
++      provenance: "Provenance: Whiteboard (The Glass Wall) export — operator records from Concord. Participant and voter identities are excluded; vote totals are aggregates.",
++      exportedAt: nowIsoWb(),
++      board: { title: board.title, createdAt: board.createdAt, updatedAt: board.updatedAt, elements: glassElements(board) },
++      versions: rec.versions.map((v, i) => ({ version: `v${rec.versions.length - i}`, label: v.label, createdAt: v.createdAt, elements: v.elements })),
++      comments: rec.comments.map((c) => ({ elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt })),
++      tally: (() => { const t = glassTally(s, board); return { options: t.options, totalVotes: t.totalVotes, winner: t.winner, basis: t.basis }; })(),
++    };
++    return { ok: true, result: { filename: `whiteboard-${board.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, content: JSON.stringify(payload, null, 2),
++      note: "Export downloaded with provenance. Participant and voter identities are excluded." } };
++  });
++
++  registerLensAction("whiteboard", "glass-import", (ctx, _a, params = {}) => {
++    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = wbActor(ctx);
++    const rows = Array.isArray(params.rows) ? params.rows : [];
++    if (!rows.length) return { ok: false, error: "Import needs at least one board row." };
++    if (!s.boards.has(userId)) s.boards.set(userId, new Map());
++    const mine = [...s.boards.get(userId).values()].filter((b) => !b.deletedAt);
++    let imported = 0, deduped = 0; const rejected = [];
++    rows.forEach((row, i) => {
++      const title = glassClean(row?.title, 80);
++      if (!title) { rejected.push({ row: i + 1, reason: "Board title required" }); return; }
++      if (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
++      const rawEls = Array.isArray(row.elements) ? row.elements.map((e) => ({ ...e, id: undefined })) : [];
++      const checked = glassValidateElements(rawEls);
++      if (checked.error) { rejected.push({ row: i + 1, reason: checked.error }); return; }
++      const board = { id: nextWbId("board"), title, scene: { elements: checked.elements, appState: {} }, origin: "glass-import", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
++      s.boards.get(userId).set(board.id, board);
++      mine.push(board); imported++;
++    });
++    saveWhiteboardState();
++    return { ok: true, result: { imported, deduped, rejected,
++      note: "Imported boards carry no votes, comments or versions — those start empty and are never invented." } };
++  });
++
+ }
+diff --git a/server/tests/whiteboard-glasswall-honesty.test.js b/server/tests/whiteboard-glasswall-honesty.test.js
+new file mode 100644
+index 0000000000..a84151a4fc
+--- /dev/null
++++ b/server/tests/whiteboard-glasswall-honesty.test.js
+@@ -0,0 +1,163 @@
++/**
++ * Whiteboard — The Glass Wall honesty pins.
++ * Run: node --test server/tests/whiteboard-glasswall-honesty.test.js
++ */
++import { test } from "node:test";
++import assert from "node:assert/strict";
++
++globalThis._concordSTATE = {};
++globalThis.STATE = globalThis._concordSTATE;
++const dispatchCalls = [];
++globalThis.__concordLensActions = new Map([
++  ["calendar.events-create", async (ctx, _a, params) => { dispatchCalls.push(["calendar", params]); return { ok: true, result: { event: { id: "evt_glass_1" } } }; }],
++  ["projects.project-create", async (ctx, _a, params) => { dispatchCalls.push(["project-create", params]); return { ok: true, result: { project: { id: "prj_glass_1", name: params.name, key: "GLAS" } } }; }],
++  ["projects.project-list", async () => ({ ok: true, result: { projects: [{ id: "prj_glass_1", name: "Onboarding cards", key: "GLAS" }] } })],
++  ["projects.task-create", async (ctx, _a, params) => { dispatchCalls.push(["task-create", params]); return { ok: true, result: { task: { id: "tsk_glass_1", ref: "GLAS-1", title: params.title } } }; }],
++]);
++
++const { default: registerWhiteboardActions } = await import("../domains/whiteboard.js");
++const actions = new Map();
++registerWhiteboardActions((domain, name, fn) => actions.set(name, fn));
++const call = (user, name, params = {}) => actions.get(name)({ actor: { userId: user }, userId: user }, { data: params }, params);
++const A = "glass-a", B = "glass-b";
++
++test("empty board aggregate, create duplicate refused, template scaffold named, isolation", async () => {
++  const empty = (await call(A, "glass-board")).result;
++  assert.equal(empty.aggregate.boards, 0);
++  assert.match(empty.note, /Dots appear only when a vote is recorded/);
++  assert.match(empty.note, /no autosave/i);
++  const created = (await call(A, "glass-create", { title: "Onboarding ideas" })).result;
++  assert.equal(created.board.elementCount, 0);
++  assert.equal((await call(A, "glass-create", { title: "onboarding ideas" })).ok, false);
++  assert.equal((await call(A, "glass-create", { title: "  " })).ok, false);
++  const tpl = (await call(A, "glass-create", { title: "Retro board", templateId: "retro" })).result;
++  assert.equal(tpl.board.elementCount, 3);
++  assert.match(tpl.note, /scaffold labels/i);
++  const other = (await call(B, "glass-board")).result;
++  assert.equal(other.aggregate.boards, 0);
++  assert.equal((await call(B, "glass-detail", { id: created.board.id })).ok, false);
++});
++
++test("explicit save validates elements, dirty honesty, counts by lane/kind", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const els = [
++    { id: "s1", kind: "sticky", lane: "sketch", text: "Guided first board", x: 10, y: 10, w: 180, h: 110, color: "yellow" },
++    { id: "s2", kind: "sticky", lane: "sketch", text: "Buddy check-in", x: 220, y: 10, w: 180, h: 110, color: "blue" },
++    { id: "f1", kind: "shape", lane: "clean", text: "New person joins", x: 520, y: 10, w: 200, h: 110, color: "white" },
++  ];
++  const bad = await call(A, "glass-save", { id: board.id, title: "Onboarding ideas", elements: [...els, { id: "x1", kind: "laser", text: "no", x: 0, y: 0, w: 100, h: 80 }] });
++  assert.equal(bad.ok, false);
++  assert.equal((await call(A, "glass-detail", { id: board.id })).result.board.elements.length, 0);
++  const blank = await call(A, "glass-save", { id: board.id, elements: [{ id: "s9", kind: "sticky", text: " ", x: 0, y: 0, w: 100, h: 80 }] });
++  assert.equal(blank.ok, false);
++  const saved = (await call(A, "glass-save", { id: board.id, title: "Onboarding ideas", elements: els })).result;
++  assert.equal(saved.elementCount, 3);
++  assert.equal(saved.stickyCount, 2);
++  assert.match(saved.note, /Saved on the server/);
++  assert.match(saved.note, /no autosave/i);
++  const detail = (await call(A, "glass-detail", { id: board.id })).result;
++  assert.equal(detail.board.elements.filter((e) => e.lane === "clean").length, 1);
++  assert.equal(detail.versions.length, 0);
++});
++
++test("version snapshot/restore keeps before-restore", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const v1 = (await call(A, "glass-version-save", { id: board.id, label: "Before vote" })).result;
++  assert.equal(v1.version.version, "v1");
++  const detail = (await call(A, "glass-detail", { id: board.id })).result;
++  const els = detail.board.elements.map((e) => e.id === "s1" ? { ...e, text: "Changed idea" } : e);
++  await call(A, "glass-save", { id: board.id, elements: els });
++  const restored = (await call(A, "glass-version-restore", { id: board.id, versionId: v1.version.id })).result;
++  assert.equal(restored.board.elements.find((e) => e.id === "s1").text, "Guided first board");
++  assert.equal(restored.versions.length, 2);
++  assert.match(restored.versions[0].label, /Before restore/);
++});
++
++test("comments open/resolved counts, resolve only target", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const c1 = (await call(A, "glass-comment-add", { id: board.id, elementId: "s1", body: "Check timing" })).result;
++  await call(A, "glass-comment-add", { id: board.id, body: "General note" });
++  assert.equal((await call(A, "glass-comment-add", { id: board.id, elementId: "nope", body: "x" })).ok, false);
++  let detail = (await call(A, "glass-detail", { id: board.id })).result;
++  assert.equal(detail.openComments, 2);
++  await call(A, "glass-comment-resolve", { id: board.id, commentId: c1.comment.id, resolved: true });
++  detail = (await call(A, "glass-detail", { id: board.id })).result;
++  assert.equal(detail.openComments, 1);
++  assert.equal(detail.resolvedComments, 1);
++});
++
++test("workshop vote one per person, tally sums to voters, winner unique only", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  let tally = (await call(A, "glass-vote", { id: board.id, elementId: "s2" })).result;
++  assert.equal(tally.totalVotes, 1);
++  assert.equal(tally.winner.elementId, "s2");
++  tally = (await call(A, "glass-vote", { id: board.id, elementId: "s1" })).result;
++  assert.equal(tally.totalVotes, 1); // moved, not double-counted
++  assert.equal(tally.options.find((o) => o.elementId === "s2").votes, 0);
++  assert.equal(tally.winner.elementId, "s1");
++  assert.match(tally.basis, /one vote per person/i);
++  assert.equal((await call(A, "glass-vote", { id: board.id, elementId: "f1" })).ok, false); // shapes are not vote options
++});
++
++test("make cards transfers winner to Projects once, deduped; calendar deduped", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const cards = (await call(A, "glass-make-cards", { id: board.id, projectName: "Onboarding cards" })).result;
++  assert.equal(cards.task.ref, "GLAS-1");
++  assert.match(cards.note, /Projects/);
++  const again = (await call(A, "glass-make-cards", { id: board.id, projectName: "Onboarding cards" })).result;
++  assert.equal(again.deduped, true);
++  assert.equal(dispatchCalls.filter((c) => c[0] === "task-create").length, 1);
++  assert.match(dispatchCalls.find((c) => c[0] === "task-create")[1].description, /Whiteboard/);
++  const cal = (await call(A, "glass-calendar", { id: board.id, date: "2027-01-15", title: "Workshop session" })).result;
++  assert.equal(cal.confirmed, true);
++  const cal2 = (await call(A, "glass-calendar", { id: board.id, date: "2027-01-15", title: "Workshop session" })).result;
++  assert.equal(cal2.deduped, true);
++  assert.equal(dispatchCalls.filter((c) => c[0] === "calendar").length, 1);
++});
++
++test("timer real endsAt, cluster deterministic labelled not AI, summary draft quoted", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const timer = (await call(A, "glass-timer-start", { id: board.id, minutes: 10, label: "Vote" })).result;
++  assert.ok(new Date(timer.timer.endsAt).getTime() > Date.now());
++  assert.equal((await call(A, "glass-timer-start", { id: board.id, minutes: 0 })).ok, false);
++  const cluster = (await call(A, "glass-cluster", { id: board.id })).result;
++  assert.match(cluster.note, /shared words/i);
++  assert.match(cluster.note, /not AI/i);
++  assert.match(cluster.summaryDraft, /Guided first board/);
++  const stopped = (await call(A, "glass-timer-stop", { id: board.id })).result;
++  assert.equal(stopped.timer, null);
++});
++
++test("share promotes with real participants, export excludes voter/participant ids, import dedupe", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Onboarding ideas");
++  const shared = (await call(A, "glass-share", { id: board.id, userIds: [B] })).result;
++  assert.equal(shared.participantCount, 2);
++  assert.match(shared.note, /can open and edit/i);
++  const bBoards = (await call(B, "glass-board")).result;
++  assert.ok(bBoards.sharedBoards.some((b) => b.id === shared.sharedBoard.id));
++  const exported = (await call(A, "glass-export", { id: board.id })).result;
++  assert.match(exported.content, /provenance/i);
++  assert.ok(!exported.content.includes(B));
++  assert.ok(!exported.content.includes(A));
++  const imp = (await call(A, "glass-import", { rows: [
++    { title: "Imported board", elements: [{ kind: "sticky", text: "Hello glass", x: 0, y: 0, w: 160, h: 100 }] },
++    { title: "Onboarding ideas", elements: [] },
++    { title: "", elements: [] },
++  ] })).result;
++  assert.equal(imp.imported, 1);
++  assert.equal(imp.deduped, 1);
++  assert.equal(imp.rejected.length, 1);
++});
++
++test("delete soft exact title, trash restore, duplicate copies elements", async () => {
++  const board = (await call(A, "glass-board")).result.boards.find((b) => b.title === "Imported board");
++  assert.equal((await call(A, "glass-delete", { id: board.id, confirmTitle: "wrong" })).ok, false);
++  const dup = (await call(A, "glass-duplicate", { id: board.id })).result;
++  assert.equal(dup.board.elementCount, 1);
++  await call(A, "glass-delete", { id: board.id, confirmTitle: "Imported board" });
++  let list = (await call(A, "glass-board")).result;
++  assert.ok(list.trash.some((b) => b.id === board.id));
++  await call(A, "glass-restore", { id: board.id });
++  list = (await call(A, "glass-board")).result;
++  assert.ok(list.boards.some((b) => b.id === board.id));
++});

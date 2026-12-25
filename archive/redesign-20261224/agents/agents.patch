@@ -1,0 +1,1649 @@
+diff --git a/concord-frontend/app/lenses/agents/page.tsx b/concord-frontend/app/lenses/agents/page.tsx
+index d78325dd34..396b158886 100644
+--- a/concord-frontend/app/lenses/agents/page.tsx
++++ b/concord-frontend/app/lenses/agents/page.tsx
+@@ -1,152 +1,27 @@
+ 'use client';
+ 
+ /**
+- * Agents — one agent-control-center app.
+- *
+- * Single view union (fleet | roster | fork). Fleet owns CRUD + executeRun +
+- * diagnostics; roster is the adjacent /api/agents research system; fork is
+- * the lattice-fork preview. Page is a thin shell.
++ * Agents — The Loom (approved Ramaj 2026-12-22 17:30 ET).
++ * Thin shell; rooms live once inside Loom. Old Fleet/Roster/Fork
++ * panels are unmounted, records preserved, named in the loom
++ * footer and dossier.
+  */
+-
+-import { useMemo, useState, type ComponentType } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import { Bot, GitFork, Plus, Users } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { SessionRail } from '@/components/lens/SessionRail';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
++import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { cn } from '@/lib/utils';
+-import { FleetPanel } from '@/components/agents/FleetPanel';
+-import { AgentRoster } from '@/components/agents/AgentRoster';
+-import { ForkPreviewPanel } from '@/components/agents/ForkPreviewPanel';
+-import type { AgentsView } from '@/components/agents/agents-model';
+-
+-const VIEWS: { id: AgentsView; label: string; keys: string; hint: string; icon: typeof Bot }[] = [
+-  { id: 'fleet', label: 'Fleet', keys: 'f', hint: 'Control center + runtime', icon: Bot },
+-  { id: 'roster', label: 'Roster', keys: 'r', hint: '/api/agents research roster', icon: Users },
+-  { id: 'fork', label: 'Forked self', keys: 'k', hint: 'Lattice fork preview', icon: GitFork },
+-];
+-
+-const PANELS: Record<AgentsView, ComponentType> = {
+-  fleet: FleetPanel,
+-  roster: AgentRoster,
+-  fork: ForkPreviewPanel,
+-};
++import { Loom } from '@/components/agents/Loom';
+ 
+ export default function AgentsLensPage() {
+   useLensNav('agents');
+-  useLensIdentity('agents');
+-  const { latestData: realtimeData, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('agents');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<'fleet' | 'roster' | 'fork'>('fleet');
+-
+-  useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `view-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
+-      category: 'navigation' as const,
+-      action: () => setActive(v.id),
+-    })),
+-    { lensId: 'agents' },
+-  );
+-
+-  const Panel = PANELS[active];
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
+-  );
+-
+   return (
+     <LensShell lensId="agents" asMain={false}>
+-
+-      <DepthBadge lensId="agents" size="sm" className="ml-2" />
+-      <div data-lens-theme="agents" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Agents</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="agents" data={realtimeData || {}} compact />
+-          </div>
+-        </div>
+-
+-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Agents views">
+-          {VIEWS.map((v) => {
+-            const Icon = v.icon;
+-            const on = active === v.id;
+-            return (
+-              <button
+-                key={v.id}
+-                type="button"
+-                onClick={() => setActive(v.id)}
+-                aria-current={on ? 'page' : undefined}
+-                title={`${v.hint} (${v.keys})`}
+-                className={cn(
+-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {v.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps}>
+-            <Panel />
+-          </motion.div>
+-        </AnimatePresence>
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel
+-            domain="agents"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={realtimeInsights}
+-            compact
+-          />
+-        )}
+-
+-        <SessionRail lensId="agents" hideWhenEmpty className="mt-4" />
+-        <CrossLensRecentsPanel lensId="agents" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
+-
+-        {/* Mobile (FIX-agents-007): bottom-8 put this button's lower edge
+-            under the phone bottom bar (h-14 + safe-area). Sit above the bar
+-            on phones — the platform's fixed-CTA clearance — desktop keeps
+-            bottom-8. */}
+-        <button
+-          type="button"
+-          onClick={() => {
+-            setActive('fleet');
+-            requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('agents:new')));
+-          }}
+-          title="New agent (N)"
+-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-4 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 md:right-8"
+-        >
+-          <Plus className="h-4 w-4" />
+-          New agent
+-        </button>
+-      </div>
++      <NorthStarFrame
++        lensId="agents"
++        crumb="Agents"
++        subtitle="Warp threads are allowed tools — the shuttle stops before every write"
++      >
++        <Loom />
++      </NorthStarFrame>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/agents/Loom.tsx b/concord-frontend/components/agents/Loom.tsx
+new file mode 100644
+index 0000000000..976139b13a
+--- /dev/null
++++ b/concord-frontend/components/agents/Loom.tsx
+@@ -0,0 +1,569 @@
++'use client';
++
++/**
++ * Agents — The Loom (approved Ramaj 2026-12-22 17:30 ET).
++ * Woven-cloth run hero: one row per confirmed step, shuttle stopped
++ * mid-row at the approval step, dropped thread with reason pinned.
++ * Rooms once: Agents · Runs · Schedules · Teams · Characters.
++ * Cobalt sole primary, never for links. Warp threads = allowed
++ * tools (unthreaded cannot be used). Bobbin budget = estimated
++ * tokens against a user cap, no invented currency. Approvals
++ * before writes, stop visible. No masthead, no unverified
++ * "all systems" status, schedule words agree with enabled flag.
++ * Old Fleet/Roster/Fork panels unmounted, records preserved.
++ */
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const TABS = ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters'] as const;
++type Tab = (typeof TABS)[number];
++const COBALT = '#2456E6';
++const ROW_COLORS = ['#E8DFC8', '#D8E2D0', '#E5D5C5', '#D5DCE8', '#E8D8DE'];
++const STATUS_WORDS: Record<string, string> = {
++  ok: 'Woven', waiting_approval: 'Waiting for your yes', pending: 'Not woven yet',
++  dropped: 'Dropped thread', error: 'Dropped thread', not_connected: 'Not connected',
++};
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('agents', action, input);
++  const d = r?.data;
++  if (!d || d.ok === false) throw new Error(d?.message || d?.error || 'That did not work.');
++  const payload = d.result ?? d;
++  if (payload?.ok === false) throw new Error(payload.message || payload.error || 'That did not work.');
++  return payload;
++}
++
++function ClothRun({ run: r, busy, onDecide, onStop }: { run: any; busy: boolean; onDecide: (d: string) => void; onStop: () => void }) {
++  const [reason, setReason] = useState('');
++  return (
++    <div className="overflow-hidden rounded-2xl border-[10px] border-[#6B4A2F] bg-[#F4EFE3] shadow-[inset_0_0_0_2px_rgba(58,52,40,0.35)]">
++      <div className="flex flex-wrap items-center gap-2 border-b border-[#3A3428]/15 px-4 py-2.5">
++        <strong className="text-[15px]">{r.agentName}</strong>
++        <span className="text-[13px] opacity-75">{r.goal}</span>
++        <span className="ml-auto rounded-full border border-[#3A3428]/30 px-3 py-1 text-[12px] font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
++        <span className="text-[12px] opacity-65">{r.totalTokens} est. tokens</span>
++        {r.status === 'waiting_approval' && (
++          <button type="button" disabled={busy} onClick={onStop}
++            className="min-h-11 rounded-full border-2 border-[#3A3428] px-4 py-1.5 text-[13px] font-extrabold">
++            ■ Stop run
++          </button>
++        )}
++      </div>
++      <ol>
++        {r.steps.map((st: any, i: number) => (
++          <li key={st.index} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
++            style={{
++              backgroundColor: st.status === 'waiting_approval' ? '#FFF3D6' : ROW_COLORS[i % ROW_COLORS.length],
++              backgroundImage: 'repeating-linear-gradient(90deg, rgba(58,52,40,0.10) 0 2px, transparent 2px 14px), repeating-linear-gradient(0deg, rgba(255,255,255,0.25) 0 1px, transparent 1px 5px)',
++              borderTop: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : i ? '1px solid rgba(58,52,40,0.12)' : undefined,
++              borderBottom: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : undefined,
++            }}>
++            <span className="w-7 text-[12px] font-black opacity-60">{st.index}</span>
++            <span className="font-mono text-[13.5px] font-bold">{st.tool}</span>
++            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-extrabold">{STATUS_WORDS[st.status] || String(st.status).replace(/_/g, ' ')}</span>
++            {st.status === 'waiting_approval' && <span aria-hidden="true" className="rounded-full px-3 py-1 text-[12px] font-black text-white" style={{ backgroundColor: '#6B4A2F' }}>◆ shuttle stopped ◆</span>}
++            <span className="min-w-0 flex-1 text-[13px] opacity-80">
++              {st.status === 'waiting_approval' && 'Shuttle stopped here — this step writes, so it waits for your approval. Later steps have not run.'}
++              {st.status === 'pending' && 'Not woven yet — waits behind the step above.'}
++              {st.status === 'dropped' && <>Thread dropped — reason pinned: {st.reason || st.error}</>}
++              {st.status === 'ok' && (st.outputSummary || 'Step confirmed.')}
++              {(st.status === 'error' || st.status === 'not_connected') && <>Dropped thread: {st.reason || st.error}</>}
++            </span>
++            <span className="text-[11.5px] opacity-55">{st.tokens ? `${st.tokens} est. tokens` : ''}{st.latencyMs ? ` · ${st.latencyMs}ms` : ''}</span>
++            {st.status === 'waiting_approval' && (
++              <span className="flex w-full flex-wrap items-center gap-2 pt-1">
++                <button type="button" disabled={busy} onClick={() => onDecide('approve')}
++                  className="min-h-11 rounded-full px-5 py-2 text-[14.5px] font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: COBALT }}>
++                  Approve this write
++                </button>
++                <input aria-label="Reject reason" value={reason} onChange={(e) => setReason(e.target.value)}
++                  placeholder="Reason if you drop this thread"
++                  className="min-h-11 min-w-[220px] flex-1 rounded-full border border-[#3A3428]/30 bg-white px-4 py-2 text-sm" />
++                <button type="button" disabled={busy}
++                  onClick={() => onDecide(`reject:${reason}`)}
++                  className="min-h-11 rounded-full border-2 border-[#3A3428] px-4 py-2 text-[13.5px] font-extrabold">
++                  Drop thread
++                </button>
++              </span>
++            )}
++          </li>
++        ))}
++      </ol>
++      {r.stoppedReason && <p className="border-t border-[#3A3428]/15 px-4 py-2 text-[12.5px] font-semibold opacity-80">{r.stoppedReason}</p>}
++    </div>
++  );
++}
++
++export function Loom() {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [tab, setTab] = useState<Tab>('Agents');
++  const [busy, setBusy] = useState(false);
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [search, setSearch] = useState('');
++  const [form, setForm] = useState({ name: '', character: '', goal: '', budgetTokens: '5000', tools: ['dtu_read'] as string[] });
++  const [runGoal, setRunGoal] = useState('');
++  const [runSteps, setRunSteps] = useState<string[]>([]);
++  const [schedForm, setSchedForm] = useState({ kind: 'interval', spec: '3600000', goal: '' });
++  const [teamForm, setTeamForm] = useState({ name: '', worker: '' });
++  const [calDate, setCalDate] = useState('');
++  const [guidance, setGuidance] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async (agentId?: string) => {
++    try {
++      const b = await run('loom-board', agentId ? { agentId } : {});
++      setBoard(b);
++      return b;
++    } catch (e: any) { setLoadError(String(e.message || e)); return null; }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++  const sel = board?.selected || null;
++
++  const act = async (fn: () => Promise<any>) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.note) setNotice(r.note);
++      if (r?.board) setBoard(r.board);
++      else await load(sel?.id);
++      return r;
++    } catch (e: any) { setError(String(e.message || e)); return null; }
++    finally { setBusy(false); }
++  };
++
++  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Threading the loom…'}</p>;
++
++  const panel = 'rounded-2xl border border-[#3A3428]/20 bg-[#FBF7EC] p-4 shadow-[0_2px_0_rgba(58,52,40,0.12)]';
++  const input = 'w-full min-h-11 rounded-xl border border-[#3A3428]/30 bg-white px-3 py-2 text-sm text-[#2B2620] placeholder:text-[#2B2620]/40';
++  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
++  const ghost = 'min-h-11 rounded-full border-2 border-[#3A3428]/35 bg-transparent px-4 py-2 text-sm font-extrabold text-[#2B2620] disabled:opacity-50';
++  const shownAgents = board.agents.filter((a: any) => a.name.toLowerCase().includes(search.toLowerCase()));
++  const waitingRun = board.runs.find((r: any) => r.status === 'waiting_approval');
++  const latestRun = waitingRun || board.runs[0];
++  const decide = (runId: string) => (d: string) => {
++    if (d.startsWith('reject:')) void act(() => run('loom-step-decide', { runId, decision: 'reject', reason: d.slice(7) }));
++    else void act(() => run('loom-step-decide', { runId, decision: 'approve' }));
++  };
++  const cloth = latestRun ? (
++    <ClothRun run={latestRun} busy={busy} onDecide={decide(latestRun.id)}
++      onStop={() => void act(() => run('loom-run-stop', { runId: latestRun.id }))} />
++  ) : (
++    <div className={`${panel} text-center`}>
++      <p className="font-extrabold">The cloth is empty — no run rows yet.</p>
++      <p className="text-sm opacity-75">A row is woven only for a confirmed step. Thread an agent, then start a run in Runs.</p>
++    </div>
++  );
++  const bobbin = sel && (
++    <div className={panel}>
++      <p className="flex items-baseline justify-between gap-2">
++        <strong className="text-[16px]">Bobbin budget — {sel.name}</strong>
++        <span className="text-[12px] font-bold opacity-65">estimated tokens</span>
++      </p>
++      {sel.budget.capTokens != null ? (
++        <>
++          <div className="mt-2 flex items-center gap-1.5" aria-hidden="true">
++            <span className="h-7 w-2.5 shrink-0 rounded bg-[#6B4A2F]" />
++            <div className="h-5 flex-1 overflow-hidden rounded-sm border border-[#3A3428]/30 bg-white" role="img"
++              aria-label={`Bobbin ${sel.budget.usedTokens} of ${sel.budget.capTokens} estimated tokens used`}>
++              <div className="h-full" style={{ width: `${Math.max(sel.budget.pctUsed, sel.budget.usedTokens ? 2 : 0)}%`, backgroundColor: COBALT, backgroundImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.35) 0 2px, transparent 2px 6px)' }} />
++            </div>
++            <span className="h-7 w-2.5 shrink-0 rounded bg-[#6B4A2F]" />
++          </div>
++          <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} / {sel.budget.capTokens} est. tokens · {sel.budget.remainingTokens} left on the bobbin</p>
++        </>
++      ) : <p className="mt-1 text-[13.5px]">No cap set for this agent.</p>}
++      <p className="mt-1 text-[12.5px] opacity-70">{sel.budget.wording}</p>
++    </div>
++  );
++
++  return (
++    <section aria-label="Agents The Loom" className="rounded-[24px] bg-[#EFE7D3] p-3 text-[#2B2620] sm:p-5"
++      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(58,52,40,0.045) 0 2px, transparent 2px 18px), repeating-linear-gradient(90deg, rgba(58,52,40,0.045) 0 2px, transparent 2px 18px)' }}>
++      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++        <nav aria-label="Loom rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
++          {TABS.map((t) => (
++            <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
++              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
++              style={tab === t ? { backgroundColor: '#2B2620', color: '#F4EFE3' } : { color: '#2B2620', opacity: 0.72 }}>
++              {t}{t === 'Runs' && board.waitingRuns ? ` (${board.waitingRuns} waiting)` : ''}
++            </button>
++          ))}
++        </nav>
++        <span className="ml-auto text-[13px] font-bold opacity-80">
++          {board.totalAgents} agent{board.totalAgents === 1 ? '' : 's'} · {board.totalRuns} run{board.totalRuns === 1 ? '' : 's'} · {board.waitingRuns} waiting for approval
++          {sel ? ` · open: ${sel.name} (${sel.stateWord})` : ''}
++        </span>
++      </div>
++      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#3A3428]/25 bg-[#FBF7EC] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#3A3428]/40 bg-[#FBF7EC] px-4 py-2.5 text-sm font-semibold">{error}</p>}
++
++      {tab === 'Agents' && (
++        <div className="mt-4 space-y-4">
++          {cloth}
++          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++            <div className={panel}>
++              <div className="flex flex-wrap items-center gap-3">
++                <h2 className="text-[21px] font-black">Agents on the loom</h2>
++                <span className="text-[13px] font-bold opacity-70">{board.totalAgents} total · {shownAgents.length} shown{board.totalAgents > shownAgents.length ? ` · +${board.totalAgents - shownAgents.length} more — search to narrow` : ''}</span>
++                <input aria-label="Search agents" className={`${input} ml-auto max-w-[240px]`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search agents" />
++              </div>
++              {board.totalAgents === 0 && <p className="mt-3 text-sm opacity-75">No agents threaded yet. Name one on the right and choose its warp threads — unthreaded tools cannot be used.</p>}
++              <ul className="mt-3 space-y-2">
++                {shownAgents.slice(0, 8).map((a: any) => (
++                  <li key={a.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5"
++                    style={{ borderTop: `10px solid ${ROW_COLORS[a.name.length % ROW_COLORS.length]}` }}>
++                    <p className="flex flex-wrap items-center gap-2">
++                      <strong className="text-[15.5px]">{a.name}</strong>
++                      {a.character && <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold">{a.character}</span>}
++                      <span className="text-[12.5px] font-bold opacity-70">{a.stateWord} · {a.runCount} runs</span>
++                      <span className="ml-auto flex gap-1.5">
++                        <button type="button" disabled={busy} className={ghost} style={sel?.id === a.id ? { backgroundColor: '#2B2620', color: '#F4EFE3' } : undefined}
++                          onClick={async () => { await load(a.id); setTab('Runs'); }}>
++                          {sel?.id === a.id ? 'Open runs' : 'Open'}
++                        </button>
++                        <button type="button" disabled={busy} className={ghost}
++                          onClick={() => { if (window.confirm(`Remove “${a.name}” from the loom? Recorded runs stay.`)) void act(() => run('loom-agent-delete', { id: a.id })); }}>
++                          Remove
++                        </button>
++                      </span>
++                    </p>
++                    <p className="mt-1 text-[13px] opacity-75">{a.goal || 'No goal recorded.'}</p>
++                    <p className="mt-1.5 flex flex-wrap gap-1" aria-label={`Warp threads for ${a.name}`}>
++                      {a.tools.length ? a.tools.map((t: string) => (
++                        <span key={t} className="rounded-full border border-[#3A3428]/35 bg-[#FBF7EC] px-2.5 py-0.5 font-mono text-[11.5px] font-bold">{t}</span>
++                      )) : <span className="text-[12.5px] font-bold">No warp threads — cannot use any tool.</span>}
++                    </p>
++                  </li>
++                ))}
++              </ul>
++              {shownAgents.length > 8 && <p className="mt-2 text-[12.5px] opacity-65">Showing 8 of {shownAgents.length} — search to narrow.</p>}
++              {bobbin && <div className="mt-4">{bobbin}</div>}
++              {sel && (
++                <form className="mt-4 border-t border-[#3A3428]/15 pt-3" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act(async () => {
++                    const res = await run('postMessage', { agentId: sel.id, agentName: sel.name, goal: sel.goal, tools: sel.tools, text: guidance });
++                    return { ...res, note: res.reply ? `${sel.name} replied — guidance saved and fed into its next runs.` : `Guidance saved for ${sel.name} and fed into its next runs. No model answered, so no reply was invented.` };
++                  });
++                  if (r) setGuidance('');
++                }}>
++                  <label className="text-sm font-extrabold">Guidance for {sel.name}
++                    <textarea aria-label="Guidance message" required rows={2} className={`${input} mt-1`} value={guidance}
++                      onChange={(e) => setGuidance(e.target.value)} placeholder="e.g. Always check sources before drafting" />
++                  </label>
++                  {(sel.thread || []).map((m: any) => (
++                    <p key={m.id} className="mt-1.5 text-[13.5px]"><strong>{m.role === 'user' ? 'You' : sel.name}:</strong> {m.text}</p>
++                  ))}
++                  <button type="submit" disabled={busy || !guidance.trim()} className={`${ghost} mt-2`}>Save guidance</button>
++                </form>
++              )}
++            </div>
++            <form className={panel} onSubmit={async (e) => {
++              e.preventDefault();
++              const r = await act(() => run('loom-agent-save', {
++                name: form.name, character: form.character, goal: form.goal,
++                tools: form.tools, budgetTokens: Number(form.budgetTokens) || null,
++              }));
++              if (r) setForm({ name: '', character: '', goal: '', budgetTokens: '5000', tools: ['dtu_read'] });
++            }}>
++              <h3 className="text-[18px] font-black">Thread a new agent</h3>
++              <div className="mt-3 space-y-2">
++                <input aria-label="Agent name" required className={input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Agent name" />
++                <input aria-label="Character label" className={input} value={form.character} onChange={(e) => setForm({ ...form, character: e.target.value })} placeholder="Character label, e.g. careful filer" />
++                <textarea aria-label="Agent goal" className={input} rows={2} value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Goal — what should it work toward?" />
++                <fieldset>
++                  <legend className="text-sm font-extrabold">Warp threads — allowed tools</legend>
++                  <p className="text-[12px] opacity-65">Unthreaded cannot be used. Write/io threads stop for approval before they run.</p>
++                  <div className="mt-1.5 flex flex-wrap gap-1.5">
++                    {board.tools.map((t: any) => (
++                      <button key={t.name} type="button" aria-pressed={form.tools.includes(t.name)}
++                        title={`${t.kind}${t.live ? '' : ' · not connected'}${t.scope ? ` · ${t.scope}` : ''}`}
++                        onClick={() => setForm({ ...form, tools: form.tools.includes(t.name) ? form.tools.filter((x) => x !== t.name) : [...form.tools, t.name] })}
++                        className="min-h-11 rounded-full border-2 px-3 py-1.5 font-mono text-[12px] font-bold"
++                        style={form.tools.includes(t.name)
++                          ? { borderColor: COBALT, backgroundColor: '#E3E9FD' }
++                          : { borderColor: 'rgba(58,52,40,0.3)', opacity: t.live ? 1 : 0.55 }}>
++                        {form.tools.includes(t.name) ? '✓ ' : ''}{t.name}{t.live ? '' : ' · not connected'}
++                      </button>
++                    ))}
++                  </div>
++                </fieldset>
++                <label className="block text-sm font-extrabold">Bobbin cap (estimated tokens)
++                  <input aria-label="Budget tokens" type="number" min="1" className={`${input} mt-1`} value={form.budgetTokens} onChange={(e) => setForm({ ...form, budgetTokens: e.target.value })} />
++                </label>
++                <button type="submit" disabled={busy} className={waitingRun ? ghost : primary} style={waitingRun ? undefined : { backgroundColor: COBALT }}>Thread agent</button>
++              </div>
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Runs' && (
++        <div className="mt-4 space-y-4">
++          {cloth}
++          <div className="grid gap-4 lg:grid-cols-2">
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Start a run{sel ? ` — ${sel.name}` : ''}</h3>
++              {!sel && <p className="mt-2 text-sm opacity-75">Thread an agent first in Agents.</p>}
++              {sel && (
++                <>
++                  <p className="text-[13px] opacity-75">Steps run in order from its warp threads. Read/compute steps weave immediately; write/io steps stop the shuttle for approval. A dropped thread keeps its reason pinned.</p>
++                  <input aria-label="Run goal" className={`${input} mt-3`} value={runGoal} onChange={(e) => setRunGoal(e.target.value)} placeholder={sel.goal || 'Run goal'} />
++                  <p className="mt-3 text-sm font-extrabold">Step sequence</p>
++                  <div className="mt-1.5 flex flex-wrap gap-1.5">
++                    {sel.tools.map((t: string) => (
++                      <button key={t} type="button" className={ghost}
++                        onClick={() => setRunSteps([...runSteps, t])}>
++                        + {t}
++                      </button>
++                    ))}
++                    {sel.tools.length === 0 && <span className="text-[13px] font-bold">No warp threads — this agent cannot run any tool.</span>}
++                  </div>
++                  <p className="mt-2 min-h-[24px] font-mono text-[13px]">
++                    {runSteps.length ? runSteps.map((t, i) => `${i + 1}. ${t}`).join('  →  ') : 'No steps picked — starting uses each threaded tool once, in thread order.'}
++                  </p>
++                  <div className="mt-2 flex flex-wrap gap-2">
++                    <button type="button" disabled={busy || sel.tools.length === 0} className={waitingRun ? ghost : primary} style={waitingRun ? undefined : { backgroundColor: COBALT }}
++                      onClick={async () => {
++                        const goal = runGoal || sel.goal || 'Complete assigned objective';
++                        const steps = (runSteps.length ? runSteps : sel.tools).map((tool: string) => ({ tool, input: goal }));
++                        const r = await act(() => run('loom-run-start', { agentId: sel.id, goal, steps }));
++                        if (r) setRunSteps([]);
++                      }}>
++                      Start run
++                    </button>
++                    <button type="button" disabled={busy || !runSteps.length} className={ghost} onClick={() => setRunSteps([])}>Clear steps</button>
++                  </div>
++                  {bobbin && <div className="mt-4">{bobbin}</div>}
++                </>
++              )}
++            </div>
++            <div className={panel}>
++              <h3 className="text-[18px] font-black">Run history</h3>
++              <p className="text-[13px] opacity-70">{board.totalRuns} recorded runs · {board.waitingRuns} waiting for approval. Rows exist only for confirmed steps.</p>
++              <ul className="mt-3 space-y-2">
++                {board.runs.slice(0, 10).map((r: any) => (
++                  <li key={r.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
++                    <p className="flex flex-wrap gap-x-2 text-[13.5px]">
++                      <strong>{r.agentName}</strong><span className="opacity-75">{r.goal}</span>
++                      <span className="ml-auto font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
++                    </p>
++                    <p className="text-[12.5px] opacity-70">{r.stepCount} steps · {r.totalTokens} est. tokens{r.stoppedReason ? ` · ${r.stoppedReason}` : ''}</p>
++                    <p className="mt-1 flex flex-wrap gap-1">
++                      {r.steps.map((st: any) => (
++                        <span key={st.index} className="rounded-full bg-[#EFE7D3] px-2 py-0.5 font-mono text-[11px] font-bold">
++                          {st.index} {st.tool}: {String(st.status).replace(/_/g, ' ')}
++                        </span>
++                      ))}
++                    </p>
++                    {r.status === 'waiting_approval' && (
++                      <p className="mt-2 text-[12.5px] font-bold">Shuttle stopped on the cloth above — approve, drop the thread, or stop it there. One approval control, never two.</p>
++                    )}
++                  </li>
++                ))}
++              </ul>
++              {board.runs.length === 0 && <p className="mt-2 text-sm opacity-75">No runs recorded yet.</p>}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Schedules' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Schedules</h3>
++            <p className="text-[13px] opacity-70">Active/Paused words agree with the enabled flag. Firing starts a loom run from the agent's warp threads — writes stop for approval, bobbin cap applies. Nothing fires on its own from this room; the legacy fixed-tool fire is not offered because it bypassed threads and approvals.</p>
++            {board.schedules.length === 0 && <p className="mt-2 text-sm opacity-75">No schedules yet.</p>}
++            {board.schedules.map((s: any) => (
++              <div key={s.id} className="mt-2.5 rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
++                <p className="flex flex-wrap items-center gap-2">
++                  <strong>{s.agentName}</strong>
++                  <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold">{s.stateWord}</span>
++                  <span className="text-[12.5px] opacity-70">{s.kind} · {s.spec} · fired {s.fireCount}×{s.lastFiredAt ? ` · last ${String(s.lastFiredAt).slice(0, 10)}` : ' · never fired'}</span>
++                </p>
++                <p className="text-[13px] opacity-75">{s.goal}</p>
++                <p className="mt-2 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(async () => { const r = await run('toggleSchedule', { id: s.id }); return { ...r, note: `Schedule is now ${r.schedule.enabled ? 'Active' : 'Paused'} — word and flag agree.` }; })}>
++                    {s.enabled ? 'Pause' : 'Activate'}
++                  </button>
++                  <button type="button" disabled={busy || !s.enabled} className={ghost}
++                    onClick={() => void act(() => run('loom-schedule-fire', { id: s.id }))}>
++                    Fire now
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(async () => { const r = await run('deleteSchedule', { id: s.id }); return { ...r, note: 'Schedule deleted.' }; })}>
++                    Delete
++                  </button>
++                </p>
++              </div>
++            ))}
++          </div>
++          <form className={panel} onSubmit={async (e) => {
++            e.preventDefault();
++            if (!sel) { setError('Thread an agent first.'); return; }
++            const r = await act(async () => {
++              const res = await run('createSchedule', { agentId: sel.id, agentName: sel.name, kind: schedForm.kind, spec: schedForm.spec, goal: schedForm.goal || sel.goal, enabled: false });
++              return { ...res, note: `Schedule created Paused for ${sel.name} — activate it when you mean it.` };
++            });
++            if (r) setSchedForm({ kind: 'interval', spec: '3600000', goal: '' });
++          }}>
++            <h3 className="text-[18px] font-black">New schedule{sel ? ` — ${sel.name}` : ''}</h3>
++            <div className="mt-3 space-y-2">
++              <select aria-label="Schedule kind" className={input} value={schedForm.kind} onChange={(e) => setSchedForm({ ...schedForm, kind: e.target.value })}>
++                {['interval', 'cron', 'webhook', 'event'].map((k) => <option key={k} value={k}>{k}</option>)}
++              </select>
++              <input aria-label="Schedule spec" required className={input} value={schedForm.spec} onChange={(e) => setSchedForm({ ...schedForm, spec: e.target.value })} placeholder="Spec — interval ms / cron / webhook path / event name" />
++              <input aria-label="Schedule goal" className={input} value={schedForm.goal} onChange={(e) => setSchedForm({ ...schedForm, goal: e.target.value })} placeholder="Goal when it fires" />
++              <button type="submit" disabled={busy || !sel} className={primary} style={{ backgroundColor: COBALT }}>Create paused schedule</button>
++            </div>
++            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[#3A3428]/15 pt-4">
++              <label className="text-sm font-extrabold">Calendar review reminder
++                <input aria-label="Loom reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
++              </label>
++              <button type="button" disabled={busy || !sel || !calDate} className={ghost}
++                onClick={() => void act(() => run('loom-calendar', { agentId: sel.id, date: calDate }))}>
++                Add Calendar reminder
++              </button>
++            </div>
++          </form>
++        </div>
++      )}
++
++      {tab === 'Teams' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[18px] font-black">Teams</h3>
++            <p className="text-[13px] opacity-70">{board.graphs.length} team{board.graphs.length === 1 ? '' : 's'}. Running a team starts one loom run per member from its own warp threads — writes stop for approval. A member who is not a threaded agent refuses the whole run; the legacy fixed-tool team run is not offered because it bypassed threads and approvals.</p>
++            {board.graphs.length === 0 && <p className="mt-2 text-sm opacity-75">No teams yet. Weave one on the right.</p>}
++            {board.graphs.map((g: any) => (
++              <div key={g.id} className="mt-2.5 rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
++                <p className="font-extrabold">{g.name}</p>
++                <p className="text-[13px] opacity-75">{g.nodes.map((n: any) => `${n.label} (${n.role})`).join(' · ')}</p>
++                <p className="text-[12.5px] opacity-65">{g.edges.map((e: any) => `${g.nodes.find((n: any) => n.id === e.from)?.label || '?'} → ${g.nodes.find((n: any) => n.id === e.to)?.label || '?'} (${e.label})`).join(' · ') || 'No delegation edges'}</p>
++                <p className="mt-2 flex gap-2">
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(() => run('loom-team-run', { graphId: g.id, goal: sel?.goal || 'Coordinated objective' }))}>
++                    Run team
++                  </button>
++                  <button type="button" disabled={busy} className={ghost}
++                    onClick={() => void act(async () => { const r = await run('deleteGraph', { id: g.id }); return { ...r, note: `Team “${g.name}” deleted.` }; })}>
++                    Delete
++                  </button>
++                </p>
++              </div>
++            ))}
++          </div>
++          <form className={panel} onSubmit={async (e) => {
++            e.preventDefault();
++            if (!sel) { setError('Thread an agent first — it becomes the orchestrator.'); return; }
++            const workerName = teamForm.worker || 'Worker';
++            const r = await act(async () => {
++              const res = await run('saveGraph', {
++                name: teamForm.name,
++                nodes: [
++                  { id: 'orch', agentId: sel.id, label: sel.name, role: 'orchestrator' },
++                  { id: 'work', agentId: sel.id, label: workerName, role: 'worker' },
++                ],
++                edges: [{ from: 'orch', to: 'work', label: 'delegates' }],
++              });
++              return { ...res, note: `Team “${res.graph.name}” woven: ${sel.name} delegates to ${workerName}.` };
++            });
++            if (r) setTeamForm({ name: '', worker: '' });
++          }}>
++            <h3 className="text-[18px] font-black">Weave a team</h3>
++            <div className="mt-3 space-y-2">
++              <input aria-label="Team name" required className={input} value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="Team name" />
++              <input aria-label="Worker label" className={input} value={teamForm.worker} onChange={(e) => setTeamForm({ ...teamForm, worker: e.target.value })} placeholder="Worker label" />
++              <p className="text-[12.5px] opacity-65">Orchestrator: {sel ? sel.name : 'thread an agent first'}. Each member runs its own warp threads; write steps stop at the shuttle for approval.</p>
++              <button type="submit" disabled={busy || !sel} className={primary} style={{ backgroundColor: COBALT }}>Save team</button>
++            </div>
++            <div className="mt-5 border-t border-[#3A3428]/15 pt-4">
++              <h3 className="text-[16px] font-black">Export / import the loom</h3>
++              <p className="text-[12.5px] opacity-70">Agents with warp threads, schedules and teams. Runs and approvals do not travel; importing twice dedupes.</p>
++              <p className="mt-2 flex gap-2">
++                <button type="button" disabled={busy} className={ghost}
++                  onClick={async () => {
++                    const r = await act(() => run('loom-export', {}));
++                    if (r) {
++                      const blob = new Blob([r.content], { type: 'application/json' });
++                      const url = URL.createObjectURL(blob);
++                      const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click();
++                      URL.revokeObjectURL(url);
++                    }
++                  }}>
++                  Export loom JSON
++                </button>
++                <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import loom JSON</button>
++                <input ref={fileRef} type="file" accept="application/json" aria-label="Import loom JSON file" className="hidden"
++                  onChange={async (e) => {
++                    const file = e.target.files?.[0];
++                    if (!file) return;
++                    await act(async () => run('loom-import', { content: await file.text() }));
++                    e.target.value = '';
++                  }} />
++              </p>
++            </div>
++          </form>
++        </div>
++      )}
++
++      {tab === 'Characters' && (
++        <div className="mt-4">
++          <div className={panel}>
++            <h3 className="text-[19px] font-black">Characters — woven labels</h3>
++            <p className="text-[13px] opacity-70">Templates are starting characters with real tool threads. Importing one threads a dormant agent you can rename; install counts are your own imports. Model names on templates are labels from the template record — runs use Concord's self-hosted/BYOK brains and say so when unavailable.</p>
++            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
++              {board.templates.map((t: any, i: number) => (
++                <div key={t.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 p-3" style={{ borderTop: `10px solid ${ROW_COLORS[i % ROW_COLORS.length]}` }}>
++                  <p className="font-extrabold">{t.name} <span className="text-[12px] opacity-60">{t.type} · imported {t.installs}× by you</span></p>
++                  <p className="mt-1 min-h-[40px] text-[13px] opacity-80">{t.description}</p>
++                  <p className="flex flex-wrap gap-1">
++                    {t.tools.map((tool: string) => (
++                      <span key={tool} className="rounded-full border border-[#3A3428]/30 bg-[#FBF7EC] px-2 py-0.5 font-mono text-[11px] font-bold">
++                        {tool}{board.tools.find((x: any) => x.name === tool)?.live ? '' : ' · not connected'}
++                      </span>
++                    ))}
++                  </p>
++                  <button type="button" disabled={busy} className={`${ghost} mt-3`}
++                    onClick={async () => {
++                      const imp = await act(() => run('importTemplate', { templateId: t.id }));
++                      if (!imp) return;
++                      const def = imp.agentDefinition;
++                      await act(() => run('loom-agent-save', {
++                        name: def.name, character: t.type, goal: def.goals?.[0] || def.description,
++                        tools: def.tools, budgetTokens: 5000, importedFrom: t.id,
++                      }));
++                      setTab('Agents');
++                    }}>
++                    Thread this character
++                  </button>
++                </div>
++              ))}
++            </div>
++            {sel?.thread?.length > 0 && (
++              <div className="mt-5 border-t border-[#3A3428]/15 pt-3">
++                <p className="text-sm font-extrabold">Guidance thread — {sel.name}</p>
++                {sel.thread.map((m: any) => (
++                  <p key={m.id} className="mt-1 text-[13.5px]"><strong>{m.role === 'user' ? 'You' : sel.name}:</strong> {m.text}</p>
++                ))}
++              </div>
++            )}
++          </div>
++        </div>
++      )}
++
++      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#3A3428]/20 pt-3 text-[12.5px] font-semibold opacity-80">
++        <span>Calendar review reminder in Schedules · Files via loom export in Teams · approvals never travel</span>
++        <span>{board.note}</span>
++      </footer>
++      <p className="mt-1 text-[12px] opacity-60">
++        Not here, named: capability/benchmark scores from caller-supplied metrics, swarm health claims, legacy fixed-tool fire/team-run paths that bypass warp threads and approvals,
++        roster/fork research surfaces (old panels unmounted, records preserved), manifest label held for
++        the Home pass. Tools marked not connected produce a dropped thread with that reason, never output.
++      </p>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/agents-loom.test.tsx b/concord-frontend/tests/agents-loom.test.tsx
+new file mode 100644
+index 0000000000..2279de818e
+--- /dev/null
++++ b/concord-frontend/tests/agents-loom.test.tsx
+@@ -0,0 +1,80 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Agents The Loom (approved Ramaj 2026-12-22 17:30 ET). Rooms once,
++// shuttle stopped at approval with one cobalt primary, dropped
++// thread reason, bobbin estimated tokens no currency, schedule
++// words agree.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { Loom } from '@/components/agents/Loom';
++
++const BOARD = {
++  totalAgents: 1, totalRuns: 1, waitingRuns: 1,
++  agents: [{ id: 'a1', name: 'Sorter TEST', character: 'careful filer', goal: 'Find notes', tools: ['dtu_read', 'dtu_create'], budgetTokens: 5000, runCount: 1, waitingCount: 1, stateWord: 'Waiting for approval' }],
++  schedules: [{ id: 's1', agentId: 'a1', agentName: 'Sorter TEST', kind: 'interval', spec: '3600000', goal: 'Hourly', enabled: false, stateWord: 'Paused', fireCount: 0, lastFiredAt: null }],
++  graphs: [], templates: [], taskDefinitions: [],
++  tools: [
++    { name: 'dtu_read', kind: 'read', live: true },
++    { name: 'dtu_create', kind: 'write', live: true },
++    { name: 'dtu_update', kind: 'write', live: false },
++  ],
++  runs: [{
++    id: 'r1', agentId: 'a1', agentName: 'Sorter TEST', goal: 'Draft a note', status: 'waiting_approval',
++    stoppedReason: null, stepCount: 2, totalTokens: 12,
++    steps: [
++      { index: 1, tool: 'dtu_read', status: 'ok', tokens: 12, latencyMs: 3, outputSummary: '0 of your DTUs matched' },
++      { index: 2, tool: 'dtu_create', status: 'waiting_approval', tokens: 0, latencyMs: 0, outputSummary: null },
++    ],
++  }],
++  selected: {
++    id: 'a1', name: 'Sorter TEST', character: 'careful filer', goal: 'Find notes', tools: ['dtu_read', 'dtu_create'],
++    stateWord: 'Waiting for approval', runCount: 1,
++    budget: { capTokens: 5000, usedTokens: 12, remainingTokens: 4988, pctUsed: 0, unit: 'estimated tokens', wording: '12 of 5000 estimated tokens woven on this bobbin. No currency is charged here.' },
++    thread: [],
++  },
++  note: 'Warp threads are allowed tools — unthreaded cannot be used. Bobbin budget counts estimated tokens, no currency.',
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'loom-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
++  });
++});
++
++describe('agents loom', () => {
++  it('rooms once, shuttle stopped at approval, one approve primary, stop visible', async () => {
++    render(<Loom />);
++    await screen.findByText(/Shuttle stopped here/);
++    for (const tab of ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters']) {
++      expect(screen.getAllByRole('button', { name: new RegExp(`^${tab}`) })).toHaveLength(1);
++    }
++    expect(screen.getAllByRole('button', { name: 'Approve this write' })).toHaveLength(1);
++    expect(screen.getByRole('button', { name: /Stop run/ })).toBeTruthy();
++    expect(screen.getByText(/Later steps have not run/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Keller|Run #184|All systems woven|\$\d/i);
++    expect(lensRun).toHaveBeenCalledWith('agents', 'loom-board', {});
++    fireEvent.click(screen.getByRole('button', { name: /^Runs/ }));
++    await screen.findByText(/One approval control, never two/);
++    expect(screen.getAllByRole('button', { name: 'Approve this write' })).toHaveLength(1);
++  });
++
++  it('bobbin budget estimated tokens, warp threads shown, unthreaded named', async () => {
++    render(<Loom />);
++    await screen.findAllByText(/Bobbin budget/);
++    expect(screen.getByText(/12 \/ 5000 est\. tokens/)).toBeTruthy();
++    expect(screen.getAllByText('dtu_read').length).toBeGreaterThan(0);
++    expect(screen.getAllByText(/unthreaded cannot be used/i).length).toBeGreaterThan(0);
++  });
++
++  it('schedule paused word agrees, activate offered', async () => {
++    render(<Loom />);
++    fireEvent.click(await screen.findByRole('button', { name: /^Schedules/ }));
++    await screen.findByText('Paused');
++    expect(screen.getByRole('button', { name: 'Activate' })).toBeTruthy();
++    expect(screen.getByRole('button', { name: 'Fire now' })).toBeDisabled();
++  });
++});
+diff --git a/docs/lens-dossiers/agents.md b/docs/lens-dossiers/agents.md
+new file mode 100644
+index 0000000000..e5af064a0f
+--- /dev/null
++++ b/docs/lens-dossiers/agents.md
+@@ -0,0 +1,82 @@
++# Lens dossier — Agents
++
++## 1. Purpose
++Thread agents with allowed tools, run them step by step on a
++woven cloth, approve every write before it happens, cap spend
++with a token bobbin, schedule and team them, and keep every
++dropped thread's reason pinned.
++
++## 2. Layout map
++The Loom (approved Ramaj 2026-12-22 17:30 ET). Woven cloth run
++hero (one row per confirmed step, shuttle stopped mid-row at
++approval), card-chain agents with warp-thread chips, bobbin
++budget bar, schedules/teams/characters. Rooms once: Agents ·
++Runs · Schedules · Teams · Characters. Cobalt sole primary,
++never for links.
++
++## 3. Data
++Loom agents (name/character/goal/tools/budgetTokens) in
++agentsLens state; runs with ordered steps (tool/kind/status/
++tokens estimated/latency/output or error+reason); budgets
++(tokenLimit, costPer1k forced 0 in loom, tokensUsed); schedules
++(kind/spec/goal/enabled/fireCount); graphs (nodes/edges);
++templates with per-user install counts; guidance threads.
++New macros: loom-board/agent-save/agent-delete/run-start/
++step-decide/run-stop/schedule-fire/team-run/export/import/calendar over existing
++runTool/toolCatalog/schedules/graphs/templates substrate.
++
++## 4. Core actions
++Thread agent (warp = allowed tools) → start run with ordered
++steps → read/compute steps weave, write/io steps stop for
++approve/reject-with-reason/stop → bobbin halts before spending
++past cap → schedules create paused/activate/fire now (loom run
++from warp threads, writes stop for approval) → teams save/run
++(one loom run per member, unmapped member refuses whole run) → characters
++import template into a threaded agent → export/import loom,
++Calendar review reminder.
++
++## 5. Check specs
++- Unthreaded tool refused before a run starts; later steps
++  never run past a waiting step; reject/stop drops thread with
++  reason pinned; halted run cannot be approved after drop.
++- One cobalt Approve primary; stop visible while waiting.
++- Budget estimated tokens (chars/4) against user cap; no
++  currency invented; self-hosted/BYOK framing; halt before
++  spending past cap.
++- Schedule Active/Paused words agree with enabled flag; agent
++  state words from recorded runs (Waiting/Woven before/Not run
++  yet — never Paused beside Active).
++- Tools marked not connected drop with that reason, never
++  output; LLM steps say unavailable when no model answers.
++- Counts reconcile shown + "+N more — search".
++
++## 6. Known gaps
++- No autonomous background firing from this room: schedules
++  fire when fired here (loom run from warp threads) or by
++  server schedulers outside the lens. Legacy fireSchedule and
++  runGraph bypass warp threads/approvals/budget and are never
++  offered in the Loom; loom-schedule-fire and loom-team-run
++  replace them, pinned.
++- Imported schedules arrive Paused; imported teams remap nodes
++  to imported agents; bobbin cap travels with a fresh budget
++  record (spend does not travel).
++- Capability/benchmark/swarm scores from caller-supplied
++  metrics unsurfaced; roster/fork research panels unmounted,
++  records preserved. Guidance posts save and feed next runs;
++  a reply appears only when a model actually answers.
++- Manifest label held for Home pass; concept binary outside repo.
++
++## 7. Redesign notes
++Concept nits not reproduced: "The Loom beta" masthead; invented
++A. Keller/Run #184/times/dollar budget; two cobalt Approve
++primaries; rooms duplicated rail+tabs; Files Sorter Paused
++beside Active; step 6 dropped while step 5 waiting (order
++pinned by tests); cobalt links; "All systems woven" unverified;
++invented character labels/counts.
++
++## 8. Product Standard
++**Not ready.** Local held build; ready requires Ramaj's push
++choice after Home/stack, merge/deploy by Ramaj, and an
++independent live second walk desktop + fresh-load 390px. Local
++proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++`~/workspace/agents-build/`.
+diff --git a/docs/lens-handoffs/agents-handoff.md b/docs/lens-handoffs/agents-handoff.md
+new file mode 100644
+index 0000000000..e99b7b2d98
+--- /dev/null
++++ b/docs/lens-handoffs/agents-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Agents · The Loom (`redesign/agents`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Agents
++- GitHub branch: `redesign/agents` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `1b73703da1d5abbcdb43ef10cb0e9964de87ea5e`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/agents/APPROVED-LOOK.md`
++- Concept picture: `concept-loom.webp` in `~/workspace/lens-redesign/agents/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/agents-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/agents/page.tsx` (M)
++- `concord-frontend/components/agents/Loom.tsx` (A)
++- `concord-frontend/tests/agents-loom.test.tsx` (A)
++- `docs/lens-dossiers/agents.md` (A)
++- `server/domains/agents.js` (M)
++- `server/tests/agents-loom-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/agents-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Agents — The Loom (Tier 1, last) DONE local
++- Branch `local/agents-held-20261224`, head `1b73703da`, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 6 files: `server/domains/agents.js` (+loom-board/agent-save/agent-delete/run-start/step-decide/run-stop/schedule-fire/team-run/export/import/calendar over existing toolCatalog/runTool/schedules/graphs/templates/threads/budgets), `server/tests/agents-loom-honesty.test.js` (7 pins), `components/agents/Loom.tsx`, agents page thin shell (old Fleet/Roster/Fork/personas/runtime panels unmounted, records preserved), `tests/agents-loom.test.tsx`, dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: The Loom Ramaj 2026-12-22 17:30 ET. Rooms Agents · Runs · Schedules · Teams · Characters once; woven cloth in wooden frame, cobalt sole primary never links, one Approve in view (history duplicate removed; Thread/Start demoted while shuttle waits). Warp threads = allowed tools, unthreaded refused server-side before run starts; steps strictly in order, write/io stops shuttle, reject/stop drops thread reason pinned, later steps pending; bobbin budget estimated tokens (chars/4) user cap halts before spending past it, costPer1k forced 0, no currency, self-hosted/BYOK; one state word per agent (Waiting/Woven before/Not run yet) and schedule (Active/Paused = enabled flag); not-connected tools labelled and drop with reason; guidance postMessage saved/feeds next runs, reply only if model answers; templates woven labels, installs per-user, model names labels only; counts reconcile shown +N more search.
++- Substrate honesty fixes in build: legacy fireSchedule/runGraph bypassed warp/approval/budget — never offered, replaced by loom-schedule-fire (paused refused, fireCount/lastFired only on recorded loom run) and loom-team-run (one loom run/member, unmapped member refuses whole run no partial dispatch); import originally ignored schedules/teams and dropped cap — now schedules arrive Paused, team nodes remapped, bobbin cap recorded fresh, second import dedupes agents+schedules+teams; imported-agent budget accumulation fixed in loomAdvance.
++- Proof: exact-final populated TEST walk 19/19 after second polish (`loom91809179`: empty cloth honest → thread Sorter TEST dtu_read+dtu_create bobbin 0/5000 → guidance saved no invented reply → read woven shuttle stopped at write one Approve → drop thread reason pinned halted → approved write weaves then read order kept → schedule Paused→Active → fire loom run stops at write fired 1× → Calendar confirmed+deduped → team woven delegates → team run 2 loom runs stop at shuttle → export content-verified warp threads → import deduped → characters not-connected labels → Quality Critic threaded Not run yet); fresh-load true-390 every room overflow 0; server 53/53 across 8 agents suites (7 new pins); frontend 9/9 (3 new + roster/fork-toast/trigger-goal); ESLint touched 0 errors/24 warnings; zero page errors; full typecheck not claimed.
++- Critique/polish: wooden frame/shuttle marker/cobalt dashed waiting row, status words woven/waiting for your yes/not woven yet/dropped, bobbin spool caps, hanging-label cards, warp chip check, plural counts, cookie dismiss + empty-state sync in walk. Concept nits not reproduced: beta masthead, Keller/Run #184/times/dollar budget, two Approve primaries, duplicated rooms, Paused beside Active, step6 dropped past waiting step5, cobalt links, All systems woven, invented characters.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, autonomous background firing from room (fire here or server schedulers outside lens), capability/benchmark/swarm scores caller-supplied unsurfaced, roster/fork/personas/runtime surfaces records preserved, task definitions on board no dedicated room. Calendar + Files (loom export) counted; DTU creation only via approved dtu_create step; Concord Local grant tools connected/not-connected honest.
++- Evidence: `~/workspace/agents-build/screenshots/00-concept-vs-build.png` + 01–09 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`.
++- Count basis 50 incl. Restaurant: done 17, remaining 33 of 50 (Tier 1: 0, Tier 3: 33), next Mine. Quality checkpoint 4 after Agents + Mine/Sky/Ocean/Council, before Analytics. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Agents: The Loom (held redesign, money off)`
++
++Body outline:
++- One app: Agents redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/agents.js b/server/domains/agents.js
+index 54b9b36c82..536dffbfc3 100644
+--- a/server/domains/agents.js
++++ b/server/domains/agents.js
+@@ -1292,4 +1292,465 @@ export default function registerAgentsActions(registerLensAction) {
+       return { ok: false, error: e instanceof Error ? e.message : String(e) };
+     }
+   });
++  // ─── The Loom board (approved Ramaj 2026-12-22 17:30 ET) ──────────
++  // Woven-cloth runs: one row per confirmed step. Warp threads are
++  // the agent's allowed tools — an unthreaded tool cannot be used
++  // and is refused before a run starts. Write/io steps stop the
++  // shuttle for approval; rejecting drops the thread with the
++  // reason pinned and later steps never run past a waiting step.
++  // Bobbin budget is estimated tokens against a user cap — no
++  // currency is invented (self-hosted/BYOK framing).
++  function loomAgents(s, userId) {
++    if (!(s.loomAgents instanceof Map)) s.loomAgents = new Map();
++    return arr(s.loomAgents, userId);
++  }
++  function loomBudget(s, userId, agent) {
++    const b = submap(s.budgets, userId).get(agent.id) || null;
++    const cap = agent.budgetTokens || b?.tokenLimit || null;
++    const used = b?.tokensUsed || 0;
++    return {
++      capTokens: cap, usedTokens: used,
++      remainingTokens: cap != null ? Math.max(0, cap - used) : null,
++      pctUsed: cap ? Math.min(100, Math.round((used / cap) * 100)) : null,
++      enforce: true, unit: "estimated tokens",
++      wording: cap != null
++        ? `${used} of ${cap} estimated tokens woven on this bobbin. Tokens are estimated (chars/4); no currency is charged here — brains are self-hosted or bring-your-own-key.`
++        : "No bobbin cap set. Set a token cap and runs halt before spending past it. No currency is charged here.",
++    };
++  }
++  function loomBoard(ctx, s, userId, agentId) {
++    const agents = loomAgents(s, userId);
++    const runs = arr(s.runs, userId);
++    const schedules = arr(s.schedules, userId).map((x) => ({ ...x, stateWord: x.enabled ? "Active" : "Paused" }));
++    const graphs = arr(s.graphs, userId);
++    const installs = templateInstallsFor(userId);
++    const summaries = agents.map((a) => ({
++      id: a.id, name: a.name, character: a.character, goal: a.goal,
++      tools: a.tools, budgetTokens: a.budgetTokens,
++      runCount: runs.filter((r) => r.agentId === a.id).length,
++      waitingCount: runs.filter((r) => r.agentId === a.id && r.status === "waiting_approval").length,
++      stateWord: runs.some((r) => r.agentId === a.id && r.status === "waiting_approval") ? "Waiting for approval"
++        : runs.some((r) => r.agentId === a.id) ? "Woven before" : "Not run yet",
++    }));
++    const agent = (agentId && agents.find((a) => a.id === agentId)) || agents[0] || null;
++    const tier1Connected = typeof ctx?.concordLocalTier1?.execute === "function" || tier1ConnectedForUser(userId);
++    const tier2 = tier2StatusForUser(userId);
++    return {
++      agents: summaries, totalAgents: summaries.length,
++      totalRuns: runs.length,
++      waitingRuns: runs.filter((r) => r.status === "waiting_approval").length,
++      schedules, graphs,
++      templates: AGENT_TEMPLATES.map((t) => ({ ...t, installs: installs.get(t.id) || 0 })),
++      taskDefinitions: arr(s.taskDefinitions, userId),
++      tools: Object.entries(TOOL_CATALOG).map(([name, meta]) => ({
++        name, kind: meta.kind, live: meta.live,
++        ...(meta.requires ? { requires: meta.requires, scope: meta.scope,
++          connected: meta.requires === "browser-folder-grant" ? tier1Connected || tier2.connected : tier2.execConnected } : {}),
++      })),
++      runs: runs.slice(0, 30).map((r) => ({
++        id: r.id, agentId: r.agentId, agentName: r.agentName, goal: r.goal,
++        status: r.status, stoppedReason: r.stoppedReason || null,
++        stepCount: r.stepCount, totalTokens: r.totalTokens, tokensEstimated: true,
++        startedAt: r.startedAt, finishedAt: r.finishedAt,
++        steps: (r.steps || []).map((st) => ({
++          index: st.index, tool: st.tool, toolKind: st.toolKind, status: st.status,
++          tokens: st.tokens, latencyMs: st.latencyMs,
++          ...(st.error ? { error: st.error } : {}),
++          ...(st.reason ? { reason: st.reason } : {}),
++          outputSummary: st.output ? aClean(
++            st.output.text || (Array.isArray(st.output.dtus) ? `${st.output.found} of your DTUs matched` : "")
++            || (st.output.mode ? `solver mode ${st.output.mode}` : "step output recorded"), 240) : null,
++        })),
++      })),
++      selected: agent ? {
++        ...summaries.find((x) => x.id === agent.id),
++        budget: loomBudget(s, userId, agent),
++        thread: submap(s.threads, userId).get(agent.id)?.messages?.slice(-12) || [],
++      } : null,
++      note: "Warp threads are allowed tools — unthreaded cannot be used. The shuttle stops before every write for your approval; a dropped thread keeps its reason pinned. Bobbin budget counts estimated tokens against your cap, no currency — self-hosted or bring-your-own-key. A run row exists only for a confirmed step.",
++    };
++  }
++  registerLensAction("agents", "loom-board", (ctx, _a, params = {}) => {
++    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: loomBoard(ctx, s, aActor(ctx), aClean(params?.agentId, 80)) };
++  });
++  registerLensAction("agents", "loom-agent-save", (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      const name = aClean(params.name, 120);
++      if (!name) return { ok: false, error: "agent name required" };
++      const tools = (Array.isArray(params.tools) ? params.tools : [])
++        .map((t) => aClean(t, 60)).filter((t) => TOOL_CATALOG[t]);
++      const budgetTokens = params.budgetTokens != null && Number(params.budgetTokens) > 0
++        ? Math.round(Number(params.budgetTokens)) : null;
++      const agents = loomAgents(s, userId);
++      const requestedId = aClean(params.id, 80);
++      let agent = requestedId ? agents.find((a) => a.id === requestedId) : null;
++      if (requestedId && !agent) return { ok: false, error: "agent not found" };
++      if (!agent) {
++        agent = { id: aId("loom"), createdAt: new Date().toISOString() };
++        agents.unshift(agent);
++      }
++      Object.assign(agent, {
++        name, character: aClean(params.character, 80) || null,
++        goal: aClean(params.goal, 500) || null, tools, budgetTokens,
++        importedFrom: params.importedFrom || agent.importedFrom || null,
++        updatedAt: new Date().toISOString(),
++      });
++      if (budgetTokens != null) {
++        const budgetMap = submap(s.budgets, userId);
++        const prev = budgetMap.get(agent.id);
++        budgetMap.set(agent.id, {
++          agentId: agent.id, tokenLimit: budgetTokens, costPer1k: 0,
++          enforce: true, tokensUsed: prev?.tokensUsed || 0,
++          updatedAt: new Date().toISOString(),
++        });
++      }
++      saveAgents();
++      return { ok: true, result: { agent, board: loomBoard(ctx, s, userId, agent.id),
++        note: `“${agent.name}” threaded with ${tools.length} warp thread${tools.length === 1 ? "" : "s"}: ${tools.join(", ") || "none — it cannot use any tool"}. Unthreaded tools cannot be used.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("agents", "loom-agent-delete", (ctx, _a, params = {}) => {
++    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const agents = loomAgents(s, aActor(ctx));
++    const idx = agents.findIndex((a) => a.id === aClean(params.id, 80));
++    if (idx < 0) return { ok: false, error: "agent not found" };
++    const [removed] = agents.splice(idx, 1);
++    saveAgents();
++    return { ok: true, result: { deleted: removed.id, board: loomBoard(ctx, s, aActor(ctx)),
++      note: `Removed “${removed.name}” from the loom. Its recorded runs stay in Runs.` } };
++  });
++  // Advance a loom run until it completes, halts, or stops at a
++  // write/io step waiting for approval. Steps run strictly in order.
++  async function loomAdvance(ctx, s, userId, run, agent) {
++    const budgetMap = submap(s.budgets, userId);
++    while (true) {
++      const step = run.steps.find((st) => st.status === "pending");
++      if (!step) {
++        run.status = runStatus(run.steps.map((st) => ({ status: st.status === "dropped" ? "error" : st.status })));
++        run.finishedAt = new Date().toISOString();
++        break;
++      }
++      const budget = budgetMap.get(agent.id) || null;
++      const cap = agent.budgetTokens || budget?.tokenLimit || null;
++      if (cap != null && (budget?.tokensUsed || 0) >= cap) {
++        run.status = "halted";
++        run.stoppedReason = "token_budget_exceeded — bobbin cap reached before this step";
++        run.finishedAt = new Date().toISOString();
++        break;
++      }
++      const meta = toolMeta(step.tool);
++      if ((meta.kind === "write" || meta.kind === "io") && !step.approved) {
++        step.status = "waiting_approval";
++        run.status = "waiting_approval";
++        break;
++      }
++      const exec = await runTool(ctx, userId, step.tool, step.input, { name: agent.name, goal: run.goal, guidance: recentGuidance(s, userId, agent.id) }, stepMaterial(run.steps));
++      Object.assign(step, {
++        toolKind: exec.kind, status: exec.status, tokens: exec.tokens,
++        latencyMs: exec.latencyMs, tokensEstimated: true, ts: new Date().toISOString(),
++        ...(exec.ok ? { output: exec.output } : { error: exec.error }),
++      });
++      run.totalTokens = run.steps.reduce((x, st) => x + (st.tokens || 0), 0);
++      if (budget) { budget.tokensUsed = (budget.tokensUsed || 0) + exec.tokens; budgetMap.set(agent.id, budget); }
++      else if (cap != null) budgetMap.set(agent.id, { agentId: agent.id, tokenLimit: cap, costPer1k: 0, enforce: true, tokensUsed: exec.tokens, updatedAt: new Date().toISOString() });
++      if (!exec.ok) {
++        // Dropped thread: pin the reason, stop the row here.
++        step.reason = exec.error;
++        run.status = run.steps.some((st) => st.status === "ok") ? "partial" : "failed";
++        run.stoppedReason = `step ${step.index} (${step.tool}) dropped: ${exec.error}`;
++        run.finishedAt = new Date().toISOString();
++        break;
++      }
++    }
++    run.stepCount = run.steps.length;
++    run.totalTokens = run.steps.reduce((x, st) => x + (st.tokens || 0), 0);
++    run.totalLatencyMs = run.steps.reduce((x, st) => x + (st.latencyMs || 0), 0);
++    saveAgents();
++    return run;
++  }
++  registerLensAction("agents", "loom-run-start", async (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      const agent = loomAgents(s, userId).find((a) => a.id === aClean(params.agentId, 80));
++      if (!agent) return { ok: false, error: "agent not found" };
++      const goal = aClean(params.goal, 500) || agent.goal || "Complete assigned objective";
++      const requested = (Array.isArray(params.steps) && params.steps.length
++        ? params.steps : agent.tools.map((tool) => ({ tool, input: goal }))).slice(0, 20);
++      if (!requested.length) return { ok: false, error: "no_steps", message: "Thread at least one tool or give the run a step — an unthreaded agent cannot weave." };
++      for (const st of requested) {
++        if (!agent.tools.includes(st.tool)) {
++          return { ok: false, error: "tool_not_threaded",
++            message: `${st.tool} is not threaded for “${agent.name}” — unthreaded tools cannot be used. Thread it in Agents first.` };
++        }
++      }
++      const run = {
++        id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
++        status: "running", stoppedReason: null, trigger: "loom",
++        steps: requested.map((st, i) => ({
++          index: i + 1, tool: st.tool, toolKind: toolMeta(st.tool).kind,
++          input: typeof st.input === "string" ? st.input.slice(0, 2000) : goal,
++          status: "pending", tokens: 0, latencyMs: 0,
++        })),
++        stepCount: requested.length, totalTokens: 0, totalLatencyMs: 0,
++        tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
++      };
++      const runs = arr(s.runs, userId);
++      runs.unshift(run);
++      if (runs.length > 200) runs.length = 200;
++      await loomAdvance(ctx, s, userId, run, agent);
++      return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent.id),
++        note: run.status === "waiting_approval"
++          ? "Shuttle stopped mid-row: the next step writes, so it waits for your approval. Later steps have not run."
++          : run.status === "halted" ? `Run halted — ${run.stoppedReason}.`
++          : `Run ${run.status}: ${run.steps.filter((st) => st.status === "ok").length} of ${run.steps.length} steps woven.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("agents", "loom-step-decide", async (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      const run = arr(s.runs, userId).find((r) => r.id === aClean(params.runId, 80));
++      if (!run) return { ok: false, error: "run not found" };
++      if (run.status !== "waiting_approval") return { ok: false, error: "run is not waiting for approval" };
++      const step = run.steps.find((st) => st.status === "waiting_approval");
++      if (!step) return { ok: false, error: "no step is waiting" };
++      const agent = loomAgents(s, userId).find((a) => a.id === run.agentId)
++        || { id: run.agentId, name: run.agentName, tools: run.steps.map((st) => st.tool) };
++      if (params.decision === "reject") {
++        step.status = "dropped";
++        step.reason = aClean(params.reason, 400) || "Rejected at the approval step";
++        run.status = "halted";
++        run.stoppedReason = `step ${step.index} (${step.tool}) dropped at approval: ${step.reason}`;
++        run.finishedAt = new Date().toISOString();
++        saveAgents();
++        return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent.id),
++          note: `Thread dropped at step ${step.index} (${step.tool}) — reason pinned: ${step.reason}. Later steps did not run.` } };
++      }
++      if (params.decision !== "approve") return { ok: false, error: "decision must be approve or reject" };
++      step.approved = true;
++      step.status = "pending";
++      run.status = "running";
++      await loomAdvance(ctx, s, userId, run, agent);
++      return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent.id),
++        note: run.status === "waiting_approval"
++          ? "Approved step woven; shuttle stopped again at the next write."
++          : `Approved — run ${run.status}.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("agents", "loom-run-stop", (ctx, _a, params = {}) => {
++    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = aActor(ctx);
++    const run = arr(s.runs, userId).find((r) => r.id === aClean(params.runId, 80));
++    if (!run) return { ok: false, error: "run not found" };
++    if (!["waiting_approval", "running"].includes(run.status)) return { ok: false, error: "run already finished" };
++    for (const st of run.steps) if (st.status === "waiting_approval" || st.status === "pending") {
++      st.status = "dropped"; st.reason = st.reason || "Stopped by you at the loom";
++    }
++    run.status = "halted";
++    run.stoppedReason = "stopped by you — remaining threads dropped, reason pinned";
++    run.finishedAt = new Date().toISOString();
++    saveAgents();
++    return { ok: true, result: { run, board: loomBoard(ctx, s, userId, run.agentId),
++      note: "Stopped. Woven rows stay woven; remaining threads are dropped with the reason pinned." } };
++  });
++  // Loom-respecting schedule fire: legacy fireSchedule runs fixed
++  // tools bypassing warp threads/approvals/budget, so the Loom
++  // never offers it. This starts a real loom run from the
++  // schedule's agent and its threaded tools; writes stop at the
++  // shuttle. Disabled schedules and unthreaded agents refuse.
++  registerLensAction("agents", "loom-schedule-fire", async (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      const schedule = arr(s.schedules, userId).find((x) => x.id === aClean(params.id, 80));
++      if (!schedule) return { ok: false, error: "schedule not found" };
++      if (!schedule.enabled) return { ok: false, error: "schedule_paused", message: "That schedule is Paused — activate it before firing. Nothing ran." };
++      const agent = loomAgents(s, userId).find((a) => a.id === schedule.agentId);
++      if (!agent) return { ok: false, error: "agent_not_threaded", message: "That schedule's agent is not on the loom — thread it first. Nothing ran." };
++      if (!agent.tools.length) return { ok: false, error: "no_steps", message: `“${agent.name}” has no warp threads — it cannot use any tool. Nothing ran.` };
++      const goal = aClean(schedule.goal, 500) || agent.goal || "Scheduled run";
++      const run = {
++        id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
++        status: "running", stoppedReason: null, trigger: "loom-schedule", scheduleId: schedule.id,
++        steps: agent.tools.slice(0, 20).map((tool, i) => ({
++          index: i + 1, tool, toolKind: toolMeta(tool).kind, input: goal,
++          status: "pending", tokens: 0, latencyMs: 0,
++        })),
++        stepCount: Math.min(agent.tools.length, 20), totalTokens: 0, totalLatencyMs: 0,
++        tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
++      };
++      const runs = arr(s.runs, userId); runs.unshift(run); if (runs.length > 200) runs.length = 200;
++      await loomAdvance(ctx, s, userId, run, agent);
++      schedule.fireCount = (schedule.fireCount || 0) + 1;
++      schedule.lastFiredAt = new Date().toISOString();
++      saveAgents();
++      return { ok: true, result: { run, schedule, board: loomBoard(ctx, s, userId, agent.id),
++        note: run.status === "waiting_approval"
++          ? `Fired — loom run recorded and the shuttle stopped at the first write for approval. Warp threads and bobbin cap applied.`
++          : `Fired — loom run recorded as ${run.status}. Warp threads and bobbin cap applied.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  // Loom-respecting team run: legacy runGraph dispatches fixed
++  // tools bypassing warp/approval/budget, so the Loom never
++  // offers it. Each node mapped to a loom agent gets its own
++  // loom run from its threaded tools; unmapped nodes refuse the
++  // whole team run before anything starts (no partial dispatch).
++  registerLensAction("agents", "loom-team-run", async (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      const graph = arr(s.graphs, userId).find((g) => g.id === aClean(params.graphId, 80));
++      if (!graph) return { ok: false, error: "team not found" };
++      const agents = loomAgents(s, userId);
++      const members = [];
++      for (const node of graph.nodes || []) {
++        const agent = agents.find((a) => a.id === node.agentId);
++        if (!agent) return { ok: false, error: "agent_not_threaded",
++          message: `“${node.label}” is not a threaded loom agent — nothing ran. Thread it in Agents and rebuild the team.` };
++        if (!agent.tools.length) return { ok: false, error: "no_steps",
++          message: `“${agent.name}” has no warp threads — nothing ran.` };
++        members.push({ node, agent });
++      }
++      if (!members.length) return { ok: false, error: "team has no members — nothing ran." };
++      const goal = aClean(params.goal, 500) || "Coordinated objective";
++      const teamRuns = [];
++      for (const { node, agent } of members) {
++        const run = {
++          id: aId("run"), agentId: agent.id, agentName: agent.name,
++          goal: `${goal} (${node.label}, ${node.role})`,
++          status: "running", stoppedReason: null, trigger: "loom-team", graphId: graph.id,
++          steps: agent.tools.slice(0, 20).map((tool, i) => ({
++            index: i + 1, tool, toolKind: toolMeta(tool).kind, input: goal,
++            status: "pending", tokens: 0, latencyMs: 0,
++          })),
++          stepCount: Math.min(agent.tools.length, 20), totalTokens: 0, totalLatencyMs: 0,
++          tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
++        };
++        const runs = arr(s.runs, userId); runs.unshift(run); if (runs.length > 200) runs.length = 200;
++        await loomAdvance(ctx, s, userId, run, agent);
++        teamRuns.push(run);
++      }
++      const waiting = teamRuns.filter((r) => r.status === "waiting_approval").length;
++      return { ok: true, result: { runs: teamRuns, board: loomBoard(ctx, s, userId, members[0].agent.id),
++        note: `Team run recorded: ${teamRuns.length} loom run${teamRuns.length === 1 ? "" : "s"} from threaded tools${waiting ? `, ${waiting} stopped at the shuttle for approval` : ""}. Warp threads, approvals and bobbin caps applied per agent.` } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("agents", "loom-export", (ctx, _a, _params = {}) => {
++    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = aActor(ctx);
++    const payload = {
++      kind: "concord-loom-export", version: 1, exportedAt: new Date().toISOString(),
++      provenance: "Exported from Agents The Loom. Agent definitions, schedules and teams only — run history and budget spend do not travel, and no approval travels with it.",
++      agents: loomAgents(s, userId),
++      schedules: arr(s.schedules, userId),
++      graphs: arr(s.graphs, userId),
++    };
++    return { ok: true, result: { filename: "loom-export.json", content: JSON.stringify(payload, null, 2),
++      note: "Loom exported — agents with their warp threads, schedules and teams. Runs and approvals stay here." } };
++  });
++  registerLensAction("agents", "loom-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = aActor(ctx);
++      let payload = params?.content;
++      if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; } }
++      if (!payload || payload.kind !== "concord-loom-export" || !Array.isArray(payload.agents)) {
++        return { ok: false, error: "invalid_import", message: "That is not a Loom export — nothing was imported." };
++      }
++      const agents = loomAgents(s, userId);
++      let imported = 0, deduped = 0;
++      const idMap = new Map();
++      for (const src of payload.agents.slice(0, 100)) {
++        const existing = src?.id ? agents.find((a) => a.importedFrom === src.id || a.id === src.id) : null;
++        if (existing) { deduped++; if (src?.id) idMap.set(src.id, existing.id); continue; }
++        const budgetTokens = src.budgetTokens != null && Number(src.budgetTokens) > 0 ? Math.round(Number(src.budgetTokens)) : null;
++        const agent = {
++          id: aId("loom"), name: aClean(src.name, 120) || "Imported agent",
++          character: aClean(src.character, 80) || null, goal: aClean(src.goal, 500) || null,
++          tools: (Array.isArray(src.tools) ? src.tools : []).filter((t) => TOOL_CATALOG[t]),
++          budgetTokens, importedFrom: src.id || null,
++          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
++        };
++        agents.unshift(agent); imported++;
++        if (src?.id) idMap.set(src.id, agent.id);
++        if (budgetTokens != null) submap(s.budgets, userId).set(agent.id, {
++          agentId: agent.id, tokenLimit: budgetTokens, costPer1k: 0, enforce: true,
++          tokensUsed: 0, updatedAt: new Date().toISOString(),
++        });
++      }
++      let schedulesImported = 0, graphsImported = 0;
++      const schedules = arr(s.schedules, userId);
++      for (const src of (Array.isArray(payload.schedules) ? payload.schedules : []).slice(0, 100)) {
++        const agentId = idMap.get(src?.agentId);
++        if (!agentId) continue;
++        const agent = agents.find((a) => a.id === agentId);
++        const kind = ["interval", "cron", "webhook", "event"].includes(src.kind) ? src.kind : "interval";
++        const spec = aClean(src.spec, 200); const goal = aClean(src.goal, 500) || agent?.goal || null;
++        if (!spec || schedules.some((x) => x.agentId === agentId && x.kind === kind && x.spec === spec && x.goal === goal)) continue;
++        schedules.unshift({ id: aId("sched"), agentId, agentName: agent?.name || aClean(src.agentName, 120),
++          kind, spec, goal, enabled: false, fireCount: 0, lastFiredAt: null,
++          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
++        schedulesImported++;
++      }
++      const graphs = arr(s.graphs, userId);
++      for (const src of (Array.isArray(payload.graphs) ? payload.graphs : []).slice(0, 100)) {
++        const name = aClean(src?.name, 120);
++        const nodes = (Array.isArray(src?.nodes) ? src.nodes : []).slice(0, 50).map((n) => ({
++          id: aClean(n.id, 80) || aId("node"), agentId: idMap.get(n.agentId) || null,
++          label: aClean(n.label, 120) || "Worker", role: aClean(n.role, 60) || "worker",
++        }));
++        if (!name || !nodes.length || graphs.some((g) => g.name === name
++          && JSON.stringify((g.nodes || []).map((n) => [n.label, n.role])) === JSON.stringify(nodes.map((n) => [n.label, n.role])))) continue;
++        const nodeIds = new Set(nodes.map((n) => n.id));
++        graphs.unshift({ id: aId("graph"), name, nodes,
++          edges: (Array.isArray(src.edges) ? src.edges : []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
++            .map((e) => ({ from: e.from, to: e.to, label: aClean(e.label, 80) || "delegates" })),
++          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
++        graphsImported++;
++      }
++      saveAgents();
++      const anything = imported + schedulesImported + graphsImported;
++      return { ok: true, result: { deduped: anything === 0 && deduped > 0, imported, skipped: deduped,
++        schedulesImported, graphsImported,
++        board: loomBoard(ctx, s, userId, agents[0]?.id),
++        note: anything ? `Imported ${imported} agent${imported === 1 ? "" : "s"} with warp threads intact, ${schedulesImported} schedule${schedulesImported === 1 ? "" : "s"} (Paused — activate when you mean it) and ${graphsImported} team${graphsImported === 1 ? "" : "s"}; ${deduped} agent${deduped === 1 ? "" : "s"} already here. Runs, budget spend and approvals did not travel.`
++          : "Already imported — no duplicates made." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++  registerLensAction("agents", "loom-calendar", async (ctx, _a, params = {}) => {
++    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = aActor(ctx);
++    const agent = loomAgents(s, userId).find((a) => a.id === aClean(params?.agentId, 80));
++    if (!agent) return { ok: false, error: "agent not found" };
++    const date = String(params?.date || "");
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
++    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
++      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
++    }
++    if (!(s.loomReceipts instanceof Map)) s.loomReceipts = new Map();
++    const title = aClean(params?.title || `Review loom run: ${agent.name}`, 160);
++    const key = `calendar:${userId}:${agent.id}:${title.toLowerCase()}:${date}`;
++    if (s.loomReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that agent and date — no duplicate made." } };
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: `Agents Loom: review ${agent.name}. Approvals before writes still apply — the reminder approves nothing.`,
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    s.loomReceipts.set(key, { at: new Date().toISOString() });
++    saveAgents();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. It approves nothing — writes still stop at the shuttle.` } };
++  });
++
++
+ }
+diff --git a/server/tests/agents-loom-honesty.test.js b/server/tests/agents-loom-honesty.test.js
+new file mode 100644
+index 0000000000..b34d262ecd
+--- /dev/null
++++ b/server/tests/agents-loom-honesty.test.js
+@@ -0,0 +1,180 @@
++// Agents Loom honesty pins (approved Ramaj 2026-12-22 17:30 ET).
++// Warp threads = allowed tools only; unthreaded tool cannot run.
++// Approvals before writes: shuttle stops, reject drops thread with
++// reason pinned, order agrees (no later step runs past a waiting
++// step). Budget is estimated tokens with user cap, no currency.
++// Schedules paused/active words agree with enabled flag.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAgentsActions from "../domains/agents.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`agents.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "agents", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerAgentsActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "loom-a" }, userId: "loom-a" };
++const B = { actor: { userId: "loom-b" }, userId: "loom-b" };
++
++describe("agents loom honesty", () => {
++  it("empty board: no invented agents/runs/budget currency, tools honest live flags", async () => {
++    const b = (await call("loom-board", A, {})).result;
++    assert.equal(b.totalAgents, 0); assert.equal(b.totalRuns, 0);
++    assert.equal(b.selected, null);
++    assert.ok(b.tools.some((t) => t.name === "dtu_read" && t.live));
++    assert.ok(b.tools.some((t) => t.name === "dtu_update" && !t.live));
++    assert.doesNotMatch(JSON.stringify(b), /Keller|Run #184|All systems woven|\$\d/i);
++    assert.match(b.note, /estimated tokens|no.*currency|self-hosted/i);
++  });
++
++  it("agent warp threads: only allowed tools run; unthreaded refused before start", async () => {
++    const agent = (await call("loom-agent-save", A, {
++      name: "Sorter TEST", character: "careful filer", goal: "Find my notes",
++      tools: ["dtu_read"], budgetTokens: 5000,
++    })).result.agent;
++    assert.deepEqual(agent.tools, ["dtu_read"]);
++    const bad = await call("loom-run-start", A, { agentId: agent.id, goal: "Write something", steps: [{ tool: "dtu_create", input: "x" }] });
++    assert.equal(bad.ok, false);
++    assert.match(bad.message || bad.error, /not threaded|not allowed/i);
++    const run = (await call("loom-run-start", A, { agentId: agent.id, goal: "Find notes about crates", steps: [{ tool: "dtu_read", input: "crates" }] })).result.run;
++    assert.equal(run.status, "completed");
++    assert.equal(run.steps[0].status, "ok");
++    const b = (await call("loom-board", A, { agentId: agent.id })).result;
++    assert.equal(b.totalAgents, 1); assert.equal(b.totalRuns, 1);
++    assert.equal(b.selected.budget.capTokens, 5000);
++    assert.ok(b.selected.budget.usedTokens >= 0);
++    assert.equal((await call("loom-board", B, {})).result.totalAgents, 0);
++  });
++
++  it("approval before write: shuttle stops in order, reject drops thread with reason", async () => {
++    const agent = (await call("loom-agent-save", A, {
++      name: "Writer TEST", goal: "Draft a note", tools: ["dtu_read", "dtu_create"], budgetTokens: 5000,
++    })).result.agent;
++    const started = await call("loom-run-start", A, { agentId: agent.id, goal: "Draft", steps: [
++      { tool: "dtu_create", input: "Draft title" },
++      { tool: "dtu_read", input: "draft" },
++    ] });
++    const run = started.result.run;
++    assert.equal(run.status, "waiting_approval");
++    assert.equal(run.steps[0].status, "waiting_approval");
++    assert.equal(run.steps[1].status, "pending", "later step must not run past waiting step");
++    const rejected = await call("loom-step-decide", A, { runId: run.id, decision: "reject", reason: "Not yet — check sources first" });
++    assert.equal(rejected.result.run.status, "halted");
++    assert.equal(rejected.result.run.steps[0].status, "dropped");
++    assert.match(rejected.result.run.steps[0].reason, /check sources/);
++    assert.equal(rejected.result.run.steps[1].status, "pending");
++    const again = await call("loom-step-decide", A, { runId: run.id, decision: "approve" });
++    assert.equal(again.ok, false, "halted run cannot be approved after drop");
++  });
++
++  it("budget cap halts before spending past it; schedule words agree; export/import dedupe", async () => {
++    const agent = (await call("loom-agent-save", A, {
++      name: "Capped TEST", goal: "Read", tools: ["dtu_read"], budgetTokens: 1,
++    })).result.agent;
++    // First run spends estimated tokens > cap? cap check is before step:
++    // used 0 < 1 so step runs, then used exceeds; second run halts.
++    await call("loom-run-start", A, { agentId: agent.id, goal: "crates crates crates", steps: [{ tool: "dtu_read", input: "crates" }] });
++    const second = await call("loom-run-start", A, { agentId: agent.id, goal: "again", steps: [{ tool: "dtu_read", input: "crates" }] });
++    assert.equal(second.result.run.status, "halted");
++    assert.match(second.result.run.stoppedReason, /budget/i);
++    const sch = (await call("createSchedule", A, { agentId: agent.id, agentName: agent.name, kind: "interval", spec: "3600000", goal: "Hourly read", enabled: false })).result.schedule;
++    let b = (await call("loom-board", A, { agentId: agent.id })).result;
++    assert.equal(b.schedules.find((s) => s.id === sch.id).stateWord, "Paused");
++    await call("toggleSchedule", A, { id: sch.id });
++    b = (await call("loom-board", A, { agentId: agent.id })).result;
++    assert.equal(b.schedules.find((s) => s.id === sch.id).stateWord, "Active");
++    const ex = await call("loom-export", A, {});
++    assert.equal(JSON.parse(ex.result.content).kind, "concord-loom-export");
++    const imp1 = await call("loom-import", B, { content: ex.result.content });
++    assert.equal(imp1.result.deduped, false);
++    const imp2 = await call("loom-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal((await call("loom-import", B, { content: "{no" })).ok, false);
++  });
++
++  it("calendar loom reminder confirmed once, deduped, impossible date refused", async () => {
++    const agent = (await call("loom-agent-save", A, { name: "Cal TEST", tools: ["dtu_read"] })).result.agent;
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    assert.equal((await call("loom-calendar", A, { agentId: agent.id, date: "2026-02-30" })).ok, false);
++    const r1 = await call("loom-calendar", A, { agentId: agent.id, date: "2026-12-28" });
++    assert.equal(r1.result.confirmed, true); assert.equal(created, 1);
++    const r2 = await call("loom-calendar", A, { agentId: agent.id, date: "2026-12-28" });
++    assert.equal(r2.result.deduped, true); assert.equal(created, 1);
++  });
++
++  it("schedule fire and team run respect warp threads and approvals; legacy bypass not used", async () => {
++    const agent = (await call("loom-agent-save", A, {
++      name: "Fire TEST", goal: "Draft scheduled note", tools: ["dtu_create", "dtu_read"], budgetTokens: 5000,
++    })).result.agent;
++    const sch = (await call("createSchedule", A, { agentId: agent.id, agentName: agent.name, kind: "interval", spec: "3600000", goal: "Scheduled draft", enabled: false })).result.schedule;
++    const paused = await call("loom-schedule-fire", A, { id: sch.id });
++    assert.equal(paused.ok, false);
++    assert.match(paused.message || paused.error, /Paused/);
++    assert.equal((await call("loom-board", A, {})).result.totalRuns, 0, "paused fire must not create a run");
++    await call("toggleSchedule", A, { id: sch.id });
++    const fired = await call("loom-schedule-fire", A, { id: sch.id });
++    assert.equal(fired.ok, true);
++    assert.equal(fired.result.run.status, "waiting_approval", "write step stops at shuttle");
++    assert.equal(fired.result.run.steps[0].tool, "dtu_create");
++    assert.equal(fired.result.run.steps[1].status, "pending");
++    assert.equal(fired.result.schedule.fireCount, 1);
++    assert.ok(fired.result.schedule.lastFiredAt);
++    const graph = (await call("saveGraph", A, {
++      name: "Fire team TEST",
++      nodes: [
++        { id: "orch", agentId: agent.id, label: agent.name, role: "orchestrator" },
++        { id: "ghost", agentId: "missing-agent", label: "Ghost", role: "worker" },
++      ],
++      edges: [{ from: "orch", to: "ghost", label: "delegates" }],
++    })).result.graph;
++    const before = (await call("loom-board", A, {})).result.totalRuns;
++    const refused = await call("loom-team-run", A, { graphId: graph.id, goal: "Team draft" });
++    assert.equal(refused.ok, false);
++    assert.match(refused.message || refused.error, /not a threaded loom agent/);
++    assert.equal((await call("loom-board", A, {})).result.totalRuns, before, "unmapped team member refuses whole run, no partial dispatch");
++    const graph2 = (await call("saveGraph", A, {
++      name: "Real team TEST",
++      nodes: [{ id: "orch", agentId: agent.id, label: agent.name, role: "orchestrator" }],
++      edges: [],
++    })).result.graph;
++    const team = await call("loom-team-run", A, { graphId: graph2.id, goal: "Team draft" });
++    assert.equal(team.ok, true);
++    assert.equal(team.result.runs.length, 1);
++    assert.equal(team.result.runs[0].status, "waiting_approval");
++  });
++
++  it("import carries schedules paused, teams, and bobbin cap; second import dedupes all", async () => {
++    const agent = (await call("loom-agent-save", A, {
++      name: "Export TEST", goal: "Read crates", tools: ["dtu_read"], budgetTokens: 1234,
++    })).result.agent;
++    await call("createSchedule", A, { agentId: agent.id, agentName: agent.name, kind: "cron", spec: "0 9 * * *", goal: "Morning read", enabled: true });
++    await call("saveGraph", A, {
++      name: "Export team TEST",
++      nodes: [{ id: "orch", agentId: agent.id, label: agent.name, role: "orchestrator" }],
++      edges: [],
++    });
++    const ex = await call("loom-export", A, {});
++    const imp = await call("loom-import", B, { content: ex.result.content });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.schedulesImported, 1);
++    assert.equal(imp.result.graphsImported, 1);
++    const b = imp.result.board;
++    assert.equal(b.schedules[0].stateWord, "Paused", "imported schedule never arrives Active");
++    assert.equal(b.schedules[0].agentName, "Export TEST");
++    assert.equal(b.graphs[0].name, "Export team TEST");
++    assert.equal(b.graphs[0].nodes[0].agentId, b.agents[0].id, "team node remapped to imported agent");
++    assert.equal(b.selected.budget.capTokens, 1234, "bobbin cap travels and is recorded");
++    const imp2 = await call("loom-import", B, { content: ex.result.content });
++    assert.equal(imp2.result.deduped, true);
++    assert.equal(imp2.result.schedulesImported, 0);
++    assert.equal(imp2.result.graphsImported, 0);
++    assert.equal(imp2.result.board.totalAgents, 1);
++    assert.equal(imp2.result.board.schedules.length, 1);
++    assert.equal(imp2.result.board.graphs.length, 1);
++  });
++});

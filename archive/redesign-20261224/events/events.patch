@@ -1,0 +1,2717 @@
+diff --git a/concord-frontend/app/lenses/events/page.tsx b/concord-frontend/app/lenses/events/page.tsx
+index ed0fbee0dc..8013c1a8cb 100644
+--- a/concord-frontend/app/lenses/events/page.tsx
++++ b/concord-frontend/app/lenses/events/page.tsx
+@@ -1,156 +1,15 @@
+ 'use client';
+ 
+-import { useState } from 'react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { NasaEarthEvents } from '@/components/events/NasaEarthEvents';
+-import { EventPlanner } from '@/components/events/EventPlanner';
+-import { EventOps } from '@/components/events/EventOps';
+-import { EventsWorkbench, MODE_TABS, type ModeTab } from '@/components/events/EventsWorkbench';
+-import { MobileTabBar } from '@/components/mobile/MobileTabBar';
+-import {
+-  LayoutDashboard as MTabDash,
+-  CalendarDays as MTabCal,
+-  MapPin as MTabPin,
+-  Truck as MTabTruck,
+-  Users as MTabUsers,
+-  Ticket as MTabTicket,
+-} from 'lucide-react';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { ds } from '@/lib/design-system';
+-import { cn } from '@/lib/utils';
+-import { Sparkles, CalendarHeart, Globe2 } from 'lucide-react';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-
+-/** Luma / Partiful: one invite feed, one host console, no accordion pile. */
+-export type EventsView = ModeTab | 'host' | 'plan' | 'earth';
+-
+-const VIEWS: { id: EventsView; label: string; keys?: string; }[] = [
+-  { id: 'dashboard', label: 'Discover', keys: 'd' },
+-  { id: 'events', label: 'Events', keys: 'e' },
+-  { id: 'host', label: 'Host', keys: 'h' },
+-  { id: 'venues', label: 'Venues', keys: 'n' },
+-  { id: 'vendors', label: 'Vendors', keys: 'v' },
+-  { id: 'guests', label: 'Guests', keys: 'g' },
+-  { id: 'runofshow', label: 'Run of show', keys: 'r' },
+-  { id: 'budget', label: 'Budget', keys: 'b' },
+-  { id: 'tickets', label: 'Tickets', keys: 't' },
+-  { id: 'plan', label: 'Plan', keys: 'p' },
+-  { id: 'earth', label: 'Earth' },
+-];
+-
+-const WORKBENCH_VIEWS = new Set<EventsView>(MODE_TABS.map((t) => t.id));
++/**
++ * Events — The Box Office (approved look v2, Ramaj 2026-12-22).
++ * Thin route shell only. Previous workbench/host/planner/NASA panels
++ * remain in components/events unmounted for this redesign (do not
++ * rewire ticket-price/blast/external-feed surfaces here); existing
++ * events, registrations, tables, agenda, tasks, vendors and budget
++ * lines read through the box-* macros in server/domains/events.js.
++ */
++import BoxOffice from '@/components/events/BoxOffice';
+ 
+ export default function EventsLensPage() {
+-  useLensNav('events');
+-  useLensIdentity('events');
+-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
+-    useRealtimeLens('events');
+-  const [activeView, setActive] = useState<EventsView>('dashboard');
+-
+-  useLensCommand(
+-    [
+-      { id: 'tab-events', keys: 'e', description: 'Events', category: 'navigation', action: () => setActive('events') },
+-      { id: 'tab-dashboard', keys: 'd', description: 'Discover', category: 'navigation', action: () => setActive('dashboard') },
+-      { id: 'tab-host', keys: 'h', description: 'Host console', category: 'navigation', action: () => setActive('host') },
+-      { id: 'tab-vendors', keys: 'v', description: 'Vendors', category: 'navigation', action: () => setActive('vendors') },
+-      { id: 'tab-venues', keys: 'n', description: 'Venues', category: 'navigation', action: () => setActive('venues') },
+-      { id: 'tab-runofshow', keys: 'r', description: 'Run of show', category: 'navigation', action: () => setActive('runofshow') },
+-      { id: 'tab-budget', keys: 'b', description: 'Budget', category: 'navigation', action: () => setActive('budget') },
+-      { id: 'tab-tickets', keys: 't', description: 'Tickets', category: 'navigation', action: () => setActive('tickets') },
+-      { id: 'tab-guests', keys: 'g', description: 'Guests', category: 'navigation', action: () => setActive('guests') },
+-      { id: 'tab-plan', keys: 'p', description: 'Planning workbench', category: 'navigation', action: () => setActive('plan') },
+-    ],
+-    { lensId: 'events' },
+-  );
+-
+-
+-  return (
+-    <LensShell lensId="events" asMain={false}>
+-
+-      <DepthBadge lensId="events" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="events"
+-        crumb="Events"
+-        subtitle="Invite, host, check in — Luma-dense, nothing invented."
+-        actions={(
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="events" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded-full bg-yellow-500/10 px-2.5 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </>
+-        )}
+-        tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, keys: v.keys }))}
+-        activeTab={activeView}
+-        onTab={(id) => setActive(id as EventsView)}
+-        tabsLabel="Events views"
+-        cta={{ label: 'Host an event', icon: Sparkles, onClick: () => setActive('host') }}
+-      >
+-        {WORKBENCH_VIEWS.has(activeView) && (
+-              <EventsWorkbench
+-                mode={activeView as ModeTab}
+-                onOpenHost={() => setActive('host')}
+-                onSelectMode={(m) => setActive(m)}
+-              />
+-            )}
+-            {activeView === 'host' && (
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <h2 className={ds.heading2}>Host console</h2>
+-                <p className={cn(ds.textMuted, 'mb-3')}>Ticketing, floor, check-in, blasts — the real events engine.</p>
+-                <EventOps />
+-              </section>
+-            )}
+-            {activeView === 'plan' && (
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+-                  <CalendarHeart className="w-4 h-4 text-neon-cyan" /> Planning workbench
+-                </h2>
+-                <EventPlanner />
+-              </section>
+-            )}
+-            {activeView === 'earth' && (
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+-                  <Globe2 className="w-4 h-4 text-emerald-400" /> NASA Earth events
+-                </h2>
+-                <p className={cn(ds.textMuted, 'mb-3')}>External EONET feed — reference only, not your guest list.</p>
+-                <NasaEarthEvents />
+-              </section>
+-            )}
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel
+-            domain="events"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={realtimeInsights}
+-            compact
+-          />
+-        )}
+-        <MobileTabBar
+-          tabs={[
+-            { id: 'dashboard', label: 'Discover', icon: MTabDash },
+-            { id: 'events', label: 'Events', icon: MTabCal },
+-            { id: 'host', label: 'Host', icon: MTabTicket },
+-            { id: 'venues', label: 'Venues', icon: MTabPin },
+-            { id: 'vendors', label: 'Vendors', icon: MTabTruck },
+-            { id: 'guests', label: 'Guests', icon: MTabUsers },
+-          ]}
+-          active={activeView}
+-          onSelect={(id) => setActive(id as EventsView)}
+-        />
+-      </NorthStarFrame>
+-    </LensShell>
+-  );
++  return <BoxOffice />;
+ }
+diff --git a/concord-frontend/components/events/BoxOffice.tsx b/concord-frontend/components/events/BoxOffice.tsx
+new file mode 100644
+index 0000000000..3700ed2232
+--- /dev/null
++++ b/concord-frontend/components/events/BoxOffice.tsx
+@@ -0,0 +1,982 @@
++'use client';
++
++/**
++ * Events — The Box Office (approved look v2, Ramaj 2026-12-22).
++ * Venues of all sorts; hosts design their RSVPs. Terrazzo, black enamel,
++ * ticket stock, ticket aqua sole action. Draft design changes nothing
++ * guests see until publish is confirmed; a stub tears only on confirmed
++ * check-in. No ticket money is taken here — registrations/check-ins
++ * only, no prices/revenue/fake sales. Legacy tiers/blasts/NASA panels
++ * remain unmounted; legacy registrations read through with prices
++ * stripped server-side.
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'lobby' | 'design' | 'willcall' | 'door' | 'floor' | 'run' | 'back';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'lobby', label: 'Lobby' }, { id: 'design', label: 'Design RSVP' },
++  { id: 'willcall', label: 'Will call' }, { id: 'door', label: 'Door' },
++  { id: 'floor', label: 'Floor' }, { id: 'run', label: 'Run of show' },
++  { id: 'back', label: 'Back office' },
++];
++const AQUA = '#0f766e';
++const VENUES = ['wedding', 'gig', 'conference', 'party', 'theatre', 'sports', 'market', 'workshop', 'custom'];
++const ACCENTS: Record<string, string> = { aqua: '#0f766e', coral: '#c2410c', plum: '#7e22ce', forest: '#166534', gold: '#a16207' };
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('events', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++const numOrNull = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
++
++const terrazzo: React.CSSProperties = {
++  backgroundColor: '#f1ead9',
++  backgroundImage:
++    'radial-gradient(circle at 12% 18%, rgba(15,118,110,0.16) 0 3px, transparent 4px), radial-gradient(circle at 78% 8%, rgba(194,65,12,0.14) 0 2px, transparent 3px), radial-gradient(circle at 42% 72%, rgba(23,23,23,0.12) 0 2px, transparent 3px), radial-gradient(circle at 88% 64%, rgba(161,98,7,0.16) 0 3px, transparent 4px), radial-gradient(circle at 24% 88%, rgba(126,34,206,0.10) 0 2px, transparent 3px)',
++  backgroundSize: '180px 180px',
++};
++const panel = 'rounded-lg border border-[#d8cdb2] bg-[#fffaf0] shadow-[0_2px_8px_rgba(60,45,20,0.14)]';
++const enamel = 'rounded-lg border border-black bg-[#171717] text-[#fffaf0] shadow-[0_4px_14px_rgba(0,0,0,0.35)]';
++const inputCls = 'w-full rounded border border-[#b8a888] bg-white px-2.5 py-2 text-sm text-[#171717] placeholder:text-[#8a7d63] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/40';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#5c5138]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#171717] bg-[#fffaf0] px-3 py-1.5 text-sm font-medium text-[#171717] hover:bg-[#f1ead9] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#5c5138] underline-offset-2 hover:underline disabled:opacity-50';
++
++const defaultDesign = {
++  theme: 'terrazzo', typePairing: 'serif-sans', accent: 'aqua', layout: 'ticket-stub',
++  headline: '', blurb: '', showMap: false, showSchedule: false, allowPlusOnes: false,
++  mealChoice: false, mealOptionsText: '', accessibility: false, accessNotes: '',
++};
++
++export default function BoxOffice() {
++  const [room, setRoom] = useState<Room>('lobby');
++  const [board, setBoard] = useState<any>(null);
++  const [eventId, setEventId] = useState('');
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [letter, setLetter] = useState('All');
++  const [torn, setTorn] = useState<any>(null);
++  const [taskOverride, setTaskOverride] = useState<Record<string, boolean>>({});
++
++  const [eventForm, setEventForm] = useState<any>({
++    id: '', name: '', venueType: 'wedding', venueName: '', venueAddress: '',
++    date: '', startTime: '', capacity: '', hostName: '', visibility: 'private',
++  });
++  const [designForm, setDesignForm] = useState<any>(defaultDesign);
++  const [designEventId, setDesignEventId] = useState('');
++  const [makePublic, setMakePublic] = useState(false);
++  const [rsvpForm, setRsvpForm] = useState({ name: '', email: '', status: 'attending', plusOnes: '0', meal: '', accessNote: '' });
++  const [guestForm, setGuestForm] = useState({ name: '', email: '', status: 'attending', plusOnes: '0', meal: '' });
++  const [doorCode, setDoorCode] = useState('');
++  const [tableForm, setTableForm] = useState({ label: '', capacity: '8', shape: 'round' });
++  const [seatForm, setSeatForm] = useState({ registrationId: '', tableId: '' });
++  const [agendaForm, setAgendaForm] = useState({ title: '', startTime: '', durationMin: '30', track: 'Main', owner: '' });
++  const [currencyForm, setCurrencyForm] = useState('');
++  const [budgetForm, setBudgetForm] = useState({ label: '', category: 'venue', budgeted: '', actual: '', paid: false });
++  const [vendorForm, setVendorForm] = useState({ name: '', role: '', cost: '', booked: false });
++  const [taskForm, setTaskForm] = useState({ title: '', dueDate: '' });
++  const [messageForm, setMessageForm] = useState({ subject: '', body: '' });
++  const [importText, setImportText] = useState('');
++
++  const syncForms = useCallback((b: any) => {
++    if (b.event && b.event.id !== designEventId) {
++      setDesignEventId(b.event.id);
++      setEventForm({
++        id: b.event.id, name: b.event.name || '', venueType: b.event.venueType || 'custom',
++        venueName: b.event.venueName || '', venueAddress: b.event.venueAddress || '',
++        date: b.event.date || '', startTime: b.event.startTime || '',
++        capacity: b.event.capacity ?? '', hostName: b.event.hostName || '',
++        visibility: b.event.visibility || 'private',
++      });
++      const d = b.draftDesign;
++      setDesignForm(d ? { ...d, mealOptionsText: (d.mealOptions || []).join(', ') } : defaultDesign);
++    }
++  }, [designEventId]);
++
++  const load = useCallback(async (id?: string) => {
++    const raw = await run('box-board', id ? { eventId: id } : {});
++    const b = {
++      settings: { currency: null }, events: [], event: null, aggregate: null,
++      registrations: [], draftDesign: null, publishedDesign: null,
++      publishState: 'none', draftDirty: false, publishNote: '',
++      floor: { tables: [], tableCount: 0, totalSeats: 0, assignedSeats: 0, openSeats: 0 },
++      agenda: [], guestSchedule: [], tasks: [], vendors: [], budget: null,
++      messageDrafts: [], calendar: null, note: '', ...(raw || {}),
++    };
++    setBoard(b);
++    if (b.event?.id) {
++      setEventId(b.event.id);
++      setEventForm((prev: any) => prev.id === b.event.id
++        ? { ...prev, venueType: b.event.venueType, visibility: b.event.visibility }
++        : prev);
++    }
++    syncForms(b);
++    return b;
++  }, [syncForms]);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown>, fallbackNote?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      const nextId = params.eventId ? String(params.eventId) : (r?.event?.id || eventId || undefined);
++      if (name === 'box-event-save' && r?.event?.id) setDesignEventId('');
++      await load(nextId);
++      setNotice((typeof r?.note === 'string' ? r.note : null) || fallbackNote || 'Saved — recorded.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load, eventId]);
++
++  const currency: string | null = board?.settings?.currency || null;
++  const money = useCallback((v: any) => {
++    if (v == null || !Number.isFinite(Number(v))) return 'not recorded';
++    return currency ? `${Number(v).toFixed(2)} ${currency}` : Number(v).toFixed(2);
++  }, [currency]);
++
++  const registrations = useMemo(() => {
++    const all = board?.registrations || [];
++    const q = search.trim().toLowerCase();
++    return all.filter((r: any) =>
++      (letter === 'All' || r.name.toUpperCase().startsWith(letter))
++      && (!q || `${r.name} ${r.email || ''} ${r.ticketCode || ''} ${r.status}`.toLowerCase().includes(q)));
++  }, [board, search, letter]);
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={terrazzo} role="status">Opening the box office…</div>;
++  if (!board) return (
++    <div className="min-h-full p-6 text-sm" style={terrazzo}>
++      <p role="alert">{error || 'The box office could not load.'}</p>
++      <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}
++        onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
++        Retry
++      </button>
++    </div>
++  );
++
++  const ev = board.event;
++  const agg = board.aggregate;
++  const design = designForm;
++  const accent = ACCENTS[design.accent] || AQUA;
++  const mealOptions = design.mealOptionsText.split(',').map((x: string) => x.trim()).filter(Boolean);
++  const nextStep = !ev
++    ? 'Next: name the event and its venue — weddings, gigs, conferences, parties, theatre, sports, markets, workshops, custom venues.'
++    : board.publishState !== 'published'
++      ? 'Next: finish the RSVP design and publish it. Draft — not published yet; guests see nothing until you do.'
++      : board.draftDirty
++        ? 'Next: draft changes are waiting. Guests still see the last published design until you publish again.'
++        : agg && agg.checkedInParties < agg.attendingParties
++          ? `Next: will call has ${agg.attendingParties - agg.checkedInParties} attending part${agg.attendingParties - agg.checkedInParties === 1 ? 'y' : 'ies'} still to check in at the door.`
++          : 'Box office in order. Carry the export for the door list.';
++
++  const saveEvent = async () => {
++    const r = await act('box-event-save', {
++      ...eventForm, id: eventForm.id || undefined,
++      capacity: numOrNull(String(eventForm.capacity)) ?? undefined,
++      startTime: eventForm.startTime || undefined,
++    });
++    if (r?.event?.id) setEventId(r.event.id);
++  };
++  const saveDesign = () => ev && act('box-design-save', {
++    eventId: ev.id, theme: design.theme, typePairing: design.typePairing,
++    accent: design.accent, layout: design.layout, headline: design.headline,
++    blurb: design.blurb, showMap: design.showMap, showSchedule: design.showSchedule,
++    allowPlusOnes: design.allowPlusOnes, mealChoice: design.mealChoice,
++    mealOptions, accessibility: design.accessibility, accessNotes: design.accessNotes,
++  });
++  const download = async () => {
++    if (!ev) return;
++    const r = await act('box-export', { eventId: ev.id });
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'box-office-event.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    if (!ev) return;
++    let rows: any[] = [];
++    const text = importText.trim();
++    try {
++      if (text.startsWith('[')) rows = JSON.parse(text);
++      else {
++        const [head, ...rest] = text.split('\n').filter(Boolean);
++        const keys = head.split(',').map((k) => k.trim());
++        rows = rest.map((line) => {
++          const vals = line.split(',').map((v) => v.trim());
++          const row: any = {};
++          keys.forEach((k, i) => { row[k] = vals[i]; });
++          if (row.plusOnes) row.plusOnes = Number(row.plusOnes);
++          return row;
++        });
++      }
++    } catch { setError('Import text is not valid JSON or CSV with a header row.'); return; }
++    const r = await act('box-import', { eventId: ev.id, rows });
++    if (r) setNotice(`${r.imported} imported, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')}` : ''}. ${r.note || ''}`);
++  };
++  const checkIn = async (params: Record<string, unknown>) => {
++    if (!ev) return;
++    const r = await act('box-check-in', { eventId: ev.id, ...params });
++    if (r?.stubTorn) { setTorn(r.registration); setDoorCode(''); }
++  };
++
++  const themeHead: Record<string, React.CSSProperties> = {
++    terrazzo: { backgroundColor: accent },
++    enamel: { backgroundColor: '#171717' },
++    garden: { backgroundColor: '#365314' },
++    midnight: { backgroundColor: '#1e1b4b' },
++    paper: { backgroundColor: '#fffaf0', color: '#171717', borderBottom: `3px dashed ${accent}` },
++  };
++  const preview = (phone: boolean) => (
++    <article aria-label={phone ? 'Guest RSVP phone preview' : 'Guest RSVP preview'}
++      className={`relative overflow-hidden rounded-lg border border-[#b8a888] shadow ${design.layout === 'letter-board' ? 'bg-[#171717] text-[#fffaf0]' : 'bg-[#fffaf0]'} ${phone ? 'mx-auto w-[270px] rounded-[24px] border-4 border-black' : ''}`}>
++      {design.layout === 'ticket-stub' && (
++        <span aria-hidden className="absolute inset-y-0 right-0 flex w-7 items-center justify-center border-l-2 border-dashed border-[#b8a888] bg-[#f1ead9] text-[9px] font-bold uppercase tracking-[0.3em] text-[#5c5138] [writing-mode:vertical-rl]">Admit one party</span>
++      )}
++      <div className={`px-4 py-3 ${design.theme === 'paper' ? '' : 'text-white'} ${design.layout === 'ticket-stub' ? 'pr-10' : ''}`} style={themeHead[design.theme] || themeHead.terrazzo}>
++        <p className="text-[10px] font-bold uppercase tracking-[0.22em]">{ev?.venueType || 'event'} · {design.layout.replace('-', ' ')}</p>
++        <h3 className={`${design.typePairing.startsWith('serif') ? 'font-serif' : design.typePairing.startsWith('mono') ? 'font-mono' : ''} text-2xl font-extrabold leading-tight`}>
++          {design.headline || ev?.name || 'Your event'}
++        </h3>
++        <p className="text-sm">{ev?.date || 'Date to confirm'}{ev?.startTime ? ` · ${ev.startTime}` : ''} · {ev?.venueName || 'Venue to confirm'}</p>
++      </div>
++      <div className={`space-y-3 px-4 py-4 text-sm ${design.layout === 'ticket-stub' ? 'pr-10' : ''}`}>
++        {design.layout === 'photo-top' && (
++          <div className="flex h-24 items-center justify-center rounded border border-dashed border-[#b8a888] bg-[#f1ead9] text-center text-xs text-[#5c5138]">
++            No photo uploaded — this space stays honest until photo upload is built.
++          </div>
++        )}
++        {design.blurb && <p>{design.blurb}</p>}
++        {design.showMap && (
++          <p><strong>Where:</strong> {ev?.venueName}{ev?.venueAddress ? `, ${ev.venueAddress}` : ' — address not recorded yet.'}{' '}
++            <Link className="underline" href="/lenses/atlas">Open Atlas</Link> <span className="text-xs">(link only; no drawn map claimed)</span></p>
++        )}
++        {design.showSchedule && (
++          <div>
++            <p className="font-bold uppercase tracking-wide text-xs">Schedule</p>
++            {board.guestSchedule.length === 0
++              ? <p className="text-[#5c5138]">No run-of-show items yet — add them in Run of show; guests see that same timeline.</p>
++              : <ul className="mt-1 space-y-1">{board.guestSchedule.map((x: any) => (
++                  <li key={x.id}><strong>{x.startTime}–{x.endTime}</strong> {x.title}</li>))}</ul>}
++          </div>
++        )}
++        {design.accessibility && design.accessNotes && <p><strong>Access:</strong> {design.accessNotes}</p>}
++        <p className="rounded bg-[#f1ead9] px-2 py-1 text-xs font-semibold">
++          {board.publishState === 'published'
++            ? (board.draftDirty ? 'Draft preview — guests still see the last published design.' : 'Published design — this is what guests see.')
++            : 'Draft preview — not published yet. Guests see nothing until you publish.'}
++        </p>
++      </div>
++    </article>
++  );
++
++  return (
++    <div className="relative min-h-full text-[#171717]" style={terrazzo}>
++      <div className="relative mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Events rooms" className="flex flex-wrap items-center gap-1.5">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 rounded px-3 py-2 text-sm font-bold uppercase tracking-wide ${room === r.id ? 'text-white' : 'border border-black bg-[#fffaf0] text-[#171717]'}`}
++              style={room === r.id ? { backgroundColor: AQUA } : undefined}>
++              {r.label}
++            </button>
++          ))}
++          {board.events.length > 0 && (
++            <span className="ml-auto flex items-center gap-2 text-xs">
++              <label htmlFor="box-event" className="font-bold uppercase tracking-wide">Event</label>
++              <select id="box-event" aria-label="Event" className="min-h-11 rounded border border-[#b8a888] bg-white px-2 py-1.5 text-sm"
++                value={eventId} onChange={(e) => { setEventId(e.target.value); setDesignEventId(''); load(e.target.value).catch((err) => setError(String(err.message || err))); }}>
++                {board.events.map((e: any) => <option key={e.id} value={e.id}>{e.name} · {e.venueType}</option>)}
++              </select>
++            </span>
++          )}
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#0f766e]/60 bg-[#fffaf0] px-3 py-2 text-sm font-medium text-[#0b4f49]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#3d3524]">{board.note}</p>
++
++        {room === 'lobby' && (
++          <section aria-label="Lobby" className="mt-4">
++            <div className={`${enamel} relative overflow-hidden px-5 py-5`}>
++              <div aria-hidden className="absolute inset-x-0 top-0 h-2" style={{ background: `repeating-linear-gradient(90deg, ${AQUA} 0 18px, #fffaf0 18px 24px)` }} />
++              <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-[#9adcd2]">The Box Office · admit one party at a time</p>
++              <h2 className="mt-1 font-serif text-3xl font-extrabold">{ev ? ev.name : 'No event on the board yet'}</h2>
++              <p className="mt-1 text-sm text-[#e8dfca]">
++                {ev
++                  ? `${ev.venueType} · ${ev.venueName}${ev.venueAddress ? `, ${ev.venueAddress}` : ''} · ${ev.date}${ev.startTime ? ` ${ev.startTime}` : ''} · ${board.publishState === 'published' ? 'RSVP published' : 'Draft — not published yet'}`
++                  : 'Venues of all sorts: wedding, gig, conference, party, theatre, sports match, market/fair, workshop, custom venue.'}
++              </p>
++              {agg && (
++                <p className="mt-3 text-base font-semibold">
++                  {agg.parties} parties at will call · {agg.expectedGuests} expected guests · {agg.checkedInParties} checked in
++                  {agg.capacity != null ? ` · capacity ${agg.capacity} (${agg.remainingCapacity} places left)` : ' · no capacity stated'}
++                </p>
++              )}
++              {ev?.shareUrl && <p className="mt-1 text-sm">Guest page: <Link className="underline" href={ev.shareUrl}>{ev.shareUrl}</Link></p>}
++            </div>
++            <p className="mt-4 rounded border-l-4 bg-[#fffaf0] px-3 py-2 text-sm font-semibold" style={{ borderColor: AQUA }}>{nextStep}</p>
++
++            <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(340px,520px)_1fr]">
++              <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); saveEvent(); }}>
++                <h3 className="font-bold uppercase tracking-wide">{eventForm.id ? 'Edit event' : 'New event'}</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span className="col-span-2"><label className={labelCls} htmlFor="event-name">Event name</label>
++                    <input id="event-name" className={inputCls} value={eventForm.name} onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="event-venue-type">Venue / event type</label>
++                    <select id="event-venue-type" aria-label="Venue / event type" className={`${inputCls} min-h-11`} value={eventForm.venueType} onChange={(e) => setEventForm({ ...eventForm, venueType: e.target.value })}>
++                      {VENUES.map((v) => <option key={v} value={v}>{v === 'sports' ? 'sports match' : v === 'market' ? 'market / fair' : v}</option>)}
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="event-visibility">Visibility</label>
++                    <select id="event-visibility" aria-label="Visibility" className={`${inputCls} min-h-11`} value={eventForm.visibility} onChange={(e) => setEventForm({ ...eventForm, visibility: e.target.value })}>
++                      <option value="private">Private</option><option value="public">Public</option>
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="event-venue-name">Venue name</label>
++                    <input id="event-venue-name" className={inputCls} value={eventForm.venueName} onChange={(e) => setEventForm({ ...eventForm, venueName: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="event-host">Host name</label>
++                    <input id="event-host" className={inputCls} value={eventForm.hostName} onChange={(e) => setEventForm({ ...eventForm, hostName: e.target.value })} /></span>
++                  <span className="col-span-2"><label className={labelCls} htmlFor="event-venue-address">Venue address</label>
++                    <input id="event-venue-address" className={inputCls} value={eventForm.venueAddress} onChange={(e) => setEventForm({ ...eventForm, venueAddress: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="event-date">Event date</label>
++                    <input id="event-date" type="date" className={inputCls} value={eventForm.date} onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="event-start">Start time</label>
++                    <input id="event-start" type="time" className={inputCls} value={eventForm.startTime} onChange={(e) => setEventForm({ ...eventForm, startTime: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="event-capacity">Capacity (guests)</label>
++                    <input id="event-capacity" className={inputCls} inputMode="numeric" value={eventForm.capacity} onChange={(e) => setEventForm({ ...eventForm, capacity: e.target.value })} placeholder="Blank = no cap stated" /></span>
++                </div>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: AQUA }}>Save event</button>
++                  {eventForm.id && (
++                    <button type="button" className={btnQuiet} onClick={() => {
++                      setDesignEventId('keep');
++                      setEventForm({ id: '', name: '', venueType: 'party', venueName: '', venueAddress: '', date: '', startTime: '', capacity: '', hostName: '', visibility: 'private' });
++                    }}>Start another event</button>
++                  )}
++                </div>
++                <p className="mt-2 text-xs text-[#5c5138]">Capacity counts attending guests (party size), not stubs or registrations. No ticket money is taken here.</p>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">On the board</h3>
++                {board.events.length === 0 && <p className="mt-2 text-sm">No events yet. Save one and design its RSVP.</p>}
++                <ul className="mt-2 space-y-2">
++                  {board.events.map((e: any) => (
++                    <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#e2d7ba] bg-white px-3 py-2 text-sm">
++                      <span><strong>{e.name}</strong> · {e.venueType} · {e.venueName} · {e.date || 'no date'}{e.legacy ? ' · older record' : ''}</span>
++                      <span className="flex gap-2">
++                        <button type="button" className={btnLink} onClick={() => { setDesignEventId(''); load(e.id); }}>Open</button>
++                        <button type="button" className={btnLink} onClick={() => { setDesignEventId(''); load(e.id).then(() => setRoom('design')); }}>Open design</button>
++                        <button type="button" disabled={busy} className={btnLink} onClick={() => {
++                          if (window.confirm(`Delete ${e.name}? Its registrations, design, floor and run of show go with it.`)) {
++                            setDesignEventId('');
++                            act('event-delete', { id: e.id }, 'Event deleted from the box office.');
++                          }
++                        }}>Delete event</button>
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++                {agg && <p className="mt-3 text-xs text-[#5c5138]">{agg.basis}</p>}
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy || !ev} className={btnQuiet} onClick={() => ev && act('box-calendar', { eventId: ev.id })}>Add event to Calendar</button>
++                  <button type="button" disabled={busy || !ev} className={btnQuiet} onClick={download}>Download door list export</button>
++                </div>
++                {board.calendar?.confirmed && <p className="mt-2 text-xs">Event block in Calendar (event {board.calendar.eventId}). Guests are not notified by this.</p>}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'design' && (
++          <section aria-label="Design RSVP" className="mt-4">
++            {!ev && <div className={`${panel} p-4 text-sm`}>Save an event in the Lobby first — then design its RSVP here.</div>}
++            {ev && (
++              <div className="grid gap-4 xl:grid-cols-[minmax(320px,430px)_1fr_300px]">
++                <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); saveDesign(); }}>
++                  <h3 className="font-bold uppercase tracking-wide">Design the RSVP</h3>
++                  <p className="mt-1 text-xs text-[#5c5138]">{board.publishNote}</p>
++                  <p className={`${labelCls} mt-3`}>Venue / event type</p>
++                  <div className="mt-1 flex flex-wrap gap-1.5">
++                    {VENUES.map((v) => (
++                      <button key={v} type="button" disabled={busy}
++                        className={`min-h-11 rounded border px-2.5 py-1.5 text-xs font-bold capitalize ${ev.venueType === v ? 'text-white' : 'border-black bg-white'}`}
++                        style={ev.venueType === v ? { backgroundColor: AQUA } : undefined}
++                        onClick={() => act('box-event-save', {
++                          id: ev.id, name: ev.name, venueType: v, venueName: ev.venueName,
++                          venueAddress: ev.venueAddress || undefined, date: ev.date,
++                          startTime: ev.startTime || undefined, capacity: ev.capacity ?? undefined,
++                          hostName: ev.hostName || undefined, visibility: ev.visibility,
++                        }, `Venue type set to ${v}.`)}>
++                        {v === 'sports' ? 'sports match' : v === 'market' ? 'market / fair' : v}
++                      </button>
++                    ))}
++                  </div>
++                  <div className="mt-3 grid grid-cols-2 gap-3">
++                    <span className="col-span-2"><span className={labelCls}>Theme gallery</span>
++                      <span className="mt-1 flex flex-wrap gap-1.5">
++                        {([['terrazzo', '#0f766e'], ['enamel', '#171717'], ['garden', '#365314'], ['midnight', '#1e1b4b'], ['paper', '#e8dfca']] as const).map(([t, c]) => (
++                          <button key={t} type="button" aria-label={`Theme ${t}`} aria-pressed={design.theme === t}
++                            className={`min-h-11 rounded border-2 px-2.5 py-1.5 text-xs font-bold capitalize ${design.theme === t ? 'border-black ring-2 ring-[#0f766e]/50' : 'border-[#b8a888]'}`}
++                            style={{ backgroundColor: c, color: t === 'paper' ? '#171717' : '#fffaf0' }}
++                            onClick={() => setDesignForm({ ...design, theme: t })}>{t === 'enamel' ? 'Black enamel' : t === 'paper' ? 'Ticket paper' : t}</button>
++                        ))}
++                      </span></span>
++                    <span><label className={labelCls} htmlFor="design-pairing">Type pairing</label>
++                      <select id="design-pairing" aria-label="Type pairing" className={`${inputCls} min-h-11`} value={design.typePairing} onChange={(e) => setDesignForm({ ...design, typePairing: e.target.value })}>
++                        <option value="serif-sans">Serif + sans</option><option value="sans-sans">Sans + sans</option>
++                        <option value="mono-sans">Mono + sans</option><option value="serif-serif">Serif + serif</option>
++                      </select></span>
++                    <span><span className={labelCls}>Colour</span>
++                      <span className="mt-1 flex flex-wrap gap-1.5">
++                        {Object.entries(ACCENTS).map(([a, c]) => (
++                          <button key={a} type="button" aria-label={`Colour ${a}`} aria-pressed={design.accent === a} title={a}
++                            className={`h-11 w-11 rounded-full border-2 ${design.accent === a ? 'border-black ring-2 ring-offset-2 ring-[#0f766e]/60' : 'border-white shadow'}`}
++                            style={{ backgroundColor: c }}
++                            onClick={() => setDesignForm({ ...design, accent: a })} />
++                        ))}
++                      </span></span>
++                    <span><span className={labelCls}>Layout</span>
++                      <span className="mt-1 flex flex-wrap gap-1.5">
++                        {([['photo-top', 'Photo top'], ['split', 'Split'], ['ticket-stub', 'Ticket stub'], ['letter-board', 'Letter board']] as const).map(([l, label]) => (
++                          <button key={l} type="button" aria-label={`Layout ${label}`} aria-pressed={design.layout === l}
++                            className={`min-h-11 rounded border px-2.5 py-1.5 text-xs font-bold ${design.layout === l ? 'text-white' : 'border-black bg-white'}`}
++                            style={design.layout === l ? { backgroundColor: AQUA } : undefined}
++                            onClick={() => setDesignForm({ ...design, layout: l })}>{label}</button>
++                        ))}
++                      </span></span>
++                    <span className="col-span-2"><label className={labelCls} htmlFor="design-headline">Headline</label>
++                      <input id="design-headline" className={inputCls} value={design.headline} onChange={(e) => setDesignForm({ ...design, headline: e.target.value })} placeholder={ev.name} /></span>
++                    <span className="col-span-2"><label className={labelCls} htmlFor="design-blurb">Blurb</label>
++                      <textarea id="design-blurb" className={inputCls} rows={3} value={design.blurb} onChange={(e) => setDesignForm({ ...design, blurb: e.target.value })} /></span>
++                  </div>
++                  <div className="mt-3 space-y-2 text-sm">
++                    {([
++                      ['showMap', 'Show map / venue address'],
++                      ['showSchedule', 'Show schedule (run of show)'],
++                      ['allowPlusOnes', 'Allow plus-ones'],
++                      ['mealChoice', 'Meal choice'],
++                      ['accessibility', 'Accessibility notes'],
++                    ] as const).map(([key, label]) => (
++                      <label key={key} className="flex min-h-11 items-center gap-2">
++                        <input type="checkbox" className="h-5 w-5 accent-[#0f766e]" checked={!!design[key]}
++                          onChange={(e) => setDesignForm({ ...design, [key]: e.target.checked })} />
++                        {label}
++                      </label>
++                    ))}
++                  </div>
++                  {design.mealChoice && (
++                    <span className="mt-2 block"><label className={labelCls} htmlFor="design-meals">Meal options (comma separated)</label>
++                      <input id="design-meals" className={inputCls} value={design.mealOptionsText}
++                        onChange={(e) => setDesignForm({ ...design, mealOptionsText: e.target.value })}
++                        placeholder="Vegetarian, Chicken" />
++                      <span className="text-xs text-[#5c5138]">No meal is preselected for guests.</span></span>
++                  )}
++                  {design.accessibility && (
++                    <span className="mt-2 block"><label className={labelCls} htmlFor="design-access">Access notes shown to guests</label>
++                      <textarea id="design-access" className={inputCls} rows={2} value={design.accessNotes}
++                        onChange={(e) => setDesignForm({ ...design, accessNotes: e.target.value })}
++                        placeholder="Step-free entrance, quiet room…" /></span>
++                  )}
++                  <div className="mt-4 flex flex-wrap gap-2">
++                    <button type="submit" disabled={busy} className={btnQuiet}>Save RSVP design draft</button>
++                    <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: AQUA }}
++                      onClick={async () => {
++                        const saved = await saveDesign();
++                        if (saved) await act('box-publish', { eventId: ev.id, makePublic });
++                      }}>Publish RSVP</button>
++                    {board.publishState === 'published' && (
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act('box-publish', { eventId: ev.id, published: false })}>Unpublish</button>
++                    )}
++                  </div>
++                  {ev.visibility === 'private' && board.publishState !== 'published' && (
++                    <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
++                      <input type="checkbox" className="h-5 w-5 accent-[#0f766e]" checked={makePublic} onChange={(e) => setMakePublic(e.target.checked)} />
++                      Make this event public and publish its RSVP page
++                    </label>
++                  )}
++                  {ev.shareUrl && <p className="mt-2 text-sm">Guest page: <Link className="underline" href={ev.shareUrl}>{ev.shareUrl}</Link></p>}
++                  <p className="mt-2 text-xs text-[#5c5138]">
++                    Signed-out rendering of this designed RSVP on the shared guest page is held for the shared-route pass;
++                    the preview and RSVP record here are the host-side proof. No autosave is claimed — saving is the button above.
++                  </p>
++                </form>
++
++                <div>
++                  <h3 className="mb-2 font-bold uppercase tracking-wide">What guests see</h3>
++                  {preview(false)}
++                  <form className={`${panel} mt-4 p-4`} onSubmit={(e) => {
++                    e.preventDefault();
++                    act('box-rsvp', {
++                      eventId: ev.id, source: 'guest', name: rsvpForm.name,
++                      email: rsvpForm.email || undefined, status: rsvpForm.status,
++                      plusOnes: numOrNull(rsvpForm.plusOnes) ?? 0,
++                      meal: rsvpForm.meal || undefined,
++                      accessNote: rsvpForm.accessNote || undefined,
++                    }).then((r) => r && setRsvpForm({ name: '', email: '', status: 'attending', plusOnes: '0', meal: '', accessNote: '' }));
++                  }}>
++                    <h4 className="font-bold uppercase tracking-wide text-sm">Guest RSVP</h4>
++                    <div className="mt-3 grid grid-cols-2 gap-3">
++                      <span><label className={labelCls} htmlFor="rsvp-name">Guest name</label>
++                        <input id="rsvp-name" className={inputCls} value={rsvpForm.name} onChange={(e) => setRsvpForm({ ...rsvpForm, name: e.target.value })} required /></span>
++                      <span><label className={labelCls} htmlFor="rsvp-email">Guest email</label>
++                        <input id="rsvp-email" type="email" className={inputCls} value={rsvpForm.email} onChange={(e) => setRsvpForm({ ...rsvpForm, email: e.target.value })} /></span>
++                      <span><label className={labelCls} htmlFor="rsvp-status">RSVP status</label>
++                        <select id="rsvp-status" aria-label="RSVP status" className={`${inputCls} min-h-11`} value={rsvpForm.status} onChange={(e) => setRsvpForm({ ...rsvpForm, status: e.target.value })}>
++                          <option value="attending">Attending</option><option value="maybe">Maybe</option><option value="declined">Declined</option>
++                        </select></span>
++                      {design.allowPlusOnes && (
++                        <span><label className={labelCls} htmlFor="rsvp-plus">Plus-ones</label>
++                          <input id="rsvp-plus" className={inputCls} inputMode="numeric" value={rsvpForm.plusOnes} onChange={(e) => setRsvpForm({ ...rsvpForm, plusOnes: e.target.value })} /></span>
++                      )}
++                      {design.mealChoice && (
++                        <span><label className={labelCls} htmlFor="rsvp-meal">Your meal choice</label>
++                          <select id="rsvp-meal" aria-label="Your meal choice" className={`${inputCls} min-h-11`} value={rsvpForm.meal} onChange={(e) => setRsvpForm({ ...rsvpForm, meal: e.target.value })}>
++                            <option value="">Choose a meal…</option>
++                            {mealOptions.map((m) => <option key={m} value={m}>{m}</option>)}
++                          </select></span>
++                      )}
++                      {design.accessibility && (
++                        <span className="col-span-2"><label className={labelCls} htmlFor="rsvp-access">Accessibility note for host</label>
++                          <input id="rsvp-access" className={inputCls} value={rsvpForm.accessNote} onChange={(e) => setRsvpForm({ ...rsvpForm, accessNote: e.target.value })} /></span>
++                      )}
++                    </div>
++                    <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Send RSVP</button>
++                    <p className="mt-1 text-xs text-[#5c5138]">Same email updates the same party and keeps its will-call code. Capacity refusals record nothing.</p>
++                  </form>
++                </div>
++                <div>
++                  <h3 className="mb-2 font-bold uppercase tracking-wide">Phone</h3>
++                  {preview(true)}
++                </div>
++              </div>
++            )}
++          </section>
++        )}
++
++        {room === 'willcall' && (
++          <section aria-label="Will call" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,430px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              if (!ev) return;
++              act('box-rsvp', {
++                eventId: ev.id, source: 'host', name: guestForm.name,
++                email: guestForm.email || undefined, status: guestForm.status,
++                plusOnes: numOrNull(guestForm.plusOnes) ?? 0, meal: guestForm.meal || undefined,
++              }).then((r) => r && setGuestForm({ name: '', email: '', status: 'attending', plusOnes: '0', meal: '' }));
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Add guest at will call</h3>
++              <p className="mt-1 text-xs text-[#5c5138]">Host-recorded guests are labelled by source. They still obey capacity and design toggles.</p>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span><label className={labelCls} htmlFor="guest-name">Add guest name</label>
++                  <input id="guest-name" className={inputCls} value={guestForm.name} onChange={(e) => setGuestForm({ ...guestForm, name: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="guest-email">Add guest email</label>
++                  <input id="guest-email" type="email" className={inputCls} value={guestForm.email} onChange={(e) => setGuestForm({ ...guestForm, email: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="guest-status">Add guest status</label>
++                  <select id="guest-status" aria-label="Add guest status" className={`${inputCls} min-h-11`} value={guestForm.status} onChange={(e) => setGuestForm({ ...guestForm, status: e.target.value })}>
++                    <option value="attending">Attending</option><option value="maybe">Maybe</option><option value="declined">Declined</option>
++                  </select></span>
++                <span><label className={labelCls} htmlFor="guest-plus">Add plus-ones</label>
++                  <input id="guest-plus" className={inputCls} inputMode="numeric" value={guestForm.plusOnes} onChange={(e) => setGuestForm({ ...guestForm, plusOnes: e.target.value })} /></span>
++                {(board.draftDesign?.mealChoice || board.publishedDesign?.mealChoice) && (
++                  <span className="col-span-2"><label className={labelCls} htmlFor="guest-meal">Add meal</label>
++                    <select id="guest-meal" aria-label="Add meal" className={`${inputCls} min-h-11`} value={guestForm.meal} onChange={(e) => setGuestForm({ ...guestForm, meal: e.target.value })}>
++                      <option value="">Choose a meal…</option>
++                      {((board.publishedDesign || board.draftDesign)?.mealOptions || []).map((m: string) => <option key={m} value={m}>{m}</option>)}
++                    </select></span>
++                )}
++              </div>
++              <button type="submit" disabled={busy || !ev} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Add guest</button>
++            </form>
++
++            <div className={`${panel} p-4`}>
++              <div className="flex flex-wrap items-end justify-between gap-3">
++                <div>
++                  <h3 className="font-bold uppercase tracking-wide">Will call</h3>
++                  {agg && <p className="text-sm">{agg.parties} parties · {agg.expectedGuests} expected · {agg.checkedInParties} checked in · {agg.maybeParties} maybe · {agg.declinedParties} declined</p>}
++                </div>
++                <span className="w-full max-w-xs"><label className={labelCls} htmlFor="willcall-search">Search will call</label>
++                  <input id="willcall-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email, code…" /></span>
++              </div>
++              <div className="mt-3 flex flex-wrap gap-1" aria-label="Letter tabs">
++                {['All', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')].map((l) => (
++                  <button key={l} type="button" onClick={() => setLetter(l)}
++                    className={`min-h-11 min-w-9 rounded border px-2 text-xs font-bold ${letter === l ? 'text-white' : 'border-black bg-white'}`}
++                    style={letter === l ? { backgroundColor: AQUA } : undefined}>{l}</button>
++                ))}
++              </div>
++              <p className="mt-2 text-xs text-[#5c5138]">Showing {registrations.length} of {board.registrations.length} parties{registrations.length < board.registrations.length ? ` (+${board.registrations.length - registrations.length} hidden by search/letter)` : ''}.</p>
++              {registrations.length === 0 && <p className="mt-3 text-sm">No parties match. Publish the RSVP or add a guest.</p>}
++              <ul className="mt-3 space-y-2">
++                {registrations.map((r: any) => (
++                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#e2d7ba] bg-white px-3 py-2 text-sm">
++                    <span>
++                      <strong>{r.name}</strong> · {r.status} · party of {r.quantity}
++                      {r.meal ? ` · ${r.meal}` : ''} · {r.source}{r.legacy ? ' record' : ''}
++                      <span className="block font-mono text-xs">{r.ticketCode}{r.checkedIn ? ' · checked in — stub torn' : ''}</span>
++                      {r.accessNote && <span className="block text-xs">Access: {r.accessNote}</span>}
++                    </span>
++                    <span className="flex gap-3">
++                      {!r.checkedIn && r.status === 'attending' && (
++                        <button type="button" disabled={busy} className={btnLink} onClick={() => { setRoom('door'); checkIn({ registrationId: r.id }); }}>Check in at door</button>
++                      )}
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => ev && act('box-registration-cancel', { eventId: ev.id, registrationId: r.id })}>Cancel registration</button>
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            </div>
++          </section>
++        )}
++
++        {room === 'door' && (
++          <section aria-label="Door" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className={`${enamel} p-5`}>
++              <h3 className="font-serif text-2xl font-extrabold">Door</h3>
++              <p className="mt-1 text-sm text-[#e8dfca]">Enter the will-call code. The stub tears only when the server confirms check-in; unknown, declined, maybe and already-in codes refuse plainly and change nothing.</p>
++              <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const code = String(new FormData(e.currentTarget).get('doorCode') || doorCode); checkIn({ ticketCode: code }); }}>
++                <span className="min-w-56 flex-1"><label className="block text-[11px] font-bold uppercase tracking-[0.13em] text-[#9adcd2]" htmlFor="door-code">Will-call code</label>
++                  <input id="door-code" name="doorCode" className={`${inputCls} font-mono uppercase`} value={doorCode} onChange={(e) => setDoorCode(e.target.value)} placeholder="BOX-XXXXXX" required /></span>
++                <button type="submit" disabled={busy || !ev} className={btnMain} style={{ backgroundColor: AQUA }}>Check in — tear stub</button>
++              </form>
++              {agg && <p className="mt-4 font-semibold">{agg.checkedInParties} of {agg.attendingParties} attending parties in · {agg.checkedInGuests} guests through the door</p>}
++              {torn && (
++                <div className="mt-4 rounded border-2 border-dashed border-[#9adcd2] bg-[#fffaf0] px-4 py-3 text-[#171717]" role="status">
++                  <p className="text-[10px] font-bold uppercase tracking-[0.24em]" style={{ color: AQUA }}>Admit one party · stub torn</p>
++                  <p className="font-serif text-xl font-extrabold">{torn.name}</p>
++                  <p className="font-mono text-xs">{torn.ticketCode} · party of {torn.quantity}</p>
++                </div>
++              )}
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="font-bold uppercase tracking-wide">Still expected</h3>
++              {board.registrations.filter((r: any) => r.status === 'attending' && !r.checkedIn).length === 0
++                && <p className="mt-2 text-sm">No attending parties waiting. Maybe/declined guests are not checked in from here.</p>}
++              <ul className="mt-2 space-y-2">
++                {board.registrations.filter((r: any) => r.status === 'attending' && !r.checkedIn).map((r: any) => (
++                  <li key={r.id} className="flex items-center justify-between gap-2 rounded border border-[#e2d7ba] bg-white px-3 py-2 text-sm">
++                    <span><strong>{r.name}</strong> · party of {r.quantity} <span className="block font-mono text-xs">{r.ticketCode}</span></span>
++                    <button type="button" disabled={busy} className={btnQuiet} onClick={() => checkIn({ registrationId: r.id })}>Check in {r.name}</button>
++                  </li>
++                ))}
++              </ul>
++              <h3 className="mt-5 font-bold uppercase tracking-wide">Checked in</h3>
++              <ul className="mt-2 space-y-2">
++                {board.registrations.filter((r: any) => r.checkedIn).map((r: any) => (
++                  <li key={r.id} className="flex items-center justify-between gap-2 rounded border border-[#e2d7ba] bg-white px-3 py-2 text-sm">
++                    <span><strong>{r.name}</strong> · stub torn <span className="block font-mono text-xs">{r.ticketCode}</span></span>
++                    <button type="button" disabled={busy} className={btnLink}
++                      onClick={() => ev && act('box-check-in-undo', { eventId: ev.id, registrationId: r.id }).then((x) => x && setTorn(null))}>Undo check-in</button>
++                  </li>
++                ))}
++              </ul>
++            </div>
++          </section>
++        )}
++
++        {room === 'floor' && (
++          <section aria-label="Floor" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,430px)_1fr]">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                if (!ev) return;
++                act('box-table-add', { eventId: ev.id, label: tableForm.label, capacity: numOrNull(tableForm.capacity) ?? 0, shape: tableForm.shape })
++                  .then((r) => r && setTableForm({ label: '', capacity: '8', shape: 'round' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Add table</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="table-label">Table label</label>
++                    <input id="table-label" className={inputCls} value={tableForm.label} onChange={(e) => setTableForm({ ...tableForm, label: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="table-capacity">Table seats</label>
++                    <input id="table-capacity" className={inputCls} inputMode="numeric" value={tableForm.capacity} onChange={(e) => setTableForm({ ...tableForm, capacity: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="table-shape">Table shape</label>
++                    <select id="table-shape" aria-label="Table shape" className={`${inputCls} min-h-11`} value={tableForm.shape} onChange={(e) => setTableForm({ ...tableForm, shape: e.target.value })}>
++                      <option value="round">Round</option><option value="rectangle">Rectangle</option><option value="square">Square</option>
++                    </select></span>
++                </div>
++                <button type="submit" disabled={busy || !ev} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Add table</button>
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                if (!ev) return;
++                act('box-seat-assign', { eventId: ev.id, registrationId: seatForm.registrationId, tableId: seatForm.tableId });
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Seat a guest</h3>
++                <div className="mt-3 space-y-3">
++                  <span className="block"><label className={labelCls} htmlFor="seat-guest">Seat guest</label>
++                    <select id="seat-guest" aria-label="Seat guest" className={`${inputCls} min-h-11`} value={seatForm.registrationId} onChange={(e) => setSeatForm({ ...seatForm, registrationId: e.target.value })} required>
++                      <option value="">Choose attending guest…</option>
++                      {board.registrations.filter((r: any) => r.status === 'attending').map((r: any) => (
++                        <option key={r.id} value={r.id}>{r.name} (party of {r.quantity}; seats the named guest)</option>
++                      ))}
++                    </select></span>
++                  <span className="block"><label className={labelCls} htmlFor="seat-table">Seat at table</label>
++                    <select id="seat-table" aria-label="Seat at table" className={`${inputCls} min-h-11`} value={seatForm.tableId} onChange={(e) => setSeatForm({ ...seatForm, tableId: e.target.value })} required>
++                      <option value="">Choose table…</option>
++                      {board.floor.tables.map((t: any) => <option key={t.id} value={t.id}>{t.label} — {t.seats.length}/{t.capacity} seated</option>)}
++                    </select></span>
++                </div>
++                <button type="submit" disabled={busy || !ev} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Assign seat</button>
++                <p className="mt-1 text-xs text-[#5c5138]">One guest, one seat. A full-table refusal keeps the guest's existing seat. Plus-ones are party size at will call; seat named guests individually.</p>
++              </form>
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="font-bold uppercase tracking-wide">Floor · {board.floor.assignedSeats} seated · {board.floor.openSeats} open of {board.floor.totalSeats}</h3>
++              {board.floor.tables.length === 0 && <p className="mt-2 text-sm">No tables yet. Add tables for weddings, banquets, workshops — or leave the floor open for gigs and markets.</p>}
++              <div className="mt-3 grid gap-3 md:grid-cols-2">
++                {board.floor.tables.map((t: any) => (
++                  <article key={t.id} className={`border border-[#b8a888] bg-white p-4 ${t.shape === 'round' ? 'rounded-full px-8 py-6 text-center' : 'rounded-lg'}`}>
++                    <h4 className="font-serif text-lg font-extrabold">{t.label}</h4>
++                    <p className="text-xs uppercase tracking-wide text-[#5c5138]">{t.shape} · {t.seats.length}/{t.capacity} seated</p>
++                    {t.seats.length === 0 ? <p className="mt-2 text-sm text-[#5c5138]">Open seats.</p> : (
++                      <ul className="mt-2 space-y-1 text-sm">
++                        {t.seats.map((g: any) => (
++                          <li key={g.registrationId || g.guestName}>
++                            {g.guestName}{' '}
++                            {g.registrationId && (
++                              <button type="button" disabled={busy} className={btnLink}
++                                onClick={() => ev && act('box-seat-unassign', { eventId: ev.id, registrationId: g.registrationId })}>Unseat</button>
++                            )}
++                          </li>
++                        ))}
++                      </ul>
++                    )}
++                  </article>
++                ))}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'run' && (
++          <section aria-label="Run of show" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,430px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              if (!ev) return;
++              act('box-agenda-add', {
++                eventId: ev.id, title: agendaForm.title, startTime: agendaForm.startTime,
++                durationMin: numOrNull(agendaForm.durationMin) ?? 0,
++                track: agendaForm.track, owner: agendaForm.owner,
++              }).then((r) => r && setAgendaForm({ title: '', startTime: '', durationMin: '30', track: 'Main', owner: '' }));
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Add run item</h3>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span className="col-span-2"><label className={labelCls} htmlFor="agenda-title">Item title</label>
++                  <input id="agenda-title" className={inputCls} value={agendaForm.title} onChange={(e) => setAgendaForm({ ...agendaForm, title: e.target.value })} placeholder="Doors" required /></span>
++                <span><label className={labelCls} htmlFor="agenda-start">Start time</label>
++                  <input id="agenda-start" type="time" className={inputCls} value={agendaForm.startTime} onChange={(e) => setAgendaForm({ ...agendaForm, startTime: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="agenda-duration">Duration minutes</label>
++                  <input id="agenda-duration" className={inputCls} inputMode="numeric" value={agendaForm.durationMin} onChange={(e) => setAgendaForm({ ...agendaForm, durationMin: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="agenda-track">Track / room</label>
++                  <input id="agenda-track" className={inputCls} value={agendaForm.track} onChange={(e) => setAgendaForm({ ...agendaForm, track: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="agenda-owner">Owner</label>
++                  <input id="agenda-owner" className={inputCls} value={agendaForm.owner} onChange={(e) => setAgendaForm({ ...agendaForm, owner: e.target.value })} /></span>
++              </div>
++              <button type="submit" disabled={busy || !ev} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Add run item</button>
++              <p className="mt-1 text-xs text-[#5c5138]">End times are derived start + duration. This timeline is the guest schedule when that design toggle is on — one source, no disagreement.</p>
++            </form>
++            <div className={`${enamel} p-5`}>
++              <h3 className="font-serif text-2xl font-extrabold">Run of show{ev ? ` · ${ev.date}` : ''}</h3>
++              {board.agenda.length === 0 && <p className="mt-2 text-sm text-[#e8dfca]">No run items yet. Doors, ceremony, set times, talks, market opening — whatever the venue needs.</p>}
++              <ol className="mt-4 space-y-0">
++                {board.agenda.map((x: any) => (
++                  <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/15 py-3">
++                    <span>
++                      <strong className="font-mono">{x.startTime}–{x.endTime}</strong>{' '}
++                      <span className="font-serif text-lg font-bold">{x.title}</span>
++                      <span className="block text-xs text-[#cfc4a8]">{x.track}{x.owner ? ` · ${x.owner}` : ''} · {x.durationMin} min</span>
++                    </span>
++                    <button type="button" disabled={busy} className="text-xs text-[#9adcd2] underline-offset-2 hover:underline"
++                      onClick={() => ev && act('box-agenda-delete', { eventId: ev.id, itemId: x.id })}>Remove</button>
++                  </li>
++                ))}
++              </ol>
++            </div>
++          </section>
++        )}
++
++        {room === 'back' && (
++          <section aria-label="Back office" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Costs recorded</h3>
++                {!currency && <p className="mt-1 text-sm">No currency set — amounts show without a code. Set yours; none is assumed.</p>}
++                <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); act('box-settings-save', { currency: currencyForm }); }}>
++                  <span><label className={labelCls} htmlFor="box-currency">Currency code you use</label>
++                    <input id="box-currency" className={`${inputCls} w-28`} maxLength={3} value={currencyForm}
++                      onChange={(e) => setCurrencyForm(e.target.value.toUpperCase())} placeholder="USD" /></span>
++                  <button type="submit" disabled={busy} className={btnQuiet}>Save currency</button>
++                </form>
++                {board.budget && (
++                  <>
++                    <dl className="mt-4 space-y-1 text-sm">
++                      <div className="flex justify-between"><dt>Budgeted costs</dt><dd className="font-mono">{money(board.budget.budgeted)}</dd></div>
++                      <div className="flex justify-between"><dt>Actual costs</dt><dd className="font-mono">{money(board.budget.actual)}</dd></div>
++                      <div className="flex justify-between font-bold"><dt>Variance (budgeted − actual)</dt><dd className="font-mono">{money(board.budget.variance)}</dd></div>
++                    </dl>
++                    <p className="mt-2 text-xs text-[#5c5138]">{board.budget.basis}</p>
++                    <ul className="mt-3 space-y-1 text-sm">
++                      {board.budget.lines.map((l: any) => (
++                        <li key={l.id} className="flex justify-between gap-2"><span>{l.label} · {l.category}{l.paid ? ' · paid (host record)' : ''}</span><span className="font-mono">{money(l.actual)} / {money(l.budgeted)}</span></li>
++                      ))}
++                    </ul>
++                  </>
++                )}
++                <form className="mt-4 grid grid-cols-2 gap-3 border-t border-[#e2d7ba] pt-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  if (!ev) return;
++                  act('box-budget-add', {
++                    eventId: ev.id, label: budgetForm.label, category: budgetForm.category,
++                    budgeted: numOrNull(budgetForm.budgeted) ?? undefined,
++                    actual: numOrNull(budgetForm.actual) ?? undefined, paid: budgetForm.paid,
++                  }).then((r) => r && setBudgetForm({ label: '', category: 'venue', budgeted: '', actual: '', paid: false }));
++                }}>
++                  <span><label className={labelCls} htmlFor="cost-label">Cost label</label>
++                    <input id="cost-label" className={inputCls} value={budgetForm.label} onChange={(e) => setBudgetForm({ ...budgetForm, label: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="cost-category">Cost category</label>
++                    <input id="cost-category" className={inputCls} value={budgetForm.category} onChange={(e) => setBudgetForm({ ...budgetForm, category: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="cost-budgeted">Budgeted</label>
++                    <input id="cost-budgeted" className={inputCls} inputMode="decimal" value={budgetForm.budgeted} onChange={(e) => setBudgetForm({ ...budgetForm, budgeted: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="cost-actual">Actual</label>
++                    <input id="cost-actual" className={inputCls} inputMode="decimal" value={budgetForm.actual} onChange={(e) => setBudgetForm({ ...budgetForm, actual: e.target.value })} /></span>
++                  <label className="flex min-h-11 items-center gap-2 text-sm">
++                    <input type="checkbox" className="h-5 w-5 accent-[#0f766e]" checked={budgetForm.paid} onChange={(e) => setBudgetForm({ ...budgetForm, paid: e.target.checked })} />
++                    Paid (my record)
++                  </label>
++                  <button type="submit" disabled={busy || !ev} className={btnMain} style={{ backgroundColor: AQUA }}>Add cost</button>
++                </form>
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Vendors & tasks</h3>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {board.vendors.map((v: any) => (
++                    <li key={v.id} className="flex justify-between"><span>{v.name} · {v.role}{v.booked ? ' · booked (host record)' : ''}</span><span className="font-mono">{money(v.cost)}</span></li>
++                  ))}
++                  {board.vendors.length === 0 && <li className="text-[#5c5138]">No vendors recorded. Concord does not contact or pay vendors.</li>}
++                </ul>
++                <form className="mt-3 grid grid-cols-2 gap-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  if (!ev) return;
++                  act('box-vendor-add', { eventId: ev.id, name: vendorForm.name, role: vendorForm.role, cost: numOrNull(vendorForm.cost) ?? undefined, booked: vendorForm.booked })
++                    .then((r) => r && setVendorForm({ name: '', role: '', cost: '', booked: false }));
++                }}>
++                  <span><label className={labelCls} htmlFor="vendor-name">Vendor name</label>
++                    <input id="vendor-name" className={inputCls} value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="vendor-role">Vendor role</label>
++                    <input id="vendor-role" className={inputCls} value={vendorForm.role} onChange={(e) => setVendorForm({ ...vendorForm, role: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="vendor-cost">Vendor cost recorded</label>
++                    <input id="vendor-cost" className={inputCls} inputMode="decimal" value={vendorForm.cost} onChange={(e) => setVendorForm({ ...vendorForm, cost: e.target.value })} /></span>
++                  <label className="flex min-h-11 items-center gap-2 text-sm">
++                    <input type="checkbox" className="h-5 w-5 accent-[#0f766e]" checked={vendorForm.booked} onChange={(e) => setVendorForm({ ...vendorForm, booked: e.target.checked })} />
++                    Booked (my record)
++                  </label>
++                  <button type="submit" disabled={busy || !ev} className={btnQuiet}>Add vendor</button>
++                </form>
++                <ul className="mt-4 space-y-1">
++                  {board.tasks.map((t: any) => (
++                    <li key={t.id}>
++                      <label className="flex min-h-11 items-center gap-2 text-sm">
++                        <input type="checkbox" className="h-5 w-5 accent-[#0f766e]" aria-label={`${t.title} done`}
++                          checked={taskOverride[t.id] ?? t.done}
++                          onChange={async (e) => {
++                            if (!ev) return;
++                            const want = e.target.checked;
++                            setTaskOverride((o) => ({ ...o, [t.id]: want }));
++                            const r = await act('box-task-toggle', { eventId: ev.id, taskId: t.id, done: want });
++                            if (!r) setTaskOverride((o) => { const n = { ...o }; delete n[t.id]; return n; });
++                          }} />
++                        <span className={(taskOverride[t.id] ?? t.done) ? 'line-through opacity-60' : ''}>{t.title}{t.dueDate ? ` · due ${t.dueDate}` : ''}</span>
++                      </label>
++                    </li>
++                  ))}
++                </ul>
++                <form className="mt-3 grid grid-cols-2 gap-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  if (!ev) return;
++                  act('box-task-add', { eventId: ev.id, title: taskForm.title, dueDate: taskForm.dueDate || undefined })
++                    .then((r) => r && setTaskForm({ title: '', dueDate: '' }));
++                }}>
++                  <span><label className={labelCls} htmlFor="task-title">Task title</label>
++                    <input id="task-title" className={inputCls} value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="task-due">Task due date</label>
++                    <input id="task-due" type="date" className={inputCls} value={taskForm.dueDate} onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })} /></span>
++                  <button type="submit" disabled={busy || !ev} className={btnQuiet}>Add task</button>
++                </form>
++              </div>
++            </div>
++
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                if (!ev) return;
++                act('box-message-draft', { eventId: ev.id, ...messageForm })
++                  .then((r) => r && setMessageForm({ subject: '', body: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Guest message draft</h3>
++                <div className="mt-3 space-y-3">
++                  <span className="block"><label className={labelCls} htmlFor="message-subject">Message subject</label>
++                    <input id="message-subject" className={inputCls} value={messageForm.subject} onChange={(e) => setMessageForm({ ...messageForm, subject: e.target.value })} required /></span>
++                  <span className="block"><label className={labelCls} htmlFor="message-body">Message body</label>
++                    <textarea id="message-body" className={inputCls} rows={4} value={messageForm.body} onChange={(e) => setMessageForm({ ...messageForm, body: e.target.value })} required /></span>
++                </div>
++                <button type="submit" disabled={busy || !ev} className={`${btnMain} mt-3`} style={{ backgroundColor: AQUA }}>Save message draft</button>
++                <p className="mt-1 text-xs text-[#5c5138]">Draft only — not sent. Concord does not email guests from the Box Office; send it yourself. <Link className="underline" href="/lenses/messages">Messages</Link> is link-only here.</p>
++                <ul className="mt-3 space-y-2 text-sm">
++                  {board.messageDrafts.map((d: any) => (
++                    <li key={d.id} className="rounded border border-[#e2d7ba] bg-white px-3 py-2">
++                      <strong>{d.subject}</strong> · draft — not sent
++                      <span className="block text-[#5c5138]">{d.body}</span>
++                    </li>
++                  ))}
++                </ul>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Door list data</h3>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy || !ev} className={btnMain} style={{ backgroundColor: AQUA }} onClick={download}>Download export</button>
++                  <button type="button" disabled={busy || !ev} className={btnQuiet} onClick={() => ev && act('box-calendar', { eventId: ev.id })}>Add event to Calendar</button>
++                </div>
++                <p className="mt-1 text-xs text-[#5c5138]">Export contains guest emails for the host's own door list — keep it private. Legacy prices/amounts are excluded.</p>
++                <label className={`${labelCls} mt-4`} htmlFor="guest-import">Import guests — JSON list or CSV with header</label>
++                <textarea id="guest-import" className={inputCls} rows={4} value={importText} onChange={(e) => setImportText(e.target.value)}
++                  placeholder={'name,email,status,plusOnes\nTEST Guest,guest@test.example,attending,0'} />
++                <button type="button" disabled={busy || !ev} className={`${btnQuiet} mt-2`} onClick={doImport}>Import guests</button>
++                <p className="mt-1 text-xs text-[#5c5138]">Duplicates by email/name skipped, rejections named, capacity and design toggles still apply.</p>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#b8a888] pt-3 text-xs text-[#3d3524]">
++          <p>
++            Not built / unsurfaced, named: ticket selling, prices, revenue, settlement and paid tiers (money off; legacy
++            prices stripped from views, records preserved); email blasts sending (drafts only, never sent here);
++            NASA/Earth external events feed; venue/vendor marketplaces and booking; drawn map (venue address + Atlas
++            link only); photo upload for Photo-top layout; QR scanning (codes are typed/selected); waitlist;
++            signed-out designed-RSVP rendering on the shared guest page (held shared route). Manifest label/tier held
++            for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/events-boxoffice.test.tsx b/concord-frontend/tests/events-boxoffice.test.tsx
+new file mode 100644
+index 0000000000..5b94a5859e
+--- /dev/null
++++ b/concord-frontend/tests/events-boxoffice.test.tsx
+@@ -0,0 +1,78 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++import BoxOffice from '@/components/events/BoxOffice';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++
++const design = {
++  theme: 'terrazzo', typePairing: 'serif-sans', accent: 'aqua', layout: 'ticket-stub',
++  headline: 'TEST Join us', blurb: 'A TEST celebration.', showMap: true, showSchedule: true,
++  allowPlusOnes: true, mealChoice: true, mealOptions: ['Vegetarian', 'Chicken'],
++  accessibility: true, accessNotes: 'Step-free entrance.',
++};
++const board = {
++  settings: { currency: null },
++  events: [{ id: 'evt1', name: 'TEST Wedding', venueType: 'wedding', venueName: 'TEST Barn', venueAddress: '1 Test Lane', date: '2027-06-12', startTime: '15:30', capacity: 4, hostName: 'TEST Host', visibility: 'public', published: true, shareUrl: '/e/test-wedding-abc12' }],
++  event: { id: 'evt1', name: 'TEST Wedding', venueType: 'wedding', venueName: 'TEST Barn', venueAddress: '1 Test Lane', date: '2027-06-12', startTime: '15:30', capacity: 4, hostName: 'TEST Host', visibility: 'public', published: true, shareUrl: '/e/test-wedding-abc12' },
++  aggregate: { parties: 2, attendingParties: 1, maybeParties: 0, declinedParties: 1, expectedGuests: 2, maybeGuests: 0, checkedInParties: 0, checkedInGuests: 0, capacity: 4, remainingCapacity: 2, basis: 'Parties are registration records; expected guests sum attending party sizes. No ticket money is taken here.' },
++  registrations: [
++    { id: 'r1', name: 'Ada TEST', email: 'ada@test.example', status: 'attending', quantity: 2, plusOnes: 1, meal: 'Vegetarian', source: 'guest', ticketCode: 'BOX-ADA123', checkedIn: false },
++    { id: 'r2', name: 'No Nora TEST', email: null, status: 'declined', quantity: 0, plusOnes: 0, meal: null, source: 'guest', ticketCode: 'BOX-NO1234', checkedIn: false },
++  ],
++  draftDesign: design, publishedDesign: { ...design, publishedAt: '2026-12-24T00:00:00Z' },
++  publishState: 'published', draftDirty: false,
++  publishNote: 'Published — guests see this design.',
++  floor: { tables: [], tableCount: 0, totalSeats: 0, assignedSeats: 0, openSeats: 0 },
++  agenda: [{ id: 'a1', title: 'Doors', day: '2027-06-12', startTime: '15:30', endTime: '16:00', durationMin: 30, track: 'Main', owner: null }],
++  guestSchedule: [{ id: 'a1', title: 'Doors', day: '2027-06-12', startTime: '15:30', endTime: '16:00', durationMin: 30, track: 'Main', owner: null }],
++  tasks: [], vendors: [],
++  budget: { lines: [], budgeted: 0, actual: 0, variance: 0, currency: null, basis: 'Operator-recorded event costs only; no ticket money, prices, revenue or sales are recorded or taken here.' },
++  messageDrafts: [], calendar: null,
++  note: 'No ticket money is taken here — registrations and check-ins only. A stub tears only when check-in is confirmed.',
++};
++
++describe('Events Box Office', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: board } });
++  });
++
++  it('lobby aggregate reconciles, rooms once, no buy/price surface', async () => {
++    render(<BoxOffice />);
++    expect(await screen.findByText(/2 parties at will call · 2 expected guests · 0 checked in · capacity 4 \(2 places left\)/)).toBeInTheDocument();
++    expect(screen.getAllByText(/No ticket money is taken here/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.queryByRole('button', { name: /buy|purchase|checkout|sell tickets/i })).toBeNull();
++    for (const room of ['Lobby', 'Design RSVP', 'Will call', 'Door', 'Floor', 'Run of show', 'Back office']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++  });
++
++  it('design preview is guest truth: schedule from run of show, meal not preselected, access shown only when on', async () => {
++    render(<BoxOffice />);
++    await screen.findByText(/parties at will call/);
++    fireEvent.click(screen.getByRole('button', { name: 'Design RSVP' }));
++    expect(screen.getAllByText('TEST Join us').length).toBeGreaterThanOrEqual(2); // desktop + phone
++    expect(screen.getAllByText(/15:30–16:00/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getAllByText(/Step-free entrance/).length).toBeGreaterThanOrEqual(1);
++    expect((screen.getByLabelText('Your meal choice') as HTMLSelectElement).value).toBe('');
++    expect(screen.getAllByText(/Published design — this is what guests see/).length).toBeGreaterThanOrEqual(2);
++    expect(screen.getByText(/No autosave is claimed/)).toBeInTheDocument();
++  });
++
++  it('will call search/letter basis and door stub language', async () => {
++    render(<BoxOffice />);
++    await screen.findByText(/parties at will call/);
++    fireEvent.click(screen.getByRole('button', { name: 'Will call' }));
++    expect(screen.getByText(/Showing 2 of 2 parties/)).toBeInTheDocument();
++    expect(screen.getByText(/BOX-ADA123/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Search will call'), { target: { value: 'Nora' } });
++    expect(screen.getByText(/Showing 1 of 2 parties \(\+1 hidden/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'Door' }));
++    expect(screen.getByText(/stub tears only when the server confirms check-in/i)).toBeInTheDocument();
++    expect(screen.getByLabelText('Will-call code')).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/tests/events-lens-states.test.tsx b/concord-frontend/tests/events-lens-states.test.tsx
+index 55b4e3b1d2..a5d5ce6acc 100644
+--- a/concord-frontend/tests/events-lens-states.test.tsx
++++ b/concord-frontend/tests/events-lens-states.test.tsx
+@@ -1,297 +1,87 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
+ /**
+- * /lenses/events — Events + Dashboard tabs' real-backend-channel contract.
+- *
+- * Wave 4 gap-closure (docs/WAVE4_INVENTORY.md, `events` lens): the primary
+- * 8-tab surface persisted the "Event" artifact type through a generic
+- * DTU-artifact CRUD store (useLensData), disconnected from the real,
+- * STATE-backed event-planning engine in server/domains/events.js. The
+- * Events + Dashboard tabs are now wired directly onto the real
+- * events.event-list / events.event-detail / events.event-create /
+- * events.event-update / events.event-delete macros via
+- * lensRun({ domain: 'events', action, input }) — mirroring the fix already
+- * shipped for the `calendar` lens (tests/calendar-lens-states.test.tsx).
+- *
+- * The remaining 6 tabs (Venue/Vendor/Guest/RunOfShow/Budget/TicketTier)
+- * stay on the generic useLensData store this pass — see the "Named
+- * residual" section of docs/lens-specs/events-capability-map.md for why
+- * (each is a per-event-nested collection in the real engine, already fully
+- * served by the separate EventOps console, with schema gaps beyond a
+- * lossless field mapping) — so useLensData is mocked here to an inert
+- * empty store rather than asserted against.
+- *
+- * a11y: loading is role=status, error is role=alert with a working Retry
+- * that re-fetches (asserted by real macro calls firing again). The empty
+- * state on the default Dashboard tab is honest ("No upcoming events"), not
+- * a fabricated placeholder. No fake data — every state is driven by a
+- * mocked `lensRun` standing in for the real backend, returning the exact
+- * envelope shape server/domains/events.js's event-list/event-detail macros
+- * produce.
++ * /lenses/events — The Box Office four-state contract (redesign
++ * 2026-12-22, replacing the old workbench/dashboard surface). Loading is
++ * role=status, error is role=alert with a working Retry that re-fetches
++ * events.box-board, empty is honest, populated renders the real board
++ * aggregate, and delete goes through the existing events.event-delete
++ * macro then re-fetches the board.
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act } from '@testing-library/react';
+-import React from 'react';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import EventsLensPage from '@/app/lenses/events/page';
+ 
+-// ── backend channel: lensRun (events.event-list / events.event-detail) ──────
+ const lensRunMock = vi.fn();
+-
+ vi.mock('@/lib/api/client', () => ({
+   lensRun: (...args: unknown[]) => lensRunMock(...args),
+-  api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) },
+-}));
+-
+-function actionOf(call: unknown[]): string {
+-  const spec = call[0] as { action?: string } | undefined;
+-  return spec?.action || '';
+-}
+-function domainOf(call: unknown[]): string {
+-  const spec = call[0] as { domain?: string } | undefined;
+-  return spec?.domain || '';
+-}
+-function idOf(call: unknown[]): string | undefined {
+-  const spec = call[0] as { input?: { id?: string } } | undefined;
+-  return spec?.input?.id;
+-}
+-
+-function okEnvelope(result: unknown) { return { data: { ok: true, result, error: null } }; }
+-function failEnvelope(message: string) { return { data: { ok: false, result: null, error: message } }; }
+-
+-interface BackendEventFixture {
+-  id: string;
+-  name: string;
+-  type: string;
+-  date: string | null;
+-  venue: string | null;
+-  budget: number;
+-  guestCount: number;
+-  status: string;
+-  createdAt: string;
+-  tiers?: unknown[];
+-  registrations?: unknown[];
+-}
+-
+-/**
+- * Configures the mocked lensRun dispatch table for the `events` domain.
+- * `event-list` and `event-detail` (one call per event id, in parallel) are
+- * the real calls page.tsx's fetchEventsReal() makes; everything else
+- * (event-create/update/delete, register-attendee, …) gets an inert
+- * `{ ok: true, result: {} }` default so handlers the tests don't exercise
+- * never throw.
+- */
+-function setBackend({
+-  events = [] as BackendEventFixture[],
+-  listError,
+-  hang = false,
+-}: {
+-  events?: BackendEventFixture[];
+-  listError?: string;
+-  hang?: boolean;
+-} = {}) {
+-  lensRunMock.mockReset();
+-  lensRunMock.mockImplementation((...args: unknown[]) => {
+-    if (hang) return new Promise(() => {}); // never resolves — pins the loading state
+-    const action = actionOf(args);
+-    if (action === 'event-list') {
+-      if (listError) return Promise.resolve(failEnvelope(listError));
+-      return Promise.resolve(
+-        okEnvelope({
+-          events: events.map((e) => ({
+-            id: e.id, name: e.name, type: e.type, date: e.date, venue: e.venue,
+-            budget: e.budget, guestCount: e.guestCount, status: e.status,
+-            taskCount: 0, doneTaskCount: 0, vendorCost: 0,
+-          })),
+-          count: events.length,
+-        }),
+-      );
+-    }
+-    if (action === 'event-detail') {
+-      const id = idOf(args);
+-      const found = events.find((e) => e.id === id);
+-      if (!found) return Promise.resolve(failEnvelope('event not found'));
+-      return Promise.resolve(okEnvelope({ event: found, vendorCost: 0, budgetRemaining: found.budget }));
+-    }
+-    return Promise.resolve(okEnvelope({}));
+-  });
+-}
+-
+-// ── headless chrome + side panels: render-only / inert stubs ─────────────────
+-vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+-}));
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-vi.mock('@/hooks/useAuth', () => ({
+-  useAuth: () => ({
+-    user: { id: 'u1', username: 'tester', email: 'tester@example.com', role: 'user' },
+-    isLoading: false,
+-    isAuthenticated: true,
+-    logout: async () => {},
+-    refresh: async () => {},
+-  }),
+-}));
+-
+-// The 6 tabs this pass intentionally left on the generic store (see the
+-// file header) — stub to an inert empty store so they render without
+-// exercising their own (unrelated, unchanged) backend channel.
+-vi.mock('@/lib/hooks/use-lens-data', () => ({
+-  useLensData: () => ({
+-    items: [],
+-    total: 0,
+-    isLoading: false,
+-    isError: false,
+-    error: null,
+-    isSeeding: false,
+-    refetch: () => {},
+-    create: async () => ({ ok: true }),
+-    update: async () => ({ ok: true }),
+-    remove: async () => ({ ok: true }),
+-  }),
+-}));
+-
+-// lens chrome + cross-lens panels + the real, out-of-scope-for-this-file
+-// EventOps/EventPlanner consoles → null
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/mobile/MobileTabBar', () => ({ MobileTabBar: () => null }));
+-vi.mock('@/components/events/NasaEarthEvents', () => ({ NasaEarthEvents: () => null }));
+-vi.mock('@/components/events/EventPlanner', () => ({ EventPlanner: () => null }));
+-vi.mock('@/components/events/EventOps', () => ({ EventOps: () => null }));
+-
+-// framer-motion: render plain elements so animated nodes mount synchronously.
+-vi.mock('framer-motion', () => ({
+-  useReducedMotion: () => false,
+-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
+-  motion: new Proxy(
+-    {},
+-    { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) },
+-  ),
+-  AnimatePresence: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+ }));
+ 
+-vi.mock('lucide-react', async (importOriginal) => {
+-  const actual = await importOriginal<Record<string, unknown>>();
+-  const make = (name: string) => {
+-    const Icon = React.forwardRef<SVGSVGElement, Record<string, unknown>>((props, ref) =>
+-      React.createElement('span', { 'data-testid': `icon-${name}`, ref, ...props }));
+-    Icon.displayName = name;
+-    return Icon;
+-  };
+-  return new Proxy(actual, {
+-    get: (target, prop: string) => (prop in target ? make(prop) : (target as Record<string, unknown>)[prop]),
+-  });
+-});
+-
+-import EventsLensPage from '@/app/lenses/events/page';
+-
+-// Real event-detail() envelope shape (server/domains/events.js `event-list` /
+-// `event-detail`) — a STATE-backed event with one real ticket tier and one
+-// real registration, exercising the derived capacity/registered/revenue
+-// rollups fromBackendEvent() computes.
+-const BACKEND_EVENT: BackendEventFixture = {
+-  id: 'evt_1',
+-  name: 'Quarterly Launch Party',
+-  type: 'corporate',
+-  date: '2099-06-01',
+-  venue: 'The Grand Hall',
+-  budget: 5000,
+-  guestCount: 150,
+-  status: 'confirmed',
+-  createdAt: '2026-01-01T00:00:00.000Z',
+-  tiers: [
+-    { id: 'tier_1', name: 'General', price: 25, quantity: 100, sold: 10, description: '', perks: '', saleStart: null, saleEnd: null },
+-  ],
+-  registrations: [
+-    { id: 'reg_1', name: 'Alex Guest', email: 'alex@example.com', tierId: 'tier_1', tierName: 'General', quantity: 1, amountPaid: 25, checkedIn: false, checkedInAt: null, ticketCode: 'TKT-ABC123', registeredAt: '2026-01-02T00:00:00.000Z' },
+-  ],
++const emptyBoard = {
++  settings: { currency: null }, events: [], event: null, aggregate: null,
++  registrations: [], draftDesign: null, publishedDesign: null,
++  publishState: 'none', draftDirty: false,
++  publishNote: 'Draft — not published yet.',
++  floor: { tables: [], tableCount: 0, totalSeats: 0, assignedSeats: 0, openSeats: 0 },
++  agenda: [], guestSchedule: [], tasks: [], vendors: [], budget: null,
++  messageDrafts: [], calendar: null,
++  note: 'No ticket money is taken here — registrations and check-ins only.',
++};
++const populatedBoard = {
++  ...emptyBoard,
++  events: [{ id: 'evt1', name: 'TEST Gig', venueType: 'gig', venueName: 'TEST Hall', venueAddress: null, date: '2027-07-01', startTime: '20:00', capacity: 100, hostName: null, visibility: 'private', published: false, shareUrl: null }],
++  event: { id: 'evt1', name: 'TEST Gig', venueType: 'gig', venueName: 'TEST Hall', venueAddress: null, date: '2027-07-01', startTime: '20:00', capacity: 100, hostName: null, visibility: 'private', published: false, shareUrl: null },
++  aggregate: { parties: 1, attendingParties: 1, maybeParties: 0, declinedParties: 0, expectedGuests: 2, maybeGuests: 0, checkedInParties: 0, checkedInGuests: 0, capacity: 100, remainingCapacity: 98, basis: 'Parties are registration records. No ticket money is taken here.' },
++  registrations: [{ id: 'r1', name: 'Ada TEST', email: null, status: 'attending', quantity: 2, plusOnes: 1, meal: null, source: 'host', ticketCode: 'BOX-ABC123', checkedIn: false }],
++  publishState: 'draft',
+ };
+ 
+-beforeEach(() => {
+-  setBackend();
+-});
+-
+-describe('events lens — four UX states (Events + Dashboard real-engine wiring)', () => {
+-  it('LOADING: shows a role=status indicator while event-list is in flight', async () => {
+-    setBackend({ hang: true });
+-    const { container, getAllByText } = render(<EventsLensPage />);
+-    await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
+-    expect(getAllByText(/Loading event data/i).length).toBeGreaterThan(0);
+-  });
+-
+-  it('ERROR: a failed event-list shows role=alert + a working Retry that re-fetches', async () => {
+-    setBackend({ listError: 'events backend offline' });
+-    const { container, getByText } = render(<EventsLensPage />);
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/events backend offline/i)).toBeInTheDocument();
++describe('events lens — Box Office four UX states', () => {
++  beforeEach(() => { vi.clearAllMocks(); });
+ 
+-    const before = lensRunMock.mock.calls.length;
+-    await act(async () => { fireEvent.click(getByText(/Try again/i)); });
+-    await waitFor(() => expect(lensRunMock.mock.calls.length).toBeGreaterThan(before));
++  it('LOADING: role=status while box-board is in flight', () => {
++    lensRunMock.mockReturnValue(new Promise(() => {}));
++    render(<EventsLensPage />);
++    expect(screen.getByRole('status')).toHaveTextContent(/Opening the box office/);
+   });
+ 
+-  it('EMPTY: the default Dashboard tab shows the honest empty state when there are no events', async () => {
+-    setBackend({ events: [] });
+-    const { getByText } = render(<EventsLensPage />);
+-    await waitFor(() => expect(getByText(/No upcoming events/i)).toBeInTheDocument());
++  it('ERROR: failed box-board shows role=alert + Retry re-fetches', async () => {
++    lensRunMock
++      .mockRejectedValueOnce(new Error('board unavailable'))
++      .mockResolvedValueOnce({ data: { ok: true, result: emptyBoard } });
++    render(<EventsLensPage />);
++    expect(await screen.findByRole('alert')).toHaveTextContent(/board unavailable/);
++    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
++    expect(await screen.findByText(/No event on the board yet/)).toBeInTheDocument();
++    expect(lensRunMock.mock.calls.filter((c) => c[1] === 'box-board')).toHaveLength(2);
+   });
+ 
+-  it('POPULATED: renders the real event on the Events tab (no fake fields, real derived ticket rollup)', async () => {
+-    setBackend({ events: [BACKEND_EVENT] });
+-    const { getByRole, getAllByText } = render(<EventsLensPage />);
+-    // Switch to the Events tab (the page's <h1> is also literally "Events",
+-    // so match the nav tab specifically by role rather than by bare text).
+-    await waitFor(() => expect(getByRole('button', { name: 'Events' })).toBeInTheDocument());
+-    await act(async () => { fireEvent.click(getByRole('button', { name: 'Events' })); });
+-    await waitFor(() => expect(getAllByText(/Quarterly Launch Party/).length).toBeGreaterThan(0));
+-    // Real venue field round-tripped from the engine.
+-    expect(getAllByText(/The Grand Hall/).length).toBeGreaterThan(0);
++  it('EMPTY: honest empty lobby, venues of all sorts, no invented event', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: emptyBoard } });
++    render(<EventsLensPage />);
++    expect(await screen.findByText(/No event on the board yet/)).toBeInTheDocument();
++    expect(screen.getByText(/wedding, gig, conference, party, theatre, sports match, market\/fair, workshop, custom venue/)).toBeInTheDocument();
++    expect(screen.queryByText(/TEST Gig/)).toBeNull();
+   });
+ 
+-  it('fetches through the real events.event-list / events.event-detail macros, not a generic artifact store', async () => {
+-    setBackend({ events: [BACKEND_EVENT] });
++  it('POPULATED: real aggregate basis, draft state, no price/revenue fields', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: populatedBoard } });
+     render(<EventsLensPage />);
+-    await waitFor(() => {
+-      const actions = lensRunMock.mock.calls.map((c) => actionOf(c as unknown[]));
+-      expect(actions).toContain('event-list');
+-      expect(actions).toContain('event-detail');
+-    });
+-    // event-detail is called with the real id from event-list's result.
+-    const detailCall = lensRunMock.mock.calls.find((c) => actionOf(c as unknown[]) === 'event-detail');
+-    expect(idOf(detailCall as unknown[])).toBe('evt_1');
+-    // Every Events-tab call goes through the domain-macro dispatcher with domain: 'events'.
+-    for (const call of lensRunMock.mock.calls) {
+-      expect(domainOf(call as unknown[])).toBe('events');
+-    }
++    expect(await screen.findByText(/1 parties at will call · 2 expected guests · 0 checked in · capacity 100 \(98 places left\)/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Draft — not published yet/).length).toBeGreaterThanOrEqual(1);
++    expect(document.body.textContent).not.toMatch(/ticket price:|\$\d|amountPaid/);
++    expect(lensRunMock).toHaveBeenCalledWith('events', 'box-board', {});
+   });
+ 
+-  it('DELETE: removing an event calls events.event-delete and re-fetches via event-list', async () => {
+-    setBackend({ events: [BACKEND_EVENT] });
+-    const { getByText, getByRole } = render(<EventsLensPage />);
+-    // The page's <h1> is also literally "Events" — match the nav tab by role.
+-    await waitFor(() => expect(getByRole('button', { name: 'Events' })).toBeInTheDocument());
+-    await act(async () => { fireEvent.click(getByRole('button', { name: 'Events' })); });
+-    await waitFor(() => expect(getByText('Quarterly Launch Party')).toBeInTheDocument());
+-
+-    const before = lensRunMock.mock.calls.filter((c) => actionOf(c as unknown[]) === 'event-list').length;
+-    const deleteBtn = document.querySelector('[aria-label="Delete"]');
+-    expect(deleteBtn).toBeTruthy();
+-    await act(async () => { fireEvent.click(deleteBtn as Element); });
+-
+-    await waitFor(() => {
+-      const actions = lensRunMock.mock.calls.map((c) => actionOf(c as unknown[]));
+-      expect(actions).toContain('event-delete');
+-    });
+-    await waitFor(() => {
+-      const after = lensRunMock.mock.calls.filter((c) => actionOf(c as unknown[]) === 'event-list').length;
+-      expect(after).toBeGreaterThan(before);
++  it('DELETE: removing an event calls events.event-delete and re-fetches box-board', async () => {
++    vi.spyOn(window, 'confirm').mockReturnValue(true);
++    lensRunMock.mockImplementation(async (_domain: string, action: string) => {
++      if (action === 'event-delete') return { data: { ok: true, result: { deleted: 'evt1' } } };
++      return { data: { ok: true, result: populatedBoard } };
+     });
++    render(<EventsLensPage />);
++    await screen.findByText(/parties at will call/);
++    fireEvent.click(screen.getByRole('button', { name: 'Delete event' }));
++    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('events', 'event-delete', { id: 'evt1' }));
++    await waitFor(() => expect(lensRunMock.mock.calls.filter((c) => c[1] === 'box-board').length).toBeGreaterThanOrEqual(2));
+   });
+ });
+diff --git a/docs/lens-dossiers/events.md b/docs/lens-dossiers/events.md
+new file mode 100644
+index 0000000000..23a8e1ca28
+--- /dev/null
++++ b/docs/lens-dossiers/events.md
+@@ -0,0 +1,155 @@
++# Events — The Box Office dossier
++
++## 1. Identity and approved look
++
++Events is **The Box Office**: terrazzo, black enamel letter board, ticket
++stock, and ticket aqua as the sole primary action colour. Identity A was
++picked by Ramaj on 2026-12-22 17:32 ET; concept v1 was rejected because
++venues of all sorts were missing and hosts must be able to design their
++RSVPs; **concept v2 (`concept-boxoffice-v2.webp`) was approved by Ramaj on
++2026-12-22 17:34 ET**. The concept is a layout target only — its invented
++people, venue, postcode, URL, dates, guest names, counts and codes are not
++data and are not reproduced.
++
++Signature moments, server-confirmed only: the RSVP letters are set when
++publishing is confirmed (draft changes nothing guests see), and a door stub
++tears only when check-in is confirmed. Unknown, declined, maybe and
++already-checked-in codes refuse plainly and change nothing.
++
++Rooms, once each: **Lobby · Design RSVP · Will call · Door · Floor · Run of
++show · Back office**.
++
++## 2. Product job and standalone use
++
++A host who has never heard of Concord can run an event end to end: create it
++for any venue type (wedding, gig, conference, party, theatre, sports match,
++market/fair, workshop, custom venue), design the RSVP guests see (theme,
++type pairing naming the actual system stacks used, colour, layout
++Photo top/Split/Ticket stub/Letter board, toggles for map/address, schedule,
++plus-ones, meal choice, accessibility), preview it desktop + phone, publish
++it, collect RSVPs at will call, check parties in at the door, seat named
++guests, run the show from one timeline, and keep back-office costs, vendors,
++tasks and message drafts.
++
++**No ticket money is taken here.** There are no prices, paid tiers, revenue,
++settlement, checkout or fake sales. Registrations and check-ins only.
++
++## 3. Data model, provenance, and legacy preservation
++
++The redesign adds `box-*` macros in `server/domains/events.js` on the
++existing per-user events substrate: events, registrations, seat tables,
++agenda, tasks, vendors and budget lines read through the box board. A
++per-event `boxOffice` record holds venue type/address/start/capacity/host,
++draft design, published design, Calendar receipt and message drafts;
++currency is a per-user operator setting.
++
++Legacy events read through marked legacy; legacy tier capacity is the
++capacity basis only when no box capacity is set, and legacy tier prices /
++registration amounts are stripped from every box view and export. Old
++workbench/host/planner/NASA panels remain in `components/events/`
++unmounted (do-not-rewire in the route shell); their records are preserved
++where surfaces are unsurfaced below.
++
++Counts reconcile on a stated basis: parties are registration records;
++expected guests sum attending party sizes (1 + plus-ones); maybe/declined
++do not consume capacity; checked-in parties/guests count confirmed door
++records; remaining capacity is capacity minus expected guests. Will-call
++search/letter tabs state showing X of Y (+N hidden). Floor seated/open
++counts derive from table seats/capacities. Budget variance is budgeted
++minus actual from expense lines only. Run-of-show end times derive start +
++duration, and that same timeline is the guest schedule when the toggle is
++on — one source, no disagreement.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Draft vs published is one state with a named note: “Draft — not published
++  yet”, published-clean, or published-with-dirty-draft (guests still see the
++  last published design). Publishing a private event requires the host to
++  explicitly make it public. Unpublishing keeps the draft.
++- Design toggles govern collection: plus-ones, meal and accessibility notes
++  are refused when their toggle is off; meal must be one of the host's
++  options and is never preselected; access notes are cleared from the
++  design when the accessibility toggle is off, so preview and form agree.
++- RSVP by the same email updates the same party and keeps its will-call
++  code — no duplicates. Capacity refusals record nothing. Guest RSVP
++  against an unpublished draft is refused; host-recorded and imported
++  guests are labelled by source.
++- Will-call codes are unique per event. Door check-in accepts attending
++  parties only; declined/maybe/unknown/already-in refuse with the stub
++  untorn and state unchanged. Undo restores the record.
++- Seating is one named guest, one seat; a full-table refusal is validated
++  before mutation so the guest keeps their existing seat. Plus-ones are
++  party size at will call; named guests are seated individually, stated in
++  the UI.
++- Back-office money is cost records only: revenue lines are refused,
++  vendor booked / cost paid are host records, Concord contacts and pays
++  nobody, currency is operator-chosen or absent, and message drafts are
++  saved **not sent** — no guest email is claimed.
++- Export carries provenance and warns it contains guest emails for the
++  host's own door list; legacy prices/amounts and payment fields are
++  excluded. Import dedupes by email/name, names rejected rows, and still
++  obeys capacity and design toggles.
++- Cross-user isolation is pinned. No autosave, live, saved-on-device or
++  offline claim is made; saving is an explicit button and server response.
++
++## 5. Ecosystem connections
++
++Counted connection: **Calendar**. “Add event to Calendar” calls the existing
++`calendar.events-create` dispatch with the event block, stores the returned
++event id, and dedupes on repeat send. Absent/failed dispatch is explicitly
++record-only. Guests are not notified by the transfer.
++
++Link-only, labelled and not counted: Atlas (venue address is shown as text;
++no drawn map is claimed) and Messages (message drafts are not sent).
++The published guest page URL (`/e/<slug>`) is produced by the existing
++public-page substrate; signed-out rendering of the designed RSVP on that
++shared route is held for the shared-route pass and named in the UI/footer.
++
++## 6. Unsurfaced and unbuilt, named
++
++Unsurfaced with records preserved: ticket selling, prices, paid tiers,
++revenue, settlement/door-split calculators, advance-sheet/tech-rider
++artifact calculators; email blast sending (drafts only here); NASA/Earth
++external events feed; venue/vendor marketplaces and booking; drawn map and
++geocoding; QR scanning (codes are typed/selected); waitlist; photo upload
++for the Photo-top layout (preview states no photo uploaded rather than
++faking one); multi-day agenda editing beyond the event date; guest
++self-service change/cancel links.
++
++Held shared items: manifest label/tier/icon and Home/menu changes for the
++Home pass; signed-out designed-RSVP rendering + anonymous RSVP allowlist on
++the shared guest route; concept picture binary for a later PR
++(`concept-boxoffice-v2.webp` in the approved-looks package). No shared menu,
++top bar, Home, manifest or shared hooks were touched. No new font was added.
++
++## 7. Verification
++
++Pins-first server honesty suite:
++`server/tests/events-boxoffice-honesty.test.js` — 10 tests covering venue
++types/date/capacity/isolation, draft-vs-publish, toggle-governed RSVP
++fields, capacity/dedupe/count basis/unique codes, unpublished refusal vs
++host source, door stub refusals/undo, floor one-seat/full-preserves-seat,
++run-of-show = guest schedule, back-office recorded-only + draft-not-sent,
++Calendar dedupe/absent honesty, export/import, and legacy price stripping.
++
++Frontend suite: `concord-frontend/tests/events-boxoffice.test.tsx` — lobby
++aggregate/rooms/no-buy surface, design preview truth (schedule source,
++meal unpreselected, access notes, published state, no autosave claim),
++will-call showing-X-of-Y and door stub language.
++
++Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++with exact walk/test counts, screenshot paths, base/head and held items.
++Readiness remains **Not ready** until a later push choice after Home/stack
++clears, Ramaj merges/deploys, and an independent live second walk passes on
++desktop and fresh-load 390px.
++
++## 8. Product Standard classification
++
++Classification: **standalone host product, money off**. One identity, rooms
++once, sole action colour, honest empty/draft states, server-confirmed
++publish and stub-tear signatures, traceable counts, provenance on export,
++named unsurfaced substrate, and no invented guests, sales, sends or maps.
++It is not a ticketing marketplace, payment processor, email sender, venue
++booking service or external-events feed, and must not be described as one.
++Final classification for release remains **Not ready** pending merge,
++deploy and independent live proof as stated above.
+diff --git a/docs/lens-handoffs/events-handoff.md b/docs/lens-handoffs/events-handoff.md
+new file mode 100644
+index 0000000000..ce8c0796ab
+--- /dev/null
++++ b/docs/lens-handoffs/events-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Events · The Box Office (`redesign/events`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Events
++- GitHub branch: `redesign/events` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `8015cd26f1e9315a20447f3c5c75f7b7707484ac`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/events/APPROVED-LOOK.md`
++- Concept picture: `concept-boxoffice-v2.webp`, `concept-boxoffice.webp` in `~/workspace/lens-redesign/events/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/events-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/events/page.tsx` (M)
++- `concord-frontend/components/events/BoxOffice.tsx` (A)
++- `concord-frontend/tests/events-boxoffice.test.tsx` (A)
++- `concord-frontend/tests/events-lens-states.test.tsx` (M)
++- `docs/lens-dossiers/events.md` (A)
++- `server/domains/events.js` (M)
++- `server/tests/events-boxoffice-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/events-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Events — The Box Office (Tier 1) DONE local
++- Branch local/events-held-20261224 head 8015cd26f1e9 base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (7): server/domains/events.js (+box-* macros on existing events/registrations/tables/agenda/tasks/vendors/budget substrate), server/tests/events-boxoffice-honesty.test.js, concord-frontend/app/lenses/events/page.tsx (thin shell; workbench/host/planner/NASA panels unmounted do-not-rewire), components/events/BoxOffice.tsx, tests/events-boxoffice.test.tsx, tests/events-lens-states.test.tsx (rewritten to Box Office four-state contract), docs/lens-dossiers/events.md. No shared menu/top/Home/manifest/hooks; no new font.
++- Walk 26/26 exact-final after second polish, populated TEST account: honest empty → event private draft → RSVP design toggles/theme/layout → run-of-show Doors/Ceremony derived ends = guest schedule → desktop+phone preview → guest RSVP refused while draft → make-public publish confirmed slug → attending/maybe/declined + capacity refusal records nothing → will-call counts/search +N/unique codes → host guest source-labelled → floor full-table refusal keeps seat, one guest one seat → door unknown/declined refusals stub untorn → stub tears on confirmed check-in → already-in refusal → back-office currency/budget 1200/1150/variance50/vendor/task/message draft not sent → Calendar confirmed+deduped → import 1/1 deduped/1 rejected → export content-verified (5 parties, expected4, checked1, no price/amount/payment), fresh-load true-390 all 7 rooms overflow 0, zero page errors. Evidence ~/workspace/events-build/screenshots/ 00 side-by-side, 01–09; CONCEPT-CRITIQUE.md; walk-final.log; export-download.json.
++- Tests: server 73/73 relevant (10 new box honesty + events parity/planning/create-validation/seat-assign/visibility/page); frontend 31/31 relevant (3 new boxoffice + 5 lens-states + 23 editor/past-date/registration/panels/workbench existing); eslint touched 0 errors/34 any-warnings. Full typecheck not claimed.
++- Honesty: venues of all sorts, hosts design RSVPs; draft changes nothing guests see until publish confirmed, private publish needs explicit make-public; toggles govern plus-ones/meal/access collection, meal never preselected; same-email RSVP updates same party/code; capacity basis parties vs expected guests stated; stub tears only server-confirmed check-in, refusals plain/state unchanged; seating validated before mutation; back-office costs/vendors/tasks/message drafts recorded-only, revenue refused, nothing sent/paid/contacted; legacy prices/amounts stripped, records preserved; export warns guest emails included.
++- Held: manifest label/tier/icon Home pass; concept picture binary for PR (concept-boxoffice-v2.webp); signed-out designed-RSVP rendering + anonymous RSVP allowlist on shared guest route; Atlas/Messages link-only (Calendar counted transfer).
++- Unsurfaced/unbuilt named: ticket selling/prices/paid tiers/revenue/settlement, blast sending, NASA feed, venue/vendor marketplace/booking, drawn map, QR scanning, waitlist, photo upload, multi-day agenda, guest self-service change/cancel links.
++- Remaining after Events: 47 of 50 (Tier 1: 14, Tier 3: 33). Next: Language.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Events: The Box Office (held redesign, money off)`
++
++Body outline:
++- One app: Events redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/events.js b/server/domains/events.js
+index cee63fc7b0..cd9c429532 100644
+--- a/server/domains/events.js
++++ b/server/domains/events.js
+@@ -1044,4 +1044,600 @@ export default function registerEventsActions(registerLensAction) {
+     saveEvents();
+     return { ok: true, result: { deleted: params.blastId } };
+   });
++  // ─── Events — The Box Office (approved look 2026-12-22) ──────────────
++  // Venues of all sorts; hosts design their RSVPs. Draft design changes
++  // nothing guests see until publish is confirmed. Stub tears only on
++  // confirmed check-in. No ticket money is taken here: registrations and
++  // check-ins only, legacy tier prices/amounts are stripped from views.
++  const BOX_VENUE_TYPES = ["wedding", "gig", "conference", "party", "theatre", "sports", "market", "workshop", "custom"];
++  const BOX_TYPE_MAP = { wedding: "wedding", gig: "concert", conference: "conference", party: "social", theatre: "social", sports: "social", market: "festival", workshop: "corporate", custom: "social" };
++  const boxDateOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
++  const boxTimeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
++  const boxNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
++  function boxSettings(s, userId) {
++    if (!(s.boxSettings instanceof Map)) s.boxSettings = new Map();
++    if (!s.boxSettings.has(userId)) s.boxSettings.set(userId, { currency: null });
++    return s.boxSettings.get(userId);
++  }
++  function boxData(event) {
++    ensureEventCollections(event);
++    if (!event.boxOffice || typeof event.boxOffice !== "object") {
++      event.boxOffice = {
++        venueType: null, venueAddress: null, startTime: null, capacity: null,
++        hostName: null, draftDesign: null, publishedDesign: null,
++        calendar: null, messageDrafts: [],
++      };
++    }
++    if (!Array.isArray(event.boxOffice.messageDrafts)) event.boxOffice.messageDrafts = [];
++    return event.boxOffice;
++  }
++  function boxCapacity(event) {
++    const box = boxData(event);
++    if (box.capacity != null) return box.capacity;
++    const tierCap = (event.tiers || []).reduce((n, t) => n + Math.max(0, Math.round(Number(t.quantity) || 0)), 0);
++    return tierCap > 0 ? tierCap : null;
++  }
++  function boxEventView(event) {
++    const box = boxData(event);
++    const legacyType = { concert: "gig", festival: "market", corporate: "workshop", social: "party" }[event.type] || event.type || "custom";
++    return {
++      id: event.id, name: event.name, type: event.type,
++      venueType: box.venueType || (BOX_VENUE_TYPES.includes(legacyType) ? legacyType : "custom"),
++      venueName: event.venue || null, venueAddress: box.venueAddress || null,
++      date: event.date || null, startTime: box.startTime || null,
++      capacity: boxCapacity(event), hostName: box.hostName || null,
++      visibility: event.visibility || "private", status: event.status || "planning",
++      legacy: !box.venueType,
++      published: !!(event.publicPage && event.publicPage.published && box.publishedDesign),
++      shareUrl: event.publicPage?.slug && event.publicPage?.published ? `/e/${event.publicPage.slug}` : null,
++    };
++  }
++  function boxRegView(r) {
++    const status = ["attending", "maybe", "declined"].includes(r.boxStatus) ? r.boxStatus : "attending";
++    const quantity = status === "declined" ? 0 : Math.max(0, Math.round(Number(r.quantity) || 0));
++    return {
++      id: r.id, name: r.name, email: r.email || null, status,
++      quantity, plusOnes: r.plusOnes != null ? r.plusOnes : Math.max(0, quantity - 1),
++      meal: r.meal || null, accessNote: r.accessNote || null,
++      notes: r.notes || null, source: r.boxSource || "legacy",
++      ticketCode: r.ticketCode || null, checkedIn: !!r.checkedIn,
++      checkedInAt: r.checkedInAt || null, registeredAt: r.registeredAt || null,
++      legacy: !r.boxSource,
++    };
++  }
++  function boxAggregate(event) {
++    const regs = (event.registrations || []).map(boxRegView);
++    const capacity = boxCapacity(event);
++    const expectedGuests = regs.filter((r) => r.status === "attending").reduce((n, r) => n + r.quantity, 0);
++    return {
++      parties: regs.length,
++      attendingParties: regs.filter((r) => r.status === "attending").length,
++      maybeParties: regs.filter((r) => r.status === "maybe").length,
++      declinedParties: regs.filter((r) => r.status === "declined").length,
++      expectedGuests,
++      maybeGuests: regs.filter((r) => r.status === "maybe").reduce((n, r) => n + r.quantity, 0),
++      checkedInParties: regs.filter((r) => r.checkedIn).length,
++      checkedInGuests: regs.filter((r) => r.checkedIn).reduce((n, r) => n + r.quantity, 0),
++      capacity,
++      remainingCapacity: capacity == null ? null : Math.max(0, capacity - expectedGuests),
++      basis: "Parties are registration records; expected guests sum attending party sizes (1 + plus-ones). Maybe and declined do not consume capacity. No ticket money is taken here.",
++    };
++  }
++  function boxAgenda(event) {
++    return [...(event.agenda || [])]
++      .sort((a, b) => String(a.day || "").localeCompare(String(b.day || "")) || String(a.startTime || "").localeCompare(String(b.startTime || "")))
++      .map((it) => {
++        const [h, m] = String(it.startTime || "00:00").split(":").map((x) => parseInt(x, 10) || 0);
++        const end = h * 60 + m + (Number(it.durationMin) || 0);
++        return {
++          id: it.id, title: it.title, day: it.day || event.date || null,
++          startTime: it.startTime, durationMin: it.durationMin,
++          endTime: `${String(Math.floor(end / 60) % 24).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`,
++          track: it.track || "Main", owner: it.owner || null, notes: it.notes || null,
++        };
++      });
++  }
++  function boxBoard(ctx, params = {}) {
++    const s = getEventsState(); if (!s) return null;
++    const userId = evActor(ctx);
++    const events = [...evList(s, userId)].sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")));
++    const event = events.find((e) => e.id === params.eventId) || events.find((e) => !e.date || e.date >= new Date().toISOString().slice(0, 10)) || events[0] || null;
++    const settings = boxSettings(s, userId);
++    if (!event) {
++      return {
++        settings, events: [], event: null, aggregate: null, registrations: [],
++        draftDesign: null, publishedDesign: null, publishState: "none", draftDirty: false,
++        publishNote: "Create an event, design its RSVP, then publish when ready. Draft — not published yet.",
++        floor: { tables: [], tableCount: 0, totalSeats: 0, assignedSeats: 0, openSeats: 0 },
++        agenda: [], guestSchedule: [], tasks: [], vendors: [], budget: null, messageDrafts: [], calendar: null,
++        note: "No ticket money is taken here — registrations and check-ins only. A stub tears only when check-in is confirmed.",
++      };
++    }
++    const box = boxData(event);
++    const registrations = (event.registrations || []).map(boxRegView)
++      .sort((a, b) => a.name.localeCompare(b.name));
++    const agenda = boxAgenda(event);
++    const effectiveDesign = box.publishedDesign || box.draftDesign;
++    const expenses = (event.budgetLines || []).filter((l) => l.kind !== "revenue");
++    const budgeted = expenses.reduce((n, l) => n + (Number(l.budgeted) || 0), 0);
++    const actual = expenses.reduce((n, l) => n + (Number(l.actual) || 0), 0);
++    const floorTables = (event.seatTables || []).map((t) => ({
++      id: t.id, label: t.label, capacity: t.capacity, shape: t.shape,
++      seats: (t.seats || []).map((g) => ({ guestName: g.guestName, registrationId: g.registrationId || null })),
++    }));
++    const totalSeats = floorTables.reduce((n, t) => n + t.capacity, 0);
++    const assignedSeats = floorTables.reduce((n, t) => n + t.seats.length, 0);
++    const draftDirty = !!(box.draftDesign && box.publishedDesign
++      && JSON.stringify(box.draftDesign) !== JSON.stringify({ ...box.publishedDesign, publishedAt: undefined }));
++    return {
++      settings,
++      events: events.map(boxEventView),
++      event: boxEventView(event),
++      aggregate: boxAggregate(event),
++      registrations,
++      draftDesign: box.draftDesign,
++      publishedDesign: box.publishedDesign,
++      publishState: box.publishedDesign && event.publicPage?.published ? "published" : "draft",
++      draftDirty,
++      publishNote: box.publishedDesign && event.publicPage?.published
++        ? (draftDirty ? "Published RSVP is live from the last publish; draft changes are not what guests see until you publish again." : "Published — guests see this design.")
++        : "Draft — not published yet. Draft changes nothing guests see.",
++      floor: { tables: floorTables, tableCount: floorTables.length, totalSeats, assignedSeats, openSeats: totalSeats - assignedSeats },
++      agenda,
++      guestSchedule: effectiveDesign?.showSchedule ? agenda : [],
++      tasks: (event.tasks || []).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate || null, done: !!t.done })),
++      vendors: (event.vendors || []).map((v) => ({ id: v.id, name: v.name, role: v.role, cost: Number(v.cost) || 0, booked: !!v.booked })),
++      budget: {
++        lines: expenses.map((l) => ({ id: l.id, label: l.label, category: l.category, budgeted: Number(l.budgeted) || 0, actual: Number(l.actual) || 0, paid: !!l.paid })),
++        budgeted, actual, variance: budgeted - actual, currency: settings.currency,
++        basis: "Operator-recorded event costs only; variance is budgeted minus actual; no ticket money, prices, revenue or sales are recorded or taken here, and paid is a host record, not a payment by Concord.",
++      },
++      messageDrafts: box.messageDrafts,
++      calendar: box.calendar,
++      note: "No ticket money is taken here — registrations and check-ins only. A stub tears only when check-in is confirmed; refusals are plain and change nothing.",
++    };
++  }
++  function boxFind(ctx, eventId) {
++    const s = getEventsState(); if (!s) return {};
++    return { s, event: findEvent(s, ctx, eventId) };
++  }
++  function boxCode(event) {
++    let code;
++    do { code = `BOX-${Math.random().toString(36).slice(2, 8).toUpperCase()}`; }
++    while ((event.registrations || []).some((r) => r.ticketCode === code));
++    return code;
++  }
++  function boxRsvpInternal(event, params, source) {
++    ensureEventCollections(event);
++    const box = boxData(event);
++    if (source === "guest" && !box.publishedDesign) {
++      return { ok: false, error: "This RSVP is not published yet — it is still a draft, so guests cannot respond to it." };
++    }
++    const design = source === "guest" ? box.publishedDesign : (box.draftDesign || box.publishedDesign || {});
++    const name = evClean(params.name, 160);
++    if (!name) return { ok: false, error: "Guest name required." };
++    const email = evClean(params.email, 200).toLowerCase() || null;
++    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Email does not look like an email address." };
++    const status = ["attending", "maybe", "declined"].includes(params.status) ? params.status : null;
++    if (!status) return { ok: false, error: "RSVP status must be attending, maybe or declined." };
++    const plusOnes = params.plusOnes == null || params.plusOnes === "" ? 0 : Math.round(Number(params.plusOnes));
++    if (!Number.isFinite(plusOnes) || plusOnes < 0 || plusOnes > 10) return { ok: false, error: "Plus-ones must be 0–10." };
++    if (plusOnes > 0 && !design.allowPlusOnes) return { ok: false, error: "Plus-ones are not enabled in this RSVP design." };
++    const meal = evClean(params.meal, 120) || null;
++    if (meal && !design.mealChoice) return { ok: false, error: "Meal choice is not enabled in this RSVP design." };
++    if (meal && !(design.mealOptions || []).includes(meal)) return { ok: false, error: `Meal must be one of the host's options: ${(design.mealOptions || []).join(", ") || "none set"}.` };
++    const accessNote = evClean(params.accessNote, 400) || null;
++    if (accessNote && !design.accessibility) return { ok: false, error: "Accessibility notes are not enabled in this RSVP design." };
++    const quantity = status === "declined" ? 0 : 1 + plusOnes;
++    const existing = email ? event.registrations.find((r) => String(r.email || "").toLowerCase() === email) : null;
++    const capacity = boxCapacity(event);
++    if (status === "attending" && capacity != null) {
++      const others = event.registrations
++        .filter((r) => r !== existing)
++        .map(boxRegView)
++        .filter((r) => r.status === "attending")
++        .reduce((n, r) => n + r.quantity, 0);
++      if (others + quantity > capacity) {
++        return { ok: false, error: `This event is at capacity (${capacity}) for attending guests — this RSVP was not recorded. The host can raise capacity or record a maybe/declined response.` };
++      }
++    }
++    const reg = existing || {
++      id: evId("reg"), ticketCode: boxCode(event), checkedIn: false, checkedInAt: null,
++      registeredAt: evNow(), tierId: null, tierName: null,
++    };
++    Object.assign(reg, {
++      name, email, boxStatus: status, quantity, plusOnes,
++      meal: status === "declined" ? null : meal,
++      accessNote, notes: evClean(params.notes, 400) || null,
++      boxSource: source, amountPaid: 0,
++    });
++    if (status !== "attending") { reg.checkedIn = false; reg.checkedInAt = null; }
++    if (!existing) event.registrations.push(reg);
++    saveEvents();
++    return { ok: true, result: { registration: boxRegView(reg), updated: !!existing, note: existing ? "RSVP updated — same will-call code, no duplicate party." : "RSVP recorded at will call. No ticket money was taken." } };
++  }
++
++  registerLensAction("events", "box-board", (ctx, _a, params = {}) => {
++    const board = boxBoard(ctx, params);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++
++  registerLensAction("events", "box-settings-save", (ctx, _a, params = {}) => {
++    const s = getEventsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
++      return { ok: false, error: "Currency must be a 3-letter code you choose — none is assumed." };
++    }
++    const settings = boxSettings(s, evActor(ctx));
++    if (params.currency != null) settings.currency = params.currency === "" ? null : String(params.currency);
++    saveEvents();
++    return { ok: true, result: { settings, note: "Currency saved for back-office cost records." } };
++  });
++
++  registerLensAction("events", "box-event-save", (ctx, _a, params = {}) => {
++    const s = getEventsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = evActor(ctx);
++    const name = evClean(params.name, 200);
++    if (!name) return { ok: false, error: "Event name required." };
++    if (!BOX_VENUE_TYPES.includes(params.venueType)) {
++      return { ok: false, error: `Venue/event type must be one of: ${BOX_VENUE_TYPES.join(", ")}.` };
++    }
++    const venueName = evClean(params.venueName, 200);
++    if (!venueName) return { ok: false, error: "Venue name required — venues of all sorts, named by the host." };
++    if (!boxDateOk(params.date)) return { ok: false, error: "Event date must be a real date." };
++    if (params.startTime && !boxTimeOk(params.startTime)) return { ok: false, error: "Start time must be HH:MM." };
++    const capacity = params.capacity == null || params.capacity === "" ? null : Math.round(Number(params.capacity));
++    if (capacity != null && (!Number.isFinite(capacity) || capacity < 1 || capacity > 100000)) {
++      return { ok: false, error: "Capacity must be 1–100000, or blank for no cap stated." };
++    }
++    const existing = params.id ? evList(s, userId).find((e) => e.id === params.id) : null;
++    if (params.id && !existing) return { ok: false, error: "Event not found." };
++    const event = existing || {
++      id: evId("evt"), budget: 0, status: "planning", tasks: [], vendors: [], tiers: [],
++      registrations: [], budgetLines: [], agenda: [], seatTables: [], blasts: [],
++      publicPage: null, createdAt: evNow(),
++    };
++    Object.assign(event, {
++      name, type: BOX_TYPE_MAP[params.venueType], date: params.date, venue: venueName,
++      guestCount: capacity || 0,
++      visibility: ["public", "private"].includes(params.visibility) ? params.visibility : (event.visibility || "private"),
++    });
++    const box = boxData(event);
++    Object.assign(box, {
++      venueType: params.venueType,
++      venueAddress: evClean(params.venueAddress, 300) || null,
++      startTime: params.startTime || null, capacity,
++      hostName: evClean(params.hostName, 160) || null,
++    });
++    if (!existing) evList(s, userId).push(event);
++    saveEvents();
++    return { ok: true, result: { event: boxEventView(event), note: "Event saved in the lobby. Design its RSVP next; nothing is published yet." } };
++  });
++
++  registerLensAction("events", "box-design-save", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const themes = ["terrazzo", "enamel", "garden", "midnight", "paper"];
++    const pairings = ["serif-sans", "sans-sans", "mono-sans", "serif-serif"];
++    const accents = ["aqua", "coral", "plum", "forest", "gold"];
++    const layouts = ["photo-top", "split", "ticket-stub", "letter-board"];
++    if (params.theme && !themes.includes(params.theme)) return { ok: false, error: "Unknown RSVP theme." };
++    if (params.typePairing && !pairings.includes(params.typePairing)) return { ok: false, error: "Unknown type pairing. Pairings name the actual system stacks used in preview." };
++    if (params.accent && !accents.includes(params.accent)) return { ok: false, error: "Unknown RSVP colour." };
++    if (params.layout && !layouts.includes(params.layout)) return { ok: false, error: "Unknown RSVP layout." };
++    const mealChoice = params.mealChoice === true;
++    const mealOptions = mealChoice
++      ? [...new Set((Array.isArray(params.mealOptions) ? params.mealOptions : []).map((x) => evClean(x, 120)).filter(Boolean))].slice(0, 12)
++      : [];
++    if (mealChoice && mealOptions.length === 0) return { ok: false, error: "Meal choice is on but no meal options are listed — guests cannot choose from nothing, and no meal is preselected." };
++    const accessibility = params.accessibility === true;
++    const design = {
++      theme: params.theme || "terrazzo",
++      typePairing: params.typePairing || "serif-sans",
++      accent: params.accent || "aqua",
++      layout: params.layout || "ticket-stub",
++      headline: evClean(params.headline, 200),
++      blurb: evClean(params.blurb, 1200),
++      showMap: params.showMap === true,
++      showSchedule: params.showSchedule === true,
++      allowPlusOnes: params.allowPlusOnes === true,
++      mealChoice, mealOptions,
++      accessibility,
++      accessNotes: accessibility ? evClean(params.accessNotes, 600) : "",
++      savedAt: evNow(),
++    };
++    boxData(event).draftDesign = design;
++    saveEvents();
++    return { ok: true, result: { design, note: "Draft RSVP design saved. Draft — not published yet; guests still see the last published design, or nothing." } };
++  });
++
++  registerLensAction("events", "box-publish", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const box = boxData(event);
++    if (params.published === false) {
++      if (event.publicPage) event.publicPage.published = false;
++      box.publishedDesign = null;
++      saveEvents();
++      return { ok: true, result: { published: false, note: "Unpublished. Guests no longer see this RSVP; the draft design is kept." } };
++    }
++    if (!box.draftDesign) return { ok: false, error: "Save an RSVP design draft before publishing." };
++    if ((event.visibility || "private") === "private" && params.makePublic !== true) {
++      return { ok: false, error: "This event is private. Publishing makes its RSVP page public — confirm make-public to publish." };
++    }
++    if (params.makePublic === true) event.visibility = "public";
++    if (!event.publicPage) event.publicPage = { slug: null, published: false, headline: "", blurb: "", views: 0 };
++    if (!event.publicPage.slug) {
++      const base = event.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
++      event.publicPage.slug = `${base || "event"}-${Math.random().toString(36).slice(2, 7)}`;
++    }
++    event.publicPage.published = true;
++    event.publicPage.headline = box.draftDesign.headline;
++    event.publicPage.blurb = box.draftDesign.blurb;
++    event.publicPage.publishedAt = evNow();
++    box.publishedDesign = { ...box.draftDesign, mealOptions: [...box.draftDesign.mealOptions], publishedAt: evNow() };
++    saveEvents();
++    return { ok: true, result: { published: true, publishedDesign: box.publishedDesign, shareUrl: `/e/${event.publicPage.slug}`, note: "Published — the letters are set. Guests see this design until you publish a changed draft." } };
++  });
++
++  registerLensAction("events", "box-rsvp", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const source = ["guest", "host"].includes(params.source) ? params.source : "guest";
++    return boxRsvpInternal(event, params, source);
++  });
++
++  registerLensAction("events", "box-registration-cancel", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const i = event.registrations.findIndex((r) => r.id === params.registrationId);
++    if (i < 0) return { ok: false, error: "Registration not found." };
++    const [reg] = event.registrations.splice(i, 1);
++    const tier = (event.tiers || []).find((t) => t.id === reg.tierId);
++    if (tier) tier.sold = Math.max(0, tier.sold - (Number(reg.quantity) || 0));
++    event.seatTables.forEach((t) => { t.seats = (t.seats || []).filter((g) => g.registrationId !== reg.id); });
++    saveEvents();
++    return { ok: true, result: { cancelled: reg.id, note: "Registration removed from will call and floor. No refund exists here because no ticket money was taken." } };
++  });
++
++  registerLensAction("events", "box-check-in", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const code = evClean(params.ticketCode, 60).toUpperCase();
++    const reg = params.registrationId
++      ? event.registrations.find((r) => r.id === params.registrationId)
++      : event.registrations.find((r) => String(r.ticketCode || "").toUpperCase() === code);
++    if (!reg) return { ok: false, error: "No registration found for that code — stub not torn, nothing checked in." };
++    const view = boxRegView(reg);
++    if (view.status === "declined") return { ok: false, error: `${view.name} declined this event — stub not torn.` };
++    if (view.status === "maybe") return { ok: false, error: `${view.name} replied maybe, not attending — confirm attending at will call before check-in. Stub not torn.` };
++    if (reg.checkedIn) return { ok: false, error: `${view.name} is already checked in${reg.checkedInAt ? ` at ${reg.checkedInAt}` : ""} — stub not torn twice.` };
++    reg.checkedIn = true;
++    reg.checkedInAt = evNow();
++    saveEvents();
++    return { ok: true, result: { registration: boxRegView(reg), stubTorn: true, aggregate: boxAggregate(event), note: `Checked in — stub torn for ${view.name} (${view.quantity} guest${view.quantity === 1 ? "" : "s"}).` } };
++  });
++
++  registerLensAction("events", "box-check-in-undo", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const reg = (event.registrations || []).find((r) => r.id === params.registrationId);
++    if (!reg) return { ok: false, error: "Registration not found." };
++    reg.checkedIn = false;
++    reg.checkedInAt = null;
++    saveEvents();
++    return { ok: true, result: { registration: boxRegView(reg), note: "Check-in undone — the party is back at will call, stub restored in the record." } };
++  });
++
++  registerLensAction("events", "box-table-add", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const label = evClean(params.label, 60);
++    if (!label) return { ok: false, error: "Table label required." };
++    const capacity = Math.round(Number(params.capacity));
++    if (!Number.isFinite(capacity) || capacity < 1 || capacity > 100) return { ok: false, error: "Table capacity must be 1–100 seats." };
++    const table = {
++      id: evId("tbl"), label, capacity,
++      shape: ["round", "rectangle", "square"].includes(params.shape) ? params.shape : "round",
++      x: 0, y: 0, seats: [],
++    };
++    event.seatTables.push(table);
++    saveEvents();
++    return { ok: true, result: { table: { id: table.id, label, capacity, shape: table.shape, seats: [] }, note: "Table added to the floor." } };
++  });
++
++  registerLensAction("events", "box-seat-assign", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const table = event.seatTables.find((t) => t.id === params.tableId);
++    if (!table) return { ok: false, error: "Table not found." };
++    const reg = event.registrations.find((r) => r.id === params.registrationId);
++    if (!reg) return { ok: false, error: "Guest registration not found — seat only will-call guests." };
++    if (boxRegView(reg).status !== "attending") return { ok: false, error: "Only attending guests can be seated." };
++    const already = (table.seats || []).some((g) => g.registrationId === reg.id);
++    const occupancy = (table.seats || []).length - (already ? 1 : 0);
++    if (occupancy >= table.capacity) return { ok: false, error: `${table.label} is full (${table.capacity} seats) — ${reg.name} keeps their existing seat.` };
++    event.seatTables.forEach((t) => { t.seats = (t.seats || []).filter((g) => g.registrationId !== reg.id); });
++    table.seats.push({ guestName: reg.name, registrationId: reg.id });
++    saveEvents();
++    return { ok: true, result: { tableId: table.id, registrationId: reg.id, note: `${reg.name} seated at ${table.label}. One guest, one seat.` } };
++  });
++
++  registerLensAction("events", "box-seat-unassign", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    let removed = false;
++    event.seatTables.forEach((t) => {
++      const before = (t.seats || []).length;
++      t.seats = (t.seats || []).filter((g) => g.registrationId !== params.registrationId);
++      if (t.seats.length < before) removed = true;
++    });
++    if (!removed) return { ok: false, error: "Guest is not seated." };
++    saveEvents();
++    return { ok: true, result: { unseated: params.registrationId, note: "Seat released." } };
++  });
++
++  registerLensAction("events", "box-agenda-add", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const title = evClean(params.title, 200);
++    if (!title) return { ok: false, error: "Run-of-show title required." };
++    if (!boxTimeOk(params.startTime)) return { ok: false, error: "Start time must be HH:MM." };
++    const durationMin = Math.round(Number(params.durationMin));
++    if (!Number.isFinite(durationMin) || durationMin < 1 || durationMin > 1440) return { ok: false, error: "Duration must be 1–1440 minutes." };
++    const item = {
++      id: evId("ag"), title, day: event.date || null, startTime: params.startTime,
++      durationMin, track: evClean(params.track, 80) || "Main",
++      owner: evClean(params.owner, 120), notes: evClean(params.notes, 600), createdAt: evNow(),
++    };
++    event.agenda.push(item);
++    saveEvents();
++    return { ok: true, result: { item: boxAgenda(event).find((x) => x.id === item.id), note: "Run of show updated — this same timeline is the guest schedule when that toggle is on." } };
++  });
++
++  registerLensAction("events", "box-agenda-delete", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const i = event.agenda.findIndex((a) => a.id === params.itemId);
++    if (i < 0) return { ok: false, error: "Run-of-show item not found." };
++    event.agenda.splice(i, 1);
++    saveEvents();
++    return { ok: true, result: { deleted: params.itemId, note: "Run-of-show item removed; guest schedule follows the same timeline." } };
++  });
++
++  registerLensAction("events", "box-budget-add", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    if (params.kind === "revenue") return { ok: false, error: "Revenue lines are not recorded here — no ticket money is taken in the Box Office." };
++    const label = evClean(params.label, 160);
++    if (!label) return { ok: false, error: "Cost label required." };
++    const budgeted = boxNum(params.budgeted);
++    const actual = boxNum(params.actual);
++    if ((budgeted != null && budgeted < 0) || (actual != null && actual < 0)) return { ok: false, error: "Cost amounts cannot be negative." };
++    const line = {
++      id: evId("bl"), label, category: evClean(params.category, 60) || "misc",
++      kind: "expense", budgeted: budgeted || 0, actual: actual || 0,
++      paid: params.paid === true, createdAt: evNow(),
++    };
++    event.budgetLines.push(line);
++    saveEvents();
++    return { ok: true, result: { line, note: "Cost line recorded. Paid is your record only — Concord pays nobody here." } };
++  });
++
++  registerLensAction("events", "box-vendor-add", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const name = evClean(params.name, 160);
++    if (!name) return { ok: false, error: "Vendor name required." };
++    const cost = boxNum(params.cost);
++    if (cost != null && cost < 0) return { ok: false, error: "Vendor cost cannot be negative." };
++    const vendor = { id: evId("vn"), name, role: evClean(params.role, 80) || "vendor", cost: cost || 0, booked: params.booked === true };
++    event.vendors.push(vendor);
++    saveEvents();
++    return { ok: true, result: { vendor, note: "Vendor recorded. Booked is your record — Concord does not contact or pay vendors." } };
++  });
++
++  registerLensAction("events", "box-task-add", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    ensureEventCollections(event);
++    const title = evClean(params.title, 200);
++    if (!title) return { ok: false, error: "Task title required." };
++    if (params.dueDate && !boxDateOk(params.dueDate)) return { ok: false, error: "Due date must be a real date or blank." };
++    const task = { id: evId("tk"), title, dueDate: params.dueDate || null, done: false, createdAt: evNow() };
++    event.tasks.push(task);
++    saveEvents();
++    return { ok: true, result: { task, note: "Back-office task added." } };
++  });
++
++  registerLensAction("events", "box-task-toggle", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const task = (event.tasks || []).find((t) => t.id === params.taskId);
++    if (!task) return { ok: false, error: "Task not found." };
++    task.done = params.done != null ? params.done === true : !task.done;
++    saveEvents();
++    return { ok: true, result: { task, note: task.done ? "Task done and recorded." : "Task reopened." } };
++  });
++
++  registerLensAction("events", "box-message-draft", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const subject = evClean(params.subject, 200);
++    const body = evClean(params.body, 4000);
++    if (!subject || !body) return { ok: false, error: "Message subject and body required." };
++    const draft = { id: evId("msg"), subject, body, sent: false, createdAt: evNow() };
++    boxData(event).messageDrafts.push(draft);
++    saveEvents();
++    return { ok: true, result: { draft, sent: false, note: "Message draft saved — not sent. Concord does not email guests from the Box Office; send it yourself." } };
++  });
++
++  registerLensAction("events", "box-calendar", async (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const box = boxData(event);
++    if (box.calendar?.confirmed) {
++      return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: box.calendar.eventId, note: "Already in Calendar for this event — not added twice." } };
++    }
++    if (!event.date) return { ok: false, error: "Event needs a date before it can go to Calendar." };
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this event is a record only, no calendar entry was created." } };
++    try {
++      const start = `${event.date}T${box.startTime || "09:00"}:00`;
++      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
++        title: event.name, start, end: `${event.date}T23:59:00`,
++        description: `Box Office event ${event.id} at ${event.venue || "venue to confirm"}. Guests and RSVP design stay in Events.`,
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — event stays a record here." } };
++      box.calendar = { confirmed: true, eventId, at: evNow() };
++      saveEvents();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Event block in Calendar. Guests are not notified by this." } };
++    } catch (_e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — event stays a record here." } };
++    }
++  });
++
++  registerLensAction("events", "box-export", (ctx, _a, params = {}) => {
++    const board = boxBoard(ctx, params);
++    if (!board || !board.event) return { ok: false, error: "No event to export." };
++    const payload = {
++      provenance: `Box Office export ${new Date().toISOString()} — operator records entered in Concord. No ticket money was taken here; legacy prices/amounts are excluded. Guest emails are included for the host's own records — handle as personal data.`,
++      event: board.event, aggregate: board.aggregate, registrations: board.registrations,
++      draftDesign: board.draftDesign, publishedDesign: board.publishedDesign,
++      floor: board.floor, agenda: board.agenda, tasks: board.tasks,
++      vendors: board.vendors, budget: board.budget,
++    };
++    return { ok: true, result: { filename: "box-office-event.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: "Export downloaded with provenance. It contains guest emails — keep it private." } };
++  });
++
++  registerLensAction("events", "box-import", (ctx, _a, params = {}) => {
++    const { event } = boxFind(ctx, params.eventId);
++    if (!event) return { ok: false, error: "Event not found." };
++    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 500) : null;
++    if (!rows) return { ok: false, error: "Import rows must be a list of guests." };
++    let imported = 0; let deduped = 0; const rejected = [];
++    rows.forEach((row, idx) => {
++      const email = evClean(row.email, 200).toLowerCase();
++      const name = evClean(row.name, 160);
++      const exists = (event.registrations || []).some((r) =>
++        (email && String(r.email || "").toLowerCase() === email)
++        || (!email && name && String(r.name || "").toLowerCase() === name.toLowerCase()));
++      if (exists) { deduped++; return; }
++      const r = boxRsvpInternal(event, { ...row, status: row.status || "attending" }, "import");
++      if (!r.ok) rejected.push({ row: idx + 1, reason: r.error });
++      else imported++;
++    });
++    saveEvents();
++    return { ok: true, result: { imported, deduped, rejected, note: "Imported guests land at will call with unique codes; duplicates skipped, rejections named. No ticket money was taken." } };
++  });
+ };
+diff --git a/server/tests/events-boxoffice-honesty.test.js b/server/tests/events-boxoffice-honesty.test.js
+new file mode 100644
+index 0000000000..7697aa8fe0
+--- /dev/null
++++ b/server/tests/events-boxoffice-honesty.test.js
+@@ -0,0 +1,263 @@
++// Events — The Box Office honesty pins (approved look 2026-12-22).
++// Hosts design RSVPs for venues of all sorts; publish only when confirmed;
++// stub tears only on confirmed check-in; no ticket money taken.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerEventsActions from "../domains/events.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`events.${name}`);
++  if (!fn) throw new Error(`events.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerEventsActions(register); });
++const A = { actor: { userId: "box_a" }, userId: "box_a" };
++const B = { actor: { userId: "box_b" }, userId: "box_b" };
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++
++function makeEvent(extra = {}) {
++  const r = call("box-event-save", A, {
++    name: "TEST Wedding", venueType: "wedding", venueName: "TEST Barn",
++    venueAddress: "1 Test Lane", date: "2027-06-12", startTime: "15:30",
++    capacity: 4, hostName: "TEST Host", visibility: "private", ...extra,
++  });
++  assert.equal(r.ok, true, r.error);
++  return r.result.event;
++}
++function design(eventId, extra = {}) {
++  const r = call("box-design-save", A, {
++    eventId, theme: "terrazzo", typePairing: "serif-sans", accent: "aqua",
++    layout: "ticket-stub", headline: "Join us", blurb: "A TEST celebration.",
++    showMap: true, showSchedule: true, allowPlusOnes: true,
++    mealChoice: true, mealOptions: ["Vegetarian", "Chicken"],
++    accessibility: true, accessNotes: "Step-free entrance.",
++    ...extra,
++  });
++  assert.equal(r.ok, true, r.error);
++  return r.result.design;
++}
++
++describe("events box office honesty", () => {
++  it("venues of all sorts, real date/capacity, cross-user isolation", () => {
++    for (const venueType of ["wedding", "gig", "conference", "party", "theatre", "sports", "market", "workshop", "custom"]) {
++      const e = makeEvent({ name: `TEST ${venueType}`, venueType });
++      assert.equal(e.venueType, venueType);
++    }
++    assert.equal(call("box-event-save", A, { name: "X", venueType: "castle", venueName: "V", date: "2027-01-01" }).ok, false);
++    assert.equal(call("box-event-save", A, { name: "X", venueType: "party", venueName: "V", date: "2027-02-30" }).ok, false);
++    assert.equal(call("box-event-save", A, { name: "X", venueType: "party", venueName: "V", date: "2027-01-01", capacity: 0 }).ok, false);
++    const e = makeEvent();
++    assert.equal(call("box-board", B, {}).result.events.length, 0);
++    assert.equal(call("box-design-save", B, { eventId: e.id, headline: "Nope" }).ok, false);
++  });
++
++  it("draft design changes nothing guests see until publish is confirmed", () => {
++    const e = makeEvent();
++    design(e.id);
++    let board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.publishState, "draft");
++    assert.equal(board.publishedDesign, null);
++    assert.match(board.publishNote, /Draft — not published yet/);
++    // Private event cannot publish unless host explicitly makes it public.
++    const refused = call("box-publish", A, { eventId: e.id });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /private|public/i);
++    const pub = call("box-publish", A, { eventId: e.id, makePublic: true });
++    assert.equal(pub.ok, true, pub.error);
++    assert.match(pub.result.shareUrl, /^\/e\//);
++    assert.equal(pub.result.publishedDesign.headline, "Join us");
++    design(e.id, { headline: "Changed draft" });
++    board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.draftDesign.headline, "Changed draft");
++    assert.equal(board.publishedDesign.headline, "Join us");
++    assert.equal(board.draftDirty, true);
++    const unpub = call("box-publish", A, { eventId: e.id, published: false });
++    assert.equal(unpub.ok, true);
++    board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.publishState, "draft");
++    assert.equal(board.publishedDesign, null);
++  });
++
++  it("design toggles govern RSVP fields; meal never preselected or invented", () => {
++    const e = makeEvent();
++    design(e.id, { allowPlusOnes: false, mealChoice: false, mealOptions: [], accessibility: false, accessNotes: "" });
++    call("box-publish", A, { eventId: e.id, makePublic: true });
++    assert.equal(call("box-rsvp", A, { eventId: e.id, name: "Guest One", status: "attending", plusOnes: 1 }).ok, false);
++    assert.equal(call("box-rsvp", A, { eventId: e.id, name: "Guest One", status: "attending", meal: "Chicken" }).ok, false);
++    assert.equal(call("box-rsvp", A, { eventId: e.id, name: "Guest One", status: "attending", accessNote: "Wheelchair" }).ok, false);
++    const okRsvp = call("box-rsvp", A, { eventId: e.id, name: "Guest One", email: "one@test.example", status: "attending" });
++    assert.equal(okRsvp.ok, true, okRsvp.error);
++    assert.equal(okRsvp.result.registration.meal, null);
++    assert.equal(okRsvp.result.registration.quantity, 1);
++    assert.ok(okRsvp.result.registration.ticketCode);
++    assert.equal("amountPaid" in okRsvp.result.registration, false);
++  });
++
++  it("RSVP capacity, dedupe by email, counts reconcile on stated basis", () => {
++    const e = makeEvent(); // capacity 4
++    design(e.id);
++    call("box-publish", A, { eventId: e.id, makePublic: true });
++    const a = call("box-rsvp", A, { eventId: e.id, name: "Ada", email: "ada@test.example", status: "attending", plusOnes: 1, meal: "Vegetarian" });
++    assert.equal(a.ok, true, a.error);
++    assert.equal(a.result.registration.quantity, 2);
++    const again = call("box-rsvp", A, { eventId: e.id, name: "Ada Updated", email: "ada@test.example", status: "attending", plusOnes: 2, meal: "Chicken" });
++    assert.equal(again.ok, true, again.error);
++    assert.equal(again.result.updated, true);
++    assert.equal(again.result.registration.ticketCode, a.result.registration.ticketCode);
++    const over = call("box-rsvp", A, { eventId: e.id, name: "Too Many", email: "many@test.example", status: "attending", plusOnes: 1 });
++    assert.equal(over.ok, false);
++    assert.match(over.error, /capacity|full/i);
++    call("box-rsvp", A, { eventId: e.id, name: "Maybe Mo", status: "maybe", plusOnes: 0 });
++    call("box-rsvp", A, { eventId: e.id, name: "No Nora", status: "declined" });
++    const board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.aggregate.parties, 3);
++    assert.equal(board.aggregate.attendingParties, 1);
++    assert.equal(board.aggregate.expectedGuests, 3);
++    assert.equal(board.aggregate.maybeParties, 1);
++    assert.equal(board.aggregate.declinedParties, 1);
++    assert.equal(board.aggregate.capacity, 4);
++    assert.equal(board.aggregate.remainingCapacity, 1);
++    const codes = board.registrations.map((r) => r.ticketCode);
++    assert.equal(new Set(codes).size, codes.length);
++  });
++
++  it("unpublished RSVP preview refused; host-recorded guest labelled by source", () => {
++    const e = makeEvent();
++    design(e.id);
++    const guest = call("box-rsvp", A, { eventId: e.id, name: "Early", status: "attending", source: "guest" });
++    assert.equal(guest.ok, false);
++    assert.match(guest.error, /not published|draft/i);
++    const host = call("box-rsvp", A, { eventId: e.id, name: "Host Added", status: "attending", source: "host" });
++    assert.equal(host.ok, true, host.error);
++    assert.equal(host.result.registration.source, "host");
++  });
++
++  it("door stub tears only on confirmed check-in; refusals plain and state unchanged", () => {
++    const e = makeEvent();
++    design(e.id);
++    call("box-publish", A, { eventId: e.id, makePublic: true });
++    const ada = call("box-rsvp", A, { eventId: e.id, name: "Ada", status: "attending", meal: "Chicken" }).result.registration;
++    const no = call("box-rsvp", A, { eventId: e.id, name: "No Nora", status: "declined" }).result.registration;
++    const unknown = call("box-check-in", A, { eventId: e.id, ticketCode: "NOPE-404" });
++    assert.equal(unknown.ok, false);
++    assert.match(unknown.error, /not found|no registration/i);
++    const declined = call("box-check-in", A, { eventId: e.id, ticketCode: no.ticketCode });
++    assert.equal(declined.ok, false);
++    assert.match(declined.error, /declined/i);
++    let board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.aggregate.checkedInParties, 0);
++    const inOk = call("box-check-in", A, { eventId: e.id, ticketCode: ada.ticketCode });
++    assert.equal(inOk.ok, true, inOk.error);
++    assert.equal(inOk.result.stubTorn, true);
++    const again = call("box-check-in", A, { eventId: e.id, ticketCode: ada.ticketCode });
++    assert.equal(again.ok, false);
++    assert.match(again.error, /already checked in/i);
++    board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.aggregate.checkedInParties, 1);
++    assert.equal(board.aggregate.checkedInGuests, 1);
++    const undo = call("box-check-in-undo", A, { eventId: e.id, registrationId: ada.id });
++    assert.equal(undo.ok, true);
++    assert.equal(call("box-board", A, { eventId: e.id }).result.aggregate.checkedInParties, 0);
++  });
++
++  it("floor seating one guest one seat; full table refusal keeps existing seat", () => {
++    const e = makeEvent({ capacity: 20 });
++    design(e.id);
++    call("box-publish", A, { eventId: e.id, makePublic: true });
++    const ada = call("box-rsvp", A, { eventId: e.id, name: "Ada", status: "attending", meal: "Chicken" }).result.registration;
++    const bob = call("box-rsvp", A, { eventId: e.id, name: "Bob", status: "attending", meal: "Vegetarian" }).result.registration;
++    const t1 = call("box-table-add", A, { eventId: e.id, label: "Table 1", capacity: 1, shape: "round" }).result.table;
++    const t2 = call("box-table-add", A, { eventId: e.id, label: "Table 2", capacity: 2, shape: "rectangle" }).result.table;
++    assert.equal(call("box-seat-assign", A, { eventId: e.id, tableId: t1.id, registrationId: ada.id }).ok, true);
++    assert.equal(call("box-seat-assign", A, { eventId: e.id, tableId: t2.id, registrationId: bob.id }).ok, true);
++    const full = call("box-seat-assign", A, { eventId: e.id, tableId: t1.id, registrationId: bob.id });
++    assert.equal(full.ok, false);
++    assert.match(full.error, /full/i);
++    let board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.floor.assignedSeats, 2);
++    assert.equal(board.floor.tables.find((t) => t.id === t2.id).seats[0].guestName, "Bob");
++    assert.equal(call("box-seat-assign", A, { eventId: e.id, tableId: t2.id, registrationId: ada.id }).ok, true);
++    board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.floor.assignedSeats, 2);
++    assert.equal(board.floor.openSeats, 1);
++  });
++
++  it("run of show is the guest schedule source; end derived, sorted, no disagreement", () => {
++    const e = makeEvent();
++    design(e.id);
++    call("box-agenda-add", A, { eventId: e.id, title: "Ceremony", startTime: "16:00", durationMin: 45, track: "Main", owner: "TEST Host" });
++    call("box-agenda-add", A, { eventId: e.id, title: "Doors", startTime: "15:30", durationMin: 30, track: "Main" });
++    assert.equal(call("box-agenda-add", A, { eventId: e.id, title: "Bad", startTime: "25:00", durationMin: 30 }).ok, false);
++    const board = call("box-board", A, { eventId: e.id }).result;
++    assert.deepEqual(board.agenda.map((x) => x.title), ["Doors", "Ceremony"]);
++    assert.equal(board.agenda[0].endTime, "16:00");
++    assert.equal(board.agenda[1].endTime, "16:45");
++    assert.deepEqual(board.guestSchedule.map((x) => x.title), ["Doors", "Ceremony"]);
++  });
++
++  it("back office budget/vendors/tasks recorded only; message draft never sent", () => {
++    const e = makeEvent();
++    assert.equal(call("box-settings-save", A, { currency: "dollars" }).ok, false);
++    assert.equal(call("box-settings-save", A, { currency: "USD" }).ok, true);
++    call("box-budget-add", A, { eventId: e.id, label: "Venue hire", category: "venue", budgeted: 1000, actual: 900 });
++    call("box-budget-add", A, { eventId: e.id, label: "Flowers", category: "decor", budgeted: 200, actual: 250 });
++    assert.equal(call("box-budget-add", A, { eventId: e.id, label: "Ticket sales", kind: "revenue", budgeted: 500, actual: 500 }).ok, false);
++    call("box-vendor-add", A, { eventId: e.id, name: "TEST Florist", role: "flowers", cost: 250, booked: true });
++    const task = call("box-task-add", A, { eventId: e.id, title: "Confirm chairs", dueDate: "2027-06-01" }).result.task;
++    call("box-task-toggle", A, { eventId: e.id, taskId: task.id, done: true });
++    const draft = call("box-message-draft", A, { eventId: e.id, subject: "See you soon", body: "Doors 15:30." });
++    assert.equal(draft.ok, true, draft.error);
++    assert.equal(draft.result.sent, false);
++    assert.match(draft.result.note, /not sent|draft/i);
++    const board = call("box-board", A, { eventId: e.id }).result;
++    assert.equal(board.settings.currency, "USD");
++    assert.equal(board.budget.budgeted, 1200);
++    assert.equal(board.budget.actual, 1150);
++    assert.equal(board.budget.variance, 50);
++    assert.equal(board.budget.basis.includes("no ticket money"), true);
++    assert.equal(board.tasks[0].done, true);
++    assert.equal(board.vendors[0].booked, true);
++    assert.equal(board.messageDrafts[0].sent, false);
++  });
++
++  it("calendar dedupe, export provenance/no payment fields, import dedupe/rejections, legacy stripped", async () => {
++    const legacyId = call("event-create", A, { name: "Legacy Gig", type: "concert", date: "2027-07-01", venue: "Old Hall", visibility: "public" }).result.event.id;
++    const tierId = call("tier-create", A, { eventId: legacyId, name: "GA", price: 50, quantity: 10 }).result.tier.id;
++    call("register-attendee", A, { eventId: legacyId, tierId, name: "Legacy Guest", email: "legacy@test.example", quantity: 2 });
++    let board = call("box-board", A, { eventId: legacyId }).result;
++    assert.equal(board.event.legacy, true);
++    assert.equal(board.aggregate.expectedGuests, 2);
++    assert.equal(board.aggregate.capacity, 10);
++    assert.equal(JSON.stringify(board).includes("amountPaid"), false);
++    assert.equal(JSON.stringify(board).includes('"price"'), false);
++
++    const absent = await call("box-calendar", A, { eventId: legacyId });
++    assert.equal(absent.result.calendarConfirmed, false);
++    assert.match(absent.result.note, /record only/);
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { calls++; return { ok: true, result: { event: { id: "cal_evt_1" } } }; }]]);
++    const first = await call("box-calendar", A, { eventId: legacyId });
++    const second = await call("box-calendar", A, { eventId: legacyId });
++    assert.equal(first.result.calendarConfirmed, true);
++    assert.equal(second.result.deduped, true);
++    assert.equal(calls, 1);
++
++    const imp = call("box-import", A, { eventId: legacyId, rows: [
++      { name: "New Guest", email: "new@test.example", status: "attending", plusOnes: 0 },
++      { name: "Legacy Guest", email: "legacy@test.example", status: "attending", plusOnes: 0 },
++      { name: "", status: "attending" },
++    ] });
++    assert.equal(imp.ok, true, imp.error);
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    const exp = call("box-export", A, { eventId: legacyId });
++    assert.equal(exp.ok, true);
++    assert.match(exp.result.provenance, /operator records/);
++    assert.equal(exp.result.content.includes("amountPaid"), false);
++    assert.equal(exp.result.content.includes("cardNumber"), false);
++    assert.equal(JSON.parse(exp.result.content).registrations.length, 2);
++  });
++});

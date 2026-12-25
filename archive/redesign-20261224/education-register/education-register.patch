@@ -1,0 +1,1630 @@
+diff --git a/concord-frontend/components/education/reading/ReadingRoom.tsx b/concord-frontend/components/education/reading/ReadingRoom.tsx
+index 2dbf799ca3..2228aeb37b 100644
+--- a/concord-frontend/components/education/reading/ReadingRoom.tsx
++++ b/concord-frontend/components/education/reading/ReadingRoom.tsx
+@@ -20,6 +20,7 @@ import { Carrel } from './Carrel';
+ import { StudioDesk, Teaching } from './Studio';
+ import { CertificateView, VerifyDesk } from './Certificate';
+ import { GenomePanel } from '@/components/education/GenomePanel';
++import { Register } from './Register';
+ import { pub, type CourseView } from './rr';
+ import { readingFontVars } from './readingFonts';
+ import './reading.css';
+@@ -33,7 +34,8 @@ export type Where =
+   | { room: 'studio'; id: string }
+   | { room: 'verify' }
+   | { room: 'certificate'; code: string }
+-  | { room: 'genome' };
++  | { room: 'genome' }
++  | { room: 'register' };
+ 
+ export function whereFromSearch(search: string): Where {
+   const q = new URLSearchParams(search);
+@@ -42,7 +44,7 @@ export function whereFromSearch(search: string): Where {
+   if (studio) return { room: 'studio', id: studio };
+   if (course && lesson) return { room: 'lesson', id: course, lesson };
+   if (course) return { room: 'course', id: course };
+-  if (room === 'carrel' || room === 'teaching' || room === 'verify' || room === 'genome') return { room };
++  if (room === 'carrel' || room === 'teaching' || room === 'verify' || room === 'genome' || room === 'register') return { room };
+   return { room: 'catalogue' };
+ }
+ export function searchFromWhere(w: Where): string {
+@@ -56,11 +58,12 @@ export function searchFromWhere(w: Where): string {
+   return s ? `?${s}` : '';
+ }
+ 
+-const ROOMS: { room: 'catalogue' | 'carrel' | 'genome' | 'teaching' | 'verify'; label: string; key: string }[] = [
++const ROOMS: { room: 'catalogue' | 'carrel' | 'genome' | 'teaching' | 'register' | 'verify'; label: string; key: string }[] = [
+   { room: 'catalogue', label: 'Catalogue', key: 'c' },
+   { room: 'carrel', label: 'My carrel', key: 'm' },
+   { room: 'genome', label: 'Knowledge Genome', key: 'g' },
+   { room: 'teaching', label: 'Teaching', key: 't' },
++  { room: 'register', label: 'The Register', key: 'r' },
+   { room: 'verify', label: 'Verify a certificate', key: 'v' },
+ ];
+ const roomOf = (w: Where) => (w.room === 'course' || w.room === 'lesson' ? 'catalogue' : w.room === 'studio' ? 'teaching' : w.room === 'certificate' ? 'verify' : w.room);
+@@ -124,6 +127,7 @@ export default function ReadingRoom() {
+           onCourse={() => go({ room: 'course', id: where.id })} onLesson={(lesson) => go({ room: 'lesson', id: where.id, lesson })} onToast={setToast} />}
+         {where.room === 'carrel' && <Carrel onCourse={(id) => go({ room: 'course', id })} onLesson={(id, lesson) => go({ room: 'lesson', id, lesson })} onCertificate={(code) => go({ room: 'certificate', code })} onCatalogue={() => go({ room: 'catalogue' })} onToast={setToast} />}
+         {where.room === 'genome' && <GenomePanel />}
++        {where.room === 'register' && <Register onToast={setToast} />}
+         {where.room === 'teaching' && <Teaching onStudio={(id) => go({ room: 'studio', id })} onToast={setToast} />}
+         {where.room === 'studio' && <StudioDesk key={where.id} id={where.id} onBack={() => go({ room: 'teaching' })} onPreview={(id) => go({ room: 'course', id })} onToast={setToast} />}
+         {where.room === 'verify' && <VerifyDesk onShow={(code) => go({ room: 'certificate', code })} />}
+diff --git a/concord-frontend/components/education/reading/Register.tsx b/concord-frontend/components/education/reading/Register.tsx
+new file mode 100644
+index 0000000000..1441f5a578
+--- /dev/null
++++ b/concord-frontend/components/education/reading/Register.tsx
+@@ -0,0 +1,704 @@
++'use client';
++
++/**
++ * Education — The Register (teacher room inside the Reading Room,
++ * approved Ramaj 2026-12-22 08:27 ET v2). Full-width register table
++ * hero, day strip, Set → Handed in → Marking → Returned flow,
++ * gradebook heatmap band. Ivory paper, deep ink-green sole primary,
++ * brass accents, ruled rows, serif headings, mono numbers.
++ *
++ * Honesty: states come from hand-in records only — returned / handed
++ * in awaiting marking / not started, reconciling to the roster. No
++ * Drafting state (Concord holds no draft record), no live presence
++ * (attendance is teacher-recorded for a stated date), no invented
++ * timetable, names, dates or grades. Returning work stamps the row
++ * only on the server-confirmed return; the learner then sees the
++ * grade + margin feedback on their side. Distribution/median from
++ * returned work only. No fee/price copy anywhere.
++ */
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import { rx } from './rr';
++
++type Tab = 'class' | 'assignments' | 'gradebook' | 'roster';
++const TABS: { id: Tab; label: string }[] = [
++  { id: 'class', label: 'Class' }, { id: 'assignments', label: 'Assignments' },
++  { id: 'gradebook', label: 'Gradebook' }, { id: 'roster', label: 'Roster' },
++];
++const INK = '#1d3a2e';
++const todayLocal = () => {
++  const d = new Date();
++  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
++};
++const learnerName = (r: any) => r.learner?.displayName || r.learner?.label || 'Learner';
++const stateLabel = (s: string) => s === 'returned' ? 'Returned' : s === 'handed_in' ? 'Handed in' : 'Not started';
++const when = (iso: string | null) => iso ? `${String(iso).slice(0, 10)} ${String(iso).slice(11, 16)}` : '—';
++
++export function Register({ onToast }: { onToast: (msg: string) => void }) {
++  const [board, setBoard] = useState<any>(null);
++  const [loadError, setLoadError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [tab, setTab] = useState<Tab>('class');
++  const [courseId, setCourseId] = useState('');
++  const [assignmentId, setAssignmentId] = useState('');
++  const [filter, setFilter] = useState<'all' | 'handed_in' | 'not_started' | 'returned'>('all');
++  const [search, setSearch] = useState('');
++  const [expanded, setExpanded] = useState('');
++  const [returnForm, setReturnForm] = useState<{ score: string; feedback: string; rubric: Record<string, string> }>({ score: '', feedback: '', rubric: {} });
++  const [attMarks, setAttMarks] = useState<Record<string, string>>({});
++  const [builder, setBuilder] = useState({ title: '', description: '', dueAt: '', maxPoints: '20', peerReviewCount: '0', rubric: 'Claim: 8\nEvidence: 7\nStructure: 5' });
++  const [handin, setHandin] = useState<Record<string, string>>({});
++  const [cohorts, setCohorts] = useState<any[]>([]);
++  const [cohortForm, setCohortForm] = useState({ title: '', instructor: '', scheduledAt: '' });
++
++  const load = useCallback(async () => {
++    const r = await rx<any>('register-board', { today: todayLocal() });
++    if (!r.ok) { setLoadError(r.error || 'The register could not load.'); return null; }
++    setBoard(r.result);
++    setCourseId((prev) => r.result.teaching.some((c: any) => c.courseId === prev) ? prev : r.result.teaching[0]?.courseId || '');
++    return r.result;
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const cls = useMemo(() => board?.teaching?.find((c: any) => c.courseId === courseId) || board?.teaching?.[0] || null, [board, courseId]);
++  const assignment = useMemo(() => cls?.assignments?.find((a: any) => a.id === assignmentId) || cls?.assignments?.[0] || null, [cls, assignmentId]);
++  useEffect(() => {
++    if (cls && assignment && assignmentId !== assignment.id) setAssignmentId(assignment.id);
++  }, [cls, assignment, assignmentId]);
++  useEffect(() => {
++    if (!cls) return;
++    const marks: Record<string, string> = {};
++    for (const r of cls.roster) if (r.attendanceToday) marks[r.rowKey] = r.attendanceToday;
++    setAttMarks(marks);
++  }, [cls?.courseId, board]); // eslint-disable-line react-hooks/exhaustive-deps
++  const loadCohorts = useCallback(async () => {
++    if (!cls) { setCohorts([]); return; }
++    const r = await rx<any>('cohorts-list', { courseId: cls.courseId });
++    if (r.ok) setCohorts(r.result.cohorts || []);
++  }, [cls?.courseId]); // eslint-disable-line react-hooks/exhaustive-deps
++  useEffect(() => { if (tab === 'roster') void loadCohorts(); }, [tab, loadCohorts]);
++
++  const act = async (fn: () => Promise<{ ok: boolean; result: any; error: string | null }>, reload = true) => {
++    setBusy(true);
++    try {
++      const r = await fn();
++      if (!r.ok) { onToast(r.error || 'That did not work.'); return null; }
++      if (r.result?.note) onToast(r.result.note);
++      if (reload) await load();
++      return r.result;
++    } finally { setBusy(false); }
++  };
++
++  if (!board) {
++    return (
++      <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">
++        {loadError
++          ? <p role="alert" className="rr-room-error">{loadError} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>
++          : <p role="status" className="text-[14px]">Opening the register…</p>}
++      </div>
++    );
++  }
++
++  const flow = assignment?.flow;
++  const rows = cls && assignment ? cls.roster.filter((r: any) => {
++    const cell = r.cells[assignment.id];
++    if (filter === 'handed_in' && cell.state !== 'handed_in') return false;
++    if (filter === 'not_started' && cell.state !== 'not_started') return false;
++    if (filter === 'returned' && cell.state !== 'returned') return false;
++    const q = search.trim().toLowerCase();
++    return !q || learnerName(r).toLowerCase().includes(q);
++  }) : [];
++
++  const exportCsv = () => {
++    if (!cls) return;
++    const lines = [
++      `# Provenance: Education (The Register) gradebook export, ${todayLocal()}. Returned grades only carry scores; handed-in/not-started rows have no grade. Learner names as shown in the register.`,
++      'learner,assignment,state,score,max_points,pct,returned_at',
++    ];
++    for (const r of cls.roster) for (const a of cls.assignments) {
++      const cell = r.cells[a.id];
++      const g = cell.grade;
++      lines.push([JSON.stringify(learnerName(r)), JSON.stringify(a.title), cell.state,
++        g ? g.score : '', g ? g.maxPoints : '', g ? g.pct : '', g ? g.returnedAt : ''].join(','));
++    }
++    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = 'register-gradebook.csv'; a.click();
++    URL.revokeObjectURL(url);
++    onToast('Gradebook CSV downloaded — returned grades only, provenance in the first line.');
++  };
++
++  const chip = (active: boolean) => ({
++    backgroundColor: active ? INK : 'transparent', color: active ? '#f5eedb' : INK,
++    border: `1px solid ${INK}`,
++  } as React.CSSProperties);
++  const stateChip = (s: string) => (
++    <span className="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold"
++      style={s === 'returned'
++        ? { backgroundColor: '#dcead9', color: INK, border: `1px solid ${INK}` }
++        : s === 'handed_in'
++          ? { backgroundColor: INK, color: '#f5eedb' }
++          : { backgroundColor: 'transparent', color: '#6b6250', border: '1px solid #b8ab8c' }}>
++      {stateLabel(s)}
++    </span>
++  );
++
++  return (
++    <div className="mx-auto max-w-[1400px] px-3 py-4 md:px-6">
++      <div className="min-h-[calc(100vh-190px)] rounded-sm shadow-[0_10px_30px_rgba(0,0,0,0.35)]" style={{ backgroundColor: '#f7f1de', color: '#221f19' }}>
++        {/* Register head: internal rooms once + course picker + search */}
++        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#d8cba9] px-4 py-3">
++          <nav aria-label="Register rooms" className="flex flex-wrap gap-1">
++            {TABS.map((t) => (
++              <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
++                className="min-h-11 px-3 py-2 text-[15px]"
++                style={tab === t.id ? { fontWeight: 800, color: INK, boxShadow: `inset 0 -3px 0 ${INK}` } : { color: '#514a3c' }}>
++                {t.label}
++              </button>
++            ))}
++          </nav>
++          {board.teaching.length > 0 && (
++            <label className="flex items-center gap-2 text-[13px]">
++              <span className="font-bold uppercase tracking-wide text-[#6b6250]">Class</span>
++              <select aria-label="Class course" className="rr-input min-h-11 w-auto" value={cls?.courseId || ''}
++                onChange={(e) => { setCourseId(e.target.value); setAssignmentId(''); setExpanded(''); }}>
++                {board.teaching.map((c: any) => <option key={c.courseId} value={c.courseId}>{c.title}</option>)}
++              </select>
++            </label>
++          )}
++          <span className="ml-auto text-[12.5px] text-[#514a3c]">
++            {board.aggregate.teachingCourses} class{board.aggregate.teachingCourses === 1 ? '' : 'es'} you teach ·{' '}
++            {board.aggregate.learners} learners · {board.aggregate.awaitingMarking} awaiting marking
++          </span>
++        </div>
++
++        {tab === 'class' && (
++          <section aria-label="Class register" className="px-4 py-4">
++            {!cls && (
++              <div>
++                <h2 className="rr-book text-[22px] font-bold">No class on your register yet</h2>
++                <p className="mt-1 max-w-2xl text-[14px] text-[#514a3c]">
++                  The Register fills from courses you teach and the work handed into them.
++                  Start a course in Teaching, publish it, set an assignment in Assignments here —
++                  enrolled learners appear as register rows when they enrol. Nothing is pre-filled.
++                </p>
++                {board.learning.length > 0 && <p className="mt-2 text-[14px]">Your own hand-ins are under Assignments.</p>}
++              </div>
++            )}
++            {cls && (
++              <>
++                {/* Day strip — derived, no invented timetable */}
++                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#e4d9bd] pb-3 text-[13.5px]">
++                  <span><span className="font-bold uppercase tracking-wide text-[#6b6250]">Today </span>
++                    <strong className="rr-book text-[16px]">{board.today}</strong></span>
++                  <span>{cls.day.dueToday} due today</span>
++                  <span>{cls.day.pastDue} past due with work not started</span>
++                  <span>{cls.day.awaitingMarking} awaiting marking</span>
++                  <span>{cls.day.returnsToday} returned today</span>
++                  <span className="text-[#6b6250]">Attendance {cls.attendance.present} present · {cls.attendance.late} late · {cls.attendance.absent} absent · {cls.attendance.unmarked} unmarked (teacher-recorded)</span>
++                </div>
++
++                {cls.assignments.length === 0 && (
++                  <p className="mt-4 text-[14px] text-[#514a3c]">
++                    {cls.rosterCount} learner{cls.rosterCount === 1 ? '' : 's'} enrolled, no assignment set yet.
++                    Set one in Assignments and the register rows gain hand-in states.
++                  </p>
++                )}
++                {assignment && flow && (
++                  <>
++                    {/* Flow */}
++                    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
++                      <div className="min-w-[220px]">
++                        <label className="block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]" htmlFor="reg-assignment">Assignment</label>
++                        <select id="reg-assignment" aria-label="Assignment" className="rr-input min-h-11" value={assignment.id}
++                          onChange={(e) => { setAssignmentId(e.target.value); setExpanded(''); }}>
++                          {cls.assignments.map((a: any) => <option key={a.id} value={a.id}>{a.title}</option>)}
++                        </select>
++                        <p className="mt-1 text-[12.5px] text-[#514a3c]">
++                          {cls.title}{assignment.dueAt ? ` · due ${String(assignment.dueAt).slice(0, 10)}` : ' · no due date stated'} · {flow.set} students · out of {assignment.maxPoints}
++                        </p>
++                      </div>
++                      {[
++                        [`${flow.set}`, 'Set', `roster of ${cls.title}`],
++                        [`${flow.handedIn}`, 'Handed in', flow.set ? `${Math.round((flow.handedIn / flow.set) * 100)}% of roster · ${flow.handedIn} / ${flow.set}` : 'no roster yet'],
++                        [`${flow.marking}`, 'Marking', flow.marking ? `${flow.marking} to return` : 'nothing waiting'],
++                        [`${flow.returned}`, 'Returned', 'stamped on server confirmation'],
++                      ].map(([n, label, sub], i) => (
++                        <div key={label} className="flex items-center gap-3">
++                          {i > 0 && <span aria-hidden="true" className="text-[#b8964a]">→</span>}
++                          <span>
++                            <span className="rr-book text-[30px] font-bold leading-none" style={{ color: INK }}>{n}</span>
++                            <span className="block text-[11px] font-bold uppercase tracking-[0.14em]">{label}</span>
++                            <span className="block text-[12px] text-[#6b6250]">{sub}</span>
++                          </span>
++                        </div>
++                      ))}
++                      <span className="ml-auto text-[12.5px] text-[#514a3c]">
++                        {flow.marking} ready to return — open a handed-in row below.
++                      </span>
++                    </div>
++
++                    {/* Filters reconcile to roster; no Drafting chip */}
++                    <div className="mt-4 flex flex-wrap items-center gap-2">
++                      {([
++                        ['all', `All ${flow.set}`],
++                        ['handed_in', `Handed in ${flow.marking}`],
++                        ['not_started', `Not started ${flow.notStarted}`],
++                        ['returned', `Returned ${flow.returned}`],
++                      ] as const).map(([id, label]) => (
++                        <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id}
++                          className="min-h-11 rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold" style={chip(filter === id)}>
++                          {label}
++                        </button>
++                      ))}
++                      <input aria-label="Search learners" className="rr-input min-h-11 w-56" value={search}
++                        onChange={(e) => setSearch(e.target.value)} placeholder="Search learners…" />
++                      <span className="text-[12.5px] text-[#6b6250]">No “drafting” state — Concord holds no draft record.</span>
++                      <button type="button" disabled={busy} className="rr-btn ml-auto min-h-11"
++                        onClick={async () => {
++                          const marks: Record<string, string> = {};
++                          for (const [k, v] of Object.entries(attMarks)) if (v) marks[k] = v;
++                          await act(() => rx('register-attendance', { courseId: cls.courseId, date: board.today, marks }));
++                        }}>
++                        Save today’s attendance
++                      </button>
++                    </div>
++
++                    {/* Register table hero */}
++                    <div className="mt-3 overflow-x-auto">
++                      <table className="w-full min-w-[820px] border-collapse text-[14px]">
++                        <thead>
++                          <tr className="border-b-2 text-left text-[11px] uppercase tracking-[0.13em] text-[#6b6250]" style={{ borderColor: INK }}>
++                            <th className="py-2 pr-2">Attend.</th><th className="py-2 pr-2">Student</th>
++                            <th className="py-2 pr-2">Presence (recorded)</th><th className="py-2 pr-2">Hand-in state</th>
++                            <th className="py-2 pr-2">Last activity</th><th className="py-2 pr-2">Grade</th>
++                            <th className="py-2">Notes</th>
++                          </tr>
++                        </thead>
++                        <tbody>
++                          {rows.map((r: any, idx: number) => {
++                            const cell = r.cells[assignment.id];
++                            const isOpen = expanded === r.rowKey;
++                            return [
++                              <tr key={r.rowKey} className="border-b border-[#e4d9bd] align-top"
++                                style={isOpen ? { backgroundColor: '#f1e8cf' } : undefined}>
++                                <td className="py-2.5 pr-2">
++                                  <select aria-label={`Attendance for ${learnerName(r)}`} className="rr-input min-h-11 w-[122px]"
++                                    value={attMarks[r.rowKey] || ''}
++                                    onChange={(e) => setAttMarks({ ...attMarks, [r.rowKey]: e.target.value })}>
++                                    <option value="">Unmarked</option>
++                                    <option value="present">✓ Present</option>
++                                    <option value="late">Late</option>
++                                    <option value="absent">Absent</option>
++                                  </select>
++                                </td>
++                                <td className="py-2.5 pr-2">
++                                  <button type="button" className="text-left font-semibold underline-offset-2 hover:underline"
++                                    aria-expanded={isOpen}
++                                    onClick={() => { setExpanded(isOpen ? '' : r.rowKey); setReturnForm({ score: cell.grade ? String(cell.grade.score) : '', feedback: cell.grade?.feedback || '', rubric: {} }); }}>
++                                    {learnerName(r)}
++                                  </button>
++                                  <span className="block text-[12px] text-[#6b6250]">
++                                    row {idx + 1}{r.leftCourse ? ' · left the course, work kept' : ''}{r.enrolledAt ? ` · enrolled ${String(r.enrolledAt).slice(0, 10)}` : ''}
++                                  </span>
++                                </td>
++                                <td className="py-3 pr-2">{r.attendanceToday ? r.attendanceToday[0].toUpperCase() + r.attendanceToday.slice(1) : 'Unmarked'}</td>
++                                <td className="py-3 pr-2">{stateChip(cell.state)}</td>
++                                <td className="rr-num py-3 pr-2 text-[13px]">
++                                  {cell.state === 'returned' ? `Returned ${when(cell.grade.returnedAt)}`
++                                    : cell.state === 'handed_in' ? `Handed in ${when(cell.submittedAt)}${cell.submissions > 1 ? ` · ${cell.submissions} hand-ins, latest counts` : ''}`
++                                    : 'No submission yet'}
++                                </td>
++                                <td className="py-2.5 pr-2">
++                                  {cell.grade ? (
++                                    <span className="rr-type inline-block -rotate-2 rounded-sm border-2 px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide"
++                                      style={{ borderColor: INK, color: INK }}>
++                                      Returned · {cell.grade.score}/{cell.grade.maxPoints} · {String(cell.grade.returnedAt).slice(0, 10)}
++                                    </span>
++                                  ) : '—'}
++                                </td>
++                                <td className="py-3 text-[13px] text-[#514a3c]">
++                                  {cell.grade?.feedback || (cell.state === 'not_started' && assignment.dueAt && String(assignment.dueAt).slice(0, 10) < board.today ? 'Check-in needed — past due, not started' : '—')}
++                                </td>
++                              </tr>,
++                              isOpen && (
++                                <tr key={`${r.rowKey}-open`} className="border-b border-[#d8cba9]" style={{ backgroundColor: '#fbf7ea' }}>
++                                  <td colSpan={7} className="px-3 py-3">
++                                    {cell.state === 'not_started' ? (
++                                      <p className="text-[14px]">Nothing handed in yet for “{assignment.title}”.
++                                        {assignment.dueAt ? ` Due ${String(assignment.dueAt).slice(0, 10)}.` : ''} There is no draft to peek at — work appears here when the learner hands it in.</p>
++                                    ) : (
++                                      <div className="grid gap-4 lg:grid-cols-2">
++                                        <div>
++                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]">Handed in {when(cell.submittedAt)}</p>
++                                          <p className="rr-book mt-1 whitespace-pre-wrap rounded-sm border border-[#d8cba9] bg-white/60 p-3 text-[14.5px] leading-relaxed">{cell.text}</p>
++                                          {cell.peerReviews > 0 && <p className="mt-1 text-[12.5px] text-[#514a3c]">{cell.peerReviews} peer review{cell.peerReviews === 1 ? '' : 's'} recorded (reviewers stay classmate-labelled).</p>}
++                                        </div>
++                                        <form onSubmit={async (e) => {
++                                          e.preventDefault();
++                                          const rubricScores = (assignment.rubric || [])
++                                            .map((c: any) => ({ criterion: c.criterion || c.name, score: returnForm.rubric[c.criterion || c.name] }))
++                                            .filter((x: any) => x.score !== '' && x.score != null)
++                                            .map((x: any) => ({ criterion: x.criterion, score: Number(x.score) }));
++                                          const res = await act(() => rx('register-return', {
++                                            submissionId: cell.submissionId,
++                                            score: Number(returnForm.score),
++                                            feedback: returnForm.feedback,
++                                            rubricScores,
++                                          }));
++                                          if (res) setExpanded('');
++                                        }}>
++                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]">Margin comments + grade</p>
++                                          {(assignment.rubric || []).map((c: any) => {
++                                            const name = c.criterion || c.name;
++                                            return (
++                                              <label key={name} className="mt-2 flex items-center justify-between gap-3 text-[13.5px]">
++                                                <span>{name} <span className="text-[#6b6250]">/ {c.max ?? c.points}</span></span>
++                                                <input aria-label={`${name} score`} type="number" min="0" max={c.max ?? c.points} step="any"
++                                                  className="rr-input min-h-11 w-24" value={returnForm.rubric[name] || ''}
++                                                  onChange={(e) => setReturnForm({ ...returnForm, rubric: { ...returnForm.rubric, [name]: e.target.value } })} />
++                                              </label>
++                                            );
++                                          })}
++                                          <label className="mt-2 block text-[13.5px]">
++                                            <span className="font-semibold">Score / {assignment.maxPoints}</span>
++                                            <input aria-label="Score" required type="number" min="0" max={assignment.maxPoints} step="any"
++                                              className="rr-input mt-1 min-h-11 w-32" value={returnForm.score}
++                                              onChange={(e) => setReturnForm({ ...returnForm, score: e.target.value })} />
++                                          </label>
++                                          <label className="mt-2 block text-[13.5px]">
++                                            <span className="font-semibold">Margin feedback (the learner reads this)</span>
++                                            <textarea aria-label="Margin feedback" required className="rr-input mt-1" rows={3} value={returnForm.feedback}
++                                              onChange={(e) => setReturnForm({ ...returnForm, feedback: e.target.value })}
++                                              placeholder="Strong thesis — evidence needs page refs…" />
++                                          </label>
++                                          <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-3 min-h-11 px-5">
++                                            {cell.grade ? 'Re-return with grade' : 'Return with grade'} →
++                                          </button>
++                                          <span className="ml-2 text-[12.5px] text-[#6b6250]">Stamps the row only when the save is confirmed.</span>
++                                        </form>
++                                      </div>
++                                    )}
++                                  </td>
++                                </tr>
++                              ),
++                            ];
++                          })}
++                        </tbody>
++                      </table>
++                      {rows.length === 0 && (
++                        <p className="py-4 text-[14px] text-[#514a3c]">
++                          {cls.rosterCount === 0
++                            ? 'No learners enrolled yet. Publish the course and learners enrol from its course page; rows appear here from enrolment records.'
++                            : 'No rows match this filter/search. Counts above still reconcile to the roster.'}
++                        </p>
++                      )}
++                      <p className="mt-2 text-[12.5px] text-[#6b6250]">
++                        Showing {rows.length} of {flow.set} · returned {flow.returned} + marking {flow.marking} + not started {flow.notStarted} = {flow.set}
++                      </p>
++                    </div>
++                  </>
++                )}
++              </>
++            )}
++          </section>
++        )}
++
++        {tab === 'assignments' && (
++          <section aria-label="Assignments" className="grid gap-5 px-4 py-4 lg:grid-cols-2">
++            <div>
++              <h2 className="rr-book text-[20px] font-bold">Set an assignment</h2>
++              {!cls && <p className="mt-1 text-[14px] text-[#514a3c]">Assignments hang off a course you teach. Start one in Teaching first.</p>}
++              {cls && (
++                <form className="mt-2" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const rubric = builder.rubric.split('\n').map((line) => {
++                    const m = /^(.+?):\s*([\d.]+)\s*$/.exec(line.trim());
++                    return m ? { criterion: m[1].trim(), max: Number(m[2]) } : null;
++                  }).filter(Boolean);
++                  const res = await act(() => rx('assignments-create', {
++                    courseId: cls.courseId, title: builder.title, description: builder.description,
++                    dueAt: builder.dueAt || null, maxPoints: Number(builder.maxPoints) || 100,
++                    peerReviewCount: Number(builder.peerReviewCount) || 0, rubric,
++                  }));
++                  if (res) {
++                    onToast(`Set for ${cls.title}: “${builder.title}”. Enrolled learners can hand in from their Register.`);
++                    setBuilder({ ...builder, title: '', description: '' });
++                  }
++                }}>
++                  <p className="text-[13px] text-[#514a3c]">For <strong>{cls.title}</strong>. Setting it publishes it to enrolled learners at once — there is no separate draft state.</p>
++                  <div className="mt-2 flex flex-wrap gap-2">
++                    {[
++                      ['Essay', { title: 'Set text essay', maxPoints: '20', rubric: 'Claim: 8\nEvidence: 7\nStructure: 5' }],
++                      ['Short answer', { title: 'Short answer check', maxPoints: '10', rubric: 'Accuracy: 6\nReasoning: 4' }],
++                      ['Project', { title: 'Project milestone', maxPoints: '50', rubric: 'Craft: 20\nEvidence: 20\nReflection: 10' }],
++                    ].map(([label, preset]: any) => (
++                      <button key={label} type="button" className="rr-btn min-h-11"
++                        onClick={() => setBuilder({ ...builder, ...preset })}>
++                        {label} template
++                      </button>
++                    ))}
++                    <span className="self-center text-[12px] text-[#6b6250]">Templates only fill the form — nothing is set until you press Set.</span>
++                  </div>
++                  <label className="mt-3 block text-[13.5px]"><span className="font-semibold">Title</span>
++                    <input aria-label="Assignment title" required className="rr-input mt-1 min-h-11" value={builder.title}
++                      onChange={(e) => setBuilder({ ...builder, title: e.target.value })} placeholder="e.g. Set text essay" /></label>
++                  <label className="mt-2 block text-[13.5px]"><span className="font-semibold">Brief</span>
++                    <textarea aria-label="Assignment brief" className="rr-input mt-1" rows={3} value={builder.description}
++                      onChange={(e) => setBuilder({ ...builder, description: e.target.value })} placeholder="What to hand in, in plain words" /></label>
++                  <div className="mt-2 grid grid-cols-3 gap-3">
++                    <label className="text-[13.5px]"><span className="font-semibold">Due date</span>
++                      <input aria-label="Due date" type="date" className="rr-input mt-1 min-h-11" value={builder.dueAt}
++                        onChange={(e) => setBuilder({ ...builder, dueAt: e.target.value })} /></label>
++                    <label className="text-[13.5px]"><span className="font-semibold">Out of</span>
++                      <input aria-label="Max points" type="number" min="1" className="rr-input mt-1 min-h-11" value={builder.maxPoints}
++                        onChange={(e) => setBuilder({ ...builder, maxPoints: e.target.value })} /></label>
++                    <label className="text-[13.5px]"><span className="font-semibold">Peer reviews</span>
++                      <input aria-label="Peer review count" type="number" min="0" className="rr-input mt-1 min-h-11" value={builder.peerReviewCount}
++                        onChange={(e) => setBuilder({ ...builder, peerReviewCount: e.target.value })} /></label>
++                  </div>
++                  <label className="mt-2 block text-[13.5px]"><span className="font-semibold">Rubric — one “Criterion: max” per line</span>
++                    <textarea aria-label="Rubric" className="rr-input rr-type mt-1" rows={3} value={builder.rubric}
++                      onChange={(e) => setBuilder({ ...builder, rubric: e.target.value })} /></label>
++                  <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-3 min-h-11 px-5">Set assignment for class</button>
++                </form>
++              )}
++              {cls && cls.assignments.length > 0 && (
++                <div className="mt-5">
++                  <h3 className="rr-book text-[17px] font-bold">Set for {cls.title}</h3>
++                  {cls.assignments.map((a: any) => (
++                    <p key={a.id} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
++                      <strong>{a.title}</strong>
++                      <span className="text-[#514a3c]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints} · handed {a.flow.handedIn}/{a.flow.set} · returned {a.flow.returned}</span>
++                      {a.dueAt && (
++                        <button type="button" disabled={busy} className="rr-btn ml-auto min-h-11"
++                          onClick={() => void act(() => rx('register-calendar', { title: `${a.title} due — ${cls.title}`, date: String(a.dueAt).slice(0, 10) }), false)}>
++                          Calendar reminder
++                        </button>
++                      )}
++                    </p>
++                  ))}
++                </div>
++              )}
++            </div>
++            <div>
++              <h2 className="rr-book text-[20px] font-bold">Your hand-ins</h2>
++              {board.learning.length === 0 && (
++                <p className="mt-1 text-[14px] text-[#514a3c]">You are not enrolled in a course with assignments. Enrol from a course page in the Catalogue and its assignments appear here to hand in.</p>
++              )}
++              {board.learning.map((c: any) => (
++                <div key={c.courseId} className="mt-3">
++                  <h3 className="font-bold">{c.courseTitle}</h3>
++                  {c.assignments.length === 0 && <p className="text-[13.5px] text-[#514a3c]">No assignments set yet.</p>}
++                  {c.assignments.map((a: any) => (
++                    <div key={a.id} className="mt-2 rounded-sm border border-[#d8cba9] bg-white/50 p-3">
++                      <p className="flex flex-wrap items-center gap-2 text-[14.5px]">
++                        <strong>{a.title}</strong> {stateChip(a.myState)}
++                        <span className="text-[12.5px] text-[#514a3c]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints}</span>
++                      </p>
++                      {a.description && <p className="mt-1 text-[13.5px] text-[#514a3c]">{a.description}</p>}
++                      {a.mySubmission?.grade ? (
++                        <div className="mt-2">
++                          <span className="rr-type inline-block -rotate-2 rounded-sm border-2 px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide" style={{ borderColor: INK, color: INK }}>
++                            Returned · {a.mySubmission.grade.score}/{a.mySubmission.grade.maxPoints} · {String(a.mySubmission.grade.returnedAt).slice(0, 10)}
++                          </span>
++                          <p className="mt-2 text-[14px]"><span className="font-semibold">Margin feedback:</span> {a.mySubmission.grade.feedback}</p>
++                          {a.mySubmission.grade.rubricScores?.length > 0 && (
++                            <p className="text-[13px] text-[#514a3c]">{a.mySubmission.grade.rubricScores.map((r: any) => `${r.criterion} ${r.score}/${r.max}`).join(' · ')}</p>
++                          )}
++                        </div>
++                      ) : (
++                        <form className="mt-2" onSubmit={async (e) => {
++                          e.preventDefault();
++                          const res = await act(() => rx('assignments-submit', { assignmentId: a.id, text: handin[a.id] || '' }));
++                          if (res) { onToast(`Handed in: “${a.title}”. Your teacher sees it in their register; nothing is graded until they return it.`); setHandin({ ...handin, [a.id]: '' }); }
++                        }}>
++                          <label className="block text-[13.5px]"><span className="font-semibold">{a.myState === 'handed_in' ? 'Hand in again (latest counts)' : 'Your work'}</span>
++                            <textarea aria-label={`Hand in ${a.title}`} required className="rr-input mt-1" rows={4} value={handin[a.id] || ''}
++                              onChange={(e) => setHandin({ ...handin, [a.id]: e.target.value })} placeholder="Write or paste your work…" /></label>
++                          <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-2 min-h-11 px-5">Hand in</button>
++                          {a.myState === 'handed_in' && <span className="ml-2 text-[12.5px] text-[#514a3c]">Handed in {when(a.mySubmission.submittedAt)} — awaiting marking.</span>}
++                        </form>
++                      )}
++                      {a.mySubmission?.peerReviews?.length > 0 && (
++                        <p className="mt-2 text-[13px] text-[#514a3c]">
++                          Peer reviews: {a.mySubmission.peerReviews.map((r: any) => `${r.score} — “${r.feedback}” (Classmate)`).join(' · ')}
++                        </p>
++                      )}
++                    </div>
++                  ))}
++                </div>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {tab === 'gradebook' && (
++          <section aria-label="Gradebook" className="px-4 py-4">
++            {!cls && <p className="text-[14px] text-[#514a3c]">The gradebook fills from returned work in a class you teach. Nothing is charted before a return.</p>}
++            {cls && (
++              <>
++                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
++                  <h2 className="rr-book text-[20px] font-bold">Gradebook heatmap</h2>
++                  <span className="text-[13px] text-[#514a3c]">{cls.title} · all assignments · one cell per learner per assignment</span>
++                  <span className="ml-auto flex items-center gap-3 text-[12.5px]">
++                    <span><span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle" style={{ backgroundColor: '#e7c46a' }} />Needs work (&lt;60%)</span>
++                    <span><span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle" style={{ backgroundColor: '#7fae7a' }} />Secure (≥80%)</span>
++                    <button type="button" className="rr-btn min-h-11" onClick={exportCsv}>Download gradebook CSV</button>
++                  </span>
++                </div>
++                {cls.assignments.length === 0 || cls.rosterCount === 0 ? (
++                  <p className="mt-3 text-[14px] text-[#514a3c]">No heatmap yet — it needs at least one assignment and one enrolled learner. Cells appear from hand-in records, never filled in advance.</p>
++                ) : (
++                  <div className="mt-3 overflow-x-auto">
++                    <table className="border-collapse text-[13px]">
++                      <thead>
++                        <tr>
++                          <th className="pr-3 text-left font-semibold">Learner</th>
++                          {cls.assignments.map((a: any, i: number) => (
++                            <th key={a.id} className="px-1 pb-1 text-left font-semibold">A{i + 1} {a.title}</th>
++                          ))}
++                        </tr>
++                      </thead>
++                      <tbody>
++                        {cls.roster.map((r: any) => (
++                          <tr key={r.rowKey}>
++                            <td className="whitespace-nowrap py-1 pr-3 font-medium">{learnerName(r)}</td>
++                            {cls.assignments.map((a: any) => {
++                              const cell = r.cells[a.id];
++                              const g = cell.grade;
++                              const bg = g ? (g.pct >= 80 ? '#7fae7a' : g.pct >= 60 ? '#cfe0bd' : '#e7c46a')
++                                : cell.state === 'handed_in' ? '#efe6c8' : '#f3ecd9';
++                              return (
++                                <td key={a.id} className="p-0.5">
++                                  <span className="rr-num flex h-9 min-w-[64px] items-center justify-center rounded-sm px-1 text-[12.5px] font-bold"
++                                    style={{ backgroundColor: bg, color: '#221f19' }}
++                                    title={`${learnerName(r)} — ${a.title}: ${stateLabel(cell.state)}${g ? ` ${g.score}/${g.maxPoints} (${g.pct}%)` : ''}`}>
++                                    {g ? `${g.letter} ${g.pct}%` : cell.state === 'handed_in' ? 'handed in' : '—'}
++                                  </span>
++                                </td>
++                              );
++                            })}
++                          </tr>
++                        ))}
++                      </tbody>
++                    </table>
++                  </div>
++                )}
++                <div className="mt-5 grid gap-5 lg:grid-cols-2">
++                  <div>
++                    <h3 className="rr-book text-[17px] font-bold">Distribution — returned work only</h3>
++                    <p className="text-[13px] text-[#514a3c]">{cls.gradebook.basis} Median {cls.gradebook.medianPct == null ? '— (nothing returned yet)' : `${cls.gradebook.medianPct}%`}.</p>
++                    {cls.gradebook.distribution.map((b: any) => (
++                      <p key={b.band} className="mt-1.5 flex items-center gap-2 text-[13.5px]">
++                        <span className="rr-num w-16">{b.band}</span>
++                        <span className="h-4 rounded-sm" style={{ width: `${cls.gradebook.returnedCount ? Math.max(2, (b.count / cls.gradebook.returnedCount) * 220) : 2}px`, backgroundColor: INK }} />
++                        <span className="rr-num">{b.count}</span>
++                      </p>
++                    ))}
++                    <p className="mt-2 text-[12.5px] text-[#6b6250]">No median trend is drawn — returns carry dates, but a trend needs returned work across time; the median above states its n.</p>
++                  </div>
++                  <div>
++                    <h3 className="rr-book text-[17px] font-bold">Needs attention <span className="rr-num text-[14px]">{cls.needsAttentionTotal}</span></h3>
++                    {cls.needsAttention.length === 0 && <p className="text-[13.5px] text-[#514a3c]">Nothing needs attention by the stated rules: nobody past-due not-started, no hand-in waiting 2+ days, no return below 60%.</p>}
++                    {cls.needsAttention.map((n: any, i: number) => (
++                      <p key={i} className="border-b border-[#e4d9bd] py-1.5 text-[13.5px]">{n.reason}</p>
++                    ))}
++                    <p className="mt-2 text-[12.5px] text-[#6b6250]">Reasons only — no nudge is sent from here; messaging learners is not wired, so nothing claims to have reached them.</p>
++                  </div>
++                </div>
++              </>
++            )}
++          </section>
++        )}
++
++        {tab === 'roster' && (
++          <section aria-label="Roster" className="grid gap-5 px-4 py-4 lg:grid-cols-2">
++            <div>
++              <h2 className="rr-book text-[20px] font-bold">Roster{cls ? ` — ${cls.title}` : ''}</h2>
++              {!cls && <p className="mt-1 text-[14px] text-[#514a3c]">No class yet. Roster rows come from enrolment records in courses you teach.</p>}
++              {cls && (
++                <>
++                  <p className="text-[13px] text-[#514a3c]">{cls.rosterCount} on the roster · attendance today {cls.attendance.present} present, {cls.attendance.late} late, {cls.attendance.absent} absent, {cls.attendance.unmarked} unmarked.</p>
++                  {cls.roster.map((r: any) => (
++                    <p key={r.rowKey} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
++                      <strong>{learnerName(r)}</strong>
++                      <span className="text-[#514a3c]">
++                        {r.leftCourse ? 'left the course — handed-in work kept' : r.enrolledAt ? `enrolled ${String(r.enrolledAt).slice(0, 10)}` : 'enrolled'}
++                        {' '}· {r.handIns} hand-in{r.handIns === 1 ? '' : 's'} · {r.returnedCount} returned
++                        {' '}· today {r.attendanceToday || 'unmarked'}
++                      </span>
++                    </p>
++                  ))}
++                  {cls.rosterCount === 0 && <p className="mt-2 text-[14px] text-[#514a3c]">Nobody enrolled yet. Learners enrol from the published course page; Concord does not invent a class list.</p>}
++                </>
++              )}
++            </div>
++            <div>
++              <h2 className="rr-book text-[20px] font-bold">Cohort sessions</h2>
++              <p className="text-[13px] text-[#514a3c]">Scheduled sessions for this class. Status is what you record — opening a session here does not start a call or notify anyone.</p>
++              {cohorts.map((c: any) => (
++                <p key={c.id} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
++                  <strong>{c.title}</strong>
++                  <span className="text-[#514a3c]">{c.instructor} · {when(c.scheduledAt)} · {c.status} · {c.rosterCount} on roster</span>
++                  <span className="ml-auto flex gap-1">
++                    {c.status === 'scheduled' && (
++                      <button type="button" disabled={busy} className="rr-btn min-h-11"
++                        onClick={async () => { await act(() => rx('cohorts-set-status', { id: c.id, status: 'live' }), false); await loadCohorts(); onToast(`Session marked live in your record: ${c.title}. Nobody was notified.`); }}>
++                        Mark live
++                      </button>
++                    )}
++                    {c.status === 'live' && (
++                      <button type="button" disabled={busy} className="rr-btn min-h-11"
++                        onClick={async () => { await act(() => rx('cohorts-set-status', { id: c.id, status: 'ended' }), false); await loadCohorts(); onToast(`Session marked ended: ${c.title}.`); }}>
++                        Mark ended
++                      </button>
++                    )}
++                    {c.status !== 'ended' && (
++                      <button type="button" disabled={busy} className="rr-btn min-h-11"
++                        onClick={async () => { const r = await act(() => rx('cohorts-join', { id: c.id }), false); if (r) { await loadCohorts(); onToast(`You joined the roster for ${c.title}.`); } }}>
++                        Join roster
++                      </button>
++                    )}
++                  </span>
++                </p>
++              ))}
++              {cls && (
++                <form className="mt-3" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const res = await act(() => rx('cohorts-create', {
++                    title: cohortForm.title, instructor: cohortForm.instructor,
++                    courseId: cls.courseId,
++                    scheduledAt: cohortForm.scheduledAt ? new Date(cohortForm.scheduledAt).toISOString() : undefined,
++                  }), false);
++                  if (res) { onToast(`Session scheduled in your record: ${cohortForm.title}. Learners join from the roster; nobody was notified.`); setCohortForm({ title: '', instructor: '', scheduledAt: '' }); await loadCohorts(); }
++                }}>
++                  <div className="grid gap-2 sm:grid-cols-3">
++                    <input aria-label="Session title" required className="rr-input min-h-11" value={cohortForm.title}
++                      onChange={(e) => setCohortForm({ ...cohortForm, title: e.target.value })} placeholder="Session title" />
++                    <input aria-label="Instructor" required className="rr-input min-h-11" value={cohortForm.instructor}
++                      onChange={(e) => setCohortForm({ ...cohortForm, instructor: e.target.value })} placeholder="Instructor" />
++                    <input aria-label="Session time" type="datetime-local" className="rr-input min-h-11" value={cohortForm.scheduledAt}
++                      onChange={(e) => setCohortForm({ ...cohortForm, scheduledAt: e.target.value })} />
++                  </div>
++                  <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-2 min-h-11 px-5">Schedule session</button>
++                </form>
++              )}
++            </div>
++          </section>
++        )}
++
++        <footer className="border-t border-[#d8cba9] px-4 py-3 text-[12.5px] text-[#514a3c]">
++          <p>{board.note}</p>
++          <p className="mt-1">
++            Elsewhere: <strong>Calendar</strong> due-date reminders (confirmed + deduped) · <strong>Files</strong> via gradebook CSV ·
++            Catalogue/Carrel/Teaching rooms above. Not in the Register yet, named: drafting state (no draft record),
++            live presence, timetable/periods, nudges or messages to learners (nothing sent), peer-review queue
++            (classmate submissions are not listed to learners, by privacy design), median trend, fee/price copy
++            (ruling open — nothing invented), manifest label held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/education-reading-room.test.tsx b/concord-frontend/tests/education-reading-room.test.tsx
+index 1122b4742e..8f43b83526 100644
+--- a/concord-frontend/tests/education-reading-room.test.tsx
++++ b/concord-frontend/tests/education-reading-room.test.tsx
+@@ -50,7 +50,7 @@ beforeEach(() => { lensRun.mockReset(); apiGet.mockReset(); window.history.repla
+ 
+ describe('where you are lives in the address', () => {
+   it('round-trips every room', () => {
+-    for (const w of [{ room: 'catalogue' }, { room: 'course', id: 'c1' }, { room: 'lesson', id: 'c1', lesson: 'l2' }, { room: 'carrel' }, { room: 'teaching' }, { room: 'studio', id: 'c9' }, { room: 'verify' }, { room: 'certificate', code: 'RR-ABCD-EFGH-JKLM-NPQR' }] as const) {
++    for (const w of [{ room: 'catalogue' }, { room: 'course', id: 'c1' }, { room: 'lesson', id: 'c1', lesson: 'l2' }, { room: 'carrel' }, { room: 'teaching' }, { room: 'register' }, { room: 'genome' }, { room: 'studio', id: 'c9' }, { room: 'verify' }, { room: 'certificate', code: 'RR-ABCD-EFGH-JKLM-NPQR' }] as const) {
+       expect(whereFromSearch(searchFromWhere(w))).toEqual(w);
+     }
+   });
+diff --git a/concord-frontend/tests/education-register.test.tsx b/concord-frontend/tests/education-register.test.tsx
+new file mode 100644
+index 0000000000..7c17364554
+--- /dev/null
++++ b/concord-frontend/tests/education-register.test.tsx
+@@ -0,0 +1,96 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Education — The Register (approved Ramaj 2026-12-22 08:27 ET v2).
++// Flow counts reconcile to roster, no Drafting chip, stamp only on
++// returned rows, gradebook basis returned-only, learner sees margin
++// feedback. Mock shape is the register-board result exactly.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args), api: { get: vi.fn(), post: vi.fn() } }));
++
++import { Register } from '@/components/education/reading/Register';
++
++const GRADE = { score: 17, maxPoints: 20, pct: 85, letter: 'B', feedback: 'Strong thesis — evidence needs page refs', rubricScores: [{ criterion: 'Claim', score: 7, max: 8 }], returnedAt: '2026-12-24T10:00:00.000Z' };
++const BOARD = {
++  today: '2026-12-24',
++  aggregate: { teachingCourses: 1, learners: 2, assignments: 1, awaitingMarking: 0, returned: 1, needsAttention: 1 },
++  note: 'Register states come from hand-in records: returned, handed in awaiting marking, or not started. There is no drafting state — Concord holds no draft record. Attendance is teacher-recorded, not live presence.',
++  teaching: [{
++    courseId: 'c1', title: 'Register English TEST', status: 'published', rosterCount: 2,
++    assignments: [{
++      id: 'a1', title: 'Set text essay', description: '', dueAt: '2026-12-20', maxPoints: 20,
++      peerReviewCount: 1, rubric: [{ criterion: 'Claim', max: 8 }], createdAt: '2026-12-18T09:00:00.000Z',
++      flow: { set: 2, handedIn: 1, marking: 0, returned: 1, notStarted: 1 },
++    }],
++    roster: [
++      { rowKey: 'enr1', enrollmentId: 'enr1', enrolledAt: '2026-12-18T09:00:00.000Z', leftCourse: false,
++        learner: { displayName: 'ana-test', isMine: false }, attendanceToday: 'present', handIns: 1, returnedCount: 1,
++        cells: { a1: { state: 'returned', submissionId: 's1', submissions: 1, submittedAt: '2026-12-19T09:00:00.000Z', text: 'Ana essay TEST', peerReviews: 0, grade: GRADE } } },
++      { rowKey: 'enr2', enrollmentId: 'enr2', enrolledAt: '2026-12-18T09:00:00.000Z', leftCourse: false,
++        learner: { displayName: 'ben-test', isMine: false }, attendanceToday: 'late', handIns: 0, returnedCount: 0,
++        cells: { a1: { state: 'not_started', submissionId: null, submissions: 0, submittedAt: null, text: null, peerReviews: 0, grade: null } } },
++    ],
++    gradebook: {
++      distribution: [{ band: '90–100', count: 0 }, { band: '80–89', count: 1 }, { band: '70–79', count: 0 }, { band: '60–69', count: 0 }, { band: 'below 60', count: 0 }],
++      medianPct: 85, returnedCount: 1,
++      basis: 'Returned work only (1 returned). Handed-in and not-started work is not in the distribution or median.',
++    },
++    needsAttention: [{ kind: 'not_started_past_due', assignmentId: 'a1', rowKey: 'enr2', reason: 'ben-test — not started on “Set text essay”, past due (due 2026-12-20).' }],
++    needsAttentionTotal: 1,
++    attendance: { date: '2026-12-24', present: 1, late: 1, absent: 0, unmarked: 0, markedAt: '2026-12-24T09:00:00.000Z' },
++    day: { dueToday: 0, pastDue: 1, returnsToday: 1, awaitingMarking: 0 },
++  }],
++  learning: [{
++    courseId: 'c2', courseTitle: 'Other Course TEST',
++    assignments: [{
++      id: 'a9', title: 'Reading response', description: '', dueAt: '2026-12-27', maxPoints: 10,
++      peerReviewCount: 0, rubric: [], myState: 'returned',
++      mySubmission: { id: 's9', text: 'My response', submittedAt: '2026-12-22T09:00:00.000Z', peerReviews: [], grade: { ...GRADE, score: 8, maxPoints: 10, pct: 80 } },
++    }],
++  }],
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (_d: string, action: string) => {
++    if (action === 'register-board') return { data: { ok: true, result: BOARD } };
++    if (action === 'cohorts-list') return { data: { ok: true, result: { cohorts: [] } } };
++    return { data: { ok: true, result: { note: 'Recorded.' } } };
++  });
++});
++
++describe('education register', () => {
++  it('tabs once, flow reconciles, stamp on returned row only, no drafting chip', async () => {
++    render(<Register onToast={() => {}} />);
++    await screen.findByText('ana-test');
++    for (const tab of ['Class', 'Assignments', 'Gradebook', 'Roster']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Showing 2 of 2 · returned 1 \+ marking 0 \+ not started 1 = 2/)).toBeTruthy();
++    expect(screen.getByText(/Returned · 17\/20 · 2026-12-24/)).toBeTruthy();
++    expect(screen.queryByRole('button', { name: /Drafting/ })).toBeNull();
++    expect(screen.getByText(/No “drafting” state/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/Amara|Ben Cho|Hartley|May 2026|B\+ · TODAY/);
++  });
++
++  it('gradebook heatmap one cell each, distribution basis, needs attention plain reason', async () => {
++    render(<Register onToast={() => {}} />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Gradebook' }));
++    await screen.findByText(/Gradebook heatmap/);
++    expect(screen.getByText('B 85%')).toBeTruthy();
++    expect(screen.getByText(/Returned work only \(1 returned\)/)).toBeTruthy();
++    expect(screen.getByText(/Median 85%/)).toBeTruthy();
++    expect(screen.getByText(/ben-test — not started/)).toBeTruthy();
++    expect(screen.getByText(/no nudge is sent/)).toBeTruthy();
++  });
++
++  it('learner hand-ins show returned grade + margin feedback', async () => {
++    render(<Register onToast={() => {}} />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Assignments' }));
++    await screen.findByText('Your hand-ins');
++    expect(screen.getByText(/Returned · 8\/10/)).toBeTruthy();
++    expect(screen.getByText(/Margin feedback:/)).toBeTruthy();
++    expect(screen.getAllByText(/Strong thesis/).length).toBeGreaterThan(0);
++  });
++});
+diff --git a/docs/lens-dossiers/education.md b/docs/lens-dossiers/education.md
+new file mode 100644
+index 0000000000..b1292fa520
+--- /dev/null
++++ b/docs/lens-dossiers/education.md
+@@ -0,0 +1,118 @@
++# Education lens dossier — Reading Room + The Register
++
++Approved looks: Reading Room (shipped identity, kept) and The
++Register v2, Ramaj 2026-12-22 08:27 ET
++(`~/workspace/lens-redesign/education/APPROVED-LOOK.md`,
++`concept-register-v2.webp`). Register is the teacher room inside the
++Reading Room: ivory paper, deep ink-green sole primary, brass
++accents, ruled register rows, serif headings, mono numbers. No
++fee/price copy anywhere — the fee ruling is still open and nothing
++is invented.
++
++## 1. What it is
++
++Anyone teaches, anyone learns. Catalogue of published courses,
++course title pages, the carrel (lesson reading + server-graded
++checks), Knowledge Genome mastery, Teaching/Studio course writing,
++verifiable certificates — and now The Register: the teacher's class
++register over the shared assignments substrate (assignments and
++submissions are course-scoped, so enrolled learners hand work in and
++the author marks it). Learners see their own hand-ins and returned
++grades in the same room.
++
++## 2. Rooms
++
++Reading Room nav once: Catalogue · My carrel · Knowledge Genome ·
++Teaching · The Register · Verify a certificate; where-you-are lives
++in the address (`?room=register`). Register tabs once: Class ·
++Assignments · Gradebook · Roster. Class is the full-width register
++table hero with day strip and Set → Handed in → Marking → Returned
++flow; Assignments holds the builder (templates fill the form only)
++and your hand-ins; Gradebook is the heatmap band + distribution +
++needs-attention; Roster lists enrolment rows and cohort sessions.
++
++## 3. Where the states come from
++
++- **Hand-in state per learner** from submission records only:
++  Returned (grade stamped), Handed in (awaiting marking), Not
++  started. Returned + marking + not-started reconciles to the
++  roster; filter chips carry the same counts. There is **no
++  Drafting state** — Concord holds no draft record, and the UI says
++  so instead of inventing one. Latest hand-in counts; earlier
++  hand-ins are counted, not hidden.
++- **Roster** is enrolment records (per-user buckets union the
++  durable `edu_enrollments` table the course page writes), plus
++  anyone who handed work in and later left (row kept, labelled).
++  Raw learner ids never leave the server: display name or role
++  label, opaque row keys.
++- **Return with grade** stamps the row only on the course author's
++  server-confirmed return: score inside the assignment maxPoints,
++  rubric scores inside each criterion max, margin feedback required.
++  Re-return replaces the stamp and says so. The learner then sees
++  score, rubric lines and margin feedback on their side — verified
++  with a second account.
++- **Attendance** is teacher-recorded for a stated date
++  (present/late/absent/unmarked, counts reconcile to roster). It is
++  not live presence and says so. Marks for rows not on the roster
++  are refused; impossible dates refused.
++- **Day strip** is derived: due today, past-due with work not
++  started, awaiting marking, returns today. No timetable/periods —
++  no schedule substrate exists for classes, so none is drawn.
++
++## 4. Gradebook
++
++Heatmap is roster × assignments, one cell each: returned letter +
++pct, handed-in, or —. Distribution bands and median come from
++**returned work only**, with the basis and n stated; handed-in and
++not-started work never enters them. No median trend is drawn.
++Needs-attention lists plain reasons under stated rules (not started
++past due; handed in 2+ days awaiting marking; returned below 60%).
++No nudge is sent — learner messaging is not wired, and the panel
++says nothing claims to have reached them. Gradebook CSV download
++carries provenance; only returned rows carry scores.
++
++## 5. Assignments, hand-ins, peer review
++
++Setting an assignment publishes it to enrolled learners at once
++(no draft state). Due date, max points, peer-review count and
++rubric are the author's stated values. Handing in requires
++enrolment (bucket or durable table — the course-page enrol path
++counts). Peer reviews are recorded with classmate-labelled
++reviewers and shown to the submitter; there is no peer-review queue
++because classmate submissions are not listed to learners, by
++privacy design (INC-65) — named held rather than faked.
++
++## 6. Connections
++
++Counted: **Calendar** due-date reminders via `register-calendar` —
++server-confirmed, receipt-deduped, impossible dates refused,
++record-only named if dispatch is absent. **Files** via gradebook
++CSV download (content-verified). Teacher→learner return is a real
++cross-account transfer: grade + margin feedback appear on the
++learner's side, classmate work never does. Catalogue/Carrel/
++Teaching are rooms in the same lens, not counted as transfers.
++
++## 7. Registered but not shown
++
++Named in the Register footer/dossier: drafting state (no draft
++record), live presence, timetable/periods, nudges/messages to
++learners, peer-review queue, median trend, fee/price copy.
++Cohort sessions are record-only status (scheduled/live/ended) —
++marking live starts no call and notifies nobody. The wider
++education substrate (flashcards, skills/mastery, exercises,
++discussions, lesson Q&A, tutor, gamification points, grade/
++attendance/report calculators, lesson-plan/quiz generation, feed)
++keeps its existing surfaces or stays unsurfaced in the Register;
++the Register wires courses/enrolments/assignments/submissions/
++cohorts only. Manifest label held for the Home pass; concept
++binary held outside the repo.
++
++## 8. Product Standard classification
++
++**Not ready.** Built locally on current main, held unpushed. Ready
++requires: Ramaj's push choice after the Home/stack clears, merge
++and deploy by Ramaj, then an independent live second walk on
++desktop and fresh-load 390px. Local proof (exact-final walk,
++fresh-390, server/frontend test counts, concept critique) is in
++`~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++`~/workspace/education-build/`.
+diff --git a/docs/lens-handoffs/education-register-handoff.md b/docs/lens-handoffs/education-register-handoff.md
+new file mode 100644
+index 0000000000..5c279005d2
+--- /dev/null
++++ b/docs/lens-handoffs/education-register-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Education Register · The Register (`redesign/education-register`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Education Register
++- GitHub branch: `redesign/education-register` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `373948578a8b0e5994665e4bd47d958a5576060a`
++- Base main: `1cabdedf5aed7d430184972efdde8999b6c49cfc`
++- Approved look: `~/workspace/lens-redesign/education/APPROVED-LOOK.md`
++- Concept picture: `concept-register-v2.webp`, `concept-register.webp` in `~/workspace/lens-redesign/education/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/education-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/components/education/reading/ReadingRoom.tsx` (M)
++- `concord-frontend/components/education/reading/Register.tsx` (A)
++- `concord-frontend/tests/education-reading-room.test.tsx` (M)
++- `concord-frontend/tests/education-register.test.tsx` (A)
++- `docs/lens-dossiers/education.md` (A)
++- `server/domains/education.js` (M)
++- `server/tests/education-register-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/education-register-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Education Register — The Register (Tier 1) DONE local
++- Branch `local/education-held-20261224`, head `373948578a8b0e5994665e4bd47d958a5576060a`, base/main `1cabdedf5aed7d430184972efdde8999b6c49cfc` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 7 files: `server/domains/education.js` (+register-board/return/attendance/calendar over shared courses/enrolments/assignments/submissions/cohorts; isEnrolledIn unions bucket + durable edu_enrollments so course-page enrolment can hand in), `server/tests/education-register-honesty.test.js`, `components/education/reading/Register.tsx` (new teacher room), `ReadingRoom.tsx` (Register nav room + ?room=register, Reading Room identity/tokens kept), `tests/education-register.test.tsx`, `tests/education-reading-room.test.tsx` (round-trip extended register+genome), dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font (Reading Room fonts already listed).
++- Approved: Register v2 Ramaj 2026-12-22 08:27 ET (v1 rejected as Bench-like 3-column). Tabs Class · Assignments · Gradebook · Roster once inside Register; ivory paper/ink-green sole primary/brass/ruled rows/serif/mono. Full-width register table hero, derived day strip (no invented timetable), Set→Handed in→Marking→Returned flow reconciles to roster, filter chips same counts, NO Drafting state (no draft record, stated), attendance teacher-recorded present/late/absent/unmarked reconciles (not live presence), return stamp only on author-confirmed save (score/rubric bounds, margin feedback required, re-return named), learner sees grade+rubric+feedback, classmate work/grade never visible, raw learner ids never leave server, gradebook heatmap one cell per learner×assignment, distribution/median returned-only with n, needs-attention plain reasons + no nudge sent, assignment builder templates fill-only, cohort sessions record-only nobody notified, no fee/price copy.
++- Proof: exact-final populated TEST walk 16/16 three accounts after second polish (`regteach06640409`/`regana06640409`/`regben06640409`: empty register honest → course via Teaching summary+lesson publish gate → assignment set roster 0 → Ana enrols via course page + hands in awaiting marking → Ben enrols not-started classmate work invisible → flow 2/1/1/0/1 reconciles no drafting chip → attendance 1 present/1 late teacher-recorded → return rubric 7/6/4 score 17/20 stamp + flow returned 1 → Calendar due reminder deduped/record-only named → heatmap B 85% distribution/median/needs-attention → CSV content-verified → roster + cohort live record-only → Ana sees stamp/feedback/rubric → Ben sees none of it); fresh-load true-390 every register tab overflow 0; server 115/115 across 8 education suites (4 new pins); frontend 20/20 (3 new + 13 reading-room + 4 genome); ESLint touched 0 errors/35 warnings; zero page errors; full typecheck not claimed.
++- Walk/critique fixes: no teacher return macro existed (grade always null) — register-return built; rr-enroll durable-table learners could not hand in — enrolment union fixed + roster unions both sources; ivory panel fills viewport, attendance select widened. Concept nits not reproduced: invented names/May dates/avatars, overlapping filter counts, drafting/live-presence, pre-filled grades, invented median trend, garbled heatmap cells, timetable/NOW line, duplicate wordmark.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, drafting/autosave, live presence, timetable/periods, learner nudges/messages, peer-review queue (classmate submissions unlisted by INC-65 privacy), median trend, attendance history view, fee/price copy (ruling open). Wider substrate (flashcards/skills/exercises/discussions/tutor/gamification/calculators/generation) keeps existing surfaces. Calendar + Files counted; teacher→learner return verified cross-account.
++- Evidence: `~/workspace/education-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `gradebook-download.csv`.
++- Count basis 50 incl. Restaurant: done 13, remaining 37 of 50 (Tier 1: 4, Tier 3: 33), next Affect. Quality checkpoint 3 after Automotive/Education/Affect/App Maker/Game Design, before Agents. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Education Register: The Register (held redesign, money off)`
++
++Body outline:
++- One app: Education Register redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/education.js b/server/domains/education.js
+index 3f6c16bd12..cddfae1816 100644
+--- a/server/domains/education.js
++++ b/server/domains/education.js
+@@ -1584,8 +1584,17 @@ Constraints:
+     }
+     return null;
+   }
+-  function isEnrolledIn(state, userId, courseId) {
+-    return readEduBucket(state, "enrollments", userId).some(e => e.courseId === courseId);
++  function isEnrolledIn(state, userId, courseId, ctx) {
++    if (readEduBucket(state, "enrollments", userId).some(e => e.courseId === courseId)) return true;
++    // The Reading Room's rr-enroll writes the durable table only; a learner
++    // enrolled from the course page must still be able to hand work in.
++    try {
++      const db = getEduDb(ctx);
++      if (db && userId && userId !== "anon") {
++        return !!db.prepare("SELECT 1 FROM edu_enrollments WHERE course_id = ? AND user_id = ?").get(courseId, userId);
++      }
++    } catch { /* pre-517 DB */ }
++    return false;
+   }
+   function viewSubmission(ctx, viewerId, submission, course) {
+     const isAuthor = !!course && course.authorId === viewerId;
+@@ -1662,7 +1671,7 @@ Constraints:
+     if (!assignment) return { ok: false, error: "assignment not found" };
+     const course = store.get(assignment.courseId);
+     if (!course || !courseVisibleTo(course, userId)) return { ok: false, error: "assignment not found" };
+-    if (!isEnrolledIn(s, userId, assignment.courseId)) return { ok: false, error: "not enrolled" };
++    if (!isEnrolledIn(s, userId, assignment.courseId, ctx)) return { ok: false, error: "not enrolled" };
+     const submission = {
+       id: uidEdu("sub"), assignmentId, courseId: assignment.courseId, learnerId: userId, text,
+       submittedAt: new Date().toISOString(),
+@@ -1706,7 +1715,7 @@ Constraints:
+     if (!assignment) return { ok: false, error: "assignment not found" };
+     const course = store.get(assignment.courseId);
+     if (!course || !courseVisibleTo(course, userId)) return { ok: false, error: "submission not found" };
+-    if (!isEnrolledIn(s, userId, assignment.courseId)) return { ok: false, error: "not enrolled" };
++    if (!isEnrolledIn(s, userId, assignment.courseId, ctx)) return { ok: false, error: "not enrolled" };
+     if (submission.learnerId === userId) return { ok: false, error: "cannot review your own submission" };
+     if (!(assignment.peerReviewCount > 0)) return { ok: false, error: "peer review is not enabled for this assignment" };
+     if (!Array.isArray(submission.peerReviews)) submission.peerReviews = [];
+@@ -2626,6 +2635,339 @@ Constraints:
+       return { ok: true, result: { mintedDtuId: dtuId } };
+     } catch (e) { return handlerFailure(e); }
+   });
++  // ── The Register (teacher room, approved Ramaj 2026-12-22 08:27 ET v2) ──
++  // Full-width register over the shared assignments substrate. Roster
++  // states are returned / handed-in (awaiting marking) / not-started and
++  // reconcile to the roster; there is no Drafting state because no draft
++  // record exists. Returning work stamps score + margin feedback only on
++  // the course author's confirmation. Attendance is teacher-recorded for
++  // a stated date, never live presence. Gradebook distribution/median
++  // come from returned work only. Raw learner ids never leave the server
++  // (actorIdentity + opaque rowKeys).
++  function regValidDay(v) {
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
++    if (!m) return null;
++    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
++    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
++    return `${m[1]}-${m[2]}-${m[3]}`;
++  }
++  function regLetter(pct) { return pct >= 90 ? "A" : pct >= 80 ? "B" : pct >= 70 ? "C" : pct >= 60 ? "D" : "F"; }
++  function regRoster(ctx, s, courseId) {
++    const byUid = new Map();
++    if (s.enrollments instanceof Map) {
++      for (const [uid, list] of s.enrollments.entries()) {
++        if (!Array.isArray(list)) continue;
++        const e = list.find((x) => x && x.courseId === courseId);
++        if (e) byUid.set(String(uid), { uid: String(uid), rowKey: e.id, enrollmentId: e.id, enrolledAt: e.enrolledAt || null, leftCourse: false });
++      }
++    }
++    try {
++      const db = getEduDb(ctx);
++      if (db) {
++        for (const r of db.prepare("SELECT user_id FROM edu_enrollments WHERE course_id = ?").all(courseId)) {
++          const uid = String(r.user_id);
++          if (!byUid.has(uid)) byUid.set(uid, { uid, rowKey: `enr_${hashEdu(uid + courseId).toString(36)}`, enrollmentId: null, enrolledAt: null, leftCourse: false });
++        }
++      }
++    } catch { /* pre-517 DB: bucket roster only */ }
++    for (const sb of readEduBucket(s, "submissions", courseId)) {
++      const uid = String(sb.learnerId || "");
++      if (uid && !byUid.has(uid)) {
++        byUid.set(uid, { uid, rowKey: `left_${hashEdu(uid + courseId).toString(36)}`, enrollmentId: null, enrolledAt: null, leftCourse: true });
++      }
++    }
++    return [...byUid.values()];
++  }
++  function regGradeView(grade) {
++    if (!grade) return null;
++    return {
++      score: grade.score, maxPoints: grade.maxPoints, pct: grade.pct,
++      letter: regLetter(grade.pct), feedback: grade.feedback || "",
++      rubricScores: Array.isArray(grade.rubricScores) ? grade.rubricScores : [],
++      returnedAt: grade.returnedAt,
++    };
++  }
++  function regClassView(ctx, s, viewerId, course, today) {
++    const assignments = readEduBucket(s, "assignments", course.id).slice()
++      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
++    const submissions = readEduBucket(s, "submissions", course.id);
++    const rosterRaw = regRoster(ctx, s, course.id);
++    const attList = readEduBucket(s, "registerAttendance", course.id);
++    const attToday = attList.find((a) => a.date === today) || null;
++    const latestSub = (uid, assignmentId) => submissions
++      .filter((sb) => String(sb.learnerId) === uid && sb.assignmentId === assignmentId)
++      .sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt))).at(-1) || null;
++    const roster = rosterRaw.map((r) => {
++      const cells = {};
++      let handIns = 0, returnedCount = 0;
++      for (const a of assignments) {
++        const sb = latestSub(r.uid, a.id);
++        const count = submissions.filter((x) => String(x.learnerId) === r.uid && x.assignmentId === a.id).length;
++        const state = sb?.grade ? "returned" : sb ? "handed_in" : "not_started";
++        if (sb) handIns++;
++        if (sb?.grade) returnedCount++;
++        cells[a.id] = {
++          state, submissionId: sb?.id || null, submissions: count,
++          submittedAt: sb?.submittedAt || null,
++          text: sb?.text || null,
++          peerReviews: Array.isArray(sb?.peerReviews) ? sb.peerReviews.length : 0,
++          grade: regGradeView(sb?.grade),
++        };
++      }
++      return {
++        rowKey: r.rowKey, enrollmentId: r.enrollmentId, enrolledAt: r.enrolledAt,
++        leftCourse: r.leftCourse,
++        learner: actorIdentity(ctx, viewerId, r.uid, "Learner"),
++        attendanceToday: attToday?.marks?.[r.rowKey] || null,
++        cells, handIns, returnedCount,
++      };
++    });
++    const assignmentViews = assignments.map((a) => {
++      const states = roster.map((r) => r.cells[a.id].state);
++      const returned = states.filter((x) => x === "returned").length;
++      const marking = states.filter((x) => x === "handed_in").length;
++      const notStarted = states.filter((x) => x === "not_started").length;
++      return {
++        id: a.id, title: a.title, description: a.description || "",
++        dueAt: a.dueAt || null, maxPoints: a.maxPoints, peerReviewCount: a.peerReviewCount || 0,
++        rubric: Array.isArray(a.rubric) ? a.rubric : [], createdAt: a.createdAt,
++        flow: { set: roster.length, handedIn: returned + marking, marking, returned, notStarted },
++      };
++    });
++    const returnedPcts = [];
++    for (const r of roster) for (const a of assignments) {
++      const g = r.cells[a.id].grade;
++      if (g) returnedPcts.push(g.pct);
++    }
++    const bands = [["90–100", 90, 101], ["80–89", 80, 90], ["70–79", 70, 80], ["60–69", 60, 70], ["below 60", 0, 60]];
++    const distribution = bands.map(([band, lo, hi]) => ({ band, count: returnedPcts.filter((p) => p >= lo && p < hi).length }));
++    const sortedPcts = returnedPcts.slice().sort((x, y) => x - y);
++    const medianPct = sortedPcts.length
++      ? (sortedPcts.length % 2 ? sortedPcts[(sortedPcts.length - 1) / 2]
++        : Math.round(((sortedPcts[sortedPcts.length / 2 - 1] + sortedPcts[sortedPcts.length / 2]) / 2) * 10) / 10)
++      : null;
++    const needsAttention = [];
++    for (const a of assignmentViews) {
++      const dueDay = a.dueAt ? String(a.dueAt).slice(0, 10) : null;
++      for (const r of roster) {
++        const cell = r.cells[a.id];
++        const who = r.learner.displayName || r.learner.label || "Learner";
++        if (cell.state === "not_started" && dueDay && dueDay < today) {
++          needsAttention.push({ kind: "not_started_past_due", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — not started on “${a.title}”, past due (due ${dueDay}).` });
++        } else if (cell.state === "handed_in" && cell.submittedAt) {
++          const ageDays = Math.floor((Date.parse(today) - Date.parse(String(cell.submittedAt).slice(0, 10))) / 86400000);
++          if (ageDays >= 2) needsAttention.push({ kind: "awaiting_marking", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — “${a.title}” handed in ${ageDays} days ago, awaiting marking.` });
++        } else if (cell.state === "returned" && cell.grade && cell.grade.pct < 60) {
++          needsAttention.push({ kind: "returned_below_60", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — “${a.title}” returned at ${cell.grade.pct}%, below 60%.` });
++        }
++      }
++    }
++    const attCounts = { present: 0, late: 0, absent: 0, unmarked: 0 };
++    for (const r of roster) {
++      if (r.attendanceToday && attCounts[r.attendanceToday] != null) attCounts[r.attendanceToday]++;
++      else attCounts.unmarked++;
++    }
++    return {
++      courseId: course.id, title: course.title, status: course.status,
++      rosterCount: roster.length, roster, assignments: assignmentViews,
++      gradebook: {
++        distribution, medianPct, returnedCount: returnedPcts.length,
++        basis: `Returned work only (${returnedPcts.length} returned). Handed-in and not-started work is not in the distribution or median.`,
++      },
++      needsAttention: needsAttention.slice(0, 12), needsAttentionTotal: needsAttention.length,
++      attendance: { date: today, ...attCounts, markedAt: attToday?.markedAt || null },
++      day: {
++        dueToday: assignmentViews.filter((a) => a.dueAt && String(a.dueAt).slice(0, 10) === today).length,
++        pastDue: assignmentViews.filter((a) => a.dueAt && String(a.dueAt).slice(0, 10) < today && a.flow.notStarted > 0).length,
++        returnsToday: roster.reduce((n, r) => n + assignments.filter((a) => r.cells[a.id].grade?.returnedAt?.slice(0, 10) === today).length, 0),
++        awaitingMarking: assignmentViews.reduce((n, a) => n + a.flow.marking, 0),
++      },
++    };
++  }
++
++  registerLensAction("education", "register-board", (ctx, _a, params = {}) => {
++    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = eduActor(ctx);
++    const today = regValidDay(params.today) || new Date().toISOString().slice(0, 10);
++    const store = courseStore(ctx, s);
++    const all = store.listAll();
++    const teaching = all.filter((c) => c.authorId === userId)
++      .map((c) => regClassView(ctx, s, userId, c, today));
++    // Learning side: courses I'm enrolled in (bucket or durable table)
++    // plus any course I handed work into.
++    const myCourseIds = new Set(readEduBucket(s, "enrollments", userId).map((e) => e.courseId));
++    try {
++      const db = getEduDb(ctx);
++      if (db && userId !== "anon") {
++        for (const r of db.prepare("SELECT course_id FROM edu_enrollments WHERE user_id = ?").all(userId)) myCourseIds.add(String(r.course_id));
++      }
++    } catch { /* bucket only */ }
++    if (s.submissions instanceof Map) {
++      for (const [courseId, list] of s.submissions.entries()) {
++        if (Array.isArray(list) && list.some((sb) => String(sb.learnerId) === userId)) myCourseIds.add(courseId);
++      }
++    }
++    const learning = [...myCourseIds].map((courseId) => {
++      const course = store.get(courseId);
++      if (!course || course.authorId === userId) return null;
++      const assignments = readEduBucket(s, "assignments", courseId).map((a) => {
++        const mine = readEduBucket(s, "submissions", courseId)
++          .filter((sb) => sb.assignmentId === a.id && String(sb.learnerId) === userId)
++          .sort((x, y) => String(x.submittedAt).localeCompare(String(y.submittedAt))).at(-1) || null;
++        return {
++          id: a.id, title: a.title, description: a.description || "", dueAt: a.dueAt || null,
++          maxPoints: a.maxPoints, peerReviewCount: a.peerReviewCount || 0,
++          rubric: Array.isArray(a.rubric) ? a.rubric : [],
++          myState: mine?.grade ? "returned" : mine ? "handed_in" : "not_started",
++          mySubmission: mine ? {
++            id: mine.id, text: mine.text, submittedAt: mine.submittedAt,
++            peerReviews: (mine.peerReviews || []).map((r) => ({ score: r.score, feedback: r.feedback, reviewedAt: r.reviewedAt, reviewer: { label: "Classmate" } })),
++            grade: regGradeView(mine.grade),
++          } : null,
++        };
++      });
++      return { courseId, courseTitle: course.title, assignments };
++    }).filter(Boolean);
++    return {
++      ok: true,
++      result: {
++        today, teaching, learning,
++        aggregate: {
++          teachingCourses: teaching.length,
++          learners: teaching.reduce((n, c) => n + c.rosterCount, 0),
++          assignments: teaching.reduce((n, c) => n + c.assignments.length, 0),
++          awaitingMarking: teaching.reduce((n, c) => n + c.day.awaitingMarking, 0),
++          returned: teaching.reduce((n, c) => n + c.gradebook.returnedCount, 0),
++          needsAttention: teaching.reduce((n, c) => n + c.needsAttentionTotal, 0),
++        },
++        note: "Register states come from hand-in records: returned, handed in awaiting marking, or not started. There is no drafting state — Concord holds no draft record. Attendance is teacher-recorded, not live presence.",
++      },
++    };
++  });
++
++  registerLensAction("education", "register-return", (ctx, _a, params = {}) => {
++    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = eduActor(ctx);
++    const submissionId = String(params.submissionId || "");
++    const feedback = String(params.feedback || "").trim();
++    if (!submissionId) return { ok: false, error: "submissionId required" };
++    if (!feedback) return { ok: false, error: "margin feedback required — a grade stamp without words is not a return" };
++    const submission = findCourseRecord(s, "submissions", (sb) => sb.id === submissionId);
++    if (!submission) return { ok: false, error: "submission not found" };
++    const assignment = findCourseRecord(s, "assignments", (a) => a.id === submission.assignmentId);
++    if (!assignment) return { ok: false, error: "assignment not found" };
++    const course = courseStore(ctx, s).get(assignment.courseId);
++    if (!course || course.authorId !== userId) {
++      return { ok: false, error: "not authorized: only the course author can return work with a grade" };
++    }
++    const maxPoints = Math.max(1, Number(assignment.maxPoints) || 100);
++    const score = Number(params.score);
++    if (!Number.isFinite(score) || score < 0 || score > maxPoints) {
++      return { ok: false, error: `score must be between 0 and ${maxPoints} (the assignment maxPoints)` };
++    }
++    const rubric = Array.isArray(assignment.rubric) ? assignment.rubric : [];
++    const rubricScores = [];
++    if (Array.isArray(params.rubricScores)) {
++      for (const rs of params.rubricScores) {
++        const criterion = String(rs?.criterion || rs?.name || "").trim();
++        const crit = rubric.find((c) => String(c?.criterion || c?.name || "") === criterion);
++        if (!crit) return { ok: false, error: `rubric criterion not on this assignment: ${criterion || "(blank)"}` };
++        const critMax = Number(crit.max ?? crit.points);
++        const critScore = Number(rs?.score);
++        if (!Number.isFinite(critScore) || critScore < 0 || (Number.isFinite(critMax) && critScore > critMax)) {
++          return { ok: false, error: `${criterion} score must be between 0 and ${critMax}` };
++        }
++        rubricScores.push({ criterion, score: critScore, max: Number.isFinite(critMax) ? critMax : null });
++      }
++    }
++    const wasReturned = !!submission.grade;
++    submission.grade = {
++      score, maxPoints,
++      pct: Math.round((score / maxPoints) * 1000) / 10,
++      feedback, rubricScores,
++      returnedAt: new Date().toISOString(),
++    };
++    submission.status = "returned";
++    saveStateIfAvailable();
++    return {
++      ok: true,
++      result: {
++        submissionId, assignmentId: assignment.id, courseId: course.id,
++        grade: regGradeView(submission.grade),
++        note: wasReturned
++          ? `Re-returned ${score}/${maxPoints} — the new stamp replaced the previous grade and feedback.`
++          : `Returned ${score}/${maxPoints} (${submission.grade.pct}%). The stamp is on the register row and the learner sees the grade with your margin feedback.`,
++      },
++    };
++  });
++
++  registerLensAction("education", "register-attendance", (ctx, _a, params = {}) => {
++    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = eduActor(ctx);
++    const courseId = String(params.courseId || "");
++    const date = regValidDay(params.date);
++    if (!courseId) return { ok: false, error: "courseId required" };
++    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for attendance." };
++    const course = courseStore(ctx, s).get(courseId);
++    if (!course || course.authorId !== userId) {
++      return { ok: false, error: "not authorized: only the course author marks the register" };
++    }
++    const marksIn = params.marks && typeof params.marks === "object" ? params.marks : {};
++    const rosterKeys = new Set(regRoster(ctx, s, courseId).map((r) => r.rowKey));
++    const marks = {};
++    for (const [rowKey, status] of Object.entries(marksIn)) {
++      if (!rosterKeys.has(rowKey)) return { ok: false, error: `attendance mark for a row not on the roster: ${rowKey}` };
++      if (!["present", "late", "absent"].includes(status)) {
++        return { ok: false, error: `attendance must be present, late or absent (got ${status})` };
++      }
++      marks[rowKey] = status;
++    }
++    const list = ensureEduBucket(s, "registerAttendance", courseId);
++    const existing = list.findIndex((a) => a.date === date);
++    const record = { date, marks, markedAt: new Date().toISOString() };
++    if (existing >= 0) list[existing] = record; else list.push(record);
++    saveStateIfAvailable();
++    const counts = { present: 0, late: 0, absent: 0 };
++    for (const v of Object.values(marks)) counts[v]++;
++    return {
++      ok: true,
++      result: {
++        courseId, date, counts, marked: Object.keys(marks).length, roster: rosterKeys.size,
++        note: `Attendance recorded by you for ${date}: ${counts.present} present, ${counts.late} late, ${counts.absent} absent. Teacher-recorded — Concord does not detect presence.`,
++      },
++    };
++  });
++
++  registerLensAction("education", "register-calendar", async (ctx, _a, params = {}) => {
++    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = eduActor(ctx);
++    const title = String(params.title || "").trim().slice(0, 200);
++    if (!title) return { ok: false, error: "reminder title required" };
++    const date = regValidDay(params.date);
++    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the reminder." };
++    if (!(s.registerReceipts instanceof Map)) s.registerReceipts = new Map();
++    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
++    if (s.registerReceipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that title and date — no duplicate made." } };
++    }
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!dispatch) {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
++    }
++    try {
++      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++        description: "Register reminder from your course records. Hand-in state is in The Register — check it there.",
++      });
++      if (res?.ok === false) throw new Error(res.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
++    }
++    s.registerReceipts.set(key, { at: new Date().toISOString() });
++    saveStateIfAvailable();
++    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. Reminder only — hand-ins are recorded in The Register.` } };
++  });
++
+ };
+ 
+ function saveStateIfAvailable() {
+diff --git a/server/tests/education-register-honesty.test.js b/server/tests/education-register-honesty.test.js
+new file mode 100644
+index 0000000000..2fc2cdf9a8
+--- /dev/null
++++ b/server/tests/education-register-honesty.test.js
+@@ -0,0 +1,166 @@
++// Education — The Register (approved Ramaj 2026-12-22 08:27 ET, v2).
++// Teacher register over shared assignments: roster states reconcile
++// (returned + handed-in + not-started = roster), no Drafting state is
++// invented (no draft record exists), return-with-grade stamps only on
++// author confirmation with score inside maxPoints, learner sees the
++// returned grade + margin feedback, attendance is teacher-recorded
++// (not live presence), gradebook distribution/median from returned
++// work only, raw learner ids never leave the server.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerEducationActions from "../domains/education.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`education.${name}`);
++  assert.ok(fn, `education.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++const teacher = "reg-teacher-1a2b";
++const ana = "reg-ana-3c4d";
++const ben = "reg-ben-5e6f";
++const outsider = "reg-out-7g8h";
++const ctxT = { actor: { userId: teacher }, userId: teacher };
++const ctxA = { actor: { userId: ana }, userId: ana };
++const ctxB = { actor: { userId: ben }, userId: ben };
++const ctxO = { actor: { userId: outsider }, userId: outsider };
++
++before(() => { registerEducationActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map(), educationLens: { decks: new Map(), cards: new Map() } };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function seed() {
++  const course = call("courses-create", ctxT, { title: "Register English TEST", status: "published" });
++  assert.equal(course.ok, true, course.error);
++  const courseId = course.result.course.id;
++  const asgn = call("assignments-create", ctxT, {
++    courseId, title: "Set text essay", maxPoints: 20, peerReviewCount: 1,
++    dueAt: "2026-12-20", rubric: [
++      { criterion: "Claim", max: 8 }, { criterion: "Evidence", max: 7 }, { criterion: "Structure", max: 5 },
++    ],
++  });
++  assert.equal(asgn.ok, true, asgn.error);
++  const assignmentId = asgn.result.assignment.id;
++  assert.equal(call("enrollments-enroll", ctxA, { courseId }).ok, true);
++  assert.equal(call("enrollments-enroll", ctxB, { courseId }).ok, true);
++  const sub = call("assignments-submit", ctxA, { assignmentId, text: "Ana essay TEST" });
++  assert.equal(sub.ok, true, sub.error);
++  return { courseId, assignmentId, submissionId: sub.result.submission.id };
++}
++
++describe("education register honesty", () => {
++  it("board reconciles roster states, no drafting invented, no raw ids, outsider sees no class", () => {
++    const { courseId, assignmentId } = seed();
++    const board = call("register-board", ctxT, { courseId, today: "2026-12-24" });
++    assert.equal(board.ok, true, board.error);
++    const cls = board.result.teaching.find((c) => c.courseId === courseId);
++    assert.ok(cls, "teacher class present");
++    assert.equal(cls.rosterCount, 2);
++    const flow = cls.assignments.find((a) => a.id === assignmentId).flow;
++    assert.deepEqual(
++      { set: flow.set, handedIn: flow.handedIn, marking: flow.marking, returned: flow.returned, notStarted: flow.notStarted },
++      { set: 2, handedIn: 1, marking: 1, returned: 0, notStarted: 1 });
++    assert.equal(flow.returned + flow.marking + flow.notStarted, flow.set);
++    assert.equal(JSON.stringify(board).includes(ana), false, "raw learner id leaked");
++    assert.equal(JSON.stringify(board).includes(ben), false, "raw learner id leaked");
++    assert.equal(/drafting/i.test(JSON.stringify(board.result.teaching)), false, "drafting state invented");
++    // Ben not started + past due (due 2026-12-20, today 2026-12-24) named plainly.
++    assert.ok(cls.needsAttention.some((n) => /not started/i.test(n.reason) && /past due|due 2026-12-20/i.test(n.reason)));
++    const out = call("register-board", ctxO, { today: "2026-12-24" });
++    assert.equal(out.result.teaching.length, 0);
++    assert.equal(out.result.learning.length, 0);
++  });
++
++  it("return stamps only author-confirmed grade inside maxPoints; learner sees grade + feedback; re-return named", () => {
++    const { courseId, assignmentId, submissionId } = seed();
++    const denied = call("register-return", ctxA, { submissionId, score: 20, feedback: "mine" });
++    assert.equal(denied.ok, false);
++    assert.match(denied.error, /only the course author|not authorized/i);
++    const over = call("register-return", ctxT, { submissionId, score: 21, feedback: "too much" });
++    assert.equal(over.ok, false);
++    assert.match(over.error, /between 0 and 20|maxPoints/i);
++    const noFeedback = call("register-return", ctxT, { submissionId, score: 17, feedback: "  " });
++    assert.equal(noFeedback.ok, false);
++    const badRubric = call("register-return", ctxT, {
++      submissionId, score: 17, feedback: "Strong thesis",
++      rubricScores: [{ criterion: "Claim", score: 9 }],
++    });
++    assert.equal(badRubric.ok, false);
++    const ret = call("register-return", ctxT, {
++      submissionId, score: 17, feedback: "Strong thesis — evidence needs page refs",
++      rubricScores: [{ criterion: "Claim", score: 7 }, { criterion: "Evidence", score: 6 }, { criterion: "Structure", score: 4 }],
++    });
++    assert.equal(ret.ok, true, ret.error);
++    assert.equal(ret.result.grade.score, 17);
++    assert.equal(ret.result.grade.maxPoints, 20);
++    assert.equal(ret.result.grade.pct, 85);
++    assert.ok(ret.result.grade.returnedAt);
++    assert.match(ret.result.note, /Returned.*17\/20|stamp/i);
++    // Learner side: own returned grade + margin feedback visible; classmate's work is not.
++    const learnA = call("register-board", ctxA, { today: "2026-12-24" });
++    const mine = learnA.result.learning.find((c) => c.courseId === courseId)
++      .assignments.find((a) => a.id === assignmentId);
++    assert.equal(mine.myState, "returned");
++    assert.equal(mine.mySubmission.grade.score, 17);
++    assert.match(mine.mySubmission.grade.feedback, /Strong thesis/);
++    const learnB = call("register-board", ctxB, { today: "2026-12-24" });
++    assert.equal(JSON.stringify(learnB.result.learning).includes("Ana essay"), false);
++    assert.equal(JSON.stringify(learnB.result.learning).includes("Strong thesis"), false);
++    // Teacher flow now returned 1 / marking 0; gradebook from returned only.
++    const board = call("register-board", ctxT, { courseId, today: "2026-12-24" });
++    const cls = board.result.teaching[0];
++    assert.equal(cls.assignments[0].flow.returned, 1);
++    assert.equal(cls.assignments[0].flow.marking, 0);
++    assert.equal(cls.gradebook.returnedCount, 1);
++    assert.equal(cls.gradebook.medianPct, 85);
++    assert.equal(cls.gradebook.distribution.reduce((s, b) => s + b.count, 0), 1);
++    const again = call("register-return", ctxT, { submissionId, score: 18, feedback: "Re-read: stronger" });
++    assert.equal(again.ok, true);
++    assert.match(again.result.note, /re-returned|replaced/i);
++    assert.equal(again.result.grade.score, 18);
++  });
++
++  it("attendance is teacher-recorded for roster rows only, counts reconcile, impossible date refused", () => {
++    const { courseId } = seed();
++    const board = call("register-board", ctxT, { courseId, today: "2026-12-24" });
++    const rows = board.result.teaching[0].roster;
++    assert.equal(rows.length, 2);
++    const marks = { [rows[0].rowKey]: "present", [rows[1].rowKey]: "late" };
++    const denied = call("register-attendance", ctxA, { courseId, date: "2026-12-24", marks });
++    assert.equal(denied.ok, false);
++    const badDate = call("register-attendance", ctxT, { courseId, date: "2026-02-30", marks });
++    assert.equal(badDate.ok, false);
++    const stranger = call("register-attendance", ctxT, {
++      courseId, date: "2026-12-24", marks: { "enr_not_on_roster": "present" },
++    });
++    assert.equal(stranger.ok, false);
++    assert.match(stranger.error, /roster/i);
++    const saved = call("register-attendance", ctxT, { courseId, date: "2026-12-24", marks });
++    assert.equal(saved.ok, true, saved.error);
++    assert.match(saved.result.note, /teacher-recorded|recorded by you/i);
++    const after = call("register-board", ctxT, { courseId, today: "2026-12-24" });
++    const att = after.result.teaching[0].attendance;
++    assert.deepEqual(
++      { present: att.present, late: att.late, absent: att.absent, unmarked: att.unmarked },
++      { present: 1, late: 1, absent: 0, unmarked: 0 });
++    assert.equal(att.present + att.late + att.absent + att.unmarked, 2);
++  });
++
++  it("calendar due reminder confirmed once, deduped, impossible date refused", async () => {
++    seed();
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { created++; return { ok: true }; }]]);
++    const bad = await call("register-calendar", ctxT, { title: "Set text essay due", date: "2026-02-30" });
++    assert.equal(bad.ok, false);
++    const first = await call("register-calendar", ctxT, { title: "Set text essay due — Register English TEST", date: "2026-12-20" });
++    assert.equal(first.ok, true);
++    assert.equal(first.result.confirmed, true);
++    const second = await call("register-calendar", ctxT, { title: "Set text essay due — Register English TEST", date: "2026-12-20" });
++    assert.equal(second.result.deduped, true);
++    assert.equal(created, 1);
++  });
++});

@@ -1,0 +1,1782 @@
+diff --git a/concord-frontend/components/diy/DiyWorkbench.tsx b/concord-frontend/components/diy/DiyWorkbench.tsx
+index 8a0156ea61..7bc72f0591 100644
+--- a/concord-frontend/components/diy/DiyWorkbench.tsx
++++ b/concord-frontend/components/diy/DiyWorkbench.tsx
+@@ -1,109 +1,914 @@
+ 'use client';
+ 
+ /**
+- * DIY workbench: the Workshop room inside Home.
+- *
+- * Single view union. Inline library CRUD extracted to DiyLibraryPanel;
+- * workshop/showcase accordions folded into the active union. Page is a
+- * thin shell.
++ * DIY — The Workbench Drawer (approved Ramaj 2026-12-22 12:33 ET),
++ * the Workshop room inside Home. Beech drawer trays, cream enamel,
++ * sage, workshop-orange sole primary. Progress ticks only on
++ * server-confirmed step completion (2 of 6 = 33%, never current-step
++ * math); materials have/need follow the owned flag with source tags;
++ * safety warnings attach to the step they apply to; measurements are
++ * user-stated with units; prices operator-entered in an operator-
++ * chosen currency or none. Trades escape hatch and Calendar session
++ * are server-confirmed + deduped or plainly record-only; ConKay /
++ * Marketplace / Photos are link-only and labelled. Old library /
++ * workshop / showcase panels remain unmounted (do-not-rewire),
++ * their records preserved.
+  */
+ 
+-import { useMemo, useState, type ReactNode } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { ViewTabs } from '@/components/household/door/ViewTabs';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { DiyLibraryPanel } from '@/components/diy/DiyLibraryPanel';
+-import { ProjectWorkshop } from '@/components/diy/ProjectWorkshop';
+-import { DiyShowcase } from '@/components/diy/DiyShowcase';
+-import { omitCommunityRedditViews } from '@/lib/community/reddit-flag';
+-import { type DiyView, type ModeTab, diyTabsWithCounts } from '@/components/diy/diy-shared';
+-import { useLensData } from '@/lib/hooks/use-lens-data';
+-import { useQuery } from '@tanstack/react-query';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
+ import { lensRun } from '@/lib/api/client';
+ 
+-const DESK_MODES = new Set<DiyView>([
+-  'projects', 'tools', 'materials', 'instructions', 'ideas', 'gallery', 'dashboard',
+-]);
++type Room = 'projects' | 'steps' | 'materials' | 'safety' | 'done';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'projects', label: 'Projects' }, { id: 'steps', label: 'Steps' },
++  { id: 'materials', label: 'Materials' }, { id: 'safety', label: 'Safety' },
++  { id: 'done', label: 'Done' },
++];
++const ORANGE = '#c2410c';
++const SAGE = '#5f7161';
++
++const tray: React.CSSProperties = {
++  background: 'linear-gradient(180deg,#fffdf4,#faf3df)',
++  border: '3px solid #d9b98a',
++  borderRadius: 14,
++  boxShadow: 'inset 0 0 0 2px #f3e5c8, 0 3px 10px rgba(120,85,30,0.12)',
++};
++const panel = 'rounded-xl border border-[#e3d5b8] bg-[#fffdf4] shadow-[0_2px_8px_rgba(120,85,30,0.08)]';
++const inputCls = 'w-full rounded border border-[#cbb98f] bg-white px-2.5 py-2 text-sm text-[#2e2a1e] placeholder:text-[#a08c5f] focus:outline-none focus:ring-2 focus:ring-[#c2410c]/30';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a6a45]';
++const btnMain = 'rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded-lg border border-[#7a6a45] bg-[#fffdf4] px-3 py-1.5 text-sm font-medium text-[#2e2a1e] hover:bg-[#faf3df] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#7a6a45] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-full border border-[#d8e2d4] bg-[#eef3ea] px-2 py-0.5 text-[11px] font-bold text-[#40513f]';
++const needChip = 'rounded-full border border-[#e8d9b8] bg-[#fdf3d7] px-2 py-0.5 text-[11px] font-bold text-[#7a5a12]';
++
++async function runRaw(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('diy', action, input);
++  const macro = r?.data?.result ?? r?.data ?? r;
++  if (r?.data?.ok === false) throw new Error(r.data.error || `${action} failed`);
++  if (macro?.ok === false) throw new Error(macro.error || `${action} failed`);
++  return { data: macro?.result ?? macro, note: macro?.note as string | undefined };
++}
+ 
+ export function DiyWorkbench() {
+-  const { latestData, isLive, lastUpdated, insights } = useRealtimeLens('diy');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<DiyView>('projects');
+-  // Live per-view counts for the tab pills. useLensData shares the
+-  // ['lens','diy','list'] query family the library panel invalidates
+-  // on create/update/remove, so a new project moves its tab count.
+-  const projectsCount = useLensData('diy', 'Project', { seed: [] }).items.length;
+-  const toolsCount = useLensData('diy', 'Tool', { seed: [] }).items.length;
+-  const materialsCount = useLensData('diy', 'Material', { seed: [] }).items.length;
+-  const instructionsCount = useLensData('diy', 'Instruction', { seed: [] }).items.length;
+-  const ideasCount = useLensData('diy', 'Idea', { seed: [] }).items.length;
+-  const galleryCount = useLensData('diy', 'GalleryItem', { seed: [] }).items.length;
+-  const workshopCountQuery = useQuery({
+-    queryKey: ['diy', 'project-list-count'],
+-    queryFn: async () => {
+-      const r = await lensRun('diy', 'project-list', {});
+-      const macro = r.data?.result as { result?: { count?: number } } | undefined;
+-      return macro?.result?.count ?? 0;
+-    },
++  const [room, setRoom] = useState<Room>('projects');
++  const [loading, setLoading] = useState(true);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [board, setBoard] = useState<any>(null);
++  const [selectedId, setSelectedId] = useState('');
++  const [search, setSearch] = useState('');
++  const [projectForm, setProjectForm] = useState({ name: '', category: 'Home', difficulty: 'beginner', estimatedHours: '', description: '' });
++  const [stepForm, setStepForm] = useState({ title: '', text: '', estimatedMinutes: '', tools: '', safetyNote: '' });
++  const [editStep, setEditStep] = useState<any>(null);
++  const [bomForm, setBomForm] = useState({ item: '', quantity: '1', unit: 'pcs', unitPrice: '', supplier: '', owned: false });
++  const [measureForm, setMeasureForm] = useState({ label: '', value: '', unit: 'cm', source: '' });
++  const [settingsForm, setSettingsForm] = useState({ currency: '', ownedTools: '' });
++  const [estimate, setEstimate] = useState<any>(null);
++  const [labour, setLabour] = useState({ hours: '', rate: '' });
++  const [safety, setSafety] = useState<any>(null);
++  const [toolGate, setToolGate] = useState<any>(null);
++  const [buildTime, setBuildTime] = useState<any>(null);
++  const [cutForm, setCutForm] = useState({ stockLength: '', label: '', length: '', quantity: '1' });
++  const [cuts, setCuts] = useState<any[]>([]);
++  const [cutResult, setCutResult] = useState<any>(null);
++  const [calendarDate, setCalendarDate] = useState('');
++  const [tradesName, setTradesName] = useState('Me (DIY handoff)');
++  const [confirmDelete, setConfirmDelete] = useState('');
++  const [timerSec, setTimerSec] = useState(0);
++  const [timerOn, setTimerOn] = useState(false);
++  const importRef = useRef<HTMLInputElement>(null);
++
++  const projects: any[] = board?.projects || [];
++  const settings = board?.settings || { currency: '', ownedTools: [] };
++  const project = projects.find((p) => p.id === selectedId) || projects[0] || null;
++  const money = useCallback((n: number) => settings.currency ? `${settings.currency} ${Number(n).toFixed(2)}` : Number(n).toFixed(2), [settings.currency]);
++
++  const load = useCallback(async () => {
++    const { data } = await runRaw('drawer-board');
++    setBoard(data);
++    setSettingsForm({ currency: data.settings?.currency || '', ownedTools: (data.settings?.ownedTools || []).join(', ') });
++    setSelectedId((prev) => (data.projects?.some((p: any) => p.id === prev) ? prev : data.projects?.[0]?.id || ''));
++    return data;
++  }, []);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++  }, [load]);
++
++  useEffect(() => {
++    if (!timerOn) return;
++    const t = setInterval(() => setTimerSec((s) => s + 1), 1000);
++    return () => clearInterval(t);
++  }, [timerOn]);
++
++  useEffect(() => {
++    setEstimate(null); setSafety(null); setToolGate(null); setBuildTime(null); setCutResult(null);
++    setCuts(project?.cutList?.cuts || []);
++    setCutForm((f) => ({ ...f, stockLength: project?.cutList?.stockLength ? String(project.cutList.stockLength) : '' }));
++    setTimerSec(0); setTimerOn(false);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [project?.id]);
++
++  const act = useCallback(async (fn: () => Promise<{ data: any; note?: string }>, reload = true) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (reload) await load();
++      if (r.note) setNotice(r.note);
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const currentStep = project?.steps?.find((s: any) => !s.complete) || null;
++  const stepTools = useMemo(() => [...new Set((project?.steps || []).flatMap((s: any) => s.tools || []))], [project]);
++
++  if (loading) return <div role="status" className="p-6 text-sm">Opening the drawer…</div>;
++
++  const agg = board?.aggregate || {};
++  const visibleProjects = projects.filter((p) => {
++    const q = search.trim().toLowerCase();
++    if (!q) return true;
++    return p.name.toLowerCase().includes(q)
++      || (p.steps || []).some((s: any) => s.title.toLowerCase().includes(q) || (s.tools || []).join(' ').toLowerCase().includes(q))
++      || (p.bom || []).some((b: any) => b.item.toLowerCase().includes(q));
+   });
+-  const navViews = omitCommunityRedditViews(
+-    diyTabsWithCounts({
+-      projects: projectsCount,
+-      tools: toolsCount,
+-      materials: materialsCount,
+-      instructions: instructionsCount,
+-      ideas: ideasCount,
+-      gallery: galleryCount,
+-      workshop: workshopCountQuery.data ?? 0,
+-    }),
+-    ['showcase'],
+-  );
+ 
+-  useLensCommand(
+-    navViews.map((v) => ({
+-      id: `view-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
+-      category: 'navigation' as const,
+-      action: () => setActive(v.id),
+-    })),
+-    { lensId: 'diy' },
++  const projectTray = (p: any) => (
++    <article key={p.id} style={tray} className={`p-3 ${project?.id === p.id ? 'outline outline-2 outline-[#5f7161]' : ''}`}>
++      <button type="button" className="w-full text-left" onClick={() => { setSelectedId(p.id); setRoom('steps'); }}
++        aria-label={`Open ${p.name} steps`}>
++        <span className="flex items-start gap-2">
++          <span className="mt-1 inline-block h-10 w-2 rounded bg-[#c9a86a]" aria-hidden="true" />
++          <span className="min-w-0 flex-1">
++            <span className="block truncate text-lg font-extrabold text-[#2e2a1e]">{p.name}</span>
++            <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e9dfc4]">
++              <span className="block h-full rounded-full" style={{ width: `${p.progressPct}%`, backgroundColor: SAGE }} />
++            </span>
++            <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-[#5c5138]">
++              <span>{p.completeSteps} of {p.stepCount} steps done · {p.progressPct}%</span>
++              <span>{p.estimatedHours ? `~${p.estimatedHours} hrs (your estimate)` : 'no time estimate stated'}</span>
++              <span className="capitalize">{p.difficulty}</span>
++              <span>{p.status.replace('_', ' ')}</span>
++            </span>
++            <span className="mt-1 block text-xs text-[#7a6a45]">
++              Materials: {p.bomOwnedCount} have · {p.bomLineCount - p.bomOwnedCount} need
++              {p.bomLineCount > 0 ? ` · to-buy ${money(p.toBuyCost)} at entered prices` : ''}
++              {p.tradesJob ? ` · in Trades as ${p.tradesJob.jobNumber}` : ''}
++            </span>
++          </span>
++          <span aria-hidden="true" className="text-[#7a6a45]">›</span>
++        </span>
++      </button>
++    </article>
+   );
+ 
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
++  const noProject = (
++    <p className={`${panel} p-4 text-sm text-[#5c5138]`}>
++      No project in the drawer yet. Start one in Projects — steps, materials and safety attach to it.
++    </p>
+   );
+ 
+-  let body: ReactNode = null;
+-  if (DESK_MODES.has(active)) {
+-    body = <DiyLibraryPanel mode={active as ModeTab | 'dashboard'} />;
+-  } else if (active === 'workshop') {
+-    body = <ProjectWorkshop />;
+-  } else {
+-    body = <DiyShowcase />;
+-  }
+-
+   return (
+-    <div data-testid="diy-workbench">
+-      <ViewTabs tabs={navViews} active={active} onTab={(id) => setActive(id as DiyView)} label="Workshop views" />
+-      <div className="space-y-5">
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps}>
+-            {body}
+-          </motion.div>
+-        </AnimatePresence>
+-        <RealtimeDataPanel domain="diy" data={latestData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-      </div>
++    <div className="text-[#2e2a1e]">
++      <nav aria-label="DIY rooms" className="flex flex-wrap gap-1.5 border-b border-[#e3d5b8]">
++        {ROOMS.map((r) => (
++          <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++            aria-current={room === r.id ? 'page' : undefined}
++            className={`min-h-11 rounded-t-lg px-3 py-2 text-base ${room === r.id ? 'bg-[#eef3ea] font-bold shadow-[inset_0_-3px_0_#5f7161]' : 'text-[#7a6a45] hover:text-[#2e2a1e]'}`}>
++            {r.label}
++          </button>
++        ))}
++        <span className="ml-auto hidden items-center text-xs text-[#7a6a45] sm:flex">
++          {agg.projects ?? 0} projects · {agg.inProgress ?? 0} in progress · {agg.stepsDone ?? 0}/{agg.stepsTotal ?? 0} steps ticked · {agg.materialsNeed ?? 0} material{(agg.materialsNeed ?? 0) === 1 ? '' : 's'} to get
++        </span>
++      </nav>
++
++      {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++      {notice && !error && <p role="status" className="mt-3 rounded border border-[#5f7161]/50 bg-[#fffdf4] px-3 py-2 text-sm font-medium text-[#33402f]">{notice}</p>}
++
++      {room === 'projects' && (
++        <section aria-label="Projects" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className="space-y-3">
++            <div className="flex flex-wrap items-end gap-2">
++              <span className="min-w-[240px] flex-1">
++                <label className={labelCls} htmlFor="diy-search">Search projects, tools, materials</label>
++                <input id="diy-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. gate, sander, sandpaper" />
++              </span>
++              <span className="text-sm text-[#5c5138]">Showing {visibleProjects.length} of {projects.length} project trays</span>
++            </div>
++            {visibleProjects.length === 0 && (
++              <p className={`${panel} p-4 text-sm text-[#5c5138]`}>
++                {projects.length === 0
++                  ? 'The drawer is empty. Name a project on the right — a gate, a shoe rack, a hallway — and its tray appears here. Nothing is pre-filled.'
++                  : 'No tray matches that search. Clear it to see every project.'}
++              </p>
++            )}
++            {visibleProjects.map(projectTray)}
++            <p className="text-xs text-[#7a6a45]">Tick a step as done to update progress — progress moves only on server-confirmed ticks, never on the step you are looking at.</p>
++          </div>
++          <form className={`${panel} h-fit p-4`} onSubmit={(e) => {
++            e.preventDefault();
++            act(() => runRaw('project-create', {
++              name: projectForm.name, category: projectForm.category, difficulty: projectForm.difficulty,
++              estimatedHours: projectForm.estimatedHours === '' ? 0 : Number(projectForm.estimatedHours),
++              description: projectForm.description,
++            })).then((r) => {
++              if (r) {
++                setNotice(`Project tray created: ${projectForm.name}. Add steps next — the runner starts at the first unticked step.`);
++                setProjectForm({ name: '', category: 'Home', difficulty: 'beginner', estimatedHours: '', description: '' });
++                setRoom('steps');
++              }
++            });
++          }}>
++            <h3 className="text-lg font-extrabold">New project</h3>
++            <label className={`${labelCls} mt-3`} htmlFor="proj-name">Project name</label>
++            <input id="proj-name" required className={inputCls} value={projectForm.name}
++              onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} placeholder="e.g. Fix the garden gate" />
++            <div className="mt-3 grid grid-cols-2 gap-3">
++              <span>
++                <label className={labelCls} htmlFor="proj-category">Category</label>
++                <input id="proj-category" className={inputCls} value={projectForm.category}
++                  onChange={(e) => setProjectForm({ ...projectForm, category: e.target.value })} />
++              </span>
++              <span>
++                <label className={labelCls} htmlFor="proj-difficulty">Difficulty</label>
++                <select id="proj-difficulty" aria-label="Difficulty" className={`${inputCls} min-h-11`} value={projectForm.difficulty}
++                  onChange={(e) => setProjectForm({ ...projectForm, difficulty: e.target.value })}>
++                  <option value="beginner">Beginner</option><option value="intermediate">Intermediate</option>
++                  <option value="advanced">Advanced</option><option value="expert">Expert</option>
++                </select>
++              </span>
++            </div>
++            <label className={`${labelCls} mt-3`} htmlFor="proj-hours">Your time estimate, hours (optional)</label>
++            <input id="proj-hours" type="number" min="0" step="any" className={inputCls} value={projectForm.estimatedHours}
++              onChange={(e) => setProjectForm({ ...projectForm, estimatedHours: e.target.value })} placeholder="blank if unknown" />
++            <label className={`${labelCls} mt-3`} htmlFor="proj-desc">What does done look like?</label>
++            <textarea id="proj-desc" className={inputCls} rows={3} value={projectForm.description}
++              onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} placeholder="e.g. Gate closes and latches without lifting" />
++            <button type="submit" disabled={busy} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: ORANGE }}>Start project tray</button>
++          </form>
++        </section>
++      )}
++
++      {room === 'steps' && (
++        <section aria-label="Steps" className="mt-4">
++          {!project ? noProject : (
++            <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)_340px]">
++              <div className="space-y-3">
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">{project.name}</h3>
++                  <p className="mt-1 text-sm text-[#5c5138]">{project.completeSteps} of {project.stepCount} steps done · {project.progressPct}% — from confirmed ticks only.</p>
++                  <ol className="mt-3 space-y-1">
++                    {(project.steps || []).map((s: any) => (
++                      <li key={s.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${currentStep?.id === s.id ? 'bg-[#eef3ea] font-bold' : ''}`}>
++                        <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${s.complete ? 'border-[#5f7161] bg-[#5f7161] text-white' : 'border-[#cbb98f] text-[#7a6a45]'}`}>
++                          {s.complete ? '✓' : s.order}
++                        </span>
++                        <span className={`min-w-0 flex-1 ${s.complete ? 'text-[#7a6a45] line-through' : ''}`}>{s.title}</span>
++                        {currentStep?.id === s.id && <span className={chip}>You are here</span>}
++                        <button type="button" disabled={busy} className={btnLink}
++                          onClick={() => act(() => runRaw('step-progress', { projectId: project.id, stepId: s.id, complete: !s.complete }))
++                            .then((r) => r && setNotice(s.complete ? `Step unticked: ${s.title}. Progress follows confirmed ticks.` : `Ticked on the server: ${s.title}.`))}>
++                          {s.complete ? 'Undo' : 'Done'}
++                        </button>
++                      </li>
++                    ))}
++                  </ol>
++                  {(project.steps || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No steps yet — add the first one below.</p>}
++                </div>
++                <form className={`${panel} p-4`} onSubmit={(e) => {
++                  e.preventDefault();
++                  act(async () => {
++                    const r = await runRaw('step-add', {
++                      projectId: project.id, title: stepForm.title, text: stepForm.text,
++                      estimatedMinutes: stepForm.estimatedMinutes === '' ? 0 : Number(stepForm.estimatedMinutes),
++                    });
++                    const stepId = r.data.step?.id;
++                    if (stepId && (stepForm.tools.trim() || stepForm.safetyNote.trim())) {
++                      await runRaw('drawer-step-meta', {
++                        projectId: project.id, stepId,
++                        tools: stepForm.tools.split(',').map((t) => t.trim()).filter(Boolean),
++                        safetyNote: stepForm.safetyNote,
++                      });
++                    }
++                    return r;
++                  }).then((r) => {
++                    if (r) {
++                      setNotice(`Step added: ${stepForm.title || 'next step'}.`);
++                      setStepForm({ title: '', text: '', estimatedMinutes: '', tools: '', safetyNote: '' });
++                    }
++                  });
++                }}>
++                  <h3 className="font-extrabold">Add a step</h3>
++                  <label className={`${labelCls} mt-3`} htmlFor="step-title">Step title</label>
++                  <input id="step-title" className={inputCls} value={stepForm.title}
++                    onChange={(e) => setStepForm({ ...stepForm, title: e.target.value })} placeholder="e.g. Sand the rough edges" />
++                  <label className={`${labelCls} mt-3`} htmlFor="step-text">Plain instructions</label>
++                  <textarea id="step-text" required className={inputCls} rows={3} value={stepForm.text}
++                    onChange={(e) => setStepForm({ ...stepForm, text: e.target.value })} placeholder="What to do, in order, in plain words" />
++                  <div className="mt-3 grid grid-cols-2 gap-3">
++                    <span>
++                      <label className={labelCls} htmlFor="step-minutes">Your minutes estimate</label>
++                      <input id="step-minutes" type="number" min="0" className={inputCls} value={stepForm.estimatedMinutes}
++                        onChange={(e) => setStepForm({ ...stepForm, estimatedMinutes: e.target.value })} placeholder="optional" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="step-tools">Tools needed, comma separated</label>
++                      <input id="step-tools" className={inputCls} value={stepForm.tools}
++                        onChange={(e) => setStepForm({ ...stepForm, tools: e.target.value })} placeholder="sander, dust mask" />
++                    </span>
++                  </div>
++                  <label className={`${labelCls} mt-3`} htmlFor="step-safety">Safety note for this step</label>
++                  <input id="step-safety" className={inputCls} value={stepForm.safetyNote}
++                    onChange={(e) => setStepForm({ ...stepForm, safetyNote: e.target.value })} placeholder="e.g. Wear a dust mask — sanding creates fine dust" />
++                  <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add step</button>
++                </form>
++              </div>
++
++              <div className="space-y-4">
++                {currentStep ? (
++                  <div style={tray} className="p-5">
++                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#5f7161]">
++                      Step {currentStep.order} of {project.stepCount} · {project.completeSteps} ticked so far
++                    </p>
++                    <h3 className="mt-1 text-3xl font-extrabold">{currentStep.title}</h3>
++                    <p className="mt-2 whitespace-pre-wrap text-base leading-relaxed">{currentStep.text}</p>
++                    {currentStep.photoUrl && (
++                      // eslint-disable-next-line @next/next/no-img-element
++                      <img src={currentStep.photoUrl} alt={`Photo for step: ${currentStep.title}`} className="mt-3 max-h-72 w-full rounded-lg object-cover" />
++                    )}
++                    {(currentStep.tools || []).length > 0 && (
++                      <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
++                        <strong>Tools needed:</strong>
++                        {currentStep.tools.map((t: string) => <span key={t} className={chip}>{t}</span>)}
++                      </p>
++                    )}
++                    {currentStep.safetyNote && (
++                      <p role="note" className="mt-3 rounded-lg border border-[#e8c87a] bg-[#fdf3d7] px-3 py-2 text-sm">
++                        <strong>⚠ {currentStep.safetyNote}</strong>
++                        <span className="block text-xs text-[#7a5a12]">Step safety — attached to this step. <button type="button" className={btnLink} onClick={() => setRoom('safety')}>See all safety</button></span>
++                      </p>
++                    )}
++                    <div className="mt-4 flex flex-wrap items-center gap-3">
++                      <span className="rounded-lg border border-[#e3d5b8] bg-white px-3 py-2 font-mono text-lg" aria-label="Session timer">
++                        {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
++                      </span>
++                      <button type="button" className={btnQuiet} onClick={() => setTimerOn(!timerOn)}>{timerOn ? 'Pause timer' : 'Start timer'}</button>
++                      <button type="button" className={btnLink} onClick={() => { setTimerSec(0); setTimerOn(false); }}>Reset</button>
++                      <span className="text-xs text-[#7a6a45]">Session timer on this device — not recorded as build time.</span>
++                      <button type="button" disabled={busy} className={`${btnMain} ml-auto`} style={{ backgroundColor: ORANGE }}
++                        onClick={() => act(() => runRaw('step-progress', { projectId: project.id, stepId: currentStep.id, complete: true }))
++                          .then((r) => { if (r) { setTimerSec(0); setTimerOn(false); setNotice(`Ticked on the server: ${currentStep.title}. Progress ticks only when you tap Done.`); } })}>
++                        Done — next step →
++                      </button>
++                    </div>
++                    <p className="mt-3 flex flex-wrap gap-3">
++                      <button type="button" className={btnLink} onClick={() => setEditStep({ ...currentStep, tools: (currentStep.tools || []).join(', ') })}>Edit this step</button>
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act(() => runRaw('step-delete', { projectId: project.id, stepId: currentStep.id }))
++                          .then((r) => r && setNotice(`Step removed: ${currentStep.title}. Remaining steps renumbered.`))}>
++                        Delete this step
++                      </button>
++                    </p>
++                    {editStep?.id === currentStep.id && (
++                      <form className="mt-3 grid gap-2" onSubmit={(e) => {
++                        e.preventDefault();
++                        act(async () => {
++                          await runRaw('step-update', { projectId: project.id, stepId: editStep.id, title: editStep.title, text: editStep.text, estimatedMinutes: Number(editStep.estimatedMinutes) || 0 });
++                          return runRaw('drawer-step-meta', { projectId: project.id, stepId: editStep.id, tools: editStep.tools.split(',').map((t: string) => t.trim()).filter(Boolean), safetyNote: editStep.safetyNote || '' });
++                        }).then((r) => { if (r) setEditStep(null); });
++                      }}>
++                        <label className={labelCls} htmlFor="edit-step-title">Step title</label>
++                        <input id="edit-step-title" className={inputCls} value={editStep.title} onChange={(e) => setEditStep({ ...editStep, title: e.target.value })} />
++                        <label className={labelCls} htmlFor="edit-step-text">Instructions</label>
++                        <textarea id="edit-step-text" className={inputCls} rows={3} value={editStep.text} onChange={(e) => setEditStep({ ...editStep, text: e.target.value })} />
++                        <label className={labelCls} htmlFor="edit-step-tools">Tools, comma separated</label>
++                        <input id="edit-step-tools" className={inputCls} value={editStep.tools} onChange={(e) => setEditStep({ ...editStep, tools: e.target.value })} />
++                        <label className={labelCls} htmlFor="edit-step-safety">Safety note</label>
++                        <input id="edit-step-safety" className={inputCls} value={editStep.safetyNote || ''} onChange={(e) => setEditStep({ ...editStep, safetyNote: e.target.value })} />
++                        <span className="flex gap-2">
++                          <button type="submit" disabled={busy} className={btnQuiet}>Save step</button>
++                          <button type="button" className={btnLink} onClick={() => setEditStep(null)}>Cancel</button>
++                        </span>
++                      </form>
++                    )}
++                  </div>
++                ) : (
++                  <div style={tray} className="p-5">
++                    <h3 className="text-2xl font-extrabold">{project.stepCount > 0 ? 'Every step ticked 🎉' : 'No steps yet'}</h3>
++                    <p className="mt-2 text-sm text-[#5c5138]">
++                      {project.stepCount > 0
++                        ? `${project.completeSteps} of ${project.stepCount} done on the server. Publish it in Done so others can remix, or untick a step if it needs another pass.`
++                        : 'Add steps on the left; the runner shows the first unticked one here.'}
++                    </p>
++                  </div>
++                )}
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Build time, with basis</h3>
++                  <button type="button" disabled={busy} className={`${btnQuiet} mt-2`}
++                    onClick={() => act(() => runRaw('buildTimeEstimate', {
++                      difficulty: project.difficulty, estimatedHours: project.estimatedHours,
++                      steps: (project.steps || []).map((s: any) => ({ name: s.title, estimatedMinutes: s.estimatedMinutes })),
++                    }), false).then((r) => r && setBuildTime(r.data))}>
++                    Estimate from step minutes
++                  </button>
++                  {buildTime && (buildTime.message
++                    ? <p className="mt-2 text-sm">{buildTime.message}</p>
++                    : <p className="mt-2 text-sm">
++                        {buildTime.grandTotalHours !== undefined
++                          ? <>About {buildTime.grandTotalHours} hours: your step minutes × {buildTime.experienceMultiplier} ({buildTime.difficulty} multiplier) + 15% setup/cleanup. An estimate from your numbers, not a promise.</>
++                          : <>About {buildTime.adjustedHours} hours: your {buildTime.baseHours}h estimate × {buildTime.multiplier} ({buildTime.difficulty} multiplier).</>}
++                      </p>)}
++                </div>
++              </div>
++
++              <div className="space-y-4">
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Materials</h3>
++                  <p className="text-xs text-[#7a6a45]">Have/need follows each line's owned flag — a material in use on the current step still shows its real state.</p>
++                  {(project.bom || []).map((b: any) => (
++                    <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
++                      <span className="font-medium">{b.item}</span>
++                      <span className={b.owned ? chip : needChip}>{b.owned ? 'Have' : 'Need'}</span>
++                      <span className="text-xs text-[#7a6a45]">{b.supplier || 'source not stated'}</span>
++                    </p>
++                  ))}
++                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No materials listed yet.</p>}
++                  <p className="mt-2 text-sm">{project.bomLineCount - project.bomOwnedCount} to get · {project.bomOwnedCount} already at hand</p>
++                  <button type="button" className={`${btnLink} mt-1`} onClick={() => setRoom('materials')}>Open Materials</button>
++                </div>
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Measurements</h3>
++                  {(project.measurements || []).map((m: any) => (
++                    <p key={m.id} className="mt-2 flex flex-wrap items-baseline gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
++                      <span>{m.label}</span>
++                      <strong className="ml-auto text-lg">{m.value} {m.unit}</strong>
++                      <span className="w-full text-xs text-[#7a6a45]">{m.source} · recorded {new Date(m.recordedAt).toLocaleDateString()}</span>
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act(() => runRaw('drawer-measurement', { projectId: project.id, deleteId: m.id }))}>Remove</button>
++                    </p>
++                  ))}
++                  {(project.measurements || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No measurements recorded. Units are yours to state — nothing is assumed from locale.</p>}
++                  <form className="mt-3 grid gap-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    act(() => runRaw('drawer-measurement', { projectId: project.id, label: measureForm.label, value: Number(measureForm.value), unit: measureForm.unit, source: measureForm.source }))
++                      .then((r) => {
++                        if (!r) return;
++                        setNotice(`${measureForm.label}: ${measureForm.value} ${measureForm.unit}, recorded by you. Concord did not measure it.`);
++                        setMeasureForm({ label: '', value: '', unit: measureForm.unit, source: '' });
++                      });
++                  }}>
++                    <label className={labelCls} htmlFor="meas-label">Measurement name</label>
++                    <input id="meas-label" required className={inputCls} value={measureForm.label}
++                      onChange={(e) => setMeasureForm({ ...measureForm, label: e.target.value })} placeholder="e.g. Gate width" />
++                    <span className="grid grid-cols-3 gap-2">
++                      <span>
++                        <label className={labelCls} htmlFor="meas-value">Value</label>
++                        <input id="meas-value" required type="number" step="any" className={inputCls} value={measureForm.value}
++                          onChange={(e) => setMeasureForm({ ...measureForm, value: e.target.value })} />
++                      </span>
++                      <span>
++                        <label className={labelCls} htmlFor="meas-unit">Unit</label>
++                        <input id="meas-unit" required className={inputCls} value={measureForm.unit}
++                          onChange={(e) => setMeasureForm({ ...measureForm, unit: e.target.value })} placeholder="cm" />
++                      </span>
++                      <span>
++                        <label className={labelCls} htmlFor="meas-source">How measured</label>
++                        <input id="meas-source" className={inputCls} value={measureForm.source}
++                          onChange={(e) => setMeasureForm({ ...measureForm, source: e.target.value })} placeholder="tape measure" />
++                      </span>
++                    </span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Record measurement</button>
++                    <p className="text-xs text-[#7a6a45]">Recorded by you, as stated. <Link className="underline" href="/lenses/conkay">Measure in ConKay</Link> is link-only — values do not copy across automatically.</p>
++                  </form>
++                </div>
++                <div className="rounded-xl border border-[#d8e2d4] bg-[#eef3ea] p-4">
++                  <h3 className="font-extrabold">Too big for DIY?</h3>
++                  <p className="mt-1 text-sm text-[#40513f]">Hand this project to your Trades desk with its summary attached. No tradesperson is contacted and no quote exists until Trades does that work.</p>
++                  <label className={`${labelCls} mt-3`} htmlFor="trades-name">Customer name on the Trades job</label>
++                  <input id="trades-name" className={inputCls} value={tradesName} onChange={(e) => setTradesName(e.target.value)} />
++                  <button type="button" disabled={busy} className={`${btnQuiet} mt-3`}
++                    onClick={() => act(() => runRaw('drawer-trades', { projectId: project.id, customerName: tradesName }))
++                      .then((r) => r && setNotice(r.data.confirmed
++                        ? r.data.deduped
++                          ? `Already in Trades as ${r.data.jobNumber} — sending again made no duplicate. Nothing was sent to any tradesperson.`
++                          : `In Trades as ${r.data.jobNumber} on your own desk, with the project summary attached. No tradesperson was contacted and no quote exists yet.`
++                        : 'Trades did not confirm — record-only here, not sent anywhere. Your project is unchanged.'))}>
++                    Get a quote in Trades →
++                  </button>
++                  {project.tradesJob && <p className="mt-2 text-xs">Already handed over as {project.tradesJob.jobNumber} — sending again dedupes.</p>}
++                </div>
++              </div>
++            </div>
++          )}
++        </section>
++      )}
++
++      {room === 'materials' && (
++        <section aria-label="Materials" className="mt-4">
++          {!project ? noProject : (
++            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++              <div className="space-y-4">
++                <div className={`${panel} p-4`}>
++                  <h3 className="text-lg font-extrabold">Materials for {project.name}</h3>
++                  <p className="mt-1 text-sm text-[#5c5138]">
++                    {project.bomOwnedCount} have · {project.bomLineCount - project.bomOwnedCount} need ·
++                    entered-price total {money(project.materialsCost)} · to-buy {money(project.toBuyCost)}
++                    {settings.currency ? ` (${settings.currency}, your chosen code)` : ' (no currency chosen — plain entered numbers)'}.
++                    Concord sells nothing here; retailer search links from the old workshop are not surfaced.
++                  </p>
++                  {(project.bom || []).map((b: any) => (
++                    <div key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
++                      <label className="flex min-h-11 items-center gap-2">
++                        <input type="checkbox" checked={!!b.owned} disabled={busy} className="h-5 w-5 accent-[#5f7161]"
++                          aria-label={`I have ${b.item}`}
++                          onChange={(e) => act(() => runRaw('bom-update', { projectId: project.id, lineId: b.id, owned: e.target.checked }))
++                            .then((r) => r && setNotice(e.target.checked ? `Marked have: ${b.item}.` : `Marked need: ${b.item}.`))} />
++                        <span className="font-medium">{b.item}</span>
++                      </label>
++                      <span className={b.owned ? chip : needChip}>{b.owned ? 'Have' : 'Need'}</span>
++                      <span>{b.quantity} {b.unit} × {money(b.unitPrice)} = {money(b.quantity * b.unitPrice)}</span>
++                      <span className="text-xs text-[#7a6a45]">{b.supplier || 'source not stated'}</span>
++                      <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                        onClick={() => act(() => runRaw('bom-delete', { projectId: project.id, lineId: b.id }))
++                          .then((r) => r && setNotice(`Material removed: ${b.item}.`))}>Remove</button>
++                    </div>
++                  ))}
++                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No materials yet — add what the steps call for.</p>}
++                  <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    act(() => runRaw('bom-add', {
++                      projectId: project.id, item: bomForm.item, quantity: Number(bomForm.quantity) || 1,
++                      unit: bomForm.unit, unitPrice: bomForm.unitPrice === '' ? 0 : Number(bomForm.unitPrice),
++                      supplier: bomForm.supplier, owned: bomForm.owned,
++                    })).then((r) => {
++                      if (r) {
++                        setNotice(`Material added: ${bomForm.item} (${bomForm.owned ? 'have' : 'need'}).`);
++                        setBomForm({ item: '', quantity: '1', unit: 'pcs', unitPrice: '', supplier: '', owned: false });
++                      }
++                    });
++                  }}>
++                    <span className="sm:col-span-2">
++                      <label className={labelCls} htmlFor="bom-item">Material</label>
++                      <input id="bom-item" required className={inputCls} value={bomForm.item}
++                        onChange={(e) => setBomForm({ ...bomForm, item: e.target.value })} placeholder="e.g. Sandpaper 120 grit" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="bom-qty">Quantity</label>
++                      <input id="bom-qty" type="number" min="0" step="any" className={inputCls} value={bomForm.quantity}
++                        onChange={(e) => setBomForm({ ...bomForm, quantity: e.target.value })} />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="bom-unit">Unit</label>
++                      <input id="bom-unit" className={inputCls} value={bomForm.unit}
++                        onChange={(e) => setBomForm({ ...bomForm, unit: e.target.value })} placeholder="sheet, tub, board…" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="bom-price">Price each, as entered{settings.currency ? ` (${settings.currency})` : ''}</label>
++                      <input id="bom-price" type="number" min="0" step="any" className={inputCls} value={bomForm.unitPrice}
++                        onChange={(e) => setBomForm({ ...bomForm, unitPrice: e.target.value })} placeholder="blank = not priced yet" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="bom-source">Source tag</label>
++                      <input id="bom-source" className={inputCls} value={bomForm.supplier}
++                        onChange={(e) => setBomForm({ ...bomForm, supplier: e.target.value })} placeholder="Already at home / Marketplace / Trades kit" />
++                    </span>
++                    <label className="flex min-h-11 items-center gap-2 text-sm">
++                      <input type="checkbox" checked={bomForm.owned} className="h-5 w-5 accent-[#5f7161]"
++                        onChange={(e) => setBomForm({ ...bomForm, owned: e.target.checked })} />
++                      I already have this
++                    </label>
++                    <button type="submit" disabled={busy} className={`${btnMain} self-end`} style={{ backgroundColor: ORANGE }}>Add material</button>
++                  </form>
++                </div>
++
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Cut list (inches)</h3>
++                  <p className="mt-1 text-xs text-[#7a6a45]">First-fit-decreasing packing with 1/8″ saw kerf per cut. Stock length is yours to state — no 8-foot board is assumed. Inputs save on the project.</p>
++                  <div className="mt-3 flex flex-wrap items-end gap-2">
++                    <span>
++                      <label className={labelCls} htmlFor="cut-stock">Stock length, inches</label>
++                      <input id="cut-stock" type="number" min="0" step="any" className={inputCls} value={cutForm.stockLength}
++                        onChange={(e) => setCutForm({ ...cutForm, stockLength: e.target.value })} placeholder="e.g. 96" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="cut-label">Cut label</label>
++                      <input id="cut-label" className={inputCls} value={cutForm.label}
++                        onChange={(e) => setCutForm({ ...cutForm, label: e.target.value })} placeholder="e.g. Shelf side" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="cut-length">Length, inches</label>
++                      <input id="cut-length" type="number" min="0" step="any" className={inputCls} value={cutForm.length}
++                        onChange={(e) => setCutForm({ ...cutForm, length: e.target.value })} />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="cut-qty">Qty</label>
++                      <input id="cut-qty" type="number" min="1" className={inputCls} value={cutForm.quantity}
++                        onChange={(e) => setCutForm({ ...cutForm, quantity: e.target.value })} />
++                    </span>
++                    <button type="button" className={btnQuiet} onClick={() => {
++                      if (!Number(cutForm.length)) { setError('Give the cut a length in inches.'); return; }
++                      setCuts([...cuts, { label: cutForm.label || `Cut ${cuts.length + 1}`, length: Number(cutForm.length), quantity: Number(cutForm.quantity) || 1 }]);
++                      setCutForm({ ...cutForm, label: '', length: '', quantity: '1' });
++                    }}>Add cut</button>
++                  </div>
++                  {cuts.map((c, i) => (
++                    <p key={i} className="mt-1 flex gap-2 text-sm">
++                      <span>{c.label}: {c.length}″ × {c.quantity}</span>
++                      <button type="button" className={btnLink} onClick={() => setCuts(cuts.filter((_, j) => j !== i))}>Remove</button>
++                    </p>
++                  ))}
++                  <span className="mt-3 flex flex-wrap gap-2">
++                    <button type="button" disabled={busy || cuts.length === 0 || !Number(cutForm.stockLength)} className={btnQuiet}
++                      onClick={() => act(async () => {
++                        await runRaw('cutlist-save', { projectId: project.id, stockLength: Number(cutForm.stockLength), cuts });
++                        return runRaw('cutList', { stockLength: Number(cutForm.stockLength), cuts });
++                      }, false).then((r) => { if (r) { setCutResult(r.data); setNotice('Cut list saved on the project and packed.'); } })}>
++                      Save + pack cuts
++                    </button>
++                  </span>
++                  {cutResult && (
++                    <div className="mt-3 text-sm">
++                      <p><strong>{cutResult.boardsNeeded} board(s)</strong> of {cutResult.stockLength}″ for {cutResult.totalCuts} cuts · efficiency {cutResult.efficiency}% · waste {cutResult.totalWaste}″ (kerf {cutResult.kerfWidth}″ per cut included).</p>
++                      {(cutResult.boards || []).map((b: any) => (
++                        <p key={b.board} className="mt-1">Board {b.board} ({b.utilization}% used, {b.remaining}″ left): {b.cuts.join(' · ')}</p>
++                      ))}
++                    </div>
++                  )}
++                </div>
++              </div>
++
++              <div className="space-y-4">
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Cost estimate, with basis</h3>
++                  <div className="mt-3 grid grid-cols-2 gap-2">
++                    <span>
++                      <label className={labelCls} htmlFor="labour-hours">Labour hours (optional)</label>
++                      <input id="labour-hours" type="number" min="0" step="any" className={inputCls} value={labour.hours}
++                        onChange={(e) => setLabour({ ...labour, hours: e.target.value })} placeholder="blank = materials only" />
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="labour-rate">Your hourly rate</label>
++                      <input id="labour-rate" type="number" min="0" step="any" className={inputCls} value={labour.rate}
++                        onChange={(e) => setLabour({ ...labour, rate: e.target.value })} placeholder="required if hours given" />
++                    </span>
++                  </div>
++                  <button type="button" disabled={busy} className={`${btnQuiet} mt-3`}
++                    onClick={() => act(() => runRaw('estimateProject', {
++                      name: project.name, category: project.category, difficulty: project.difficulty,
++                      materials: (project.bom || []).map((b: any) => ({ name: b.item, quantity: b.quantity, unit: b.unit, unitPrice: b.unitPrice })),
++                      estimatedHours: labour.hours === '' ? 0 : Number(labour.hours),
++                      ...(labour.rate === '' ? {} : { hourlyRate: Number(labour.rate) }),
++                    }), false).then((r) => r && setEstimate(r.data))}>
++                    Compute from {project.bomLineCount} material lines
++                  </button>
++                  {estimate && (
++                    <div className="mt-3 space-y-1 text-sm">
++                      <p>Materials at entered prices: {money(estimate.breakdown.materialsCost)}</p>
++                      <p>+ 10% waste allowance: {money(estimate.breakdown.wasteAllowance)}</p>
++                      {estimate.breakdown.laborHours > 0 && <p>Labour {estimate.breakdown.laborHours}h × {money(estimate.breakdown.hourlyRate)}: {money(estimate.breakdown.laborCost)}</p>}
++                      <p>+ {estimate.breakdown.contingencyRate} contingency ({estimate.difficulty}): {money(estimate.breakdown.contingency)}</p>
++                      <p className="text-base font-extrabold">Estimate total: {money(estimate.totalEstimate)}</p>
++                      <p className="text-xs text-[#7a6a45]">Waste and contingency are stated allowances on your entered prices — not quotes, not market prices.</p>
++                    </div>
++                  )}
++                </div>
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Tool gate</h3>
++                  <p className="mt-1 text-sm text-[#5c5138]">
++                    Required by steps: {stepTools.length ? stepTools.join(', ') : 'none listed yet'}.
++                    Your stated toolbox: {settings.ownedTools.length ? settings.ownedTools.join(', ') : 'empty — set it in Done'}.
++                  </p>
++                  <button type="button" disabled={busy || stepTools.length === 0} className={`${btnQuiet} mt-3`}
++                    onClick={() => act(() => runRaw('project-tool-gate', {
++                      projectId: project.id, requiredTools: stepTools,
++                      inventory: settings.ownedTools.map((name: string) => ({ name, condition: 'good' })), persist: true,
++                    }), false).then((r) => r && setToolGate(r.data))}>
++                    Check tools against my toolbox
++                  </button>
++                  {toolGate && (
++                    <div className="mt-3 text-sm">
++                      <p className="font-bold">{toolGate.verdict}</p>
++                      {(toolGate.checks || []).map((c: any) => (
++                        <p key={c.tool} className="mt-1 flex gap-2"><span>{c.tool}</span><span className={c.usable ? chip : needChip}>{c.usable ? 'Have' : c.owned ? 'Needs repair' : 'Missing'}</span></p>
++                      ))}
++                      <p className="mt-2 text-xs text-[#7a6a45]">Matched by name against the toolbox you stated — condition is as you recorded it, nothing was inspected.</p>
++                    </div>
++                  )}
++                </div>
++              </div>
++            </div>
++          )}
++        </section>
++      )}
++
++      {room === 'safety' && (
++        <section aria-label="Safety" className="mt-4">
++          {!project ? noProject : (
++            <div className="grid gap-4 lg:grid-cols-2">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Safety check for {project.name}</h3>
++                <p className="mt-1 text-sm text-[#5c5138]">
++                  Rule-based from the tools on your steps ({stepTools.join(', ') || 'none listed'}) and materials
++                  ({(project.bom || []).map((b: any) => b.item).join(', ') || 'none listed'}).
++                  It is a checklist prompt, not a safety certification and not a substitute for tool manuals or a qualified professional.
++                  Electrical, gas, structural and roof work: stop and get a pro — the Trades handoff is in Steps.
++                </p>
++                <button type="button" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: ORANGE }}
++                  onClick={() => act(() => runRaw('safetyCheck', {
++                    category: project.category, difficulty: project.difficulty,
++                    tools: stepTools, materials: (project.bom || []).map((b: any) => b.item),
++                  }), false).then((r) => r && setSafety(r.data))}>
++                  Run safety check
++                </button>
++                {safety && (
++                  <div className="mt-4 space-y-3 text-sm">
++                    <p><strong>Matched hazard level: {safety.riskLevel}</strong> — counted from {safety.hazards.length} matched rule(s); more matched tools/materials, higher count. No score is shown because a number would pretend to precision this checklist does not have.</p>
++                    <div>
++                      <h4 className="font-bold">PPE the rules call for</h4>
++                      <p className="mt-1 flex flex-wrap gap-1.5">{safety.requiredPPE.map((p: string) => <span key={p} className={chip}>{p}</span>)}</p>
++                    </div>
++                    {safety.hazards.length > 0 && (
++                      <div><h4 className="font-bold">Hazards matched</h4>
++                        <ul className="mt-1 list-disc pl-5">{safety.hazards.map((h: string) => <li key={h}>{h}</li>)}</ul></div>
++                    )}
++                    {safety.precautions.length > 0 && (
++                      <div><h4 className="font-bold">Precautions</h4>
++                        <ul className="mt-1 list-disc pl-5">{[...new Set<string>(safety.precautions)].map((p) => <li key={p}>{p}</li>)}</ul></div>
++                    )}
++                    <div><h4 className="font-bold">Before you start</h4>
++                      <ul className="mt-1 list-disc pl-5">{safety.firstAid.map((f: string) => <li key={f}>{f}</li>)}</ul></div>
++                  </div>
++                )}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Warnings on their steps</h3>
++                {(project.steps || []).filter((s: any) => s.safetyNote).map((s: any) => (
++                  <p key={s.id} className="mt-2 rounded-lg border border-[#e8c87a] bg-[#fdf3d7] px-3 py-2 text-sm">
++                    <strong>Step {s.order} — {s.title}:</strong> {s.safetyNote}
++                    {s.complete ? <span className="block text-xs">Step ticked done; warning kept with the record.</span> : null}
++                  </p>
++                ))}
++                {(project.steps || []).every((s: any) => !s.safetyNote) && (
++                  <p className="mt-2 text-sm text-[#7a6a45]">No step carries a safety note yet. Add one when you add or edit a step — the warning then shows in the runner exactly where it applies.</p>
++                )}
++                <h3 className="mt-5 font-extrabold">Toolbox you stated</h3>
++                <p className="mt-1 text-sm">{settings.ownedTools.length ? settings.ownedTools.join(', ') : 'Nothing stated yet — set your toolbox in Done so the tool gate can check against it.'}</p>
++              </div>
++            </div>
++          )}
++        </section>
++      )}
++
++      {room === 'done' && (
++        <section aria-label="Done" className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className="space-y-4">
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Finished trays</h3>
++              {projects.filter((p) => p.status === 'completed').map(projectTray)}
++              {projects.every((p) => p.status !== 'completed') && (
++                <p className="mt-2 text-sm text-[#7a6a45]">Nothing finished yet — a tray lands here when every step is ticked on the server.</p>
++              )}
++              {project && (
++                <div className="mt-4 border-t border-[#f0e6cc] pt-3">
++                  <h4 className="font-bold">Selected: {project.name}</h4>
++                  <p className="mt-1 flex flex-wrap gap-2">
++                    {project.published ? (
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act(() => runRaw('project-unpublish', { projectId: project.id }))
++                          .then((r) => r && setNotice('Withdrawn from the remix catalog. Your tray is unchanged.'))}>
++                        Unpublish remix
++                      </button>
++                    ) : (
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act(() => runRaw('project-publish', { projectId: project.id }))
++                          .then((r) => r && setNotice('Published to the remix catalog — others can fork steps/materials; your tray stays yours.'))}>
++                        Publish for remix
++                      </button>
++                    )}
++                    {confirmDelete === project.id ? (
++                      <>
++                        <button type="button" disabled={busy} className={btnQuiet}
++                          onClick={() => act(() => runRaw('project-delete', { projectId: project.id }))
++                            .then((r) => { if (r) { setConfirmDelete(''); setNotice(`Project deleted: ${project.name}.`); } })}>
++                          Confirm delete tray
++                        </button>
++                        <button type="button" className={btnLink} onClick={() => setConfirmDelete('')}>Keep</button>
++                      </>
++                    ) : (
++                      <button type="button" className={btnLink} onClick={() => setConfirmDelete(project.id)}>Delete project</button>
++                    )}
++                  </p>
++                  <form className="mt-4" onSubmit={(e) => {
++                    e.preventDefault();
++                    act(() => runRaw('drawer-calendar', { projectId: project.id, date: calendarDate }))
++                      .then((r) => r && setNotice(r.data.confirmed
++                        ? r.data.deduped
++                          ? 'Already in Calendar for that date and title — no duplicate made. No push reminder is claimed.'
++                          : `Build session in Calendar for ${calendarDate}. Server-confirmed and deduped; no push reminder is claimed.`
++                        : 'Calendar did not confirm — record-only here. No reminder is claimed.'));
++                  }}>
++                    <label className={labelCls} htmlFor="build-date">Schedule a build session</label>
++                    <span className="mt-1 flex gap-2">
++                      <input id="build-date" type="date" required className={inputCls} value={calendarDate}
++                        onChange={(e) => setCalendarDate(e.target.value)} />
++                      <button type="submit" disabled={busy} className={btnQuiet}>Add to Calendar</button>
++                    </span>
++                    <span className="mt-1 block text-xs text-[#7a6a45]">Server-confirmed and deduped by date + title. No push reminder is claimed.</span>
++                  </form>
++                </div>
++              )}
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Remix catalog</h3>
++              {(board?.catalog || []).map((c: any) => (
++                <p key={c.projectId} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
++                  <strong>{c.name}</strong>
++                  <span className="text-xs text-[#7a6a45]">{c.category} · {c.difficulty} · {c.stepCount} steps{c.isMine ? ' · yours' : ''}</span>
++                  <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                    onClick={() => act(() => runRaw('project-fork', { projectId: c.projectId }))
++                      .then((r) => r && setNotice(`Remixed into your drawer: ${c.name} (remix). Steps start unticked, materials start as need.`))}>
++                    Fork into my drawer
++                  </button>
++                </p>
++              ))}
++              {(board?.catalog || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">Catalog is empty — publish a finished tray and it appears here for remix.</p>}
++            </div>
++          </div>
++          <div className="space-y-4">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act(() => runRaw('drawer-settings', {
++                currency: settingsForm.currency,
++                ownedTools: settingsForm.ownedTools.split(',').map((t) => t.trim()).filter(Boolean),
++              })).then((r) => r && setNotice(r.data.settings.currency
++                ? `Prices shown in ${r.data.settings.currency} — the code you chose; amounts are the ones you entered. Toolbox: ${r.data.settings.ownedTools.join(', ') || 'empty'}.`
++                : 'No currency chosen — amounts show as plain entered numbers.'));
++            }}>
++              <h3 className="text-lg font-extrabold">Drawer settings</h3>
++              <label className={`${labelCls} mt-3`} htmlFor="set-currency">Currency code for entered prices (blank = none)</label>
++              <input id="set-currency" className={inputCls} value={settingsForm.currency} maxLength={3}
++                onChange={(e) => setSettingsForm({ ...settingsForm, currency: e.target.value.toUpperCase() })} placeholder="USD" />
++              <label className={`${labelCls} mt-3`} htmlFor="set-tools">Tools you own, comma separated</label>
++              <textarea id="set-tools" className={inputCls} rows={2} value={settingsForm.ownedTools}
++                onChange={(e) => setSettingsForm({ ...settingsForm, ownedTools: e.target.value })} placeholder="drill, sander, circular saw" />
++              <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Save settings</button>
++              <p className="mt-2 text-xs text-[#7a6a45]">As stated by you — the tool gate matches names against this list; nothing is inspected or synced from an inventory.</p>
++            </form>
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Take the drawer with you</h3>
++              <span className="mt-3 flex flex-wrap gap-2">
++                <button type="button" disabled={busy} className={btnQuiet} onClick={async () => {
++                  const r = await act(() => runRaw('drawer-export'), false);
++                  if (!r?.data?.content) return;
++                  const blob = new Blob([r.data.content], { type: 'application/json' });
++                  const url = URL.createObjectURL(blob);
++                  const a = document.createElement('a');
++                  a.href = url; a.download = r.data.filename || 'diy-workbench-drawer.json'; a.click();
++                  URL.revokeObjectURL(url);
++                }}>Download drawer export</button>
++                <button type="button" disabled={busy} className={btnQuiet} onClick={() => importRef.current?.click()}>Import projects</button>
++                <input ref={importRef} type="file" accept="application/json" className="hidden" aria-label="Import projects file"
++                  onChange={async (e) => {
++                    const file = e.target.files?.[0];
++                    e.target.value = '';
++                    if (!file) return;
++                    try {
++                      const parsed = JSON.parse(await file.text());
++                      const r = await act(() => runRaw('drawer-import', { projects: parsed.projects || parsed }));
++                      if (r) setNotice(`Import: ${r.data.imported} imported, ${r.data.deduped} already in your drawer (deduped by name), ${r.data.rejected.length} rejected${r.data.rejected.length ? ` (${r.data.rejected.join('; ')})` : ''}.`);
++                    } catch {
++                      setError('That file is not a Workbench Drawer export (JSON with a projects array).');
++                    }
++                  }} />
++              </span>
++              <p className="mt-2 text-xs text-[#7a6a45]">Export carries provenance, steps, materials, measurements and settings. Import dedupes by project name and names rejected rows.</p>
++            </div>
++          </div>
++        </section>
++      )}
++
++      <footer className="mt-6 rounded-b-xl px-4 py-3 text-xs text-[#5c4632]"
++        style={{ background: 'linear-gradient(180deg,#e8cfa3,#dcb87f)', border: '3px solid #c9a86a', borderTop: 'none' }}>
++        <p className="flex flex-wrap gap-x-4 gap-y-1">
++          <Link className="font-bold underline" href="/lenses/conkay">Measure in ConKay</Link><span>link only</span>
++          <Link className="font-bold underline" href="/lenses/marketplace">Materials in Marketplace</Link><span>link only — nothing bought here</span>
++          <Link className="font-bold underline" href="/lenses/trades">Get a quote in Trades</Link><span>handoff in Steps, confirmed + deduped</span>
++          <span><strong>Photos on your computer</strong> — step photos by URL only, no upload yet</span>
++          <span><strong>Schedule in Calendar</strong> — in Done, confirmed + deduped</span>
++        </p>
++        <p className="mt-1">
++          Not in the drawer yet, named: old library notebook items (projects/tools/materials/instructions/ideas/gallery DTUs),
++          workshop and showcase panels — unmounted, records preserved; photo uploads; retailer buy links (money off);
++          tool rental/buy price estimates; safety score or clear-to-start verdict; manifest label held for the Home pass.
++        </p>
++      </footer>
+     </div>
+   );
+ }
+diff --git a/concord-frontend/tests/diy-drawer.test.tsx b/concord-frontend/tests/diy-drawer.test.tsx
+new file mode 100644
+index 0000000000..d54b63746b
+--- /dev/null
++++ b/concord-frontend/tests/diy-drawer.test.tsx
+@@ -0,0 +1,91 @@
++/**
++ * DIY — The Workbench Drawer frontend pins (approved 2026-12-22).
++ * Rooms once; progress from confirmed ticks (2/6 = 33%); materials
++ * have/need + source tags; step safety attached; Trades/Calendar
++ * honesty; no retailer buy links, no safety score.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import { DiyWorkbench } from '@/components/diy/DiyWorkbench';
++
++const project = {
++  id: 'p1', name: 'Fix the garden gate', category: 'Outdoor', difficulty: 'beginner',
++  estimatedHours: 2, status: 'in_progress', progressPct: 33, completeSteps: 2, stepCount: 6,
++  bomLineCount: 2, bomOwnedCount: 1, materialsCost: 11, toBuyCost: 3, published: false,
++  steps: [
++    { id: 's1', order: 1, title: 'Check the gate', text: 'Look it over', complete: true, estimatedMinutes: 10, tools: [], safetyNote: '' },
++    { id: 's2', order: 2, title: 'Tighten the hinges', text: 'Screwdriver', complete: true, estimatedMinutes: 15, tools: ['screwdriver'], safetyNote: '' },
++    { id: 's3', order: 3, title: 'Sand the rough edges', text: 'Sand with the grain', complete: false, estimatedMinutes: 20, tools: ['sander', 'dust mask'], safetyNote: 'Wear a dust mask — sanding creates fine dust.' },
++    { id: 's4', order: 4, title: 'Fill small gaps', text: 'Filler', complete: false, estimatedMinutes: 10, tools: [], safetyNote: '' },
++    { id: 's5', order: 5, title: 'Paint or stain', text: 'Two coats', complete: false, estimatedMinutes: 30, tools: [], safetyNote: '' },
++    { id: 's6', order: 6, title: 'Put it back up', text: 'Rehang', complete: false, estimatedMinutes: 15, tools: [], safetyNote: '' },
++  ],
++  bom: [
++    { id: 'b1', item: 'Wood filler', quantity: 1, unit: 'tub', unitPrice: 8, supplier: 'Already at home', owned: true },
++    { id: 'b2', item: 'Sandpaper 120 grit', quantity: 2, unit: 'sheet', unitPrice: 1.5, supplier: 'Marketplace', owned: false },
++  ],
++  measurements: [{ id: 'm1', label: 'Gate width', value: 92, unit: 'cm', source: 'tape measure', recordedAt: '2026-12-24T00:00:00Z' }],
++  cutList: null, tradesJob: null,
++};
++const ok = (result: any, note?: string) => Promise.resolve({ data: { ok: true, result: { ok: true, result, note } } });
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation((_d: string, name: string) => {
++    switch (name) {
++      case 'drawer-board': return ok({
++        projects: [project], catalog: [], settings: { currency: '', ownedTools: ['drill'] },
++        aggregate: { projects: 1, inProgress: 1, planning: 0, completed: 0, stepsDone: 2, stepsTotal: 6, materialsHave: 1, materialsNeed: 1 },
++      });
++      case 'safetyCheck': return ok({ riskLevel: 'moderate', requiredPPE: ['safety glasses', 'dust mask'], hazards: ['sander: Flying debris'], precautions: ['Secure workpiece with clamps'], firstAid: ['Keep first aid kit accessible'] });
++      default: return ok({});
++    }
++  });
++});
++
++describe('DIY Workbench Drawer', () => {
++  it('rooms once, tray progress 2 of 6 = 33%, have/need counts', async () => {
++    render(<DiyWorkbench />);
++    expect(await screen.findByText('Fix the garden gate')).toBeTruthy();
++    for (const label of ['Projects', 'Steps', 'Materials', 'Safety', 'Done']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.getByText(/2 of 6 steps done · 33%/)).toBeTruthy();
++    expect(screen.queryByText(/50%/)).toBeNull();
++    expect(screen.getByText(/Materials: 1 have · 1 need/)).toBeTruthy();
++  });
++
++  it('step runner: you-are-here, safety on its step, tools chips, measurement stated', async () => {
++    render(<DiyWorkbench />);
++    await screen.findByText('Fix the garden gate');
++    fireEvent.click(screen.getByRole('button', { name: 'Steps' }));
++    expect(screen.getByText('You are here')).toBeTruthy();
++    expect(screen.getByText(/Step 3 of 6 · 2 ticked so far/)).toBeTruthy();
++    expect(screen.getAllByText(/Wear a dust mask/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getByRole('button', { name: /Done — next step/ })).toBeTruthy();
++    expect(screen.getByText(/92 cm/)).toBeTruthy();
++    expect(screen.getByText(/tape measure/)).toBeTruthy();
++    expect(screen.getByText(/Too big for DIY\?/)).toBeTruthy();
++    expect(screen.getByText(/No tradesperson is contacted/)).toBeTruthy();
++  });
++
++  it('materials have/need with source tags, no buy links; safety has no score', async () => {
++    render(<DiyWorkbench />);
++    await screen.findByText('Fix the garden gate');
++    fireEvent.click(screen.getByRole('button', { name: 'Materials' }));
++    expect(screen.getByText('Wood filler')).toBeTruthy();
++    expect(screen.getAllByText('Have').length).toBeGreaterThanOrEqual(1);
++    expect(screen.getAllByText('Need').length).toBeGreaterThanOrEqual(1);
++    expect(screen.getByText(/Concord sells nothing here/)).toBeTruthy();
++    expect(screen.queryByText(/Home Depot|Lowe|Amazon/)).toBeNull();
++    fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
++    expect(screen.getByText(/not a safety certification/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Run safety check' }));
++    expect(await screen.findByText(/Matched hazard level: moderate/)).toBeTruthy();
++    expect(screen.getByText(/No score is shown/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/diy.md b/docs/lens-dossiers/diy.md
+index c66d200061..0db4af4d67 100644
+--- a/docs/lens-dossiers/diy.md
++++ b/docs/lens-dossiers/diy.md
+@@ -1,90 +1,119 @@
+-# Lens dossier — DIY
+-
+-## 1. Purpose
+-A maker's notebook for home projects: project records, tool and
+-material inventories, step instructions, an idea board, a photo
+-gallery, and a Workshop where builds carry steps, a bill of
+-materials, a tool gate and a cut list. Data tier: "Simulated".
+-
+-## 2. Layout map
+-Eight views (with single-key shortcuts): Projects (1), Tools
+-(2), Materials (3), Instructions (4), Ideas (5), Gallery (6),
+-Dashboard (d), Workshop (w) — inside the Trades workspace nav
+-(Trades · Carpentry · Plumbing · Electrical · HVAC · Welding ·
+-Masonry · Construction · Home Improvement · DIY). A floating
+-"Start a project" button sits bottom-right.
+-- **Projects** — record cards (Activate / Delete), search,
+-  "Filter by status", "+ New" form.
+-- **Tools / Materials / Instructions / Ideas / Gallery** —
+-  per-type lists with their own "+ New" forms; empty states
+-  offer "Create First".
+-- **Dashboard** — stat cards (Total Items, Completed, Hours
+-  Spent, Total Cost).
+-- **Workshop** — My Builds / Remix Catalog; build cards open a
+-  detail with sub-tabs Steps, Materials (the BOM: total cost,
+-  owned value, still to buy), Tool Gate, Cut List, Insights;
+-  "New Project" creates a build.
+-Plus the shared Share & Publish and Export dialogs.
+-
+-## 3. Data
+-Server domain `diy`. Two record families: notebook items stored
+-per type (Project / Tool / Material / Instruction / Idea /
+-GalleryItem — the Projects view's records carry the union of the
+-family's fields), and Workshop builds stored as "projects"
+-records whose steps and BOM are EMBEDDED arrays inside the
+-build record (not standalone records). The lens export (JSON +
+-CSV) emits exactly the stored records: notebook items under
+-their type, builds under type "projects" with steps and bom
+-riding inside — no record's data is omitted, but steps and BOM
+-entries never appear as top-level export rows. A Quick Capture
+-in this lens is stored as a "capture" record that exports but
+-surfaces in no view.
+-
+-## 4. Core actions
+-- Track a project end-to-end — WORKING (create, edit, activate,
+-  delete; the walk's probe was created, edited and deleted).
+-- Run a Workshop build with steps and a BOM — WORKING (the
+-  fixture build shows 1/1 steps, BOM totals, tool gate).
+-- Export everything — WORKING (both formats carry every stored
+-  record; builds carry their steps/BOM embedded — see Data).
+-- Dismiss any form or dialog with Escape — WORKING (all six
+-  walked surfaces closed on a single Escape: New/Edit Project,
+-  New Instruction, Workshop new build, Share, Export).
+-- Keep tool/material/idea inventories — present (empty on the
+-  walked accounts).
+-
+-## 5. Check specs
+-CS-diy-fix-diy-006 (export coverage, files read first-hand) ·
+-CS-diy-fix-diy-007 (Escape × 6 surfaces) · CS-diy-fix-diy-008
+-(390×844 nav/FAB) · CS-diy-fix-diy-010 (DOM a11y legs). Sibling
+-specs from earlier passes ride the sweep record; FIX-diy-009 was
+-verified in B9's post-queue grading set.
+-
+-## 6. Known gaps
+-- Project deletes fire with NO confirmation step (the walk's
+-  probe vanished on one click) — the same no-confirm pattern
+-  recorded in the government lens.
+-- The Dashboard renders its four stat cards TWICE in two
+-  identical rows.
+-- A "capture" record exists in the account's data and exports,
+-  but no view surfaces it — an invisible record class.
+-- Export type taxonomy is inconsistent: the notebook project is
+-  type "Project" while a Workshop build is type "projects";
+-  consumers must know both spellings.
+-- FIX-diy-010's Lighthouse score itself (87 at sweep time)
+-  stands unmeasured in this seat's toolset; its DOM legs
+-  (unlabeled selects, small targets) measured clean on the
+-  walked view.
+-- At 390×844 the Trades workspace strip clips past Plumbing
+-  and scrolls (848 vs 115 visible) — the fleet-wide
+-  clipped-but-scrollable form; the FAB-versus-empty-state-card
+-  leg of FIX-diy-008 was not isolated in measurement.
+-
+-## 7. Redesign notes
+-- Eight views plus a ten-stop workspace nav is heavy for a
+-  notebook; Tools/Materials/Instructions/Ideas/Gallery are one
+-  list pattern in five costumes.
+-- The Workshop is the lens's richest surface and its records
+-  are a different species from the notebook's — the two halves
+-  share a stats strip but not a vocabulary. No visual decisions
+-  recorded here — look and feel are the founder's.
++# DIY — The Workbench Drawer dossier
++
++## 1. Identity and approved look
++
++Picked A — The Workbench Drawer, Ramaj 2026-12-22 12:22 ET; final
++line in `~/workspace/lens-redesign/diy/APPROVED-LOOK.md`:
++**"Workbench Drawer approved Ramaj 2026-12-22 12:33 ET."** Concept:
++`concept-workbenchdrawer.webp` (held outside repo; include in
++later PR). DIY is a room inside Home: `/lenses/diy` redirects to
++`/lenses/household?room=Workshop`, and the drawer replaces the
++`DiyWorkbench` component Household mounts — Household files
++untouched. Beech drawer trays with divider/handle language, cream
++enamel, sage, workshop-orange sole primary, drawer-front ecosystem
++footer. Rooms once: Projects · Steps · Materials · Safety · Done;
++active room always agrees with what is shown.
++
++## 2. Product job and standalone use
++
++Plan and run a home project end to end: project trays with real
++progress, a step runner (first unticked step, tools chips, safety
++strip on its step, session timer, sole orange Done — next step),
++materials have/need with source tags and entered-price totals, cut
++list packing, cost estimate with stated allowances, tool gate
++against your stated toolbox, rule-based safety checklist,
++measurements with units, publish/fork remix, export/import, and a
++"Too big for DIY?" handoff to Trades. Someone who never heard of
++Concord can fix the gate with it.
++
++## 3. Data model, provenance, and legacy preservation
++
++Existing `server/domains/diy.js` substrate kept whole: projects,
++steps, BOM, cut-list save, tool gate, facets, publish/unpublish/
++browse/fork, plus pure-compute estimateProject / cutList /
++toolCheck / safetyCheck / buildTimeEstimate fed from the project's
++own records. Drawer adds `drawer-board/settings/step-meta/
++measurement/export/import/trades/calendar` in the same domain
++file: per-user settings (currency, owned tools), step tools +
++safetyNote on the step record, project measurements, transfer
++receipts. App-own files only: diy domain, DiyWorkbench component,
++tests, this dossier. No shared menu/top/Home/manifest/hooks; no
++new font. Old DiyLibraryPanel / ProjectWorkshop / DiyShowcase
++remain in tree unmounted do-not-rewire; library notebook DTU
++records (Project/Tool/Material/Instruction/Idea/GalleryItem)
++preserved, named unsurfaced. Export carries provenance; import
++dedupes by name, names rejected rows, imported steps/materials
++keep their stated complete/owned flags.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Progress is server-confirmed ticks only: 2 of 6 = 33%, never
++  current-step math. Done ticks only when tapped; undo unticks.
++- Materials have/need follow the owned flag even while a step uses
++  the material; source tags are operator-stated or "source not
++  stated". Prices operator-entered; currency operator-chosen
++  3-letter code or absent (plain numbers); no locale assumed.
++  Estimate shows 10% waste + difficulty contingency as stated
++  allowances, labour only with your hours and rate — not quotes.
++  Money off: nothing bought here, retailer search links from the
++  old workshop not surfaced, no rental/buy price estimates shown.
++- Cut list: stock length operator-stated (no 8-foot assumption),
++  inches labelled, 1/8" kerf included and stated, inputs saved.
++- Build time: your step minutes × stated difficulty multiplier +
++  15% setup/cleanup, labelled estimate. Session timer is on-device
++  and not recorded as build time.
++- Safety: rule-based checklist from step tools + materials; PPE,
++  hazards, precautions shown; hazard level is a matched-rule count
++  with basis, no safety score, no clear-to-start verdict, not a
++  certification; electrical/gas/structural/roof work directed to a
++  pro. Step warnings attach to their step and survive ticking.
++- Measurements user-stated with required unit and how-measured;
++  Concord did not measure them. Tool gate matches names against
++  your stated toolbox; condition as recorded, nothing inspected.
++- Projects owner-scoped; publish is explicit and withdrawable;
++  fork starts unticked with materials as need, provenance kept.
++
++## 5. Ecosystem connections
++
++Counted: Trades escape hatch — customer found-or-created and job
++created on the user's own Trades desk via existing dispatch,
++description carries project summary + drawer provenance, receipt
++dedupes repeat sends, verified job number returned; absent/failed
++dispatch is record-only and says not sent. No tradesperson is
++contacted and no quote exists until Trades does that work.
++Calendar build session via existing dispatch, confirmed + deduped
++by date + title, no push claimed. Link-only, labelled, not
++counted: ConKay measure, Marketplace materials, Photos (step
++photo URL only, no upload). Export download content-verified;
++import dedupe walked.
++
++## 6. Unsurfaced and unbuilt, named
++
++Old library notebook items and workshop/showcase panels
++(unmounted, records preserved); photo uploads; retailer buy links
++and tool rental/buy estimates (money off / invented prices);
++safety score and clear-to-start verdict (refused by design);
++facets browse chips (aggregate counts shown instead); toolCheck
++compute macro (tool gate covers it from real records); manifest
++label held for the Home pass; concept binary held for the PR.
++
++## 7. Verification
++
++Pins first: `server/tests/diy-drawer-honesty.test.js` (tick-only
++progress 33%, currency validation/isolation, step-meta attachment,
++measurement unit/user-stated, export provenance/owner scope,
++import dedupe/rejections, Trades confirm/dedupe/record-only,
++Calendar confirm/dedupe/impossible date). Frontend pins in
++`diy-drawer.test.tsx`; existing diy-return-legs + build-time
++suites stay green against unmounted panels. Exact-final populated
++TEST walk in the Household Workshop room, fresh-load true-390
++every DIY room, export/import verified, concept side-by-side +
++critique in `~/workspace/diy-build/`. Exact counts in the
++overnight queue log entry for this lens.
++
++## 8. Product Standard classification
++
++**Not ready.** Local held build only. Readiness requires a later
++push choice after the Home/stack clears, Ramaj merge + deploy,
++and an independent live second walk on desktop plus fresh-load
++390px. Until then: built and proven locally, nothing more claimed.
+diff --git a/docs/lens-handoffs/diy-handoff.md b/docs/lens-handoffs/diy-handoff.md
+new file mode 100644
+index 0000000000..74800608eb
+--- /dev/null
++++ b/docs/lens-handoffs/diy-handoff.md
+@@ -0,0 +1,65 @@
++# Handoff — DIY · The Workbench Drawer (`redesign/diy`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: DIY
++- GitHub branch: `redesign/diy` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `71a913e84f8b96d0c589aac3c15343b84e8fe664`
++- Base main: `ff15714e64067496de3c6c3908dc20e2881a6469`
++- Approved look: `~/workspace/lens-redesign/diy/APPROVED-LOOK.md`
++- Concept picture: `concept-workbenchdrawer.webp` in `~/workspace/lens-redesign/diy/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/diy-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/components/diy/DiyWorkbench.tsx` (M)
++- `concord-frontend/tests/diy-drawer.test.tsx` (A)
++- `docs/lens-dossiers/diy.md` (M)
++- `server/domains/diy.js` (M)
++- `server/tests/diy-drawer-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/diy-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## DIY — The Workbench Drawer (Tier 1) DONE local
++- Branch `local/diy-held-20261224`, head `71a913e84f8b96d0c589aac3c15343b84e8fe664`, base/main `ff15714e64067496de3c6c3908dc20e2881a6469`. Main moved during build (Home/adaptive-workspace #3377 merged, 3f9ca16c1c → ff15714e6); DIY commit cherry-picked clean onto new main (no DIY/Household files in the move), tests + exact-final walk rerun on new base. Local only, no push/PR.
++- 5 files: `server/domains/diy.js` (drawer-board/settings/step-meta/measurement/export/import/trades/calendar beside existing project/step/BOM/cutlist/tool-gate/publish/fork + compute macros), `server/tests/diy-drawer-honesty.test.js`, `components/diy/DiyWorkbench.tsx` (drawer replaces Workshop-room component Household mounts; Household files untouched, `/lenses/diy` redirect unchanged), `tests/diy-drawer.test.tsx`, dossier rewritten 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Workbench Drawer Ramaj 2026-12-22 12:33 ET. Rooms Projects · Steps · Materials · Safety · Done once; beech trays, cream/sage, workshop-orange sole primary; progress confirmed ticks only (walk 1/3=33%); step runner you-are-here/tools/safety-on-step/timer/Done-next; materials have/need + source tags + entered-price totals in operator currency; cut list operator stock + kerf stated; estimate waste/contingency basis; tool gate blocked-then-clear vs stated toolbox; safety rule checklist no score/no clear verdict; measurements user-stated with unit.
++- Proof: exact-final populated TEST walk 20/20 on new main (`drawer00680489`, Trades JOB confirmed+deduped, Calendar confirmed+deduped, export content-verified, import deduped) after second polish + notice-envelope and Calendar-dispatch fixes the walk caught; fresh-load true-390 every DIY room overflow 0; server 26/26 (6 new pins + domain parity); frontend 13/13 (3 new + return-legs + build-time); ESLint touched 0 errors/35 warnings; zero page errors; full typecheck not claimed.
++- Held/unbuilt: manifest/Home pass (Home now merged — recheck at push time), concept binary for PR, old library notebook DTU records + workshop/showcase panels unmounted preserved, photo uploads (URL only), retailer buy links + rental/buy estimates (money off), safety score/clear verdict refused by design, facets chips. ConKay/Marketplace/Photos link-only; Trades + Calendar counted.
++- Evidence: `~/workspace/diy-build/screenshots/00-concept-vs-build.png` + 01–07, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`.
++- Count basis 50 incl. Restaurant: done 8, remaining 42 of 50 (Tier 1: 9, Tier 3: 33), next Creator. Quality checkpoint 2 due after Creator/Voice/Fashion (5 since checkpoint 1: Whiteboard/Forecast/DIY/Creator/Voice — recount at Fashion). Not ready: later push choice, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `DIY: The Workbench Drawer (held redesign, money off)`
++
++Body outline:
++- One app: DIY redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/diy.js b/server/domains/diy.js
+index a186780207..ca24150542 100644
+--- a/server/domains/diy.js
++++ b/server/domains/diy.js
+@@ -845,4 +845,248 @@ export default function registerDIYActions(registerLensAction) {
+     saveDIY();
+     return { ok: true, result: { project: projectSummary(fork), forkedFrom: fork.forkedFrom } };
+   });
++  // ─── The Workbench Drawer (approved Ramaj 2026-12-22) ──────────────
++  // Drawer board/settings/step-meta/measurements/export/import plus
++  // Trades escape hatch and Calendar session transfers. Progress is
++  // confirmed ticks only (projectSummary); currency operator-chosen
++  // or absent; measurements user-stated with unit; transfers are
++  // server-confirmed + deduped or plainly record-only.
++  function drawerSettings(s, userId) {
++    if (!(s.drawerSettings instanceof Map)) s.drawerSettings = new Map();
++    if (!s.drawerSettings.has(userId)) s.drawerSettings.set(userId, { currency: "", ownedTools: [] });
++    return s.drawerSettings.get(userId);
++  }
++  function drawerReceipts(s) {
++    if (!(s.drawerReceipts instanceof Map)) s.drawerReceipts = new Map();
++    return s.drawerReceipts;
++  }
++  function drawerCall(ctx, key, params) {
++    const fn = globalThis.__concordLensActions?.get?.(key);
++    return typeof fn === "function" ? fn(ctx, { id: null, data: params, meta: {} }, params) : null;
++  }
++  function drawerProjectView(p) {
++    const sum = projectSummary(p);
++    return { ...sum, measurements: p.measurements || [], tradesJob: p.tradesJob || null };
++  }
++
++  registerLensAction("diy", "drawer-board", (ctx, _a, _params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = diyActor(ctx);
++    const projects = diyProjects(s, userId).map(drawerProjectView);
++    const catalog = [...s.published.values()].map((entry) => ({
++      projectId: entry.project.id, name: entry.project.name, category: entry.project.category,
++      difficulty: entry.project.difficulty, estimatedHours: entry.project.estimatedHours,
++      stepCount: (entry.project.steps || []).length, publishedAt: entry.publishedAt,
++      isMine: entry.owner === userId,
++    }));
++    return { ok: true, result: {
++      projects, catalog, settings: drawerSettings(s, userId),
++      aggregate: {
++        projects: projects.length,
++        inProgress: projects.filter((p) => p.status === "in_progress").length,
++        planning: projects.filter((p) => p.status === "planning").length,
++        completed: projects.filter((p) => p.status === "completed").length,
++        stepsDone: projects.reduce((n, p) => n + p.completeSteps, 0),
++        stepsTotal: projects.reduce((n, p) => n + p.stepCount, 0),
++        materialsHave: projects.reduce((n, p) => n + p.bomOwnedCount, 0),
++        materialsNeed: projects.reduce((n, p) => n + (p.bomLineCount - p.bomOwnedCount), 0),
++      },
++      note: "Progress counts server-confirmed step ticks only. Materials have/need follow the owned flag on each line.",
++    } };
++  });
++
++  registerLensAction("diy", "drawer-settings", (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const settings = drawerSettings(s, diyActor(ctx));
++    if (params.currency !== undefined) {
++      const cur = diyClean(params.currency, 8).toUpperCase();
++      if (cur && !/^[A-Z]{3}$/.test(cur)) return { ok: false, error: "Currency must be a 3-letter code (e.g. USD) or blank for no currency — prices are operator-entered either way." };
++      settings.currency = cur;
++    }
++    if (params.ownedTools !== undefined) {
++      settings.ownedTools = (Array.isArray(params.ownedTools) ? params.ownedTools : [])
++        .map((t) => diyClean(t, 80)).filter(Boolean).slice(0, 60);
++    }
++    saveDIY();
++    return { ok: true, result: { settings }, note: settings.currency
++      ? `Prices shown in ${settings.currency} — the code you chose; amounts are the ones you entered.`
++      : "No currency chosen — amounts show as plain entered numbers." };
++  });
++
++  registerLensAction("diy", "drawer-step-meta", (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const p = findProject(s, diyActor(ctx), params.projectId);
++    if (!p) return { ok: false, error: "project not found" };
++    const step = (p.steps || []).find((st) => st.id === params.stepId);
++    if (!step) return { ok: false, error: "step not found" };
++    if (params.tools !== undefined) {
++      step.tools = (Array.isArray(params.tools) ? params.tools : []).map((t) => diyClean(t, 80)).filter(Boolean).slice(0, 12);
++    }
++    if (params.safetyNote !== undefined) step.safetyNote = diyClean(params.safetyNote, 300);
++    saveDIY();
++    return { ok: true, result: { project: drawerProjectView(p), step },
++      note: "Tools and safety note saved on this step — the warning travels with the step it applies to." };
++  });
++
++  registerLensAction("diy", "drawer-measurement", (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const p = findProject(s, diyActor(ctx), params.projectId);
++    if (!p) return { ok: false, error: "project not found" };
++    if (params.deleteId) {
++      p.measurements = (p.measurements || []).filter((m) => m.id !== params.deleteId);
++      saveDIY();
++      return { ok: true, result: { project: drawerProjectView(p) }, note: "Measurement removed." };
++    }
++    const label = diyClean(params.label, 80);
++    const unit = diyClean(params.unit, 12);
++    const value = Number(params.value);
++    if (!label) return { ok: false, error: "Name the measurement (e.g. Gate width)." };
++    if (!unit) return { ok: false, error: "Give the unit (cm, in, mm…) — a bare number is not a measurement." };
++    if (!Number.isFinite(value)) return { ok: false, error: "Measurement value must be a number." };
++    if (!Array.isArray(p.measurements)) p.measurements = [];
++    const measurement = { id: diyId("meas"), label, value, unit, source: diyClean(params.source, 80) || "recorded by you", recordedAt: new Date().toISOString() };
++    p.measurements.push(measurement);
++    saveDIY();
++    return { ok: true, result: { project: drawerProjectView(p), measurement },
++      note: `${label}: ${value} ${unit}, recorded by you${measurement.source !== "recorded by you" ? ` (${measurement.source}, as stated)` : ""}. Concord did not measure it.` };
++  });
++
++  registerLensAction("diy", "drawer-export", (ctx, _a, _params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = diyActor(ctx);
++    const payload = {
++      provenance: "Provenance: DIY (The Workbench Drawer) export — your projects with steps, materials, measurements and settings. Prices are operator-entered in your chosen currency; progress is confirmed step ticks.",
++      exportedAt: new Date().toISOString(),
++      settings: drawerSettings(s, userId),
++      projects: diyProjects(s, userId).map((p) => ({
++        name: p.name, category: p.category, difficulty: p.difficulty, description: p.description,
++        estimatedHours: p.estimatedHours, tags: p.tags, status: p.status,
++        steps: (p.steps || []).map((st) => ({ title: st.title, text: st.text, estimatedMinutes: st.estimatedMinutes, complete: !!st.complete, tools: st.tools || [], safetyNote: st.safetyNote || "" })),
++        bom: (p.bom || []).map((b) => ({ item: b.item, quantity: b.quantity, unit: b.unit, unitPrice: b.unitPrice, supplier: b.supplier, owned: !!b.owned })),
++        measurements: p.measurements || [], cutList: p.cutList || null,
++      })),
++    };
++    return { ok: true, result: { filename: "diy-workbench-drawer.json", content: JSON.stringify(payload, null, 2) } };
++  });
++
++  registerLensAction("diy", "drawer-import", (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = diyActor(ctx);
++    const rows = Array.isArray(params.projects) ? params.projects : null;
++    if (!rows) return { ok: false, error: "Import needs a projects array (a Workbench Drawer export works)." };
++    const mine = diyProjects(s, userId);
++    let imported = 0, deduped = 0;
++    const rejected = [];
++    rows.forEach((row, i) => {
++      const name = diyClean(row?.name, 200);
++      if (!name) { rejected.push(`row ${i + 1}: no project name`); return; }
++      if (mine.some((p) => p.name.toLowerCase() === name.toLowerCase())) { deduped++; return; }
++      const project = {
++        id: diyId("proj"), name,
++        category: diyClean(row.category, 60) || "Other",
++        difficulty: DIFFICULTIES.includes(String(row.difficulty).toLowerCase()) ? String(row.difficulty).toLowerCase() : "intermediate",
++        description: diyClean(row.description, 2000),
++        estimatedHours: Math.max(0, diyNum(row.estimatedHours)),
++        tags: Array.isArray(row.tags) ? row.tags.map((t) => diyClean(t, 40)).filter(Boolean).slice(0, 12) : [],
++        steps: (Array.isArray(row.steps) ? row.steps : []).slice(0, 200).map((st, idx) => ({
++          id: diyId("step"), order: idx + 1,
++          title: diyClean(st?.title, 160) || `Step ${idx + 1}`,
++          text: diyClean(st?.text, 2000), photoUrl: "", resultPhotoUrl: "",
++          estimatedMinutes: Math.max(0, Math.round(diyNum(st?.estimatedMinutes))),
++          complete: !!st?.complete, completedAt: st?.complete ? new Date().toISOString() : null,
++          tools: Array.isArray(st?.tools) ? st.tools.map((t) => diyClean(t, 80)).filter(Boolean).slice(0, 12) : [],
++          safetyNote: diyClean(st?.safetyNote, 300),
++        })),
++        bom: (Array.isArray(row.bom) ? row.bom : []).slice(0, 200).filter((b) => diyClean(b?.item, 200)).map((b) => ({
++          id: diyId("bom"), item: diyClean(b.item, 200),
++          quantity: Math.max(0, diyNum(b.quantity) || 1), unit: diyClean(b.unit, 20) || "pcs",
++          unitPrice: Math.max(0, diyNum(b.unitPrice)), supplier: diyClean(b.supplier, 120),
++          owned: !!b.owned, links: shoppingLinks(diyClean(b.item, 200)),
++        })),
++        measurements: Array.isArray(row.measurements) ? row.measurements.filter((m) => diyClean(m?.label, 80) && diyClean(m?.unit, 12) && Number.isFinite(Number(m?.value))).map((m) => ({
++          id: diyId("meas"), label: diyClean(m.label, 80), value: Number(m.value), unit: diyClean(m.unit, 12),
++          source: diyClean(m.source, 80) || "recorded by you", recordedAt: new Date().toISOString(),
++        })) : [],
++        cutList: null, status: "planning", forkedFrom: null, createdAt: new Date().toISOString(),
++      };
++      const done = project.steps.filter((st) => st.complete).length;
++      project.status = done === 0 ? "planning" : done >= project.steps.length && project.steps.length > 0 ? "completed" : "in_progress";
++      mine.push(project);
++      imported++;
++    });
++    saveDIY();
++    return { ok: true, result: { imported, deduped, rejected },
++      note: `Import: ${imported} imported, ${deduped} already in your drawer (deduped by name), ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}.` };
++  });
++
++  registerLensAction("diy", "drawer-trades", async (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = diyActor(ctx);
++    const p = findProject(s, userId, params.projectId);
++    if (!p) return { ok: false, error: "project not found" };
++    const receipts = drawerReceipts(s);
++    const key = `trades:${userId}:${p.id}`;
++    if (receipts.has(key)) {
++      const r = receipts.get(key);
++      return { ok: true, result: { confirmed: true, deduped: true, jobNumber: r.jobNumber },
++        note: `Already in Trades as ${r.jobNumber} — sending again made no duplicate. Nothing was sent to any tradesperson; the job sits on your own Trades desk.` };
++    }
++    const customerName = diyClean(params.customerName, 120) || "Me (DIY handoff)";
++    const listed = await drawerCall(ctx, "trades.customer-list", {});
++    let customer = (listed?.result?.customers || []).find((c) => String(c.name).toLowerCase() === customerName.toLowerCase()) || null;
++    if (!customer) {
++      const created = await drawerCall(ctx, "trades.customer-upsert", { name: customerName, notes: "Created from DIY Workbench Drawer handoff." });
++      customer = created?.result?.customer || null;
++    }
++    if (!customer) {
++      return { ok: true, result: { confirmed: false, recordOnly: true },
++        note: "Trades did not confirm — record-only here, not sent anywhere. Your project is unchanged; try again or open Trades." };
++    }
++    const summary = projectSummary(p);
++    const description = `Too big for DIY: "${p.name}" (${p.category}, ${p.difficulty}, est. ${p.estimatedHours}h, ${summary.completeSteps}/${summary.stepCount} steps done, ${summary.bomLineCount - summary.bomOwnedCount} materials still needed). Handed over from DIY (The Workbench Drawer) project ${p.id}; original stays in the drawer. Quote requested — no price agreed here.`.slice(0, 500);
++    const jobRes = await drawerCall(ctx, "trades.job-create", { customerId: customer.id, description, estimatedHours: p.estimatedHours });
++    const job = jobRes?.result?.job;
++    if (!job) {
++      return { ok: true, result: { confirmed: false, recordOnly: true },
++        note: "Trades did not confirm the job — record-only here, not sent anywhere." };
++    }
++    receipts.set(key, { jobId: job.id, jobNumber: job.number, at: new Date().toISOString() });
++    p.tradesJob = { jobId: job.id, jobNumber: job.number, handedOverAt: new Date().toISOString() };
++    saveDIY();
++    return { ok: true, result: { confirmed: true, deduped: false, jobNumber: job.number, jobId: job.id },
++      note: `In Trades as ${job.number} on your own desk, with the project summary attached. No tradesperson was contacted and no quote exists yet — that happens in Trades.` };
++  });
++
++  registerLensAction("diy", "drawer-calendar", async (ctx, _a, params = {}) => {
++    const s = getDIYState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = diyActor(ctx);
++    const p = findProject(s, userId, params.projectId);
++    if (!p) return { ok: false, error: "project not found" };
++    const date = diyClean(params.date, 10);
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const valid = m && (() => { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; })();
++    if (!valid) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the build session." };
++    const title = diyClean(params.title, 120) || `Build session: ${p.name}`;
++    const receipts = drawerReceipts(s);
++    const key = `calendar:${userId}:${date}:${title.toLowerCase()}`;
++    if (receipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true },
++        note: "Already in Calendar for that date and title — no duplicate made. No push reminder is claimed." };
++    }
++    const res = await drawerCall(ctx, "calendar.events-create", {
++      title,
++      start: `${date}T10:00:00.000Z`, end: `${date}T12:00:00.000Z`, allDay: false,
++      description: `DIY build session for "${p.name}" from The Workbench Drawer (project ${p.id}).`,
++    });
++    const event = res?.result?.event || res?.event;
++    if (!res?.ok || !event) {
++      return { ok: true, result: { confirmed: false, recordOnly: true },
++        note: "Calendar did not confirm — record-only here. No reminder is claimed." };
++    }
++    receipts.set(key, { eventId: event.id || null, at: new Date().toISOString() });
++    saveDIY();
++    return { ok: true, result: { confirmed: true, deduped: false },
++      note: `Build session in Calendar for ${date}. Server-confirmed and deduped; no push reminder is claimed.` };
++  });
++
+ }
+diff --git a/server/tests/diy-drawer-honesty.test.js b/server/tests/diy-drawer-honesty.test.js
+new file mode 100644
+index 0000000000..667f734d6e
+--- /dev/null
++++ b/server/tests/diy-drawer-honesty.test.js
+@@ -0,0 +1,132 @@
++// DIY Workbench Drawer honesty pins (approved Ramaj 2026-12-22).
++// Progress from confirmed ticks only; materials have/need agree with
++// owned flags; currency operator-chosen or absent; step safety/tools
++// attach to the step; measurements user-stated with unit; Trades and
++// Calendar transfers server-confirmed + deduped or record-only;
++// export provenance; import dedupe/rejections; isolation.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerDIYActions from "../domains/diy.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++const call = (name, ctx, params = {}) => {
++  const fn = ACTIONS.get(`diy.${name}`);
++  assert.ok(fn, `diy.${name} not registered`);
++  return fn(ctx, { id: null, data: params, meta: {} }, params);
++};
++const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
++const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
++
++before(() => { registerDIYActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function seedProject(ctx = ctxA) {
++  const p = call("project-create", ctx, { name: "Fix the garden gate", category: "Outdoor", difficulty: "beginner", estimatedHours: 2 }).result.project;
++  const steps = [];
++  for (const title of ["Check the gate", "Tighten the hinges", "Sand the rough edges", "Fill small gaps", "Paint or stain", "Put it back up"]) {
++    steps.push(call("step-add", ctx, { projectId: p.id, title, text: `Do: ${title}`, estimatedMinutes: 20 }).result.step);
++  }
++  call("bom-add", ctx, { projectId: p.id, item: "Wood filler", quantity: 1, unit: "tub", unitPrice: 8, supplier: "Already at home", owned: true });
++  call("bom-add", ctx, { projectId: p.id, item: "Sandpaper 120 grit", quantity: 2, unit: "sheet", unitPrice: 1.5, supplier: "Marketplace", owned: false });
++  return { p, steps };
++}
++
++describe("diy drawer honesty", () => {
++  it("progress counts confirmed ticks only: 2 of 6 is 33%, never current-step 50%", () => {
++    const { p, steps } = seedProject();
++    call("step-progress", ctxA, { projectId: p.id, stepId: steps[0].id, complete: true });
++    const r = call("step-progress", ctxA, { projectId: p.id, stepId: steps[1].id, complete: true });
++    assert.equal(r.result.project.completeSteps, 2);
++    assert.equal(r.result.project.progressPct, 33);
++    const board = call("drawer-board", ctxA, {});
++    assert.equal(board.result.aggregate.inProgress, 1);
++    assert.equal(board.result.aggregate.stepsDone, 2);
++    assert.equal(board.result.aggregate.stepsTotal, 6);
++    assert.equal(board.result.aggregate.materialsNeed, 1);
++    assert.equal(board.result.aggregate.materialsHave, 1);
++  });
++
++  it("currency operator-chosen or absent; invalid code refuses; owned tools stored as stated", () => {
++    assert.equal(call("drawer-board", ctxA, {}).result.settings.currency, "");
++    assert.equal(call("drawer-settings", ctxA, { currency: "dollars" }).ok, false);
++    const r = call("drawer-settings", ctxA, { currency: "usd", ownedTools: ["drill", "sander"] });
++    assert.equal(r.result.settings.currency, "USD");
++    assert.deepEqual(r.result.settings.ownedTools, ["drill", "sander"]);
++    assert.equal(call("drawer-board", ctxB, {}).result.settings.currency, "");
++  });
++
++  it("step tools + safety note attach to that step only; measurement needs unit and is user-stated", () => {
++    const { p, steps } = seedProject();
++    const r = call("drawer-step-meta", ctxA, { projectId: p.id, stepId: steps[2].id, tools: ["sander", "dust mask"], safetyNote: "Wear a dust mask — sanding creates fine dust." });
++    assert.deepEqual(r.result.step.tools, ["sander", "dust mask"]);
++    assert.match(r.result.step.safetyNote, /dust mask/);
++    const board = call("drawer-board", ctxA, {});
++    assert.equal(board.result.projects[0].steps[0].safetyNote || "", "");
++    assert.equal(call("drawer-measurement", ctxA, { projectId: p.id, label: "Gate width", value: 92 }).ok, false);
++    const m = call("drawer-measurement", ctxA, { projectId: p.id, label: "Gate width", value: 92, unit: "cm", source: "tape measure" });
++    assert.equal(m.result.measurement.value, 92);
++    assert.match(m.note, /recorded by you/i);
++    assert.equal(call("drawer-measurement", ctxB, { projectId: p.id, label: "X", value: 1, unit: "cm" }).ok, false);
++  });
++
++  it("export provenance own-only; import dedupes by name and names rejections", () => {
++    seedProject();
++    const exp = call("drawer-export", ctxA, {});
++    const payload = JSON.parse(exp.result.content);
++    assert.match(payload.provenance, /^Provenance: DIY \(The Workbench Drawer\)/);
++    assert.equal(payload.projects.length, 1);
++    assert.equal(JSON.parse(call("drawer-export", ctxB, {}).result.content).projects.length, 0);
++    const imp = call("drawer-import", ctxA, { projects: [
++      { name: "Fix the garden gate", steps: [], bom: [] },
++      { name: "Build a shoe rack", difficulty: "beginner", steps: [{ title: "Cut sides", text: "Cut two sides" }], bom: [{ item: "Pine board", quantity: 2, unit: "board", unitPrice: 12, owned: false }] },
++      { steps: [] },
++    ] });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    const board = call("drawer-board", ctxA, {});
++    const rack = board.result.projects.find((x) => x.name === "Build a shoe rack");
++    assert.equal(rack.steps[0].complete, false);
++    assert.equal(rack.bom[0].owned, false);
++  });
++
++  it("Trades escape hatch: confirmed job with provenance, deduped; absent dispatch record-only", async () => {
++    const { p } = seedProject();
++    const noDispatch = await call("drawer-trades", ctxA, { projectId: p.id, customerName: "Me" });
++    assert.equal(noDispatch.result.confirmed, false);
++    assert.match(noDispatch.note, /record-only|not sent/i);
++    const calls = [];
++    globalThis.__concordLensActions = new Map([
++      ["trades.customer-list", async () => ({ ok: true, result: { customers: [] } })],
++      ["trades.customer-upsert", async (_c, _a, params) => { calls.push(["cust", params]); return { ok: true, result: { customer: { id: "cust1", name: params.name } } }; }],
++      ["trades.job-create", async (_c, _a, params) => { calls.push(["job", params]); return { ok: true, result: { job: { id: "job1", number: "JOB-00001" } } }; }],
++    ]);
++    const r = await call("drawer-trades", ctxA, { projectId: p.id, customerName: "Me" });
++    assert.equal(r.result.confirmed, true);
++    assert.equal(r.result.jobNumber, "JOB-00001");
++    assert.match(calls.find((c) => c[0] === "job")[1].description, /Fix the garden gate/);
++    assert.match(calls.find((c) => c[0] === "job")[1].description, /Workbench Drawer/);
++    const again = await call("drawer-trades", ctxA, { projectId: p.id, customerName: "Me" });
++    assert.equal(again.result.deduped, true);
++    assert.equal(calls.filter((c) => c[0] === "job").length, 1);
++  });
++
++  it("Calendar build session confirmed + deduped; impossible date refuses", async () => {
++    const { p } = seedProject();
++    assert.equal((await call("drawer-calendar", ctxA, { projectId: p.id, date: "2026-02-30" })).ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([
++      ["calendar.events-create", async () => { created++; return { ok: true, result: { event: { id: "ev1" } } }; }],
++    ]);
++    const r = await call("drawer-calendar", ctxA, { projectId: p.id, date: "2026-12-27" });
++    assert.equal(r.result.confirmed, true);
++    const again = await call("drawer-calendar", ctxA, { projectId: p.id, date: "2026-12-27" });
++    assert.equal(again.result.deduped, true);
++    assert.equal(created, 1);
++  });
++});

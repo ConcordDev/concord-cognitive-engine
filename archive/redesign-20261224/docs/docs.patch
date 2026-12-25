@@ -1,0 +1,2778 @@
+diff --git a/concord-frontend/app/lenses/docs/page.tsx b/concord-frontend/app/lenses/docs/page.tsx
+index 4a7e7e9fdc..cb97f1a2b8 100644
+--- a/concord-frontend/app/lenses/docs/page.tsx
++++ b/concord-frontend/app/lenses/docs/page.tsx
+@@ -1,200 +1,15 @@
+ 'use client';
+ 
+ /**
+- * Docs — one Notion/Confluence documentation app.
+- *
+- * Single `active` union drives the tab bar. Accordion toggles for
+- * DocsWorkspace / DocsToolingGallery are gone. Each view is a panel.
++ * Docs — The Herbarium (approved Ramaj 2026-12-22).
++ * Thin route shell only. Previous workspace/guide/analysis/API-hub/
++ * tooling panels remain in components/docs unmounted for this
++ * redesign (do not rewire presence/analysis/gallery surfaces here);
++ * existing pages, blocks, databases, versions, comments and shares
++ * read through the herb-* macros in server/domains/docs.js.
+  */
+-
+-import { useCallback, useMemo, useState, type ComponentType } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import {
+-  BookOpen,
+-  Layers,
+-  Zap,
+-  Code2,
+-  Plus,
+-  Wrench,
+-} from 'lucide-react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { ConnectiveTissueBar } from '@/components/lens/ConnectiveTissueBar';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import { cn } from '@/lib/utils';
+-import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
+-import { WorkspacePanel } from '@/components/docs/WorkspacePanel';
+-import { GuidePanel } from '@/components/docs/GuidePanel';
+-import { AnalysisPanel } from '@/components/docs/AnalysisPanel';
+-import { ApiHubPanel } from '@/components/docs/ApiHubPanel';
+-import { DocsToolingGallery } from '@/components/docs/DocsToolingGallery';
+-import { requestNewDoc } from '@/components/docs/DocsWorkspace';
+-import { getDocsPublishable } from '@/components/docs/docsSession';
+-import { loadDocsExportPayload } from '@/components/docs/exportPages';
+-
+-
+-type DocsView = 'workspace' | 'guide' | 'analysis' | 'hub' | 'tooling';
+-
+-const VIEWS: { id: DocsView; label: string; keys: string; hint: string; icon: typeof BookOpen }[] = [
+-  { id: 'workspace', label: 'Workspace', keys: '1', hint: 'Notion pages · blocks', icon: Layers },
+-  { id: 'guide', label: 'Guide', keys: '2', hint: 'Handbook sections', icon: BookOpen },
+-  { id: 'analysis', label: 'Analysis', keys: '3', hint: 'Readability · refs · diff', icon: Zap },
+-  { id: 'hub', label: 'API Hub', keys: '4', hint: 'Auto-generated API docs', icon: Code2 },
+-  { id: 'tooling', label: 'Tooling', keys: '5', hint: 'External reference gallery', icon: Wrench },
+-];
+-
+-function ToolingPanel() {
+-  return (
+-    <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-      <DocsToolingGallery />
+-    </section>
+-  );
+-}
+-
+-const PANELS: Record<DocsView, ComponentType> = {
+-  workspace: WorkspacePanel,
+-  guide: GuidePanel,
+-  analysis: AnalysisPanel,
+-  hub: ApiHubPanel,
+-  tooling: ToolingPanel,
+-};
++import Herbarium from '@/components/docs/Herbarium';
+ 
+ export default function DocsLensPage() {
+-  useLensNav('docs');
+-  useLensIdentity('docs');
+-  const {
+-    latestData: realtimeData,
+-    alerts: realtimeAlerts,
+-    insights: realtimeInsights,
+-    isLive,
+-    lastUpdated,
+-  } = useRealtimeLens('docs');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<DocsView>('workspace');
+-  const newDoc = useCallback(() => {
+-    setActive('workspace');
+-    requestNewDoc();
+-  }, []);
+-
+-  useLensCommand(
+-    [
+-      ...VIEWS.map((v) => ({
+-        id: `view-${v.id}`,
+-        keys: v.keys,
+-        description: `${v.label} — ${v.hint}`,
+-        category: 'navigation' as const,
+-        action: () => setActive(v.id),
+-      })),
+-      { id: 'new-doc', keys: 'n', description: 'New doc', category: 'actions' as const, action: newDoc },
+-    ],
+-    { lensId: 'docs' },
+-  );
+-
+-  const Panel = PANELS[active];
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
+-  );
+-
+-  return (
+-    <LensShell lensId="docs" asMain={false}>
+-
+-      <DepthBadge lensId="docs" size="sm" className="ml-2" />
+-      <a href="#docs-main" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">
+-        Skip to docs content
+-      </a>
+-      <div data-lens-theme="docs" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Docs</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton
+-              domain="docs"
+-              data={realtimeData || {}}
+-              prepare={() => loadDocsExportPayload(realtimeData)}
+-              compact
+-            />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded-full bg-yellow-500/10 px-2.5 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </div>
+-        </div>
+-
+-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Docs views" onKeyDown={onRovingTabsKeyDown}>
+-          {VIEWS.map((v, index) => {
+-            const Icon = v.icon;
+-            const on = active === v.id;
+-            return (
+-              <button
+-                key={v.id}
+-                type="button"
+-                onClick={() => setActive(v.id)}
+-                title={`${v.hint} (${v.keys})`}
+-                aria-current={on ? 'page' : undefined}
+-                tabIndex={rovingTabIndex(on, index, true)}
+-                className={cn(
+-                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {v.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/[0.05] px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <main id="docs-main">
+-          <AnimatePresence mode="wait">
+-            <motion.div key={active} {...motionProps}>
+-              <Panel />
+-            </motion.div>
+-          </AnimatePresence>
+-        </main>
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel
+-            domain="docs"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={realtimeInsights}
+-            compact
+-          />
+-        )}
+-
+-        <ConnectiveTissueBar lensId="docs" getPublishable={getDocsPublishable} />
+-        <CrossLensRecentsPanel lensId="docs" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
+-
+-        <button
+-          type="button"
+-          onClick={newDoc}
+-          title="New doc (N)"
+-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 min-h-[44px] max-w-[calc(100vw-6.5rem)] px-4 py-2.5 sm:px-6 sm:py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 lg:right-8"
+-        >
+-          <Plus className="h-4 w-4" />
+-          New doc
+-        </button>
+-      </div>
+-    </LensShell>
+-  );
++  return <Herbarium />;
+ }
+diff --git a/concord-frontend/components/docs/Herbarium.tsx b/concord-frontend/components/docs/Herbarium.tsx
+new file mode 100644
+index 0000000000..ebbb7bdaa7
+--- /dev/null
++++ b/concord-frontend/components/docs/Herbarium.tsx
+@@ -0,0 +1,1128 @@
++'use client';
++
++/**
++ * Docs — The Herbarium (approved Ramaj 2026-12-22).
++ * Archival white / cabinet grey, petrol sole primary action.
++ * Signature: a version slip pastes only on a server-confirmed
++ * snapshot; a loan tag appears only from real share state.
++ * Explicit save only — no autosave claim. Share links are read-only
++ * even when the recorded role says edit; invites are a list that
++ * grants and notifies nothing. Old Docs panels remain unmounted.
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'spaces' | 'pages' | 'databases' | 'captures' | 'shared';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'spaces', label: 'Spaces' }, { id: 'pages', label: 'Pages' },
++  { id: 'databases', label: 'Databases' }, { id: 'captures', label: 'Captures' },
++  { id: 'shared', label: 'Shared' },
++];
++const PETROL = '#0f766e';
++const BLOCK_TYPES = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulleted_list', 'numbered_list', 'todo', 'code', 'quote', 'callout', 'divider', 'toggle', 'table', 'embed'];
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('docs', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++
++const cabinet: React.CSSProperties = {
++  backgroundColor: '#f4f1ea',
++  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 31px, rgba(90,80,60,0.05) 31px 32px)',
++};
++const panel = 'rounded-md border border-[#d8d2c4] bg-[#fffdf8] shadow-[0_2px_8px_rgba(70,60,40,0.10)]';
++const inputCls = 'w-full rounded border border-[#c9c2b2] bg-white px-2.5 py-2 text-sm text-[#22201c] placeholder:text-[#8a8378] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/35';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b655a]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#22201c] bg-[#fffdf8] px-3 py-1.5 text-sm font-medium text-[#22201c] hover:bg-[#f4f1ea] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#6b655a] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-sm border border-[#d8d2c4] bg-[#f4f1ea] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#6b655a]';
++
++export default function Herbarium() {
++  const [room, setRoom] = useState<Room>('pages');
++  const [board, setBoard] = useState<any>(null);
++  const [detail, setDetail] = useState<any>(null);
++  const [selectedPageId, setSelectedPageId] = useState('');
++  const [selectedDbId, setSelectedDbId] = useState('');
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [searchQuery, setSearchQuery] = useState('');
++  const [searchResults, setSearchResults] = useState<any[] | null>(null);
++
++  const [draftTitle, setDraftTitle] = useState('');
++  const [draftBlocks, setDraftBlocks] = useState<any[]>([]);
++  const [newBlockType, setNewBlockType] = useState('paragraph');
++  const [spaceForm, setSpaceForm] = useState({ name: '', description: '' });
++  const [pageForm, setPageForm] = useState({ title: '', spaceId: '', parentId: '', templateId: '' });
++  const [versionLabel, setVersionLabel] = useState('');
++  const [commentForm, setCommentForm] = useState({ text: '', blockId: '', suggestedText: '' });
++  const [dbForm, setDbForm] = useState({ name: '', columns: 'Specimen | text\nStatus | select | Catalogued, Pressed, Collected\nCount | number\nPressed | checkbox\nDate | date' });
++  const [columnForm, setColumnForm] = useState({ name: '', type: 'text', options: '' });
++  const [rowCells, setRowCells] = useState<Record<string, any>>({});
++  const [editRowId, setEditRowId] = useState('');
++  const [captureForm, setCaptureForm] = useState({ kind: 'note', title: '', body: '', url: '' });
++  const [capturePage, setCapturePage] = useState<Record<string, string>>({});
++  const [shareForm, setShareForm] = useState({ pageId: '', visibility: 'private', role: 'view' });
++  const [inviteForm, setInviteForm] = useState({ invitee: '', role: 'view' });
++  const [calendarForm, setCalendarForm] = useState({ date: '', title: 'Docs page review' });
++  const [importText, setImportText] = useState('');
++  const [deleteConfirm, setDeleteConfirm] = useState('');
++  const [dbDeleteConfirm, setDbDeleteConfirm] = useState('');
++  const [assignForm, setAssignForm] = useState({ pageId: '', spaceId: '' });
++
++  const loadDetail = useCallback(async (pageId: string) => {
++    if (!pageId) { setDetail(null); return null; }
++    const d = await run('herb-page', { id: pageId });
++    setDetail(d);
++    setDraftTitle(d.page.title);
++    setDraftBlocks(JSON.parse(JSON.stringify(d.page.blocks || [])));
++    setShareForm((prev) => ({ ...prev, pageId, visibility: d.share.visibility, role: d.share.role }));
++    return d;
++  }, []);
++
++  const load = useCallback(async (keepPageId?: string) => {
++    const raw = await run('herb-board', {});
++    const b = {
++      spaces: [], pages: [], databases: [], captures: [], templates: [],
++      aggregate: null, note: '', ...(raw || {}),
++    };
++    setBoard(b);
++    const pageId = keepPageId && b.pages.some((p: any) => p.id === keepPageId)
++      ? keepPageId
++      : (selectedPageId && b.pages.some((p: any) => p.id === selectedPageId) ? selectedPageId : b.pages[0]?.id || '');
++    setSelectedPageId(pageId);
++    if (!selectedDbId && b.databases[0]) setSelectedDbId(b.databases[0].id);
++    if (pageId) await loadDetail(pageId);
++    else setDetail(null);
++    return b;
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [loadDetail]);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown> = {}, keepPageId?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      await load(keepPageId || selectedPageId);
++      setNotice(typeof r?.note === 'string' ? r.note : 'Saved — recorded on the server.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load, selectedPageId]);
++
++  const dirty = useMemo(() => {
++    if (!detail) return false;
++    return draftTitle !== detail.page.title
++      || JSON.stringify(draftBlocks) !== JSON.stringify(detail.page.blocks || []);
++  }, [detail, draftTitle, draftBlocks]);
++
++  const selectedDb = useMemo(
++    () => (board?.databases || []).find((d: any) => d.id === selectedDbId) || board?.databases?.[0] || null,
++    [board, selectedDbId],
++  );
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={cabinet} role="status">Opening the herbarium cabinet…</div>;
++  if (!board) return (
++    <div className="min-h-full p-6 text-sm" style={cabinet}>
++      <p role="alert">{error || 'The herbarium could not load.'}</p>
++      <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}
++        onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
++        Retry
++      </button>
++    </div>
++  );
++
++  const agg = board.aggregate;
++  const inbox = board.captures.filter((c: any) => c.status === 'inbox');
++  const filed = board.captures.filter((c: any) => c.status === 'filed');
++  const nextStep = agg.pages === 0
++    ? 'Next: create your first page — form-first, no silent Untitled pages.'
++    : dirty
++      ? 'Next: save this page. Unsaved edits are only in this editor — no autosave is claimed.'
++      : inbox.length > 0
++        ? `Next: file ${inbox.length} capture${inbox.length === 1 ? '' : 's'} from the inbox into a page.`
++        : agg.openTodos > 0
++          ? `Next: ${agg.openTodos} open checklist item${agg.openTodos === 1 ? '' : 's'} across your pages.`
++          : 'Cabinet in order. Save a version slip when wording should be kept.';
++
++  const selectPage = async (pageId: string) => {
++    setSelectedPageId(pageId);
++    setRoom('pages');
++    try { await loadDetail(pageId); } catch (e: any) { setError(String(e.message || e)); }
++  };
++  const savePage = () => act('herb-page-save', { id: selectedPageId, title: draftTitle, blocks: draftBlocks }, selectedPageId);
++  const doSearch = async () => {
++    setBusy(true); setError('');
++    try {
++      const r = await run('herb-search', { query: searchQuery });
++      setSearchResults(r.results || []);
++      setNotice(r.note || `${r.count} matches.`);
++    } catch (e: any) { setError(String(e.message || e)); } finally { setBusy(false); }
++  };
++  const download = async () => {
++    const r = await act('herb-export', {});
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'docs-herbarium.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    let rows: any[] = [];
++    const text = importText.trim();
++    try {
++      if (text.startsWith('[')) rows = JSON.parse(text);
++      else {
++        const [head, ...rest] = text.split('\n').filter(Boolean);
++        const keys = head.split(',').map((k) => k.trim());
++        rows = rest.map((line) => {
++          const vals = line.split(',').map((v) => v.trim());
++          const row: any = {};
++          keys.forEach((k, i) => { row[k] = vals[i]; });
++          return row;
++        });
++      }
++    } catch { setError('Import text is not valid JSON or CSV with a header row.'); return; }
++    const r = await act('herb-import', { rows });
++    if (r) setNotice(`${r.imported} imported, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')} ` : '. '}${r.note || ''}`);
++  };
++  const parseColumns = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
++    const [name, type, options] = line.split('|').map((x) => x.trim());
++    return { name, type: type || 'text', options: options ? options.split(',').map((o) => o.trim()).filter(Boolean) : [] };
++  });
++  const updateBlock = (i: number, patch: any) => setDraftBlocks((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
++  const moveBlock = (i: number, dir: number) => setDraftBlocks((bs) => {
++    const next = [...bs];
++    const j = i + dir;
++    if (j < 0 || j >= next.length) return bs;
++    [next[i], next[j]] = [next[j], next[i]];
++    return next;
++  });
++
++  const pageCreateForm = (
++    <form className={`${panel} p-4`} onSubmit={(e) => {
++      e.preventDefault();
++      act('herb-page-create', {
++        title: pageForm.title,
++        spaceId: pageForm.spaceId || undefined,
++        parentId: pageForm.parentId || undefined,
++        templateId: pageForm.templateId || undefined,
++      }).then((r) => {
++        if (r?.page?.id) {
++          setPageForm({ title: '', spaceId: '', parentId: '', templateId: '' });
++          selectPage(r.page.id);
++        }
++      });
++    }}>
++      <h3 className="font-serif text-lg font-extrabold">New page</h3>
++      <label className={`${labelCls} mt-3`} htmlFor="new-page-title">Page title</label>
++      <input id="new-page-title" className={inputCls} value={pageForm.title}
++        onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} required placeholder="e.g. Soil survey" />
++      <div className="mt-3 grid grid-cols-2 gap-3">
++        <span><label className={labelCls} htmlFor="new-page-space">Space</label>
++          <select id="new-page-space" aria-label="Space" className={`${inputCls} min-h-11`} value={pageForm.spaceId}
++            onChange={(e) => setPageForm({ ...pageForm, spaceId: e.target.value })}>
++            <option value="">Unassigned</option>
++            {board.spaces.map((sp: any) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
++          </select></span>
++        <span><label className={labelCls} htmlFor="new-page-template">Template</label>
++          <select id="new-page-template" aria-label="Template" className={`${inputCls} min-h-11`} value={pageForm.templateId}
++            onChange={(e) => setPageForm({ ...pageForm, templateId: e.target.value })}>
++            <option value="">Blank</option>
++            {board.templates.filter((t: any) => t.id !== 'blank').map((t: any) => (
++              <option key={t.id} value={t.id}>{t.name} ({t.blockCount} scaffold blocks)</option>
++            ))}
++          </select></span>
++        <span className="col-span-2"><label className={labelCls} htmlFor="new-page-parent">Parent page</label>
++          <select id="new-page-parent" aria-label="Parent page" className={`${inputCls} min-h-11`} value={pageForm.parentId}
++            onChange={(e) => setPageForm({ ...pageForm, parentId: e.target.value })}>
++            <option value="">Top level</option>
++            {board.pages.map((p: any) => <option key={p.id} value={p.id}>{p.title}</option>)}
++          </select></span>
++      </div>
++      <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create page</button>
++      <p className="mt-1 text-xs text-[#6b655a]">Templates are scaffolds with empty fields — no demo content is filed as yours.</p>
++    </form>
++  );
++
++  const cabinetTree = (
++    <aside className={`${panel} p-4`} aria-label="Cabinet tree">
++      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">Cabinet drawers</p>
++      {board.spaces.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No spaces yet. Create one in Spaces, or file pages unassigned.</p>}
++      {board.spaces.map((sp: any) => (
++        <div key={sp.id} className="mt-3">
++          <p className="font-serif font-bold">{sp.name} <span className={chip}>{sp.pageCount} pages</span></p>
++          <ul className="mt-1 space-y-1">
++            {board.pages.filter((p: any) => p.spaceId === sp.id).map((p: any) => (
++              <li key={p.id}>
++                <button type="button" onClick={() => selectPage(p.id)}
++                  className={`w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}
++                  style={p.parentId ? { marginLeft: 14 } : undefined}>
++                  {p.icon} {p.title} <span className={chip}>{p.versionCount} slips</span>
++                  {p.loanTag && <span className={chip}>loaned</span>}
++                </button>
++              </li>
++            ))}
++          </ul>
++        </div>
++      ))}
++      <div className="mt-4 border-t border-[#d8d2c4] pt-3">
++        <p className="font-serif font-bold">Unassigned <span className={chip}>{agg.unassignedPages} pages</span></p>
++        <ul className="mt-1 space-y-1">
++          {board.pages.filter((p: any) => !p.spaceId).map((p: any) => (
++            <li key={p.id}>
++              <button type="button" onClick={() => selectPage(p.id)}
++                className={`w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}
++                style={p.parentId ? { marginLeft: 14 } : undefined}>
++                {p.icon} {p.title} <span className={chip}>{p.versionCount} slips</span>
++              </button>
++            </li>
++          ))}
++          {agg.pages === 0 && <li className="text-sm text-[#6b655a]">No pages yet — the cabinet is honestly empty.</li>}
++        </ul>
++      </div>
++      <div className="mt-4 border-t border-[#d8d2c4] pt-3 text-sm">
++        <p className="font-serif font-bold">Databases</p>
++        {board.databases.map((d: any) => (
++          <button key={d.id} type="button" className="block w-full rounded px-2 py-1.5 text-left hover:bg-[#f4f1ea]"
++            onClick={() => { setSelectedDbId(d.id); setRoom('databases'); }}>
++            {d.name} <span className="float-right font-mono text-xs">{d.rowCount} rows</span>
++          </button>
++        ))}
++        {board.databases.length === 0 && <p className="text-[#6b655a]">No databases yet.</p>}
++        <button type="button" className="mt-2 block w-full rounded px-2 py-1.5 text-left hover:bg-[#f4f1ea]" onClick={() => setRoom('captures')}>
++          Captures inbox <span className="float-right rounded-full px-2 font-mono text-xs text-white" style={{ backgroundColor: PETROL }}>{agg.capturesInbox}</span>
++        </button>
++      </div>
++      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#d8d2c4] pt-3 text-center">
++        <span><strong className="font-serif text-xl">{agg.pages}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">pages</span></span>
++        <span><strong className="font-serif text-xl">{agg.databaseRows}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">db rows</span></span>
++        <span><strong className="font-serif text-xl">{agg.capturesInbox}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">in inbox</span></span>
++      </div>
++    </aside>
++  );
++
++  const dbTable = (db: any, editable: boolean) => (
++    <div className="overflow-x-auto">
++      <table className="w-full min-w-[560px] border-collapse text-sm">
++        <thead>
++          <tr>{db.columns.map((c: any) => (
++            <th key={c.id} className="border-b border-[#d8d2c4] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[#6b655a]">
++              {c.name} <span className="normal-case">({c.type})</span>
++            </th>
++          ))}{editable && <th className="border-b border-[#d8d2c4] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[#6b655a]">Row</th>}</tr>
++        </thead>
++        <tbody>
++          {db.rows.map((row: any) => (
++            <tr key={row.id} className="border-b border-[#eee8da]">
++              {db.columns.map((c: any) => (
++                <td key={c.id} className="px-2 py-2">
++                  {c.type === 'checkbox'
++                    ? (row.cells[c.id] ? '✓ yes' : '— no')
++                    : row.cells[c.id] == null || row.cells[c.id] === ''
++                      ? <span className="text-[#8a8378]">— blank</span>
++                      : c.type === 'select'
++                        ? <span className={chip}>{String(row.cells[c.id])}</span>
++                        : String(row.cells[c.id])}
++                </td>
++              ))}
++              {editable && (
++                <td className="whitespace-nowrap px-2 py-2">
++                  <button type="button" className={btnLink} onClick={() => { setEditRowId(row.id); setRowCells({ ...row.cells }); }}>Edit row</button>{' '}
++                  <button type="button" disabled={busy} className={btnLink}
++                    onClick={() => act('herb-db-row-delete', { id: db.id, rowId: row.id })}>Delete row</button>
++                </td>
++              )}
++            </tr>
++          ))}
++          {db.rows.length === 0 && (
++            <tr><td colSpan={db.columns.length + (editable ? 1 : 0)} className="px-2 py-4 text-[#6b655a]">No rows yet — nothing was invented to fill this table.</td></tr>
++          )}
++        </tbody>
++      </table>
++    </div>
++  );
++
++  return (
++    <div className="relative min-h-full text-[#22201c]" style={cabinet}>
++      <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Docs rooms" className="flex flex-wrap items-center gap-1.5">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#0f766e]' : 'text-[#6b655a] hover:text-[#22201c]'}`}
++              style={room === r.id ? { color: PETROL } : undefined}>
++              {r.label}{r.id === 'captures' && agg.capturesInbox > 0 ? ` (${agg.capturesInbox})` : ''}
++            </button>
++          ))}
++          <span className="ml-auto flex w-full max-w-md items-end gap-2">
++            <span className="flex-1">
++              <label className={labelCls} htmlFor="herb-search">Search pages, databases, captures</label>
++              <input id="herb-search" className={inputCls} value={searchQuery}
++                onChange={(e) => setSearchQuery(e.target.value)} placeholder="loam, specimens, capture…" />
++            </span>
++            <button type="button" disabled={busy || !searchQuery.trim()} className={btnQuiet} onClick={doSearch}>Search</button>
++          </span>
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#0f766e]/50 bg-[#fffdf8] px-3 py-2 text-sm font-medium text-[#0b4f4a]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#4a463c]">{board.note}</p>
++        <p className="mt-1 text-sm font-semibold">
++          {agg.spaces} spaces · {agg.pages} pages · {agg.databases} databases ({agg.databaseRows} rows) · {agg.capturesInbox} captures in inbox · {agg.openTodos} open checklist · {agg.openComments} open comments · {agg.sharedPages} shared pages
++        </p>
++
++        {searchResults && (
++          <section aria-label="Search results" className={`${panel} mt-4 p-4`}>
++            <h3 className="font-serif text-lg font-extrabold">Search — showing {searchResults.length} matches</h3>
++            {searchResults.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No matches in your spaces, pages, databases or captures.</p>}
++            <ul className="mt-2 space-y-1">
++              {searchResults.map((r: any) => (
++                <li key={`${r.kind}-${r.id}`}>
++                  <button type="button" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-[#f4f1ea]"
++                    onClick={() => {
++                      if (r.kind === 'page') selectPage(r.id);
++                      else if (r.kind === 'database') { setSelectedDbId(r.id); setRoom('databases'); }
++                      else if (r.kind === 'capture') setRoom('captures');
++                      else setRoom('spaces');
++                    }}>
++                    <span className={chip}>{r.kind}</span> <strong>{r.title}</strong>
++                    {r.snippet && <span className="text-[#6b655a]"> — {r.snippet}</span>}
++                    <span className="text-xs text-[#6b655a]"> · matched in {r.matchedIn}</span>
++                  </button>
++                </li>
++              ))}
++            </ul>
++            <button type="button" className={`${btnLink} mt-2`} onClick={() => setSearchResults(null)}>Clear search</button>
++          </section>
++        )}
++
++        {room === 'pages' && (
++          <section aria-label="Pages" className="mt-4 grid items-start gap-4 xl:grid-cols-[280px_minmax(0,1fr)_320px]">
++            <div className="space-y-4">{cabinetTree}{pageCreateForm}</div>
++
++            <article className={`${panel} relative overflow-hidden p-5 sm:p-7`} aria-label="Open page">
++              <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-[0.07]"
++                style={{ backgroundImage: 'repeating-linear-gradient(115deg, #0f766e 0 2px, transparent 2px 14px)' }} />
++              {!detail ? (
++                <div>
++                  <h2 className="font-serif text-3xl font-extrabold">An empty cabinet drawer</h2>
++                  <p className="mt-2 max-w-xl text-sm text-[#6b655a]">
++                    No page is open because none exists yet. Create the first page with a real title —
++                    it will be stored on the server, and a version slip will paste only when you save a version.
++                  </p>
++                </div>
++              ) : (
++                <>
++                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">
++                    {board.spaces.find((sp: any) => sp.id === detail.page.spaceId)?.name || 'Unassigned'} / {detail.page.title}
++                    {' · '}last edited {String(detail.page.updatedAt || '').slice(0, 10)}
++                    {' · '}{detail.page.blocks.length} blocks
++                  </p>
++                  <div className="float-right ml-4 mt-3 hidden w-48 rotate-[1.5deg] rounded-sm border border-[#c9b896] bg-[#f7ecd2] p-3 shadow md:block" aria-label="Herbarium sheet label">
++                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">Herbarium sheet</p>
++                    <p className="mt-1 font-serif text-lg font-extrabold italic leading-tight">{detail.page.title}</p>
++                    <p className="mt-1 text-xs text-[#6b655a]">{board.spaces.find((sp: any) => sp.id === detail.page.spaceId)?.name || 'Unassigned'} · edited {String(detail.page.updatedAt || '').slice(0, 10)}</p>
++                    <p className="text-xs text-[#6b655a]">{detail.page.blocks.length} blocks · {detail.versions.length} version slips · {detail.openComments} open comments</p>
++                    <p className="mt-2 border-t border-dashed border-[#c9b896] pt-1 font-mono text-[10px] uppercase tracking-wider text-[#6b655a]">{detail.share.loanTag ? 'Loaned — view only' : 'Private sheet'}</p>
++                  </div>
++                  <label className="sr-only" htmlFor="page-title">Page title</label>
++                  <input id="page-title" className="w-full border-b border-[#d8d2c4] bg-transparent py-1 font-serif text-4xl font-extrabold focus:outline-none focus:ring-2 focus:ring-[#0f766e]/35"
++                    value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
++                  <p className="mt-2 text-sm">
++                    {dirty
++                      ? <span className="font-bold text-[#8c5a00]">Unsaved edits in this editor — not stored yet. No autosave is claimed.</span>
++                      : <span className="text-[#6b655a]">Saved state matches the server record. Edit, then Save page.</span>}
++                  </p>
++
++                  <div className="mt-5 space-y-3">
++                    {draftBlocks.length === 0 && <p className="text-sm text-[#6b655a]">Empty page — add a block below. Nothing is pre-written for you.</p>}
++                    {draftBlocks.map((b: any, i: number) => (
++                      <div key={b.id || i} className="border-b border-[#eee8da] py-3">
++                        <div className="flex flex-wrap items-center gap-2">
++                          <label className="sr-only" htmlFor={`block-type-${i}`}>Block {i + 1} type</label>
++                          <select id={`block-type-${i}`} aria-label={`Block ${i + 1} type`} className="min-h-11 rounded border border-transparent bg-transparent px-1 py-1.5 font-mono text-xs uppercase tracking-wider text-[#6b655a] hover:border-[#c9c2b2]"
++                            value={b.type} onChange={(e) => updateBlock(i, { type: e.target.value, data: b.data || {} })}>
++                            {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
++                          </select>
++                          {b.type === 'todo' && (
++                            <label className="flex items-center gap-2 text-sm">
++                              <input type="checkbox" checked={!!b.checked} onChange={(e) => updateBlock(i, { checked: e.target.checked })} />
++                              Done
++                            </label>
++                          )}
++                          <span className="ml-auto flex gap-2">
++                            <button type="button" className={btnLink} onClick={() => moveBlock(i, -1)}>Move up</button>
++                            <button type="button" className={btnLink} onClick={() => moveBlock(i, 1)}>Move down</button>
++                            <button type="button" className={btnLink} onClick={() => setDraftBlocks((bs) => bs.filter((_, j) => j !== i))}>Delete block</button>
++                          </span>
++                        </div>
++                        {b.type === 'divider'
++                          ? <hr className="mt-3 border-[#d8d2c4]" />
++                          : b.type === 'table'
++                            ? (
++                              <>
++                                <label className={labelCls} htmlFor={`block-text-${i}`}>Table rows — one row per line, cells split by |</label>
++                                <textarea id={`block-text-${i}`} className={`${inputCls} font-mono`} rows={4}
++                                  value={(b.data?.rows || []).map((r: string[]) => r.join(' | ')).join('\n')}
++                                  onChange={(e) => updateBlock(i, {
++                                    text: b.text || '',
++                                    data: { rows: e.target.value.split('\n').map((line) => line.split('|').map((c) => c.trim())) },
++                                  })} />
++                                <div className="mt-2 overflow-x-auto">
++                                  <table className="w-full border-collapse text-sm">
++                                    <tbody>{(b.data?.rows || []).map((r: string[], ri: number) => (
++                                      <tr key={ri}>{r.map((c, ci) => (
++                                        <td key={ci} className={`border border-[#eee8da] px-2 py-1.5 ${ri === 0 ? 'font-bold' : ''}`}>{c || '—'}</td>
++                                      ))}</tr>
++                                    ))}</tbody>
++                                  </table>
++                                </div>
++                              </>
++                            )
++                            : (
++                              <>
++                                <label className="sr-only" htmlFor={`block-text-${i}`}>Block {i + 1} text</label>
++                                <textarea id={`block-text-${i}`} aria-label={`Block ${i + 1} text`}
++                                  className={`w-full rounded border border-transparent bg-transparent px-1 py-1.5 text-[15px] leading-relaxed text-[#22201c] placeholder:text-[#8a8378] hover:border-[#e3dccb] focus:border-[#c9c2b2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 ${b.type === 'paragraph' || b.type === 'quote' ? 'font-serif text-[17px]' : ''} ${b.type.startsWith('heading') ? 'font-serif text-2xl font-extrabold' : ''} ${b.type === 'quote' ? 'border-l-4 border-l-[#0f766e] pl-3 italic' : ''} ${b.type === 'callout' ? 'bg-[#eef5f3] px-3' : ''} ${b.type === 'code' ? 'bg-[#22201c] px-3 font-mono text-sm text-[#f4f1ea]' : ''} ${b.type === 'todo' && b.checked ? 'text-[#8a8378] line-through' : ''}`}
++                                  rows={b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout' ? 3 : 2}
++                                  value={b.text || ''} onChange={(e) => updateBlock(i, { text: e.target.value })}
++                                  placeholder={b.type === 'todo' ? 'Checklist item…' : 'Write it as you observed it…'} />
++                              </>
++                            )}
++                        {b.type === 'embed' && (
++                          <span className="mt-2 block">
++                            <label className={labelCls} htmlFor={`block-url-${i}`}>Embed / source URL (http/https)</label>
++                            <input id={`block-url-${i}`} className={inputCls} value={b.data?.url || ''}
++                              onChange={(e) => updateBlock(i, { data: { ...(b.data || {}), kind: 'link', url: e.target.value } })}
++                              placeholder="https://…" />
++                          </span>
++                        )}
++                        {b.type === 'code' && (
++                          <span className="mt-2 block max-w-xs">
++                            <label className={labelCls} htmlFor={`block-lang-${i}`}>Code language</label>
++                            <input id={`block-lang-${i}`} className={inputCls} value={b.data?.language || 'plain'}
++                              onChange={(e) => updateBlock(i, { data: { ...(b.data || {}), language: e.target.value } })} />
++                          </span>
++                        )}
++                      </div>
++                    ))}
++                  </div>
++
++                  <div className="mt-4 flex flex-wrap items-end gap-2 rounded bg-[#22201c] p-3 text-[#f4f1ea]">
++                    <span className="font-mono text-sm">/ add block</span>
++                    <span>
++                      <label className="sr-only" htmlFor="new-block-type">New block type</label>
++                      <select id="new-block-type" aria-label="New block type" className="min-h-11 rounded border border-[#6b655a] bg-[#33302a] px-2 py-1.5 text-sm text-white"
++                        value={newBlockType} onChange={(e) => setNewBlockType(e.target.value)}>
++                        {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
++                      </select>
++                    </span>
++                    <button type="button" className="rounded border border-[#f4f1ea] px-3 py-2 text-sm font-bold"
++                      onClick={() => setDraftBlocks((bs) => [...bs, {
++                        id: `draft_${Date.now()}_${bs.length}`, type: newBlockType, text: '', checked: false,
++                        data: newBlockType === 'table' ? { rows: [['Column', 'Value'], ['', '']] } : newBlockType === 'embed' ? { kind: 'link', url: '' } : {},
++                      }])}>
++                      Add block
++                    </button>
++                    <span className="text-xs text-[#c9c2b2]">Blocks join the page only when you Save page.</span>
++                  </div>
++
++                  {board.databases[0] && (
++                    <div className="mt-6 rounded border border-[#d8d2c4] bg-[#fffdf8] p-4">
++                      <div className="flex flex-wrap items-center gap-2">
++                        <h3 className="font-serif text-lg font-extrabold">{board.databases[0].name}</h3>
++                        <span className={chip}>{board.databases[0].rowCount} rows</span>
++                        <button type="button" className={`${btnLink} ml-auto`}
++                          onClick={() => { setSelectedDbId(board.databases[0].id); setRoom('databases'); }}>
++                          Open database
++                        </button>
++                      </div>
++                      <div className="mt-2">{dbTable(board.databases[0], false)}</div>
++                    </div>
++                  )}
++
++                  <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#d8d2c4] pt-4">
++                    <p className="min-w-[220px] flex-1 text-sm font-medium">→ {nextStep}</p>
++                    <button type="button" disabled={busy || !dirty} className={btnMain} style={{ backgroundColor: PETROL }} onClick={savePage}>
++                      Save page
++                    </button>
++                  </div>
++
++                  <details className="mt-5 rounded border border-[#e8c9c4] bg-[#fff8f6] p-3">
++                    <summary className="cursor-pointer text-sm font-bold text-[#6e2118]">Delete this page</summary>
++                    <p className="mt-2 text-sm">Deletes this page and its sub-pages, version slips, comments and share state. Filed captures return to the inbox.</p>
++                    <label className={labelCls} htmlFor="delete-confirm">Type exact page title to delete</label>
++                    <input id="delete-confirm" className={inputCls} value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} />
++                    <button type="button" disabled={busy} className={`${btnQuiet} mt-2`}
++                      onClick={() => act('herb-page-delete', { id: selectedPageId, confirmTitle: deleteConfirm }, '').then((r) => r && setDeleteConfirm(''))}>
++                      Delete page permanently
++                    </button>
++                  </details>
++                </>
++              )}
++            </article>
++
++            <aside className="space-y-4" aria-label="Version slips, sharing and comments">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Version slips</h3>
++                {!detail && <p className="mt-2 text-sm text-[#6b655a]">Open a page to see its slips.</p>}
++                {detail && detail.versions.length === 0 && (
++                  <p className="mt-2 text-sm text-[#6b655a]">No slips pasted yet. The current page is not a version until you save one.</p>
++                )}
++                <div className="mt-3 space-y-2">
++                  {(detail?.versions || []).map((v: any, i: number) => (
++                    <div key={v.id} className="relative rounded border border-[#d8d2c4] bg-[#fffdf8] p-3 pl-14 shadow-sm">
++                      <span className="absolute left-0 top-3 rounded-r px-2 py-1 font-mono text-xs font-bold text-white"
++                        style={{ backgroundColor: i === 0 ? PETROL : '#8a8378' }}>{v.version}</span>
++                      <p className="font-serif font-bold">{v.label} {i === 0 && <span className={chip}>latest slip</span>}</p>
++                      <p className="text-xs text-[#6b655a]">{String(v.createdAt).slice(0, 10)} · {v.wordCount} words · {v.blockCount} blocks</p>
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act('herb-version-restore', { pageId: selectedPageId, snapshotId: v.id }, selectedPageId)}>
++                        Restore {v.version}
++                      </button>
++                    </div>
++                  ))}
++                </div>
++                {detail && (
++                  <form className="mt-3" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('herb-version-save', { pageId: selectedPageId, label: versionLabel || undefined }, selectedPageId)
++                      .then((r) => r && setVersionLabel(''));
++                  }}>
++                    <label className={labelCls} htmlFor="version-label">Version label</label>
++                    <input id="version-label" className={inputCls} value={versionLabel}
++                      onChange={(e) => setVersionLabel(e.target.value)} placeholder="e.g. Before rain" />
++                    <button type="submit" disabled={busy || dirty} className={`${btnQuiet} mt-2`}>Save version slip</button>
++                    {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Save the page first — a slip pastes the saved wording, not unsaved edits.</p>}
++                  </form>
++                )}
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Shared</h3>
++                {detail ? (
++                  <>
++                    <p className="mt-1 text-sm">
++                      <strong>{detail.share.inviteView}</strong> on the list as view · <strong>{detail.share.inviteEdit}</strong> as edit
++                      <span className="text-[#6b655a]"> — list entries, not people with access.</span>
++                    </p>
++                    {detail.share.loanTag ? (
++                      <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[#c9b896] bg-[#f7ecd2] p-4 text-center shadow">
++                        <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[#8a7350] bg-[#fffdf8]" />
++                        <p className="mt-3 font-serif italic">Loaned by link</p>
++                        <p className="font-serif text-xl font-extrabold">{detail.page.title}</p>
++                        <p className="text-xs">— view only · read-only link</p>
++                      </div>
++                    ) : (
++                      <p className="mt-2 text-sm text-[#6b655a]">Private — no loan tag. Set link sharing in the Shared room to loan this page read-only.</p>
++                    )}
++                    {detail.share.shareUrl && <p className="mt-3 break-all rounded bg-[#f4f1ea] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>}
++                    <button type="button" className={`${btnQuiet} mt-3`} onClick={() => setRoom('shared')}>Manage sharing</button>
++                  </>
++                ) : <p className="mt-2 text-sm text-[#6b655a]">Open a page to see its loan state.</p>}
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Captures <span className={chip}>{agg.capturesInbox} in inbox</span></h3>
++                {inbox.slice(0, 4).map((c: any) => (
++                  <div key={c.id} className="mt-2 border-b border-[#eee8da] pb-2 text-sm">
++                    <strong className="capitalize">{c.kind}</strong> · {c.title}
++                    <span className="block text-xs text-[#6b655a]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · ${c.url}` : ''}</span>
++                    <button type="button" className={btnLink} onClick={() => setRoom('captures')}>File into page</button>
++                  </div>
++                ))}
++                {inbox.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Inbox empty. Captures you add land here before filing.</p>}
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Comments <span className={chip}>{detail?.openComments ?? 0} open</span></h3>
++                {(detail?.comments || []).map((c: any) => (
++                  <div key={c.id} className="mt-2 border-b border-[#eee8da] pb-2 text-sm">
++                    <span className={chip}>{c.kind}</span> {c.text}
++                    {c.kind === 'suggestion' && <span className="block italic text-[#6b655a]">Suggested: {c.suggestedText}</span>}
++                    <span className="block text-xs text-[#6b655a]">{c.resolved ? 'Resolved' : 'Open'} · {String(c.createdAt).slice(0, 10)}</span>
++                    {!c.resolved && c.kind === 'suggestion' && (
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act('herb-suggestion-accept', { pageId: selectedPageId, commentId: c.id }, selectedPageId)}>
++                        Accept suggestion
++                      </button>
++                    )}
++                    {!c.resolved && (
++                      <button type="button" disabled={busy} className={`${btnLink} ml-2`}
++                        onClick={() => act('herb-comment-resolve', { pageId: selectedPageId, commentId: c.id, resolved: true }, selectedPageId)}>
++                        Resolve
++                      </button>
++                    )}
++                  </div>
++                ))}
++                {detail && (
++                  <form className="mt-3 space-y-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('herb-comment-add', {
++                      pageId: selectedPageId, text: commentForm.text,
++                      kind: commentForm.suggestedText ? 'suggestion' : 'comment',
++                      blockId: commentForm.blockId || undefined,
++                      suggestedText: commentForm.suggestedText || undefined,
++                    }, selectedPageId).then((r) => r && setCommentForm({ text: '', blockId: '', suggestedText: '' }));
++                  }}>
++                    <span><label className={labelCls} htmlFor="comment-text">Comment</label>
++                      <textarea id="comment-text" className={inputCls} rows={2} value={commentForm.text}
++                        onChange={(e) => setCommentForm({ ...commentForm, text: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="comment-block">Suggestion target block</label>
++                      <select id="comment-block" aria-label="Suggestion target block" className={`${inputCls} min-h-11`} value={commentForm.blockId}
++                        onChange={(e) => setCommentForm({ ...commentForm, blockId: e.target.value })}>
++                        <option value="">No suggestion — comment only</option>
++                        {(detail.page.blocks || []).map((b: any, i: number) => (
++                          <option key={b.id} value={b.id}>Block {i + 1} ({b.type}): {String(b.text || '').slice(0, 40)}</option>
++                        ))}
++                      </select></span>
++                    <span><label className={labelCls} htmlFor="suggested-text">Suggested replacement text</label>
++                      <textarea id="suggested-text" className={inputCls} rows={2} value={commentForm.suggestedText}
++                        onChange={(e) => setCommentForm({ ...commentForm, suggestedText: e.target.value })} /></span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Add comment</button>
++                    <p className="text-xs text-[#6b655a]">A suggestion changes nothing until accepted. Nobody is notified from here.</p>
++                  </form>
++                )}
++                {detail && (detail.backlinks.length > 0 || detail.outgoingLinks.length > 0) && (
++                  <div className="mt-4 border-t border-[#d8d2c4] pt-3 text-sm">
++                    <p className="font-serif font-bold">Links [[Title]]</p>
++                    {detail.backlinks.map((b: any) => (
++                      <button key={b.id} type="button" className="block text-left hover:underline" onClick={() => selectPage(b.id)}>
++                        ← {b.title} mentions this page
++                      </button>
++                    ))}
++                    {detail.outgoingLinks.map((b: any) => (
++                      <button key={b.id} type="button" className="block text-left hover:underline" onClick={() => selectPage(b.id)}>
++                        → mentions {b.title}
++                      </button>
++                    ))}
++                  </div>
++                )}
++              </div>
++            </aside>
++          </section>
++        )}
++
++        {room === 'spaces' && (
++          <section aria-label="Spaces" className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++            <div className="space-y-4">
++              <div className="grid gap-4 md:grid-cols-2">
++                {board.spaces.map((sp: any) => (
++                  <article key={sp.id} className={`${panel} p-4`}>
++                    <h3 className="font-serif text-xl font-extrabold">{sp.name}</h3>
++                    <p className="text-sm text-[#6b655a]">{sp.description || 'No description recorded.'}</p>
++                    <p className="mt-2 text-sm font-semibold">{sp.pageCount} pages in this drawer</p>
++                    <ul className="mt-2 space-y-1">
++                      {board.pages.filter((p: any) => p.spaceId === sp.id).map((p: any) => (
++                        <li key={p.id}><button type="button" className="hover:underline" onClick={() => selectPage(p.id)}>{p.icon} {p.title}</button>
++                          <span className="text-xs text-[#6b655a]"> · {p.wordCount} words · {p.versionCount} slips</span></li>
++                      ))}
++                      {sp.pageCount === 0 && <li className="text-sm text-[#6b655a]">Empty drawer — assign a page below.</li>}
++                    </ul>
++                  </article>
++                ))}
++                <article className={`${panel} p-4`}>
++                  <h3 className="font-serif text-xl font-extrabold">Unassigned</h3>
++                  <p className="mt-2 text-sm font-semibold">{agg.unassignedPages} pages not in a space</p>
++                  <ul className="mt-2 space-y-1">
++                    {board.pages.filter((p: any) => !p.spaceId).map((p: any) => (
++                      <li key={p.id}><button type="button" className="hover:underline" onClick={() => selectPage(p.id)}>{p.icon} {p.title}</button></li>
++                    ))}
++                    {agg.unassignedPages === 0 && <li className="text-sm text-[#6b655a]">Every page is filed.</li>}
++                  </ul>
++                </article>
++              </div>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('herb-page-move', { id: assignForm.pageId, spaceId: assignForm.spaceId || null }, assignForm.pageId);
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">File a page into a space</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="assign-page">Page to file</label>
++                    <select id="assign-page" aria-label="Page to file" className={`${inputCls} min-h-11`} value={assignForm.pageId}
++                      onChange={(e) => setAssignForm({ ...assignForm, pageId: e.target.value })} required>
++                      <option value="">Choose page</option>
++                      {board.pages.map((p: any) => <option key={p.id} value={p.id}>{p.title}</option>)}
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="assign-space">Destination space</label>
++                    <select id="assign-space" aria-label="Destination space" className={`${inputCls} min-h-11`} value={assignForm.spaceId}
++                      onChange={(e) => setAssignForm({ ...assignForm, spaceId: e.target.value })}>
++                      <option value="">Unassigned</option>
++                      {board.spaces.map((sp: any) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
++                    </select></span>
++                </div>
++                <button type="submit" disabled={busy || !assignForm.pageId} className={`${btnQuiet} mt-3`}>File page</button>
++              </form>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Carry the cabinet</h3>
++                <button type="button" disabled={busy} className={`${btnMain} mt-2`} style={{ backgroundColor: PETROL }} onClick={download}>
++                  Download herbarium export
++                </button>
++                <label className={`${labelCls} mt-4`} htmlFor="herb-import">Import pages — JSON list or CSV with header</label>
++                <textarea id="herb-import" className={inputCls} rows={4} value={importText}
++                  onChange={(e) => setImportText(e.target.value)} placeholder={'title,body\nNew page,First paragraph'} />
++                <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={doImport}>Import pages</button>
++                <p className="mt-1 text-xs text-[#6b655a]">Imported pages carry no version slip until you save a version. Export excludes share links and invitee names.</p>
++              </div>
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('herb-space-create', spaceForm).then((r) => r && setSpaceForm({ name: '', description: '' }));
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">New space</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="space-name">Space name</label>
++                <input id="space-name" className={inputCls} value={spaceForm.name}
++                  onChange={(e) => setSpaceForm({ ...spaceForm, name: e.target.value })} required placeholder="Field Notes" />
++                <label className={`${labelCls} mt-3`} htmlFor="space-description">Space description</label>
++                <textarea id="space-description" className={inputCls} rows={2} value={spaceForm.description}
++                  onChange={(e) => setSpaceForm({ ...spaceForm, description: e.target.value })} />
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create space</button>
++              </form>
++              {pageCreateForm}
++              <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); act('herb-calendar', calendarForm); }}>
++                <h3 className="font-serif text-lg font-extrabold">Page review in Calendar</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="calendar-date">Review date</label>
++                    <input id="calendar-date" type="date" className={inputCls} value={calendarForm.date}
++                      onChange={(e) => setCalendarForm({ ...calendarForm, date: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="calendar-title">Calendar title</label>
++                    <input id="calendar-title" className={inputCls} value={calendarForm.title}
++                      onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} required /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add review to Calendar</button>
++                <p className="mt-1 text-xs text-[#6b655a]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
++              </form>
++            </div>
++          </section>
++        )}
++
++        {room === 'databases' && (
++          <section aria-label="Databases" className="mt-4 grid items-start gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-lg font-extrabold">Databases · {agg.databases}</h3>
++                {board.databases.map((d: any) => (
++                  <button key={d.id} type="button" onClick={() => { setSelectedDbId(d.id); setEditRowId(''); setRowCells({}); }}
++                    className={`mt-2 block w-full rounded px-3 py-2 text-left ${selectedDb?.id === d.id ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}>
++                    {d.name} <span className="float-right font-mono text-xs">{d.rowCount} rows</span>
++                  </button>
++                ))}
++                {board.databases.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No databases yet.</p>}
++              </div>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('herb-db-create', { name: dbForm.name, columns: parseColumns(dbForm.columns) })
++                  .then((r) => { if (r?.database?.id) { setSelectedDbId(r.database.id); setDbForm({ ...dbForm, name: '' }); } });
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">New database</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="db-name">Database name</label>
++                <input id="db-name" className={inputCls} value={dbForm.name}
++                  onChange={(e) => setDbForm({ ...dbForm, name: e.target.value })} required placeholder="Specimens" />
++                <label className={`${labelCls} mt-3`} htmlFor="db-columns">Columns — Name | type | select options</label>
++                <textarea id="db-columns" className={`${inputCls} font-mono`} rows={6} value={dbForm.columns}
++                  onChange={(e) => setDbForm({ ...dbForm, columns: e.target.value })} />
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create database</button>
++                <p className="mt-1 text-xs text-[#6b655a]">Types: text, number, select, checkbox, date. Duplicate column names are refused.</p>
++              </form>
++            </div>
++
++            <div className={`${panel} p-4`}>
++              {!selectedDb ? (
++                <p className="text-sm text-[#6b655a]">Create a database to catalogue rows with typed columns. No specimen rows are invented.</p>
++              ) : (
++                <>
++                  <div className="flex flex-wrap items-center gap-2">
++                    <h3 className="font-serif text-2xl font-extrabold">{selectedDb.name}</h3>
++                    <span className={chip}>{selectedDb.rowCount} rows</span>
++                    <span className={chip}>{selectedDb.columns.length} columns</span>
++                  </div>
++                  <div className="mt-3">{dbTable(selectedDb, true)}</div>
++
++                  <form className="mt-5 rounded border border-[#d8d2c4] bg-[#fffdf8] p-4" onSubmit={(e) => {
++                    e.preventDefault();
++                    const cells: Record<string, any> = {};
++                    for (const c of selectedDb.columns) {
++                      cells[c.id] = c.type === 'checkbox' ? rowCells[c.id] === true : (rowCells[c.id] ?? '');
++                    }
++                    const action = editRowId ? 'herb-db-row-update' : 'herb-db-row-add';
++                    act(action, { id: selectedDb.id, rowId: editRowId || undefined, cells })
++                      .then((r) => { if (r) { setRowCells({}); setEditRowId(''); } });
++                  }}>
++                    <h4 className="font-serif text-lg font-extrabold">{editRowId ? 'Edit row' : 'Add row'}</h4>
++                    <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
++                      {selectedDb.columns.map((c: any) => (
++                        <span key={c.id}>
++                          <label className={labelCls} htmlFor={`cell-${c.id}`}>{c.name} ({c.type})</label>
++                          {c.type === 'select' ? (
++                            <select id={`cell-${c.id}`} aria-label={`${c.name} (${c.type})`} className={`${inputCls} min-h-11`}
++                              value={rowCells[c.id] || ''} onChange={(e) => setRowCells({ ...rowCells, [c.id]: e.target.value })}>
++                              <option value="">— blank</option>
++                              {(c.options || []).map((o: string) => <option key={o} value={o}>{o}</option>)}
++                            </select>
++                          ) : c.type === 'checkbox' ? (
++                            <label className="flex min-h-11 items-center gap-2 rounded border border-[#c9c2b2] bg-white px-2.5 text-sm">
++                              <input type="checkbox" checked={rowCells[c.id] === true}
++                                onChange={(e) => setRowCells({ ...rowCells, [c.id]: e.target.checked })} />
++                              {c.name} yes
++                            </label>
++                          ) : (
++                            <input id={`cell-${c.id}`} className={inputCls}
++                              type={c.type === 'date' ? 'date' : c.type === 'number' ? 'number' : 'text'}
++                              value={rowCells[c.id] ?? ''} onChange={(e) => setRowCells({ ...rowCells, [c.id]: e.target.value })} />
++                          )}
++                        </span>
++                      ))}
++                    </div>
++                    <div className="mt-3 flex gap-2">
++                      <button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: PETROL }}>
++                        {editRowId ? 'Save row' : 'Add row'}
++                      </button>
++                      {editRowId && <button type="button" className={btnQuiet} onClick={() => { setEditRowId(''); setRowCells({}); }}>Cancel edit</button>}
++                    </div>
++                    <p className="mt-1 text-xs text-[#6b655a]">Select values must be your options; numbers 0–1,000,000; blank numbers stay blank, never zero.</p>
++                  </form>
++
++                  <form className="mt-4 rounded border border-[#d8d2c4] p-4" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('herb-db-column-add', {
++                      id: selectedDb.id,
++                      column: { name: columnForm.name, type: columnForm.type, options: columnForm.options.split(',').map((o) => o.trim()).filter(Boolean) },
++                    }).then((r) => r && setColumnForm({ name: '', type: 'text', options: '' }));
++                  }}>
++                    <h4 className="font-serif text-lg font-extrabold">Add column</h4>
++                    <div className="mt-3 grid grid-cols-3 gap-3">
++                      <span><label className={labelCls} htmlFor="column-name">Column name</label>
++                        <input id="column-name" className={inputCls} value={columnForm.name}
++                          onChange={(e) => setColumnForm({ ...columnForm, name: e.target.value })} required /></span>
++                      <span><label className={labelCls} htmlFor="column-type">Column type</label>
++                        <select id="column-type" aria-label="Column type" className={`${inputCls} min-h-11`} value={columnForm.type}
++                          onChange={(e) => setColumnForm({ ...columnForm, type: e.target.value })}>
++                          {['text', 'number', 'select', 'checkbox', 'date'].map((t) => <option key={t} value={t}>{t}</option>)}
++                        </select></span>
++                      <span><label className={labelCls} htmlFor="column-options">Select options</label>
++                        <input id="column-options" className={inputCls} value={columnForm.options}
++                          onChange={(e) => setColumnForm({ ...columnForm, options: e.target.value })} placeholder="A, B, C" /></span>
++                    </div>
++                    <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add column</button>
++                  </form>
++
++                  <details className="mt-4 rounded border border-[#e8c9c4] bg-[#fff8f6] p-3">
++                    <summary className="cursor-pointer text-sm font-bold text-[#6e2118]">Delete this database</summary>
++                    <label className={labelCls} htmlFor="db-delete-confirm">Type exact database name to delete</label>
++                    <input id="db-delete-confirm" className={inputCls} value={dbDeleteConfirm}
++                      onChange={(e) => setDbDeleteConfirm(e.target.value)} />
++                    <button type="button" disabled={busy} className={`${btnQuiet} mt-2`}
++                      onClick={() => act('herb-db-delete', { id: selectedDb.id, confirmName: dbDeleteConfirm })
++                        .then((r) => { if (r) { setDbDeleteConfirm(''); setSelectedDbId(''); } })}>
++                      Delete database permanently
++                    </button>
++                  </details>
++                </>
++              )}
++            </div>
++          </section>
++        )}
++
++        {room === 'captures' && (
++          <section aria-label="Captures" className="mt-4 grid items-start gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act('herb-capture-add', captureForm).then((r) => r && setCaptureForm({ kind: 'note', title: '', body: '', url: '' }));
++            }}>
++              <h3 className="font-serif text-lg font-extrabold">New capture</h3>
++              <label className={`${labelCls} mt-3`} htmlFor="capture-kind">Capture kind</label>
++              <select id="capture-kind" aria-label="Capture kind" className={`${inputCls} min-h-11`} value={captureForm.kind}
++                onChange={(e) => setCaptureForm({ ...captureForm, kind: e.target.value })}>
++                {['note', 'photo', 'voice', 'webclip', 'scan'].map((k) => <option key={k} value={k}>{k}</option>)}
++              </select>
++              <label className={`${labelCls} mt-3`} htmlFor="capture-title">Capture title</label>
++              <input id="capture-title" className={inputCls} value={captureForm.title}
++                onChange={(e) => setCaptureForm({ ...captureForm, title: e.target.value })} required placeholder="North ditch photo" />
++              <label className={`${labelCls} mt-3`} htmlFor="capture-body">Capture note / text</label>
++              <textarea id="capture-body" className={inputCls} rows={3} value={captureForm.body}
++                onChange={(e) => setCaptureForm({ ...captureForm, body: e.target.value })} />
++              <label className={`${labelCls} mt-3`} htmlFor="capture-url">Source URL</label>
++              <input id="capture-url" className={inputCls} value={captureForm.url}
++                onChange={(e) => setCaptureForm({ ...captureForm, url: e.target.value })} placeholder="https://…" />
++              <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}>Add capture to inbox</button>
++              <p className="mt-2 text-xs text-[#6b655a]">
++                Photo, voice and scan captures are records with a source note/link — the file itself is
++                not uploaded or stored in Docs. A web clip needs its source URL so provenance travels.
++              </p>
++            </form>
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-xl font-extrabold">Captures inbox · {inbox.length}</h3>
++                {inbox.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Inbox empty — every capture is filed or none exist.</p>}
++                {inbox.map((c: any) => (
++                  <article key={c.id} className="mt-3 border-b border-[#eee8da] pb-3">
++                    <p><span className={chip}>{c.kind}</span> <strong className="font-serif text-lg">{c.title}</strong></p>
++                    {c.body && <p className="text-sm">{c.body}</p>}
++                    <p className="text-xs text-[#6b655a]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · source ${c.url}` : ''}</p>
++                    <div className="mt-2 flex flex-wrap items-end gap-2">
++                      <span className="min-w-[220px] flex-1">
++                        <label className={labelCls} htmlFor={`capture-page-${c.id}`}>File into page</label>
++                        <select id={`capture-page-${c.id}`} aria-label={`File ${c.title} into page`} className={`${inputCls} min-h-11`}
++                          value={capturePage[c.id] || selectedPageId}
++                          onChange={(e) => setCapturePage({ ...capturePage, [c.id]: e.target.value })}>
++                          <option value="">Choose page</option>
++                          {board.pages.map((p: any) => <option key={p.id} value={p.id}>{p.title}</option>)}
++                        </select>
++                      </span>
++                      <button type="button" disabled={busy || !(capturePage[c.id] || selectedPageId)} className={btnQuiet}
++                        onClick={() => act('herb-capture-file', { id: c.id, pageId: capturePage[c.id] || selectedPageId }, capturePage[c.id] || selectedPageId)}>
++                        File into page
++                      </button>
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act('herb-capture-delete', { id: c.id })}>Delete capture</button>
++                    </div>
++                  </article>
++                ))}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-serif text-xl font-extrabold">Filed captures · {filed.length}</h3>
++                {filed.map((c: any) => (
++                  <p key={c.id} className="mt-2 text-sm">
++                    <span className={chip}>{c.kind}</span> <strong>{c.title}</strong>
++                    <span className="text-[#6b655a]"> → {board.pages.find((p: any) => p.id === c.filedPageId)?.title || 'page deleted — returned to inbox on delete'}</span>
++                  </p>
++                ))}
++                {filed.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Nothing filed yet. Filing appends a provenance block to the page.</p>}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'shared' && (
++          <section aria-label="Shared" className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++            <div className={`${panel} p-4`}>
++              <h3 className="font-serif text-xl font-extrabold">Loaned pages · {agg.sharedPages}</h3>
++              <p className="mt-1 text-sm text-[#6b655a]">
++                A loan tag means a real read-only link exists. Invite counts are collaborator-list
++                entries — those people are not notified and gain no access from the list.
++              </p>
++              {board.pages.map((p: any) => (
++                <div key={p.id} className="mt-3 flex flex-wrap items-center gap-2 border-b border-[#eee8da] pb-3">
++                  <button type="button" className="font-serif text-lg font-bold hover:underline" onClick={() => selectPage(p.id)}>{p.title}</button>
++                  <span className={chip}>{p.visibility}</span>
++                  {p.loanTag && <span className={chip}>loaned — view only</span>}
++                  <span className="text-sm text-[#6b655a]">{p.inviteView} list-view · {p.inviteEdit} list-edit</span>
++                  <button type="button" className={`${btnLink} ml-auto`}
++                    onClick={() => { setShareForm({ pageId: p.id, visibility: p.visibility, role: 'view' }); selectPage(p.id).then(() => setRoom('shared')); }}>
++                    Manage
++                  </button>
++                </div>
++              ))}
++              {agg.pages === 0 && <p className="mt-2 text-sm text-[#6b655a]">No pages to share yet.</p>}
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('herb-share-set', shareForm, shareForm.pageId);
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">Share settings</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="share-page">Page to share</label>
++                <select id="share-page" aria-label="Page to share" className={`${inputCls} min-h-11`} value={shareForm.pageId}
++                  onChange={(e) => { setShareForm({ ...shareForm, pageId: e.target.value }); selectPage(e.target.value).then(() => setRoom('shared')); }} required>
++                  <option value="">Choose page</option>
++                  {board.pages.map((p: any) => <option key={p.id} value={p.id}>{p.title}</option>)}
++                </select>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="share-visibility">Visibility</label>
++                    <select id="share-visibility" aria-label="Visibility" className={`${inputCls} min-h-11`} value={shareForm.visibility}
++                      onChange={(e) => setShareForm({ ...shareForm, visibility: e.target.value })}>
++                      <option value="private">private</option>
++                      <option value="link">link</option>
++                      <option value="public">public</option>
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="share-role">Recorded role</label>
++                    <select id="share-role" aria-label="Recorded role" className={`${inputCls} min-h-11`} value={shareForm.role}
++                      onChange={(e) => setShareForm({ ...shareForm, role: e.target.value })}>
++                      <option value="view">view</option>
++                      <option value="edit">edit (intent only)</option>
++                    </select></span>
++                </div>
++                <button type="submit" disabled={busy || !shareForm.pageId} className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}>
++                  Apply sharing
++                </button>
++                <p className="mt-2 text-xs text-[#6b655a]">
++                  Link and public pages can be read by anyone with the link. There is no public write
++                  path, so the link never grants editing — even with the edit role recorded.
++                </p>
++                {detail && detail.page.id === shareForm.pageId && detail.share.shareUrl && (
++                  <p className="mt-2 break-all rounded bg-[#f4f1ea] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>
++                )}
++                {detail && detail.page.id === shareForm.pageId && detail.share.loanTag && (
++                  <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[#c9b896] bg-[#f7ecd2] p-4 text-center shadow">
++                    <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[#8a7350] bg-[#fffdf8]" />
++                    <p className="mt-3 font-serif italic">Loaned by link</p>
++                    <p className="font-serif text-xl font-extrabold">{detail.page.title}</p>
++                    <p className="text-xs">— view only · read-only link</p>
++                  </div>
++                )}
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('herb-share-invite', { pageId: shareForm.pageId, ...inviteForm }, shareForm.pageId)
++                  .then((r) => r && setInviteForm({ invitee: '', role: 'view' }));
++              }}>
++                <h3 className="font-serif text-lg font-extrabold">Collaborator list</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="invitee">Invitee name or team</label>
++                <input id="invitee" className={inputCls} value={inviteForm.invitee}
++                  onChange={(e) => setInviteForm({ ...inviteForm, invitee: e.target.value })} required placeholder="Field team" />
++                <label className={`${labelCls} mt-3`} htmlFor="invite-role">List role</label>
++                <select id="invite-role" aria-label="List role" className={`${inputCls} min-h-11`} value={inviteForm.role}
++                  onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}>
++                  <option value="view">view</option>
++                  <option value="edit">edit</option>
++                </select>
++                <button type="submit" disabled={busy || !shareForm.pageId} className={`${btnQuiet} mt-3`}>Add to list</button>
++                <p className="mt-2 text-xs text-[#6b655a]">List only: invitees are not notified and gain no access. Share the read-only link for others to read.</p>
++                {detail && detail.page.id === shareForm.pageId && detail.share.invites.map((iv: any) => (
++                  <p key={iv.id} className="mt-2 flex items-center gap-2 text-sm">
++                    <strong>{iv.invitee}</strong> <span className={chip}>{iv.role} · no access granted</span>
++                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                      onClick={() => act('herb-share-revoke', { pageId: shareForm.pageId, inviteId: iv.id }, shareForm.pageId)}>
++                      Remove
++                    </button>
++                  </p>
++                ))}
++              </form>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#d8d2c4] pt-3 text-xs text-[#4a463c]">
++          <p>
++            Elsewhere: <Link className="underline" href="/lenses/creative-writing">Draft in Writing</Link> (link only — nothing is copied automatically) ·{' '}
++            <Link className="underline" href="/lenses/whiteboard">Sketch in Whiteboard</Link> (link only) ·{' '}
++            <Link className="underline" href="/lenses/education">Read in Reading Room</Link> (link only) ·{' '}
++            Files on your computer via the herbarium export in Spaces. Calendar page-review transfer is in Spaces and deduped.
++          </p>
++          <p className="mt-2">
++            Not built / unsurfaced, named: real-time co-editing presence and cursors, readability/cross-reference
++            analysis panels, API hub and tooling gallery, file uploads for photo/voice/scan captures (records
++            with source links only), public editing through share links, invite emails/notifications,
++            per-person access grants, autosave, and the old Docs workspace/guide/analysis panels.
++            Manifest label/tier held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/docs-herbarium.test.tsx b/concord-frontend/tests/docs-herbarium.test.tsx
+new file mode 100644
+index 0000000000..2cc7af71e5
+--- /dev/null
++++ b/concord-frontend/tests/docs-herbarium.test.tsx
+@@ -0,0 +1,110 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++import Herbarium from '@/components/docs/Herbarium';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++
++const board = {
++  spaces: [{ id: 'sp1', name: 'Field Notes', description: 'TEST space', pageCount: 1 }],
++  pages: [{
++    id: 'pg1', title: 'Soil survey', icon: '📄', parentId: null, spaceId: 'sp1',
++    blockCount: 3, wordCount: 9, todoDone: 1, todoTotal: 2, openComments: 1,
++    versionCount: 1, visibility: 'link', loanTag: 'Loaned by link — view only',
++    inviteView: 1, inviteEdit: 1, createdAt: '2026-12-24', updatedAt: '2026-12-24',
++  }],
++  databases: [{
++    id: 'db1', name: 'Specimens', rowCount: 1,
++    columns: [
++      { id: 'c1', name: 'Specimen', type: 'text', options: [] },
++      { id: 'c2', name: 'Status', type: 'select', options: ['Catalogued', 'Pressed'] },
++      { id: 'c3', name: 'Count', type: 'number', options: [] },
++    ],
++    rows: [{ id: 'r1', cells: { c1: 'Fern', c2: 'Pressed', c3: null } }],
++  }],
++  captures: [{ id: 'cap1', kind: 'webclip', title: 'Soil guide', body: 'Chalk soil', url: 'https://example.com/soil', status: 'inbox', filedPageId: null, createdAt: '2026-12-24' }],
++  templates: [{ id: 'meeting-notes', name: 'Meeting notes', icon: '📝', description: 'Agenda', blockCount: 8 }],
++  aggregate: {
++    spaces: 1, pages: 1, unassignedPages: 0, databases: 1, databaseRows: 1,
++    capturesInbox: 1, capturesFiled: 0, openTodos: 1, doneTodos: 1,
++    openComments: 1, sharedPages: 1, basis: 'Counts from records.',
++  },
++  note: 'A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Saving a page is explicit — no autosave is claimed.',
++};
++const detail = {
++  page: {
++    id: 'pg1', title: 'Soil survey', icon: '📄', parentId: null, spaceId: 'sp1',
++    createdAt: '2026-12-24', updatedAt: '2026-12-24',
++    blocks: [
++      { id: 'b1', type: 'paragraph', text: 'Shallow loam over chalk', checked: false, data: {} },
++      { id: 'b2', type: 'todo', text: 'Press ferns', checked: true, data: {} },
++      { id: 'b3', type: 'todo', text: 'Log moisture', checked: false, data: {} },
++    ],
++  },
++  versions: [{ id: 'snap1', version: 'v1', label: 'Before rain', title: 'Soil survey', wordCount: 9, blockCount: 3, createdAt: '2026-12-24' }],
++  comments: [{ id: 'cm1', kind: 'comment', text: 'Check this', suggestedText: '', resolved: false, createdAt: '2026-12-24', blockId: null }],
++  openComments: 1,
++  backlinks: [], outgoingLinks: [],
++  share: {
++    visibility: 'link', role: 'edit', shareUrl: '/shared/docs/testtoken',
++    loanTag: 'Loaned by link — view only',
++    invites: [
++      { id: 'i1', invitee: 'Field team', role: 'view', accessGranted: false },
++      { id: 'i2', invitee: 'Ada TEST', role: 'edit', accessGranted: false },
++    ],
++    inviteView: 1, inviteEdit: 1,
++    note: 'Anyone with the link can read this page. The link is read-only.',
++  },
++  note: 'Current page is not a version until you save a version slip.',
++};
++
++describe('Docs Herbarium', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    lensRunMock.mockImplementation((_domain: string, name: string) =>
++      Promise.resolve({ data: { ok: true, result: name === 'herb-page' ? detail : board } }));
++  });
++
++  it('pages spread: rooms once, cabinet counts, slip + loan tag from real state, explicit save', async () => {
++    render(<Herbarium />);
++    expect(await screen.findByText(/1 spaces · 1 pages · 1 databases \(1 rows\) · 1 captures in inbox/)).toBeInTheDocument();
++    for (const room of ['Spaces', 'Pages', 'Databases', 'Captures', 'Shared']) {
++      expect(screen.getAllByRole('button', { name: new RegExp(`^${room}`) }).length).toBeGreaterThanOrEqual(1);
++    }
++    expect(screen.getByText(/A version slip pastes only/)).toBeInTheDocument();
++    expect(screen.getByText(/no autosave is claimed/i)).toBeInTheDocument();
++    expect(screen.getByDisplayValue('Soil survey')).toBeInTheDocument();
++    expect(screen.getByText('v1')).toBeInTheDocument();
++    expect(screen.getByText(/Before rain/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Loaned by link/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getByText(/list entries, not people with access/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Save page' })).toBeDisabled();
++    fireEvent.change(screen.getByLabelText('Block 1 text'), { target: { value: 'Changed loam' } });
++    expect(screen.getByText(/Unsaved edits in this editor — not stored yet/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Save page' })).not.toBeDisabled();
++    expect(screen.getAllByText(/Specimens/).length).toBeGreaterThanOrEqual(2);
++    expect(screen.getByText('— blank')).toBeInTheDocument();
++  });
++
++  it('databases typed table and captures/shared honesty', async () => {
++    render(<Herbarium />);
++    await screen.findByText(/1 spaces · 1 pages/);
++    fireEvent.click(screen.getByRole('button', { name: 'Databases' }));
++    expect(screen.getByText(/blank numbers stay blank, never zero/)).toBeInTheDocument();
++    expect(screen.getByLabelText('Status (select)')).toHaveClass('min-h-11');
++    expect(screen.getByText('Fern')).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: /Captures/ }));
++    expect(screen.getByText(/Captures inbox · 1/)).toBeInTheDocument();
++    expect(screen.getByText(/file itself is not uploaded or stored in Docs/)).toBeInTheDocument();
++    expect(screen.getByText(/web clip needs its source URL/i)).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Shared' }));
++    expect(screen.getByText(/Loaned pages · 1/)).toBeInTheDocument();
++    expect(screen.getByText(/There is no public write path/)).toBeInTheDocument();
++    expect(screen.getByText(/invitees are not notified and gain no access/i)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/docs.md b/docs/lens-dossiers/docs.md
+index de4e200300..4b299cf588 100644
+--- a/docs/lens-dossiers/docs.md
++++ b/docs/lens-dossiers/docs.md
+@@ -1,91 +1,157 @@
+-# Lens dossier — docs
+-
+-## 1. Purpose
+-The Docs lens is Concord's workspace for documents: block-based
+-pages in workspaces, databases, quick captures, backlinks, version
+-history, and an Ask route into Chat. It carries a deprecation
+-banner: the lens is scheduled to merge into the whiteboard lens as
+-a mode; everything made here remains the user's.
+-
+-## 2. Layout map
+-Five view tabs in a scrollable strip: Workspace · Guide · Analysis ·
+-API Hub · Tooling. The Workspace view: a sidebar (sections
+-WORKSPACES, DESTINATIONS, WORK, CREATE, KNOWLEDGE, COMMS, SYSTEMS;
+-per-page rows with their own Delete buttons; stat cards "Workspace
+-Pages", "Total Blocks", "Open To-dos", "Words Written"), a Workspace
+-search box, and the page editor. The editor is block-based
+-(paragraph blocks, "Type paragraph…" placeholder, "Empty page — add
+-a block below."), with a "Text formatting" toolbar (Bold Ctrl+B,
+-Italic Ctrl+I, Strikethrough Ctrl+Shift+X, Code Ctrl+E, Link
+-Ctrl+K) and page actions: Save version, History, Comments,
+-Backlinks, Share, Export page, Delete page. Quick Capture opens a
+-dialog listing captures, each row with "Delete capture <title>" and
+-an inline confirm. Databases live in their own tab; each database
+-row has "Delete database". A floating "+ New doc" button sits
+-bottom-right. Header Export downloads the whole lens as JSON/CSV.
+-Overlays: Assistant and Cross-domain panels, both Escape-closed.
+-
+-## 3. Data
+-Reads/writes via /api/lens/run, domain "docs": page-list and page
+-CRUD (pages are block lists; titles, icons, parentId for sub-pages),
+-database CRUD, quick captures, search across pages and databases.
+-Header export bundle composition (read first-hand): pages,
+-databases and captures in one file (a 10-record set exported as
+-7 pages + 1 database + 2 captures). Per-page export is its own
+-shape: { kind: "concord-docs-page", page: { id, title, icon,
+-parentId, blocks: [...] } }. [[Page title]] links inside blocks
+-surface in Backlinks.
+-
+-## 4. Core actions
+-- Write with basic rich text — WORKING (FIX-docs-003: Ctrl+B wraps
+-  the selection in Markdown bold; the formatting toolbar works).
+-- Find pages by search without noise — WORKING (FIX-docs-004: a
+-  token search returned exactly the matching pages; unrelated
+-  Untitled pages stayed out).
+-- Delete what you made, in-lens — WORKING (FIX-docs-006 +
+-  NT-docs-161: captures, pages and databases all delete in-lens;
+-  a page's row Delete confirms with the page's exact name).
+-- Export everything, or one page — WORKING (FIX-docs-005: header
+-  export includes pages and databases, verified by file read;
+-  FIX-docs-013: per-page "Export page" downloads the page bundle).
+-- Start a new document — BEHAVIOUR CONFIRMED, design open
+-  (NT-docs-160: "+ New doc" instantly creates a blank "Untitled"
+-  page and opens its editor; no form-first step. Whether
+-  create-first is a defect or this lens's design is a product call
+-  — see Known gaps).
+-
+-## 5. Check specs
+-In ~/workspace/cb1451/w3-results.jsonl (WALK_CHECKS.md format):
+-CS-docs-nt-docs-instant_create-160, CS-docs-nt-docs-export_nothing-159,
+-CS-docs-fix-docs-012.
+-
+-## 6. Known gaps
+-- NT-docs-160: create-first New doc, undecided as defect vs design;
+-  no builder fix stacked — it waits on a product word. (On the
+-  shared Tester account the lens already holds two pre-existing
+-  "Untitled" pages, the shape this behaviour produces.)
+-- FIX-docs-015's adjacent sighting: the Ask-about-Docs conversation's
+-  message count in the Chat list read "3messages" against 4 in the
+-  log — a stale count, same family as the Workspace Pages stat card
+-  lagging deletions by a few seconds (both observed, neither
+-  ticketed).
+-- Export in a genuinely empty Docs lens is verified (NT-159,
+-  builder09); on the shared Tester account the lens is never empty
+-  (PR2 fixtures), so the with-records composition above is the
+-  Tester-side evidence.
+-- The lens is deprecated in favour of a whiteboard mode; the
+-  deprecation banner says so on the surface.
+-
+-## 7. Redesign notes
+-- At 390×844 the first three tabs fit and the rest scroll — fine —
+-  but nothing signals the strip scrolls; a first-time phone user
+-  can reasonably conclude API Hub and Tooling do not exist.
+-- The sidebar carries seven section labels for what is, at heart,
+-  a page list plus a handful of destinations; the hierarchy reads
+-  heavier than the content under it.
+-- "Add sub-page" sits one misclick away from a page row's Delete
+-  (the walk created a nested Untitled by exactly that slip) — the
+-  two actions want more distance.
+-- Instant-created Untitled pages accumulate silently; if
+-  create-first stays, an empty-page cleanup or a title prompt on
+-  first edit would keep workspaces honest.
++# Docs — The Herbarium dossier
++
++## 1. Identity and approved look
++
++Docs is **The Herbarium**: archival white and cabinet grey, specimen-label
++chips, serif page heads, and petrol as the sole primary action colour.
++Identity A was picked by Ramaj on 2026-12-22 09:20 ET and the concept
++(`concept-herbarium.webp`) was **approved by Ramaj on 2026-12-22 09:36 ET**.
++The concept is a layout target only — its invented dates, coordinates, plot
++and specimen numbers, species entries and counts are not data and are not
++reproduced. No archive wordmark, fake “Saved just now”, or second petrol
++primary is reproduced.
++
++Signature moments, server-confirmed only: a **version slip pastes** when a
++snapshot is stored, and a **loan tag** appears only from real share state
++(a non-private page with a live read-only link). Current wording is not a
++version until a slip is saved.
++
++Rooms, once each: **Spaces · Pages · Databases · Captures · Shared**.
++No new font was added; existing system serif/sans/mono stacks are used
++rather than claiming Lora/Cabin/Lekton that are not loaded.
++
++## 2. Product job and standalone use
++
++A person who has never heard of Concord can file pages into spaces, write
++block pages with checklists/tables/embeds, save explicitly, keep version
++slips and restore them, catalogue typed database rows, capture notes and
++web clips into an inbox and file them into pages with provenance, comment
++and accept suggestions, search across the cabinet, and loan a page
++read-only by link.
++
++The Pages room is the concept hero: left cabinet-drawer tree (spaces,
++nested/unassigned pages with slip counts, databases with row counts,
++captures inbox), centre open page spread with block editor, checklist,
++embedded first-database table and next-step bar, right rail version slips,
++shared loan state, captures and comments.
++
++## 3. Data model, provenance, and legacy preservation
++
++The redesign adds `herb-*` macros in `server/domains/docs.js` over the
++existing per-user Docs substrate: pages/blocks/tree, databases/columns/
++rows, snapshots, comments/suggestions, shares/invites, templates and
++[[Title]] backlinks read through the herbarium board/detail. A per-user
++herbarium record adds spaces, page-to-space filing, captures and Calendar
++receipts. Legacy pages read through as unassigned until filed; legacy
++databases, versions, comments and shares keep working on the same records.
++
++Counts reconcile on a stated basis: spaces/pages/databases/captures count
++records; database rows sum across databases; captures split inbox vs filed;
++open/done checklist and open comments sum page blocks/comment records;
++shared pages count non-private visibility. Invite view/edit counts are
++collaborator-list entries, explicitly not people with access.
++
++Old workspace/guide/analysis/API-hub/tooling panels remain in
++`components/docs/` unmounted (do-not-rewire in the route shell). Their
++records are preserved where a surface is unsurfaced below. No shared menu,
++top bar, Home, manifest or shared hooks were touched; manifest label/tier
++is held for the Home pass.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Form-first page creation: a title is required, duplicate titles are
++  refused (links resolve by title), and templates are empty scaffolds —
++  no silent Untitled accumulation and no demo content filed as yours.
++- Explicit save only. Unsaved edits are labelled as only in the editor;
++  no autosave, saved-just-now or offline claim is made. Save validates
++  block types (unknown types refuse the whole save, page unchanged) and
++  embed URLs (http/https only).
++- Version slips paste only on server-confirmed snapshots, numbered from
++  the real snapshot list. Restore first keeps a “Before restore” slip, so
++  restoring never silently destroys the replaced wording.
++- Comments notify nobody from here. A suggestion changes nothing until
++  accepted, and acceptance overwrites only its target block.
++- Database cells are typed: select values must be the operator's options,
++  numbers are bounded 0–1,000,000, dates must be real, duplicate column
++  names refuse, and blank numbers stay blank — never zero-filled.
++- Captures carry provenance. A web clip requires its source URL; unsafe
++  schemes refuse. Photo/voice/scan captures are records with a source
++  note/link — the file itself is not uploaded or stored in Docs, and the
++  UI says so. Filing a capture appends a provenance block to the page and
++  cannot file twice; deleting a page returns its filed captures to inbox.
++- Sharing: link/public visibility creates a read-only loan. There is no
++  public write path, so the link never grants editing even when the
++  recorded role says edit — that role is labelled intent only. Returning
++  to private removes the loan tag and kills the link. Invites are a
++  collaborator list only: invitees are not notified and gain no access,
++  and aggregates never present list entries as people who can view/edit.
++- Delete requires typing the exact page/database name; page delete
++  cascades sub-pages and cleans slips/comments/share state, named in the
++  result. Export carries provenance and excludes share links and invitee
++  names. Import dedupes by title and names rejected rows; imported pages
++  carry no version slip until one is saved.
++- Cross-user isolation is pinned. Search covers only the actor's spaces,
++  pages, databases and captures, with matched-in stated per result.
++
++## 5. Ecosystem connections
++
++Counted connection: **Calendar**. “Add review to Calendar” in Spaces calls
++the existing `calendar.events-create` dispatch, stores the returned event
++id, and dedupes by date plus title. Absent/failed dispatch is explicitly
++record-only. No push reminder is claimed.
++
++Link-only, labelled and not counted: Draft in Writing, Sketch in
++Whiteboard, Read in Reading Room (nothing is copied automatically), and
++Files on your computer via the provenance export download.
++
++## 6. Unsurfaced and unbuilt, named
++
++Unsurfaced with records preserved where they exist: real-time co-editing
++presence/cursors, readability/cross-reference/version-diff analysis panels,
++API hub, tooling gallery, guide/handbook panel, mentions graph view
++(backlinks/outgoing links are shown on the page), and the old workspace
++editor panels.
++
++Unbuilt, named in the UI footer: file uploads for photo/voice/scan
++captures, public editing through share links, invite emails/notifications,
++per-person access grants, autosave/offline editing, database board/gallery
++views and formulas/relations, page cover images/specimen illustrations,
++and signed-out herbarium browsing beyond the existing read-only shared
++page route.
++
++Held shared items: manifest label/tier/icon for the Home pass; concept
++picture binary for a later PR (`concept-herbarium.webp` in the
++approved-looks package); named Lora/Cabin/Lekton font loading if Ramaj
++wants it, with the frontend test font list updated in that same pass.
++
++## 7. Verification
++
++Pins-first server honesty suite:
++`server/tests/docs-herbarium-honesty.test.js` — 9 tests covering
++spaces/pages/isolation/counts, explicit-save validation and word/todo
++counts, version-slip/restore, comments/suggestions, typed database cells,
++captures/file-into-page, share loan/invite honesty, search/export/import,
++and Calendar dedupe/absent honesty.
++
++Frontend suite: `concord-frontend/tests/docs-herbarium.test.tsx` — rooms,
++cabinet counts, slip/loan state, dirty-save honesty, embedded database
++blank cells, and Databases/Captures/Shared honesty copy; existing Docs
++panel suites remain green for the unmounted panels.
++
++Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++with exact walk/test counts, screenshot paths, base/head and held items.
++Readiness remains **Not ready** until a later push choice after Home/stack
++clears, Ramaj merges/deploys, and an independent live second walk passes on
++desktop and fresh-load 390px.
++
++## 8. Product Standard classification
++
++Classification: **standalone documents cabinet, money off**. One identity,
++rooms once, sole petrol action colour, honest empty/dirty/inbox states,
++server-confirmed version-slip and loan-tag signatures, traceable counts,
++provenance on captures/export/import, named unsurfaced substrate, and no
++invented pages, rows, saves, access or notifications. It is not a
++real-time co-editor, file store, public wiki or access-control system for
++named people, and must not be described as one. Final classification for
++release remains **Not ready** pending merge, deploy and independent live
++proof as stated above.
+diff --git a/docs/lens-handoffs/docs-handoff.md b/docs/lens-handoffs/docs-handoff.md
+new file mode 100644
+index 0000000000..6d57eaa7a4
+--- /dev/null
++++ b/docs/lens-handoffs/docs-handoff.md
+@@ -0,0 +1,67 @@
++# Handoff — Docs · The Herbarium (`redesign/docs`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Docs
++- GitHub branch: `redesign/docs` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `02ed75c71e42ec86b170ebb5430cceb95f1b5b78`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/docs/APPROVED-LOOK.md`
++- Concept picture: `concept-herbarium.webp` in `~/workspace/lens-redesign/docs/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/docs-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/docs/page.tsx` (M)
++- `concord-frontend/components/docs/Herbarium.tsx` (A)
++- `concord-frontend/tests/docs-herbarium.test.tsx` (A)
++- `docs/lens-dossiers/docs.md` (M)
++- `server/domains/docs.js` (M)
++- `server/tests/docs-herbarium-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/docs-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Docs — The Herbarium (Tier 1) DONE local
++- Branch local/docs-held-20261224 head 02ed75c71e42 base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (6): server/domains/docs.js (+herb-* macros on existing pages/blocks/databases/snapshots/comments/shares/templates/backlinks substrate; spaces/page-filing/captures/Calendar receipts in per-user herbarium record), server/tests/docs-herbarium-honesty.test.js, concord-frontend/app/lenses/docs/page.tsx (thin shell; old workspace/guide/analysis/API-hub/tooling panels unmounted do-not-rewire), components/docs/Herbarium.tsx, tests/docs-herbarium.test.tsx, docs/lens-dossiers/docs.md. No shared menu/top/Home/manifest/hooks; no new font (system serif/sans/mono, Lora/Cabin/Lekton not claimed).
++- Walk 24/24 exact-final after second polish, populated TEST account: honest empty cabinet rooms once no saved-just-now → space Field Notes + form-first page Soil survey filed, no slip yet → paragraph/checklist 1-of-2/table blocks, unsaved-edits labelled not stored → explicit Save server-confirmed counts reconcile → version slip v1 pasted only on snapshot → edit/save/restore v1 with Before-restore v2 kept → comment + suggestion open wording unchanged until accept overwrites target only → Specimens database typed row blank count stays blank not zero → row update Catalogued/count 3 → captures webclip + photo record (not uploaded named) inbox 2 → webclip filed into page provenance embed block, inbox 1 → share link+edit-intent loan tag view-only + owner share URL, edit not granted → invite list 1 view/1 edit aggregates, no access granted → search loam page matched-in content, Specimens database → Calendar review confirmed+deduped → import 1 imported/1 deduped/1 rejected named → export download content-verified (provenance, 1 space/2 pages/1 database/2 captures, no /shared/docs/, no invitee name, no token), fresh-load true-390 new context all 5 rooms overflow 0, zero page errors. Evidence ~/workspace/docs-build/screenshots/ 00 side-by-side, 01–08 + concept-herbarium.webp; CONCEPT-CRITIQUE.md; walk.mjs; walk-final.log + walk-final-run.log; export-download.json.
++- Tests: server 49/49 relevant (9 new herbarium honesty + docs analysis/assistant-acl/domain-parity/publish-readback/search-databases); frontend 50/50 relevant (2 new herbarium + 48 existing docs api-hub/delete-safety/guide/inline-marks/page-export/remainder/workspace-search); eslint touched 0 errors/61 any-warnings. Full typecheck not claimed.
++- Honesty: version slip pastes only server-confirmed snapshot, current wording is not a version; loan tag only from real non-private share state, link read-only with no public write path, recorded edit role is intent only; explicit save only, dirty state labelled, no autosave/saved-just-now; unknown block type and unsafe embed URL refuse whole save unchanged; duplicate page/space/database titles refused; typed database cells (select options only, bounded numbers, real dates, duplicate columns refused, blank number stays blank); webclip requires source URL, photo/voice/scan file not uploaded/stored named; filing appends provenance block once, page delete returns filed captures to inbox; comments notify nobody, suggestion changes nothing until accepted; invites list-only not notified/no access, aggregates labelled list entries; delete exact-name confirm; export excludes share links/invitee names; import dedupe/rejections named, imported pages no slip; cross-user isolation pinned; legacy pages/databases/versions/comments/shares read through.
++- Held: manifest label/tier/icon Home pass; concept picture binary for PR (concept-herbarium.webp); Lora/Cabin/Lekton font loading if wanted with tests/setup.ts; Writing/Whiteboard/Reading Room link-only labelled, Files via export (Calendar counted transfer).
++- Unsurfaced/unbuilt named: real-time co-editing presence/cursors, readability/cross-reference/version-diff analysis panels, API hub, tooling gallery, guide panel, mentions graph view (backlinks/outgoing shown on page), old workspace editor panels; file uploads for photo/voice/scan, public editing, invite emails/notifications, per-person access grants, autosave/offline, database board/gallery/formulas/relations, page covers/specimen illustrations, signed-out herbarium browsing beyond existing read-only shared route.
++- Remaining after Docs: 45 of 50 (Tier 1: 12, Tier 3: 33). Next: Whiteboard.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Docs: The Herbarium (held redesign, money off)`
++
++Body outline:
++- One app: Docs redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/docs.js b/server/domains/docs.js
+index 43b3982c7a..0bdda2f015 100644
+--- a/server/domains/docs.js
++++ b/server/domains/docs.js
+@@ -1558,4 +1558,758 @@ export default function registerDocsActions(registerLensAction) {
+     saveDocs();
+     return { ok: true, result: { invites: share.invites } };
+   });
++  // ─── Docs Herbarium (approved look, Ramaj 2026-12-22) ───────────────
++  // Spaces · Pages · Databases · Captures · Shared over the existing
++  // page/block/database/version/comment/share substrate. Signature:
++  // a version slip pastes only on a server-confirmed snapshot; a loan
++  // tag appears only from real share state. Explicit save only — no
++  // autosave claim. Share links are read-only even when role says
++  // edit; invites are a list that grants and notifies nothing.
++  function herbDoc(s, userId) {
++    if (!(s.herbarium instanceof Map)) s.herbarium = new Map();
++    if (!s.herbarium.has(userId)) {
++      s.herbarium.set(userId, { spaces: [], pageSpace: {}, captures: [], calendarLinks: {} });
++    }
++    const doc = s.herbarium.get(userId);
++    if (!Array.isArray(doc.spaces)) doc.spaces = [];
++    if (!doc.pageSpace || typeof doc.pageSpace !== "object") doc.pageSpace = {};
++    if (!Array.isArray(doc.captures)) doc.captures = [];
++    if (!doc.calendarLinks || typeof doc.calendarLinks !== "object") doc.calendarLinks = {};
++    return doc;
++  }
++  const herbDateOk = (d) => {
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ""))) return false;
++    const dt = new Date(`${d}T12:00:00Z`);
++    return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
++  };
++  const herbUrlOk = (u) => /^https?:\/\/[^\s]+$/i.test(String(u || ""));
++  function herbShareRaw(s, pageId) {
++    return dcShares(s).get(pageId) || { pageId, visibility: "private", role: "view", token: null, invites: [] };
++  }
++  function herbShareView(s, pageId) {
++    const share = herbShareRaw(s, pageId);
++    const invites = Array.isArray(share.invites) ? share.invites : [];
++    const shared = share.visibility !== "private" && !!share.token;
++    return {
++      visibility: share.visibility || "private",
++      role: share.role || "view",
++      shareUrl: shared ? `/shared/docs/${share.token}` : null,
++      loanTag: shared ? "Loaned by link — view only" : null,
++      invites: invites.map((iv) => ({ id: iv.id, invitee: iv.invitee, role: iv.role, invitedAt: iv.invitedAt, accessGranted: false })),
++      inviteView: invites.filter((iv) => iv.role === "view").length,
++      inviteEdit: invites.filter((iv) => iv.role === "edit").length,
++      note: shared
++        ? "Anyone with the link can read this page. The link is read-only; an edit role recorded here does not grant editing. Invites are a list only — invitees are not notified and gain no access."
++        : "Private. No loan tag, no link. Invites are a list only — invitees are not notified and gain no access.",
++    };
++  }
++  function herbVersions(s, pageId) {
++    const list = dcSnapshotList(s, pageId);
++    return list.map((sn, i) => ({
++      id: sn.id, version: `v${list.length - i}`, label: sn.label, title: sn.title,
++      wordCount: sn.wordCount, blockCount: sn.blockCount, createdAt: sn.createdAt,
++    }));
++  }
++  function herbPageView(s, doc, page) {
++    const todos = page.blocks.filter((b) => b.type === "todo");
++    const comments = dcCommentList(s, page.id);
++    const share = herbShareView(s, page.id);
++    return {
++      id: page.id, title: page.title, icon: page.icon, parentId: page.parentId || null,
++      spaceId: doc.pageSpace[page.id] || null,
++      blockCount: page.blocks.length, wordCount: dcPageWordCount(page),
++      todoDone: todos.filter((t) => t.checked).length, todoTotal: todos.length,
++      openComments: comments.filter((c) => !c.resolved).length,
++      versionCount: dcSnapshotList(s, page.id).length,
++      visibility: share.visibility, loanTag: share.loanTag,
++      inviteView: share.inviteView, inviteEdit: share.inviteEdit,
++      createdAt: page.createdAt, updatedAt: page.updatedAt,
++    };
++  }
++  function herbBoard(ctx) {
++    const s = getDocsState(); if (!s) return null;
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const databases = dcDatabases(s, userId);
++    const pageViews = pages.map((p) => herbPageView(s, doc, p));
++    const spaces = doc.spaces.map((sp) => ({
++      ...sp, pageCount: pageViews.filter((p) => p.spaceId === sp.id).length,
++    }));
++    const captures = doc.captures.map((c) => ({ ...c }));
++    return {
++      spaces,
++      pages: pageViews,
++      databases: databases.map((d) => ({
++        id: d.id, name: d.name, columns: d.columns, rows: d.rows,
++        rowCount: d.rows.length, createdAt: d.createdAt, updatedAt: d.updatedAt,
++      })),
++      captures,
++      templates: PAGE_TEMPLATES.map((t) => ({
++        id: t.id, name: t.name, icon: t.icon, description: t.description, blockCount: t.blocks.length,
++      })),
++      aggregate: {
++        spaces: spaces.length,
++        pages: pageViews.length,
++        unassignedPages: pageViews.filter((p) => !p.spaceId).length,
++        databases: databases.length,
++        databaseRows: databases.reduce((n, d) => n + d.rows.length, 0),
++        capturesInbox: captures.filter((c) => c.status === "inbox").length,
++        capturesFiled: captures.filter((c) => c.status === "filed").length,
++        openTodos: pageViews.reduce((n, p) => n + (p.todoTotal - p.todoDone), 0),
++        doneTodos: pageViews.reduce((n, p) => n + p.todoDone, 0),
++        openComments: pageViews.reduce((n, p) => n + p.openComments, 0),
++        sharedPages: pageViews.filter((p) => p.visibility !== "private").length,
++        basis: "Pages/spaces/databases/captures count your records; database rows sum rows across databases; captures split inbox vs filed into a page; todos/comments sum page blocks and open comment records; shared pages count pages whose visibility is not private. Invite counts are list entries, not people with access.",
++      },
++      note: "A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Saving a page is explicit — no autosave is claimed.",
++    };
++  }
++  function herbDetail(ctx, pageId) {
++    const s = getDocsState(); if (!s) return null;
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const page = pages.find((p) => p.id === pageId);
++    if (!page) return { error: "page not found" };
++    const comments = dcCommentList(s, page.id).map((c) => ({ ...c }));
++    const incoming = [];
++    for (const p of pages) {
++      if (p.id === page.id) continue;
++      const mentions = p.blocks.filter((b) => dcMentionTargets(b.text || "", pages).includes(page.id));
++      if (mentions.length) incoming.push({ id: p.id, title: p.title, mentions: mentions.map((b) => ({ blockId: b.id, snippet: String(b.text || "").slice(0, 160) })) });
++    }
++    const outgoing = [];
++    const seen = new Set();
++    for (const b of page.blocks) {
++      for (const tid of dcMentionTargets(b.text || "", pages)) {
++        if (tid === page.id || seen.has(tid)) continue;
++        seen.add(tid);
++        const tp = pages.find((p) => p.id === tid);
++        if (tp) outgoing.push({ id: tp.id, title: tp.title });
++      }
++    }
++    return {
++      page: { ...page, spaceId: doc.pageSpace[page.id] || null },
++      versions: herbVersions(s, page.id),
++      comments,
++      openComments: comments.filter((c) => !c.resolved).length,
++      backlinks: incoming,
++      outgoingLinks: outgoing,
++      share: herbShareView(s, page.id),
++      note: "Current page is not a version until you save a version slip. Restore keeps a Before restore slip.",
++    };
++  }
++
++  registerLensAction("docs", "herb-board", (ctx, _a, _params = {}) => {
++    const board = herbBoard(ctx);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++  registerLensAction("docs", "herb-page", (ctx, _a, params = {}) => {
++    const detail = herbDetail(ctx, params.id);
++    if (!detail) return { ok: false, error: "STATE unavailable" };
++    if (detail.error) return { ok: false, error: detail.error };
++    return { ok: true, result: detail };
++  });
++  registerLensAction("docs", "herb-space-create", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = herbDoc(s, dcActor(ctx));
++    const name = dcClean(params.name, 120);
++    if (!name) return { ok: false, error: "Space name required." };
++    if (doc.spaces.some((sp) => sp.name.toLowerCase() === name.toLowerCase())) {
++      return { ok: false, error: `A space named “${name}” already exists.` };
++    }
++    const space = { id: dcId("space"), name, description: dcClean(params.description, 400), createdAt: dcNow() };
++    doc.spaces.push(space);
++    saveDocs();
++    return { ok: true, result: { space, note: "Space created — a cabinet drawer for your pages. No pages were moved into it automatically." } };
++  });
++  registerLensAction("docs", "herb-page-create", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const title = dcClean(params.title, 200);
++    if (!title) return { ok: false, error: "Page title required — the Herbarium is form-first, no silent Untitled pages." };
++    if (pages.some((p) => p.title.toLowerCase() === title.toLowerCase())) {
++      return { ok: false, error: `A page titled “${title}” already exists.` };
++    }
++    const spaceId = params.spaceId || null;
++    if (spaceId && !doc.spaces.some((sp) => sp.id === spaceId)) return { ok: false, error: "Space not found." };
++    const parentId = params.parentId || null;
++    if (parentId && !pages.some((p) => p.id === parentId)) return { ok: false, error: "Parent page not found." };
++    let blocks = [];
++    let icon = dcClean(params.icon, 8) || "📄";
++    if (params.templateId) {
++      const tpl = PAGE_TEMPLATES.find((t) => t.id === params.templateId);
++      if (!tpl) return { ok: false, error: "Template not found." };
++      icon = tpl.icon;
++      blocks = tpl.blocks.map((b) => ({
++        id: dcId("bl"), type: b.type, text: dcClean(b.text, 8000), checked: false,
++        data: dcBlockData(b.type, b.data || {}), createdAt: dcNow(),
++      }));
++    }
++    const page = { id: dcId("pg"), title, icon, parentId, blocks, createdAt: dcNow(), updatedAt: dcNow() };
++    pages.push(page);
++    if (spaceId) doc.pageSpace[page.id] = spaceId;
++    saveDocs();
++    return { ok: true, result: { page: { ...page, spaceId }, note: "Page created and stored on the server. No version slip yet — save a version when this wording should be kept." } };
++  });
++  registerLensAction("docs", "herb-page-save", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const pages = dcPages(s, userId);
++    const page = pages.find((p) => p.id === params.id);
++    if (!page) return { ok: false, error: "page not found" };
++    const title = dcClean(params.title, 200) || page.title;
++    if (title.toLowerCase() !== page.title.toLowerCase()
++        && pages.some((p) => p.id !== page.id && p.title.toLowerCase() === title.toLowerCase())) {
++      return { ok: false, error: `A page titled “${title}” already exists.` };
++    }
++    if (!Array.isArray(params.blocks)) return { ok: false, error: "Blocks must be a list." };
++    if (params.blocks.length > 500) return { ok: false, error: "Block limit is 500 per page save." };
++    const seenIds = new Set();
++    const blocks = [];
++    for (const raw of params.blocks) {
++      const type = raw?.type;
++      if (!BLOCK_TYPES.includes(type)) return { ok: false, error: `Unknown block type: ${dcClean(type, 40) || "(blank)"} — nothing was saved.` };
++      const data = dcBlockData(type, raw.data || {});
++      if (type === "embed" && data.url && !herbUrlOk(data.url)) {
++        return { ok: false, error: "Embed URL must start with http:// or https:// — nothing was saved." };
++      }
++      let id = dcClean(raw.id, 80);
++      if (!id || seenIds.has(id)) id = dcId("bl");
++      seenIds.add(id);
++      blocks.push({
++        id, type,
++        text: type === "divider" ? "" : dcClean(raw.text, 8000),
++        checked: type === "todo" ? raw.checked === true : false,
++        data, createdAt: raw.createdAt || dcNow(),
++      });
++    }
++    page.title = title;
++    if (params.icon != null) page.icon = dcClean(params.icon, 8) || page.icon;
++    page.blocks = blocks;
++    page.updatedAt = dcNow();
++    saveDocs();
++    const todos = blocks.filter((b) => b.type === "todo");
++    return {
++      ok: true,
++      result: {
++        page, savedAt: page.updatedAt, blockCount: blocks.length,
++        wordCount: dcPageWordCount(page),
++        todoDone: todos.filter((t) => t.checked).length, todoTotal: todos.length,
++        note: `Saved on the server (${page.updatedAt.slice(0, 10)}). No autosave is claimed — unsaved edits in the editor are not stored. A version slip pastes only when you save a version.`,
++      },
++    };
++  });
++  registerLensAction("docs", "herb-page-move", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const page = pages.find((p) => p.id === params.id);
++    if (!page) return { ok: false, error: "page not found" };
++    if (params.spaceId !== undefined) {
++      if (params.spaceId && !doc.spaces.some((sp) => sp.id === params.spaceId)) return { ok: false, error: "Space not found." };
++      if (params.spaceId) doc.pageSpace[page.id] = params.spaceId;
++      else delete doc.pageSpace[page.id];
++    }
++    if (params.parentId !== undefined) {
++      const parentId = params.parentId || null;
++      if (parentId === page.id) return { ok: false, error: "A page cannot be its own parent." };
++      if (parentId && !pages.some((p) => p.id === parentId)) return { ok: false, error: "Parent page not found." };
++      // Cycle guard: parent cannot be a descendant of this page.
++      let cursor = parentId;
++      while (cursor) {
++        if (cursor === page.id) return { ok: false, error: "That parent is inside this page — move refused, tree unchanged." };
++        cursor = pages.find((p) => p.id === cursor)?.parentId || null;
++      }
++      page.parentId = parentId;
++    }
++    page.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { page: { ...page, spaceId: doc.pageSpace[page.id] || null }, note: "Page filed where you put it. Nothing else moved." } };
++  });
++  registerLensAction("docs", "herb-page-delete", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const page = pages.find((p) => p.id === params.id);
++    if (!page) return { ok: false, error: "page not found" };
++    if (dcClean(params.confirmTitle, 200) !== page.title) {
++      return { ok: false, error: `Type the exact page title “${page.title}” to delete it and its sub-pages. Nothing was deleted.` };
++    }
++    const toDelete = new Set([page.id]);
++    let grew = true;
++    while (grew) {
++      grew = false;
++      for (const p of pages) {
++        if (p.parentId && toDelete.has(p.parentId) && !toDelete.has(p.id)) { toDelete.add(p.id); grew = true; }
++      }
++    }
++    s.pages.set(userId, pages.filter((p) => !toDelete.has(p.id)));
++    let capturesReturned = 0;
++    for (const c of doc.captures) {
++      if (c.filedPageId && toDelete.has(c.filedPageId)) {
++        c.status = "inbox"; c.filedPageId = null; c.blockId = null; capturesReturned++;
++      }
++    }
++    for (const id of toDelete) {
++      delete doc.pageSpace[id];
++      dcSnapshots(s).delete(id);
++      dcComments(s).delete(id);
++      dcShares(s).delete(id);
++    }
++    saveDocs();
++    return { ok: true, result: { deleted: [...toDelete], capturesReturned, note: `Deleted ${toDelete.size} page${toDelete.size === 1 ? "" : "s"} including sub-pages. ${capturesReturned} filed capture${capturesReturned === 1 ? "" : "s"} returned to the inbox.` } };
++  });
++  registerLensAction("docs", "herb-version-save", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const list = dcSnapshotList(s, page.id);
++    const snapshot = {
++      id: dcId("snap"), pageId: page.id,
++      label: dcClean(params.label, 120) || `Snapshot ${list.length + 1}`,
++      title: page.title, icon: page.icon,
++      blocks: JSON.parse(JSON.stringify(page.blocks)),
++      wordCount: dcPageWordCount(page), blockCount: page.blocks.length,
++      createdAt: dcNow(),
++    };
++    list.unshift(snapshot);
++    if (list.length > 50) list.length = 50;
++    saveDocs();
++    const slip = herbVersions(s, page.id).find((v) => v.id === snapshot.id);
++    return { ok: true, result: { slip, versions: herbVersions(s, page.id), note: `Version slip pasted: ${slip.version} “${slip.label}” stored on the server.` } };
++  });
++  registerLensAction("docs", "herb-version-restore", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const list = dcSnapshotList(s, page.id);
++    const snap = list.find((sn) => sn.id === params.snapshotId);
++    if (!snap) return { ok: false, error: "snapshot not found" };
++    list.unshift({
++      id: dcId("snap"), pageId: page.id, label: "Before restore",
++      title: page.title, icon: page.icon,
++      blocks: JSON.parse(JSON.stringify(page.blocks)),
++      wordCount: dcPageWordCount(page), blockCount: page.blocks.length,
++      createdAt: dcNow(),
++    });
++    if (list.length > 50) list.length = 50;
++    page.title = snap.title;
++    page.icon = snap.icon;
++    page.blocks = JSON.parse(JSON.stringify(snap.blocks));
++    page.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { page, versions: herbVersions(s, page.id), note: `Restored “${snap.label}”. The wording you replaced is kept as a Before restore slip.` } };
++  });
++  registerLensAction("docs", "herb-comment-add", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const page = dcPages(s, userId).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const text = dcClean(params.text, 2000);
++    if (!text) return { ok: false, error: "Comment text required." };
++    const kind = params.kind === "suggestion" ? "suggestion" : "comment";
++    let blockId = null;
++    if (params.blockId) {
++      if (!page.blocks.some((b) => b.id === params.blockId)) return { ok: false, error: "Block not found on this page." };
++      blockId = params.blockId;
++    }
++    if (kind === "suggestion" && !blockId) return { ok: false, error: "A suggestion needs the block it would replace." };
++    const comment = {
++      id: dcId("cm"), pageId: page.id, blockId, author: userId, kind, text,
++      suggestedText: kind === "suggestion" ? dcClean(params.suggestedText, 8000) : "",
++      resolved: false, createdAt: dcNow(),
++    };
++    dcCommentList(s, page.id).push(comment);
++    saveDocs();
++    return { ok: true, result: { comment, note: kind === "suggestion" ? "Suggestion recorded — the page wording is unchanged until you accept it." : "Comment recorded on this page. Nobody was notified from here." } };
++  });
++  registerLensAction("docs", "herb-comment-resolve", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
++    if (!comment) return { ok: false, error: "comment not found" };
++    comment.resolved = params.resolved !== false;
++    saveDocs();
++    return { ok: true, result: { comment, note: comment.resolved ? "Comment resolved and kept in the record." : "Comment reopened." } };
++  });
++  registerLensAction("docs", "herb-suggestion-accept", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
++    if (!comment) return { ok: false, error: "comment not found" };
++    if (comment.kind !== "suggestion") return { ok: false, error: "Not a suggestion." };
++    const block = page.blocks.find((b) => b.id === comment.blockId);
++    if (!block) return { ok: false, error: "Target block no longer exists — suggestion not applied." };
++    block.text = comment.suggestedText;
++    comment.resolved = true;
++    page.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { block, comment, note: "Suggestion accepted — that block now carries the suggested wording. Save a version slip to keep the prior wording." } };
++  });
++
++  const HERB_DB_TYPES = ["text", "number", "select", "checkbox", "date"];
++  function herbValidateColumns(rawCols) {
++    if (!Array.isArray(rawCols) || rawCols.length === 0) return { error: "At least one column is required." };
++    if (rawCols.length > 20) return { error: "Column limit is 20." };
++    const seen = new Set();
++    const columns = [];
++    for (const c of rawCols) {
++      const name = dcClean(c?.name, 80);
++      if (!name) return { error: "Every column needs a name." };
++      if (seen.has(name.toLowerCase())) return { error: `Duplicate column name “${name}”.` };
++      seen.add(name.toLowerCase());
++      if (!HERB_DB_TYPES.includes(c?.type)) return { error: `Column “${name}” type must be text, number, select, checkbox or date.` };
++      columns.push({
++        id: dcId("col"), name, type: c.type,
++        options: Array.isArray(c.options) ? c.options.slice(0, 30).map((o) => dcClean(o, 60)).filter(Boolean) : [],
++      });
++    }
++    return { columns };
++  }
++  function herbValidateCells(db, incoming, partial) {
++    const cells = {};
++    for (const col of db.columns) {
++      if (partial && !(col.id in incoming)) continue;
++      const v = incoming[col.id];
++      if (col.type === "number") {
++        if (v == null || v === "") { cells[col.id] = null; continue; }
++        const bad = docsNumberCellError(col, v);
++        if (bad) return { error: bad.error || `“${col.name}” must be a number from 0 to 1,000,000.` };
++        cells[col.id] = Number(v);
++      } else if (col.type === "checkbox") {
++        cells[col.id] = v === true;
++      } else if (col.type === "select") {
++        const val = dcClean(v, 60);
++        if (val && !(col.options || []).includes(val)) {
++          return { error: `“${val}” is not an option for ${col.name} (${(col.options || []).join(", ") || "no options set"}). Row not saved.` };
++        }
++        cells[col.id] = val;
++      } else if (col.type === "date") {
++        const val = dcClean(v, 20);
++        if (val && !herbDateOk(val)) return { error: `“${col.name}” must be a real date (YYYY-MM-DD). Row not saved.` };
++        cells[col.id] = val;
++      } else {
++        cells[col.id] = dcClean(v, 1000);
++      }
++    }
++    return { cells };
++  }
++  registerLensAction("docs", "herb-db-create", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const list = dcDatabases(s, dcActor(ctx));
++    const name = dcClean(params.name, 160);
++    if (!name) return { ok: false, error: "Database name required." };
++    if (list.some((d) => d.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `A database named “${name}” already exists.` };
++    const checked = herbValidateColumns(params.columns);
++    if (checked.error) return { ok: false, error: checked.error };
++    const db = { id: dcId("db"), name, columns: checked.columns, rows: [], createdAt: dcNow(), updatedAt: dcNow() };
++    list.push(db);
++    saveDocs();
++    return { ok: true, result: { database: db, note: "Database created with your columns. No rows were invented." } };
++  });
++  registerLensAction("docs", "herb-db-column-add", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
++    if (!db) return { ok: false, error: "database not found" };
++    const checked = herbValidateColumns([...db.columns.map((c) => ({ name: c.name, type: c.type, options: c.options })), params.column || params]);
++    if (checked.error) return { ok: false, error: checked.error };
++    const col = checked.columns[checked.columns.length - 1];
++    db.columns.push(col);
++    for (const row of db.rows) row.cells[col.id] = col.type === "number" ? null : col.type === "checkbox" ? false : "";
++    db.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { column: col, note: `Column “${col.name}” added. Existing rows start blank in it — nothing was filled in for you.` } };
++  });
++  registerLensAction("docs", "herb-db-row-add", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
++    if (!db) return { ok: false, error: "database not found" };
++    if (db.rows.length >= 1000) return { ok: false, error: "Row limit reached." };
++    const checked = herbValidateCells(db, params.cells || {}, false);
++    if (checked.error) return { ok: false, error: checked.error };
++    const row = { id: dcId("row"), cells: checked.cells, createdAt: dcNow() };
++    db.rows.push(row);
++    db.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { row, note: "Row recorded as entered. Blank number cells stay blank, never zero-filled." } };
++  });
++  registerLensAction("docs", "herb-db-row-update", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
++    if (!db) return { ok: false, error: "database not found" };
++    const row = db.rows.find((r) => r.id === params.rowId);
++    if (!row) return { ok: false, error: "row not found" };
++    const checked = herbValidateCells(db, params.cells || {}, true);
++    if (checked.error) return { ok: false, error: checked.error };
++    Object.assign(row.cells, checked.cells);
++    db.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { row, note: "Row updated as entered." } };
++  });
++  registerLensAction("docs", "herb-db-row-delete", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
++    if (!db) return { ok: false, error: "database not found" };
++    const i = db.rows.findIndex((r) => r.id === params.rowId);
++    if (i < 0) return { ok: false, error: "row not found" };
++    db.rows.splice(i, 1);
++    db.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { deleted: params.rowId, note: "Row deleted from the database." } };
++  });
++  registerLensAction("docs", "herb-db-delete", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const list = dcDatabases(s, userId);
++    const db = list.find((d) => d.id === params.id);
++    if (!db) return { ok: false, error: "database not found" };
++    if (dcClean(params.confirmName, 160) !== db.name) {
++      return { ok: false, error: `Type the exact database name “${db.name}” to delete it and its ${db.rows.length} rows. Nothing was deleted.` };
++    }
++    s.databases.set(userId, list.filter((d) => d.id !== db.id));
++    saveDocs();
++    return { ok: true, result: { deleted: db.id, note: `Database “${db.name}” and its rows deleted.` } };
++  });
++
++  registerLensAction("docs", "herb-capture-add", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = herbDoc(s, dcActor(ctx));
++    const kind = ["note", "photo", "voice", "webclip", "scan"].includes(params.kind) ? params.kind : null;
++    if (!kind) return { ok: false, error: "Capture kind must be note, photo, voice, webclip or scan." };
++    const title = dcClean(params.title, 200);
++    if (!title) return { ok: false, error: "Capture title required." };
++    const body = dcClean(params.body, 4000);
++    const url = dcClean(params.url, 600);
++    if (url && !herbUrlOk(url)) return { ok: false, error: "Capture source URL must start with http:// or https://." };
++    if (kind === "webclip" && !url) return { ok: false, error: "A web clip needs its source URL — provenance travels with the capture." };
++    if (kind === "note" && !body) return { ok: false, error: "A note capture needs its text." };
++    const capture = {
++      id: dcId("cap"), kind, title, body, url: url || null,
++      status: "inbox", filedPageId: null, blockId: null, createdAt: dcNow(),
++    };
++    doc.captures.unshift(capture);
++    saveDocs();
++    const fileNote = ["photo", "voice", "scan"].includes(kind)
++      ? " This is a capture record with its source note/link — the file itself is not uploaded or stored in Docs."
++      : "";
++    return { ok: true, result: { capture, note: `Capture in the inbox.${fileNote} File it into a page when you know where it belongs.` } };
++  });
++  registerLensAction("docs", "herb-capture-file", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const capture = doc.captures.find((c) => c.id === params.id);
++    if (!capture) return { ok: false, error: "capture not found" };
++    if (capture.status === "filed") return { ok: false, error: "Capture is already filed into a page — not filed twice." };
++    const page = dcPages(s, userId).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const provenance = `Capture: ${capture.title}${capture.body ? ` — ${capture.body}` : ""}${capture.url ? ` — source ${capture.url}` : ""} (${capture.kind}, captured ${capture.createdAt.slice(0, 10)})`;
++    const block = capture.url
++      ? { id: dcId("bl"), type: "embed", text: provenance, checked: false, data: { kind: "link", url: capture.url }, createdAt: dcNow() }
++      : { id: dcId("bl"), type: "quote", text: provenance, checked: false, data: {}, createdAt: dcNow() };
++    page.blocks.push(block);
++    page.updatedAt = dcNow();
++    capture.status = "filed";
++    capture.filedPageId = page.id;
++    capture.blockId = block.id;
++    saveDocs();
++    return { ok: true, result: { capture, block, note: `Capture filed into “${page.title}” as a block with its provenance. The inbox count drops by one.` } };
++  });
++  registerLensAction("docs", "herb-capture-delete", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = herbDoc(s, dcActor(ctx));
++    const i = doc.captures.findIndex((c) => c.id === params.id);
++    if (i < 0) return { ok: false, error: "capture not found" };
++    const [removed] = doc.captures.splice(i, 1);
++    saveDocs();
++    return { ok: true, result: { deleted: removed.id, note: removed.status === "filed" ? "Capture record deleted. The block already filed into the page stays — delete that block on the page if you want it gone." : "Capture deleted from the inbox." } };
++  });
++
++  registerLensAction("docs", "herb-share-set", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const visibility = ["private", "link", "public"].includes(params.visibility) ? params.visibility : null;
++    if (!visibility) return { ok: false, error: "Visibility must be private, link or public." };
++    const role = ["view", "edit"].includes(params.role) ? params.role : "view";
++    const m = dcShares(s);
++    const prior = m.get(page.id);
++    const share = {
++      pageId: page.id, visibility, role,
++      token: visibility === "private" ? null
++        : (prior?.token && isStrongShareToken(prior.token, "shr") ? prior.token : newShareToken("shr")),
++      invites: prior?.invites || [],
++      updatedAt: dcNow(),
++    };
++    m.set(page.id, share);
++    saveDocs();
++    const view = herbShareView(s, page.id);
++    return {
++      ok: true,
++      result: {
++        share: view, shareUrl: view.shareUrl, loanTag: view.loanTag,
++        note: visibility === "private"
++          ? "Page is private again — the loan tag is removed and the old link no longer reads it."
++          : `Loan tag on: anyone with the link can read “${page.title}”. The link is read-only — ${role === "edit" ? "the edit role is recorded intent and does not grant editing" : "view only"}.`,
++      },
++    };
++  });
++  registerLensAction("docs", "herb-share-invite", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const invitee = dcClean(params.invitee, 120);
++    if (!invitee) return { ok: false, error: "Invitee name or team required." };
++    const role = ["view", "edit"].includes(params.role) ? params.role : "view";
++    const m = dcShares(s);
++    let share = m.get(page.id);
++    if (!share) {
++      share = { pageId: page.id, visibility: "private", role: "view", token: null, invites: [], updatedAt: dcNow() };
++      m.set(page.id, share);
++    }
++    const existing = (share.invites || []).find((iv) => iv.invitee.toLowerCase() === invitee.toLowerCase());
++    if (existing) { existing.role = role; existing.accessGranted = false; }
++    else share.invites.push({ id: dcId("inv"), invitee, role, invitedAt: dcNow(), accessGranted: false });
++    share.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { share: herbShareView(s, page.id), note: `“${invitee}” is on the collaborator list as ${role}. They are not notified and gain no access from this list — share the read-only link if they should read the page.` } };
++  });
++  registerLensAction("docs", "herb-share-revoke", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
++    if (!page) return { ok: false, error: "page not found" };
++    const share = dcShares(s).get(page.id);
++    if (!share) return { ok: false, error: "no share settings" };
++    const before = (share.invites || []).length;
++    share.invites = (share.invites || []).filter((iv) => iv.id !== params.inviteId);
++    if (share.invites.length === before) return { ok: false, error: "invite not found" };
++    share.updatedAt = dcNow();
++    saveDocs();
++    return { ok: true, result: { share: herbShareView(s, page.id), note: "Removed from the collaborator list. They never had access from the list, so nothing else changes." } };
++  });
++
++  registerLensAction("docs", "herb-search", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const q = dcClean(params.query, 100).toLowerCase();
++    if (!q) return { ok: false, error: "Search query required." };
++    const results = [];
++    for (const sp of doc.spaces) {
++      if (sp.name.toLowerCase().includes(q) || String(sp.description || "").toLowerCase().includes(q)) {
++        results.push({ id: sp.id, kind: "space", title: sp.name, snippet: sp.description || "", matchedIn: "name" });
++      }
++    }
++    for (const p of dcPages(s, userId)) {
++      const titleHit = p.title.toLowerCase().includes(q);
++      const blockHit = p.blocks.find((b) => String(b.text || "").toLowerCase().includes(q));
++      if (titleHit || blockHit) {
++        results.push({ id: p.id, kind: "page", title: p.title, snippet: blockHit ? String(blockHit.text).slice(0, 160) : "", matchedIn: titleHit ? "title" : "content" });
++      }
++    }
++    for (const d of dcDatabases(s, userId)) {
++      const nameHit = d.name.toLowerCase().includes(q);
++      const colHit = d.columns.find((c) => c.name.toLowerCase().includes(q));
++      let cellHit = null;
++      if (!nameHit && !colHit) {
++        for (const row of d.rows) {
++          const v = Object.values(row.cells || {}).find((x) => typeof x === "string" && x.toLowerCase().includes(q));
++          if (v) { cellHit = v; break; }
++        }
++      }
++      if (nameHit || colHit || cellHit) {
++        results.push({ id: d.id, kind: "database", title: d.name, snippet: cellHit ? cellHit.slice(0, 160) : colHit ? `Column: ${colHit.name}` : "", matchedIn: nameHit ? "title" : colHit ? "column" : "content" });
++      }
++    }
++    for (const c of doc.captures) {
++      if (`${c.title} ${c.body || ""}`.toLowerCase().includes(q)) {
++        results.push({ id: c.id, kind: "capture", title: c.title, snippet: String(c.body || "").slice(0, 160), matchedIn: c.title.toLowerCase().includes(q) ? "title" : "content" });
++      }
++    }
++    return { ok: true, result: { results, count: results.length, note: `Showing ${results.length} match${results.length === 1 ? "" : "es"} across your spaces, pages, databases and captures.` } };
++  });
++  registerLensAction("docs", "herb-export", (ctx, _a, _params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const board = herbBoard(ctx);
++    const payload = {
++      provenance: `Docs Herbarium export ${new Date().toISOString()} — operator records from Concord: your spaces, pages, databases and captures. Share links and invitee names are excluded; share state is summarized as visibility/role/invite counts only.`,
++      spaces: board.spaces,
++      pages: dcPages(s, userId).map((p) => ({
++        ...p, spaceId: doc.pageSpace[p.id] || null,
++        versions: herbVersions(s, p.id),
++        comments: dcCommentList(s, p.id),
++        shareSummary: (() => { const v = herbShareView(s, p.id); return { visibility: v.visibility, role: v.role, inviteView: v.inviteView, inviteEdit: v.inviteEdit }; })(),
++      })),
++      databases: board.databases,
++      captures: board.captures,
++      aggregate: board.aggregate,
++    };
++    return { ok: true, result: { filename: "docs-herbarium.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: "Export downloaded with provenance. Share links and invitee names are excluded." } };
++  });
++  registerLensAction("docs", "herb-import", (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dcActor(ctx);
++    const doc = herbDoc(s, userId);
++    const pages = dcPages(s, userId);
++    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 200) : null;
++    if (!rows) return { ok: false, error: "Import rows must be a list of pages." };
++    let imported = 0; let deduped = 0; const rejected = [];
++    rows.forEach((row, idx) => {
++      const title = dcClean(row?.title, 200);
++      if (!title) { rejected.push({ row: idx + 1, reason: "Page title required." }); return; }
++      if (pages.some((p) => p.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
++      const body = dcClean(row?.body, 20000);
++      const blocks = body
++        ? body.split(/\n{2,}/).map((para) => para.trim()).filter(Boolean).slice(0, 200)
++          .map((text) => ({ id: dcId("bl"), type: "paragraph", text: dcClean(text, 8000), checked: false, data: {}, createdAt: dcNow() }))
++        : [];
++      const page = { id: dcId("pg"), title, icon: "📄", parentId: null, blocks, createdAt: dcNow(), updatedAt: dcNow() };
++      pages.push(page);
++      const spaceName = dcClean(row?.spaceName, 120);
++      const space = spaceName ? doc.spaces.find((sp) => sp.name.toLowerCase() === spaceName.toLowerCase()) : null;
++      if (space) doc.pageSpace[page.id] = space.id;
++      imported++;
++    });
++    saveDocs();
++    return { ok: true, result: { imported, deduped, rejected, note: "Imported pages carry no version slip until you save a version. Duplicates skipped, rejections named." } };
++  });
++  registerLensAction("docs", "herb-calendar", async (ctx, _a, params = {}) => {
++    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const doc = herbDoc(s, dcActor(ctx));
++    const date = dcClean(params.date, 20);
++    const title = dcClean(params.title, 160) || "Docs page review";
++    if (!herbDateOk(date)) return { ok: false, error: "Calendar date must be a real date." };
++    const key = `${date}|${title.toLowerCase()}`;
++    const existing = doc.calendarLinks[key];
++    if (existing?.confirmed) {
++      return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for that date and title — not added twice." } };
++    }
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this is a record only, no calendar entry or reminder was created." } };
++    try {
++      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
++        title, start: `${date}T09:00:00`, end: `${date}T09:30:00`,
++        description: "Docs Herbarium page review. Pages stay in Docs.",
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
++      doc.calendarLinks[key] = { confirmed: true, eventId, at: dcNow() };
++      saveDocs();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Page review block in Calendar. In-app only — no push reminder is claimed." } };
++    } catch (_e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
++    }
++  });
++
+ }
+diff --git a/server/tests/docs-herbarium-honesty.test.js b/server/tests/docs-herbarium-honesty.test.js
+new file mode 100644
+index 0000000000..f06176830b
+--- /dev/null
++++ b/server/tests/docs-herbarium-honesty.test.js
+@@ -0,0 +1,220 @@
++// Docs Herbarium honesty pins — version slips only on server-confirmed
++// snapshot, loan tag only on real share state, invites grant nothing,
++// captures file into pages with provenance, counts reconcile.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerDocsActions from "../domains/docs.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`docs.${name}`);
++  assert.ok(fn, `docs.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerDocsActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function seedPage() {
++  const space = call("herb-space-create", A, { name: "Field Notes", description: "TEST space" }).result.space;
++  const page = call("herb-page-create", A, { title: "Soil survey", spaceId: space.id }).result.page;
++  return { space, page };
++}
++
++describe("docs herbarium honesty", () => {
++  it("spaces/pages form-first, duplicate refused, isolation, counts reconcile", () => {
++    const empty = call("herb-board", A).result;
++    assert.equal(empty.aggregate.pages, 0);
++    assert.match(empty.note, /version slip/i);
++    assert.match(empty.note, /loan tag/i);
++    const { space, page } = seedPage();
++    assert.equal(call("herb-space-create", A, { name: "field notes" }).ok, false);
++    assert.equal(call("herb-page-create", A, { title: "Soil survey" }).ok, false);
++    assert.equal(call("herb-page-create", A, { title: "  " }).ok, false);
++    const board = call("herb-board", A).result;
++    assert.equal(board.aggregate.pages, 1);
++    assert.equal(board.aggregate.spaces, 1);
++    assert.equal(board.spaces[0].pageCount, 1);
++    assert.equal(board.pages[0].spaceId, space.id);
++    assert.equal(board.pages[0].versionCount, 0);
++    assert.equal(call("herb-board", B).result.aggregate.pages, 0);
++    assert.ok(page.id);
++  });
++
++  it("explicit save counts words/todos, unknown block and unsafe embed refused unchanged, no autosave claim", () => {
++    const { page } = seedPage();
++    const bad = call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "nonsense", text: "x" }] });
++    assert.equal(bad.ok, false);
++    assert.match(bad.error, /unknown block type/i);
++    const unsafe = call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "embed", text: "x", data: { kind: "link", url: "javascript:alert(1)" } }] });
++    assert.equal(unsafe.ok, false);
++    assert.equal(call("herb-page", A, { id: page.id }).result.page.blocks.length, 0);
++    const saved = call("herb-page-save", A, {
++      id: page.id, title: "Soil survey",
++      blocks: [
++        { type: "heading1", text: "North field" },
++        { type: "paragraph", text: "Shallow loam over chalk" },
++        { type: "todo", text: "Press ferns", checked: true },
++        { type: "todo", text: "Log moisture", checked: false },
++        { type: "table", text: "", data: { rows: [["Specimen", "Status"], ["Fern", "Pressed"]] } },
++        { type: "embed", text: "Source", data: { kind: "link", url: "https://example.com/soil" } },
++      ],
++    }).result;
++    assert.equal(saved.wordCount, 11);
++    assert.equal(saved.todoDone, 1);
++    assert.equal(saved.todoTotal, 2);
++    assert.match(saved.note, /Saved on the server/);
++    assert.match(saved.note, /No autosave/);
++    assert.match(saved.note, /version slip/i);
++  });
++
++  it("version slip pastes only on snapshot; restore keeps before-restore slip", () => {
++    const { page } = seedPage();
++    call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "paragraph", text: "First wording" }] });
++    assert.equal(call("herb-page", A, { id: page.id }).result.versions.length, 0);
++    const slip = call("herb-version-save", A, { pageId: page.id, label: "Before rain" }).result;
++    assert.equal(slip.slip.version, "v1");
++    assert.match(slip.note, /slip pasted/i);
++    call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "paragraph", text: "Changed wording" }] });
++    const restored = call("herb-version-restore", A, { pageId: page.id, snapshotId: slip.slip.id }).result;
++    assert.equal(restored.page.blocks[0].text, "First wording");
++    const detail = call("herb-page", A, { id: page.id }).result;
++    assert.equal(detail.versions.length, 2);
++    assert.ok(detail.versions.some((v) => v.label === "Before restore"));
++    assert.deepEqual(detail.versions.map((v) => v.version), ["v2", "v1"]);
++  });
++
++  it("comments open count, suggestion accept overwrites only its block and resolves", () => {
++    const { page } = seedPage();
++    call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "paragraph", text: "Old line" }, { type: "paragraph", text: "Keep line" }] });
++    const detail = call("herb-page", A, { id: page.id }).result;
++    const comment = call("herb-comment-add", A, { pageId: page.id, text: "Check this" }).result.comment;
++    assert.equal(call("herb-page", A, { id: page.id }).result.openComments, 1);
++    call("herb-comment-resolve", A, { pageId: page.id, commentId: comment.id, resolved: true });
++    assert.equal(call("herb-page", A, { id: page.id }).result.openComments, 0);
++    const sug = call("herb-comment-add", A, {
++      pageId: page.id, kind: "suggestion", blockId: detail.page.blocks[0].id,
++      text: "Tighten", suggestedText: "New line",
++    }).result.comment;
++    const accepted = call("herb-suggestion-accept", A, { pageId: page.id, commentId: sug.id }).result;
++    assert.equal(accepted.block.text, "New line");
++    assert.equal(accepted.comment.resolved, true);
++    assert.equal(call("herb-page", A, { id: page.id }).result.page.blocks[1].text, "Keep line");
++  });
++
++  it("database typed cells: select/number/date validated, blank number stays null not zero", () => {
++    assert.equal(call("herb-db-create", A, { name: "Bad", columns: [{ name: "Name", type: "text" }, { name: "name", type: "text" }] }).ok, false);
++    const db = call("herb-db-create", A, {
++      name: "Specimens",
++      columns: [
++        { name: "Specimen", type: "text" },
++        { name: "Status", type: "select", options: ["Catalogued", "Pressed", "Collected"] },
++        { name: "Count", type: "number" },
++        { name: "Pressed", type: "checkbox" },
++        { name: "Date", type: "date" },
++      ],
++    }).result.database;
++    const col = Object.fromEntries(db.columns.map((c) => [c.name, c.id]));
++    assert.equal(call("herb-db-row-add", A, { id: db.id, cells: { [col.Specimen]: "Fern", [col.Status]: "Invented" } }).ok, false);
++    assert.equal(call("herb-db-row-add", A, { id: db.id, cells: { [col.Specimen]: "Fern", [col.Count]: -1 } }).ok, false);
++    assert.equal(call("herb-db-row-add", A, { id: db.id, cells: { [col.Specimen]: "Fern", [col.Date]: "2026-02-30" } }).ok, false);
++    const row = call("herb-db-row-add", A, {
++      id: db.id,
++      cells: { [col.Specimen]: "Fern", [col.Status]: "Pressed", [col.Count]: "", [col.Pressed]: true, [col.Date]: "2026-12-24" },
++    }).result.row;
++    assert.equal(row.cells[col.Count], null);
++    const updated = call("herb-db-row-update", A, { id: db.id, rowId: row.id, cells: { [col.Status]: "Catalogued", [col.Count]: 3 } }).result.row;
++    assert.equal(updated.cells[col.Status], "Catalogued");
++    assert.equal(updated.cells[col.Count], 3);
++    const board = call("herb-board", A).result;
++    assert.equal(board.aggregate.databases, 1);
++    assert.equal(board.aggregate.databaseRows, 1);
++  });
++
++  it("captures inbox, unsafe webclip refused, photo record not upload, file into page provenance + dedupe", () => {
++    const { page } = seedPage();
++    assert.equal(call("herb-capture-add", A, { kind: "webclip", title: "Bad", url: "javascript:alert(1)" }).ok, false);
++    const clip = call("herb-capture-add", A, { kind: "webclip", title: "Soil guide", body: "Chalk soil", url: "https://example.com/soil" }).result.capture;
++    const photo = call("herb-capture-add", A, { kind: "photo", title: "North ditch photo" }).result;
++    assert.match(photo.note, /not uploaded|not stored/i);
++    assert.equal(call("herb-board", A).result.aggregate.capturesInbox, 2);
++    const filed = call("herb-capture-file", A, { id: clip.id, pageId: page.id }).result;
++    assert.match(filed.note, /filed into/i);
++    const detail = call("herb-page", A, { id: page.id }).result;
++    assert.ok(detail.page.blocks.some((b) => /Capture: Soil guide/.test(b.text) && /example\.com\/soil/.test(b.text)));
++    assert.equal(call("herb-board", A).result.aggregate.capturesInbox, 1);
++    assert.equal(call("herb-capture-file", A, { id: clip.id, pageId: page.id }).ok, false);
++    assert.ok(photo.capture.id);
++  });
++
++  it("share loan tag from real link state, edit role not granted by link, invites grant/notify nothing", () => {
++    const { page } = seedPage();
++    const shared = call("herb-share-set", A, { pageId: page.id, visibility: "link", role: "edit" }).result;
++    assert.match(shared.shareUrl, /^\/shared\/docs\//);
++    assert.match(shared.loanTag, /view only/i);
++    assert.match(shared.note, /read-only/i);
++    assert.match(shared.note, /edit.*not granted|does not grant editing/i);
++    const inv1 = call("herb-share-invite", A, { pageId: page.id, invitee: "Field team", role: "view" }).result;
++    assert.match(inv1.note, /not notified/i);
++    assert.match(inv1.note, /no access|gain no access/i);
++    call("herb-share-invite", A, { pageId: page.id, invitee: "Ada TEST", role: "edit" });
++    const detail = call("herb-page", A, { id: page.id }).result;
++    assert.equal(detail.share.inviteView, 1);
++    assert.equal(detail.share.inviteEdit, 1);
++    assert.ok(detail.share.invites.every((iv) => iv.accessGranted === false));
++    const priv = call("herb-share-set", A, { pageId: page.id, visibility: "private", role: "view" }).result;
++    assert.equal(priv.shareUrl, null);
++    assert.equal(priv.loanTag, null);
++  });
++
++  it("search across pages/databases/captures, export excludes token/invitees, import dedupe/rejections", () => {
++    const { page } = seedPage();
++    call("herb-page-save", A, { id: page.id, title: "Soil survey", blocks: [{ type: "paragraph", text: "Shallow loam" }] });
++    call("herb-db-create", A, { name: "Specimens", columns: [{ name: "Specimen", type: "text" }] });
++    call("herb-capture-add", A, { kind: "note", title: "Loam note", body: "Check loam depth" });
++    call("herb-share-set", A, { pageId: page.id, visibility: "link", role: "view" });
++    call("herb-share-invite", A, { pageId: page.id, invitee: "Secret Invitee", role: "view" });
++    const search = call("herb-search", A, { query: "loam" }).result;
++    assert.ok(search.results.some((r) => r.kind === "page"));
++    assert.ok(search.results.some((r) => r.kind === "capture"));
++    assert.ok(call("herb-search", A, { query: "Specimens" }).result.results.some((r) => r.kind === "database"));
++    const exported = call("herb-export", A).result;
++    assert.match(exported.provenance, /operator records/i);
++    assert.ok(!exported.content.includes("/shared/docs/"));
++    assert.ok(!exported.content.includes("Secret Invitee"));
++    assert.ok(!exported.content.includes("token"));
++    const imp = call("herb-import", A, { rows: [
++      { title: "New page", body: "First para\n\nSecond para" },
++      { title: "Soil survey", body: "dup" },
++      { title: "", body: "blank" },
++    ] }).result;
++    assert.equal(imp.imported, 1);
++    assert.equal(imp.deduped, 1);
++    assert.equal(imp.rejected.length, 1);
++    const board = call("herb-board", A).result;
++    assert.equal(board.aggregate.pages, 2);
++    assert.equal(board.pages.find((p) => p.title === "New page").versionCount, 0);
++  });
++
++  it("calendar absent honest, confirmed dispatch deduped", async () => {
++    const absent = await call("herb-calendar", A, { date: "2027-01-15", title: "TEST page review" });
++    assert.equal(absent.result.calendarConfirmed, false);
++    assert.match(absent.result.note, /record only/i);
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => {
++      calls++;
++      return { ok: true, result: { event: { id: "evt_test" } } };
++    }]]);
++    const first = await call("herb-calendar", A, { date: "2027-01-15", title: "TEST page review" });
++    const second = await call("herb-calendar", A, { date: "2027-01-15", title: "TEST page review" });
++    assert.equal(first.result.calendarConfirmed, true);
++    assert.equal(second.result.deduped, true);
++    assert.equal(calls, 1);
++  });
++});

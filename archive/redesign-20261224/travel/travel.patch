@@ -1,0 +1,1800 @@
+diff --git a/concord-frontend/app/lenses/travel/page.tsx b/concord-frontend/app/lenses/travel/page.tsx
+index 7ba69384b1..374c302f84 100644
+--- a/concord-frontend/app/lenses/travel/page.tsx
++++ b/concord-frontend/app/lenses/travel/page.tsx
+@@ -1,191 +1,15 @@
+ 'use client';
+ 
+ /**
+- * Travel lens — real-world trip planning, parity target: TripIt (itinerary
+- * organization + forwarded-email import + collaboration) and Hopper
+- * (price-watch buy/wait guidance), with a Google-Travel-shape reference
+- * sidebar (country/visa/currency/postal/parks lookups). See
+- * `docs/lens-specs/travel-capability-map.md` for the full macro
+- * enumeration + reference-parity checklist.
+- *
+- * NOT the in-game Concordia fast-travel system (`lib/world-lens/`,
+- * `tests/fast-travel.test.ts`) — that is a separate feature.
+- *
+- * 2026-07-09 rebuild — architecture:
+- *   - One real trip-detail surface (`TripWorkspace`, mounted via
+- *     `TripWorkspaceSection` inside `TravelTripsSection`'s "My Trips" tab).
+- *     The page used to run THREE overlapping trip-CRUD systems: this page's
+- *     own `useLensData('travel','trip')` generic-artifact store (fake
+- *     "status"/"spent" fields with no backing macro, fully disconnected
+- *     from the real backend's itinerary/booking/budget/checklist state),
+- *     `TravelTripsPanel`'s form-driven itinerary/booking/checklist CRUD,
+- *     and `TripWorkspace`'s map/agenda/weather/search/import/status/share/
+- *     budget tabs. All three are now one: `TripWorkspace` gained itinerary
+- *     add/delete, booking add/delete, packing-checklist add/toggle/delete,
+- *     and a budget-set form, and `TravelTripsPanel` was deleted.
+- *   - The client-only ephemeral packing-list state (lost on refresh) is
+- *     gone — packing now goes through the real `checklist-add/list/toggle`
+- *     macros inside TripWorkspace's Packing tab, persisted per trip.
+- *   - The generic scaffold trio (action-bar / auto-action-strip / recent-
+- *     mine card) and the generic wrapper body (universal-actions +
+- *     lens-feature-panel) are gone — no longer imported anywhere in this
+- *     lens. Three bespoke tabs replace them: My Trips, Destination
+- *     Reference, Quick Tools.
+- *   - `TravelActionPanel`'s four quick-calculator macro calls
+- *     (tripBudget/packingList/jetlagCalc/visaCheck) were silently sending
+- *     and reading the WRONG field names (a `tripStyle` value the backend
+- *     never checked, timezone-name strings instead of an hour offset,
+- *     `required`/`type`/`daysValid` result fields that don't exist) — every
+- *     click "succeeded" while rendering blank/undefined results. Fixed in
+- *     that file to match `server/domains/travel.js`'s real shapes exactly.
+- *   - `travel` carries no realtime socket channel (`useRealtimeLens`'s
+- *     `DOMAIN_EVENTS` map has no `travel` entry) — the old header's
+- *     "live" badge + `RealtimeDataPanel` always showed a permanently
+- *     disconnected state. Dropped rather than displayed as decoration.
++ * Travel — The Steamer Trunk (approved look 2026-12-22).
++ * Thin route shell only. The previous TripIt/Hopper-style panels remain
++ * in components/travel unmounted for this redesign (do not rewire their
++ * price-watch/search/inbox/loyalty surfaces here); existing trips,
++ * itinerary, bookings, budgets, checklists and travel documents read
++ * through the trunk-* macros in server/domains/travel.js.
+  */
+-
+-import { useCallback, useEffect, useState } from 'react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+-import { TravelTripsSection } from '@/components/travel/TravelTripsSection';
+-import { TRAVEL_NEW_TRIP_EVENT } from '@/components/travel/TripWorkspaceSection';
+-import { ZippopotamPanel } from '@/components/travel/ZippopotamPanel';
+-import { ParksPanel } from '@/components/travel/ParksPanel';
+-import { TripPlannerPanel } from '@/components/travel/TripPlannerPanel';
+-import { TravelActionPanel } from '@/components/travel/TravelActionPanel';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useMacroDispatchFeedback } from '@/hooks/useMacroDispatchFeedback';
+-import { StatTile, StatTileGrid, ErrorState, Skeleton, DensityToggle } from '@/components/ui';
+-import { Compass, Globe2, Wrench, Plane, Plus } from 'lucide-react';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-
+-type TopTab = 'trips' | 'reference' | 'tools';
+-
+-interface TravelDashboard {
+-  trips: number;
+-  upcomingTrips: number;
+-  nextTrip: { id: string; name: string; destination: string; startDate: string } | null;
+-  priceWatches: number;
+-  watchesTriggered: number;
+-  savedPlaces: number;
+-  totalBooked: number;
+-}
+-
+-const TOP_TABS: { id: TopTab; label: string; icon: typeof Compass; hint: string }[] = [
+-  { id: 'trips', label: 'My Trips', icon: Compass, hint: 'trips · saved places · price watches · documents' },
+-  { id: 'reference', label: 'Destination Reference', icon: Globe2, hint: 'country · visa · currency · postal · parks' },
+-  { id: 'tools', label: 'Quick Tools', icon: Wrench, hint: 'budget · packing · jet lag · visa calculators' },
+-];
++import SteamerTrunk from '@/components/travel/SteamerTrunk';
+ 
+ export default function TravelLensPage() {
+-  useLensNav('travel');
+-  const [tab, setTab] = useState<TopTab>('trips');
+-  const dashFeedback = useMacroDispatchFeedback<TravelDashboard>();
+-
+-  const refreshDashboard = useCallback(() => {
+-    void dashFeedback.dispatch('travel', 'travel-dashboard', {});
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, []);
+-
+-  useEffect(() => { refreshDashboard(); }, [refreshDashboard]);
+-
+-  useLensCommand(
+-    [
+-      { id: 'tab-trips', keys: '1', description: 'My Trips', category: 'navigation', action: () => setTab('trips') },
+-      { id: 'tab-reference', keys: '2', description: 'Destination Reference', category: 'navigation', action: () => setTab('reference') },
+-      { id: 'tab-tools', keys: '3', description: 'Quick Tools', category: 'navigation', action: () => setTab('tools') },
+-      { id: 'refresh-dashboard', keys: 'r', description: 'Refresh dashboard', category: 'actions', action: refreshDashboard },
+-    ],
+-    { lensId: 'travel' }
+-  );
+-
+-  const dash = dashFeedback.result;
+-  const dashLoading = dashFeedback.status === 'dispatched' || dashFeedback.status === 'running';
+-
+-
+-  return (
+-    <LensShell lensId="travel" asMain={false}>
+-
+-      <DepthBadge lensId="travel" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="travel"
+-        crumb="Travel"
+-        subtitle="Trip planning, itineraries, price watches and destination reference."
+-        actions={<DensityToggle variant="dropdown" />}
+-        tabs={TOP_TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, hint: t.hint }))}
+-        activeTab={tab}
+-        onTab={(id) => setTab(id as TopTab)}
+-        tabsLabel="Travel views"
+-        cta={{ label: 'Plan a trip', icon: Plus, onClick: () => { setTab('trips'); window.dispatchEvent(new CustomEvent(TRAVEL_NEW_TRIP_EVENT)); }, title: 'Start a new trip' }}
+-      >
+-        <div className="space-y-6">
+-        {/* ── Real dashboard — travel-dashboard macro, honest loading/error/populated states ── */}
+-        {dashFeedback.status === 'error' ? (
+-          <ErrorState
+-            message={dashFeedback.error || 'Could not load the travel dashboard.'}
+-            onRetry={refreshDashboard}
+-            retrying={dashLoading}
+-            variant="inline"
+-          />
+-        ) : dashLoading && !dash ? (
+-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+-            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} variant="block" height={72} />)}
+-          </div>
+-        ) : dash ? (
+-          <div className="space-y-3">
+-            <StatTileGrid columns={5}>
+-              <StatTile label="Trips" value={dash.trips} icon={<Compass className="w-3.5 h-3.5" />} onClick={() => setTab('trips')} />
+-              <StatTile label="Upcoming" value={dash.upcomingTrips} icon={<Plane className="w-3.5 h-3.5" />} onClick={() => setTab('trips')} />
+-              <StatTile
+-                label="Price watches"
+-                value={dash.priceWatches}
+-                caption={dash.watchesTriggered > 0 ? `${dash.watchesTriggered} at target` : undefined}
+-                tone={dash.watchesTriggered > 0 ? 'positive' : 'neutral'}
+-                onClick={() => setTab('trips')}
+-              />
+-              <StatTile label="Saved places" value={dash.savedPlaces} onClick={() => setTab('trips')} />
+-              <StatTile label="Total booked" value={dash.totalBooked} unit="$" onClick={() => setTab('trips')} />
+-            </StatTileGrid>
+-              {dash.nextTrip && (
+-                <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#111] p-4">
+-                  <div className="flex items-center gap-3">
+-                    <Plane className="w-5 h-5 text-neon-cyan" />
+-                    <div>
+-                      <p className="text-sm font-medium text-white">
+-                        Next trip: <span className="text-neon-cyan">{dash.nextTrip.name}</span>
+-                      </p>
+-                      <p className="text-xs text-gray-400">{dash.nextTrip.destination} — {dash.nextTrip.startDate}</p>
+-                    </div>
+-                  </div>
+-                  <button type="button" onClick={() => setTab('trips')} className="text-xs text-neon-cyan hover:underline">Open →</button>
+-                </div>
+-              )}
+-          </div>
+-        ) : null}
+-
+-          {tab === 'trips' && <TravelTripsSection />}
+-
+-          {tab === 'reference' && (
+-            <div className="space-y-4">
+-              <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <TripPlannerPanel />
+-              </div>
+-              <ZippopotamPanel domain="travel" />
+-              <ParksPanel />
+-              <LensFeedButton domain="travel" label="Country travel guides" />
+-            </div>
+-          )}
+-
+-          {tab === 'tools' && (
+-            <PipingProvider>
+-              <TravelActionPanel />
+-            </PipingProvider>
+-          )}
+-        </div>
+-      </NorthStarFrame>
+-    </LensShell>
+-  );
++  return <SteamerTrunk />;
+ }
+diff --git a/concord-frontend/components/travel/SteamerTrunk.tsx b/concord-frontend/components/travel/SteamerTrunk.tsx
+new file mode 100644
+index 0000000000..4a30b28d0a
+--- /dev/null
++++ b/concord-frontend/components/travel/SteamerTrunk.tsx
+@@ -0,0 +1,662 @@
++'use client';
++
++/**
++ * Travel — The Steamer Trunk (approved look 2026-12-22, Tier 1).
++ * Khaki canvas, cognac straps, brass hardware, cream label paper,
++ * deco jade sole action. A label pastes on the trunk only when a
++ * confirmed booking saves — a failed save pastes nothing, and a
++ * needs-confirmation booking has no label yet (one booking, one
++ * state). Concord never sells tickets: no fares or buy buttons;
++ * costs are operator records. Offline carry is the downloaded
++ * export; no sync/offline status is claimed. Legacy price-watch /
++ * flight+hotel search / inbox-sync / loyalty / place-review
++ * surfaces stay unsurfaced (named in footer + dossier).
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'trips' | 'days' | 'bookings' | 'papers' | 'pack' | 'budget' | 'know';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'trips', label: 'Trips' }, { id: 'days', label: 'Days' },
++  { id: 'bookings', label: 'Bookings' }, { id: 'papers', label: 'Papers' },
++  { id: 'pack', label: 'Pack' }, { id: 'budget', label: 'Budget' },
++  { id: 'know', label: 'Know before you go' },
++];
++const JADE = '#14665a';
++const COGNAC = '#8a5a33';
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('travel', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++const numOrNull = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
++
++const canvas: React.CSSProperties = {
++  backgroundColor: '#c2b28c',
++  backgroundImage:
++    'repeating-linear-gradient(0deg, rgba(90,75,45,0.055) 0 1px, transparent 1px 6px), repeating-linear-gradient(90deg, rgba(90,75,45,0.045) 0 1px, transparent 1px 6px), radial-gradient(circle at 20% 0%, rgba(255,248,220,0.35), transparent 45%)',
++};
++const panel = 'rounded-md border border-[#8a7a55] bg-[#f3ecd9] shadow-[0_2px_6px_rgba(60,45,20,0.25)]';
++const labelPaper = 'relative rounded-sm border border-[#d8c9a3] bg-[#fdf8ea] px-3 py-3 shadow-[0_2px_5px_rgba(60,45,20,0.30)]';
++const inputCls = 'w-full rounded border border-[#a08c5f] bg-[#fffdf4] px-2.5 py-2 text-sm text-[#2b2113] placeholder:text-[#97865f] focus:outline-none focus:ring-2 focus:ring-[#14665a]/40';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#5f4f30]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#8a5a33] bg-[#fdf8ea] px-3 py-1.5 text-sm font-medium text-[#2b2113] hover:bg-[#f3ecd9] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#5f4f30] underline-offset-2 hover:underline disabled:opacity-50';
++
++
++export default function SteamerTrunk() {
++  const [room, setRoom] = useState<Room>('trips');
++  const [board, setBoard] = useState<any>(null);
++  const [tripId, setTripId] = useState<string>('');
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [packOverride, setPackOverride] = useState<Record<string, boolean>>({});
++
++  const load = useCallback(async (id?: string) => {
++    const b = await run('trunk-board', id ? { tripId: id } : {});
++    setBoard(b);
++    if (b.trip?.id) setTripId(b.trip.id);
++    return b;
++  }, []);
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown>, fallbackNote?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      await load(params.tripId ? String(params.tripId) : tripId || undefined);
++      setNotice((typeof r?.note === 'string' ? r.note : null) || r?.noteText || fallbackNote || 'Saved — recorded.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load, tripId]);
++
++  const currency: string | null = board?.settings?.currency || null;
++  const money = useCallback((v: any) => {
++    if (v == null || !Number.isFinite(Number(v))) return 'not recorded';
++    return currency ? `${Number(v).toFixed(2)} ${currency}` : Number(v).toFixed(2);
++  }, [currency]);
++
++  const [tripForm, setTripForm] = useState({ id: '', name: '', destination: '', startDate: '', endDate: '', travelers: '2' });
++  const [bookingForm, setBookingForm] = useState<any>({
++    id: '', type: 'flight', provider: '', from: '', to: '', date: '', time: '',
++    status: 'needs-confirmation', confirmationCode: '', cost: '', note: '',
++  });
++  const [dayForm, setDayForm] = useState({ title: '', day: '', time: '', location: '', category: 'activity' });
++  const [paperForm, setPaperForm] = useState({ title: '', kind: 'passport', number: '', expiryDate: '' });
++  const [packForm, setPackForm] = useState({ item: '', category: 'general' });
++  const [budgetForm, setBudgetForm] = useState<Record<string, string>>({});
++  const [companionForm, setCompanionForm] = useState({ name: '', role: 'friend' });
++  const [noteForm, setNoteForm] = useState({ title: '', body: '', source: '', sourceDate: '' });
++  const [importText, setImportText] = useState('');
++  const [currencyForm, setCurrencyForm] = useState('');
++
++  const labels = useMemo(() => {
++    const all = board?.labels || [];
++    const q = search.trim().toLowerCase();
++    return q ? all.filter((b: any) => `${b.type} ${b.provider || ''} ${b.from || ''} ${b.to || ''} ${b.date || ''}`.toLowerCase().includes(q)) : all;
++  }, [board, search]);
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={canvas}>Opening the trunk…</div>;
++  if (!board) return <div className="min-h-full p-6 text-sm" style={canvas}><p role="alert">{error || 'The trunk could not load.'}</p></div>;
++
++  const trip = board.trip;
++  const nextStep = !trip
++    ? 'Next: name your first trip — labels paste on as confirmations are saved.'
++    : board.aggregate.needingConfirmation > 0
++      ? `Next: confirm ${board.aggregate.needingConfirmation} booking${board.aggregate.needingConfirmation === 1 ? '' : 's'} still needing confirmation — no label until the code is saved.`
++      : board.papersMissing.length > 0
++        ? `Next: gather papers — ${board.papersMissing[0]}.`
++        : 'Trunk is in order. Carry the downloaded export with you.';
++
++  const saveBooking = async () => {
++    if (!trip) return;
++    const r = await act('trunk-booking-save', {
++      id: bookingForm.id || undefined, tripId: trip.id, type: bookingForm.type,
++      provider: bookingForm.provider, from: bookingForm.from, to: bookingForm.to,
++      date: bookingForm.date, time: bookingForm.time || undefined, status: bookingForm.status,
++      confirmationCode: bookingForm.confirmationCode, cost: numOrNull(bookingForm.cost) ?? undefined,
++      note: bookingForm.note,
++    });
++    if (r) setBookingForm({ id: '', type: 'flight', provider: '', from: '', to: '', date: '', time: '', status: 'needs-confirmation', confirmationCode: '', cost: '', note: '' });
++  };
++  const editBooking = (b: any) => setBookingForm({
++    id: b.id, type: b.type, provider: b.provider || '', from: b.from || '', to: b.to || '',
++    date: b.date || '', time: b.time || '', status: b.status,
++    confirmationCode: b.confirmationCode || '', cost: b.cost ?? '', note: b.note || '',
++  });
++
++  const download = async () => {
++    if (!trip) return;
++    const r = await act('trunk-export', { tripId: trip.id });
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'steamer-trunk-trip.json'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    if (!trip) return;
++    let rows: any[] = [];
++    const text = importText.trim();
++    try {
++      if (text.startsWith('[')) rows = JSON.parse(text);
++      else {
++        const [head, ...rest] = text.split('\n').filter(Boolean);
++        const keys = head.split(',').map((k) => k.trim());
++        rows = rest.map((line) => {
++          const vals = line.split(',').map((v) => v.trim());
++          const row: any = {};
++          keys.forEach((k, i) => { row[k] = vals[i]; });
++          if (row.cost) row.cost = Number(row.cost);
++          return row;
++        });
++      }
++    } catch { setError('Import text is not valid JSON or CSV with a header row.'); return; }
++    const r = await act('trunk-import', { tripId: trip.id, rows });
++    if (r) setNotice(`${r.imported} imported, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')}` : ''}. ${r.note || ''}`);
++  };
++
++  return (
++    <div className="relative min-h-full text-[#2b2113]" style={canvas}>
++      <div className="relative mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Travel rooms" className="flex flex-wrap items-center gap-1.5">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`rounded px-3 py-2 text-sm font-bold uppercase tracking-wide ${room === r.id ? 'text-white' : 'border border-[#8a5a33] bg-[#fdf8ea]/90 text-[#2b2113]'}`}
++              style={room === r.id ? { backgroundColor: JADE } : undefined}>
++              {r.label}
++            </button>
++          ))}
++          {board.trips.length > 0 && (
++            <span className="ml-auto flex items-center gap-2 text-xs">
++              <label htmlFor="trunk-trip" className="font-bold uppercase tracking-wide text-[#3d2f18]">Trip</label>
++              <select id="trunk-trip" aria-label="Trip" className="min-h-11 rounded border border-[#a08c5f] bg-[#fffdf4] px-2 py-1.5 text-sm"
++                value={tripId} onChange={(e) => { setTripId(e.target.value); load(e.target.value).catch((err) => setError(String(err.message || err))); }}>
++                {board.trips.map((t: any) => <option key={t.id} value={t.id}>{t.name} · {t.destination}</option>)}
++              </select>
++            </span>
++          )}
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#14665a]/60 bg-[#fdf8ea] px-3 py-2 text-sm font-medium text-[#0d4a40]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#3d2f18]">{board.note}</p>
++
++        {room === 'trips' && (
++          <section aria-label="Trips and trunk labels" className="mt-4">
++            <div className="relative overflow-hidden rounded-[18px] border-[10px] border-[#7a4a28] bg-[#a89468]/70 px-4 pb-6 pt-5 shadow-[inset_0_0_0_2px_rgba(255,235,200,0.25),inset_0_-18px_30px_rgba(70,45,20,0.25),0_10px_24px_rgba(60,45,20,0.28)] sm:px-6">
++              <div aria-hidden className="pointer-events-none absolute inset-y-0 left-[16%] w-12 border-x-2 border-[#5f3a20] bg-[#8a5a33]/90 shadow-[inset_0_0_0_2px_rgba(255,235,200,0.16)]" />
++              <div aria-hidden className="pointer-events-none absolute inset-y-0 right-[16%] hidden w-12 border-x-2 border-[#5f3a20] bg-[#8a5a33]/90 shadow-[inset_0_0_0_2px_rgba(255,235,200,0.16)] md:block" />
++              <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-9 w-16 -translate-x-1/2 rounded-b-md border-2 border-[#a8842c] bg-[#6e4525] shadow" />
++              <div aria-hidden className="pointer-events-none absolute bottom-0 left-1/2 h-8 w-14 -translate-x-1/2 rounded-t-md border-2 border-[#a8842c] bg-[#6e4525] shadow" />
++              <span aria-hidden className="absolute left-3 top-3 h-3 w-3 rounded-full bg-[#c9a227] shadow ring-2 ring-[#7a5a16]" /><span aria-hidden className="absolute right-3 top-3 h-3 w-3 rounded-full bg-[#c9a227] shadow ring-2 ring-[#7a5a16]" /><span aria-hidden className="absolute bottom-3 left-3 h-3 w-3 rounded-full bg-[#c9a227] shadow ring-2 ring-[#7a5a16]" /><span aria-hidden className="absolute bottom-3 right-3 h-3 w-3 rounded-full bg-[#c9a227] shadow ring-2 ring-[#7a5a16]" />
++              <div className="relative z-10 flex flex-wrap items-end justify-between gap-3">
++                <p className="font-serif text-3xl font-extrabold tracking-tight text-[#2b2113]">
++                  {trip ? `${trip.name} · ${trip.destination}` : 'No trip on the trunk yet'}
++                  <span className="block text-sm font-semibold text-[#5f4f30]">
++                    {board.aggregate.trips} trip{board.aggregate.trips === 1 ? '' : 's'} · {board.aggregate.bookings} bookings ·{' '}
++                    {board.aggregate.needingConfirmation} needing confirmation · {board.aggregate.labelsPasted} labels pasted
++                    {trip?.startDate && <> · {trip.startDate} → {trip.endDate} ({trip.durationDays} days, {trip.travelers} travelers)</>}
++                  </span>
++                </p>
++                <span className="w-full max-w-xs">
++                  <label htmlFor="label-search" className={labelCls}>Search labels</label>
++                  <input id="label-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Flight, hotel, city…" />
++                </span>
++              </div>
++              <div className="relative z-10 mt-5 flex flex-wrap gap-5">
++                {labels.length === 0 && (
++                  <p className="rounded-sm bg-[#fdf8ea]/80 px-3 py-4 text-sm font-medium">
++                    {search ? 'No pasted labels match that search.' : 'No labels pasted yet. A label goes on only when a confirmed booking is saved — a failed save pastes nothing.'}
++                  </p>
++                )}
++                {labels.map((b: any, i: number) => (
++                  <article key={b.id} className={`${labelPaper} w-60`}
++                    style={{ transform: `rotate(${i % 2 === 0 ? -1.2 : 1.1}deg)` }}>
++                    <span aria-hidden className="absolute -top-2 left-1/2 h-5 w-16 -translate-x-1/2 -rotate-2 bg-[#e8d9a8]/85 shadow-sm" />
++                    <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: JADE }}>{b.type} · confirmed</p>
++                    <h3 className="mt-1 font-serif text-xl font-extrabold leading-tight">
++                      {b.from && b.to ? `${b.from} → ${b.to}` : b.provider || b.type}
++                    </h3>
++                    <p className="text-sm">{b.provider && b.from ? `${b.provider} · ` : ''}{b.date}{b.time ? ` · ${b.time}` : ''}</p>
++                    <p className="mt-1 font-mono text-xs">Confirmation {b.confirmationCode}</p>
++                    {b.cost != null && <p className="text-xs text-[#5f4f30]">Recorded cost {money(b.cost)} (booked elsewhere)</p>}
++                  </article>
++                ))}
++                {board.bookings.filter((b: any) => b.status === 'needs-confirmation').map((b: any) => (
++                  <article key={b.id} className="w-60 rounded-sm border-2 border-dashed border-[#8a5a33] bg-[#fdf8ea]/60 px-3 py-3">
++                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8a5a33]">{b.type} · not pasted</p>
++                    <h3 className="mt-1 font-bold">{b.from && b.to ? `${b.from} → ${b.to}` : b.provider || b.type}</h3>
++                    <p className="text-sm">{b.date} — needs confirmation. Add its code in Bookings and the label pastes.</p>
++                  </article>
++                ))}
++              </div>
++            </div>
++            <p className="mt-4 rounded border-l-4 bg-[#fdf8ea] px-3 py-2 text-sm font-semibold" style={{ borderColor: JADE }}>{nextStep}</p>
++
++            <div className="mt-4 grid gap-4 lg:grid-cols-3">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('trunk-trip-save', { ...tripForm, id: tripForm.id || undefined, travelers: numOrNull(tripForm.travelers) ?? 1 })
++                  .then((r) => r && setTripForm({ id: '', name: '', destination: '', startDate: '', endDate: '', travelers: '2' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">{tripForm.id ? 'Edit trip' : 'New trip'}</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span className="col-span-2"><label className={labelCls} htmlFor="trip-name">Trip name</label>
++                    <input id="trip-name" className={inputCls} value={tripForm.name} onChange={(e) => setTripForm({ ...tripForm, name: e.target.value })} required /></span>
++                  <span className="col-span-2"><label className={labelCls} htmlFor="trip-destination">Destination</label>
++                    <input id="trip-destination" className={inputCls} value={tripForm.destination} onChange={(e) => setTripForm({ ...tripForm, destination: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="trip-start">Start date</label>
++                    <input id="trip-start" type="date" className={inputCls} value={tripForm.startDate} onChange={(e) => setTripForm({ ...tripForm, startDate: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="trip-end">End date</label>
++                    <input id="trip-end" type="date" className={inputCls} value={tripForm.endDate} onChange={(e) => setTripForm({ ...tripForm, endDate: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="trip-travelers">Travelers</label>
++                    <input id="trip-travelers" className={inputCls} inputMode="numeric" value={tripForm.travelers} onChange={(e) => setTripForm({ ...tripForm, travelers: e.target.value })} required /></span>
++                </div>
++                <div className="mt-3 flex flex-wrap gap-2"><button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: JADE }}>Save trip</button>{trip && !tripForm.id && <button type="button" className={btnQuiet} onClick={() => setTripForm({ id: trip.id, name: trip.name || '', destination: trip.destination || '', startDate: trip.startDate || '', endDate: trip.endDate || '', travelers: String(trip.travelers || 1) })}>Edit current trip</button>}{tripForm.id && <button type="button" className={btnQuiet} onClick={() => setTripForm({ id: '', name: '', destination: '', startDate: '', endDate: '', travelers: '2' })}>Cancel edit</button>}</div>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Companions</h3>
++                {Object.keys(board.companionsByRole).length === 0
++                  ? <p className="mt-2 text-sm">No companions recorded. Only real groups show — no empty rows.</p>
++                  : <ul className="mt-2 space-y-1 text-sm">
++                      {Object.entries(board.companionsByRole).map(([role, n]: any) => (
++                        <li key={role}><strong className="capitalize">{role}</strong>: {n} — {board.companions.filter((c: any) => c.role === role).map((c: any) => c.name).join(', ')}</li>
++                      ))}
++                    </ul>}
++                {trip && (
++                  <form className="mt-3 grid grid-cols-2 gap-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('trunk-companion-save', { tripId: trip.id, ...companionForm }, 'Companion recorded.')
++                      .then((r) => r && setCompanionForm({ name: '', role: 'friend' }));
++                  }}>
++                    <span><label className={labelCls} htmlFor="companion-name">Companion name</label>
++                      <input id="companion-name" className={inputCls} value={companionForm.name} onChange={(e) => setCompanionForm({ ...companionForm, name: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="companion-role">Role</label>
++                      <input id="companion-role" className={inputCls} value={companionForm.role} onChange={(e) => setCompanionForm({ ...companionForm, role: e.target.value })} required /></span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Add companion</button>
++                  </form>
++                )}
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Carry it with you</h3>
++                <p className="mt-2 text-sm">Download the trip file and carry that. No saved-on-device or offline status is claimed in the app — the file is the offline copy.</p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy || !trip} className={btnMain} style={{ backgroundColor: JADE }} onClick={download}>Download trip file</button>
++                  <button type="button" disabled={busy || !trip} className={btnQuiet}
++                    onClick={() => trip && act('trunk-calendar', { tripId: trip.id })}>Add trip to Calendar</button>
++                </div>
++                {board.calendar?.confirmed && <p className="mt-2 text-xs">Trip block in Calendar (event {board.calendar.eventId}).</p>}
++                <p className="mt-3 text-sm">
++                  Papers: {board.papers.length} gathered{board.papersMissing.length ? ` · missing: ${board.papersMissing.join('; ')}` : ' · nothing named missing'}.
++                </p>
++                <button type="button" className={`${btnLink} mt-1`} onClick={() => setRoom('papers')}>Open Papers</button>
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'days' && (
++          <section aria-label="Days" className="mt-4">
++            {!trip && <div className={`${panel} p-4 text-sm`}>Save a trip first — day columns and pins number its dates.</div>}
++            {trip && (
++              <>
++                <form className={`${panel} p-4`} onSubmit={(e) => {
++                  e.preventDefault();
++                  act('trunk-day-add', { tripId: trip.id, ...dayForm, time: dayForm.time || undefined })
++                    .then((r) => r && setDayForm({ title: '', day: '', time: '', location: '', category: 'activity' }));
++                }}>
++                  <h3 className="font-bold uppercase tracking-wide">Plan a day · {trip.startDate} → {trip.endDate}</h3>
++                  <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
++                    <span className="md:col-span-2"><label className={labelCls} htmlFor="day-title">Plan</label>
++                      <input id="day-title" className={inputCls} value={dayForm.title} onChange={(e) => setDayForm({ ...dayForm, title: e.target.value })} placeholder="Land and check in" required /></span>
++                    <span><label className={labelCls} htmlFor="day-date">Day</label>
++                      <input id="day-date" type="date" className={inputCls} value={dayForm.day} min={trip.startDate} max={trip.endDate} onChange={(e) => setDayForm({ ...dayForm, day: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="day-time">Time</label>
++                      <input id="day-time" type="time" className={inputCls} value={dayForm.time} onChange={(e) => setDayForm({ ...dayForm, time: e.target.value })} /></span>
++                    <span><label className={labelCls} htmlFor="day-location">Place</label>
++                      <input id="day-location" className={inputCls} value={dayForm.location} onChange={(e) => setDayForm({ ...dayForm, location: e.target.value })} /></span>
++                  </div>
++                  <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: JADE }}>Add to day</button>
++                  <p className="mt-1 text-xs text-[#5f4f30]">Days outside the trip dates are refused — extend the trip first if plans changed. Pins below number the same days; this is a schematic, not a map. Places live in <Link className="underline" href="/lenses/atlas">Atlas</Link> (link only).</p>
++                </form>
++                <div className="mt-4 flex items-center gap-2" aria-label="Day pins">
++                  {board.days.map((d: any) => (
++                    <span key={d.pin} className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#a8842c] bg-[#fdf8ea] font-extrabold"
++                      title={`${d.date}: ${d.items.length} planned`}>{d.pin}</span>
++                  ))}
++                  <span className="text-xs font-semibold text-[#3d2f18]">pins match the day columns, in order</span>
++                </div>
++                <div className="mt-3 grid gap-3 md:grid-cols-3 xl:grid-cols-5">
++                  {board.days.map((d: any) => (
++                    <article key={d.date} className={labelPaper}>
++                      <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: JADE }}>Day {d.pin}</p>
++                      <h3 className="font-bold">{d.date}</h3>
++                      {d.items.length === 0
++                        ? <p className="mt-2 text-sm text-[#5f4f30]">Nothing planned — a blank day is fine.</p>
++                        : <ul className="mt-2 space-y-2 text-sm">
++                            {d.items.map((x: any) => (
++                              <li key={x.id}>
++                                <strong>{x.time ? `${x.time} · ` : ''}{x.title}</strong>
++                                {x.location && <span className="block text-xs text-[#5f4f30]">{x.location}</span>}
++                                <button type="button" disabled={busy} className={btnLink}
++                                  onClick={() => act('trunk-day-delete', { tripId: trip.id, id: x.id }, 'Day plan removed.')}>Remove</button>
++                              </li>
++                            ))}
++                          </ul>}
++                    </article>
++                  ))}
++                </div>
++              </>
++            )}
++          </section>
++        )}
++
++        {room === 'bookings' && (
++          <section aria-label="Bookings" className="mt-4 grid gap-4 xl:grid-cols-[minmax(340px,460px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); saveBooking(); }}>
++              <h3 className="font-bold uppercase tracking-wide">{bookingForm.id ? 'Edit booking' : 'Paste a confirmation'}</h3>
++              <p className="mt-1 text-xs text-[#5f4f30]">Record a booking you made elsewhere. Concord never sells tickets and takes no payment — the label pastes only when a confirmed booking with its code saves.</p>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span><label className={labelCls} htmlFor="booking-type">Type</label>
++                  <select id="booking-type" aria-label="Type" className={`${inputCls} min-h-11`} value={bookingForm.type} onChange={(e) => setBookingForm({ ...bookingForm, type: e.target.value })}>
++                    <option value="flight">Flight</option><option value="hotel">Hotel</option><option value="rail">Rail</option>
++                    <option value="car">Car</option><option value="activity">Activity</option><option value="cruise">Cruise</option>
++                  </select></span>
++                <span><label className={labelCls} htmlFor="booking-provider">Provider</label>
++                  <input id="booking-provider" className={inputCls} value={bookingForm.provider} onChange={(e) => setBookingForm({ ...bookingForm, provider: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="booking-from">From</label>
++                  <input id="booking-from" className={inputCls} value={bookingForm.from} onChange={(e) => setBookingForm({ ...bookingForm, from: e.target.value })} placeholder="JFK" /></span>
++                <span><label className={labelCls} htmlFor="booking-to">To</label>
++                  <input id="booking-to" className={inputCls} value={bookingForm.to} onChange={(e) => setBookingForm({ ...bookingForm, to: e.target.value })} placeholder="LIS" /></span>
++                <span><label className={labelCls} htmlFor="booking-date">Date</label>
++                  <input id="booking-date" type="date" className={inputCls} value={bookingForm.date} onChange={(e) => setBookingForm({ ...bookingForm, date: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="booking-time">Time</label>
++                  <input id="booking-time" type="time" className={inputCls} value={bookingForm.time} onChange={(e) => setBookingForm({ ...bookingForm, time: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="booking-status">Status</label>
++                  <select id="booking-status" aria-label="Status" className={`${inputCls} min-h-11`} value={bookingForm.status} onChange={(e) => setBookingForm({ ...bookingForm, status: e.target.value })}>
++                    <option value="needs-confirmation">Needs confirmation</option>
++                    <option value="confirmed">Confirmed (code required)</option>
++                    <option value="cancelled">Cancelled</option>
++                  </select></span>
++                <span><label className={labelCls} htmlFor="booking-code">Confirmation code</label>
++                  <input id="booking-code" className={inputCls} value={bookingForm.confirmationCode} onChange={(e) => setBookingForm({ ...bookingForm, confirmationCode: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="booking-cost">Recorded cost (optional)</label>
++                  <input id="booking-cost" className={inputCls} inputMode="decimal" value={bookingForm.cost} onChange={(e) => setBookingForm({ ...bookingForm, cost: e.target.value })} placeholder="What you paid elsewhere" /></span>
++                <span><label className={labelCls} htmlFor="booking-note">Note</label>
++                  <input id="booking-note" className={inputCls} value={bookingForm.note} onChange={(e) => setBookingForm({ ...bookingForm, note: e.target.value })} /></span>
++              </div>
++              <button type="submit" disabled={busy || !trip} className={`${btnMain} mt-4`} style={{ backgroundColor: JADE }}>
++                {bookingForm.status === 'confirmed' ? 'Paste confirmation label' : 'Save booking record'}
++              </button>
++              {!trip && <p className="mt-2 text-sm">Save a trip first.</p>}
++              <div className="mt-5 border-t border-[#c9b98d] pt-3">
++                <label className={labelCls} htmlFor="booking-import">Import bookings — JSON list or CSV with header</label>
++                <textarea id="booking-import" className={inputCls} rows={4} value={importText} onChange={(e) => setImportText(e.target.value)}
++                  placeholder={'type,from,to,date,status,confirmationCode\nrail,Lisbon,Porto,2027-05-12,confirmed,R1'} />
++                <button type="button" disabled={busy || !trip} className={`${btnQuiet} mt-2`} onClick={doImport}>Import bookings</button>
++                <p className="mt-1 text-xs text-[#5f4f30]">Duplicates skipped, rejections named. Inbox sync is not wired here — paste or import records yourself.</p>
++              </div>
++            </form>
++            <div className="space-y-3">
++              {board.bookings.length === 0 && <div className={`${panel} p-4 text-sm`}>No bookings recorded. Paste a confirmation and its label goes on the trunk.</div>}
++              {board.bookings.map((b: any) => (
++                <article key={b.id} className={b.labelPasted ? labelPaper : 'rounded-sm border-2 border-dashed border-[#8a5a33] bg-[#fdf8ea]/70 px-3 py-3'}>
++                  <div className="flex flex-wrap items-baseline justify-between gap-2">
++                    <h3 className="font-extrabold">{b.type} · {b.from && b.to ? `${b.from} → ${b.to}` : b.provider || 'booking'}</h3>
++                    <span className="text-xs font-bold uppercase tracking-wide" style={{ color: b.labelPasted ? JADE : COGNAC }}>
++                      {b.labelPasted ? 'label pasted · confirmed' : b.status.replace('-', ' ')}
++                    </span>
++                  </div>
++                  <p className="text-sm">{b.provider && b.from ? `${b.provider} · ` : ''}{b.date}{b.time ? ` · ${b.time}` : ''}
++                    {b.confirmationCode && <> · code <span className="font-mono">{b.confirmationCode}</span></>}
++                    {b.cost != null ? <> · recorded cost {money(b.cost)}</> : ' · cost not recorded'}
++                    {b.legacy && ' · older record'}
++                  </p>
++                  {b.note && <p className="text-sm text-[#5f4f30]">{b.note}</p>}
++                  <div className="mt-2 flex gap-3">
++                    <button type="button" className={btnLink} onClick={() => editBooking(b)}>Edit booking</button>
++                    <button type="button" disabled={busy} className={btnLink}
++                      onClick={() => trip && act('trunk-booking-delete', { tripId: trip.id, id: b.id })}>Delete record</button>
++                  </div>
++                </article>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'papers' && (
++          <section aria-label="Papers" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,440px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act('trunk-paper-save', { tripId: trip?.id, ...paperForm, expiryDate: paperForm.expiryDate || undefined })
++                .then((r) => r && setPaperForm({ title: '', kind: 'passport', number: '', expiryDate: '' }));
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Gather a paper</h3>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span className="col-span-2"><label className={labelCls} htmlFor="paper-title">Title</label>
++                  <input id="paper-title" className={inputCls} value={paperForm.title} onChange={(e) => setPaperForm({ ...paperForm, title: e.target.value })} placeholder="Passport" required /></span>
++                <span><label className={labelCls} htmlFor="paper-kind">Kind</label>
++                  <select id="paper-kind" aria-label="Kind" className={`${inputCls} min-h-11`} value={paperForm.kind} onChange={(e) => setPaperForm({ ...paperForm, kind: e.target.value })}>
++                    <option value="passport">Passport</option><option value="visa">Visa</option><option value="insurance">Insurance</option>
++                    <option value="ticket">Ticket</option><option value="reservation">Reservation</option>
++                    <option value="vaccination">Vaccination</option><option value="other">Other</option>
++                  </select></span>
++                <span><label className={labelCls} htmlFor="paper-expiry">Expiry date</label>
++                  <input id="paper-expiry" type="date" className={inputCls} value={paperForm.expiryDate} onChange={(e) => setPaperForm({ ...paperForm, expiryDate: e.target.value })} /></span>
++                <span className="col-span-2"><label className={labelCls} htmlFor="paper-number">Number (shown masked only)</label>
++                  <input id="paper-number" className={inputCls} value={paperForm.number} onChange={(e) => setPaperForm({ ...paperForm, number: e.target.value })} autoComplete="off" /></span>
++              </div>
++              <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: JADE }}>Gather paper</button>
++              <p className="mt-1 text-xs text-[#5f4f30]">Numbers display masked (last 4) and never export in full. This records that you gathered it — it does not verify the document.</p>
++            </form>
++            <div className="space-y-3">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Gathered · {board.papers.length}</h3>
++                {board.papers.length === 0 && <p className="mt-2 text-sm">No papers gathered yet.</p>}
++                <ul className="mt-2 space-y-2 text-sm">
++                  {board.papers.map((p: any) => (
++                    <li key={p.id} className="rounded border border-[#d8c9a3] bg-[#fdf8ea] px-3 py-2">
++                      <strong>{p.title}</strong> · {p.kind}
++                      {p.numberMasked && <> · {p.numberMasked}</>}
++                      {p.expiryDate && <> · expires {p.expiryDate}</>}
++                      {' '}· <span className="font-semibold">{p.expiryStatus.replace('-', ' ')}</span>
++                    </li>
++                  ))}
++                </ul>
++                <h3 className="mt-4 font-bold uppercase tracking-wide">Missing</h3>
++                {board.papersMissing.length === 0
++                  ? <p className="mt-1 text-sm">Nothing named missing from your records. Entry requirements still need checking against official guidance — see Know before you go.</p>
++                  : <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{board.papersMissing.map((m: string) => <li key={m}>{m}</li>)}</ul>}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'pack' && (
++          <section aria-label="Pack" className="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,440px)_1fr]">
++            <div className={`${panel} p-4`}>
++              <h3 className="font-bold uppercase tracking-wide">Packing list</h3>
++              <p className="mt-1 text-sm">{board.pack.done} of {board.pack.total} packed.</p>
++              {trip && (
++                <form className="mt-3 grid grid-cols-2 gap-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act('trunk-pack-add', { tripId: trip.id, ...packForm }, 'Packing item added.')
++                    .then((r) => r && setPackForm({ item: '', category: 'general' }));
++                }}>
++                  <span><label className={labelCls} htmlFor="pack-item">Item</label>
++                    <input id="pack-item" className={inputCls} value={packForm.item} onChange={(e) => setPackForm({ ...packForm, item: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="pack-category">Category</label>
++                    <input id="pack-category" className={inputCls} value={packForm.category} onChange={(e) => setPackForm({ ...packForm, category: e.target.value })} /></span>
++                  <button type="submit" disabled={busy} className={btnQuiet}>Add item</button>
++                </form>
++              )}
++              <h4 className="mt-4 text-sm font-bold uppercase tracking-wide">Suggestions — not added until you tap</h4>
++              <div className="mt-2 flex flex-wrap gap-1.5">
++                {board.packSuggestions.map((s: string) => (
++                  <button key={s} type="button" disabled={busy || !trip} className={btnQuiet}
++                    onClick={() => trip && act('trunk-pack-add', { tripId: trip.id, item: s, category: 'suggested' }, `Added suggestion: ${s}.`)}>
++                    + {s}
++                  </button>
++                ))}
++              </div>
++            </div>
++            <div className={`${panel} p-4`}>
++              {board.pack.total === 0 && <p className="text-sm">Nothing on the list yet. Suggestions stay suggestions until you add them.</p>}
++              {[...new Set(board.pack.items.map((i: any) => i.category || 'general'))].map((cat: any) => (
++                <div key={cat} className="mb-3">
++                  <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5f4f30]">{cat}</p>
++                  <ul className="mt-1 space-y-1">
++                    {board.pack.items.filter((i: any) => (i.category || 'general') === cat).map((i: any) => (
++                      <li key={i.id}>
++                        <label className="flex items-center gap-2 text-sm">
++                          <input type="checkbox" className="h-5 w-5 accent-[#14665a]"
++                            checked={packOverride[i.id] ?? i.done} aria-label={`${i.item} packed`}
++                            onChange={async (e) => {
++                              if (!trip) return;
++                              const want = e.target.checked;
++                              setPackOverride((o) => ({ ...o, [i.id]: want }));
++                              const r = await act('trunk-pack-toggle', { tripId: trip.id, id: i.id, done: want },
++                                want ? `Packed: ${i.item}.` : `Unpacked: ${i.item}.`);
++                              if (!r) setPackOverride((o) => { const n = { ...o }; delete n[i.id]; return n; });
++                            }} />
++                          <span className={(packOverride[i.id] ?? i.done) ? 'line-through opacity-60' : ''}>{i.item}</span>
++                        </label>
++                      </li>
++                    ))}
++                  </ul>
++                </div>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'budget' && (
++          <section aria-label="Budget" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h3 className="font-bold uppercase tracking-wide">Planned vs recorded</h3>
++              {!currency && <p className="mt-1 text-sm">No currency set — amounts show without a code. Set yours; none is assumed from destination or locale.</p>}
++              <form className="mt-3 flex items-end gap-2" onSubmit={(e) => {
++                e.preventDefault();
++                act('trunk-settings-save', { currency: currencyForm }, 'Currency saved.');
++              }}>
++                <span><label className={labelCls} htmlFor="budget-currency">Currency code you use</label>
++                  <input id="budget-currency" className={`${inputCls} w-28`} maxLength={3} value={currencyForm}
++                    onChange={(e) => setCurrencyForm(e.target.value.toUpperCase())} placeholder="USD" /></span>
++                <button type="submit" disabled={busy} className={btnQuiet}>Save currency</button>
++              </form>
++              {board.budget && (
++                <>
++                  <dl className="mt-4 space-y-1 text-sm">
++                    <div className="flex justify-between"><dt>Planned</dt><dd className="font-mono">{money(board.budget.planned)}</dd></div>
++                    <div className="flex justify-between"><dt>Recorded booked</dt><dd className="font-mono">{money(board.budget.recordedBooked)}</dd></div>
++                    <div className="flex justify-between font-bold"><dt>Remaining against plan</dt><dd className="font-mono">{money(board.budget.remaining)}</dd></div>
++                  </dl>
++                  <p className="mt-2 text-xs text-[#5f4f30]">{board.budget.basis}
++                    {board.budget.bookingsWithoutCost > 0 && <> {board.budget.bookingsWithoutCost} booking(s) have no recorded cost and are not in the recorded total.</>}</p>
++                  <ul className="mt-3 space-y-1 text-sm">
++                    {Object.entries(board.budget.categories).map(([k, v]: any) => (
++                      <li key={k} className="flex justify-between"><span className="capitalize">{k}</span><span className="font-mono">{money(v)}</span></li>
++                    ))}
++                  </ul>
++                </>
++              )}
++            </div>
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              if (!trip) return;
++              const categories: Record<string, number> = { ...(board.budget?.categories || {}) };
++              for (const [k, v] of Object.entries(budgetForm)) {
++                const n = numOrNull(v);
++                if (n == null) delete categories[k]; else categories[k] = n;
++              }
++              act('trunk-budget-set', { tripId: trip.id, categories });
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Plan amounts</h3>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                {['flights', 'hotel', 'rail', 'car', 'food', 'activities'].map((k) => (
++                  <span key={k}><label className={labelCls} htmlFor={`budget-${k}`}>Planned {k}</label>
++                    <input id={`budget-${k}`} className={inputCls} inputMode="decimal"
++                      value={budgetForm[k] ?? (board.budget?.categories?.[k] ?? '')}
++                      onChange={(e) => setBudgetForm({ ...budgetForm, [k]: e.target.value })} placeholder="Blank = not planned" /></span>
++                ))}
++              </div>
++              <button type="submit" disabled={busy || !trip} className={`${btnMain} mt-3`} style={{ backgroundColor: JADE }}>Save plan</button>
++              <p className="mt-1 text-xs text-[#5f4f30]">Your plan figures only. No fare estimates, price predictions or buy/wait advice are generated here.</p>
++            </form>
++          </section>
++        )}
++
++        {room === 'know' && (
++          <section aria-label="Know before you go" className="mt-4 grid gap-4 xl:grid-cols-[minmax(340px,460px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              if (!trip) return;
++              act('trunk-note-save', { tripId: trip.id, ...noteForm })
++                .then((r) => r && setNoteForm({ title: '', body: '', source: '', sourceDate: '' }));
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Record what you checked</h3>
++              <div className="mt-3 space-y-3">
++                <span className="block"><label className={labelCls} htmlFor="note-title">Topic</label>
++                  <input id="note-title" className={inputCls} value={noteForm.title} onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })} placeholder="Entry / visa / health" required /></span>
++                <span className="block"><label className={labelCls} htmlFor="note-body">What you found</label>
++                  <textarea id="note-body" className={inputCls} rows={3} value={noteForm.body} onChange={(e) => setNoteForm({ ...noteForm, body: e.target.value })} required /></span>
++                <span className="block"><label className={labelCls} htmlFor="note-source">Source you checked</label>
++                  <input id="note-source" className={inputCls} value={noteForm.source} onChange={(e) => setNoteForm({ ...noteForm, source: e.target.value })} placeholder="Official guidance page / embassy" required /></span>
++                <span className="block"><label className={labelCls} htmlFor="note-source-date">Date you checked it</label>
++                  <input id="note-source-date" type="date" className={inputCls} value={noteForm.sourceDate} onChange={(e) => setNoteForm({ ...noteForm, sourceDate: e.target.value })} required /></span>
++              </div>
++              <button type="submit" disabled={busy || !trip} className={`${btnMain} mt-3`} style={{ backgroundColor: JADE }}>Save checked note</button>
++              <p className="mt-1 text-xs text-[#5f4f30]">Entry, visa and health rules change. Unsourced facts are refused here; re-check official guidance before you travel. This is your record, not advice.</p>
++            </form>
++            <div className="space-y-3">
++              {board.notes.length === 0 && <div className={`${panel} p-4 text-sm`}>Nothing checked and recorded yet. Add the source and date with every fact.</div>}
++              {board.notes.map((n: any) => (
++                <article key={n.id} className={labelPaper}>
++                  <h3 className="font-extrabold">{n.title}</h3>
++                  <p className="mt-1 text-sm">{n.body}</p>
++                  <p className="mt-2 text-xs text-[#5f4f30]">Source: {n.source} · checked {n.sourceDate}. Re-check before travel.</p>
++                </article>
++              ))}
++              <div className={`${panel} p-4 text-sm`}>
++                <h3 className="font-bold uppercase tracking-wide">Elsewhere in Concord</h3>
++                <p className="mt-1">
++                  <Link className="underline" href="/lenses/calendar">Calendar</Link> (trip block transfers with dedupe from Trips) ·{' '}
++                  <Link className="underline" href="/lenses/atlas">Atlas places</Link> (link only) ·{' '}
++                  <Link className="underline" href="/lenses/messages">Messages</Link> (link only — companions are not notified from here).
++                </p>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#8a7a55] pt-3 text-xs text-[#3d2f18]">
++          <p>
++            Not built / unsurfaced, named: ticket selling, fares, flight/hotel search and price-watch buy/wait guidance (money off);
++            inbox sync; loyalty points; place reviews/ratings; live flight status and weather forecasts (external facts need a
++            sourced, dated feed — record checked notes instead); currency conversion rates; drawn map (day pins are schematic).
++            Older records for all of these are preserved in travel state. Manifest label/tier held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/travel-a11y-bundle.test.tsx b/concord-frontend/tests/travel-a11y-bundle.test.tsx
+index 03ea45bd65..75e6dfe288 100644
+--- a/concord-frontend/tests/travel-a11y-bundle.test.tsx
++++ b/concord-frontend/tests/travel-a11y-bundle.test.tsx
+@@ -74,6 +74,6 @@ describe('FIX-travel-005 — travel a11y bundle', () => {
+         i = j + tag.length;
+       }
+     }
+-    expect(count).toBe(15);
++    expect(count).toBe(19); // 15 legacy panels + SteamerTrunk trip/type/status/paper-kind selects
+   });
+ });
+diff --git a/concord-frontend/tests/travel-trunk.test.tsx b/concord-frontend/tests/travel-trunk.test.tsx
+new file mode 100644
+index 0000000000..a45e52953c
+--- /dev/null
++++ b/concord-frontend/tests/travel-trunk.test.tsx
+@@ -0,0 +1,100 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, waitFor, fireEvent } from '@testing-library/react';
++import SteamerTrunk from '@/components/travel/SteamerTrunk';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++
++const board = {
++  today: '2026-12-24',
++  settings: { currency: null },
++  trips: [{ id: 'trip1', name: 'TEST Lisbon', destination: 'Lisbon', startDate: '2027-05-10', endDate: '2027-05-14', travelers: 2, durationDays: 5 }],
++  trip: { id: 'trip1', name: 'TEST Lisbon', destination: 'Lisbon', startDate: '2027-05-10', endDate: '2027-05-14', travelers: 2, durationDays: 5 },
++  bookings: [
++    { id: 'b1', type: 'flight', provider: 'TEST Air', from: 'JFK', to: 'LIS', date: '2027-05-10', time: '21:30', status: 'confirmed', confirmationCode: 'TEST123', cost: 420, labelPasted: true },
++    { id: 'b2', type: 'hotel', provider: 'TEST Hotel', from: null, to: null, date: '2027-05-10', status: 'needs-confirmation', confirmationCode: null, cost: null, labelPasted: false },
++  ],
++  labels: [
++    { id: 'b1', type: 'flight', provider: 'TEST Air', from: 'JFK', to: 'LIS', date: '2027-05-10', time: '21:30', status: 'confirmed', confirmationCode: 'TEST123', cost: 420, labelPasted: true },
++  ],
++  days: [
++    { pin: 1, date: '2027-05-10', items: [{ id: 'd1', title: 'Land and check in', day: '2027-05-10', time: '10:00', location: 'Lisbon' }] },
++    { pin: 2, date: '2027-05-11', items: [] },
++  ],
++  papers: [{ id: 'p1', title: 'Passport', kind: 'passport', numberMasked: '•••4567', expiryDate: '2027-01-01', expiryStatus: 'expiring-soon' }],
++  papersMissing: ['Travel insurance papers — not gathered here'],
++  pack: { items: [], total: 0, done: 0 },
++  packSuggestions: ['Passport', 'Charger and adapter'],
++  budget: {
++    categories: { flights: 500, hotel: 600 }, planned: 1100, recordedBooked: 420,
++    remaining: 680, bookingsWithoutCost: 1, currency: null,
++    basis: 'Planned amounts and recorded booking costs are operator records. Concord never sells tickets and shows no fares to buy.',
++  },
++  companions: [{ id: 'c1', name: 'TEST Partner', role: 'partner' }],
++  companionsByRole: { partner: 1 },
++  notes: [{ id: 'n1', title: 'Entry', body: 'Checked official guidance.', source: 'Official guidance', sourceDate: '2026-12-24' }],
++  calendar: null,
++  aggregate: { trips: 1, bookings: 2, needingConfirmation: 1, labelsPasted: 1 },
++  note: 'Concord never sells tickets. A label goes on the trunk only when a confirmed booking is saved — a failed save pastes nothing.',
++};
++
++describe('Travel Steamer Trunk', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: board } });
++  });
++
++  it('pastes only confirmed labels and keeps needs-confirmation unpasted', async () => {
++    render(<SteamerTrunk />);
++    expect(await screen.findByText(/1 trip · 2 bookings · 1 needing confirmation · 1 labels pasted/)).toBeInTheDocument();
++    expect(screen.getByText('JFK → LIS')).toBeInTheDocument();
++    expect(screen.getByText(/Confirmation TEST123/)).toBeInTheDocument();
++    expect(screen.getByText(/hotel · not pasted/i)).toBeInTheDocument();
++    expect(screen.getByText(/Concord never sells tickets/)).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: /buy|book now|purchase/i })).toBeNull();
++    expect(screen.getByText(/TEST Partner/)).toBeInTheDocument();
++    expect(document.body.textContent).toMatch(/partner:\s*1 — TEST Partner/i);
++    expect(screen.queryByText(/Children: 0|Guests: 0/)).toBeNull();
++  });
++
++  it('rooms show days pins, masked papers, unadded pack suggestions, budget basis, sourced notes', async () => {
++    render(<SteamerTrunk />);
++    await screen.findByText('JFK → LIS');
++
++    fireEvent.click(screen.getByRole('button', { name: 'Days' }));
++    expect(screen.getByText('Day 1')).toBeInTheDocument();
++    expect(screen.getByText(/Land and check in/)).toBeInTheDocument();
++    expect(screen.getByText(/pins match the day columns/)).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Papers' }));
++    expect(screen.getByText(/•••4567/)).toBeInTheDocument();
++    expect(screen.queryByText(/X1234567/)).toBeNull();
++    expect(screen.getByText(/Travel insurance papers/)).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Pack' }));
++    expect(screen.getByText(/0 of 0 packed/)).toBeInTheDocument();
++    expect(screen.getByText(/Suggestions — not added until you tap/)).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Budget' }));
++    expect(screen.getByText(/No currency set/)).toBeInTheDocument();
++    expect(screen.getByText(/never sells tickets and shows no fares/)).toBeInTheDocument();
++    expect(screen.getByText(/1 booking\(s\) have no recorded cost/)).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: 'Know before you go' }));
++    expect(screen.getByText(/Source: Official guidance · checked 2026-12-24/)).toBeInTheDocument();
++    expect(screen.getByText(/Unsourced facts are refused/)).toBeInTheDocument();
++  });
++
++  it('booking room requires code language for confirmed label and names unsurfaced inbox sync', async () => {
++    render(<SteamerTrunk />);
++    await screen.findByText('JFK → LIS');
++    fireEvent.click(screen.getByRole('button', { name: 'Bookings' }));
++    expect(screen.getByText('Paste a confirmation')).toBeInTheDocument();
++    expect(screen.getByLabelText('Confirmation code')).toBeInTheDocument();
++    expect(screen.getByText(/Inbox sync is not wired here/)).toBeInTheDocument();
++    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('travel', 'trunk-board', {}));
++  });
++});
+diff --git a/docs/lens-dossiers/travel.md b/docs/lens-dossiers/travel.md
+new file mode 100644
+index 0000000000..98a2e4f36f
+--- /dev/null
++++ b/docs/lens-dossiers/travel.md
+@@ -0,0 +1,154 @@
++# Travel — The Steamer Trunk dossier
++
++## 1. Identity and approved look
++
++Travel is **The Steamer Trunk**: khaki canvas, cognac straps, brass hardware,
++cream label paper, and deco jade as the sole primary action colour. The look
++was approved by Ramaj on 2026-12-22 at 17:23 ET from
++`~/workspace/lens-redesign/travel/concept-steamertrunk.webp` and
++`~/workspace/lens-redesign/travel/APPROVED-LOOK.md`. The concept is a layout
++target only; its invented traveller, destination, dates and bookings are not
++data and are not reproduced.
++
++Signature moment: a cream booking label pastes onto the trunk lid, slightly
++askew, **only after the server saves a confirmed booking with its confirmation
++code**. A failed save pastes nothing. A needs-confirmation booking is shown as
++an unpasted dashed label outline, so one booking has exactly one state.
++
++Rooms, once each: **Trips · Days · Bookings · Papers · Pack · Budget · Know
++before you go**.
++
++## 2. Product job and standalone use
++
++A traveller who has never heard of Concord can use Travel as the record of a
++trip booked elsewhere: create the trip, paste confirmations, plan each day,
++gather papers, pack, compare a self-set plan with recorded booked costs, and
++record entry/health facts they checked with source and date. It is useful
++without any other lens. Calendar transfer and the downloaded trip file are
++extras, not prerequisites.
++
++Concord **never sells tickets** in this lens. There are no fares, prices to
++buy, buy/book-now buttons, checkout, deposits, payment fields, price-watch
++buy/wait guidance, or supplier contact. Costs are operator records of bookings
++made elsewhere.
++
++## 3. Data model, provenance, and legacy preservation
++
++The redesign adds `trunk-*` macros in `server/domains/travel.js` on top of the
++existing travel stores rather than replacing them:
++
++- existing `trips`, `itinerary`, `bookings`, `budgets`, `checklists`, and
++  `travelDocs` records read through the trunk board;
++- a per-user trunk document holds only settings, companions, sourced notes,
++  Calendar link receipts, and audit space;
++- legacy bookings with a confirmation code read as confirmed/label pasted;
++  legacy bookings without a code read as needs-confirmation; legacy rows are
++  marked `legacy: true` in the board payload;
++- old TripIt/Hopper-style panels remain in `components/travel/` unmounted and
++  marked do-not-rewire in the route shell; their records are preserved even
++  where their surfaces are unsurfaced below.
++
++Every number is either an operator record or a stated derivation: trip
++duration from dates, day pins from trip-day order, aggregate counts from the
++selected trip's bookings, planned budget from entered categories, recorded
++booked total from booking costs, remaining as planned minus recorded, and
++bookings without cost counted separately rather than silently zero-filled.
++Currency is an operator-chosen 3-letter code; unset shows amounts with no
++code and never assumes locale or destination currency.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- Confirmed requires a confirmation code. Same from/to direction for
++  flight/rail/car is refused. Editing a booking moves its state in place;
++  confirming does not duplicate it.
++- Card/payment fields are never read or stored by booking save/import.
++- Deleting a booking deletes only the Concord record/label; copy states the
++  real provider booking is untouched.
++- Paper numbers are returned and exported only masked as `•••last4`; the full
++  number is not present in board/export payloads. Gathering a paper records
++  the operator's claim; it does not verify the document.
++- Papers missing are derived and named: passport absent, insurance absent,
++  and each needs-confirmation booking. Expiry is expired / expiring-soon
++  within 180 days / valid / none from the recorded expiry date.
++- Pack suggestions are labelled suggestions and are never auto-added; counts
++  reconcile as done of total from checklist records.
++- Know-before-you-go facts require source and checked date. Unsourced entry,
++  visa, or health claims are refused; copy tells the traveller to re-check
++  official guidance. This is a record, not advice.
++- Offline carry is the downloaded export file. No saved-on-device, sync,
++  updated, or offline-app-availability claim is made without a mechanism.
++- Companions aggregate only roles that exist; no empty Children/Guests rows.
++  Companions are not notified by Calendar transfer or by this lens.
++- Cross-user isolation is pinned: another user's board is empty and booking
++  into another user's trip is refused.
++
++## 5. Ecosystem connections
++
++Counted connection: **Calendar**. “Add trip to Calendar” calls the existing
++`calendar.events-create` dispatch with a trip block, stores the returned event
++id, and dedupes on repeat send. If dispatch is absent or does not confirm,
++the result is explicitly record-only and no calendar claim is made.
++
++Link-only, labelled and not counted: Atlas places and Messages. Day pins are
++a schematic numbering of itinerary columns, not a drawn/live map. Files on
++the traveller's computer are served by the verified export download rather
++than a Concord Files transfer.
++
++Export is JSON with provenance and offline note, masked paper numbers, trip,
++bookings, days, papers/missing, pack, budget, companions by role, and sourced
++notes. Booking import accepts JSON rows or CSV with a header in the UI;
++server import dedupes by type/from/to/date/confirmation code and names
++rejected rows. Confirmed import rows require a code.
++
++## 6. Unsurfaced and unbuilt, named
++
++Unsurfaced with records preserved: price watches and buy/wait guidance;
++flight/hotel search and fares; inbox/Gmail sync; loyalty accounts/points;
++places and place reviews/ratings directory; feed; saved places; trip sharing;
++live flight status; weather forecasts; country/visa/currency external lookup
++claims unless a sourced, dated feed is wired; currency conversion rates;
++drawn map/geocoding surface; jet-lag and generated packing/budget calculators
++as advice-like outputs.
++
++Held shared items: manifest label/tier/icon and any Home/menu change are held
++for the Home pass; no shared menu, top bar, Home, manifest, or shared hooks
++were touched. No new font was added. The approved concept picture binary is
++not in the repo; a later PR should include it or reference the approved-looks
++package/Mac zip (`concept-steamertrunk.webp`) per Claude's rule.
++
++Unbuilt product depth for later: signed-out/public trip page, photo/document
++uploads with verification, companion invitations/permissions, supplier or
++companion messaging, drawn map with real place pins, sourced live status/
++weather/entry-rule feeds, fuller CSV mappings, and multi-traveller paper
++tracking.
++
++## 7. Verification
++
++Pins-first server honesty suite:
++`server/tests/travel-trunk-honesty.test.js` — 9 tests covering trip/date and
++isolation, label paste/refusal/one-state, day pins, masked papers/missing/
++expiry/export secrecy, pack suggestions/counts, budget/currency/basis,
++sourced notes/companions, Calendar dedupe/absent-dispatch honesty,
++export/import dedupe/rejection, and legacy read-through.
++
++Frontend suite: `concord-frontend/tests/travel-trunk.test.tsx` — confirmed
++label vs unpasted needs-confirmation, no buy action, rooms, day pins, masked
++papers, unadded suggestions, budget basis/no-currency, sourced notes, and
++booking-code/inbox-sync copy.
++
++Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++with exact walk/test counts, screenshot paths, base/head, and held items.
++Readiness remains **Not ready** until a later push choice after Home/stack
++clears, Ramaj merges/deploys, and an independent live second walk passes on
++desktop and fresh-load 390px.
++
++## 8. Product Standard classification
++
++Classification: **standalone record product, money off**. It satisfies the
++Product Standard shape for a record lens: one identity, rooms once, sole
++action colour, honest empty states, server-confirmed signature moment,
++traceable derivations, provenance on export, named unsurfaced substrate, and
++no invented external facts. It is not a booking engine, travel agency, fare
++search, document verifier, or advice service, and it must not be described as
++one. Final classification for release remains **Not ready** pending merge,
++deploy, and independent live proof as stated above.
+diff --git a/docs/lens-handoffs/travel-handoff.md b/docs/lens-handoffs/travel-handoff.md
+new file mode 100644
+index 0000000000..16b058bc56
+--- /dev/null
++++ b/docs/lens-handoffs/travel-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Travel · The Steamer Trunk (`redesign/travel`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Travel
++- GitHub branch: `redesign/travel` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `7c0cc160cac1f51904ce68eb4a460055293fe347`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/travel/APPROVED-LOOK.md`
++- Concept picture: `concept-steamertrunk.webp` in `~/workspace/lens-redesign/travel/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/travel-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/travel/page.tsx` (M)
++- `concord-frontend/components/travel/SteamerTrunk.tsx` (A)
++- `concord-frontend/tests/travel-a11y-bundle.test.tsx` (M)
++- `concord-frontend/tests/travel-trunk.test.tsx` (A)
++- `docs/lens-dossiers/travel.md` (A)
++- `server/domains/travel.js` (M)
++- `server/tests/travel-trunk-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/travel-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Travel — The Steamer Trunk (Tier 1) DONE local
++- Branch local/travel-held-20261224 head 7c0cc160cac1 base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (7): server/domains/travel.js (+trunk-* macros on existing trips/itinerary/bookings/budgets/checklists/docs stores), server/tests/travel-trunk-honesty.test.js, concord-frontend/app/lenses/travel/page.tsx (thin shell; old TripIt/Hopper panels unmounted do-not-rewire), components/travel/SteamerTrunk.tsx, tests/travel-trunk.test.tsx, tests/travel-a11y-bundle.test.tsx (select count 15→19 for new named/floored selects), docs/lens-dossiers/travel.md. No shared menu/top/Home/manifest/hooks; no new font (system serif headings).
++- Walk 22/22 exact-final after second polish, populated TEST account: honest empty → trip/companion → Calendar confirmed+deduped → failed confirmed save pastes nothing → flight label + hotel dashed not-pasted (one state) → day pins 1/3 match columns → passport masked/missing named → insurance gathered → pack suggestions unadded then 1/2 → budget no-currency→USD planned 1100/recorded 420/remaining 680 → sourced know note → confirm hotel no duplicate, budget 1020/80 → import 1/1 deduped/1 rejected named → label search → export download content-verified (provenance, offline-file note, masked paper, no full number/card fields), fresh-load true-390 new context all 7 rooms overflow 0, zero page errors. Evidence ~/workspace/travel-build/screenshots/ 00 side-by-side, 01–10; CONCEPT-CRITIQUE.md; walk-final.log; export-download.json.
++- Tests: server 90/90 relevant (9 new trunk honesty + travel parity/junk/loyalty/saved-places/trip-dates/trips-parity); frontend 26/26 relevant travel suites (3 new trunk + a11y/CTA/edit-delete/menu/report/workspace-tabs); eslint touched 0 errors/30 any-warnings. Full typecheck not claimed.
++- Honesty: Concord never sells tickets, no fares/buy/payment fields read or stored; label only on server-confirmed booking with code; direction must agree; delete record ≠ provider cancel; paper numbers masked in board/export, gathering ≠ verification; pack suggestions never auto-added; budget planned vs recorded with bookings-without-cost separate, currency operator-chosen; know facts source+date or refused; offline = downloaded file only; companions real roles only, not notified; legacy trips/bookings read through.
++- Held: manifest label/tier/icon for Home pass; concept picture binary for PR (concept-steamertrunk.webp in approved-looks package); Atlas/Messages link-only labelled (Calendar is the counted transfer).
++- Unsurfaced/unbuilt named: price watches/buy-wait, flight/hotel search+fares, inbox sync, loyalty, places/reviews, feed, saved places, sharing, live flight status/weather/country-visa-currency external claims, FX rates, drawn map (pins schematic), jet-lag/generated calculators, public page, document uploads/verification, companion invites/messaging.
++- Remaining after Travel: 48 of 50 (Tier 1: 15, Tier 3: 33). Next: Events.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Travel: The Steamer Trunk (held redesign, money off)`
++
++Body outline:
++- One app: Travel redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/travel.js b/server/domains/travel.js
+index 4b7ecc37a2..f8a362307e 100644
+--- a/server/domains/travel.js
++++ b/server/domains/travel.js
+@@ -1821,4 +1821,391 @@ export default function registerTravelActions(registerLensAction) {
+       clearTimeout(timer);
+     }
+   });
++
++  // ─── Travel — The Steamer Trunk (approved look 2026-12-22) ───────────
++  // Label pastes only when a confirmed booking saves; failed save pastes
++  // nothing. Concord never sells tickets: no fares, prices-to-buy, or
++  // buy buttons — costs are operator records of bookings made elsewhere.
++  // Builds on existing trips/itinerary/bookings/budgets/checklists/docs
++  // stores so legacy records read through unchanged.
++  function trunkDoc(ctx) {
++    const s = getTravelState(); if (!s) return null;
++    if (!(s.trunk instanceof Map)) s.trunk = new Map();
++    const userId = tvaid(ctx);
++    if (!s.trunk.has(userId)) s.trunk.set(userId, { settings: { currency: null }, companions: [], notes: [], calendarLinks: {}, audit: [] });
++    return { s, doc: s.trunk.get(userId), userId };
++  }
++  const trunkDateOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
++  const trunkTimeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
++  const trunkNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
++  function trunkBookingView(b) {
++    const status = b.trunkStatus || (b.confirmationCode ? "confirmed" : "needs-confirmation");
++    return {
++      id: b.id, tripId: b.tripId, type: b.type, provider: b.provider || null,
++      from: b.from || null, to: b.to || null, date: b.date || null, time: b.time || null,
++      status, confirmationCode: b.confirmationCode || null,
++      cost: trunkNum(b.cost), note: b.note || null,
++      labelPasted: status === "confirmed",
++      legacy: !b.trunkStatus,
++    };
++  }
++  function trunkBoard(ctx, params = {}) {
++    const got = trunkDoc(ctx); if (!got) return null;
++    const { s, doc, userId } = got;
++    const today = trunkDateOk(params.today) ? params.today : tvday(tvnow());
++    const trips = (s.trips.get(userId) || []).map((t) => ({
++      ...t, status: !t.startDate ? "draft" : t.endDate < today ? "past" : t.startDate > today ? "upcoming" : "active",
++    })).sort((a, b) => String(a.startDate || "9999").localeCompare(String(b.startDate || "9999")));
++    const trip = trips.find((t) => t.id === params.tripId) || trips.find((t) => t.status !== "past") || trips[0] || null;
++    if (!trip) {
++      return {
++        today, settings: doc.settings, trips, trip: null, bookings: [], labels: [], days: [],
++        papers: [], papersMissing: [], pack: { items: [], total: 0, done: 0 }, packSuggestions: [],
++        budget: null, companions: [], companionsByRole: {}, notes: [],
++        aggregate: { trips: 0, bookings: 0, needingConfirmation: 0, labelsPasted: 0 },
++        calendar: null,
++        note: "Concord never sells tickets. Labels paste on only when a confirmed booking is saved — a failed save pastes nothing.",
++      };
++    }
++    const bookings = (s.bookings.get(trip.id) || []).map(trunkBookingView)
++      .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")));
++    const labels = bookings.filter((b) => b.labelPasted);
++    const items = (s.itinerary.get(trip.id) || []).slice()
++      .sort((a, b) => String(a.day || "9999").localeCompare(String(b.day || "9999")) || String(a.time || "99").localeCompare(String(b.time || "99")));
++    const days = [];
++    if (trip.startDate && trip.endDate) {
++      const start = Date.parse(`${trip.startDate}T12:00:00Z`);
++      const count = Math.min(60, Math.round((Date.parse(`${trip.endDate}T12:00:00Z`) - start) / TV_DAY) + 1);
++      for (let i = 0; i < count; i++) {
++        const date = new Date(start + i * TV_DAY).toISOString().slice(0, 10);
++        days.push({ pin: i + 1, date, items: items.filter((x) => x.day === date) });
++      }
++    }
++    const papers = (s.travelDocs.get(userId) || [])
++      .filter((d) => !d.tripId || d.tripId === trip.id)
++      .map((d) => ({
++        id: d.id, title: d.title, kind: d.kind, tripId: d.tripId || null,
++        numberMasked: d.number ? `•••${String(d.number).slice(-4)}` : null,
++        expiryDate: d.expiryDate || null,
++        expiryStatus: !d.expiryDate ? "none" : d.expiryDate < today ? "expired"
++          : d.expiryDate <= tvday(new Date(Date.parse(`${today}T12:00:00Z`) + 180 * TV_DAY).toISOString()) ? "expiring-soon" : "valid",
++      }));
++    const papersMissing = [];
++    if (!papers.some((p) => p.kind === "passport")) papersMissing.push("Passport — not gathered here");
++    if (!papers.some((p) => p.kind === "insurance")) papersMissing.push("Travel insurance papers — not gathered here");
++    for (const b of bookings.filter((x) => x.status === "needs-confirmation")) {
++      papersMissing.push(`${b.type} confirmation (${b.provider || b.date || "undated"}) — needs confirmation`);
++    }
++    const packItems = s.checklists.get(trip.id) || [];
++    const budgetRaw = s.budgets.get(trip.id) || { categories: {} };
++    const planned = Object.values(budgetRaw.categories || {}).reduce((a, v) => a + (trunkNum(v) || 0), 0);
++    const recordedBooked = bookings.reduce((a, b) => a + (b.cost || 0), 0);
++    const companions = doc.companions.filter((c) => c.tripId === trip.id);
++    const companionsByRole = {};
++    for (const c of companions) companionsByRole[c.role] = (companionsByRole[c.role] || 0) + 1;
++    return {
++      today, settings: doc.settings, trips, trip, bookings, labels, days,
++      unscheduled: items.filter((x) => !x.day),
++      papers, papersMissing,
++      pack: { items: packItems, total: packItems.length, done: packItems.filter((i) => i.done).length },
++      packSuggestions: ["Passport", "Charger and adapter", "Medication in hand luggage", "Change of clothes in hand luggage", "Booking confirmations downloaded"],
++      budget: {
++        categories: budgetRaw.categories || {}, planned: Math.round(planned * 100) / 100,
++        recordedBooked: Math.round(recordedBooked * 100) / 100,
++        remaining: Math.round((planned - recordedBooked) * 100) / 100,
++        bookingsWithoutCost: bookings.filter((b) => b.cost == null).length,
++        currency: doc.settings.currency,
++        basis: "Planned amounts and recorded booking costs are operator records of bookings made elsewhere. Concord never sells tickets and shows no fares to buy; a booking with no recorded cost is counted separately, never zero-filled into the total silently.",
++      },
++      companions, companionsByRole,
++      notes: doc.notes.filter((n) => n.tripId === trip.id),
++      calendar: doc.calendarLinks[trip.id] || null,
++      aggregate: {
++        trips: trips.length, bookings: bookings.length,
++        needingConfirmation: bookings.filter((b) => b.status === "needs-confirmation").length,
++        labelsPasted: labels.length,
++      },
++      note: "Concord never sells tickets. A label goes on the trunk only when a confirmed booking is saved — a failed save pastes nothing. Offline carry is the downloaded export file; no sync or offline availability is claimed.",
++    };
++  }
++
++  registerLensAction("travel", "trunk-board", (ctx, _a, params = {}) => {
++    const board = trunkBoard(ctx, params);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++
++  registerLensAction("travel", "trunk-settings-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
++      return { ok: false, error: "Currency must be a 3-letter code you choose — none is assumed from locale or destination." };
++    }
++    if (params.currency != null) got.doc.settings.currency = params.currency === "" ? null : String(params.currency);
++    saveTravelState();
++    return { ok: true, result: { settings: got.doc.settings } };
++  });
++
++  registerLensAction("travel", "trunk-trip-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const { s, userId } = got;
++    const name = tvclean(params.name, 120);
++    const destination = tvclean(params.destination, 120);
++    if (!name) return { ok: false, error: "Trip name required." };
++    if ((destination.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: "Enter a real destination (a place name with letters)." };
++    if (!trunkDateOk(params.startDate) || !trunkDateOk(params.endDate)) return { ok: false, error: "Trip start and end must be real dates." };
++    if (params.endDate < params.startDate) return { ok: false, error: "The end date must be on or after the start date." };
++    const travelers = Math.round(trunkNum(params.travelers) ?? 1);
++    if (travelers < 1 || travelers > 100) return { ok: false, error: "Travelers must be 1–100." };
++    const existing = params.id ? (s.trips.get(userId) || []).find((t) => t.id === params.id) : null;
++    if (params.id && !existing) return { ok: false, error: "Trip not found." };
++    const trip = existing || { id: tvid("trip"), createdAt: tvnow() };
++    Object.assign(trip, {
++      name, destination, startDate: params.startDate, endDate: params.endDate, travelers,
++      durationDays: Math.round((Date.parse(`${params.endDate}T12:00:00Z`) - Date.parse(`${params.startDate}T12:00:00Z`)) / TV_DAY) + 1,
++      notes: tvclean(params.notes, 500) || null,
++    });
++    if (!existing) tvlistB(s.trips, userId).push(trip);
++    saveTravelState();
++    return { ok: true, result: { trip, note: "Trip saved on the trunk. No bookings exist until you paste confirmations." } };
++  });
++
++  registerLensAction("travel", "trunk-booking-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const { s, userId } = got;
++    const trip = findTrip(s, userId, params.tripId);
++    if (!trip) return { ok: false, error: "Trip not found — nothing was pasted." };
++    const type = String(params.type || "").toLowerCase();
++    if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type)) {
++      return { ok: false, error: "Booking type must be flight, hotel, car, rail, activity or cruise — nothing was pasted." };
++    }
++    if (!trunkDateOk(params.date)) return { ok: false, error: "Booking date must be a real date — nothing was pasted." };
++    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Booking time must be HH:MM — nothing was pasted." };
++    const from = tvclean(params.from, 80) || null;
++    const to = tvclean(params.to, 80) || null;
++    if (["flight", "rail", "car"].includes(type) && from && to && from.toLowerCase() === to.toLowerCase()) {
++      return { ok: false, error: `From and to are both ${from} — direction must agree with the journey. Nothing was pasted.` };
++    }
++    const status = ["confirmed", "needs-confirmation", "cancelled"].includes(params.status) ? params.status : "needs-confirmation";
++    const confirmationCode = tvclean(params.confirmationCode, 60) || null;
++    if (status === "confirmed" && !confirmationCode) {
++      return { ok: false, error: "A confirmed booking needs its confirmation code — that is what pastes the label. Save it as needs-confirmation until you have the code." };
++    }
++    const cost = trunkNum(params.cost);
++    if (cost != null && cost < 0) return { ok: false, error: "Recorded cost cannot be negative." };
++    const list = tvlistB(s.bookings, trip.id);
++    const existing = params.id ? list.find((b) => b.id === params.id) : null;
++    if (params.id && !existing) return { ok: false, error: "Booking not found — nothing was pasted." };
++    // Payment/card fields are never read or stored.
++    const booking = existing || { id: tvid("bkg"), tripId: trip.id, createdAt: tvnow() };
++    Object.assign(booking, {
++      type, provider: tvclean(params.provider, 120) || null, from, to,
++      date: params.date, time: params.time || null, trunkStatus: status,
++      confirmationCode, cost, note: tvclean(params.note, 300) || null,
++    });
++    if (!existing) list.push(booking);
++    saveTravelState();
++    const view = trunkBookingView(booking);
++    return { ok: true, result: { booking: view, labelPasted: view.labelPasted, note: view.labelPasted ? "Confirmation saved — label pasted on the trunk." : "Saved as needs-confirmation — no label yet. It pastes when you confirm it with its code." } };
++  });
++
++  registerLensAction("travel", "trunk-booking-delete", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const list = got.s.bookings.get(String(params.tripId)) || [];
++    const i = list.findIndex((b) => b.id === params.id);
++    if (i < 0) return { ok: false, error: "Booking not found." };
++    list.splice(i, 1);
++    saveTravelState();
++    return { ok: true, result: { deleted: params.id, note: "Booking record deleted; its label comes off the trunk. The real booking with the provider is untouched — cancel there if you mean to." } };
++  });
++
++  registerLensAction("travel", "trunk-day-add", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const trip = findTrip(got.s, got.userId, params.tripId);
++    if (!trip) return { ok: false, error: "Trip not found." };
++    const title = tvclean(params.title, 160);
++    if (!title) return { ok: false, error: "Day plan title required." };
++    if (!trunkDateOk(params.day)) return { ok: false, error: "Day must be a real date." };
++    if (trip.startDate && trip.endDate && (params.day < trip.startDate || params.day > trip.endDate)) {
++      return { ok: false, error: `That day is outside the trip (${trip.startDate} to ${trip.endDate}). Extend the trip dates first if the plan changed.` };
++    }
++    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Time must be HH:MM." };
++    const item = {
++      id: tvid("itin"), tripId: trip.id, title, day: params.day, time: params.time || null,
++      category: tvclean(params.category, 40).toLowerCase() || "activity",
++      location: tvclean(params.location, 160) || null, note: tvclean(params.note, 400) || null, createdAt: tvnow(),
++    };
++    tvlistB(got.s.itinerary, trip.id).push(item);
++    saveTravelState();
++    return { ok: true, result: { item, note: "Day plan saved. Pins number the trip days in order and match these columns." } };
++  });
++
++  registerLensAction("travel", "trunk-day-delete", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const list = got.s.itinerary.get(String(params.tripId)) || [];
++    const i = list.findIndex((x) => x.id === params.id);
++    if (i < 0) return { ok: false, error: "Day plan not found." };
++    list.splice(i, 1);
++    saveTravelState();
++    return { ok: true, result: { deleted: params.id } };
++  });
++
++  registerLensAction("travel", "trunk-paper-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const { s, userId } = got;
++    if (params.tripId && !findTrip(s, userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const title = tvclean(params.title, 120);
++    if (!title) return { ok: false, error: "Paper title required." };
++    if (params.expiryDate && !trunkDateOk(params.expiryDate)) return { ok: false, error: "Expiry must be a real date or blank." };
++    const docRec = {
++      id: tvid("doc"), title,
++      kind: ["passport", "visa", "insurance", "ticket", "reservation", "vaccination", "other"].includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "other",
++      number: tvclean(params.number, 60) || null,
++      expiryDate: params.expiryDate || null,
++      tripId: params.tripId ? String(params.tripId) : null, createdAt: tvnow(),
++    };
++    tvlistB(s.travelDocs, userId).push(docRec);
++    saveTravelState();
++    return { ok: true, result: { paper: { id: docRec.id, title, kind: docRec.kind, numberMasked: docRec.number ? `•••${docRec.number.slice(-4)}` : null, expiryDate: docRec.expiryDate }, note: "Paper gathered. Its number is only ever shown masked and never exported in full." } };
++  });
++
++  registerLensAction("travel", "trunk-pack-add", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const item = tvclean(params.item, 120);
++    if (!item) return { ok: false, error: "Packing item required." };
++    const entry = { id: tvid("ck"), tripId: String(params.tripId), item, category: tvclean(params.category, 40).toLowerCase() || "general", done: false, createdAt: tvnow() };
++    tvlistB(got.s.checklists, entry.tripId).push(entry);
++    saveTravelState();
++    return { ok: true, result: { item: entry } };
++  });
++
++  registerLensAction("travel", "trunk-pack-toggle", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const entry = (got.s.checklists.get(String(params.tripId)) || []).find((i) => i.id === params.id);
++    if (!entry) return { ok: false, error: "Packing item not found." };
++    entry.done = params.done != null ? !!params.done : !entry.done;
++    saveTravelState();
++    const list = got.s.checklists.get(String(params.tripId)) || [];
++    return { ok: true, result: { item: entry, done: list.filter((i) => i.done).length, total: list.length } };
++  });
++
++  registerLensAction("travel", "trunk-budget-set", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const categories = {};
++    for (const [k, v] of Object.entries(params.categories || {})) {
++      const n = trunkNum(v);
++      if (n == null || n < 0) return { ok: false, error: `Planned ${k} must be 0 or more, or left out.` };
++      categories[tvclean(k, 40).toLowerCase()] = n;
++    }
++    got.s.budgets.set(String(params.tripId), { categories, updatedAt: tvnow() });
++    saveTravelState();
++    return { ok: true, result: { budget: { categories }, note: "Planned budget saved. Recorded booked costs come from your booking labels; nothing is priced or sold here." } };
++  });
++
++  registerLensAction("travel", "trunk-companion-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const name = tvclean(params.name, 80);
++    const role = tvclean(params.role, 40).toLowerCase();
++    if (!name || !role) return { ok: false, error: "Companion name and role required. Only groups that exist are shown — no empty Children/Guests rows." };
++    const companion = { id: tvid("cmp"), tripId: String(params.tripId), name, role, note: tvclean(params.note, 200) || null };
++    got.doc.companions.push(companion);
++    saveTravelState();
++    return { ok: true, result: { companion } };
++  });
++
++  registerLensAction("travel", "trunk-note-save", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
++    const title = tvclean(params.title, 120);
++    const body = tvclean(params.body, 1000);
++    const source = tvclean(params.source, 200);
++    if (!title || !body) return { ok: false, error: "Note title and body required." };
++    if (!source || !trunkDateOk(params.sourceDate)) {
++      return { ok: false, error: "Know-before-you-go facts need their source and the date you checked it — entry, visa and health rules change, and an unsourced note reads as fact." };
++    }
++    const note = { id: tvid("note"), tripId: String(params.tripId), title, body, source, sourceDate: params.sourceDate };
++    got.doc.notes.push(note);
++    saveTravelState();
++    return { ok: true, result: { note, noteText: "Saved with source and checked date. Re-check official guidance before you travel." } };
++  });
++
++  registerLensAction("travel", "trunk-calendar", async (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const trip = findTrip(got.s, got.userId, params.tripId);
++    if (!trip) return { ok: false, error: "Trip not found." };
++    if (!trip.startDate || !trip.endDate) return { ok: false, error: "Trip needs dates before it can go to Calendar." };
++    const existing = got.doc.calendarLinks[trip.id];
++    if (existing?.confirmed) return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for this trip — not added twice." } };
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this trip is a record only, no calendar event was created." } };
++    try {
++      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
++        title: `Trip: ${trip.name} — ${trip.destination}`,
++        start: `${trip.startDate}T09:00:00`, end: `${trip.endDate}T18:00:00`,
++        description: `Travel trunk trip ${trip.id}. Bookings and papers stay in Travel; this is the trip block only.`,
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
++      got.doc.calendarLinks[trip.id] = { confirmed: true, eventId, at: tvnow() };
++      saveTravelState();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Trip block in Calendar. In-app only — companions are not notified by this." } };
++    } catch (_e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
++    }
++  });
++
++  registerLensAction("travel", "trunk-export", (ctx, _a, params = {}) => {
++    const board = trunkBoard(ctx, params);
++    if (!board || !board.trip) return { ok: false, error: "No trip to export." };
++    const payload = {
++      provenance: `Steamer Trunk export ${new Date().toISOString()} — operator records entered in Concord. Concord never sells tickets; costs are records of bookings made elsewhere. Paper numbers are masked.`,
++      offlineNote: "Carry it with you: this downloaded file is your offline copy. No sync, saved-on-device state, or offline availability in the app is claimed.",
++      trip: board.trip, bookings: board.bookings, days: board.days,
++      papers: board.papers, papersMissing: board.papersMissing,
++      pack: board.pack, budget: board.budget,
++      companionsByRole: board.companionsByRole, notes: board.notes,
++    };
++    return { ok: true, result: { filename: "steamer-trunk-trip.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: payload.offlineNote } };
++  });
++
++  registerLensAction("travel", "trunk-import", (ctx, _a, params = {}) => {
++    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
++    const trip = findTrip(got.s, got.userId, params.tripId);
++    if (!trip) return { ok: false, error: "Trip not found." };
++    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 200) : null;
++    if (!rows) return { ok: false, error: "Import rows must be a list of bookings." };
++    const list = tvlistB(got.s.bookings, trip.id);
++    let imported = 0; let deduped = 0; const rejected = [];
++    rows.forEach((row, idx) => {
++      const type = String(row.type || "").toLowerCase();
++      const status = ["confirmed", "needs-confirmation"].includes(row.status) ? row.status : "needs-confirmation";
++      if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type) || !trunkDateOk(row.date)) {
++        rejected.push({ row: idx + 1, reason: "Needs a booking type and a real date." }); return;
++      }
++      if (row.from && row.to && String(row.from).toLowerCase() === String(row.to).toLowerCase()) {
++        rejected.push({ row: idx + 1, reason: "From and to are the same — direction must agree." }); return;
++      }
++      if (status === "confirmed" && !tvclean(row.confirmationCode, 60)) {
++        rejected.push({ row: idx + 1, reason: "Confirmed rows need a confirmation code, or import as needs-confirmation." }); return;
++      }
++      const key = (b) => `${b.type}|${b.from || ""}|${b.to || ""}|${b.date}|${b.confirmationCode || ""}`;
++      const candidate = { type, from: tvclean(row.from, 80) || null, to: tvclean(row.to, 80) || null, date: row.date, confirmationCode: tvclean(row.confirmationCode, 60) || null };
++      if (list.some((b) => key(trunkBookingView(b)) === key(candidate))) { deduped++; return; }
++      list.push({
++        id: tvid("bkg"), tripId: trip.id, type, provider: tvclean(row.provider, 120) || null,
++        from: candidate.from, to: candidate.to, date: row.date,
++        time: trunkTimeOk(row.time) ? row.time : null, trunkStatus: status,
++        confirmationCode: candidate.confirmationCode, cost: trunkNum(row.cost),
++        note: tvclean(row.note, 300) || null, createdAt: tvnow(),
++      });
++      imported++;
++    });
++    saveTravelState();
++    return { ok: true, result: { imported, deduped, rejected, note: "Imported bookings paste labels only where confirmed with a code; duplicates skipped, rejections named." } };
++  });
+ }
+diff --git a/server/tests/travel-trunk-honesty.test.js b/server/tests/travel-trunk-honesty.test.js
+new file mode 100644
+index 0000000000..f61242e874
+--- /dev/null
++++ b/server/tests/travel-trunk-honesty.test.js
+@@ -0,0 +1,174 @@
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerTravelActions from "../domains/travel.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`travel.${name}`);
++  assert.ok(fn, `travel.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerTravelActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "trav_a" }, userId: "trav_a" };
++const B = { actor: { userId: "trav_b" }, userId: "trav_b" };
++
++function trip(ctx = A, extra = {}) {
++  const r = call("trunk-trip-save", ctx, {
++    name: "TEST Lisbon", destination: "Lisbon", startDate: "2027-05-10", endDate: "2027-05-14", travelers: 2, ...extra,
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.trip;
++}
++
++describe("travel trunk honesty", () => {
++  it("trip dates validated, duration derived, cross-user isolation", () => {
++    const t = trip();
++    assert.equal(t.durationDays, 5);
++    assert.equal(call("trunk-trip-save", A, { name: "X", destination: "Y", startDate: "2027-05-14", endDate: "2027-05-10" }).ok, false);
++    assert.equal(call("trunk-board", B, {}).result.trips.length, 0);
++    assert.equal(call("trunk-booking-save", B, { tripId: t.id, type: "flight", from: "JFK", to: "LIS", date: "2027-05-10" }).ok, false);
++  });
++
++  it("booking label pastes only on confirmed save; direction must agree; failed save pastes nothing", () => {
++    const t = trip();
++    const bad = call("trunk-booking-save", A, { tripId: t.id, type: "flight", from: "LIS", to: "LIS", date: "2027-05-10", status: "confirmed", confirmationCode: "ABC" });
++    assert.equal(bad.ok, false);
++    let board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.labels.length, 0);
++    const pending = call("trunk-booking-save", A, { tripId: t.id, type: "hotel", provider: "TEST Hotel", date: "2027-05-10", status: "needs-confirmation" });
++    assert.equal(pending.ok, true, JSON.stringify(pending));
++    assert.equal(pending.result.labelPasted, false);
++    const noCode = call("trunk-booking-save", A, { tripId: t.id, type: "flight", from: "JFK", to: "LIS", date: "2027-05-10", status: "confirmed" });
++    assert.equal(noCode.ok, false);
++    assert.match(noCode.error, /confirmation code/);
++    const flight = call("trunk-booking-save", A, {
++      tripId: t.id, type: "flight", from: "JFK", to: "LIS", date: "2027-05-10", time: "21:30",
++      status: "confirmed", confirmationCode: "TEST123", provider: "TEST Air", cost: 420, cardNumber: "4242",
++    });
++    assert.equal(flight.result.labelPasted, true);
++    assert.equal("cardNumber" in flight.result.booking, false);
++    board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.labels.length, 1);
++    assert.equal(board.aggregate.needingConfirmation, 1);
++    assert.equal(board.aggregate.bookings, 2);
++    // one booking one state: confirming the hotel moves it, no duplicate
++    const confirm = call("trunk-booking-save", A, { id: pending.result.booking.id, tripId: t.id, type: "hotel", provider: "TEST Hotel", date: "2027-05-10", status: "confirmed", confirmationCode: "HTL9" });
++    assert.equal(confirm.result.labelPasted, true);
++    board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.labels.length, 2);
++    assert.equal(board.aggregate.needingConfirmation, 0);
++    assert.equal(board.bookings.length, 2);
++  });
++
++  it("days: itinerary pins match day numbers, outside-trip dates flagged", () => {
++    const t = trip();
++    call("trunk-day-add", A, { tripId: t.id, title: "Land and check in", day: "2027-05-10", time: "11:00", location: "Lisbon" });
++    call("trunk-day-add", A, { tripId: t.id, title: "Tram to Alfama", day: "2027-05-12", time: "09:00" });
++    const outside = call("trunk-day-add", A, { tripId: t.id, title: "Too early", day: "2027-05-01" });
++    assert.equal(outside.ok, false);
++    const board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.days.length, 5);
++    assert.equal(board.days[0].pin, 1);
++    assert.equal(board.days[2].pin, 3);
++    assert.equal(board.days[0].items[0].title, "Land and check in");
++    assert.equal(board.days[1].items.length, 0);
++  });
++
++  it("papers: numbers masked, expiry derived, missing named from records", () => {
++    const t = trip();
++    const doc = call("trunk-paper-save", A, { tripId: t.id, title: "Passport", kind: "passport", number: "X1234567", expiryDate: "2027-01-01" });
++    assert.equal(doc.ok, true, JSON.stringify(doc));
++    assert.equal(doc.result.paper.numberMasked, "•••4567");
++    assert.equal("number" in doc.result.paper, false);
++    const board = call("trunk-board", A, { tripId: t.id, today: "2026-12-24" }).result;
++    assert.equal(board.papers[0].expiryStatus, "expiring-soon");
++    assert.ok(board.papersMissing.some((m) => /insurance/i.test(m)));
++    assert.ok(!board.papersMissing.some((m) => /passport/i.test(m)));
++    const exp = call("trunk-export", A, { tripId: t.id });
++    assert.equal(JSON.stringify(exp.result.content).includes("X1234567"), false);
++  });
++
++  it("pack: checklist counts reconcile, suggestions are not auto-added", () => {
++    const t = trip();
++    const board0 = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board0.pack.total, 0);
++    assert.ok(board0.packSuggestions.length > 0);
++    const item = call("trunk-pack-add", A, { tripId: t.id, item: "Passport", category: "papers" }).result.item;
++    call("trunk-pack-add", A, { tripId: t.id, item: "Charger", category: "tech" });
++    call("trunk-pack-toggle", A, { tripId: t.id, id: item.id, done: true });
++    const board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.pack.total, 2);
++    assert.equal(board.pack.done, 1);
++  });
++
++  it("budget: planned vs recorded booked, currency operator-set, unknown cost not zero-filled silently", () => {
++    const t = trip();
++    let board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.budget.currency, null);
++    call("trunk-settings-save", A, { currency: "USD" });
++    assert.equal(call("trunk-settings-save", A, { currency: "dollars" }).ok, false);
++    call("trunk-budget-set", A, { tripId: t.id, categories: { flights: 500, hotel: 600 } });
++    call("trunk-booking-save", A, { tripId: t.id, type: "flight", from: "JFK", to: "LIS", date: "2027-05-10", status: "confirmed", confirmationCode: "A1", cost: 420 });
++    call("trunk-booking-save", A, { tripId: t.id, type: "hotel", date: "2027-05-10", status: "needs-confirmation" });
++    board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.equal(board.budget.planned, 1100);
++    assert.equal(board.budget.recordedBooked, 420);
++    assert.equal(board.budget.remaining, 680);
++    assert.equal(board.budget.bookingsWithoutCost, 1);
++    assert.match(board.budget.basis, /recorded.*not.*price|never sells/i);
++  });
++
++  it("know-before-you-go: facts need source+date; companions aggregate only real groups", () => {
++    const t = trip();
++    assert.equal(call("trunk-note-save", A, { tripId: t.id, title: "Visa", body: "No visa needed" }).ok, false);
++    const note = call("trunk-note-save", A, { tripId: t.id, title: "Entry", body: "Check passport validity", source: "operator checked official guidance", sourceDate: "2026-12-20" });
++    assert.equal(note.ok, true, JSON.stringify(note));
++    call("trunk-companion-save", A, { tripId: t.id, name: "TEST Ana", role: "partner" });
++    call("trunk-companion-save", A, { tripId: t.id, name: "TEST Ben", role: "friend" });
++    const board = call("trunk-board", A, { tripId: t.id }).result;
++    assert.deepEqual(board.companionsByRole, { partner: 1, friend: 1 });
++    assert.equal(board.notes[0].sourceDate, "2026-12-20");
++  });
++
++  it("calendar transfer deduped; absent dispatch honest; export/import dedupe", async () => {
++    const t = trip();
++    const absent = await call("trunk-calendar", A, { tripId: t.id });
++    assert.equal(absent.result.calendarConfirmed, false);
++    assert.match(absent.result.note, /record only/);
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", () => { calls++; return { ok: true, result: { event: { id: "evT" } } }; }]]);
++    const ok1 = await call("trunk-calendar", A, { tripId: t.id });
++    assert.equal(ok1.result.calendarConfirmed, true);
++    const ok2 = await call("trunk-calendar", A, { tripId: t.id });
++    assert.equal(ok2.result.deduped, true);
++    assert.equal(calls, 1);
++    const imp = call("trunk-import", A, { tripId: t.id, rows: [
++      { type: "rail", from: "Lisbon", to: "Porto", date: "2027-05-12", status: "confirmed", confirmationCode: "R1" },
++      { type: "rail", from: "Lisbon", to: "Porto", date: "2027-05-12", status: "confirmed", confirmationCode: "R1" },
++      { type: "flight", from: "X", to: "X", date: "nope" },
++    ] });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    const exp = call("trunk-export", A, { tripId: t.id });
++    const parsed = JSON.parse(exp.result.content);
++    assert.match(parsed.provenance, /operator records/);
++    assert.match(parsed.offlineNote, /downloaded file|not.*sync/i);
++  });
++
++  it("legacy trips/bookings preserved in board without re-creation", () => {
++    const legacy = call("trip-create", A, { name: "TEST Legacy", destination: "Porto", startDate: "2027-06-01", endDate: "2027-06-03" }).result.trip;
++    call("booking-add", A, { tripId: legacy.id, type: "hotel", provider: "Old Hotel", confirmationCode: "OLD1", cost: 200, date: "2027-06-01" });
++    const board = call("trunk-board", A, { tripId: legacy.id }).result;
++    assert.equal(board.trip.name, "TEST Legacy");
++    assert.equal(board.bookings.length, 1);
++    assert.equal(board.labels.length, 1); // legacy with confirmation code reads confirmed
++    assert.equal(board.bookings[0].legacy, true);
++  });
++});

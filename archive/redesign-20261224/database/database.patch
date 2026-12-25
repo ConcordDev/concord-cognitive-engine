@@ -1,0 +1,2137 @@
+diff --git a/concord-frontend/app/lenses/database/page.tsx b/concord-frontend/app/lenses/database/page.tsx
+index 55b0f81faf..2b29b2affd 100644
+--- a/concord-frontend/app/lenses/database/page.tsx
++++ b/concord-frontend/app/lenses/database/page.tsx
+@@ -1,174 +1,27 @@
+ 'use client';
+ 
+ /**
+- * Database — one DBeaver/TablePlus tool-shaped app.
+- *
+- * Single `active` union drives the tab bar. Each screen owns its hooks in
+- * components/database/*Panel.tsx. Page is a thin shell.
++ * Database — The Card Index (approved Ramaj 2026-12-22 17:54 ET).
++ * Oak catalogue drawers, brass label holders, cream card paper,
++ * ink-navy sole action. Rooms: Query · Tables · Schema map ·
++ * Indexes · Monitoring · History. Connections by name only;
++ * credentials never shown; slips filed only on confirmed runs.
+  */
+ 
+-import { useCallback, useState } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import {
+-  Database, Plus, Plug, Terminal, Table2, Layers, PenLine, Key, BarChart3, History, FolderGit2, Sparkles,
+-} from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { useAuth } from '@/hooks/useAuth';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { cn } from '@/lib/utils';
+-import { ConnectionStrip } from '@/components/database/ConnectionStrip';
+-import { LiveClientPanel } from '@/components/database/LiveClientPanel';
+-import { QueryEditorPanel } from '@/components/database/QueryEditorPanel';
+-import { TableBrowserPanel } from '@/components/database/TableBrowserPanel';
+-import { SchemaMapPanel } from '@/components/database/SchemaMapPanel';
+-import { DesignerPanel } from '@/components/database/DesignerPanel';
+-import { IndexesPanel } from '@/components/database/IndexesPanel';
+-import { MonitoringPanel } from '@/components/database/MonitoringPanel';
+-import { HistoryPanel } from '@/components/database/HistoryPanel';
+-import { AnalysisPanel } from '@/components/database/AnalysisPanel';
+-import { ProjectsPanel } from '@/components/database/ProjectsPanel';
+-
+-export type DbView =
+-  | 'live'
+-  | 'query'
+-  | 'tables'
+-  | 'schema'
+-  | 'designer'
+-  | 'indexes'
+-  | 'monitor'
+-  | 'history'
+-  | 'analysis'
+-  | 'projects';
+-
+-const TABS: { id: DbView; label: string; icon: typeof Database; keys: string }[] = [
+-  { id: 'live', label: 'Live Client', icon: Plug, keys: 'l' },
+-  { id: 'query', label: 'Query Editor', icon: Terminal, keys: 'q' },
+-  { id: 'tables', label: 'Table Browser', icon: Table2, keys: 't' },
+-  { id: 'schema', label: 'Schema Map', icon: Layers, keys: 'm' },
+-  { id: 'designer', label: 'Designer', icon: PenLine, keys: 'd' },
+-  { id: 'indexes', label: 'Indexes', icon: Key, keys: 'i' },
+-  { id: 'monitor', label: 'Monitoring', icon: BarChart3, keys: 'o' },
+-  { id: 'history', label: 'History', icon: History, keys: 'h' },
+-  { id: 'analysis', label: 'Analysis', icon: Sparkles, keys: 'a' },
+-  { id: 'projects', label: 'Projects', icon: FolderGit2, keys: 'p' },
+-];
++import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import CardIndex from '@/components/database/CardIndex';
+ 
+ export default function DatabaseLensPage() {
+-  const { user } = useAuth();
+-  useLensNav('database');
+-  useLensIdentity('database');
+-  const { latestData: realtimeData, alerts: realtimeAlerts, isLive, lastUpdated } = useRealtimeLens('database');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<DbView>('live');
+-  const [seedSql, setSeedSql] = useState<string | null>(null);
+-
+-  const go = useCallback((id: DbView) => setActive(id), []);
+-  const loadSql = useCallback((sql: string) => {
+-    setSeedSql(sql);
+-    setActive('query');
+-  }, []);
+-  const onSeedConsumed = useCallback(() => setSeedSql(null), []);
+-
+-  useLensCommand(
+-    [
+-      ...TABS.map((t) => ({
+-        id: `tab-${t.id}`,
+-        keys: t.keys,
+-        description: t.label,
+-        category: 'navigation' as const,
+-        action: () => go(t.id),
+-      })),
+-      { id: 'db-new-query', keys: 'n', description: 'New query', category: 'actions' as const, action: () => go('query') },
+-    ],
+-    { lensId: 'database' },
+-  );
+-
+-
+   return (
+     <LensShell lensId="database" asMain={false}>
+-
+-      <DepthBadge lensId="database" size="sm" className="ml-2" />
+-      <div data-lens-theme="database" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl" data-testid="database-greeting">Ask the data{user?.username ? `, ${user.username}` : ''}</h1>
+-          </div>
+-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 pt-2">
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="database" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </div>
+-        </div>
+-
+-        <div className="mb-5"><ConnectionStrip /></div>
+-
+-        <nav className="mb-6 inline-flex max-w-full flex-wrap items-center gap-1 rounded-3xl border border-white/10 bg-white/[0.03] p-1" aria-label="Database views">
+-          {TABS.map((tab) => {
+-            const Icon = tab.icon;
+-            const on = active === tab.id;
+-            return (
+-              <button
+-                key={tab.id}
+-                type="button"
+-                onClick={() => go(tab.id)}
+-                aria-current={on ? 'page' : undefined}
+-                className={cn(
+-                  'inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-lattice-muted hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {tab.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{tab.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        <AnimatePresence mode="wait">
+-          <motion.div
+-            key={active}
+-            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+-            animate={{ opacity: 1, y: 0 }}
+-            exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+-            transition={{ duration: reduceMotion ? 0 : 0.15 }}
+-          >
+-            {active === 'live' && <LiveClientPanel />}
+-            {active === 'query' && <QueryEditorPanel seedSql={seedSql} onSeedConsumed={onSeedConsumed} />}
+-            {active === 'tables' && <TableBrowserPanel onQueryTable={loadSql} />}
+-            {active === 'schema' && <SchemaMapPanel />}
+-            {active === 'designer' && <DesignerPanel />}
+-            {active === 'indexes' && <IndexesPanel />}
+-            {active === 'monitor' && <MonitoringPanel />}
+-            {active === 'history' && <HistoryPanel onLoadQuery={loadSql} />}
+-            {active === 'analysis' && <AnalysisPanel />}
+-            {active === 'projects' && <ProjectsPanel />}
+-          </motion.div>
+-        </AnimatePresence>
+-
+-        <CrossLensRecentsPanel lensId="database" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-
+-        <button
+-          type="button"
+-          onClick={() => go('query')}
+-          title="New query (N)"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <Plus className="h-4 w-4" />
+-          New query
+-        </button>
+-      </div>
++      <NorthStarFrame
++        lensId="database"
++        crumb="Database"
++        subtitle="The Card Index — catalogue drawers for your tables, query slips filed only on confirmed runs, credentials never shown."
++      >
++        <CardIndex />
++      </NorthStarFrame>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/database/CardIndex.tsx b/concord-frontend/components/database/CardIndex.tsx
+new file mode 100644
+index 0000000000..2ab18c7e65
+--- /dev/null
++++ b/concord-frontend/components/database/CardIndex.tsx
+@@ -0,0 +1,1149 @@
++'use client';
++
++import Link from 'next/link';
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++/**
++ * Database — The Card Index (approved Ramaj 2026-12-22 17:54 ET).
++ * Oak catalogue drawers with brass label holders, cream card paper,
++ * ink-navy sole action. Connections are shown by name only — hosts,
++ * usernames and credentials never reach this surface. A query slip is
++ * filed only when a run is confirmed in history; monitoring derives
++ * from that history, never from an invented live feed. Index advice
++ * checks existing indexes before recommending one.
++ */
++
++type Any = Record<string, any>;
++const ROOMS = ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History'] as const;
++type Room = (typeof ROOMS)[number];
++const NAVY = '#1E3A5F';
++
++async function run(action: string, input: Any = {}): Promise<Any> {
++  const r = await lensRun({ domain: 'database', action, input, inlineError: true } as never);
++  const data = (r as Any)?.data ?? {};
++  if (!data.ok) throw new Error(data.message || data.error || `${action} refused`);
++  return data.result ?? {};
++}
++
++function download(filename: string, content: string, type = 'application/json') {
++  const url = URL.createObjectURL(new Blob([content], { type }));
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  URL.revokeObjectURL(url);
++}
++
++// Remote-test refusals are shown plainly: never echo env-var names.
++function plainRemote(msg: unknown): string {
++  return String(msg || '')
++    .replace(/\s*\(CONCORD_DB_REMOTE_DIAL[^)]*\)/g, ' on this deployment')
++    .replace(/CONCORD_DB_REMOTE_DIAL is not set/g, 'remote dialling is off')
++    .slice(0, 320);
++}
++
++const inputCls = 'min-h-11 w-full rounded-md border border-[#C9BFA3] bg-[#FFFDF4] px-3 py-2 text-[14px] text-[#2A2418] placeholder:text-[#8A7F63]';
++const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#1E3A5F] px-4 py-2 text-[14px] font-bold text-[#1E3A5F] hover:bg-[#E9E2CC] disabled:opacity-50';
++const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[#1E3A5F] px-5 py-2 text-[14px] font-bold text-[#F7F1DC] hover:bg-[#16294A] disabled:opacity-50';
++const cardCls = 'rounded-xl border border-[#D8CCA6] bg-[#FBF6E3] p-4 shadow-[inset_0_1px_0_#FFFDF4]';
++const labelCls = 'mb-1 block text-[12px] font-bold uppercase tracking-[0.08em] text-[#6B5E3F]';
++
++function Drawer({ title, sub, right, onClick, active }: { title: string; sub: string; right?: string; onClick?: () => void; active?: boolean }) {
++  const inner = (
++    <>
++      <span className="flex min-w-0 items-center gap-3">
++        <span aria-hidden className="flex h-10 w-14 shrink-0 items-center justify-center rounded-[3px] border border-[#8C6D2F] bg-gradient-to-b from-[#D9B96A] to-[#B08D3E] shadow-[inset_0_1px_0_#F3E2AC]">
++          <span className="h-1.5 w-8 rounded-full bg-[#6B5220]" />
++        </span>
++        <span className="min-w-0 text-left">
++          <span className="block truncate font-serif text-[16px] font-bold leading-tight">{title}</span>
++          <span className="block truncate text-[12.5px] text-[#6B5E3F]">{sub}</span>
++        </span>
++      </span>
++      {right ? <span className="shrink-0 font-mono text-[13px] font-bold">{right}</span> : null}
++    </>
++  );
++  const cls = `flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 ${active ? 'border-[#1E3A5F] bg-[#EFE6C8]' : 'border-[#C9BFA3] bg-gradient-to-b from-[#C8A165] via-[#B98F52] to-[#A67C42] text-[#2A1E0C] shadow-[inset_0_1px_0_#E8CF9E]'}`;
++  return onClick
++    ? <button type="button" onClick={onClick} className={`${cls} min-h-11`}>{inner}</button>
++    : <div className={cls}>{inner}</div>;
++}
++
++export default function CardIndex() {
++  const [board, setBoard] = useState<Any | null>(null);
++  const [room, setRoom] = useState<Room>('Query');
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [connId, setConnId] = useState('');
++  const [datasetId, setDatasetId] = useState('');
++  const [sql, setSql] = useState('SELECT * FROM dtus LIMIT 5');
++  const [result, setResult] = useState<Any | null>(null);
++  const [explain, setExplain] = useState<Any | null>(null);
++  const [suggestions, setSuggestions] = useState<Any[]>([]);
++  const [check, setCheck] = useState<Any | null>(null);
++  const [tableSearch, setTableSearch] = useState('');
++  const [preview, setPreview] = useState<Any | null>(null);
++  const [connForm, setConnForm] = useState({ name: '', engine: 'in-memory', host: '', port: '', database: '', username: '', password: '', allowWrites: false });
++  const [dsForm, setDsForm] = useState({ name: '', columns: 'id:integer, name:text' });
++  const [csvForm, setCsvForm] = useState({ name: '', csv: '' });
++  const [csvResult, setCsvResult] = useState<Any | null>(null);
++  const [rowValues, setRowValues] = useState<Record<string, string>>({});
++  const [rename, setRename] = useState('');
++  const [transferTo, setTransferTo] = useState('');
++  const [relForm, setRelForm] = useState({ fromDataset: '', fromColumn: '', toDataset: '', toColumn: 'id' });
++  const [schemaName, setSchemaName] = useState('');
++  const [schemaId, setSchemaId] = useState('');
++  const [tableName, setTableName] = useState('');
++  const [colForm, setColForm] = useState({ tableId: '', name: '', type: 'text', pk: false, fk: false, references: '' });
++  const [srelForm, setSrelForm] = useState({ fromTable: '', fromColumn: '', toTable: '', toColumn: 'id', kind: 'one_to_many' });
++  const [analysis, setAnalysis] = useState<Any | null>(null);
++  const [migration, setMigration] = useState({ text: '', result: null as Any | null });
++  const [indexForm, setIndexForm] = useState({ dataset: '', column: '' });
++  const [importText, setImportText] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  const load = useCallback(async () => {
++    try {
++      const b = await run('cardindex-board');
++      setBoard(b);
++      return b;
++    } catch (e) {
++      const msg = e instanceof Error ? e.message : '';
++      if (/guest|sign up|sign in/i.test(msg)) {
++        const empty = {
++          viewer: { signedIn: false },
++          counts: { connections: 0, datasets: 0, rows: 0, schemas: 0, schemaTables: 0, relations: 0, indexes: 0, history: 0 },
++          connections: [], schemas: [], history: [], advice: [],
++          monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
++        };
++        setBoard(empty);
++        return empty;
++      }
++      throw e;
++    }
++  }, []);
++
++  useEffect(() => { load().catch((e) => setError(e instanceof Error ? e.message : 'Card index could not be opened')); }, [load]);
++
++  const act = useCallback(async (action: string, input: Any, okNotice: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(action, input);
++      if (r?.board) setBoard(r.board); else await load();
++      setNotice(r?.note || okNotice);
++      return r;
++    } catch (e) {
++      setError(e instanceof Error ? e.message : `${action} refused`);
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const connections: Any[] = board?.connections ?? [];
++  const conn = connections.find((c) => c.id === connId) ?? connections[0] ?? null;
++  const datasets: Any[] = conn?.datasets ?? [];
++  const dataset = datasets.find((d) => d.id === datasetId) ?? datasets[0] ?? null;
++  const schemas: Any[] = board?.schemas ?? [];
++  const schema = schemas.find((s) => s.id === schemaId) ?? schemas[0] ?? null;
++  const counts = board?.counts ?? {};
++  const monitoring = board?.monitoring ?? {};
++  const history: Any[] = board?.history ?? [];
++  const advice: Any[] = board?.advice ?? [];
++
++  const allDrawers = useMemo(() => connections.flatMap((c) =>
++    (c.datasets ?? []).map((d: Any) => ({ conn: c, ds: d }))), [connections]);
++  const filteredDrawers = allDrawers.filter(({ ds }) =>
++    !tableSearch || ds.name.toLowerCase().includes(tableSearch.toLowerCase()));
++  const shownDrawers = filteredDrawers.slice(0, 6);
++
++  async function runQuery(confirmDestructive = false) {
++    setBusy(true); setError(''); setExplain(null);
++    try {
++      const r = await run('query-run', { connectionId: conn?.id, sql, confirmDestructive });
++      setResult(r);
++      await load();
++      if (r.success) setNotice(`Query slip filed — ${r.op || 'SELECT'} confirmed, ${r.affected != null ? `${r.affected} row(s) affected` : `${r.rowCount} row(s)`} in ${r.durationMs} ms${r.scope === 'remote' ? ' on the remote server (read-only)' : ' in the workspace store'}.`);
++      else if (r.needsConfirm) setNotice('Nothing ran yet — this statement affects every row. Confirm below to run it.');
++      else setError(r.error || 'Query refused');
++    } catch (e) {
++      setError(e instanceof Error ? e.message : 'Query refused');
++    } finally { setBusy(false); }
++  }
++
++  async function explainQuery() {
++    setBusy(true); setError('');
++    try {
++      const r = await run('query-explain', { connectionId: conn?.id, sql });
++      if (r.error) { setError(r.error); setExplain(null); }
++      else { setExplain(r); setNotice('Explain plan drawn from the workspace store — row figures are estimates from real row counts, not a remote server plan.'); }
++    } catch (e) { setError(e instanceof Error ? e.message : 'Explain refused'); }
++    finally { setBusy(false); }
++  }
++
++  async function exportResult(format: 'csv' | 'json') {
++    if (!result?.columns?.length) return;
++    const r = await act('query-export', { columns: result.columns, rows: result.rows ?? [], format }, '');
++    if (r?.content != null) {
++      download(`query-result.${format}`, r.content, format === 'csv' ? 'text/csv' : 'application/json');
++      setNotice(`Result exported as ${format.toUpperCase()} — ${r.rowCount} row(s), exactly the grid above.`);
++    }
++  }
++
++  if (!board) {
++    return (
++      <section aria-label="Database Card Index" className="rounded-2xl border border-[#D8CCA6] bg-[#F3ECD4] p-6 text-[#2A2418]">
++        <p className="font-serif text-xl font-bold">Opening the card index…</p>
++        {error ? <p role="alert" className="mt-2 text-sm font-bold text-[#7A3B14]">{error}</p> : null}
++      </section>
++    );
++  }
++
++  const signedIn = board.viewer?.signedIn !== false;
++
++  return (
++    <section aria-label="Database Card Index" className="min-w-0 overflow-x-clip rounded-2xl border border-[#C9BFA3] bg-[#F3ECD4] p-4 text-[#2A2418] sm:p-5 [&_h3]:font-serif">
++      <nav aria-label="Database rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#D8CCA6] pb-2">
++        {ROOMS.map((r) => (
++          <button key={r} type="button" onClick={() => setRoom(r)} aria-current={room === r ? 'page' : undefined}
++            className={`min-h-11 border-b-[3px] px-1 font-serif text-[16px] ${room === r ? 'border-[#1E3A5F] font-bold text-[#1E3A5F]' : 'border-transparent text-[#5C5747]'}`}>
++            {r}
++          </button>
++        ))}
++        <span className="ml-auto font-mono text-[12.5px] text-[#6B5E3F]">
++          {counts.datasets ?? 0} tables · {counts.rows ?? 0} rows · {counts.history ?? 0} slips
++        </span>
++      </nav>
++
++      {!signedIn ? (
++        <p className="mt-4 rounded-lg border border-[#D8CCA6] bg-[#FBF6E3] px-4 py-3 text-[14px]">
++          Sign in to open your card index. Nothing is shown for a guest — no sample tables are invented.
++        </p>
++      ) : null}
++      {notice ? <p role="status" className="mt-3 rounded-lg bg-[#EFE6C8] px-4 py-2.5 text-[14px] font-bold">{notice}</p> : null}
++      {error ? <p role="alert" className="mt-3 rounded-lg bg-[#F3E3BC] px-4 py-2.5 text-[14px] font-bold text-[#7A3B14]">{error}</p> : null}
++
++      {room === 'Query' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Tables <span className="font-mono text-[13px]">{counts.datasets ?? 0}</span></h3>
++              <p className="mt-1 text-[13px] text-[#6B5E3F]">Catalogue drawers across your connections. Row and column counts are the real store.</p>
++              <label className={labelCls} htmlFor="ci-table-search">Search tables</label>
++              <input id="ci-table-search" aria-label="Search tables" className={inputCls} value={tableSearch}
++                onChange={(e) => setTableSearch(e.target.value)} placeholder="Search to narrow" />
++              <div className="mt-3 space-y-2">
++                {shownDrawers.map(({ conn: c, ds }) => (
++                  <Drawer key={`${c.id}-${ds.id}`} title={ds.name} active={conn?.id === c.id && dataset?.id === ds.id}
++                    sub={`${c.name} · ${ds.columns.length} columns`} right={`${ds.rowCount} row${ds.rowCount === 1 ? '' : 's'}`}
++                    onClick={() => { setConnId(c.id); setDatasetId(ds.id); setSql(`SELECT * FROM ${ds.name} LIMIT 20`); }} />
++                ))}
++                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables yet. Create a connection and a dataset in Tables, or query the read-only platform table <span className="font-mono">dtus</span>.</p> : null}
++                {filteredDrawers.length > shownDrawers.length ? (
++                  <p className="text-[13px] font-bold text-[#6B5E3F]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
++                ) : null}
++              </div>
++            </div>
++
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Connections</h3>
++              <p className="mt-1 text-[13px] text-[#6B5E3F]">By name only. Credentials are stored encrypted and never shown here; hosts and usernames stay on the server.</p>
++              <div className="mt-3 space-y-3">
++                {connections.map((c) => (
++                  <div key={c.id} className={`rounded-lg border p-3 ${conn?.id === c.id ? 'border-[#1E3A5F] bg-[#EFE6C8]' : 'border-[#D8CCA6] bg-[#FFFDF4]'}`}>
++                    <button type="button" className="min-h-11 w-full text-left" onClick={() => { setConnId(c.id); setDatasetId(''); }}>
++                      <span className="block font-serif text-[16px] font-bold">{c.name}</span>
++                      <span className="block text-[12.5px] text-[#6B5E3F]">
++                        {c.engine} · {c.readOnly ? 'Read-only — writes are refused' : 'Read-write — you opted in'} · {c.datasetCount} tables · {c.rowTotal} rows
++                        {c.hasPassword ? ' · password stored encrypted' : ''}
++                      </span>
++                    </button>
++                    <div className="mt-1 flex flex-wrap gap-2">
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const r = await act('connection-test', { id: c.id }, '');
++                        if (r) setNotice(r.connected
++                          ? `Workspace store reachable for ${c.name} — ${r.datasets} dataset(s). No remote server was contacted.`
++                          : plainRemote(r.message || r.error || 'Remote server was not contacted.'));
++                      }}>Test {c.name}</button>
++                      <button type="button" className={btnCls} disabled={busy}
++                        onClick={() => act('connection-update', { id: c.id, readOnly: !c.readOnly },
++                          c.readOnly ? `${c.name} is now read-write — writes will land. This was your explicit opt-in.` : `${c.name} is now read-only — writes are refused and change nothing.`)}>
++                        {c.readOnly ? 'Make read-write' : 'Make read-only'}
++                      </button>
++                      <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                        aria-label={`Delete connection ${c.name}`}
++                        onClick={() => act('connection-delete', { id: c.id }, `Connection ${c.name} and its workspace datasets deleted.`)}>Delete</button>
++                    </div>
++                  </div>
++                ))}
++                {connections.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No connections yet — queries still run against the read-only platform <span className="font-mono">dtus</span> table.</p> : null}
++              </div>
++              <div className="mt-4 space-y-2 border-t border-[#D8CCA6] pt-3">
++                <h4 className="font-serif text-[15px] font-bold">New connection</h4>
++                <input aria-label="Connection name" className={inputCls} placeholder="Name (shown in the index)" value={connForm.name}
++                  onChange={(e) => setConnForm({ ...connForm, name: e.target.value })} />
++                <select aria-label="Connection engine" className={inputCls} value={connForm.engine}
++                  onChange={(e) => setConnForm({ ...connForm, engine: e.target.value })}>
++                  <option value="in-memory">Workspace store (in-memory)</option>
++                  <option value="postgresql">PostgreSQL (remote, read-only queries)</option>
++                  <option value="mysql">MySQL (workspace copy; remote test not wired)</option>
++                  <option value="sqlite">SQLite (workspace copy)</option>
++                </select>
++                <input aria-label="Connection host" className={inputCls} placeholder="Host (remote only; never shown again)" value={connForm.host}
++                  onChange={(e) => setConnForm({ ...connForm, host: e.target.value })} />
++                <div className="grid grid-cols-2 gap-2">
++                  <input aria-label="Connection port" className={inputCls} placeholder="Port" inputMode="numeric" value={connForm.port}
++                    onChange={(e) => setConnForm({ ...connForm, port: e.target.value })} />
++                  <input aria-label="Connection database" className={inputCls} placeholder="Database" value={connForm.database}
++                    onChange={(e) => setConnForm({ ...connForm, database: e.target.value })} />
++                </div>
++                <input aria-label="Connection username" className={inputCls} placeholder="Username (never shown again)" value={connForm.username}
++                  onChange={(e) => setConnForm({ ...connForm, username: e.target.value })} />
++                <input aria-label="Connection password" type="password" className={inputCls} placeholder="Password (stored encrypted, never shown)" value={connForm.password}
++                  onChange={(e) => setConnForm({ ...connForm, password: e.target.value })} autoComplete="new-password" />
++                <label className="flex min-h-11 items-center gap-2 text-[13.5px] font-bold">
++                  <input type="checkbox" aria-label="Allow writes on new connection" checked={connForm.allowWrites}
++                    onChange={(e) => setConnForm({ ...connForm, allowWrites: e.target.checked })} />
++                  Allow writes (read-write). Off = read-only, writes refused.
++                </label>
++                <button type="button" className={primaryCls} disabled={busy || !connForm.name.trim()} onClick={async () => {
++                  const r = await act('connection-create', {
++                    name: connForm.name, engine: connForm.engine, host: connForm.host || undefined,
++                    port: connForm.port ? Number(connForm.port) : undefined,
++                    database: connForm.database || undefined, username: connForm.username || undefined,
++                    password: connForm.password || undefined, readOnly: !connForm.allowWrites,
++                  }, `Connection ${connForm.name} filed ${connForm.allowWrites ? 'read-write (your opt-in)' : 'read-only'}. Host and credentials stay on the server.`);
++                  if (r?.connection?.id) setConnId(r.connection.id);
++                  setConnForm({ name: '', engine: 'in-memory', host: '', port: '', database: '', username: '', password: '', allowWrites: false });
++                }}>File connection</button>
++              </div>
++            </div>
++          </div>
++
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <div className="flex flex-wrap items-baseline justify-between gap-2">
++                <h3 className="text-[20px] font-bold">Query card</h3>
++                <span className="font-mono text-[12.5px] text-[#6B5E3F]">
++                  {conn ? `${conn.name} · ${conn.readOnly ? 'read-only connection — writes are refused, and a refused write changes nothing' : 'read-write connection'}` : 'platform dtus table · read-only'}
++                </span>
++              </div>
++              <label className={labelCls} htmlFor="ci-sql">SQL</label>
++              <textarea id="ci-sql" aria-label="SQL query" rows={6} spellCheck={false}
++                className="w-full rounded-md border border-[#C9BFA3] bg-[#1E2A38] px-3 py-2.5 font-mono text-[14px] leading-relaxed text-[#F3ECD4]"
++                value={sql} onChange={(e) => setSql(e.target.value)} />
++              <p className="mt-1 text-[12.5px] text-[#6B5E3F]">
++                Workspace engine: SELECT (WHERE / ORDER BY / LIMIT / COUNT(*) / JOIN), INSERT, UPDATE, DELETE, EXPLAIN.
++                Unsupported syntax is refused by name — never silently approximated. A slip is filed in History only when a run is confirmed.
++              </p>
++              <div className="mt-3 flex flex-wrap gap-2">
++                <button type="button" className={primaryCls} disabled={busy || !sql.trim()} onClick={() => runQuery(false)}>Run query</button>
++                <button type="button" className={btnCls} disabled={busy || !sql.trim()} onClick={explainQuery}>Explain plan</button>
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const prefix = (sql.trim().split(/\s+/).pop() || '').toLowerCase();
++                  const r = await act('sql-autocomplete', { connectionId: conn?.id, prefix }, '');
++                  if (r) { setSuggestions(r.suggestions ?? []); setNotice(`${r.count} completion(s) from keywords${conn ? ` and ${conn.name}'s real tables/columns` : ''}.`); }
++                }}>Suggest completions</button>
++                <button type="button" className={btnCls} disabled={busy || !sql.trim()} onClick={async () => {
++                  const r = await act('queryOptimize', { input: { query: sql } }, '');
++                  if (r) setCheck(r);
++                }}>Check query</button>
++              </div>
++              {suggestions.length ? (
++                <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Completions">
++                  {suggestions.slice(0, 16).map((s, i) => (
++                    <button key={i} type="button" className="min-h-11 rounded-full border border-[#C9BFA3] bg-[#FFFDF4] px-3 font-mono text-[12.5px]"
++                      onClick={() => setSql((prev) => prev.replace(/\S*$/, s.value) + ' ')}>
++                      {s.value} <span className="text-[#8A7F63]">{s.kind}{s.table ? ` · ${s.table}` : ''}</span>
++                    </button>
++                  ))}
++                </div>
++              ) : null}
++              {check ? (
++                <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3 text-[13.5px]">
++                  <p className="font-bold">Bench check — grade {check.grade} ({check.issueCount} issue(s)). Heuristic rules, not a server plan.</p>
++                  {(check.issues ?? []).map((x: Any, i: number) => (
++                    <p key={i} className="mt-1"><span className="font-mono text-[12px] uppercase">{x.severity}</span> {x.issue} — {x.fix}</p>
++                  ))}
++                  {check.message ? <p>{check.message}</p> : null}
++                </div>
++              ) : null}
++              {result?.needsConfirm ? (
++                <div className="mt-3 rounded-lg border border-[#B08D3E] bg-[#F3E3BC] p-3">
++                  <p className="text-[14px] font-bold">{result.error}</p>
++                  <button type="button" className={`${primaryCls} mt-2`} disabled={busy} onClick={() => runQuery(true)}>
++                    Confirm — run {result.destructive} on every row
++                  </button>
++                </div>
++              ) : null}
++              {explain ? (
++                <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
++                  <p className="font-serif text-[15px] font-bold">Plan for {explain.table} — estimated {explain.estimatedRows} row(s), cost {explain.totalCost} (workspace estimate from real row counts)</p>
++                  <ol className="mt-2 space-y-1.5">
++                    {(explain.nodes ?? []).map((n: Any) => (
++                      <li key={n.id} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1 text-[13.5px]">
++                        <span><span className="font-mono text-[12px] uppercase text-[#6B5E3F]">{n.type}</span> {n.label} — {n.detail}</span>
++                        <span className="font-mono text-[12.5px]">{n.rows} rows · cost {n.cost}</span>
++                      </li>
++                    ))}
++                  </ol>
++                  {(explain.warnings ?? []).map((w: string, i: number) => <p key={i} className="mt-1 text-[13px] font-bold text-[#7A3B14]">{w}</p>)}
++                </div>
++              ) : null}
++            </div>
++
++            <div className={cardCls}>
++              <div className="flex flex-wrap items-baseline justify-between gap-2">
++                <h3 className="text-[19px] font-bold">Results</h3>
++                {result?.success ? (
++                  <span className="rounded border-2 border-[#1E3A5F] px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#1E3A5F] [transform:rotate(-2deg)]">
++                    Slip filed
++                  </span>
++                ) : null}
++              </div>
++              {!result ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No run yet this visit. Results, row counts and durations come from the confirmed run — nothing is pre-filled.</p> : null}
++              {result && !result.success && !result.needsConfirm ? (
++                <p className="mt-2 text-[14px] font-bold text-[#7A3B14]">Refused: {result.error} The failed slip is in History, counted as failed.</p>
++              ) : null}
++              {result?.success ? (
++                <>
++                  <p className="mt-1 font-mono text-[12.5px] text-[#6B5E3F]">
++                    {result.op} · {result.affected != null ? `${result.affected} affected` : `${result.rowCount} row(s)`} · {result.durationMs} ms
++                    {result.truncated ? ` · grid capped at ${result.cap} rows, count is the full ${result.rowCount}` : ''}
++                    {result.scope === 'remote' ? ' · remote server, read-only transaction' : ' · workspace store'}
++                  </p>
++                  {result.columns?.length ? (
++                    <div className="mt-3 overflow-x-auto">
++                      <table className="w-full border-collapse text-left text-[13.5px]">
++                        <thead><tr>{result.columns.map((c: string) => (
++                          <th key={c} className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase tracking-wide">{c}</th>
++                        ))}</tr></thead>
++                        <tbody>
++                          {(result.rows ?? []).map((row: Any, i: number) => (
++                            <tr key={row._rid ?? i} className="border-b border-dashed border-[#D8CCA6]">
++                              {result.columns.map((c: string) => (
++                                <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[#8A7F63]">NULL</span> : String(row[c])}</td>
++                              ))}
++                            </tr>
++                          ))}
++                        </tbody>
++                      </table>
++                      {(result.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">Zero rows matched — an honest empty grid.</p> : null}
++                    </div>
++                  ) : <p className="mt-2 text-[13.5px]">Statement confirmed; no grid returned for {result.op}.</p>}
++                  {result.columns?.length ? (
++                    <div className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" className={btnCls} disabled={busy} onClick={() => exportResult('csv')}>Export CSV</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={() => exportResult('json')}>Export JSON</button>
++                    </div>
++                  ) : null}
++                </>
++              ) : null}
++            </div>
++          </div>
++
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Schema map</h3>
++              <p className="mt-1 text-[13px] text-[#6B5E3F]">Relations are drawn from the schema the server returns — nothing is guessed.</p>
++              {conn ? (
++                <>
++                  <p className="mt-2 font-mono text-[12.5px]">{conn.name}: {conn.datasetCount} tables · {(conn.relations ?? []).length} relation(s)</p>
++                  {(conn.relations ?? []).length ? (conn.relations as Any[]).map((r) => (
++                    <p key={r.id} className="mt-1 font-mono text-[12.5px]">{r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</p>
++                  )) : <p className="mt-1 text-[13px] text-[#6B5E3F]">No foreign keys on file for this connection.</p>}
++                </>
++              ) : <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No connection selected. Designer schemas: {counts.schemas ?? 0} ({counts.schemaTables ?? 0} tables).</p>}
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Schema map')}>Open schema map</button>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Index advice</h3>
++              {advice.length ? advice.slice(0, 4).map((a, i) => (
++                <p key={i} className="mt-2 text-[13.5px]">
++                  <span className="font-mono">{a.dataset}.{a.column}</span> — {a.reason}. {a.note}
++                </p>
++              )) : <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No advice yet — run filtered or sorted queries and advice derives from your real history, checking existing indexes first.</p>}
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Indexes')}>Open indexes</button>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Monitoring</h3>
++              <p className="mt-1 font-mono text-[13px]">
++                {monitoring.total ?? 0} runs · {monitoring.success ?? 0} ok · {monitoring.failed ?? 0} failed
++                {monitoring.avgDurationMs != null ? ` · avg ${monitoring.avgDurationMs} ms` : ''}
++              </p>
++              <p className="mt-1 text-[12.5px] text-[#6B5E3F]">From your query history only — not a live server monitor, no invented uptime.</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Monitoring')}>Open monitoring</button>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">History slips</h3>
++              {history.slice(0, 4).map((h) => (
++                <p key={h.id} className="mt-2 border-b border-dashed border-[#D8CCA6] pb-1.5 text-[13px]">
++                  <span className="font-mono text-[12px]">{h.success ? 'OK' : 'FAILED'} · {h.rowCount} rows · {h.durationMs} ms</span>
++                  <span className="block truncate font-mono text-[12.5px]">{h.sql}</span>
++                </p>
++              ))}
++              {history.length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No slips filed yet.</p> : null}
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('History')}>Open history</button>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {room === 'Tables' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[320px_minmax(0,1fr)]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Drawers <span className="font-mono text-[13px]">{counts.datasets ?? 0} tables</span></h3>
++              <label className={labelCls} htmlFor="ci-tables-search">Search tables</label>
++              <input id="ci-tables-search" aria-label="Search tables in Tables room" className={inputCls} value={tableSearch}
++                onChange={(e) => setTableSearch(e.target.value)} placeholder="Search to narrow" />
++              <div className="mt-3 space-y-2">
++                {shownDrawers.map(({ conn: c, ds }) => (
++                  <Drawer key={`${c.id}-${ds.id}`} title={ds.name} active={conn?.id === c.id && dataset?.id === ds.id}
++                    sub={`${c.name} · ${ds.columns.length} columns · ${ds.sizeBytes} B of rows`} right={`${ds.rowCount} row${ds.rowCount === 1 ? '' : 's'}`}
++                    onClick={() => { setConnId(c.id); setDatasetId(ds.id); setPreview(null); }} />
++                ))}
++                {filteredDrawers.length > shownDrawers.length ? (
++                  <p className="text-[13px] font-bold text-[#6B5E3F]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
++                ) : null}
++                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables match. Counts above are the whole index, not the filtered view.</p> : null}
++              </div>
++              <label className={`${labelCls} mt-4`} htmlFor="ci-conn-select">Working connection</label>
++              <select id="ci-conn-select" aria-label="Working connection" className={inputCls} value={conn?.id ?? ''}
++                onChange={(e) => { setConnId(e.target.value); setDatasetId(''); }}>
++                {connections.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.readOnly ? 'read-only' : 'read-write'})</option>)}
++              </select>
++              {!conn ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">File a connection in the Query room first.</p> : null}
++            </div>
++
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">New dataset</h3>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Dataset name" className={inputCls} placeholder="Dataset name" value={dsForm.name}
++                  onChange={(e) => setDsForm({ ...dsForm, name: e.target.value })} />
++                <input aria-label="Dataset columns" className={inputCls} placeholder="id:integer, name:text" value={dsForm.columns}
++                  onChange={(e) => setDsForm({ ...dsForm, columns: e.target.value })} />
++                <p className="text-[12.5px] text-[#6B5E3F]">Columns as name:type pairs. A leading integer <span className="font-mono">id</span> is recorded as the primary key.</p>
++                <button type="button" className={primaryCls} disabled={busy || !conn || !dsForm.name.trim()} onClick={async () => {
++                  const columns = dsForm.columns.split(',').map((p) => {
++                    const [name, type] = p.split(':').map((x) => x.trim());
++                    return { name, type: type || 'text' };
++                  }).filter((c) => c.name);
++                  const r = await act('dataset-create', { connectionId: conn.id, name: dsForm.name, columns },
++                    `Dataset ${dsForm.name} filed in ${conn.name} with ${columns.length} column(s), zero rows.`);
++                  if (r?.dataset?.id) setDatasetId(r.dataset.id);
++                  setDsForm({ name: '', columns: 'id:integer, name:text' });
++                }}>File dataset</button>
++              </div>
++            </div>
++
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Import CSV</h3>
++              <div className="mt-2 space-y-2">
++                <input aria-label="CSV dataset name" className={inputCls} placeholder="New dataset name" value={csvForm.name}
++                  onChange={(e) => setCsvForm({ ...csvForm, name: e.target.value })} />
++                <textarea aria-label="CSV text" rows={5} className={`${inputCls} font-mono`} placeholder={'id,name\n1,Ada'} value={csvForm.csv}
++                  onChange={(e) => setCsvForm({ ...csvForm, csv: e.target.value })} />
++                <p className="text-[12.5px] text-[#6B5E3F]">Header row required. Renames and mixed-type coercions are named as warnings; bad rows are rejected by row number — imported + rejected reconciles to the file.</p>
++                <button type="button" className={primaryCls} disabled={busy || !conn || !csvForm.csv.trim()} onClick={async () => {
++                  const r = await act('dataset-import-csv', { connectionId: conn.id, name: csvForm.name || 'imported', csv: csvForm.csv }, '');
++                  if (r) {
++                    setCsvResult(r);
++                    setNotice(`CSV filed as ${r.dataset}: ${r.imported} imported + ${r.rejected} rejected = ${r.totalRows} data row(s).`);
++                    if (r.datasetId) setDatasetId(r.datasetId);
++                  }
++                }}>Import CSV</button>
++                {csvResult ? (
++                  <div className="text-[13px]">
++                    {(csvResult.warnings ?? []).map((w: string, i: number) => <p key={i} className="font-bold text-[#7A3B14]">Warning: {w}</p>)}
++                    {(csvResult.errors ?? []).map((e: Any, i: number) => <p key={i}>Row {e.row}: {e.error}</p>)}
++                  </div>
++                ) : null}
++              </div>
++            </div>
++          </div>
++
++          <div className="space-y-4">
++            {dataset && conn ? (
++              <div className={cardCls}>
++                <div className="flex flex-wrap items-baseline justify-between gap-2">
++                  <h3 className="text-[21px] font-bold">{dataset.name}</h3>
++                  <span className="font-mono text-[12.5px] text-[#6B5E3F]">{conn.name} · {dataset.rowCount} rows · {dataset.columns.length} columns · {dataset.sizeBytes} B of row JSON</span>
++                </div>
++                <div className="mt-3 overflow-x-auto">
++                  <table className="w-full border-collapse text-left text-[13.5px]">
++                    <thead><tr>
++                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Column</th>
++                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Type</th>
++                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Key</th>
++                    </tr></thead>
++                    <tbody>
++                      {dataset.columns.map((c: Any) => (
++                        <tr key={c.name} className="border-b border-dashed border-[#D8CCA6]">
++                          <td className="px-2 py-1.5 font-mono">{c.name}</td>
++                          <td className="px-2 py-1.5">{c.type}</td>
++                          <td className="px-2 py-1.5">{c.pk ? 'PK' : ''}</td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                </div>
++                {(conn.relations ?? []).filter((r: Any) => r.fromDataset === dataset.name || r.toDataset === dataset.name).map((r: Any) => (
++                  <p key={r.id} className="mt-2 font-mono text-[12.5px]">FK {r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</p>
++                ))}
++                <div className="mt-4 flex flex-wrap gap-2">
++                  <button type="button" className={primaryCls} disabled={busy} onClick={async () => {
++                    const r = await act('query-run', { connectionId: conn.id, sql: `SELECT * FROM ${dataset.name} LIMIT 20` }, '');
++                    if (r) { setPreview(r); setNotice(r.success ? `Preview confirmed — ${r.rowCount} row(s) shown of ${dataset.rowCount} on file. The preview slip is in History.` : ''); if (!r.success) setError(r.error); }
++                  }}>Preview rows</button>
++                  <button type="button" className={btnCls} onClick={() => { setSql(`SELECT * FROM ${dataset.name} LIMIT 20`); setRoom('Query'); }}>Query this table</button>
++                </div>
++                {preview?.success ? (
++                  <div className="mt-3 overflow-x-auto">
++                    <table className="w-full border-collapse text-left text-[13.5px]">
++                      <thead><tr>{(preview.columns ?? []).map((c: string) => (
++                        <th key={c} className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">{c}</th>
++                      ))}<th className="border-b-2 border-[#B08D3E] px-2 py-1.5" /></tr></thead>
++                      <tbody>
++                        {(preview.rows ?? []).map((row: Any) => (
++                          <tr key={row._rid} className="border-b border-dashed border-[#D8CCA6]">
++                            {(preview.columns ?? []).map((c: string) => (
++                              <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[#8A7F63]">NULL</span> : String(row[c])}</td>
++                            ))}
++                            <td className="px-2 py-1.5">
++                              <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy || conn.readOnly}
++                                aria-label={`Delete row ${row._rid} from ${dataset.name}`}
++                                onClick={async () => {
++                                  await act('row-delete', { connectionId: conn.id, datasetId: dataset.id, rid: row._rid },
++                                    `Row deleted from ${dataset.name}.`);
++                                  setPreview(null);
++                                }}>Delete row</button>
++                            </td>
++                          </tr>
++                        ))}
++                      </tbody>
++                    </table>
++                    {(preview.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">Zero rows on file.</p> : null}
++                  </div>
++                ) : null}
++
++                <div className="mt-5 border-t border-[#D8CCA6] pt-4">
++                  <h4 className="font-serif text-[16px] font-bold">Insert a row</h4>
++                  {conn.readOnly ? <p className="mt-1 text-[13.5px] font-bold text-[#7A3B14]">{conn.name} is read-only — inserts are refused and change nothing. Make it read-write in Query to opt in.</p> : null}
++                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
++                    {dataset.columns.map((c: Any) => (
++                      <input key={c.name} aria-label={`Value for ${c.name}`} className={inputCls}
++                        placeholder={`${c.name} (${c.type})`} value={rowValues[c.name] ?? ''}
++                        onChange={(e) => setRowValues({ ...rowValues, [c.name]: e.target.value })} />
++                    ))}
++                  </div>
++                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">Wrong-typed values are refused naming the column and expected type; empty stays NULL.</p>
++                  <button type="button" className={`${primaryCls} mt-2`} disabled={busy || conn.readOnly} onClick={async () => {
++                    const r = await act('row-insert', { connectionId: conn.id, datasetId: dataset.id, values: rowValues }, '');
++                    if (r) { setNotice(`Row filed in ${dataset.name} — ${r.rowCount} row(s) now on file.`); setRowValues({}); setPreview(null); }
++                  }}>Insert row</button>
++                </div>
++
++                <div className="mt-5 grid gap-4 border-t border-[#D8CCA6] pt-4 lg:grid-cols-3">
++                  <div>
++                    <h4 className="font-serif text-[15px] font-bold">Rename</h4>
++                    <input aria-label="New dataset name" className={`${inputCls} mt-2`} placeholder="New name" value={rename}
++                      onChange={(e) => setRename(e.target.value)} />
++                    <button type="button" className={`${btnCls} mt-2`} disabled={busy || !rename.trim()} onClick={async () => {
++                      await act('dataset-rename', { connectionId: conn.id, datasetId: dataset.id, name: rename },
++                        `Dataset renamed to ${rename}; relations and indexes cascaded by name.`);
++                      setRename('');
++                    }}>Rename dataset</button>
++                  </div>
++                  <div>
++                    <h4 className="font-serif text-[15px] font-bold">Transfer</h4>
++                    <select aria-label="Transfer target connection" className={`${inputCls} mt-2`} value={transferTo}
++                      onChange={(e) => setTransferTo(e.target.value)}>
++                      <option value="">Target connection…</option>
++                      {connections.filter((c) => c.id !== conn.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
++                    </select>
++                    <button type="button" className={`${btnCls} mt-2`} disabled={busy || !transferTo} onClick={async () => {
++                      const target = connections.find((c) => c.id === transferTo);
++                      await act('dataset-transfer', { fromConnectionId: conn.id, toConnectionId: transferTo, datasetId: dataset.id },
++                        `${dataset.name} moved to ${target?.name} with its rows. Relations touching it stayed behind and were pruned — a relation cannot span connections.`);
++                      setTransferTo('');
++                    }}>Transfer dataset</button>
++                  </div>
++                  <div>
++                    <h4 className="font-serif text-[15px] font-bold">Delete</h4>
++                    <p className="mt-2 text-[12.5px] text-[#6B5E3F]">Removes the dataset, its rows, and relations/indexes naming it.</p>
++                    <button type="button" className={`${btnCls} mt-2`} disabled={busy}
++                      aria-label={`Delete dataset ${dataset.name}`}
++                      onClick={() => act('dataset-delete', { connectionId: conn.id, datasetId: dataset.id },
++                        `Dataset ${dataset.name} deleted with its relations and indexes.`)}>Delete dataset</button>
++                  </div>
++                </div>
++              </div>
++            ) : (
++              <div className={cardCls}><p className="text-[14px] text-[#6B5E3F]">No dataset selected. File a connection in Query, then a dataset here — or import a CSV.</p></div>
++            )}
++
++            {conn ? (
++              <div className={cardCls}>
++                <h3 className="text-[18px] font-bold">Foreign keys in {conn.name}</h3>
++                <p className="mt-1 text-[13px] text-[#6B5E3F]">Validated against real datasets and columns; duplicates refused. These are the only lines the schema map draws.</p>
++                {(conn.relations ?? []).map((r: Any) => (
++                  <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1.5 font-mono text-[13px]">
++                    <span>{r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</span>
++                    <button type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
++                      aria-label={`Delete relation ${r.fromDataset} to ${r.toDataset}`}
++                      onClick={() => act('dataset-relation-delete', { connectionId: conn.id, relationId: r.id }, 'Relation removed from the map.')}>Delete</button>
++                  </p>
++                ))}
++                {(conn.relations ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">None on file.</p> : null}
++                <div className="mt-3 grid gap-2 sm:grid-cols-2">
++                  <select aria-label="Relation from dataset" className={inputCls} value={relForm.fromDataset}
++                    onChange={(e) => setRelForm({ ...relForm, fromDataset: e.target.value, fromColumn: '' })}>
++                    <option value="">From dataset…</option>
++                    {datasets.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
++                  </select>
++                  <select aria-label="Relation from column" className={inputCls} value={relForm.fromColumn}
++                    onChange={(e) => setRelForm({ ...relForm, fromColumn: e.target.value })}>
++                    <option value="">From column…</option>
++                    {(datasets.find((d) => d.name === relForm.fromDataset)?.columns ?? []).map((c: Any) => <option key={c.name} value={c.name}>{c.name}</option>)}
++                  </select>
++                  <select aria-label="Relation to dataset" className={inputCls} value={relForm.toDataset}
++                    onChange={(e) => setRelForm({ ...relForm, toDataset: e.target.value, toColumn: 'id' })}>
++                    <option value="">To dataset…</option>
++                    {datasets.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
++                  </select>
++                  <select aria-label="Relation to column" className={inputCls} value={relForm.toColumn}
++                    onChange={(e) => setRelForm({ ...relForm, toColumn: e.target.value })}>
++                    {(datasets.find((d) => d.name === relForm.toDataset)?.columns ?? [{ name: 'id' }]).map((c: Any) => <option key={c.name} value={c.name}>{c.name}</option>)}
++                  </select>
++                </div>
++                <button type="button" className={`${primaryCls} mt-3`} disabled={busy || !relForm.fromDataset || !relForm.fromColumn || !relForm.toDataset}
++                  onClick={() => act('dataset-relation-add', { connectionId: conn.id, ...relForm },
++                    `Foreign key filed: ${relForm.fromDataset}.${relForm.fromColumn} → ${relForm.toDataset}.${relForm.toColumn}.`)}>
++                  File foreign key
++                </button>
++              </div>
++            ) : null}
++          </div>
++        </div>
++      )}
++
++      {room === 'Schema map' && (
++        <div className="mt-4 space-y-4">
++          <div className={cardCls}>
++            <h3 className="text-[20px] font-bold">Workspace schema map</h3>
++            <p className="mt-1 text-[13.5px] text-[#6B5E3F]">
++              {counts.datasets ?? 0} tables across {counts.connections ?? 0} connection(s). Cards list every column
++              (or “+N more” so the count reconciles); lines exist only where a foreign key is on file.
++            </p>
++            {connections.map((c) => (
++              <div key={c.id} className="mt-4">
++                <h4 className="font-serif text-[16px] font-bold">{c.name} <span className="font-mono text-[12px] text-[#6B5E3F]">{c.datasetCount} tables · {(c.relations ?? []).length} relation(s) · {c.readOnly ? 'read-only' : 'read-write'}</span></h4>
++                <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++                  {(c.datasets ?? []).map((d: Any) => (
++                    <div key={d.id} className="rounded-lg border border-[#C9BFA3] bg-[#FFFDF4] p-3">
++                      <p className="flex justify-between gap-2 font-serif text-[15px] font-bold">
++                        <span className="truncate">{d.name}</span>
++                        <span className="font-mono text-[12px]">{d.rowCount} rows</span>
++                      </p>
++                      {d.columns.slice(0, 8).map((col: Any) => (
++                        <p key={col.name} className="mt-0.5 flex justify-between gap-2 font-mono text-[12.5px]">
++                          <span>{col.pk ? 'PK ' : ''}{col.name}</span><span className="text-[#6B5E3F]">{col.type}</span>
++                        </p>
++                      ))}
++                      {d.columns.length > 8 ? <p className="mt-0.5 text-[12.5px] font-bold text-[#6B5E3F]">+{d.columns.length - 8} more columns ({d.columns.length} total)</p> : null}
++                    </div>
++                  ))}
++                  {(c.datasets ?? []).length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables in this connection.</p> : null}
++                </div>
++                {(c.relations ?? []).map((r: Any) => (
++                  <p key={r.id} className="mt-1.5 font-mono text-[13px]">{r.fromDataset}.{r.fromColumn} ── many-to-one ──▶ {r.toDataset}.{r.toColumn}</p>
++                ))}
++              </div>
++            ))}
++            {connections.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No connections yet — the map is honestly empty. The platform <span className="font-mono">dtus</span> table is queryable read-only and is not drawn as yours.</p> : null}
++          </div>
++
++          <div className="grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1fr)_360px]">
++            <div className={cardCls}>
++              <h3 className="text-[19px] font-bold">Designer schemas</h3>
++              <p className="mt-1 text-[13px] text-[#6B5E3F]">DrawSQL-shape designs: tables, typed columns, relations, DDL export. A design is not a live database — nothing here executes against a server.</p>
++              <div className="mt-3 flex flex-wrap gap-2">
++                <input aria-label="Designer schema name" className={`${inputCls} max-w-xs`} placeholder="New schema name" value={schemaName}
++                  onChange={(e) => setSchemaName(e.target.value)} />
++                <button type="button" className={primaryCls} disabled={busy || !schemaName.trim()} onClick={async () => {
++                  const r = await act('schema-create', { name: schemaName }, `Designer schema ${schemaName} filed, zero tables.`);
++                  if (r?.schema?.id) setSchemaId(r.schema.id);
++                  setSchemaName('');
++                }}>File schema</button>
++                <select aria-label="Designer schema" className={`${inputCls} max-w-xs`} value={schema?.id ?? ''}
++                  onChange={(e) => setSchemaId(e.target.value)}>
++                  {schemas.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.tables.length} tables)</option>)}
++                </select>
++              </div>
++              {schema ? (
++                <>
++                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
++                    {schema.tables.map((t: Any) => (
++                      <div key={t.id} className="rounded-lg border border-[#C9BFA3] bg-[#FFFDF4] p-3">
++                        <p className="flex items-center justify-between gap-2 font-serif text-[15px] font-bold">
++                          <span className="truncate">{t.name}</span>
++                          <button type="button" className="min-h-11 px-2 text-[12.5px] font-bold underline" disabled={busy}
++                            aria-label={`Delete designer table ${t.name}`}
++                            onClick={() => act('table-delete', { schemaId: schema.id, tableId: t.id },
++                              `Table ${t.name} removed; relations naming it were pruned.`)}>Delete table</button>
++                        </p>
++                        {t.columns.map((col: Any) => (
++                          <p key={col.id} className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[12.5px]">
++                            <span>{col.pk ? 'PK ' : ''}{col.fk ? 'FK ' : ''}{col.name} <span className="text-[#6B5E3F]">{col.type}{col.nullable === false && !col.pk ? ' NOT NULL' : ''}{col.references ? ` → ${col.references}` : ''}</span></span>
++                            <button type="button" className="min-h-11 px-1.5 font-sans text-[12px] font-bold underline" disabled={busy}
++                              aria-label={`Delete column ${col.name} from ${t.name}`}
++                              onClick={() => act('column-delete', { schemaId: schema.id, tableId: t.id, columnId: col.id },
++                                `Column ${t.name}.${col.name} removed from the design.`)}>Delete</button>
++                          </p>
++                        ))}
++                      </div>
++                    ))}
++                    {schema.tables.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables in this design yet.</p> : null}
++                  </div>
++                  {(schema.relations ?? []).map((r: Any) => (
++                    <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[13px]">
++                      <span>{r.fromTable}.{r.fromColumn} ── {String(r.kind).replaceAll('_', '-')} ──▶ {r.toTable}.{r.toColumn}</span>
++                      <button type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
++                        aria-label={`Delete designer relation ${r.fromTable} to ${r.toTable}`}
++                        onClick={() => act('relation-delete', { schemaId: schema.id, relationId: r.id }, 'Designer relation removed.')}>Delete</button>
++                    </p>
++                  ))}
++                  <div className="mt-4 flex flex-wrap gap-2">
++                    <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                      const r = await act('schema-export-sql', { id: schema.id }, '');
++                      if (r?.sql != null) {
++                        download(`${schema.name.replace(/[^A-Za-z0-9_-]+/g, '_')}.sql`, r.sql, 'text/sql');
++                        setNotice(`DDL exported for ${schema.name} — ${r.tableCount} CREATE TABLE statement(s) from the design, not executed anywhere.`);
++                      }
++                    }}>Export DDL (.sql)</button>
++                    <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                      const r = await act('schemaAnalysis', { input: { tables: schema.tables } }, '');
++                      if (r) setAnalysis(r);
++                    }}>Analyse design</button>
++                    <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                      aria-label={`Delete designer schema ${schema.name}`}
++                      onClick={() => act('schema-delete', { id: schema.id }, `Designer schema ${schema.name} deleted.`)}>Delete schema</button>
++                  </div>
++                  {analysis ? (
++                    <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3 text-[13.5px]">
++                      <p className="font-bold">
++                        Bench analysis: {analysis.totalTables} table(s), {analysis.totalColumns} column(s), {analysis.totalIssues} issue(s).
++                        Score {analysis.healthScore} = 100 − 15 per issue (bench arithmetic, not a health measurement).
++                      </p>
++                      {(analysis.tables ?? []).map((t: Any) => (
++                        <p key={t.table} className="mt-1 font-mono text-[12.5px]">
++                          {t.table}: {t.columns} cols · PK {t.hasPrimaryKey ? 'yes' : 'no'} · FK {t.hasForeignKeys ? 'yes' : 'no'}
++                          {t.issues?.length ? ` · ${t.issues.join('; ')}` : ' · no issues'}
++                        </p>
++                      ))}
++                      <p className="mt-1 text-[#6B5E3F]">{analysis.normalizationTip}</p>
++                    </div>
++                  ) : null}
++                </>
++              ) : <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No designer schemas yet.</p>}
++            </div>
++
++            {schema ? (
++              <div className="space-y-4">
++                <div className={cardCls}>
++                  <h3 className="text-[17px] font-bold">Add table</h3>
++                  <input aria-label="Designer table name" className={`${inputCls} mt-2`} placeholder="Table name" value={tableName}
++                    onChange={(e) => setTableName(e.target.value)} />
++                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">Starts with an integer <span className="font-mono">id</span> primary key.</p>
++                  <button type="button" className={`${primaryCls} mt-2`} disabled={busy || !tableName.trim()} onClick={async () => {
++                    await act('table-add', { schemaId: schema.id, name: tableName }, `Table ${tableName} added to ${schema.name} with id PK.`);
++                    setTableName('');
++                  }}>Add table</button>
++                </div>
++                <div className={cardCls}>
++                  <h3 className="text-[17px] font-bold">Add column</h3>
++                  <div className="mt-2 space-y-2">
++                    <select aria-label="Column table" className={inputCls} value={colForm.tableId}
++                      onChange={(e) => setColForm({ ...colForm, tableId: e.target.value })}>
++                      <option value="">Table…</option>
++                      {schema.tables.map((t: Any) => <option key={t.id} value={t.id}>{t.name}</option>)}
++                    </select>
++                    <input aria-label="Column name" className={inputCls} placeholder="Column name" value={colForm.name}
++                      onChange={(e) => setColForm({ ...colForm, name: e.target.value })} />
++                    <select aria-label="Column type" className={inputCls} value={colForm.type}
++                      onChange={(e) => setColForm({ ...colForm, type: e.target.value })}>
++                      {['integer', 'bigint', 'text', 'varchar', 'boolean', 'real', 'numeric', 'timestamp', 'date', 'uuid', 'json'].map((t) => <option key={t} value={t}>{t}</option>)}
++                    </select>
++                    <input aria-label="Column references" className={inputCls} placeholder="References (optional, e.g. customers.id)" value={colForm.references}
++                      onChange={(e) => setColForm({ ...colForm, references: e.target.value })} />
++                    <label className="flex min-h-11 items-center gap-2 text-[13.5px] font-bold">
++                      <input type="checkbox" aria-label="Column is primary key" checked={colForm.pk}
++                        onChange={(e) => setColForm({ ...colForm, pk: e.target.checked })} /> Primary key
++                    </label>
++                    <label className="flex min-h-11 items-center gap-2 text-[13.5px] font-bold">
++                      <input type="checkbox" aria-label="Column is foreign key" checked={colForm.fk}
++                        onChange={(e) => setColForm({ ...colForm, fk: e.target.checked })} /> Foreign key
++                    </label>
++                    <button type="button" className={primaryCls} disabled={busy || !colForm.tableId || !colForm.name.trim()} onClick={async () => {
++                      await act('column-add', { schemaId: schema.id, ...colForm, nullable: !colForm.pk },
++                        `Column ${colForm.name} (${colForm.type}) added to the design.`);
++                      setColForm({ tableId: colForm.tableId, name: '', type: 'text', pk: false, fk: false, references: '' });
++                    }}>Add column</button>
++                  </div>
++                </div>
++                <div className={cardCls}>
++                  <h3 className="text-[17px] font-bold">Add relation</h3>
++                  <div className="mt-2 space-y-2">
++                    <select aria-label="Designer relation from table" className={inputCls} value={srelForm.fromTable}
++                      onChange={(e) => setSrelForm({ ...srelForm, fromTable: e.target.value, fromColumn: '' })}>
++                      <option value="">From table…</option>
++                      {schema.tables.map((t: Any) => <option key={t.id} value={t.name}>{t.name}</option>)}
++                    </select>
++                    <select aria-label="Designer relation from column" className={inputCls} value={srelForm.fromColumn}
++                      onChange={(e) => setSrelForm({ ...srelForm, fromColumn: e.target.value })}>
++                      <option value="">From column…</option>
++                      {(schema.tables.find((t: Any) => t.name === srelForm.fromTable)?.columns ?? []).map((c: Any) => <option key={c.id} value={c.name}>{c.name}</option>)}
++                    </select>
++                    <select aria-label="Designer relation to table" className={inputCls} value={srelForm.toTable}
++                      onChange={(e) => setSrelForm({ ...srelForm, toTable: e.target.value, toColumn: 'id' })}>
++                      <option value="">To table…</option>
++                      {schema.tables.map((t: Any) => <option key={t.id} value={t.name}>{t.name}</option>)}
++                    </select>
++                    <select aria-label="Designer relation to column" className={inputCls} value={srelForm.toColumn}
++                      onChange={(e) => setSrelForm({ ...srelForm, toColumn: e.target.value })}>
++                      {(schema.tables.find((t: Any) => t.name === srelForm.toTable)?.columns ?? [{ name: 'id' }]).map((c: Any) => <option key={c.name} value={c.name}>{c.name}</option>)}
++                    </select>
++                    <select aria-label="Designer relation kind" className={inputCls} value={srelForm.kind}
++                      onChange={(e) => setSrelForm({ ...srelForm, kind: e.target.value })}>
++                      <option value="one_to_many">one-to-many</option>
++                      <option value="one_to_one">one-to-one</option>
++                      <option value="many_to_many">many-to-many</option>
++                    </select>
++                    <button type="button" className={primaryCls} disabled={busy || !srelForm.fromTable || !srelForm.fromColumn || !srelForm.toTable}
++                      onClick={() => act('relation-add', { schemaId: schema.id, ...srelForm },
++                        `Relation filed: ${srelForm.fromTable}.${srelForm.fromColumn} → ${srelForm.toTable}.${srelForm.toColumn}.`)}>
++                      File relation
++                    </button>
++                  </div>
++                </div>
++                <div className={cardCls}>
++                  <h3 className="text-[17px] font-bold">Migration bench</h3>
++                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">One change per line: <span className="font-mono">type, table, column, description</span>. Risk and rollback are bench rules; downtime is a bench estimate, not measured.</p>
++                  <textarea aria-label="Migration changes" rows={3} className={`${inputCls} mt-2 font-mono`}
++                    placeholder={'add, orders, note, Add note column'} value={migration.text}
++                    onChange={(e) => setMigration({ ...migration, text: e.target.value })} />
++                  <button type="button" className={`${btnCls} mt-2`} disabled={busy || !migration.text.trim()} onClick={async () => {
++                    const changes = migration.text.split('\n').map((line) => {
++                      const [type, table, column, ...rest] = line.split(',').map((x) => x.trim());
++                      return { type, table, column, description: rest.join(', ') };
++                    }).filter((c) => c.type && c.table);
++                    const r = await act('migrationPlan', { input: { changes } }, '');
++                    if (r) setMigration((m) => ({ ...m, result: r }));
++                  }}>Plan migration</button>
++                  {migration.result ? (
++                    <div className="mt-3 text-[13.5px]">
++                      {(migration.result.steps ?? []).map((s: Any) => (
++                        <p key={s.step} className="mt-1">{s.step}. {s.description} — risk {s.risk}, {s.reversible ? `rollback: ${s.rollback}` : 'not reversible'}</p>
++                      ))}
++                      <p className="mt-2 font-bold">{migration.result.recommendation} Bench downtime estimate: {migration.result.estimatedDowntime}.</p>
++                    </div>
++                  ) : null}
++                </div>
++              </div>
++            ) : null}
++          </div>
++        </div>
++      )}
++
++      {room === 'Indexes' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-2">
++          <div className={cardCls}>
++            <h3 className="text-[19px] font-bold">Advice from your history</h3>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">Derived from WHERE / ORDER BY columns in confirmed slips. Existing indexes are checked first — advice never tells you to add one that already exists.</p>
++            {advice.map((a, i) => (
++              <div key={i} className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
++                <p className="font-mono text-[13.5px] font-bold">{a.connectionName} · {a.dataset}.{a.column}</p>
++                <p className="mt-0.5 text-[13.5px]">{a.reason}. {a.note}</p>
++                {!a.existing ? (
++                  <button type="button" className={`${primaryCls} mt-2`} disabled={busy}
++                    aria-label={`Create index on ${a.dataset} ${a.column}`}
++                    onClick={() => act('index-create', { connectionId: a.connectionId, dataset: a.dataset, column: a.column },
++                      `Index idx_${a.dataset}_${a.column} built from the real key values on file.`)}>
++                    Create idx_{a.dataset}_{a.column}
++                  </button>
++                ) : <p className="mt-1 font-mono text-[12px] font-bold uppercase tracking-wide text-[#6B5E3F]">Already indexed</p>}
++              </div>
++            ))}
++            {advice.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No advice yet. Run a filtered or sorted query in Query; the slip feeds this drawer.</p> : null}
++          </div>
++          <div className={cardCls}>
++            <h3 className="text-[19px] font-bold">Indexes on file <span className="font-mono text-[13px]">{counts.indexes ?? 0}</span></h3>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">Size is the measured key payload at creation; row count is the dataset size then. Workspace indexes are records over your rows — they do not speed a remote server.</p>
++            {connections.map((c) => (c.indexes ?? []).map((x: Any) => (
++              <p key={x.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1.5 text-[13.5px]">
++                <span><span className="font-mono font-bold">{x.name}</span> · {c.name} · {x.type} · {x.sizeBytes} B key payload · {x.rowCount} rows at creation</span>
++                <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
++                  aria-label={`Delete index ${x.name}`}
++                  onClick={() => act('index-delete', { connectionId: c.id, indexId: x.id }, `Index ${x.name} removed.`)}>Delete</button>
++              </p>
++            )))}
++            {(counts.indexes ?? 0) === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">None on file.</p> : null}
++            {conn ? (
++              <div className="mt-4 border-t border-[#D8CCA6] pt-3">
++                <h4 className="font-serif text-[15px] font-bold">Build an index in {conn.name}</h4>
++                <div className="mt-2 grid gap-2 sm:grid-cols-2">
++                  <select aria-label="Index dataset" className={inputCls} value={indexForm.dataset}
++                    onChange={(e) => setIndexForm({ dataset: e.target.value, column: '' })}>
++                    <option value="">Dataset…</option>
++                    {datasets.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
++                  </select>
++                  <select aria-label="Index column" className={inputCls} value={indexForm.column}
++                    onChange={(e) => setIndexForm({ ...indexForm, column: e.target.value })}>
++                    <option value="">Column…</option>
++                    {(datasets.find((d) => d.name === indexForm.dataset)?.columns ?? []).map((c: Any) => <option key={c.name} value={c.name}>{c.name}</option>)}
++                  </select>
++                </div>
++                <button type="button" className={`${primaryCls} mt-2`} disabled={busy || !indexForm.dataset || !indexForm.column}
++                  onClick={() => act('index-create', { connectionId: conn.id, dataset: indexForm.dataset, column: indexForm.column },
++                    `Index idx_${indexForm.dataset}_${indexForm.column} built from the real key values on file.`)}>
++                  Build index
++                </button>
++              </div>
++            ) : null}
++          </div>
++        </div>
++      )}
++
++      {room === 'Monitoring' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-2">
++          <div className={cardCls}>
++            <h3 className="text-[19px] font-bold">Runs from your slips</h3>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">
++              Every figure derives from query history on this account. This is not a live server monitor:
++              no uptime, connections, or queries-per-minute are claimed for any remote database.
++            </p>
++            <div className="mt-4 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
++              {[
++                ['Runs', monitoring.total ?? 0],
++                ['Succeeded', monitoring.success ?? 0],
++                ['Failed', monitoring.failed ?? 0],
++                ['Avg ms', monitoring.avgDurationMs ?? '—'],
++              ].map(([label, value]) => (
++                <div key={String(label)} className="rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
++                  <p className="font-mono text-[24px] font-bold">{value}</p>
++                  <p className="text-[12px] font-bold uppercase tracking-wide text-[#6B5E3F]">{label}</p>
++                </div>
++              ))}
++            </div>
++            <p className="mt-2 font-mono text-[12.5px] text-[#6B5E3F]">
++              succeeded + failed = {(monitoring.success ?? 0) + (monitoring.failed ?? 0)} of {monitoring.total ?? 0} slips
++              {monitoring.lastRunAt ? ` · last run ${new Date(monitoring.lastRunAt).toLocaleString()}` : ' · no runs yet'}
++            </p>
++            <h4 className="mt-5 font-serif text-[16px] font-bold">Last 7 days (slips per day)</h4>
++            <div className="mt-2 space-y-1.5">
++              {(monitoring.byDay ?? []).map((d: Any) => {
++                const max = Math.max(1, ...(monitoring.byDay ?? []).map((x: Any) => x.count));
++                return (
++                  <div key={d.date} className="flex items-center gap-2 text-[12.5px]">
++                    <span className="w-24 shrink-0 font-mono">{d.date}</span>
++                    <span className="h-4 rounded-sm bg-[#1E3A5F]" style={{ width: `${Math.max(2, (d.count / max) * 55)}%` }} />
++                    <span className="font-mono">{d.count}{d.failed ? ` (${d.failed} failed)` : ''}</span>
++                  </div>
++                );
++              })}
++              {(monitoring.byDay ?? []).length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No slips in the last 7 days.</p> : null}
++            </div>
++          </div>
++          <div className={cardCls}>
++            <h3 className="text-[19px] font-bold">Slowest slips</h3>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">Measured duration of your own runs, slowest first. A slow slip is a fact about that run, not a server verdict.</p>
++            {(monitoring.slow ?? []).map((h: Any) => (
++              <div key={h.id} className="mt-3 border-b border-dashed border-[#D8CCA6] pb-2">
++                <p className="font-mono text-[12.5px]">{h.durationMs} ms · {h.rowCount} rows · {h.success ? 'OK' : 'FAILED'} · {new Date(h.at).toLocaleString()}</p>
++                <p className="truncate font-mono text-[13px]">{h.sql}</p>
++                <button type="button" className="min-h-11 px-1 text-[13px] font-bold underline"
++                  onClick={() => { setSql(h.sql); setRoom('Query'); }}>Load in Query</button>
++              </div>
++            ))}
++            {(monitoring.slow ?? []).length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No runs yet — monitoring stays empty rather than inventing a chart.</p> : null}
++            <div className="mt-4 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
++              <h4 className="font-serif text-[15px] font-bold">Next step</h4>
++              {advice.find((a) => !a.existing) ? (
++                <p className="mt-1 text-[13.5px]">
++                  Index advice waiting: <span className="font-mono">{advice.find((a) => !a.existing).dataset}.{advice.find((a) => !a.existing).column}</span> ({advice.find((a) => !a.existing).reason}).
++                  <button type="button" className="ml-2 min-h-11 px-1 font-bold underline" onClick={() => setRoom('Indexes')}>Review in Indexes</button>
++                </p>
++              ) : <p className="mt-1 text-[13.5px]">No unindexed filter/sort columns in your history. Explain a query in Query to see its workspace plan.</p>}
++            </div>
++          </div>
++        </div>
++      )}
++
++      {room === 'History' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={cardCls}>
++            <div className="flex flex-wrap items-baseline justify-between gap-2">
++              <h3 className="text-[19px] font-bold">Query slips <span className="font-mono text-[13px]">{counts.history ?? 0}</span></h3>
++              <button type="button" className={btnCls} disabled={busy || history.length === 0}
++                onClick={() => act('history-clear', {}, 'History cleared — slips removed, datasets untouched. Monitoring now derives from zero slips.')}>
++                Clear history
++              </button>
++            </div>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">A slip is filed only when a run is confirmed — successes and failures both, counted apart. Destructive statements awaiting confirmation file nothing.</p>
++            {history.map((h) => (
++              <div key={h.id} className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
++                <p className="flex flex-wrap justify-between gap-2 font-mono text-[12.5px]">
++                  <span className={h.success ? 'font-bold text-[#1E3A5F]' : 'font-bold text-[#7A3B14]'}>{h.success ? 'OK' : 'FAILED'}</span>
++                  <span>{h.connectionName} · {h.rowCount} rows · {h.durationMs} ms · {new Date(h.at).toLocaleString()}</span>
++                </p>
++                <p className="mt-1 break-words font-mono text-[13px]">{h.sql}</p>
++                {h.error ? <p className="mt-1 text-[13px] font-bold text-[#7A3B14]">{h.error}</p> : null}
++                <button type="button" className="mt-1 min-h-11 px-1 text-[13px] font-bold underline"
++                  aria-label={`Load slip in Query: ${h.sql.slice(0, 40)}`}
++                  onClick={() => { setSql(h.sql); if (h.connectionId) setConnId(h.connectionId); setRoom('Query'); }}>
++                  Load in Query
++                </button>
++              </div>
++            ))}
++            {history.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No slips filed yet. Run a query and its confirmed slip lands here.</p> : null}
++            {(counts.history ?? 0) > history.length ? (
++              <p className="mt-3 text-[13px] font-bold text-[#6B5E3F]">Showing {history.length} of {counts.history} slips (newest first).</p>
++            ) : null}
++          </div>
++          <div className={cardCls}>
++            <h3 className="text-[18px] font-bold">Card index file</h3>
++            <p className="mt-1 text-[13px] text-[#6B5E3F]">
++              Export carries connections by name, datasets with rows, relations, indexes and designer schemas.
++              Hosts, usernames and credentials are never included. Import dedupes by connection/dataset/schema name;
++              imported connections arrive with no host or credentials.
++            </p>
++            <button type="button" className={`${primaryCls} mt-3`} disabled={busy} onClick={async () => {
++              const r = await act('cardindex-export', {}, '');
++              if (r?.content) { download(r.filename || 'card-index.json', r.content); setNotice(r.note || 'Card index exported.'); }
++            }}>Export card index JSON</button>
++            <label className={`${labelCls} mt-4`} htmlFor="ci-import">Import card index JSON</label>
++            <textarea id="ci-import" aria-label="Import card index JSON" rows={6} className={`${inputCls} font-mono`}
++              value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste a card-index.json…" />
++            <button type="button" className={`${btnCls} mt-2`} disabled={busy || !importText.trim()} onClick={async () => {
++              const r = await act('cardindex-import', { content: importText }, '');
++              if (r) setImportText('');
++            }}>Import card index</button>
++          </div>
++        </div>
++      )}
++
++      <footer className="mt-5 space-y-1 border-t border-[#D8CCA6] pt-3 text-[13px] text-[#5C5747]">
++        <p>
++          Files via card-index / result / DDL export (download verified) · Build on it in{' '}
++          <Link className="font-bold underline" href="/lenses/app-maker">App Maker</Link> (link-only) · Analyse in{' '}
++          <Link className="font-bold underline" href="/lenses/analytics">Analytics</Link> (link-only) · Code in{' '}
++          <Link className="font-bold underline" href="/lenses/code">Code</Link> (link-only).
++        </p>
++        <p>
++          Not here, named: old Live Client / Designer / Projects panels unmounted (connections, datasets, schemas and history preserved);
++          bench indexRecommendation unsurfaced — Indexes advice derives from your history and checks existing indexes, which the bench does not;
++          remote PostgreSQL dialling is operator-gated and read-only when on, MySQL remote test not wired — both refused plainly, never faked;
++          manifest label held for the Home pass. No green status dots: state is in words.
++        </p>
++      </footer>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/a11y-database-page-tabs.test.tsx b/concord-frontend/tests/a11y-database-page-tabs.test.tsx
+index 5c912806f2..d45fa7f3d3 100644
+--- a/concord-frontend/tests/a11y-database-page-tabs.test.tsx
++++ b/concord-frontend/tests/a11y-database-page-tabs.test.tsx
+@@ -1,52 +1,40 @@
+ /// <reference types="@testing-library/jest-dom/vitest" />
+ /**
+- * FIX-database-007 (page leg) — the database lens tab nav buttons meet the
+- * 40px platform tap-target floor. Panels are mocked away (the greeting
+- * suite's pattern); the tab bar is the page's own chrome.
++ * FIX-database-007 (page leg), Card Index form: the six room buttons
++ * meet the 40px platform tap-target floor (min-h-11 = 44px). The old
++ * 10-tab nav is superseded by The Card Index rooms (approved Ramaj
++ * 2026-12-22 17:54 ET); the floor assertion carries over.
+  */
+-
+ import { describe, it, expect, vi } from 'vitest';
+ import { render, screen } from '@testing-library/react';
+ import React from 'react';
+ 
+-vi.mock('@/hooks/useAuth', () => ({
+-  useAuth: () => ({ user: { username: 'ramaj' } }),
+-}));
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, insights: [], alerts: [], isLive: false, lastUpdated: null }),
++vi.mock('@/lib/api/client', () => ({
++  lensRun: async () => ({ data: { ok: true, result: {
++    viewer: { signedIn: true },
++    counts: { connections: 0, datasets: 0, rows: 0, schemas: 0, schemaTables: 0, relations: 0, indexes: 0, history: 0 },
++    connections: [], schemas: [], history: [], advice: [],
++    monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
++  } } }),
+ }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/database/ConnectionStrip', () => ({ ConnectionStrip: () => null }));
+-vi.mock('@/components/database/LiveClientPanel', () => ({ LiveClientPanel: () => null }));
+-vi.mock('@/components/database/QueryEditorPanel', () => ({ QueryEditorPanel: () => null }));
+-vi.mock('@/components/database/TableBrowserPanel', () => ({ TableBrowserPanel: () => null }));
+-vi.mock('@/components/database/SchemaMapPanel', () => ({ SchemaMapPanel: () => null }));
+-vi.mock('@/components/database/DesignerPanel', () => ({ DesignerPanel: () => null }));
+-vi.mock('@/components/database/IndexesPanel', () => ({ IndexesPanel: () => null }));
+-vi.mock('@/components/database/MonitoringPanel', () => ({ MonitoringPanel: () => null }));
+-vi.mock('@/components/database/HistoryPanel', () => ({ HistoryPanel: () => null }));
+-vi.mock('@/components/database/AnalysisPanel', () => ({ AnalysisPanel: () => null }));
+-vi.mock('@/components/database/ProjectsPanel', () => ({ ProjectsPanel: () => null }));
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
++}));
+ 
+ import DatabaseLensPage from '@/app/lenses/database/page';
+ 
+-describe('FIX-database-007 — page tab targets', () => {
+-  it('every database view tab button carries the 40px floor class', () => {
++describe('FIX-database-007 — Card Index room targets', () => {
++  it('every room button carries the 44px floor class', async () => {
+     render(<DatabaseLensPage />);
+-    const nav = screen.getByRole('navigation', { name: 'Database views' });
++    await screen.findByRole('button', { name: 'Run query' });
++    const nav = screen.getByRole('navigation', { name: 'Database rooms' });
+     const buttons = Array.from(nav.querySelectorAll('button'));
+-    expect(buttons.length).toBe(10);
++    expect(buttons.length).toBe(6);
+     for (const b of buttons) {
+-      expect(b.className).toContain('min-h-[40px]');
++      expect(b.className).toContain('min-h-11');
+     }
+   });
+ });
+diff --git a/concord-frontend/tests/database-cardindex.test.tsx b/concord-frontend/tests/database-cardindex.test.tsx
+new file mode 100644
+index 0000000000..a2dabfbfae
+--- /dev/null
++++ b/concord-frontend/tests/database-cardindex.test.tsx
+@@ -0,0 +1,79 @@
++/**
++ * Database — The Card Index page contract: rooms once, connections by
++ * name only (no host/username/credential fields), read-only state in
++ * words, advice checks existing indexes, no invented shop_db figures.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const board = {
++  viewer: { signedIn: true },
++  counts: { connections: 1, datasets: 1, rows: 2, schemas: 0, schemaTables: 0, relations: 0, indexes: 1, history: 1 },
++  connections: [{
++    id: 'conn1', name: 'Shop TEST', engine: 'postgresql', readOnly: true, hasPassword: true,
++    datasetCount: 1, rowTotal: 2, createdAt: '2026-12-24T00:00:00Z', lastUsedAt: null,
++    datasets: [{ id: 'ds1', name: 'orders', rowCount: 2, sizeBytes: 42,
++      columns: [{ name: 'id', type: 'integer', pk: true }, { name: 'status', type: 'text' }] }],
++    relations: [],
++    indexes: [{ id: 'ix1', name: 'idx_orders_status', dataset: 'orders', columns: ['status'], type: 'btree', unique: false, sizeBytes: 15, rowCount: 2, createdAt: '2026-12-24T00:00:00Z' }],
++  }],
++  schemas: [],
++  history: [{ id: 'h1', connectionId: 'conn1', connectionName: 'Shop TEST',
++    sql: "SELECT id FROM orders WHERE status = 'open'", durationMs: 3, rowCount: 1, success: true, error: null, at: '2026-12-24T00:00:00Z' }],
++  advice: [{ connectionId: 'conn1', connectionName: 'Shop TEST', dataset: 'orders', column: 'status',
++    reason: 'filtered in a WHERE clause in your history', existing: true,
++    note: 'idx_orders_status already exists — no new index advised.' }],
++  monitoring: { total: 1, success: 1, failed: 0, avgDurationMs: 3, slow: [], byDay: [{ date: '2026-12-24', count: 1, failed: 0 }], lastRunAt: '2026-12-24T00:00:00Z' },
++};
++
++const lensRun = vi.fn(async (spec: { action: string }) => {
++  if (spec.action === 'cardindex-board') return { data: { ok: true, result: board } };
++  return { data: { ok: true, result: {} } };
++});
++vi.mock('@/lib/api/client', () => ({ lensRun: (spec: { action: string }) => lensRun(spec) }));
++vi.mock('@/components/lens/LensShell', () => ({
++  LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
++}));
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children, subtitle }: { children: React.ReactNode; subtitle?: string }) => (
++    <div><p>{subtitle}</p>{children}</div>
++  ),
++}));
++
++import DatabaseLensPage from '@/app/lenses/database/page';
++
++describe('Database Card Index', () => {
++  beforeEach(() => { lensRun.mockClear(); });
++
++  it('rooms once, connection by name only, read-only in words, no inventions', async () => {
++    render(<DatabaseLensPage />);
++    await screen.findByText('Shop TEST');
++    for (const room of ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++    const text = document.body.textContent || '';
++    expect(text).toContain('Read-only — writes are refused');
++    expect(text).toContain('password stored encrypted');
++    expect(text).toContain('Credentials are stored encrypted and never shown here');
++    expect(text).not.toMatch(/shop_db|PostgreSQL 15\.4|us-east|1,284|All systems normal|v0\.9\.4/);
++    expect(text).not.toMatch(/secret-host|secretuser/);
++  });
++
++  it('advice says already indexed instead of recommending a duplicate', async () => {
++    render(<DatabaseLensPage />);
++    await screen.findByText('Shop TEST');
++    fireEvent.click(screen.getByRole('button', { name: 'Indexes' }));
++    await waitFor(() => expect(document.body.textContent).toContain('idx_orders_status already exists'));
++    expect(screen.queryByRole('button', { name: /Create idx_orders_status/ })).toBeNull();
++    expect(document.body.textContent).toContain('Already indexed');
++  });
++
++  it('monitoring derives from slips and claims no live monitor', async () => {
++    render(<DatabaseLensPage />);
++    await screen.findByText('Shop TEST');
++    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
++    await waitFor(() => expect(document.body.textContent).toContain('not a live server monitor'));
++    expect(document.body.textContent).toContain('succeeded + failed = 1 of 1 slips');
++  });
++});
+diff --git a/concord-frontend/tests/database-greeting.test.tsx b/concord-frontend/tests/database-greeting.test.tsx
+index 9fff64625f..1348520855 100644
+--- a/concord-frontend/tests/database-greeting.test.tsx
++++ b/concord-frontend/tests/database-greeting.test.tsx
+@@ -1,51 +1,41 @@
+ /**
+- * Database page northstar greeting.
+- *
+- * The Database concept (docs/lens-northstar/32) opens on the serif
+- * headline "Ask the data, Ramaj" above the SQL console. This pins
+- * the page header carrying it with the signed-in username. The
+- * workspace panels are mocked away — the greeting lives in the
+- * page's own header.
++ * Database page contract after The Card Index redesign (approved
++ * Ramaj 2026-12-22 17:54 ET): the old "Ask the data" greeting and
++ * 10-tab DBeaver shell are superseded by the catalogue-drawer rooms.
++ * This pins the page shell carrying the Card Index subtitle and
++ * mounting the CardIndex component (board mocked at lensRun).
+  */
+-
+ import { describe, it, expect, vi } from 'vitest';
+ import { render, screen } from '@testing-library/react';
+ import React from 'react';
+ 
+-vi.mock('@/hooks/useAuth', () => ({
+-  useAuth: () => ({ user: { username: 'ramaj' } }),
+-}));
+-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, insights: [], alerts: [], isLive: false, lastUpdated: null }),
++vi.mock('@/lib/api/client', () => ({
++  lensRun: async () => ({ data: { ok: true, result: {
++    viewer: { signedIn: true },
++    counts: { connections: 0, datasets: 0, rows: 0, schemas: 0, schemaTables: 0, relations: 0, indexes: 0, history: 0 },
++    connections: [], schemas: [], history: [], advice: [],
++    monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
++  } } }),
+ }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/database/ConnectionStrip', () => ({ ConnectionStrip: () => null }));
+-vi.mock('@/components/database/LiveClientPanel', () => ({ LiveClientPanel: () => null }));
+-vi.mock('@/components/database/QueryEditorPanel', () => ({ QueryEditorPanel: () => null }));
+-vi.mock('@/components/database/TableBrowserPanel', () => ({ TableBrowserPanel: () => null }));
+-vi.mock('@/components/database/SchemaMapPanel', () => ({ SchemaMapPanel: () => null }));
+-vi.mock('@/components/database/DesignerPanel', () => ({ DesignerPanel: () => null }));
+-vi.mock('@/components/database/IndexesPanel', () => ({ IndexesPanel: () => null }));
+-vi.mock('@/components/database/MonitoringPanel', () => ({ MonitoringPanel: () => null }));
+-vi.mock('@/components/database/HistoryPanel', () => ({ HistoryPanel: () => null }));
+-vi.mock('@/components/database/ProjectsPanel', () => ({ ProjectsPanel: () => null }));
++vi.mock('@/components/lens/NorthStarFrame', () => ({
++  NorthStarFrame: ({ children, crumb, subtitle }: { children: React.ReactNode; crumb: string; subtitle?: string }) => (
++    <div><h1>{crumb}</h1><p>{subtitle}</p>{children}</div>
++  ),
++}));
+ 
+ import DatabaseLensPage from '@/app/lenses/database/page';
+ 
+-describe('Database page greeting', () => {
+-  it('opens on the concept headline addressed to the signed-in user', () => {
++describe('Database Card Index page shell', () => {
++  it('carries the Card Index subtitle and rooms, no Ask-the-data greeting', async () => {
+     render(<DatabaseLensPage />);
+-    const greeting = screen.getByTestId('database-greeting');
+-    expect(greeting.textContent).toBe('Ask the data, ramaj');
+-    expect(greeting.className).toContain('font-vault');
++    expect(screen.getByText(/The Card Index — catalogue drawers/)).toBeTruthy();
++    expect(document.body.textContent).not.toContain('Ask the data');
++    await screen.findByRole('button', { name: 'Run query' });
++    for (const room of ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
+   });
+ });
+diff --git a/docs/lens-dossiers/database.md b/docs/lens-dossiers/database.md
+new file mode 100644
+index 0000000000..c399590c52
+--- /dev/null
++++ b/docs/lens-dossiers/database.md
+@@ -0,0 +1,98 @@
++# Database lens dossier
++
++## 1. What it is
++A database workbench over Concord's workspace store: connections
++(by name only), typed datasets with real rows, a SQL interpreter
++(SELECT/WHERE/ORDER BY/LIMIT/COUNT(*)/JOIN, INSERT, UPDATE, DELETE,
++EXPLAIN), CSV import, foreign keys, measured indexes, designer
++schemas with DDL export, and query history. Remote PostgreSQL is
++operator-gated (`CONCORD_DB_REMOTE_DIAL`) and read-only when on;
++credentials are stored encrypted (byo-crypto) and never returned.
++
++## 2. Approved look
++The Card Index, approved Ramaj 2026-12-22 17:54 ET
++(`lens-redesign/database/APPROVED-LOOK.md`, concept
++`concept-cardindex.webp`). Oak catalogue drawers with brass label
++holders, cream card paper, ink-navy sole action. Rooms once:
++Query · Tables · Schema map · Indexes · Monitoring · History.
++Distinct from App Maker Lively (no colour confetti/chunky cards)
++and from Government's Town Clerk Vault (drawers/cards, not a
++bound register).
++
++## 3. Layout
++Query room is the concept spread: table drawers + connections
++left, query card + results centre, schema-map/index-advice/
++monitoring/history summaries right. Tables: drawer index with
++search (+N more reconciles) and dataset detail (columns, preview,
++insert, rename/transfer/delete, foreign keys, CSV import).
++Schema map: workspace cards (all columns or +N more) with lines
++only where a foreign key is on file, plus designer schemas.
++Indexes: history-derived advice + indexes on file. Monitoring:
++slip-derived figures. History: query slips + card-index file.
++
++## 4. Data and honesty rules
++- Connections shown by name only. `cardindex-board` strips host,
++  username, database, port and credential material; export strips
++  them too; import creates host-less connections. Pinned.
++- Read-only is the default and stated in words; read-write is an
++  explicit opt-in toggle. A refused write changes nothing.
++- A query slip is filed only when a run is confirmed; failures
++  file as FAILED and count apart. Destructive unscoped
++  UPDATE/DELETE files nothing until confirmed.
++- Unknown columns and wrong-typed values are refused by name
++  (column + expected type + position); nothing is silently nulled.
++- CSV import reconciles imported + rejected = data rows; renames
++  and mixed-type coercions are named warnings.
++- Index advice derives from WHERE/ORDER BY columns in confirmed
++  history and checks existing indexes first — never advises
++  `idx_orders_status` when it exists (concept nit, pinned).
++- Monitoring derives from query history only. No live-server
++  claims: no uptime, connections, or queries/min for remotes.
++- Relation lines only from foreign keys on file (concept's wrong
++  products→payments line not reproduced); drawer/schema column
++  counts reconcile (all columns or "+N more (total)").
++- Bench figures labelled: schema score = 100 − 15/issue, query
++  grade heuristic, migration downtime a bench estimate, explain
++  rows/cost workspace estimates from real row counts, index size
++  measured key payload at creation.
++- The platform `dtus` table is queryable read-only and labelled
++  as the platform's, never drawn as the user's.
++- No invented shop_db/PostgreSQL version/region/counts/status,
++  no green dots (state in words), no version footer.
++
++## 5. Wired substrate
++44 pre-existing macros: designer schemas (create/list/detail/
++delete/rename, table/column add/delete/rename, relation
++add/delete, export-sql, dashboard), connections
++(create/list/update/delete/test with encrypted passwords and
++operator-gated remote dial), datasets (create/list/delete/rename/
++transfer/move, row insert/update/delete, relation add/delete,
++index create/delete, CSV import), SQL engine (query-run/explain/
++history/clear/export, sql-autocomplete), bench quartet
++(schemaAnalysis, queryOptimize, migrationPlan surfaced;
++indexRecommendation unsurfaced — history advice supersedes it
++because it checks existing indexes). New: `cardindex-board`
++(name-only aggregate + monitoring + advice), `cardindex-export`,
++`cardindex-import` (natural-key dedupe).
++
++## 6. Ecosystem
++Files counted: result CSV/JSON, designer DDL, and card-index
++JSON exports are downloaded and content-verified in the walk;
++import dedupes. App Maker / Analytics / Code are link-only,
++labelled. Dataset transfer between the user's own connections
++is internal, not counted as an ecosystem handoff.
++
++## 7. Held / unsurfaced
++Manifest/Home label held. Old Live Client / Designer / Projects
++panels unmounted, records preserved. Remote MySQL test not wired
++and remote PostgreSQL dial operator-gated — both refused plainly.
++Bench indexRecommendation unsurfaced named. No new font.
++
++## 8. Redesign proof and Product Standard
++Local proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
++and `~/workspace/database-build/` (concept-vs-build side-by-side,
++critique, exact-final walk, fresh-load 390px). Classification:
++stand-alone database workbench for someone who never heard of
++Concord — real store, real SQL, honest refusals. Not ready until
++push choice after Home/stack clears, Ramaj merge/deploy, and an
++independent live second walk (desktop + fresh-load 390px).
+diff --git a/docs/lens-handoffs/database-handoff.md b/docs/lens-handoffs/database-handoff.md
+new file mode 100644
+index 0000000000..db28f6c0ef
+--- /dev/null
++++ b/docs/lens-handoffs/database-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Database · The Card Index (`redesign/database`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Database
++- GitHub branch: `redesign/database` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `17880bf2765abfc8bcffd3f4b3a3c5af889ae672`
++- Base main: `14f742fcc768e21c6406325d00f9f91c5c419094`
++- Approved look: `~/workspace/lens-redesign/database/APPROVED-LOOK.md`
++- Concept picture: `concept-cardindex.webp` in `~/workspace/lens-redesign/database/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/database-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/database/page.tsx` (M)
++- `concord-frontend/components/database/CardIndex.tsx` (A)
++- `concord-frontend/tests/a11y-database-page-tabs.test.tsx` (M)
++- `concord-frontend/tests/database-cardindex.test.tsx` (A)
++- `concord-frontend/tests/database-greeting.test.tsx` (M)
++- `docs/lens-dossiers/database.md` (A)
++- `server/domains/database.js` (M)
++- `server/tests/database-cardindex-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/database-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Database — The Card Index (Tier 3) DONE local
++- Branch `local/database-held-20261224`, head `17880bf2765abfc8bcffd3f4b3a3c5af889ae672`, base/main `14f742fcc768e21c6406325d00f9f91c5c419094` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 8 files: `server/domains/database.js` (+cardindex-board/export/import over the 44-macro substrate; board strips host/username/database/port/credentials, monitoring + index advice derived server-side), `server/tests/database-cardindex-honesty.test.js` (3 pins), `components/database/CardIndex.tsx`, database page thin shell (Live Client/Designer/Projects panels unmounted, records preserved), `tests/database-cardindex.test.tsx` (3), `tests/database-greeting.test.tsx` + `tests/a11y-database-page-tabs.test.tsx` (page contracts rewritten: Card Index rooms supersede Ask-the-data greeting + 10-tab shell, 44px floor carried), dossier created (none existed). No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: The Card Index Ramaj 2026-12-22 17:54 ET. Rooms Query · Tables · Schema map · Indexes · Monitoring · History once; oak catalogue drawers with brass label holders, cream card paper, ink-navy sole action, serif headings, mono SQL/counts. Query spread: drawers + connections left (aggregate count, 6 shown + "+N more — search to narrow" reconciles), query card + results centre, schema/advice/monitoring/history rail right. Signature SLIP FILED stamp only on confirmed run.
++- Depth/honesty: connections by name only — host/username/database/port/passwordEnc never on board or export (pinned, walked with secret-host/secretuser inputs never re-shown); passwords stored encrypted, hasPassword only; read-only default in words, read-write explicit opt-in toggle, refused write changes nothing; workspace SQL SELECT/WHERE/ORDER/LIMIT/COUNT/JOIN/INSERT/UPDATE/DELETE/EXPLAIN with unknown-column/wrong-type refusals by name+position, destructive unscoped guard files nothing until confirmed, failed slips FAILED counted apart; explain/bench labelled estimates/heuristic (score 100−15/issue, migration downtime bench estimate); datasets typed columns PK recorded, row insert/delete strict coercion, CSV import imported+rejected reconciles with rename/mixed-type warnings, rename/transfer (relations pruned, named)/delete; foreign keys validated real datasets/columns, schema lines only where FK on file, column cards all-or-+N-more reconcile; index advice from WHERE/ORDER BY in confirmed history checking existing indexes first (never advises idx_orders_status when it exists — pinned+walked), index size measured key payload; monitoring from slips only (success+failed=total, by-day, slowest), no live-server/uptime/queries-min claims; designer schemas tables/columns/relations/DDL export/analysis/migration bench, design ≠ live database stated; platform dtus read-only labelled not user's; export compact secrets-stripped, import natural-key dedupe host-less connections. Remote PostgreSQL operator-gated read-only, MySQL remote test not wired — plain not-contacted, env-var names sanitised.
++- Proof: exact-final populated TEST walk 22/22 (`card73206578`: empty honest no shop_db/version/status inventions → dtus slip filed → connection read-write opt-in secrets hidden → test honest scope → dataset orders → row filed → wrong-type refused by column → CSV 2+1=3 rejected row named → FK filed → SELECT WHERE/ORDER slip → explain Seq Scan estimate labelled → result CSV download verified 1,open,10 → unknown column refused → DELETE guard nothing deleted COUNT=2 → advice unindexed → create idx → advice already-indexed no duplicate button → schema map real relation line → designer schema/table/column → DDL download CREATE TABLE+email TEXT → monitoring reconciles no live claim → history OK/FAILED apart → export 1,325 bytes secrets stripped → import deduped → fresh-load true-390 every room overflow 0 → zero page errors). Server 118/118 across 19 database suites (3 new pins); frontend 10/10 across 5 suites (3 new + greeting/a11y rewritten + connection-strip/designer-speak); ESLint touched 0 errors/4 warnings; full typecheck not claimed.
++- Critique/polish fixes: shell toast echoed refused row-insert → inlineError in-room refusals; mobile card clipped right edge despite overflow 0 → min-w-0 grids + overflow-x-clip; "1 rows" grammar. Concept nits not reproduced: wrong relation lines, duplicate index advice, column-count disagreement, ambiguous toggles, invented shop_db/version/region/counts/status/green dots/duplicate drawer names/COUNT chips, illustrative monitoring figures.
++- Held/unbuilt: manifest/Home label, concept binary for PR, old Live Client/Designer/Projects panels unmounted records preserved, bench indexRecommendation unsurfaced named (history advice supersedes), remote PostgreSQL success not live-proven (dial gate off, plain walked), MySQL remote not wired. Files counted (result CSV + DDL + card-index JSON downloads content-verified, import deduped); App Maker/Analytics/Code link-only labelled.
++- Evidence: `~/workspace/database-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`.
++- Count basis 50 incl. Restaurant: done 24, remaining 26 of 50 (Tier 1: 0, Tier 3: 26), next Security. Quality checkpoint 5 after Security/Nonprofit, before Agriculture. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Database: The Card Index (held redesign, money off)`
++
++Body outline:
++- One app: Database redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/database.js b/server/domains/database.js
+index 1182a404ac..6c0bc7d45e 100644
+--- a/server/domains/database.js
++++ b/server/domains/database.js
+@@ -1706,4 +1706,250 @@ export default function registerDatabaseActions(registerLensAction) {
+     return { ok: true, result: { suggestions: suggestions.slice(0, 40), count: suggestions.length } };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++  // ── The Card Index board (approved look 2026-12-22) ─────────────────
++  // One aggregate read for the catalogue-drawer surface. Connections
++  // are shown BY NAME ONLY: host, username, database, port and any
++  // credential material never leave the server on this board (the
++  // concept's rule — "Credentials are stored securely and never shown
++  // here"). Monitoring derives from the actor's real query history;
++  // index advice checks existing indexes before recommending one.
++  function cardAdvice(s, ctx) {
++    const out = [];
++    const seen = new Set();
++    for (const h of dbHist(s, dbActor(ctx))) {
++      if (!h.success) continue;
++      const conn = findConn(s, ctx, h.connectionId);
++      if (!conn) continue;
++      const sql = String(h.sql || "");
++      const from = sql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
++      if (!from) continue;
++      const ds = conn.datasets.find((d) => d.name.toLowerCase() === from[1].toLowerCase());
++      if (!ds) continue;
++      const cols = [];
++      const where = sql.match(/\bWHERE\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)/i);
++      if (where) cols.push({ column: where[1], reason: "filtered in a WHERE clause in your history" });
++      const order = sql.match(/\bORDER\s+BY\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)/i);
++      if (order) cols.push({ column: order[1], reason: "sorted in an ORDER BY in your history" });
++      for (const { column, reason } of cols) {
++        const col = ds.columns.find((cl) => cl.name.toLowerCase() === column.toLowerCase());
++        if (!col) continue;
++        const key = `${conn.id}:${ds.name}:${col.name}`;
++        if (seen.has(key)) continue;
++        seen.add(key);
++        const existing = (conn.indexes || []).some((x) => x.name === `idx_${ds.name}_${col.name}`);
++        out.push({
++          connectionId: conn.id, connectionName: conn.name,
++          dataset: ds.name, column: col.name, reason, existing,
++          note: existing
++            ? `idx_${ds.name}_${col.name} already exists — no new index advised.`
++            : `No index on ${ds.name}.${col.name} yet.`,
++        });
++      }
++    }
++    return out.slice(0, 12);
++  }
++  function cardBoard(s, ctx) {
++    const actor = dbActor(ctx);
++    if (actor === "anon") {
++      return {
++        viewer: { signedIn: false },
++        counts: { connections: 0, datasets: 0, rows: 0, schemas: 0, schemaTables: 0, relations: 0, indexes: 0, history: 0 },
++        connections: [], schemas: [], history: [], advice: [],
++        monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
++      };
++    }
++    const conns = dbConns(s, actor);
++    const schemas = dbSchemas(s, actor);
++    const hist = dbHist(s, actor);
++    const connections = conns.map((c) => ({
++      id: c.id, name: c.name, engine: c.engine, readOnly: c.readOnly,
++      hasPassword: !!c.passwordEnc,
++      datasetCount: c.datasets.length,
++      rowTotal: c.datasets.reduce((n, d) => n + d.rows.length, 0),
++      createdAt: c.createdAt, lastUsedAt: c.lastUsedAt,
++      datasets: c.datasets.map((d) => ({
++        id: d.id, name: d.name, columns: d.columns, rowCount: d.rows.length,
++        sizeBytes: Buffer.byteLength(JSON.stringify(d.rows)),
++      })),
++      relations: Array.isArray(c.relations) ? c.relations : [],
++      indexes: (Array.isArray(c.indexes) ? c.indexes : []).map((x) => ({
++        id: x.id, name: x.name, dataset: x.dataset, columns: x.columns,
++        type: x.type, unique: !!x.unique, sizeBytes: x.sizeBytes,
++        rowCount: x.rowCount, createdAt: x.createdAt,
++      })),
++    }));
++    const success = hist.filter((h) => h.success).length;
++    const byDay = [];
++    for (let i = 6; i >= 0; i--) {
++      const day = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
++      const entries = hist.filter((h) => String(h.at || "").slice(0, 10) === day);
++      byDay.push({ date: day, count: entries.length, failed: entries.filter((h) => !h.success).length });
++    }
++    return {
++      viewer: { signedIn: true },
++      counts: {
++        connections: conns.length,
++        datasets: connections.reduce((n, c) => n + c.datasetCount, 0),
++        rows: connections.reduce((n, c) => n + c.rowTotal, 0),
++        schemas: schemas.length,
++        schemaTables: schemas.reduce((n, sc) => n + sc.tables.length, 0),
++        relations: connections.reduce((n, c) => n + c.relations.length, 0)
++          + schemas.reduce((n, sc) => n + sc.relations.length, 0),
++        indexes: connections.reduce((n, c) => n + c.indexes.length, 0),
++        history: hist.length,
++      },
++      connections,
++      schemas: schemas.map((sc) => ({
++        id: sc.id, name: sc.name, createdAt: sc.createdAt,
++        tables: sc.tables.map((t) => ({ id: t.id, name: t.name, columns: t.columns })),
++        relations: sc.relations,
++      })),
++      history: hist.slice(0, 50).map((h) => ({
++        id: h.id, connectionId: h.connectionId, connectionName: h.connectionName,
++        sql: h.sql, durationMs: h.durationMs, rowCount: h.rowCount,
++        success: !!h.success, error: h.error || null, at: h.at,
++      })),
++      advice: cardAdvice(s, ctx),
++      monitoring: {
++        total: hist.length, success, failed: hist.length - success,
++        avgDurationMs: hist.length ? Math.round(hist.reduce((n, h) => n + (h.durationMs || 0), 0) / hist.length) : null,
++        slow: [...hist].sort((a, b) => (b.durationMs || 0) - (a.durationMs || 0)).slice(0, 5)
++          .map((h) => ({ id: h.id, sql: h.sql, durationMs: h.durationMs, rowCount: h.rowCount, success: !!h.success, at: h.at })),
++        byDay,
++        lastRunAt: hist[0]?.at || null,
++      },
++    };
++  }
++
++  registerLensAction("database", "cardindex-board", (ctx) => {
++    const s = getDbStore(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: cardBoard(s, ctx) };
++  });
++
++  registerLensAction("database", "cardindex-export", (ctx) => {
++    const s = getDbStore(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (dbActor(ctx) === "anon") return { ok: false, error: "sign in to export your card index" };
++    const payload = {
++      kind: "concord-card-index", version: 1, exportedAt: new Date().toISOString(),
++      provenance: "Card index exported from Concord Database. Connection hosts, usernames and credentials are never included; datasets carry their rows, designer schemas carry tables and relations.",
++      connections: dbConns(s, dbActor(ctx)).map((c) => ({
++        name: c.name, engine: c.engine, readOnly: c.readOnly,
++        datasets: c.datasets.map((d) => ({
++          name: d.name, columns: d.columns,
++          rows: d.rows.map((r) => { const { _rid, ...rest } = r; return rest; }),
++        })),
++        relations: Array.isArray(c.relations) ? c.relations : [],
++        indexes: (Array.isArray(c.indexes) ? c.indexes : []).map((x) => ({ name: x.name, dataset: x.dataset, columns: x.columns })),
++      })),
++      schemas: dbSchemas(s, dbActor(ctx)).map((sc) => ({
++        name: sc.name,
++        tables: sc.tables.map((t) => ({ name: t.name, columns: t.columns })),
++        relations: sc.relations,
++      })),
++    };
++    return { ok: true, result: { filename: "card-index.json", content: JSON.stringify(payload), note: "Card index exported — hosts, usernames and credentials are never included." } };
++  });
++
++  registerLensAction("database", "cardindex-import", (ctx, _a, params = {}) => {
++    const s = getDbStore(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (dbActor(ctx) === "anon") return { ok: false, error: "sign in to import a card index" };
++    let payload;
++    try { payload = JSON.parse(String(params.content || "")); } catch { return { ok: false, error: "import file is not valid JSON" }; }
++    if (!payload || payload.kind !== "concord-card-index") return { ok: false, error: "not a Concord card-index file" };
++    const added = { connections: 0, datasets: 0, schemas: 0, rows: 0, rejectedRows: 0 };
++    const mine = dbConns(s, dbActor(ctx));
++    for (const pc of (Array.isArray(payload.connections) ? payload.connections : []).slice(0, 50)) {
++      const name = dbClean(pc.name, 80);
++      if (!name) continue;
++      let conn = mine.find((c) => c.name === name);
++      if (!conn) {
++        conn = {
++          id: dbId("conn"), name,
++          engine: ["sqlite", "postgresql", "mysql", "in-memory"].includes(pc.engine) ? pc.engine : "in-memory",
++          host: "local", port: null, database: name, username: "", passwordEnc: null,
++          readOnly: pc.readOnly !== false, relations: [], indexes: [], color: "#1E3A5F",
++          datasets: [], createdAt: new Date().toISOString(), lastUsedAt: null,
++        };
++        mine.push(conn);
++        added.connections++;
++      }
++      if (!Array.isArray(conn.relations)) conn.relations = [];
++      if (!Array.isArray(conn.indexes)) conn.indexes = [];
++      for (const pd of (Array.isArray(pc.datasets) ? pc.datasets : []).slice(0, 200)) {
++        const dsName = dbIdent(pd.name, 64);
++        if (!dsName || conn.datasets.some((d) => d.name === dsName)) continue;
++        let columns = (Array.isArray(pd.columns) ? pd.columns : [])
++          .map((col) => ({ name: dbIdent(col.name, 64), type: COL_TYPES.includes(col.type) ? col.type : "text", ...(col.pk ? { pk: true } : {}) }))
++          .filter((col) => col.name);
++        if (columns.length === 0) columns = [{ name: "id", type: "integer", pk: true }];
++        const ds = { id: dbId("ds"), name: dsName, columns, rows: [], rowSeq: 0, x: 40, y: 40 };
++        for (const raw of (Array.isArray(pd.rows) ? pd.rows : []).slice(0, 5000)) {
++          const checked = buildRowChecked(ds, raw || {});
++          if (checked.error) { added.rejectedRows++; continue; }
++          checked.row._rid = ++ds.rowSeq;
++          ds.rows.push(checked.row);
++          added.rows++;
++        }
++        conn.datasets.push(ds);
++        added.datasets++;
++      }
++      for (const pr of (Array.isArray(pc.relations) ? pc.relations : []).slice(0, 200)) {
++        const from = conn.datasets.find((d) => d.name === pr.fromDataset);
++        const to = conn.datasets.find((d) => d.name === pr.toDataset);
++        if (!from || !to) continue;
++        if (!from.columns.some((cl) => cl.name === pr.fromColumn)) continue;
++        if (!to.columns.some((cl) => cl.name === pr.toColumn)) continue;
++        if (conn.relations.some((r) => r.fromDataset === from.name && r.fromColumn === pr.fromColumn && r.toDataset === to.name && r.toColumn === pr.toColumn)) continue;
++        conn.relations.push({ id: dbId("drel"), fromDataset: from.name, fromColumn: String(pr.fromColumn), toDataset: to.name, toColumn: String(pr.toColumn) });
++      }
++      for (const px of (Array.isArray(pc.indexes) ? pc.indexes : []).slice(0, 200)) {
++        const ds = conn.datasets.find((d) => d.name === px.dataset);
++        const column = Array.isArray(px.columns) ? String(px.columns[0] || "") : "";
++        if (!ds || !ds.columns.some((cl) => cl.name === column)) continue;
++        const ixName = `idx_${ds.name}_${column}`;
++        if (conn.indexes.some((x) => x.name === ixName)) continue;
++        conn.indexes.push({
++          id: dbId("idx"), name: ixName, dataset: ds.name, columns: [column],
++          unique: false, type: "btree",
++          sizeBytes: Buffer.byteLength(JSON.stringify(ds.rows.map((r) => r[column] ?? null))),
++          rowCount: ds.rows.length, createdAt: new Date().toISOString(),
++        });
++      }
++    }
++    const mySchemas = dbSchemas(s, dbActor(ctx));
++    for (const ps of (Array.isArray(payload.schemas) ? payload.schemas : []).slice(0, 50)) {
++      const name = dbClean(ps.name, 120);
++      if (!name || mySchemas.some((sc) => sc.name === name)) continue;
++      mySchemas.push({
++        id: dbId("sc"), name, createdAt: new Date().toISOString(),
++        tables: (Array.isArray(ps.tables) ? ps.tables : []).slice(0, 200).map((t) => ({
++          id: dbId("tbl"), name: dbIdent(t.name, 64),
++          columns: (Array.isArray(t.columns) ? t.columns : []).map((col) => ({
++            id: dbId("col"), name: dbIdent(col.name, 64),
++            type: COL_TYPES.includes(col.type) ? col.type : "text",
++            pk: !!col.pk, nullable: col.nullable !== false, fk: !!col.fk,
++            references: dbClean(col.references, 130) || null,
++          })).filter((col) => col.name),
++        })).filter((t) => t.name),
++        relations: (Array.isArray(ps.relations) ? ps.relations : []).slice(0, 200).map((r) => ({
++          id: dbId("rel"), fromTable: dbIdent(r.fromTable, 64), fromColumn: dbIdent(r.fromColumn, 64),
++          toTable: dbIdent(r.toTable, 64), toColumn: dbIdent(r.toColumn, 64) || "id",
++          kind: ["one_to_one", "one_to_many", "many_to_many"].includes(r.kind) ? r.kind : "one_to_many",
++        })),
++      });
++      added.schemas++;
++    }
++    saveDatabase();
++    const total = added.connections + added.datasets + added.schemas;
++    return {
++      ok: true,
++      result: {
++        added, deduped: total === 0, board: cardBoard(s, ctx),
++        note: total === 0
++          ? "Same card index already filed — nothing duplicated."
++          : `Filed ${added.datasets} dataset(s), ${added.schemas} schema(s), ${added.rows} row(s)${added.rejectedRows ? `; ${added.rejectedRows} row(s) rejected by type` : ""}. Imported connections carry no host or credentials.`,
++      },
++    };
++  });
++
+ }
+diff --git a/server/tests/database-cardindex-honesty.test.js b/server/tests/database-cardindex-honesty.test.js
+new file mode 100644
+index 0000000000..a9669a59bd
+--- /dev/null
++++ b/server/tests/database-cardindex-honesty.test.js
+@@ -0,0 +1,105 @@
++// Database — The Card Index honesty pins: connections by name only
++// (host/username/credentials never leave the server), counts reconcile,
++// index advice checks existing indexes first, monitoring derives from
++// real history only, export strips secrets, import dedupes.
++import { describe, it, before } from "node:test";
++import assert from "node:assert/strict";
++import registerDatabaseActions from "../domains/database.js";
++
++const handlers = new Map();
++function registerLensAction(domain, action, fn) { handlers.set(`${domain}.${action}`, fn); }
++registerDatabaseActions(registerLensAction);
++const run = (action, ctx, params) => handlers.get(`database.${action}`)(ctx, null, params || {});
++const A = { actor: { userId: "card-a" } };
++const B = { actor: { userId: "card-b" } };
++const ANON = { actor: {} };
++let connId, dsId;
++
++describe("Card Index board honesty", () => {
++  before(() => {
++    globalThis._concordSTATE = { dtus: new Map() };
++    const c = run("connection-create", A, {
++      name: "Shop TEST", engine: "postgresql", host: "secret-host.example",
++      username: "secretuser", database: "secretdb", port: 5432, readOnly: false,
++    });
++    assert.equal(c.ok, true, JSON.stringify(c));
++    connId = c.result.connection.id;
++    const d = run("dataset-create", A, {
++      connectionId: connId, name: "orders",
++      columns: [{ name: "id", type: "integer" }, { name: "status", type: "text" }, { name: "total", type: "numeric" }],
++    });
++    dsId = d.result.dataset.id;
++    run("row-insert", A, { connectionId: connId, datasetId: dsId, values: { id: 1, status: "open", total: 10 } });
++    run("row-insert", A, { connectionId: connId, datasetId: dsId, values: { id: 2, status: "closed", total: 20 } });
++    const q = run("query-run", A, { connectionId: connId, sql: "SELECT id, status FROM orders WHERE status = 'open' ORDER BY total" });
++    assert.equal(q.result.success, true, JSON.stringify(q));
++    const bad = run("query-run", A, { connectionId: connId, sql: "SELECT nickname FROM orders" });
++    assert.equal(bad.result.success, false);
++    const ix = run("index-create", A, { connectionId: connId, dataset: "orders", column: "status" });
++    assert.equal(ix.ok, true, JSON.stringify(ix));
++    const sc = run("schema-create", A, { name: "Design TEST" }).result.schema;
++    run("table-add", A, { schemaId: sc.id, name: "customers" });
++  });
++
++  it("board shows connections by name only and counts reconcile", () => {
++    const b = run("cardindex-board", A).result;
++    assert.equal(b.viewer.signedIn, true);
++    const conn = b.connections.find((c) => c.name === "Shop TEST");
++    assert.ok(conn);
++    assert.equal("host" in conn, false);
++    assert.equal("username" in conn, false);
++    assert.equal("database" in conn, false);
++    assert.equal("port" in conn, false);
++    assert.equal("passwordEnc" in conn, false);
++    const raw = JSON.stringify(b);
++    assert.doesNotMatch(raw, /secret-host|secretuser|secretdb|passwordEnc/);
++    assert.equal(b.counts.datasets, 1);
++    assert.equal(b.counts.rows, 2);
++    assert.equal(conn.datasetCount, 1);
++    assert.equal(conn.rowTotal, 2);
++    assert.equal(conn.datasets[0].rowCount, 2);
++    assert.equal(conn.datasets[0].columns.length, 3);
++    assert.equal(b.counts.schemas, 1);
++    assert.equal(b.counts.schemaTables, 1);
++    assert.equal(b.counts.indexes, 1);
++    assert.equal(b.monitoring.success + b.monitoring.failed, b.monitoring.total);
++    assert.equal(b.monitoring.total, b.counts.history);
++    assert.ok(b.monitoring.failed >= 1, "failed query counted, not hidden");
++    assert.equal(b.monitoring.byDay.reduce((n, d) => n + d.count, 0), b.monitoring.total);
++    const other = run("cardindex-board", B).result;
++    assert.equal(other.counts.datasets, 0, "isolation: B sees none of A's cards");
++    const anon = run("cardindex-board", ANON).result;
++    assert.equal(anon.viewer.signedIn, false);
++    assert.equal(anon.connections.length, 0);
++  });
++
++  it("index advice checks existing indexes before recommending", () => {
++    const b = run("cardindex-board", A).result;
++    const status = b.advice.find((a) => a.dataset === "orders" && a.column === "status");
++    const total = b.advice.find((a) => a.dataset === "orders" && a.column === "total");
++    assert.ok(status, "WHERE column surfaced");
++    assert.equal(status.existing, true, "idx_orders_status exists — advice must say so");
++    assert.ok(total, "ORDER BY column surfaced");
++    assert.equal(total.existing, false);
++  });
++
++  it("export strips secrets; import dedupes; anon refused", () => {
++    const ex = run("cardindex-export", A).result;
++    assert.equal(ex.filename, "card-index.json");
++    assert.doesNotMatch(ex.content, /secret-host|secretuser|secretdb|password/i);
++    const payload = JSON.parse(ex.content);
++    assert.equal(payload.kind, "concord-card-index");
++    const first = run("cardindex-import", B, { content: ex.content }).result;
++    assert.ok(first.added.datasets >= 1 && first.added.schemas >= 1, JSON.stringify(first));
++    const bb = run("cardindex-board", B).result;
++    assert.equal(bb.counts.rows, 2);
++    assert.equal(bb.connections[0].readOnly, false, "read-write opt-in travels as recorded");
++    const second = run("cardindex-import", B, { content: ex.content }).result;
++    assert.equal(second.added.datasets, 0);
++    assert.equal(second.added.schemas, 0);
++    assert.equal(second.deduped, true);
++    assert.equal(run("cardindex-import", B, { content: "{\"kind\":\"nope\"}" }).ok, false);
++    assert.equal(run("cardindex-export", ANON).ok, false);
++    assert.equal(run("cardindex-import", ANON, { content: ex.content }).ok, false);
++  });
++});

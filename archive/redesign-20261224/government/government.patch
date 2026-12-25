@@ -1,0 +1,2136 @@
+diff --git a/concord-frontend/app/lenses/government/page.tsx b/concord-frontend/app/lenses/government/page.tsx
+index d16d88cd5f..da37bd3fda 100644
+--- a/concord-frontend/app/lenses/government/page.tsx
++++ b/concord-frontend/app/lenses/government/page.tsx
+@@ -1,321 +1,26 @@
+ 'use client';
+ 
+ /**
+- * Government — one civic-ops app.
+- *
+- * Reference: USAspending.gov / Congress.gov (dense grouped rail, tabular
+- * caseload, no dashboard costume). Every view is a real panel wired to
+- * government macros or useLensData artifacts. Nested CivicWorkbench
+- * accordion is folded into the single `active` union.
++ * Government — The Town Clerk's Vault (approved Ramaj 2026-12-22
++ * 11:32 ET). Thin shell: practice register, nothing filed with any
++ * agency. Old civic-ops panels unmounted, records preserved.
+  */
+-
+-import { useCallback, useMemo, useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { ShellPreview } from '@/components/lens/ShellPreview';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { MobileTabBar } from '@/components/mobile/MobileTabBar';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import LiveFeed from '@/components/lens/LiveFeed';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { cn } from '@/lib/utils';
+-import {
+-  Landmark,
+-  Megaphone,
+-  Inbox,
+-  FolderOpen,
+-  MapPin,
+-  FileCheck as MTabPermit,
+-  HardHat as MTabPW,
+-  Archive as MTabRec,
+-  Gavel as MTabCourt,
+-  FileText as MTabBills,
+-  Siren as MTabAlert,
+-} from 'lucide-react';
+-
+-import { CaseOpsPanel, type CaseArtifactType } from '@/components/government/CaseOpsPanel';
+-import { GovernmentActionPanel } from '@/components/government/GovernmentActionPanel';
+-import ServiceRequestsPanel from '@/components/government/ServiceRequestsPanel';
+-import DepartmentsPanel from '@/components/government/DepartmentsPanel';
+-import RoutingRulesPanel from '@/components/government/RoutingRulesPanel';
+-import PermitsPanel from '@/components/government/PermitsPanel';
+-import InspectionsPanel from '@/components/government/InspectionsPanel';
+-import AssetsPanel from '@/components/government/AssetsPanel';
+-import OpenDataExplorer from '@/components/government/OpenDataExplorer';
+-import PaymentsPanel from '@/components/government/PaymentsPanel';
+-import MeetingsPanel from '@/components/government/MeetingsPanel';
+-import ElectionsPanel from '@/components/government/ElectionsPanel';
+-import ServiceRequestReporter from '@/components/government/ServiceRequestReporter';
+-import AdvocacyPanel from '@/components/government/AdvocacyPanel';
+-import DocumentLibraryPanel from '@/components/government/DocumentLibraryPanel';
+-import NotificationsPanel from '@/components/government/NotificationsPanel';
+-import RepresentativeFinder from '@/components/government/RepresentativeFinder';
+-import CivicAlerts from '@/components/government/CivicAlerts';
+-import FOIATracker from '@/components/government/FOIATracker';
+-import BudgetVisualizer from '@/components/government/BudgetVisualizer';
+-import BillsDesk from '@/components/government/BillsDesk';
+-
+-type GovView =
+-  | 'overview'
+-  | 'bills'
+-  | 'budget'
+-  | 'foia'
+-  | 'alerts'
+-  | 'opendata'
+-  | 'reps'
+-  | 'advocacy'
+-  | 'elections'
+-  | 'meetings'
+-  | 'actions'
+-  | 'sr'
+-  | 'reporter'
+-  | 'permit-ops'
+-  | 'inspections'
+-  | 'payments'
+-  | 'assets'
+-  | 'departments'
+-  | 'routing'
+-  | 'documents'
+-  | 'notifications'
+-  | 'permits'
+-  | 'works'
+-  | 'code'
+-  | 'emergency'
+-  | 'records'
+-  | 'court';
+-
+-const GROUPS: { id: string; label: string; hint: string; icon: typeof Landmark; items: { id: GovView; label: string }[] }[] = [
+-  {
+-    id: 'oversight', label: 'Oversight', hint: 'Caseload, bills, spending, FOIA, alerts and open data', icon: Landmark,
+-    items: [
+-      { id: 'overview', label: 'Caseload' },
+-      { id: 'bills', label: 'Bills' },
+-      { id: 'budget', label: 'Spending' },
+-      { id: 'foia', label: 'FOIA' },
+-      { id: 'alerts', label: 'Alerts' },
+-      { id: 'opendata', label: 'Open data' },
+-    ],
+-  },
+-  {
+-    id: 'congress', label: 'Congress', hint: 'Representatives, advocacy, elections, meetings and lookups', icon: Megaphone,
+-    items: [
+-      { id: 'reps', label: 'My reps' },
+-      { id: 'advocacy', label: 'Advocacy' },
+-      { id: 'elections', label: 'Elections' },
+-      { id: 'meetings', label: 'Meetings' },
+-      { id: 'actions', label: 'Lookups' },
+-    ],
+-  },
+-  {
+-    id: 'services', label: '311 / Permits', hint: '311, pin-drop reports, permit desk, inspections, payments and routing', icon: Inbox,
+-    items: [
+-      { id: 'sr', label: '311' },
+-      { id: 'reporter', label: 'Pin-drop' },
+-      { id: 'permit-ops', label: 'Permit desk' },
+-      { id: 'inspections', label: 'Inspections' },
+-      { id: 'payments', label: 'Payments' },
+-      { id: 'assets', label: 'Assets' },
+-      { id: 'departments', label: 'Departments' },
+-      { id: 'routing', label: 'Routing' },
+-      { id: 'documents', label: 'Documents' },
+-      { id: 'notifications', label: 'Notices' },
+-    ],
+-  },
+-  {
+-    id: 'cases', label: 'Case files', hint: 'Permits, public works, code, emergency, records and court', icon: FolderOpen,
+-    items: [
+-      { id: 'permits', label: 'Permits' },
+-      { id: 'works', label: 'Public works' },
+-      { id: 'code', label: 'Code' },
+-      { id: 'emergency', label: 'Emergency' },
+-      { id: 'records', label: 'Records' },
+-      { id: 'court', label: 'Court' },
+-    ],
+-  },
+-];
+-
+-const CASE_VIEW: Record<string, CaseArtifactType> = {
+-  permits: 'Permit',
+-  works: 'Project',
+-  code: 'Violation',
+-  emergency: 'EmergencyPlan',
+-  records: 'Record',
+-  court: 'CourtCase',
+-};
+-
+-const TYPE_TO_VIEW: Record<CaseArtifactType, GovView> = {
+-  Permit: 'permits',
+-  Project: 'works',
+-  Violation: 'code',
+-  EmergencyPlan: 'emergency',
+-  Record: 'records',
+-  CourtCase: 'court',
+-};
+-
+-function CivicPane({
+-  active,
+-  onNavigateType,
+-}: {
+-  active: GovView;
+-  onNavigateType: (type: CaseArtifactType) => void;
+-}) {
+-  if (active === 'overview') {
+-    return <CaseOpsPanel artifactType="Permit" surface="dashboard" onNavigateType={onNavigateType} />;
+-  }
+-  const caseType = CASE_VIEW[active];
+-  if (caseType) {
+-    return <CaseOpsPanel artifactType={caseType} surface="files" onNavigateType={onNavigateType} />;
+-  }
+-  if (active === 'bills') return <BillsDesk />;
+-  if (active === 'budget') return <BudgetVisualizer />;
+-  if (active === 'foia') return <FOIATracker />;
+-  if (active === 'alerts') return <CivicAlerts />;
+-  if (active === 'opendata') return <OpenDataExplorer />;
+-  if (active === 'reps') return <RepresentativeFinder />;
+-  if (active === 'advocacy') return <AdvocacyPanel />;
+-  if (active === 'elections') return <ElectionsPanel />;
+-  if (active === 'meetings') return <MeetingsPanel />;
+-  if (active === 'actions') {
+-    return (
+-      <PipingProvider>
+-        <GovernmentActionPanel />
+-      </PipingProvider>
+-    );
+-  }
+-  if (active === 'sr') return <ServiceRequestsPanel />;
+-  if (active === 'reporter') return <ServiceRequestReporter />;
+-  if (active === 'permit-ops') return <PermitsPanel />;
+-  if (active === 'inspections') return <InspectionsPanel />;
+-  if (active === 'payments') return <PaymentsPanel />;
+-  if (active === 'assets') return <AssetsPanel />;
+-  if (active === 'departments') return <DepartmentsPanel />;
+-  if (active === 'routing') return <RoutingRulesPanel />;
+-  if (active === 'documents') return <DocumentLibraryPanel />;
+-  return <NotificationsPanel />;
+-}
++import { useLensNav } from '@/hooks/useLensNav';
++import { TownClerkVault } from '@/components/government/TownClerkVault';
+ 
+-export default function GovernmentLensPage() {
++export default function GovernmentPage() {
+   useLensNav('government');
+-  useLensIdentity('government');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('government');
+-  const [active, setActive] = useState<GovView>('overview');
+-
+-  const go = useCallback((id: GovView) => setActive(id), []);
+-  const onNavigateType = useCallback((type: CaseArtifactType) => {
+-    setActive(TYPE_TO_VIEW[type]);
+-  }, []);
+-
+-  useLensCommand(
+-    [
+-      { id: 'gov-overview', keys: 'g o', description: 'Caseload overview', category: 'navigation', action: () => go('overview') },
+-      { id: 'gov-bills', keys: 'g b', description: 'Bills', category: 'navigation', action: () => go('bills') },
+-      { id: 'gov-permits', keys: 'p', description: 'Permit case files', category: 'navigation', action: () => go('permits') },
+-      { id: 'gov-works', keys: 'u', description: 'Public works', category: 'navigation', action: () => go('works') },
+-      { id: 'gov-code', keys: 'c', description: 'Code enforcement', category: 'navigation', action: () => go('code') },
+-      { id: 'gov-records', keys: 'r', description: 'Records', category: 'navigation', action: () => go('records') },
+-      { id: 'gov-court', keys: 'o', description: 'Court', category: 'navigation', action: () => go('court') },
+-      { id: 'gov-311', keys: '3', description: '311 requests', category: 'navigation', action: () => go('sr') },
+-      { id: 'gov-reps', keys: 'g r', description: 'My representatives', category: 'navigation', action: () => go('reps') },
+-    ],
+-    { lensId: 'government' },
+-  );
+-
+-  const group = useMemo(
+-    () => GROUPS.find((g) => g.items.some((i) => i.id === active)) ?? GROUPS[0],
+-    [active],
+-  );
+-  const activeLabel = group.items.find((t) => t.id === active)?.label ?? active;
+-
+   return (
+     <LensShell lensId="government" asMain={false}>
+-
+-      <DepthBadge lensId="government" size="sm" className="ml-2" />
+       <NorthStarFrame
+         lensId="government"
+         crumb="Government"
+-        subtitle="Civic ops: caseload, bills, spending, FOIA, 311 and permits, representatives and case files, all against real government macros."
+-        actions={(
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="government" data={{}} compact />
+-          </>
+-        )}
+-        tabs={GROUPS.map((g) => ({ id: g.id, label: g.label, icon: g.icon, hint: g.hint }))}
+-        activeTab={group.id}
+-        onTab={(id) => go(GROUPS.find((g) => g.id === id)!.items[0].id)}
+-        tabsLabel="Civic ops areas"
+-        cta={{ label: 'Report an issue', icon: MapPin, onClick: () => go('reporter'), title: 'Drop a pin and file a 311 report' }}
++        subtitle="The Town Clerk's Vault — practice register, nothing filed with any agency"
+       >
+-        <a href="#government-main" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-[var(--lens-accent)]">
+-          Skip to civic ops
+-        </a>
+-        <ShellPreview lensId="government" defaultOpen={true} />
+-
+-        <nav aria-label={`${group.label} sections`} className="mb-5 flex flex-wrap items-center gap-1.5">
+-          {group.items.map((t) => {
+-            const on = active === t.id;
+-            return (
+-              <button
+-                key={t.id}
+-                type="button"
+-                onClick={() => go(t.id)}
+-                aria-current={on ? 'true' : undefined}
+-                className={cn(
+-                  'rounded-full border px-3.5 py-1 text-[13px] transition-colors',
+-                  on
+-                    ? 'border-white/20 bg-white/10 text-zinc-50'
+-                    : 'border-white/10 text-zinc-500 hover:text-zinc-200',
+-                )}
+-              >
+-                {t.label}
+-              </button>
+-            );
+-          })}
+-          <span className="ml-auto font-mono text-[11px] text-zinc-600">{activeLabel} · kbd g o / p / 3</span>
+-        </nav>
+-
+-        <div className="mb-5 space-y-4">
+-          <LiveFeed
+-            articles={(realtimeData as { articles?: Array<Record<string, unknown>> } | null)?.articles as React.ComponentProps<typeof LiveFeed>['articles']}
+-            domain="government"
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            limit={8}
+-          />
+-          <RealtimeDataPanel
+-            domain="government"
+-            data={realtimeData}
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            insights={insights}
+-            compact
+-          />
+-        </div>
+-
+-        <div id="government-main" className="min-w-0">
+-          <CivicPane active={active} onNavigateType={onNavigateType} />
+-        </div>
++        <TownClerkVault />
+       </NorthStarFrame>
+-
+-      <MobileTabBar
+-        tabs={[
+-          { id: 'overview', label: 'Ops', icon: Landmark },
+-          { id: 'permits', label: 'Permits', icon: MTabPermit },
+-          { id: 'works', label: 'PW', icon: MTabPW },
+-          { id: 'records', label: 'Records', icon: MTabRec },
+-          { id: 'court', label: 'Court', icon: MTabCourt },
+-          { id: 'bills', label: 'Bills', icon: MTabBills },
+-          { id: 'alerts', label: 'Alerts', icon: MTabAlert },
+-        ]}
+-        active={active}
+-        onSelect={(id) => go(id as GovView)}
+-      />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/government/TownClerkVault.tsx b/concord-frontend/components/government/TownClerkVault.tsx
+new file mode 100644
+index 0000000000..994c6ca9ca
+--- /dev/null
++++ b/concord-frontend/components/government/TownClerkVault.tsx
+@@ -0,0 +1,1092 @@
++'use client';
++
++import Link from 'next/link';
++
++/**
++ * Government — The Town Clerk's Vault (approved Ramaj 2026-12-22
++ * 11:32 ET). Municipal record-book vault: archival paper, vault-green
++ * spines with gilt labels, brass index tabs, deep civic green sole
++ * action. Practice space — nothing here is filed with any agency;
++ * register stamps derive from real practice-record status and counts
++ * reconcile to the register total.
++ */
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++const GREEN = '#175C3A';
++const BRASS = '#B08A3C';
++const INK = '#2B2A22';
++const ROOMS = ['Oversight', 'Congress', '311/Permits', 'Case Files', 'Open Data'] as const;
++type Room = (typeof ROOMS)[number];
++
++const panel = 'rounded-2xl border border-[#D8CFB4] bg-[#FCF8EC] p-4 shadow-sm';
++const input = 'min-h-11 w-full rounded-lg border border-[#C9BC93] bg-white/80 px-3 py-2 text-[14px] text-[#2B2A22] placeholder:text-[#8A8168]';
++const primary = 'min-h-11 rounded-lg px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-50';
++const ghost = 'min-h-11 rounded-lg border border-[#175C3A]/50 px-4 py-2 text-sm font-bold text-[#175C3A] disabled:opacity-50';
++const smallGhost = 'min-h-11 rounded-lg border border-[#175C3A]/40 px-3 py-1.5 text-[13px] font-bold text-[#175C3A] disabled:opacity-50';
++
++async function run(action: string, input: Record<string, unknown> = {}) {
++  const res = await lensRun({ domain: 'government', action, input, inlineError: true } as never);
++  if (!res.data?.ok) {
++    throw new Error(res.data?.message || res.data?.error || `${action} failed`);
++  }
++  return res.data.result as Record<string, any>;
++}
++const fmtDate = (v?: string | null) => {
++  if (!v) return '—';
++  const d = new Date(v);
++  return Number.isNaN(d.getTime()) ? String(v).slice(0, 10)
++    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
++};
++const money = (v: unknown) => `$${Number(v || 0).toFixed(2)}`;
++// External-source refusals are shown plainly: never echo env-var names,
++// private IPs, hostnames or raw upstream bodies into the register.
++function plainExternalError(msg: unknown): string {
++  const m = String(msg || '');
++  if (/env var|API_KEY|not configured/i.test(m)) return 'not configured on this server (an operator API key is required). Nothing is invented in its place.';
++  if (/private|resolves to|ECONN|ETIMEDOUT|fetch failed|network|hostname/i.test(m)) return 'the source could not be reached from this server just now. Nothing is invented in its place.';
++  return m.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]').slice(0, 240);
++}
++function download(filename: string, content: string) {
++  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  URL.revokeObjectURL(url);
++}
++function StampChip({ stamp }: { stamp: string }) {
++  const cls = stamp === 'In review' ? 'bg-[#DDEBD9] text-[#175C3A]'
++    : stamp === 'Waiting on you' ? 'bg-[#F3E3BC] text-[#7A5A14]'
++    : stamp === 'Closed' ? 'bg-[#E4E0D2] text-[#5C5747]'
++    : 'bg-[#E9E4D2] text-[#4A4636]';
++  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-bold ${cls}`}>
++    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{stamp}</span>;
++}
++
++export function TownClerkVault() {
++  const [board, setBoard] = useState<any>(null);
++  const [tab, setTab] = useState<Room>('Case Files');
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [page, setPage] = useState(1);
++  const [selectedId, setSelectedId] = useState('');
++  const [external, setExternal] = useState<Record<string, any>>({});
++  const [foia, setFoia] = useState({ agency: '', subject: '', body: '' });
++  const [sr, setSr] = useState({ category: 'pothole', description: '', address: '', lat: '', lng: '', priority: 'medium' });
++  const [srStatus, setSrStatus] = useState<Record<string, string>>({});
++  const [srDept, setSrDept] = useState<Record<string, string>>({});
++  const [dept, setDept] = useState({ name: '', shortCode: '', head: '' });
++  const [rule, setRule] = useState({ category: 'pothole', departmentId: '' });
++  const [permit, setPermit] = useState({ applicantName: '', applicantEmail: '', kind: 'fence', description: '', siteAddress: '', feeUsd: '0' });
++  const [denyReason, setDenyReason] = useState('');
++  const [insp, setInsp] = useState({ permitId: '', kind: 'framing', date: '', inspectorName: '' });
++  const [fine, setFine] = useState({ payerName: '', reason: '', amountUsd: '', caseNumber: '' });
++  const [asset, setAsset] = useState({ kind: 'streetlight', label: '', lat: '', lng: '', condition: 'good' });
++  const [maintWork, setMaintWork] = useState('');
++  const [repsQuery, setRepsQuery] = useState('');
++  const [billTopic, setBillTopic] = useState('');
++  const [adv, setAdv] = useState({ billId: '', billTitle: '', stance: 'support', channel: 'comment', message: '', representative: '' });
++  const [meeting, setMeeting] = useState({ title: '', body: 'city_council', scheduledAt: '', location: '', agenda: '' });
++  const [minutes, setMinutes] = useState<Record<string, string>>({});
++  const [voter, setVoter] = useState({ fullName: '', residentialAddress: '', dateOfBirth: '', stateCode: 'NY', partyPreference: 'unaffiliated', mailInRequested: false });
++  const [electionState, setElectionState] = useState('NY');
++  const [pollAddress, setPollAddress] = useState('');
++  const [budgetYear, setBudgetYear] = useState(String(new Date().getFullYear() - 1));
++  const [coords, setCoords] = useState({ lat: '41.70', lng: '-73.93' });
++  const [sub, setSub] = useState({ subjectKind: 'permit', subjectId: '', channel: 'email', contact: '' });
++  const [docForm, setDocForm] = useState({ title: '', category: 'application_form', bodyText: '' });
++  const [sign, setSign] = useState({ signerName: '', signerEmail: '', typedSignature: '' });
++  const [dataQuery, setDataQuery] = useState('');
++  const [importText, setImportText] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const b = await run('vault-board');
++      setBoard(b);
++      return b;
++    } catch (e) {
++      const msg = e instanceof Error ? e.message : '';
++      if (/guest|sign up|sign in/i.test(msg)) {
++        // Signed-out visitors get the honest empty register, not a
++        // stuck loading sheet. Signed-in failures still surface.
++        const empty = { viewer: { signedIn: false }, register: [],
++          queue: { received: 0, inReview: 0, waiting: 0, closed: 0, closedThisWeek: 0, total: 0 },
++          counts: {}, books: {}, departments: [], routingRules: [], serviceRequests: [],
++          permits: [], inspections: [], assets: [], fines: [], payments: [], meetings: [],
++          advocacy: [], documents: [], notifications: [], foia: [], registration: null };
++        setBoard(empty);
++        return empty;
++      }
++      throw e;
++    }
++  }, []);
++  useEffect(() => {
++    load().catch((e) => setError(e instanceof Error ? e.message : 'Vault could not be opened.'));
++  }, [load]);
++
++  async function act(fn: () => Promise<any>, note?: string) {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (r?.board) setBoard(r.board); else await load();
++      setNotice(r?.note || note || 'Logged — practice copy.');
++      return r;
++    } catch (e) {
++      setError(e instanceof Error ? e.message : 'That did not save.');
++      return null;
++    } finally { setBusy(false); }
++  }
++  async function externalLoad(key: string, fn: () => Promise<any>) {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      setExternal((x) => ({ ...x, [key]: r }));
++      return r;
++    } catch (e) {
++      const msg = e instanceof Error ? e.message : 'Source unavailable.';
++      setExternal((x) => ({ ...x, [key]: { error: msg } }));
++      return null;
++    } finally { setBusy(false); }
++  }
++
++  const register: any[] = board?.register || [];
++  const filtered = useMemo(() => {
++    const q = search.trim().toLowerCase();
++    if (!q) return register;
++    return register.filter((e) => [e.recordNo, e.title, e.subtitle, e.kind, e.stamp]
++      .join(' ').toLowerCase().includes(q));
++  }, [register, search]);
++  const pageSize = 7;
++  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
++  const safePage = Math.min(page, pages);
++  const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
++  const selected = register.find((e) => e.id === selectedId) || pageRows[0] || null;
++  const queue = board?.queue || { received: 0, inReview: 0, waiting: 0, closed: 0, closedThisWeek: 0, total: 0 };
++  const counts = board?.counts || {};
++  const books = board?.books || {};
++
++  if (!board) {
++    return <section aria-label="Government Town Clerk Vault" className="rounded-3xl bg-[#F3EDD8] p-6 text-[#2B2A22]">
++      <p className="font-serif text-xl">Opening the vault register…</p>
++      {error && <p role="alert" className="mt-2 text-sm font-bold text-red-800">{error}</p>}
++    </section>;
++  }
++
++  const bookRows: { spine: string; title: string; hint: string; count: number; room: Room }[] = [
++    { spine: 'FOIA', title: 'FOIA drafts', hint: 'Drafts only — never sent from here', count: books.foia || 0, room: 'Oversight' },
++    { spine: 'CONGRESS', title: 'Advocacy actions', hint: 'Your recorded calls, comments & letters', count: books.advocacy || 0, room: 'Congress' },
++    { spine: '311', title: '311 requests', hint: 'Practice service requests by topic', count: books.requests311 || 0, room: '311/Permits' },
++    { spine: 'PERMITS', title: 'Permits', hint: 'Practice permit desk', count: books.permits || 0, room: '311/Permits' },
++    { spine: 'CASE FILES', title: 'Case files', hint: 'Open register, right page', count: books.caseFiles || 0, room: 'Case Files' },
++    { spine: 'OPEN DATA', title: 'Documents', hint: 'Practice forms & datasets', count: books.documents || 0, room: 'Open Data' },
++  ];
++
++  return (
++    <section aria-label="Government Town Clerk Vault"
++      className="rounded-3xl bg-[#F3EDD8] p-3 text-[#2B2A22] sm:p-5 [&_h3]:font-serif">
++      <nav aria-label="Vault rooms" className="flex flex-wrap items-center gap-1 border-b border-[#D8CFB4] pb-3">
++        {ROOMS.map((r) => (
++          <button key={r} type="button" onClick={() => setTab(r)}
++            aria-current={tab === r ? 'page' : undefined}
++            className={`min-h-11 rounded-t-lg px-4 py-2 font-serif text-[17px] ${tab === r
++              ? 'border-b-[3px] font-black text-[#175C3A]' : 'text-[#4A4636] hover:text-[#175C3A]'}`}
++            style={tab === r ? { borderColor: GREEN } : undefined}>{r}</button>
++        ))}
++        <span className="ml-auto font-mono text-[12px] text-[#6B6450]">
++          {counts.register || 0} register entries · {counts.unreadNotifications || 0} unread notices
++        </span>
++      </nav>
++
++      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#C9BC93] bg-[#FBF6E3] px-4 py-3">
++        <p className="min-w-0 flex-1 text-[15px]">
++          <strong>Practice space — not an official government site. Nothing here is filed with any agency.</strong>{' '}
++          <span className="opacity-80">Prepare here, then review and send it yourself on the official site.</span>
++        </p>
++        <span aria-label="Sandbox stamp"
++          className="rotate-[-4deg] rounded border-[3px] border-[#175C3A] px-3 py-1 font-mono text-sm font-black tracking-widest text-[#175C3A] opacity-80">
++          SANDBOX</span>
++      </div>
++      {!board.viewer?.signedIn && (
++        <p role="alert" className="mt-3 rounded-xl bg-[#F3E3BC] px-4 py-3 text-sm font-bold">
++          Sign in to keep practice records. The register below is empty for signed-out visitors — nothing is invented to fill it.
++        </p>
++      )}
++      {notice && <p role="status" className="mt-3 rounded-xl bg-white/70 px-4 py-2.5 text-sm font-bold">{notice}</p>}
++      {error && <p role="alert" className="mt-3 rounded-xl bg-[#F3E3BC] px-4 py-2.5 text-sm font-bold text-[#7A5A14]">{error}</p>}
++
++      {tab === 'Case Files' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
++          <div className="grid overflow-hidden rounded-[20px] border-[6px] border-[#1E4630] bg-[#FCF8EC] shadow-lg lg:grid-cols-[340px_minmax(0,1fr)]">
++            <div className="border-b border-[#D8CFB4] p-5 lg:border-b-0 lg:border-r">
++              <h3 className="text-[26px] font-black leading-tight">Index of record books</h3>
++              <p className="mt-1 text-sm opacity-75">Bound volumes, kept in order. Counts are your practice records only.</p>
++              <label className="mt-4 block">
++                <span className="sr-only">Search the records</span>
++                <input aria-label="Search the records" className={input} value={search}
++                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
++                  placeholder="Search the records" />
++              </label>
++              <div className="mt-3 divide-y divide-[#E3D9BC]">
++                {bookRows.map((b) => (
++                  <button key={b.title} type="button" onClick={() => setTab(b.room)}
++                    className={`flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left ${b.room === 'Case Files' ? 'bg-[#EAF0DC]' : 'hover:bg-[#F3EDD8]'}`}>
++                    <span aria-hidden className="flex h-14 w-8 shrink-0 items-center justify-center rounded-sm bg-[#1E4630] font-mono text-[9px] font-black tracking-widest text-[#E8D9A8] [writing-mode:vertical-rl]">
++                      {b.spine}</span>
++                    <span className="min-w-0 flex-1">
++                      <span className="block font-serif text-[17px] font-bold">{b.title}
++                        {b.room === 'Case Files' && <span className="ml-2 rounded-full bg-[#DDEBD9] px-2 py-0.5 text-[11px] font-bold text-[#175C3A]">You are here</span>}
++                      </span>
++                      <span className="block text-[13px] opacity-70">{b.hint}</span>
++                    </span>
++                    <span className="font-mono text-[15px]">{b.count}</span>
++                  </button>
++                ))}
++              </div>
++              <p className="mt-4 text-center text-[13px] italic opacity-70">
++                Volumes are shelved A to Z. Counts update when a book is closed.</p>
++            </div>
++
++            <div className="relative min-w-0 p-5">
++              <div className="flex flex-wrap items-start gap-3">
++                <div className="min-w-0 flex-1">
++                  <h3 className="text-[30px] font-black leading-tight">Case register{' '}
++                    <span className="align-middle rounded-full bg-[#DDEBD9] px-2.5 py-1 text-[12px] font-bold text-[#175C3A]">Case Files</span>
++                  </h3>
++                  <p className="text-sm opacity-75">Ruled register · Newest first · practice copies only</p>
++                </div>
++                <span aria-label="Logged practice copy stamp"
++                  className="rotate-[-6deg] rounded border-[3px] border-[#9C4A2F] px-3 py-1 text-center font-mono text-[12px] font-black leading-tight text-[#9C4A2F] opacity-80">
++                  LOGGED —<br />practice copy</span>
++              </div>
++
++              <p className="mt-4 font-serif text-[19px]">
++                <strong className="text-[26px]">{queue.inReview}</strong> in review ·{' '}
++                <strong className="text-[26px]">{queue.waiting}</strong> waiting on you ·{' '}
++                <strong className="text-[26px]">{queue.closedThisWeek}</strong> closed this week
++                <span className="ml-2 text-[13px] opacity-70">
++                  (of {queue.total} register entries: {queue.received} received · {queue.inReview} in review · {queue.waiting} waiting · {queue.closed} closed)
++                </span>
++              </p>
++              <div aria-hidden className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#E4DCC2]">
++                {queue.total > 0 && <>
++                  <span style={{ width: `${(queue.inReview / queue.total) * 100}%`, backgroundColor: GREEN }} />
++                  <span style={{ width: `${(queue.waiting / queue.total) * 100}%`, backgroundColor: BRASS }} />
++                  <span style={{ width: `${(queue.closed / queue.total) * 100}%`, backgroundColor: '#A79E83' }} />
++                  <span style={{ width: `${(queue.received / queue.total) * 100}%`, backgroundColor: '#D8CFB4' }} />
++                </>}
++              </div>
++
++              {filtered.length === 0 ? (
++                <div className="mt-6 rounded-xl border border-dashed border-[#C9BC93] p-6 text-center">
++                  <p className="font-serif text-xl font-bold">No case entries yet.</p>
++                  <p className="mt-1 text-sm opacity-75">
++                    {search ? 'No practice record matches that search.' :
++                      'Prepare a 311 request, draft a FOIA request, or apply for a practice permit — each becomes a ruled line here.'}
++                  </p>
++                  <button type="button" className={`${primary} mt-4`} style={{ backgroundColor: GREEN }}
++                    onClick={() => setTab('311/Permits')}>Prepare my 311 request</button>
++                </div>
++              ) : (
++                <>
++                  <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-[#C9BC93] pb-1 font-mono text-[11px] uppercase tracking-wider opacity-60 sm:grid-cols-[112px_minmax(0,1fr)_auto_90px]">
++                    <span className="hidden sm:block">Record No.</span><span>Case</span><span>Status</span>
++                    <span className="hidden text-right sm:block">Date</span>
++                  </div>
++                  <ul className="divide-y divide-[#E3D9BC]">
++                    {pageRows.map((e) => (
++                      <li key={e.kind + e.id}>
++                        <button type="button" onClick={() => setSelectedId(e.id)}
++                          aria-label={`Select ${e.recordNo} ${e.title}`}
++                          className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-3 text-left sm:grid-cols-[112px_minmax(0,1fr)_auto_90px] ${selected?.id === e.id ? 'bg-[#F3E3BC]/70 shadow-[inset_4px_0_0_#B08A3C]' : 'hover:bg-[#F3EDD8]'}`}>
++                          <span className="hidden break-all font-mono text-[12.5px] sm:block">
++                            {e.overdue && <span aria-label="Overdue flag" className="mr-1 text-red-700">⚑</span>}
++                            {e.recordNo}</span>
++                          <span className="min-w-0">
++                            <span className="block break-words font-serif text-[16.5px] font-bold leading-snug">
++                              {e.flag && <span className="mr-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[12px] font-black text-red-800">{e.flag}</span>}
++                              {e.title}</span>
++                            <span className="block truncate text-[13px] opacity-70">{e.subtitle}</span>
++                            <span className="block font-mono text-[11.5px] opacity-60 sm:hidden">{e.recordNo} · {fmtDate(e.date)}</span>
++                          </span>
++                          <StampChip stamp={e.stamp} />
++                          <span className={`hidden text-right text-[13.5px] sm:block ${e.overdue ? 'font-black text-red-800' : ''}`}>{fmtDate(e.date)}</span>
++                        </button>
++                      </li>
++                    ))}
++                  </ul>
++                  <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
++                    <span>Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–{Math.min(filtered.length, safePage * pageSize)} of {filtered.length}
++                      {search ? ` matching “${search}”` : ''} · Sorted by date</span>
++                    <span className="ml-auto flex items-center gap-2">
++                      <button type="button" className={smallGhost} disabled={safePage <= 1}
++                        onClick={() => setPage(safePage - 1)}>Previous page</button>
++                      <span className="font-mono">Page {safePage} of {pages}</span>
++                      <button type="button" className={smallGhost} disabled={safePage >= pages}
++                        onClick={() => setPage(safePage + 1)}>Next page</button>
++                    </span>
++                  </div>
++                  {selected && (
++                    <div className="mt-4 rounded-xl border border-[#C9BC93] bg-[#FBF6E3] p-4">
++                      <p className="font-mono text-[12px] uppercase tracking-wider opacity-60">
++                        Selected · {selected.recordNo} · raw status {String(selected.rawStatus).replace(/_/g, ' ')}</p>
++                      <p className="mt-1 font-serif text-xl font-black">{selected.title}</p>
++                      <p className="mt-1 text-sm">{selected.detail}</p>
++                      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                        <StampChip stamp={selected.stamp} />
++                        {selected.flag && <span className="rounded bg-red-100 px-2 py-1 text-[12px] font-black text-red-800">{selected.flag}</span>}
++                        <span className="opacity-70">Logged {fmtDate(selected.date)} — practice copy, not filed.</span>
++                      </p>
++                    </div>
++                  )}
++                </>
++              )}
++            </div>
++          </div>
++
++          <aside className="space-y-4">
++            <div className={panel}>
++              <h3 className="text-[22px] font-black">Next step</h3>
++              <p className="mt-1 text-sm">Start a new 311 request in plain language. Prepare it here first.</p>
++              <button type="button" className={`${primary} mt-3 w-full`} style={{ backgroundColor: GREEN }}
++                onClick={() => setTab('311/Permits')}>Prepare my 311 request →</button>
++              <p className="mt-2 text-[13px] opacity-80">
++                You will review and send it yourself on the official site — nothing is filed here.</p>
++            </div>
++            <div className={panel}>
++              <h3 className="text-[20px] font-black">Oversight snapshot</h3>
++              <div className="mt-2 grid grid-cols-2 divide-x divide-[#D8CFB4] text-center">
++                <p><span className="block font-serif text-[34px] font-black">{queue.inReview + queue.waiting + queue.received}</span>
++                  <span className="text-[13px]">Open practice entries</span></p>
++                <p><span className="block font-serif text-[34px] font-black">{queue.closedThisWeek}</span>
++                  <span className="text-[13px]">Closed this week</span></p>
++              </div>
++              <p className="mt-2 text-[12.5px] opacity-70">Source: your practice register above ({queue.total} entries). Not agency caseload figures.</p>
++              <button type="button" className={`${smallGhost} mt-2`} onClick={() => setTab('Oversight')}>Open Oversight</button>
++            </div>
++            <div className={panel}>
++              <h3 className="text-[20px] font-black">Congress tracker</h3>
++              {board.advocacy?.length ? board.advocacy.slice(0, 3).map((a: any) => (
++                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                  <span className="font-mono text-[12px]">{a.billId}</span>
++                  <span className="min-w-0 flex-1 truncate">{a.billTitle || a.message || a.channel}</span>
++                  <span className="rounded-full bg-[#EAF0DC] px-2 py-0.5 text-[12px] font-bold text-[#175C3A]">{a.stance}</span>
++                </p>
++              )) : <p className="mt-1 text-sm opacity-75">No advocacy actions recorded yet. Live bills load from Congress.gov in the Congress room when configured.</p>}
++              <button type="button" className={`${smallGhost} mt-2`} onClick={() => setTab('Congress')}>Open Congress</button>
++            </div>
++            <div className={panel}>
++              <h3 className="text-[20px] font-black">Open Data</h3>
++              <p className="mt-1 text-sm">{counts.documents || 0} practice document(s) on the shelf.
++                Dataset search reads data.gov when this server is configured; nothing is invented when it is not.</p>
++              <button type="button" className={`${smallGhost} mt-2`} onClick={() => setTab('Open Data')}>Open datasets & documents</button>
++            </div>
++          </aside>
++        </div>
++      )}
++
++      {tab === 'Oversight' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('foia-create', foia), 'FOIA draft logged — practice copy, not sent to the agency.');
++            if (r) setFoia({ agency: '', subject: '', body: '' }); }}>
++            <h3 className="text-[22px] font-black">FOIA drafts ({counts.foia || 0})</h3>
++            <p className="mt-1 text-sm opacity-80">Draft a records request here. It is <strong>not sent</strong> — file it yourself through the agency&apos;s official channel.</p>
++            <div className="mt-3 grid gap-2">
++              <input aria-label="FOIA agency" required className={input} value={foia.agency}
++                onChange={(e) => setFoia({ ...foia, agency: e.target.value })} placeholder="Agency" />
++              <input aria-label="FOIA subject" required className={input} value={foia.subject}
++                onChange={(e) => setFoia({ ...foia, subject: e.target.value })} placeholder="Subject" />
++              <textarea aria-label="FOIA body" required className={input} rows={3} value={foia.body}
++                onChange={(e) => setFoia({ ...foia, body: e.target.value })} placeholder="Records requested…" />
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Save FOIA draft</button>
++            {(board.foia || []).map((f: any) => (
++              <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <strong>{f.subject}</strong><span className="opacity-70">{f.agency} · draft {fmtDate(f.submittedAt)} · not sent</span>
++                <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                  aria-label={`Delete FOIA draft ${f.subject}`}
++                  onClick={() => void act(() => run('foia-delete', { id: f.id }), 'FOIA draft removed.')}>Delete</button>
++              </p>
++            ))}
++          </form>
++
++          <div className={panel}>
++            <h3 className="text-[22px] font-black">Federal spending snapshot</h3>
++            <p className="mt-1 text-sm opacity-80">USAspending.gov budget functions, loaded on request with source and fiscal year. State/local budgets are not centrally aggregated — no hardcoded tables.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <input aria-label="Budget fiscal year" className={`${input} max-w-[160px]`} value={budgetYear}
++                onChange={(e) => setBudgetYear(e.target.value)} inputMode="numeric" />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('budget', () => run('budget-breakdown', { scope: 'federal', year: Number(budgetYear) }))}>
++                Load federal spending</button>
++            </div>
++            {external.budget?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">{plainExternalError(external.budget.error)}</p>}
++            {external.budget?.categories && (
++              <div className="mt-3">
++                <p className="text-sm font-bold">FY{external.budget.year} · total ${Number(external.budget.totalBillions).toFixed(1)}B · source {external.budget.source}
++                  {external.budget.note ? ` · ${external.budget.note}` : ''}</p>
++                {external.budget.categories.slice(0, 8).map((c: any) => (
++                  <p key={c.name} className="mt-1 flex flex-wrap gap-2 border-b border-[#E3D9BC] py-1 text-sm">
++                    <span className="min-w-0 flex-1">{c.name}</span>
++                    <span className="font-mono">${Number(c.amountBillions).toFixed(1)}B · {Number(c.pctOfTotal).toFixed(1)}%</span>
++                    <span className="font-mono opacity-70">{c.yoyChangePct == null ? 'YoY —' : `YoY ${Number(c.yoyChangePct).toFixed(1)}%`}</span>
++                  </p>
++                ))}
++              </div>
++            )}
++            <h3 className="mt-6 text-[22px] font-black">Weather & civic alerts (NWS)</h3>
++            <div className="mt-2 flex flex-wrap gap-2">
++              <input aria-label="Alert latitude" className={`${input} max-w-[140px]`} value={coords.lat}
++                onChange={(e) => setCoords({ ...coords, lat: e.target.value })} />
++              <input aria-label="Alert longitude" className={`${input} max-w-[140px]`} value={coords.lng}
++                onChange={(e) => setCoords({ ...coords, lng: e.target.value })} />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('alerts', () => run('alerts-current', { lat: Number(coords.lat), lng: Number(coords.lng) }))}>
++                Load NWS alerts</button>
++            </div>
++            {external.alerts && (external.alerts.alerts?.length
++              ? external.alerts.alerts.map((a: any) => (
++                <p key={a.id} className="mt-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                  <strong>{a.title}</strong> · {a.severity} · {a.area} · source {a.source} · expires {fmtDate(a.expiresAt)}</p>))
++              : <p className="mt-2 text-sm">{external.alerts.error
++                ? `NWS alerts unavailable right now — ${plainExternalError(external.alerts.error)}`
++                : `No active NWS alerts at ${coords.lat}, ${coords.lng} (source: NWS, checked just now).`}</p>)}
++          </div>
++
++          <div className={panel}>
++            <h3 className="text-[22px] font-black">Notices ({counts.unreadNotifications || 0} unread)</h3>
++            <p className="mt-1 text-sm opacity-80">In-vault notices from your practice records. Subscriptions record a contact preference here — the vault itself sends no email or SMS.</p>
++            {(board.notifications || []).slice(0, 8).map((n: any) => (
++              <p key={n.id} className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${n.read ? 'bg-[#F3EDD8] opacity-70' : 'bg-[#EAF0DC]'}`}>
++                <span className="min-w-0 flex-1">{n.message} <span className="opacity-60">· {fmtDate(n.createdAt)}</span></span>
++                {!n.read && <button type="button" className="font-bold underline" disabled={busy}
++                  aria-label={`Mark notice read ${n.message}`}
++                  onClick={() => void act(() => run('notifications-mark-read', { id: n.id }), 'Notice marked read.')}>Mark read</button>}
++              </p>
++            ))}
++            {!(board.notifications || []).length && <p className="mt-2 text-sm opacity-75">No notices yet — status changes on practice permits and 311 requests log one here.</p>}
++            <button type="button" disabled={busy} className={`${smallGhost} mt-3`}
++              onClick={() => void act(() => run('notifications-mark-read', {}), 'All notices marked read.')}>Mark all read</button>
++            <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={async (e) => { e.preventDefault();
++              await act(() => run('notifications-subscribe', sub), 'Subscription recorded in the vault — nothing is sent from here.'); }}>
++              <select aria-label="Subscription subject kind" className={input} value={sub.subjectKind}
++                onChange={(e) => setSub({ ...sub, subjectKind: e.target.value })}>
++                <option value="permit">Permit</option><option value="service_request">311 request</option>
++                <option value="fine">Fine</option><option value="court_case">Court case</option>
++              </select>
++              <input aria-label="Subscription subject id" required className={input} value={sub.subjectId}
++                onChange={(e) => setSub({ ...sub, subjectId: e.target.value })} placeholder="Record id" />
++              <select aria-label="Subscription channel" className={input} value={sub.channel}
++                onChange={(e) => setSub({ ...sub, channel: e.target.value })}>
++                <option value="email">Email preference</option><option value="sms">SMS preference</option><option value="both">Both</option>
++              </select>
++              <input aria-label="Subscription contact" required className={input} value={sub.contact}
++                onChange={(e) => setSub({ ...sub, contact: e.target.value })} placeholder="Contact (stored, not messaged)" />
++              <button type="submit" disabled={busy} className={ghost}>Record subscription</button>
++            </form>
++          </div>
++
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('assets-add', { ...asset, lat: Number(asset.lat), lng: Number(asset.lng) }), 'Asset logged in the practice register.');
++            if (r) setAsset({ ...asset, label: '', lat: '', lng: '' }); }}>
++            <h3 className="text-[22px] font-black">Town assets ({counts.assets || 0})</h3>
++            <p className="mt-1 text-sm opacity-80">Streetlights, hydrants, signs — your practice inventory, not a city asset system.</p>
++            <div className="mt-3 grid gap-2 sm:grid-cols-2">
++              <select aria-label="Asset kind" className={input} value={asset.kind}
++                onChange={(e) => setAsset({ ...asset, kind: e.target.value })}>
++                {['streetlight', 'hydrant', 'sign', 'road_segment', 'park_bench', 'bus_stop', 'trash_can', 'traffic_signal', 'manhole']
++                  .map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
++              </select>
++              <input aria-label="Asset label" className={input} value={asset.label}
++                onChange={(e) => setAsset({ ...asset, label: e.target.value })} placeholder="Label" />
++              <input aria-label="Asset latitude" required className={input} value={asset.lat}
++                onChange={(e) => setAsset({ ...asset, lat: e.target.value })} placeholder="Latitude" />
++              <input aria-label="Asset longitude" required className={input} value={asset.lng}
++                onChange={(e) => setAsset({ ...asset, lng: e.target.value })} placeholder="Longitude" />
++              <select aria-label="Asset condition" className={input} value={asset.condition}
++                onChange={(e) => setAsset({ ...asset, condition: e.target.value })}>
++                {['good', 'fair', 'poor', 'broken'].map((c) => <option key={c} value={c}>{c}</option>)}
++              </select>
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Log asset</button>
++            <input aria-label="Maintenance work" className={`${input} mt-4`} value={maintWork}
++              onChange={(e) => setMaintWork(e.target.value)} placeholder="Maintenance work to log against an asset below" />
++            {(board.assets || []).map((a: any) => (
++              <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <strong>{a.label || a.kind}</strong>
++                <span className={a.condition === 'broken' || a.condition === 'poor' ? 'font-black text-red-800' : 'opacity-70'}>
++                  {a.kind.replace(/_/g, ' ')} · {a.condition} · {(a.maintenanceLog || []).length} maintenance entr{(a.maintenanceLog || []).length === 1 ? 'y' : 'ies'}</span>
++                <button type="button" className="ml-auto font-bold underline" disabled={busy || !maintWork.trim()}
++                  aria-label={`Log maintenance for ${a.label || a.kind}`}
++                  onClick={() => void act(() => run('assets-log-maintenance', { id: a.id, work: maintWork }), 'Maintenance logged.')}>Log maintenance</button>
++                <button type="button" className="font-bold underline" disabled={busy}
++                  aria-label={`Delete asset ${a.label || a.kind}`}
++                  onClick={() => void act(() => run('assets-delete', { id: a.id }), 'Asset removed.')}>Delete</button>
++              </p>
++            ))}
++          </form>
++        </div>
++      )}
++
++      {tab === 'Congress' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[22px] font-black">Representatives & bills</h3>
++            <p className="mt-1 text-sm opacity-80">Live from api.congress.gov when this server has a key; otherwise the refusal is shown plainly and nobody is invented.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <input aria-label="Address or ZIP" className={`${input} min-w-[200px] flex-1`} value={repsQuery}
++                onChange={(e) => setRepsQuery(e.target.value)} placeholder="Address or ZIP (state resolved)" />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('reps', () => run('representatives-find', { address: repsQuery }))}>
++                Find representatives</button>
++            </div>
++            {external.reps?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Representatives unavailable: {plainExternalError(external.reps.error)}</p>}
++            {external.reps?.representatives && (
++              <div className="mt-2">
++                <p className="text-sm font-bold">{external.reps.total} current federal member(s) for {external.reps.state} · source {external.reps.source}</p>
++                {external.reps.representatives.slice(0, 12).map((m: any) => (
++                  <p key={m.bioguideId || m.name} className="mt-1 border-b border-[#E3D9BC] py-1 text-sm">
++                    <strong>{m.name}</strong> · {m.office} · {m.partyName || m.party}
++                    {m.district ? ` · district ${m.district}` : ''} · term {m.termStart || '—'}–{m.termEnd || '—'}</p>
++                ))}
++                <p className="mt-1 text-[12.5px] opacity-70">{external.reps.notes}</p>
++              </div>
++            )}
++            <div className="mt-5 flex flex-wrap gap-2">
++              <input aria-label="Bill topic" className={`${input} min-w-[200px] flex-1`} value={billTopic}
++                onChange={(e) => setBillTopic(e.target.value)} placeholder="Bill topic filter (optional)" />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('bills', () => run('bills-list', { topic: billTopic, limit: 10 }))}>
++                Load recent bills</button>
++            </div>
++            {external.bills?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Bills unavailable: {plainExternalError(external.bills.error)}</p>}
++            {external.bills?.bills && (
++              <div className="mt-2">
++                <p className="text-sm font-bold">{external.bills.bills.length} shown of {external.bills.total} · source {external.bills.source}</p>
++                {external.bills.bills.map((b: any) => (
++                  <p key={b.billId} className="mt-1 border-b border-[#E3D9BC] py-1 text-sm">
++                    <span className="font-mono text-[12px]">{b.type} {b.number}</span> <strong>{b.title}</strong>
++                    <span className="block opacity-70">{b.originChamber || ''} · latest: {b.latestAction || '—'} {b.latestActionDate ? `(${b.latestActionDate})` : ''}</span>
++                  </p>
++                ))}
++              </div>
++            )}
++          </div>
++
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('advocacy-record', adv), 'Advocacy action recorded in your register — nothing was sent to Congress from here.');
++            if (r) setAdv({ ...adv, message: '' }); }}>
++            <h3 className="text-[22px] font-black">Advocacy log ({counts.advocacy || 0})</h3>
++            <p className="mt-1 text-sm opacity-80">Record a call, comment, email or letter <em>you</em> made. The vault sends nothing; tally counts only your recorded actions.</p>
++            <div className="mt-3 grid gap-2 sm:grid-cols-2">
++              <input aria-label="Advocacy bill id" required className={input} value={adv.billId}
++                onChange={(e) => setAdv({ ...adv, billId: e.target.value })} placeholder="Bill id, e.g. HR1234-119" />
++              <input aria-label="Advocacy bill title" className={input} value={adv.billTitle}
++                onChange={(e) => setAdv({ ...adv, billTitle: e.target.value })} placeholder="Bill title" />
++              <select aria-label="Advocacy stance" className={input} value={adv.stance}
++                onChange={(e) => setAdv({ ...adv, stance: e.target.value })}>
++                <option value="support">Support</option><option value="oppose">Oppose</option><option value="comment">Comment</option>
++              </select>
++              <select aria-label="Advocacy channel" className={input} value={adv.channel}
++                onChange={(e) => setAdv({ ...adv, channel: e.target.value })}>
++                <option value="comment">Comment</option><option value="call">Call</option>
++                <option value="email">Email</option><option value="letter">Letter</option>
++              </select>
++              <input aria-label="Advocacy representative" className={input} value={adv.representative}
++                onChange={(e) => setAdv({ ...adv, representative: e.target.value })} placeholder="Representative (optional)" />
++              <input aria-label="Advocacy message" className={input} value={adv.message}
++                onChange={(e) => setAdv({ ...adv, message: e.target.value })} placeholder="Message / notes" />
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Record advocacy action</button>
++            {(board.advocacy || []).map((a: any) => (
++              <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <span className="font-mono text-[12px]">{a.billId}</span>
++                <strong>{a.stance}</strong><span className="opacity-70">via {a.channel} · {fmtDate(a.contactedAt)}{a.representative ? ` · ${a.representative}` : ''}</span>
++                <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                  aria-label={`Delete advocacy ${a.billId}`}
++                  onClick={() => void act(() => run('advocacy-delete', { id: a.id }), 'Advocacy record removed.')}>Delete</button>
++              </p>
++            ))}
++          </form>
++
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('meetings-schedule', {
++              ...meeting, scheduledAt: new Date(meeting.scheduledAt).toISOString(),
++              agenda: meeting.agenda.split(',').map((x) => x.trim()).filter(Boolean),
++            }), 'Meeting logged in the practice register — not an official notice.');
++            if (r) setMeeting({ title: '', body: 'city_council', scheduledAt: '', location: '', agenda: '' }); }}>
++            <h3 className="text-[22px] font-black">Meetings & hearings ({counts.meetings || 0})</h3>
++            <div className="mt-3 grid gap-2 sm:grid-cols-2">
++              <input aria-label="Meeting title" required className={input} value={meeting.title}
++                onChange={(e) => setMeeting({ ...meeting, title: e.target.value })} placeholder="Meeting title" />
++              <select aria-label="Meeting body" className={input} value={meeting.body}
++                onChange={(e) => setMeeting({ ...meeting, body: e.target.value })}>
++                {['city_council', 'planning_commission', 'school_board', 'zoning_board', 'budget_committee', 'public_hearing', 'special_session', 'other']
++                  .map((b) => <option key={b} value={b}>{b.replace(/_/g, ' ')}</option>)}
++              </select>
++              <input aria-label="Meeting date and time" required type="datetime-local" className={input} value={meeting.scheduledAt}
++                onChange={(e) => setMeeting({ ...meeting, scheduledAt: e.target.value })} />
++              <input aria-label="Meeting location" className={input} value={meeting.location}
++                onChange={(e) => setMeeting({ ...meeting, location: e.target.value })} placeholder="Location" />
++              <input aria-label="Meeting agenda" className={`${input} sm:col-span-2`} value={meeting.agenda}
++                onChange={(e) => setMeeting({ ...meeting, agenda: e.target.value })} placeholder="Agenda items, comma separated" />
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Log meeting</button>
++            {(board.meetings || []).map((m: any) => (
++              <div key={m.id} className="mt-3 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <p className="flex flex-wrap items-center gap-2">
++                  <strong>{m.title}</strong>
++                  <span className="opacity-70">{String(m.body).replace(/_/g, ' ')} · {fmtDate(m.scheduledAt)}{m.location ? ` · ${m.location}` : ''} · {(m.agenda || []).length} agenda item(s)</span>
++                </p>
++                {m.minutes
++                  ? <p className="mt-1">Minutes: {m.minutes}</p>
++                  : <div className="mt-2 flex flex-wrap gap-2">
++                      <input aria-label={`Minutes for ${m.title}`} className={`${input} min-w-[200px] flex-1`}
++                        value={minutes[m.id] || ''} onChange={(e) => setMinutes({ ...minutes, [m.id]: e.target.value })}
++                        placeholder="Minutes text" />
++                      <button type="button" className={smallGhost} disabled={busy || !(minutes[m.id] || '').trim()}
++                        onClick={() => void act(() => run('meetings-publish-minutes', { id: m.id, minutes: minutes[m.id] }),
++                          'Minutes published in the practice register.')}>Publish minutes</button>
++                    </div>}
++                <p className="mt-2 flex flex-wrap gap-3">
++                  <button type="button" className="font-bold underline" disabled={busy}
++                    aria-label={`Add ${m.title} to Calendar`}
++                    onClick={() => void act(() => run('vault-calendar', { meetingId: m.id }))}>Add hearing to Calendar</button>
++                  <button type="button" className="font-bold underline" disabled={busy}
++                    aria-label={`Delete meeting ${m.title}`}
++                    onClick={() => void act(() => run('meetings-delete', { id: m.id }), 'Meeting removed.')}>Delete</button>
++                </p>
++              </div>
++            ))}
++          </form>
++
++          <div className={panel}>
++            <h3 className="text-[22px] font-black">Elections & voter practice record</h3>
++            <p className="mt-1 text-sm opacity-80">
++              Election dates and polling places load live from Google Civic when configured — no hardcoded calendar.
++              The registration below is a <strong>practice record only</strong>: do not enter a real date of birth or home
++              address, and nothing is submitted to election officials. Register for real at vote.gov / your state site.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <input aria-label="Election state code" className={`${input} max-w-[110px]`} value={electionState}
++                onChange={(e) => setElectionState(e.target.value.toUpperCase())} maxLength={2} />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('elections', () => run('elections-upcoming', { stateCode: electionState }))}>
++                Load elections</button>
++              <input aria-label="Polling address" className={`${input} min-w-[200px] flex-1`} value={pollAddress}
++                onChange={(e) => setPollAddress(e.target.value)} placeholder="Address for polling lookup" />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('polling', () => run('polling-place-lookup', { address: pollAddress }))}>
++                Find polling place</button>
++            </div>
++            {external.elections?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Elections unavailable: {plainExternalError(external.elections.error)}</p>}
++            {external.elections?.elections && (
++              <p className="mt-2 text-sm">{external.elections.total} election(s) · source {external.elections.source}
++                {external.elections.elections.slice(0, 6).map((e: any) => (
++                  <span key={e.id} className="block border-b border-[#E3D9BC] py-1"><strong>{e.name}</strong> · {e.electionDay}</span>))}
++              </p>
++            )}
++            {external.polling?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Polling lookup unavailable: {plainExternalError(external.polling.error)}</p>}
++            {external.polling?.pollingLocations && (
++              <p className="mt-2 text-sm">Source {external.polling.source}
++                {external.polling.pollingLocations.map((p: any, i: number) => (
++                  <span key={i} className="block border-b border-[#E3D9BC] py-1">
++                    <strong>{p.name}</strong> · {p.line1}, {p.city} {p.state} {p.zip} {p.pollingHours}</span>))}
++                {!external.polling.pollingLocations.length && <span className="block">No polling locations returned for that address.</span>}
++              </p>
++            )}
++            {board.registration ? (
++              <div className="mt-4 rounded-lg bg-[#EAF0DC] px-3 py-3 text-sm">
++                <p><strong>Practice registration on file</strong> · {board.registration.stateCode} · status {board.registration.status}
++                  · logged {fmtDate(board.registration.submittedAt)} · mail-in {board.registration.mailInRequested ? 'requested (practice)' : 'not requested'}.
++                  Name, address and date of birth are never shown in the register or export.</p>
++                <button type="button" disabled={busy} className={`${smallGhost} mt-2`}
++                  onClick={() => void act(() => run('voter-registration-withdraw', {}), 'Practice registration withdrawn and removed.')}>
++                  Withdraw practice registration</button>
++              </div>
++            ) : (
++              <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={async (e) => { e.preventDefault();
++                await act(() => run('voter-registration-submit', voter),
++                  'Practice registration logged — NOT submitted to election officials.'); }}>
++                <input aria-label="Voter full name" required className={input} value={voter.fullName}
++                  onChange={(e) => setVoter({ ...voter, fullName: e.target.value })} placeholder="Full name (practice)" />
++                <input aria-label="Voter residential address" required className={input} value={voter.residentialAddress}
++                  onChange={(e) => setVoter({ ...voter, residentialAddress: e.target.value })} placeholder="Residential address (practice — not real)" />
++                <input aria-label="Voter date of birth" required type="date" className={input} value={voter.dateOfBirth}
++                  onChange={(e) => setVoter({ ...voter, dateOfBirth: e.target.value })} />
++                <input aria-label="Voter state code" required className={input} value={voter.stateCode} maxLength={2}
++                  onChange={(e) => setVoter({ ...voter, stateCode: e.target.value.toUpperCase() })} placeholder="State" />
++                <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
++                  <input type="checkbox" aria-label="Mail-in ballot practice" checked={voter.mailInRequested}
++                    onChange={(e) => setVoter({ ...voter, mailInRequested: e.target.checked })} />
++                  Mail-in ballot (practice)</label>
++                <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: GREEN }}>
++                  Save practice registration</button>
++              </form>
++            )}
++          </div>
++        </div>
++      )}
++
++      {tab === '311/Permits' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('service-requests-create', {
++              ...sr, lat: Number(sr.lat), lng: Number(sr.lng),
++            }), '311 request prepared and logged — practice copy. Review and send it yourself on the official 311 site; nothing was filed here.');
++            if (r) setSr({ ...sr, description: '', address: '' }); }}>
++            <h3 className="text-[22px] font-black">Prepare my 311 request</h3>
++            <p className="mt-1 text-sm opacity-80">
++              Plain-language practice request — <strong>not a filing with your city or county 311</strong>.
++              Coordinates are required so the practice record names a real place; routing rules below can auto-assign it.</p>
++            <div className="mt-3 grid gap-2 sm:grid-cols-2">
++              <select aria-label="311 category" className={input} value={sr.category}
++                onChange={(e) => setSr({ ...sr, category: e.target.value })}>
++                {['pothole', 'streetlight_out', 'graffiti', 'trash_missed', 'tree_down', 'noise_complaint', 'abandoned_vehicle', 'sidewalk_damage', 'traffic_signal', 'water_leak', 'illegal_dumping', 'park_maintenance', 'animal_control', 'other']
++                  .map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
++              </select>
++              <select aria-label="311 priority" className={input} value={sr.priority}
++                onChange={(e) => setSr({ ...sr, priority: e.target.value })}>
++                {['low', 'medium', 'high', 'urgent'].map((p) => <option key={p} value={p}>{p}</option>)}
++              </select>
++              <input aria-label="311 description" required className={`${input} sm:col-span-2`} value={sr.description}
++                onChange={(e) => setSr({ ...sr, description: e.target.value })} placeholder="What needs attention?" />
++              <input aria-label="311 address" className={`${input} sm:col-span-2`} value={sr.address}
++                onChange={(e) => setSr({ ...sr, address: e.target.value })} placeholder="Street address / nearest corner" />
++              <input aria-label="311 latitude" required className={input} value={sr.lat}
++                onChange={(e) => setSr({ ...sr, lat: e.target.value })} placeholder="Latitude" />
++              <input aria-label="311 longitude" required className={input} value={sr.lng}
++                onChange={(e) => setSr({ ...sr, lng: e.target.value })} placeholder="Longitude" />
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3 w-full`} style={{ backgroundColor: GREEN }}>
++              Prepare my 311 request</button>
++            <p className="mt-2 text-[13px] opacity-80">You will review and send it yourself on the official site — nothing is filed here.</p>
++            {(board.serviceRequests || []).map((r: any) => (
++              <div key={r.id} className="mt-3 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <p className="flex flex-wrap items-center gap-2">
++                  <span className="font-mono text-[12px]">{r.referenceNumber}</span>
++                  <strong>{r.description}</strong>
++                  <span className="opacity-70">{String(r.category).replace(/_/g, ' ')} · {String(r.status).replace(/_/g, ' ')}
++                    {r.assignedDepartmentName ? ` · ${r.assignedDepartmentName}` : ' · unassigned'} · {r.priority}</span>
++                </p>
++                <div className="mt-2 flex flex-wrap gap-2">
++                  <select aria-label={`Status for ${r.referenceNumber}`} className={`${input} max-w-[190px]`}
++                    value={srStatus[r.id] || r.status}
++                    onChange={(e) => setSrStatus({ ...srStatus, [r.id]: e.target.value })}>
++                    {['submitted', 'assigned', 'in_progress', 'needs_more_info', 'closed_resolved', 'closed_duplicate', 'closed_invalid']
++                      .map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
++                  </select>
++                  <button type="button" className={smallGhost} disabled={busy}
++                    aria-label={`Update status ${r.referenceNumber}`}
++                    onClick={() => void act(() => run('service-requests-update-status',
++                      { id: r.id, status: srStatus[r.id] || r.status }), `Practice request ${r.referenceNumber} status logged.`)}>Update status</button>
++                  <select aria-label={`Department for ${r.referenceNumber}`} className={`${input} max-w-[190px]`}
++                    value={srDept[r.id] || ''} onChange={(e) => setSrDept({ ...srDept, [r.id]: e.target.value })}>
++                    <option value="">Department…</option>
++                    {(board.departments || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
++                  </select>
++                  <button type="button" className={smallGhost} disabled={busy || !srDept[r.id]}
++                    aria-label={`Assign ${r.referenceNumber}`}
++                    onClick={() => void act(() => run('service-requests-assign',
++                      { id: r.id, departmentId: srDept[r.id] }), `Practice request ${r.referenceNumber} assigned.`)}>Assign</button>
++                  <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
++                    aria-label={`Delete ${r.referenceNumber}`}
++                    onClick={() => void act(() => run('service-requests-delete', { id: r.id }), 'Practice 311 request removed.')}>Delete</button>
++                </div>
++              </div>
++            ))}
++          </form>
++
++          <div className="space-y-4">
++            <form className={panel} onSubmit={async (e) => { e.preventDefault();
++              const r = await act(() => run('departments-add', dept), 'Department logged in the practice register.');
++              if (r) setDept({ name: '', shortCode: '', head: '' }); }}>
++              <h3 className="text-[22px] font-black">Departments & routing ({counts.departments || 0})</h3>
++              <div className="mt-3 grid gap-2 sm:grid-cols-3">
++                <input aria-label="Department name" required className={input} value={dept.name}
++                  onChange={(e) => setDept({ ...dept, name: e.target.value })} placeholder="Department name" />
++                <input aria-label="Department short code" className={input} value={dept.shortCode}
++                  onChange={(e) => setDept({ ...dept, shortCode: e.target.value })} placeholder="Short code" />
++                <input aria-label="Department head" className={input} value={dept.head}
++                  onChange={(e) => setDept({ ...dept, head: e.target.value })} placeholder="Head (practice)" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Add department</button>
++              {(board.departments || []).map((d: any) => (
++                <p key={d.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                  <strong>{d.name}</strong><span className="opacity-70">{d.shortCode}{d.head ? ` · ${d.head}` : ''}</span>
++                  <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                    aria-label={`Delete department ${d.name}`}
++                    onClick={() => void act(() => run('departments-delete', { id: d.id }), 'Department removed.')}>Delete</button>
++                </p>
++              ))}
++              <div className="mt-4 flex flex-wrap gap-2">
++                <select aria-label="Routing category" className={`${input} max-w-[200px]`} value={rule.category}
++                  onChange={(e) => setRule({ ...rule, category: e.target.value })}>
++                  {['pothole', 'streetlight_out', 'graffiti', 'trash_missed', 'tree_down', 'noise_complaint', 'abandoned_vehicle', 'sidewalk_damage', 'traffic_signal', 'water_leak', 'illegal_dumping', 'park_maintenance', 'animal_control', 'other']
++                    .map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
++                </select>
++                <select aria-label="Routing department" className={`${input} max-w-[220px]`} value={rule.departmentId}
++                  onChange={(e) => setRule({ ...rule, departmentId: e.target.value })}>
++                  <option value="">Department…</option>
++                  {(board.departments || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
++                </select>
++                <button type="button" className={ghost} disabled={busy || !rule.departmentId}
++                  onClick={() => void act(() => run('routing-rules-set', rule),
++                    'Routing rule logged — new practice requests in that category auto-assign.')}>Set routing rule</button>
++              </div>
++              {(board.routingRules || []).map((r: any) => (
++                <p key={r.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                  <span>{String(r.category).replace(/_/g, ' ')} → <strong>{r.departmentName}</strong></span>
++                  <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                    aria-label={`Delete routing rule ${r.category}`}
++                    onClick={() => void act(() => run('routing-rules-delete', { id: r.id }), 'Routing rule removed.')}>Delete</button>
++                </p>
++              ))}
++            </form>
++
++            <form className={panel} onSubmit={async (e) => { e.preventDefault();
++              const r = await act(() => run('permits-apply', { ...permit, feeUsd: Number(permit.feeUsd) || 0 }),
++                'Practice permit logged — not applied for with any authority.');
++              if (r) setPermit({ ...permit, description: '', siteAddress: '' }); }}>
++              <h3 className="text-[22px] font-black">Permit desk ({counts.permits || 0})</h3>
++              <p className="mt-1 text-sm opacity-80">Practice permits only. Fees are operator-recorded amounts; recording an offline fee charges no card, and online payments are not open.</p>
++              <div className="mt-3 grid gap-2 sm:grid-cols-2">
++                <input aria-label="Permit applicant name" required className={input} value={permit.applicantName}
++                  onChange={(e) => setPermit({ ...permit, applicantName: e.target.value })} placeholder="Applicant name" />
++                <input aria-label="Permit applicant email" required className={input} value={permit.applicantEmail}
++                  onChange={(e) => setPermit({ ...permit, applicantEmail: e.target.value })} placeholder="Applicant email (not shown in register)" />
++                <input aria-label="Permit kind" required className={input} value={permit.kind}
++                  onChange={(e) => setPermit({ ...permit, kind: e.target.value })} placeholder="Kind, e.g. fence" />
++                <input aria-label="Permit fee" className={input} value={permit.feeUsd} inputMode="decimal"
++                  onChange={(e) => setPermit({ ...permit, feeUsd: e.target.value })} placeholder="Fee USD (recorded)" />
++                <input aria-label="Permit description" className={`${input} sm:col-span-2`} value={permit.description}
++                  onChange={(e) => setPermit({ ...permit, description: e.target.value })} placeholder="Description" />
++                <input aria-label="Permit site address" className={`${input} sm:col-span-2`} value={permit.siteAddress}
++                  onChange={(e) => setPermit({ ...permit, siteAddress: e.target.value })} placeholder="Site address" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Apply for practice permit</button>
++              <input aria-label="Permit denial reason" className={`${input} mt-4`} value={denyReason}
++                onChange={(e) => setDenyReason(e.target.value)} placeholder="Denial reason (required to deny)" />
++              {(board.permits || []).map((p: any) => (
++                <div key={p.id} className="mt-3 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                  <p className="flex flex-wrap items-center gap-2">
++                    <span className="font-mono text-[12px]">{p.recordNumber}</span>
++                    <strong>{p.description || p.kind}</strong>
++                    <span className="opacity-70">{p.kind} · {String(p.status).replace(/_/g, ' ')} · fee {money(p.feeUsd)} · {p.paid ? 'offline fee recorded' : 'fee not recorded'}
++                      {p.expiresAt ? ` · expires ${fmtDate(p.expiresAt)}` : ''}{p.denialReason ? ` · denied: ${p.denialReason}` : ''}</span>
++                  </p>
++                  <p className="mt-2 flex flex-wrap gap-2">
++                    {!p.paid && <button type="button" className={smallGhost} disabled={busy}
++                      aria-label={`Record offline fee ${p.recordNumber}`}
++                      onClick={() => void act(() => run('permits-pay-fee', { id: p.id, method: 'offline' }),
++                        'Offline fee recorded by clerk entry — no card was charged.')}>Record offline fee</button>}
++                    {p.status !== 'approved' && p.status !== 'issued' && <button type="button" className={smallGhost} disabled={busy}
++                      aria-label={`Approve ${p.recordNumber}`}
++                      onClick={() => void act(() => run('permits-approve', { id: p.id }), 'Practice permit approved in the register.')}>Approve</button>}
++                    {p.status === 'approved' && <button type="button" className={smallGhost} disabled={busy}
++                      aria-label={`Issue ${p.recordNumber}`}
++                      onClick={() => void act(() => run('permits-issue', { id: p.id, validForDays: 365 }),
++                        'Practice permit issued in the register — not a real permit.')}>Issue</button>}
++                    {p.status !== 'issued' && p.status !== 'denied' && p.status !== 'cancelled' && <>
++                      <button type="button" className={smallGhost} disabled={busy || !denyReason.trim()}
++                        aria-label={`Deny ${p.recordNumber}`}
++                        onClick={() => void act(() => run('permits-deny', { id: p.id, reason: denyReason }), 'Practice permit denied with reason logged.')}>Deny</button>
++                      <button type="button" className={smallGhost} disabled={busy}
++                        aria-label={`Cancel ${p.recordNumber}`}
++                        onClick={() => void act(() => run('permits-cancel', { id: p.id }), 'Practice permit cancelled; the register line stays for the record.')}>Cancel</button>
++                    </>}
++                  </p>
++                </div>
++              ))}
++            </form>
++
++            <form className={panel} onSubmit={async (e) => { e.preventDefault();
++              const r = await act(() => run('inspections-schedule', insp), 'Practice inspection scheduled — no inspector is dispatched.');
++              if (r) setInsp({ ...insp, kind: 'framing', date: '' }); }}>
++              <h3 className="text-[22px] font-black">Inspections ({counts.inspections || 0})</h3>
++              <div className="mt-3 grid gap-2 sm:grid-cols-2">
++                <select aria-label="Inspection permit" required className={input} value={insp.permitId}
++                  onChange={(e) => setInsp({ ...insp, permitId: e.target.value })}>
++                  <option value="">Permit…</option>
++                  {(board.permits || []).map((p: any) => <option key={p.id} value={p.id}>{p.recordNumber} — {p.kind}</option>)}
++                </select>
++                <input aria-label="Inspection kind" required className={input} value={insp.kind}
++                  onChange={(e) => setInsp({ ...insp, kind: e.target.value })} placeholder="Kind, e.g. framing" />
++                <input aria-label="Inspection date" required type="date" className={input} value={insp.date}
++                  onChange={(e) => setInsp({ ...insp, date: e.target.value })} />
++                <input aria-label="Inspector name" className={input} value={insp.inspectorName}
++                  onChange={(e) => setInsp({ ...insp, inspectorName: e.target.value })} placeholder="Inspector (practice)" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Schedule practice inspection</button>
++              {(board.inspections || []).map((i: any) => (
++                <p key={i.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                  <strong>{i.kind}</strong>
++                  <span className="opacity-70">{i.date} · {i.status}{i.result ? ` · ${i.result}` : ''}{i.notes ? ` · ${i.notes}` : ''}</span>
++                  {i.status === 'scheduled' && <>
++                    <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                      aria-label={`Pass inspection ${i.kind}`}
++                      onClick={() => void act(() => run('inspections-complete', { id: i.id, result: 'pass' }), 'Inspection passed in the practice register.')}>Pass</button>
++                    <button type="button" className="font-bold underline" disabled={busy}
++                      aria-label={`Fail inspection ${i.kind}`}
++                      onClick={() => void act(() => run('inspections-complete', { id: i.id, result: 'fail', notes: 'Correction required (practice)' }), 'Inspection failed in the practice register — flag shows in Case Files.')}>Fail</button>
++                  </>}
++                  <button type="button" className="font-bold underline" disabled={busy}
++                    aria-label={`Delete inspection ${i.kind}`}
++                    onClick={() => void act(() => run('inspections-delete', { id: i.id }), 'Inspection removed.')}>Delete</button>
++                </p>
++              ))}
++            </form>
++
++            <form className={panel} onSubmit={async (e) => { e.preventDefault();
++              const r = await act(() => run('fines-create', { ...fine, amountUsd: Number(fine.amountUsd) }),
++                'Practice fine logged — payments are not open and nothing is owed to Concord.');
++              if (r) setFine({ payerName: '', reason: '', amountUsd: '', caseNumber: '' }); }}>
++              <h3 className="text-[22px] font-black">Fines & payments ({counts.fines || 0} fines)</h3>
++              <p className="mt-1 text-sm opacity-80">Fine records only. Online checkout, card intent, confirm and refund are <strong>not offered</strong> — money stays off; Wallet is link-only.</p>
++              <div className="mt-3 grid gap-2 sm:grid-cols-2">
++                <input aria-label="Fine payer name" required className={input} value={fine.payerName}
++                  onChange={(e) => setFine({ ...fine, payerName: e.target.value })} placeholder="Payer name" />
++                <input aria-label="Fine reason" required className={input} value={fine.reason}
++                  onChange={(e) => setFine({ ...fine, reason: e.target.value })} placeholder="Reason" />
++                <input aria-label="Fine amount" required className={input} value={fine.amountUsd} inputMode="decimal"
++                  onChange={(e) => setFine({ ...fine, amountUsd: e.target.value })} placeholder="Amount USD" />
++                <input aria-label="Fine case number" className={input} value={fine.caseNumber}
++                  onChange={(e) => setFine({ ...fine, caseNumber: e.target.value })} placeholder="Case number" />
++              </div>
++              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Log practice fine</button>
++              {(board.fines || []).map((f: any) => (
++                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                  <span className="font-mono text-[12px]">{f.caseNumber || f.id}</span>
++                  <strong>{f.reason}</strong><span className="opacity-70">{f.payerName} · {money(f.amountUsd)} · {f.paid ? 'paid (recorded)' : 'unpaid'}</span>
++                  <button type="button" className="ml-auto font-bold underline" disabled={busy}
++                    aria-label={`Delete fine ${f.reason}`}
++                    onClick={() => void act(() => run('fines-delete', { id: f.id }), 'Practice fine removed.')}>Delete</button>
++                </p>
++              ))}
++              {(board.payments || []).length > 0 && (
++                <p className="mt-3 text-sm">Payment ledger (read-only here): {(board.payments || []).map((p: any) =>
++                  `${p.description} ${money(p.amountUsd)} ${p.status}`).join(' · ')}</p>
++              )}
++            </form>
++          </div>
++        </div>
++      )}
++
++      {tab === 'Open Data' && (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className={panel}>
++            <h3 className="text-[22px] font-black">Open datasets (data.gov)</h3>
++            <p className="mt-1 text-sm opacity-80">Search reads the data.gov catalog through this server when configured, with source and last-modified dates. Ingest stamps provenance on one record — it does not create a DTU until you create one from it.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <input aria-label="Dataset search query" className={`${input} min-w-[200px] flex-1`} value={dataQuery}
++                onChange={(e) => setDataQuery(e.target.value)} placeholder="Search datasets, e.g. transit" />
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('datasets', () => run('open-data-search', { query: dataQuery }))}>
++                Search datasets</button>
++              <button type="button" disabled={busy} className={ghost}
++                onClick={() => void externalLoad('ingest', () => run('open-data-ingest', { query: dataQuery }))}>
++                Ingest top record</button>
++            </div>
++            {external.datasets?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Dataset search unavailable: {plainExternalError(external.datasets.error)}</p>}
++            {external.datasets?.results && (
++              <div className="mt-2">
++                <p className="text-sm font-bold">{external.datasets.results.length} shown of {external.datasets.total} · source {external.datasets.source}</p>
++                {external.datasets.results.slice(0, 8).map((d: any) => (
++                  <p key={d.id} className="mt-1 border-b border-[#E3D9BC] py-1.5 text-sm">
++                    <strong>{d.title}</strong>
++                    <span className="block opacity-70">{d.organization} · {d.resourceCount} resource(s)
++                      {d.firstResourceFormat ? ` · first ${d.firstResourceFormat}` : ''} · updated {fmtDate(d.lastModified)}</span>
++                    {d.firstResourceUrl && <a className="font-bold text-[#175C3A] underline" href={d.firstResourceUrl} target="_blank" rel="noreferrer">Open first resource</a>}
++                  </p>
++                ))}
++              </div>
++            )}
++            {external.ingest?.error && <p className="mt-2 text-sm font-bold text-[#7A5A14]">Ingest unavailable: {plainExternalError(external.ingest.error)}</p>}
++            {external.ingest?.dtu && (
++              <p className="mt-2 rounded-lg bg-[#EAF0DC] px-3 py-2 text-sm">
++                Provenance-stamped record ready: <strong>{external.ingest.dtu.title || external.ingest.dtu.name || 'data.gov record'}</strong>
++                {' '}· source {external.ingest.source}
++                {external.ingest.provenance?.contentSha256 ? ` · sha256 ${String(external.ingest.provenance.contentSha256).slice(0, 12)}…` : ''}
++                {' '}· ready for DTU create, not yet created.</p>
++            )}
++            <h3 className="mt-6 text-[22px] font-black">Vault export & import</h3>
++            <p className="mt-1 text-sm opacity-80">Export downloads your practice register as JSON — contact details, dates of birth and payment secrets stripped. Importing the same file twice adds nothing.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <button type="button" disabled={busy} className={primary} style={{ backgroundColor: GREEN }}
++                onClick={async () => {
++                  const r = await act(() => run('vault-export'), 'Vault export downloaded — practice copies only.');
++                  if (r?.content) download(r.filename || 'town-clerk-vault.json', r.content);
++                }}>Export vault JSON</button>
++            </div>
++            <textarea aria-label="Import vault JSON" className={`${input} mt-3 font-mono text-[12px]`} rows={5}
++              value={importText} onChange={(e) => setImportText(e.target.value)}
++              placeholder="Paste a Town Clerk's Vault export JSON…" />
++            <button type="button" disabled={busy || !importText.trim()} className={`${ghost} mt-2`}
++              onClick={async () => {
++                const r = await act(() => run('vault-import', { content: importText }));
++                if (r) setImportText('');
++              }}>Import vault file</button>
++          </div>
++
++          <form className={panel} onSubmit={async (e) => { e.preventDefault();
++            const r = await act(() => run('documents-publish', docForm), 'Practice document shelved in the vault.');
++            if (r) setDocForm({ title: '', category: 'application_form', bodyText: '' }); }}>
++            <h3 className="text-[22px] font-black">Document shelf ({counts.documents || 0})</h3>
++            <p className="mt-1 text-sm opacity-80">Practice forms and notices. A typed signature records a tamper-evident fingerprint here — it is not a legal e-signature service.</p>
++            <div className="mt-3 grid gap-2">
++              <input aria-label="Document title" required className={input} value={docForm.title}
++                onChange={(e) => setDocForm({ ...docForm, title: e.target.value })} placeholder="Document title" />
++              <select aria-label="Document category" className={input} value={docForm.category}
++                onChange={(e) => setDocForm({ ...docForm, category: e.target.value })}>
++                {['application_form', 'permit_form', 'tax_form', 'policy', 'ordinance', 'notice', 'agreement', 'other']
++                  .map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
++              </select>
++              <textarea aria-label="Document body" required className={input} rows={4} value={docForm.bodyText}
++                onChange={(e) => setDocForm({ ...docForm, bodyText: e.target.value })} placeholder="Document text…" />
++            </div>
++            <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: GREEN }}>Publish practice document</button>
++            <div className="mt-4 grid gap-2 sm:grid-cols-3">
++              <input aria-label="Signer name" className={input} value={sign.signerName}
++                onChange={(e) => setSign({ ...sign, signerName: e.target.value })} placeholder="Signer full name" />
++              <input aria-label="Signer email" className={input} value={sign.signerEmail}
++                onChange={(e) => setSign({ ...sign, signerEmail: e.target.value })} placeholder="Signer email" />
++              <input aria-label="Typed signature" className={input} value={sign.typedSignature}
++                onChange={(e) => setSign({ ...sign, typedSignature: e.target.value })} placeholder="Type name to sign" />
++            </div>
++            {(board.documents || []).map((d: any) => (
++              <div key={d.id} className="mt-3 rounded-lg bg-[#F3EDD8] px-3 py-2 text-sm">
++                <p className="flex flex-wrap items-center gap-2">
++                  <strong>{d.title}</strong>
++                  <span className="opacity-70">{String(d.category).replace(/_/g, ' ')} · published {fmtDate(d.publishedAt)}
++                    · {(d.signatures || []).length} signature(s)
++                    {(d.signatures || []).map((s: any) => ` · ${s.signerName} ${s.fingerprint}`).join('')}</span>
++                </p>
++                <p className="mt-1 whitespace-pre-wrap opacity-85">{String(d.bodyText || '').slice(0, 300)}</p>
++                <p className="mt-2 flex flex-wrap gap-3">
++                  <button type="button" className="font-bold underline" disabled={busy}
++                    aria-label={`Sign document ${d.title}`}
++                    onClick={() => void act(() => run('documents-sign', { id: d.id, ...sign }),
++                      'Practice signature recorded with fingerprint — not a legal e-signature.')}>Sign practice document</button>
++                  <button type="button" className="font-bold underline" disabled={busy}
++                    aria-label={`Delete document ${d.title}`}
++                    onClick={() => void act(() => run('documents-delete', { id: d.id }), 'Document removed from the shelf.')}>Delete</button>
++                </p>
++              </div>
++            ))}
++          </form>
++        </div>
++      )}
++
++      <footer className="mt-5 space-y-1 border-t border-[#D8CFB4] pt-3 text-[13px] text-[#5C5747]">
++        <p>Hearings in Calendar (counted when confirmed + deduped from a meeting) · Files via vault export (download verified) ·
++          Discuss in <Link className="font-bold underline" href="/lenses/council">Council</Link> (link-only) ·
++          Documents on your computer via <Link className="font-bold underline" href="/lenses/analytics">Concord Local</Link> (link-only) ·
++          Fees in <Link className="font-bold underline" href="/lenses/wallet">Wallet</Link> — payments not open yet (link-only).</p>
++        <p>Not here, named: online payment checkout/intent/confirm/refund (money off), pin-drop map reporter,
++          old case-file artifact registers (Permit/Public works/Code/Emergency/Records/Court panels unmounted, records preserved),
++          artifact bench calculators (permit timeline, violation escalation, budget/compliance/docket/fee/fine/milestone/redaction/hearing),
++          notification sending (subscriptions record preference only); manifest label and approved fonts held for the Home pass.</p>
++      </footer>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/government-vault.test.tsx b/concord-frontend/tests/government-vault.test.tsx
+new file mode 100644
+index 0000000000..69fad8f09d
+--- /dev/null
++++ b/concord-frontend/tests/government-vault.test.tsx
+@@ -0,0 +1,86 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++// Government The Town Clerk's Vault (approved Ramaj 2026-12-22 11:32 ET).
++// Rooms once, sandbox banner, register stamps/counts from server board,
++// prepare-311 is practice-only, no invented concept data.
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++import { TownClerkVault } from '@/components/government/TownClerkVault';
++
++const BOARD = {
++  viewer: { signedIn: true },
++  sandboxNote: 'Practice space — not an official government site. Nothing here is filed with any agency.',
++  register: [
++    { id: 'sr1', kind: 'service_request', recordNo: 'SR-000001', title: 'Pothole TEST Elm',
++      subtitle: '311 · pothole · Elm TEST', rawStatus: 'assigned', stamp: 'In review',
++      date: '2026-12-24T12:00:00.000Z', overdue: false, flag: null,
++      detail: 'medium priority · assigned to Roads TEST · practice copy, not filed with city/county 311' },
++    { id: 'p1', kind: 'permit', recordNo: 'PMT-2026-000001', title: 'Fence TEST side yard',
++      subtitle: 'Permit · fence', rawStatus: 'applied', stamp: 'Waiting on you',
++      date: '2026-12-24T11:00:00.000Z', overdue: false, flag: null,
++      detail: 'Fee $25.00 · fee not recorded · practice copy, not a real permit' },
++  ],
++  queue: { received: 0, inReview: 1, waiting: 1, closed: 0, closedThisWeek: 0, total: 2 },
++  counts: { register: 2, serviceRequests: 1, permits: 1, foia: 0, inspections: 0, fines: 0,
++    meetings: 0, documents: 0, departments: 1, assets: 0, advocacy: 0, notifications: 0, unreadNotifications: 0 },
++  books: { foia: 0, advocacy: 0, requests311: 1, permits: 1, caseFiles: 2, documents: 0 },
++  departments: [{ id: 'd1', name: 'Roads TEST', shortCode: 'RD', head: '' }],
++  routingRules: [], serviceRequests: [], permits: [], inspections: [], assets: [], fines: [],
++  payments: [], meetings: [], advocacy: [], documents: [], notifications: [], foia: [],
++  registration: null,
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation(async (spec: any) => {
++    const action = spec?.action;
++    if (action === 'vault-board') return { data: { ok: true, result: BOARD } };
++    return { data: { ok: true, result: { note: 'Logged — practice copy.', board: BOARD } } };
++  });
++});
++
++describe('government town clerk vault', () => {
++  it('rooms once, sandbox banner, register stamps and counts reconcile, no concept inventions', async () => {
++    render(<TownClerkVault />);
++    await screen.findByText(/Case register/);
++    for (const tab of ['Oversight', 'Congress', '311/Permits', 'Case Files', 'Open Data']) {
++      expect(screen.getAllByRole('button', { name: tab })).toHaveLength(1);
++    }
++    expect(screen.getByText(/not an official government site/)).toBeTruthy();
++    expect(screen.getByLabelText('Sandbox stamp')).toBeTruthy();
++    expect(screen.getByLabelText('Logged practice copy stamp')).toBeTruthy();
++    expect(screen.getByText(/of 2 register entries: 0 received · 1 in review · 1 waiting · 0 closed/)).toBeTruthy();
++    expect(screen.getByText('SR-000001')).toBeTruthy();
++    expect(screen.getAllByText('Waiting on you').length).toBeGreaterThan(0);
++    expect(screen.getByText(/Showing 1–2 of 2/)).toBeTruthy();
++    expect(document.body.textContent).not.toMatch(/HR 4821|S 214|318|May 12, 2026|Last synced|1,284/);
++  });
++
++  it('prepare 311 is practice-only and calls service-requests-create', async () => {
++    render(<TownClerkVault />);
++    fireEvent.click(await screen.findByRole('button', { name: /Prepare my 311 request/ }));
++    expect(await screen.findByText(/not a filing with your city or county 311/)).toBeTruthy();
++    fireEvent.change(screen.getByLabelText('311 description'), { target: { value: 'Pothole TEST new' } });
++    fireEvent.change(screen.getByLabelText('311 latitude'), { target: { value: '41.70' } });
++    fireEvent.change(screen.getByLabelText('311 longitude'), { target: { value: '-73.93' } });
++    fireEvent.click(screen.getAllByRole('button', { name: 'Prepare my 311 request' }).at(-1)!);
++    await screen.findByText(/practice copy/i);
++    const calls = lensRun.mock.calls.map((c: any[]) => c[0]?.action);
++    expect(calls).toContain('service-requests-create');
++    const create = lensRun.mock.calls.find((c: any[]) => c[0]?.action === 'service-requests-create');
++    expect(create[0].input.description).toBe('Pothole TEST new');
++    expect(create[0].input.lat).toBe(41.7);
++  });
++
++  it('oversight FOIA draft says not sent; congress voter record is practice-only', async () => {
++    render(<TownClerkVault />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Oversight' }));
++    expect(await screen.findByText(/FOIA drafts/)).toBeTruthy();
++    expect(screen.getByText(/not sent/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Congress' }));
++    expect(await screen.findByText(/practice record only/)).toBeTruthy();
++    expect(screen.getByText(/do not enter a real date of birth/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/government.md b/docs/lens-dossiers/government.md
+index ce0f3e2aa8..96ff76affe 100644
+--- a/docs/lens-dossiers/government.md
++++ b/docs/lens-dossiers/government.md
+@@ -92,3 +92,64 @@ passes ride the sweep record.
+ - The four area rows expose 25+ sections flat; the Caseload
+   dashboard is the only cross-cutting summary. No visual
+   decisions recorded here — look and feel are the founder's.
++
++## 8. Redesign build — The Town Clerk's Vault (approved Ramaj 2026-12-22 11:32 ET)
++
++Local held build. Rooms once: Oversight · Congress · 311/Permits ·
++Case Files · Open Data. Municipal record-book vault: archival
++paper/limestone, vault-green spines with gilt labels, brass index
++tabs, deep civic green sole action, red only for overdue/violation
++flags; existing font stacks (no new font). Open bound register
++spread is the Case Files hero: index of record books with counts
++that reconcile to the register, one search home, ruled register
++rows with mono record numbers, stamp chips (Received / In review /
++Waiting on you / Closed) derived from real practice-record status,
++queue bar whose segments sum to the register total (closed-this-
++week labelled as a subset), pagination Showing X–Y of Z, selected
++entry detail, SANDBOX + "LOGGED — practice copy" stamps.
++
++- Sandbox honesty prominent: "Practice space — not an official
++  government site. Nothing here is filed with any agency." 311 is
++  prepare-only ("not a filing with your city or county 311",
++  review/send yourself officially); FOIA is draft-only, never sent;
++  voter registration is a practice record (do-not-enter-real-DOB
++  warning, name/address/DOB never shown in register or export);
++  permits/inspections/fines/meetings/documents are practice copies;
++  typed document signature is a fingerprint record, not a legal
++  e-signature; notification subscriptions record preference only,
++  vault sends no email/SMS.
++- Substrate wired: departments + routing rules (auto-assign),
++  311 create/assign/status/delete, permits apply/offline-fee-record
++  (no card charged)/approve/deny-with-reason/issue/cancel,
++  inspections schedule/pass/fail/delete (past scheduled = overdue
++  flag agreeing with In review stamp; failed = red flag), fines
++  record/delete, assets + maintenance, FOIA draft/delete,
++  notifications list/mark-read/subscribe, advocacy record/delete,
++  meetings schedule/minutes/delete, documents publish/sign/delete.
++- External facts sourced-or-plain-unavailable: representatives and
++  bills from api.congress.gov (key-gated refusal shown, nobody
++  invented), USAspending federal budget functions with fiscal year
++  + YoY real-or-null, NWS alerts by coordinates, Google Civic
++  elections/polling (key-gated, no hardcoded calendar), data.gov
++  dataset search/ingest with provenance stamp (ingest ready for DTU
++  create, not claimed created).
++- Export `concord-townclerk-vault` JSON strips contact details,
++  dates of birth and payment secrets; import dedupes by natural
++  key (same file twice adds nothing), wrong-kind refused.
++  Calendar hearing reminder from a meeting confirmed+deduped;
++  Files via export download counted. Council/Wallet/Local
++  link-only; fees in Wallet, payments not open.
++- Unsurfaced named: online payment checkout/intent/confirm/refund
++  (money off; payment ledger read-only), pin-drop map reporter,
++  old case-file artifact registers (Permit/Public works/Code/
++  Emergency/Records/Court panels unmounted, records preserved —
++  the two-permit-registers confusion in §7 is resolved by one
++  register over the permit-desk records), artifact bench
++  calculators (permit timeline, violation escalation, resource
++  staging, retention, budget/citizen/compliance/docket/export/
++  fee/fine/milestone/permit-fee/inspection-schedule/redaction/
++  hearing), notification sending. Manifest/Home label held.
++- **Not ready:** push choice after Home/stack, Ramaj merge/deploy,
++  independent live second walk desktop + fresh-load 390px. Local
++  proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
++  `~/workspace/government-build/`.
+diff --git a/docs/lens-handoffs/government-handoff.md b/docs/lens-handoffs/government-handoff.md
+new file mode 100644
+index 0000000000..4b6826a782
+--- /dev/null
++++ b/docs/lens-handoffs/government-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Government · The Town Clerk's Vault (`redesign/government`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Government
++- GitHub branch: `redesign/government` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `9c12bfa164ec1898a347e3f54a77668668a8d6d2`
++- Base main: `14f742fcc768e21c6406325d00f9f91c5c419094`
++- Approved look: `~/workspace/lens-redesign/government/APPROVED-LOOK.md`
++- Concept picture: `concept-townclerkvault.webp` in `~/workspace/lens-redesign/government/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/government-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/government/page.tsx` (M)
++- `concord-frontend/components/government/TownClerkVault.tsx` (A)
++- `concord-frontend/tests/government-vault.test.tsx` (A)
++- `docs/lens-dossiers/government.md` (M)
++- `server/domains/government.js` (M)
++- `server/tests/government-vault-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/government-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Government — The Town Clerk's Vault (Tier 3) DONE local
++- Branch `local/government-held-20261224`, head `9c12bfa164ec1898a347e3f54a77668668a8d6d2`, base/main `14f742fcc768e21c6406325d00f9f91c5c419094` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 6 files: `server/domains/government.js` (+vault-board/export/import/calendar over the existing 82-macro substrate; sanitized sections strip contact/DOB/payment secrets; register stamps derive from record status), `server/tests/government-vault-honesty.test.js` (4 pins), `components/government/TownClerkVault.tsx`, government page thin shell (25+ old panels unmounted, records preserved), `tests/government-vault.test.tsx` (3), dossier §8 appended preserving audit. No shared menu/top/Home/manifest/hooks; no new font (existing serif/sans/mono stacks).
++- Approved: Town Clerk Vault Ramaj 2026-12-22 11:32 ET (picked B over Permit Counter). Rooms Oversight · Congress · 311/Permits · Case Files · Open Data once, default Case Files; archival paper/limestone, vault-green spines with gilt labels, brass index tabs, deep civic green sole action, red only overdue/failed flags. Bound register spread: index of record books with counts + one search left, ruled case register right with short mono record numbers (SR-/PMT-/FOIA-/INSP-/MTG-/DOC-), stamp chips Received/In review/Waiting on you/Closed, queue bar, selected entry brass edge, pagination Showing X–Y of Z. Sandbox banner verbatim + SANDBOX stamp + LOGGED practice-copy stamp; Next step sole green Prepare my 311 request with review/send-it-yourself note; right rail Oversight snapshot/Congress tracker/Open Data from real practice counts, source labelled.
++- Depth/honesty: practice space, nothing filed with any agency — 311 prepare-only (routing auto-assign, status/assign/delete, departments/routing rules), permit desk apply/offline-fee-record (no card charged)/approve/issue/deny-with-reason/cancel, inspections schedule/pass/fail with past-date overdue flag agreeing with In review stamp (pinned), fines record-only payments not open, FOIA drafts not sent, town assets + maintenance, advocacy recorded sends nothing, meetings agenda/minutes, voter practice record masked (name/address/DOB never on board/export, do-not-enter-real warning, withdraw), documents publish + typed practice signature fingerprint not legal e-signature, notifications in-vault + subscription preference only (vault sends no email/SMS). Queue stamps sum to register total, closed-this-week labelled subset, counts/books reconcile, isolation + anon empty pinned. External Congress.gov representatives/bills, USAspending federal budget, NWS alerts, Google Civic elections/polling, data.gov datasets/ingest: sourced with source label or plain unavailable — operator-key and unreachable states named, env-var names/private IPs/raw upstream errors never echoed (plainExternalError). Export compact records-only practice copy, contact/DOB/payment secrets stripped; import natural-key dedupe, same file added 0.
++- Proof: exact-final populated TEST walk 27/27 (`vault75077060` first exact-final, rewalked 27/27 `vault57663201` after a11y checkbox + Link footer fix: empty honest register no invented HR 4821/318/sync claims → department + routing → 311 pothole auto-assigned practice-only → noise needs-more-info Waiting → permit Waiting→offline fee→approve→issue → past inspection overdue flag In review → fail Closed flag → fine payments-off → FOIA draft not sent → asset maintenance → budget/alerts plain unavailable sanitised → advocacy sends nothing → meeting minutes → Calendar hearing confirmed+deduped → reps/bills/elections plain unavailable → voter practice masked + withdrawn → datasets plain unavailable → document signed fingerprint → export 4,247 bytes content-verified secrets stripped register 8 → import same file deduped → register queue reconciles 8, pagination 1–7/8–8 of 8, search filters one → fresh-load true-390 every room overflow 0 → zero page errors). Server 91/91 across 11 government suites (4 new pins); frontend 25/25 across 7 government suites (3 new; forms-a11y scan caught unlabeled checkbox, fixed); ESLint touched 0 errors/37 warnings; full typecheck not claimed.
++- Critique/polish fixes: signed-out board stuck on Opening sheet → honest empty register; NWS fallback leaked private-IP hostname → plain-mapped external errors, unavailable text brass (red reserved); export derived-register pretty-print pushed import past input limits → compact records-only; raw mtg_/doc_/foia_/insp_ ids wrapped → short record numbers, titles wrap. Concept nits not reproduced: wordmark/crest, garbled avatar, invented dates/addresses/bill numbers/counts/Version 0.9, Last synced/nothing-leaves-browser/3-minutes claims, 68-vs-318 count disagreement, duplicate search, overdue/stamp disagreement.
++- Held/unbuilt: manifest/Home + approved fonts, concept binary for PR, online payment checkout/intent/confirm/refund unsurfaced (money off, ledger read-only), pin-drop map, old case-file artifact registers + bench calculators unsurfaced named records preserved, notification sending not claimed; external success paths for Congress.gov/Google Civic/data.gov not live-proven from VM (operator keys absent, plain unavailable walked), USAspending timed out plainly, NWS unreachable plainly. Calendar (hearing confirmed+deduped) + Files (export download verified) counted; Council/Wallet/Local link-only labelled.
++- Evidence: `~/workspace/government-build/screenshots/00-concept-vs-build.png` + 01–08 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`.
++- Count basis 50 incl. Restaurant: done 23, remaining 27 of 50 (Tier 1: 0, Tier 3: 27), next Database. Quality checkpoint 5 after Database/Security/Nonprofit, before Agriculture. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Government: The Town Clerk's Vault (held redesign, money off)`
++
++Body outline:
++- One app: Government redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/government.js b/server/domains/government.js
+index d48dbe1d5a..70bdc1335b 100644
+--- a/server/domains/government.js
++++ b/server/domains/government.js
+@@ -2185,6 +2185,314 @@ export default function registerGovernmentActions(registerLensAction) {
+       : [d.plaintiff, d.defendant].filter(Boolean);
+     return { ok: true, result: { caseType, hearingId: `HRG-${Date.now().toString(36).toUpperCase()}`, proposedDate: date, leadTimeDays: leadDays, location: d.courtroom || d.location || "Courtroom TBD", parties } };
+   });
++  // ── Town Clerk's Vault (approved Ramaj 2026-12-22 11:32 ET) ──
++  // Practice register over the actor's own civic records. Nothing
++  // here is filed with any agency; stamps derive from real record
++  // status, counts reconcile to the register, export strips
++  // contact/payment secrets, import dedupes by natural key.
++  const VAULT_SANDBOX_NOTE = "Practice space — not an official government site. Nothing here is filed with any agency. Records are practice copies in your Concord account; review and send anything real yourself on the official site.";
++  function vaultSections(ctx) {
++    const s = ensureGovState(); if (!s) return null;
++    const userId = govActor(ctx);
++    const foiaState = getGovState();
++    const strip = (row, keys) => {
++      const out = { ...row };
++      for (const k of keys) delete out[k];
++      return out;
++    };
++    const departments = ensureGovBucket(s, "departments", userId).map((d) => strip(d, ["email", "phone"]));
++    const serviceRequests = ensureGovBucket(s, "serviceRequests", userId)
++      .map((r) => strip(r, ["reporterEmail", "reporterPhone"]));
++    const permits = ensureGovBucket(s, "permits", userId)
++      .map((r) => strip(r, ["applicantEmail", "applicantPhone", "paymentId"]));
++    const documents = ensureGovBucket(s, "documents", userId).map((d) => ({
++      ...d,
++      signatures: (d.signatures || []).map((sig) => ({
++        signerName: sig.signerName, signedAt: sig.signedAt, fingerprint: sig.fingerprint,
++      })),
++    }));
++    const payments = ensureGovBucket(s, "payments", userId).map((pay) => ({
++      id: pay.id, kind: pay.kind, refId: pay.refId, amountUsd: pay.amountUsd,
++      description: pay.description, status: pay.status, createdAt: pay.createdAt,
++      receiptNumber: pay.receiptNumber || null,
++    }));
++    const notifications = ensureGovBucket(s, "notifications", userId)
++      .map((n) => strip(n, ["contact"]));
++    return {
++      state: s, userId, departments, serviceRequests, permits, documents, payments, notifications,
++      routingRules: ensureGovBucket(s, "routingRules", userId),
++      inspections: ensureGovBucket(s, "inspections", userId),
++      assets: ensureGovBucket(s, "assets", userId),
++      fines: ensureGovBucket(s, "fines", userId),
++      meetings: ensureGovBucket(s, "meetings", userId),
++      advocacy: ensureGovBucket(s, "advocacyActions", userId),
++      foia: (foiaState?.foiaRequests?.get(userId) || []).slice(),
++    };
++  }
++  function vaultRegister(sec) {
++    const entries = [];
++    const push = (e) => entries.push({ overdue: false, flag: null, closedAt: null, ...e });
++    for (const r of sec.serviceRequests) {
++      const stamp = r.status === "submitted" ? "Received"
++        : r.status === "needs_more_info" ? "Waiting on you"
++        : String(r.status).startsWith("closed_") ? "Closed" : "In review";
++      push({ id: r.id, kind: "service_request", recordNo: r.referenceNumber || r.id,
++        title: r.description, subtitle: `311 · ${String(r.category).replace(/_/g, " ")}${r.address ? ` · ${r.address}` : ""}`,
++        rawStatus: r.status, stamp, date: r.createdAt, closedAt: r.closedAt || null,
++        detail: `${r.priority} priority${r.assignedDepartmentName ? ` · assigned to ${r.assignedDepartmentName}` : " · unassigned"} · practice copy, not filed with city/county 311` });
++    }
++    for (const p of sec.permits) {
++      const stamp = ["denied", "cancelled", "issued"].includes(p.status) ? "Closed"
++        : p.status === "applied" && !p.paid ? "Waiting on you"
++        : p.status === "applied" ? "Received" : "In review";
++      const expired = p.status === "issued" && p.expiresAt && new Date(p.expiresAt).getTime() < Date.now();
++      push({ id: p.id, kind: "permit", recordNo: p.recordNumber || p.id,
++        title: p.description || `${p.kind} permit`,
++        subtitle: `Permit · ${p.kind}${p.siteAddress ? ` · ${p.siteAddress}` : ""}`,
++        rawStatus: p.status, stamp, date: p.submittedAt,
++        closedAt: p.issuedAt || p.deniedAt || p.cancelledAt || null,
++        overdue: Boolean(expired), flag: expired ? "Expired" : null,
++        detail: `Fee $${Number(p.feeUsd || 0).toFixed(2)} · ${p.paid ? `offline fee recorded${p.paymentMethod ? ` (${p.paymentMethod})` : ""}` : "fee not recorded"}${p.denialReason ? ` · denied: ${p.denialReason}` : ""}${p.expiresAt ? ` · expires ${String(p.expiresAt).slice(0, 10)}` : ""} · practice copy, not a real permit` });
++    }
++    for (const f of sec.foia) {
++      push({ id: f.id, kind: "foia", recordNo: `FOIA-${String(f.id).slice(-6).toUpperCase()}`,
++        title: f.subject, subtitle: `FOIA draft · ${f.agency} · draft, not sent`,
++        rawStatus: f.status || "draft", stamp: "Waiting on you", date: f.submittedAt,
++        detail: "Draft practice copy — not filed with the agency. Review and send it yourself through the agency's official channel." });
++    }
++    for (const i of sec.inspections) {
++      const permit = sec.permits.find((p) => p.id === i.permitId);
++      const past = i.date && new Date(`${i.date}T23:59:59`).getTime() < Date.now();
++      const overdue = i.status === "scheduled" && Boolean(past);
++      push({ id: i.id, kind: "inspection", recordNo: `INSP-${String(i.id).slice(-6).toUpperCase()}`,
++        title: `${i.kind} inspection${permit ? ` — ${permit.recordNumber}` : ""}`,
++        subtitle: `Inspection · ${i.date} ${i.timeSlot || ""}${i.inspectorName ? ` · ${i.inspectorName}` : ""}`,
++        rawStatus: i.status, stamp: i.status === "completed" ? "Closed" : "In review",
++        date: i.createdAt, closedAt: i.completedAt || null, overdue,
++        flag: overdue ? "Overdue — inspection date passed" : i.result === "fail" ? "Failed inspection" : null,
++        detail: i.status === "completed" ? `Result: ${i.result}${i.notes ? ` · ${i.notes}` : ""}` : "Scheduled practice inspection; no inspector is dispatched from here." });
++    }
++    for (const f of sec.fines) {
++      push({ id: f.id, kind: "fine", recordNo: f.caseNumber || f.id,
++        title: f.reason, subtitle: `Fine · ${f.payerName}`,
++        rawStatus: f.paid ? "paid" : "unpaid", stamp: f.paid ? "Closed" : "Waiting on you",
++        date: f.issuedAt, closedAt: f.paidAt || null,
++        detail: `$${Number(f.amountUsd || 0).toFixed(2)} practice fine record — payments are not open here; nothing is owed to Concord.` });
++    }
++    for (const m of sec.meetings) {
++      push({ id: m.id, kind: "meeting", recordNo: `MTG-${String(m.id).slice(-6).toUpperCase()}`,
++        title: m.title, subtitle: `Meeting · ${String(m.body).replace(/_/g, " ")}${m.location ? ` · ${m.location}` : ""}`,
++        rawStatus: m.status, stamp: m.status === "minutes_published" ? "Closed" : "In review",
++        date: m.scheduledAt, closedAt: m.minutesPublishedAt || null,
++        detail: `${(m.agenda || []).length} agenda item(s)${m.minutes ? " · minutes published in this practice register" : " · no minutes yet"} · practice calendar copy` });
++    }
++    for (const d of sec.documents) {
++      const signed = (d.signatures || []).length > 0;
++      push({ id: d.id, kind: "document", recordNo: `DOC-${String(d.id).slice(-6).toUpperCase()}`,
++        title: d.title, subtitle: `Document · ${String(d.category).replace(/_/g, " ")}`,
++        rawStatus: signed ? "signed" : d.requiresSignature ? "awaiting_signature" : "published",
++        stamp: signed ? "Closed" : d.requiresSignature ? "Waiting on you" : "Received",
++        date: d.publishedAt, closedAt: signed ? d.signatures[d.signatures.length - 1].signedAt : null,
++        detail: `${(d.signatures || []).length} practice signature(s) recorded with tamper-evident fingerprint — not a legal e-signature service.` });
++    }
++    entries.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
++    return entries;
++  }
++  function vaultBoard(ctx) {
++    const userId = govActor(ctx);
++    if (!ctx?.actor?.userId && !ctx?.userId) {
++      return { viewer: { signedIn: false }, sandboxNote: VAULT_SANDBOX_NOTE, register: [],
++        queue: { received: 0, inReview: 0, waiting: 0, closed: 0, closedThisWeek: 0, total: 0 },
++        counts: { register: 0, serviceRequests: 0, permits: 0, foia: 0, inspections: 0, fines: 0,
++          meetings: 0, documents: 0, departments: 0, assets: 0, advocacy: 0, notifications: 0, unreadNotifications: 0 },
++        books: { foia: 0, advocacy: 0, requests311: 0, permits: 0, caseFiles: 0, documents: 0 },
++        departments: [], routingRules: [], serviceRequests: [], permits: [], inspections: [],
++        assets: [], fines: [], payments: [], meetings: [], advocacy: [], documents: [],
++        notifications: [], foia: [], registration: null };
++    }
++    const sec = vaultSections(ctx);
++    if (!sec) return null;
++    const register = vaultRegister(sec);
++    const weekAgo = Date.now() - 7 * 86400000;
++    const queue = {
++      received: register.filter((e) => e.stamp === "Received").length,
++      inReview: register.filter((e) => e.stamp === "In review").length,
++      waiting: register.filter((e) => e.stamp === "Waiting on you").length,
++      closed: register.filter((e) => e.stamp === "Closed").length,
++      closedThisWeek: register.filter((e) => e.stamp === "Closed" && e.closedAt
++        && new Date(e.closedAt).getTime() >= weekAgo).length,
++      total: register.length,
++    };
++    const reg = sec.state.voterRegistrations instanceof Map
++      ? sec.state.voterRegistrations.get(userId) : null;
++    return {
++      viewer: { signedIn: true }, sandboxNote: VAULT_SANDBOX_NOTE, register, queue,
++      counts: { register: register.length, serviceRequests: sec.serviceRequests.length,
++        permits: sec.permits.length, foia: sec.foia.length, inspections: sec.inspections.length,
++        fines: sec.fines.length, meetings: sec.meetings.length, documents: sec.documents.length,
++        departments: sec.departments.length, assets: sec.assets.length,
++        advocacy: sec.advocacy.length, notifications: sec.notifications.length,
++        unreadNotifications: sec.notifications.filter((n) => !n.read).length },
++      books: { foia: sec.foia.length, advocacy: sec.advocacy.length,
++        requests311: sec.serviceRequests.length, permits: sec.permits.length,
++        caseFiles: register.length, documents: sec.documents.length },
++      departments: sec.departments, routingRules: sec.routingRules,
++      serviceRequests: sec.serviceRequests, permits: sec.permits,
++      inspections: sec.inspections, assets: sec.assets, fines: sec.fines,
++      payments: sec.payments, meetings: sec.meetings, advocacy: sec.advocacy,
++      documents: sec.documents, notifications: sec.notifications, foia: sec.foia,
++      registration: reg ? { status: reg.status, stateCode: reg.stateCode,
++        submittedAt: reg.submittedAt, mailInRequested: Boolean(reg.mailInRequested) } : null,
++    };
++  }
++  registerLensAction("government", "vault-board", (ctx) => {
++    const board = vaultBoard(ctx);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: board };
++  });
++  registerLensAction("government", "vault-export", (ctx) => {
++    const board = vaultBoard(ctx);
++    if (!board) return { ok: false, error: "STATE unavailable" };
++    if (!board.viewer.signedIn) return { ok: false, error: "Sign in to export your practice register." };
++    const payload = {
++      kind: "concord-townclerk-vault", version: 1, exportedAt: new Date().toISOString(),
++      provenance: "Practice-copy register exported from Concord Government (Town Clerk's Vault). Nothing in this file was filed with any agency — not filed, practice copy only; contact details, dates of birth and payment secrets are stripped.",
++      counts: board.counts, queue: board.queue,
++      records: { departments: board.departments, routingRules: board.routingRules,
++        serviceRequests: board.serviceRequests, permits: board.permits,
++        inspections: board.inspections, assets: board.assets, fines: board.fines,
++        meetings: board.meetings, advocacy: board.advocacy, documents: board.documents,
++        foia: board.foia },
++    };
++    return { ok: true, result: { filename: "town-clerk-vault.json",
++      content: JSON.stringify(payload),
++      note: "Vault export ready — practice copies only, nothing filed, secrets stripped." } };
++  });
++  registerLensAction("government", "vault-import", (ctx, _a, params = {}) => {
++    const sec = vaultSections(ctx);
++    if (!sec) return { ok: false, error: "STATE unavailable" };
++    if (!ctx?.actor?.userId && !ctx?.userId) return { ok: false, error: "Sign in to import a practice register." };
++    let payload;
++    try { payload = JSON.parse(String(params.content || "")); } catch { return { ok: false, error: "Import file is not valid JSON." }; }
++    if (!payload || payload.kind !== "concord-townclerk-vault" || !payload.records) {
++      return { ok: false, error: "Import file is not a Town Clerk's Vault export (kind concord-townclerk-vault)." };
++    }
++    const rec = payload.records;
++    const cap = (arr) => (Array.isArray(arr) ? arr.slice(0, 500) : []);
++    let added = 0; let skipped = 0;
++    const s = sec.state; const userId = sec.userId;
++    const deptByName = new Map(ensureGovBucket(s, "departments", userId).map((d) => [d.name, d]));
++    for (const d of cap(rec.departments)) {
++      if (!d?.name || deptByName.has(d.name)) { skipped++; continue; }
++      const dept = { id: uidGov("dept"), name: String(d.name), shortCode: String(d.shortCode || ""),
++        email: "", phone: "", head: String(d.head || ""),
++        categories: Array.isArray(d.categories) ? d.categories : [],
++        createdAt: d.createdAt || new Date().toISOString(), importedAt: new Date().toISOString() };
++      ensureGovBucket(s, "departments", userId).push(dept); deptByName.set(dept.name, dept); added++;
++    }
++    const rules = ensureGovBucket(s, "routingRules", userId);
++    for (const r of cap(rec.routingRules)) {
++      const dept = deptByName.get(r?.departmentName);
++      if (!r?.category || !dept || rules.some((x) => x.category === r.category)) { skipped++; continue; }
++      rules.push({ id: uidGov("rule"), category: r.category, departmentId: dept.id,
++        departmentName: dept.name, createdAt: r.createdAt || new Date().toISOString() }); added++;
++    }
++    const srs = ensureGovBucket(s, "serviceRequests", userId);
++    for (const r of cap(rec.serviceRequests)) {
++      if (!r?.description || srs.some((x) => x.referenceNumber === r.referenceNumber && x.description === r.description)) { skipped++; continue; }
++      const { reporterEmail, reporterPhone, ...clean } = r;
++      srs.push({ ...clean, id: uidGov("sr"), importedAt: new Date().toISOString() }); added++;
++    }
++    const permits = ensureGovBucket(s, "permits", userId);
++    const permitIdByOld = new Map();
++    for (const p of cap(rec.permits)) {
++      const existing = permits.find((x) => x.recordNumber === p?.recordNumber);
++      if (!p?.recordNumber || existing) {
++        if (existing && p?.id) permitIdByOld.set(p.id, existing.id);
++        skipped++; continue;
++      }
++      const { applicantEmail, applicantPhone, paymentId, ...clean } = p;
++      const permit = { ...clean, id: uidGov("permit"), inspectionIds: [], importedAt: new Date().toISOString() };
++      permits.push(permit); permitIdByOld.set(p.id, permit.id); added++;
++    }
++    const inspections = ensureGovBucket(s, "inspections", userId);
++    for (const i of cap(rec.inspections)) {
++      const permitId = permitIdByOld.get(i?.permitId);
++      if (!i?.kind || !permitId || inspections.some((x) => x.permitId === permitId && x.kind === i.kind && x.date === i.date)) { skipped++; continue; }
++      const insp = { ...i, id: uidGov("insp"), permitId, importedAt: new Date().toISOString() };
++      inspections.push(insp);
++      const permit = permits.find((p) => p.id === permitId);
++      if (permit && Array.isArray(permit.inspectionIds)) permit.inspectionIds.push(insp.id);
++      added++;
++    }
++    const foiaState = getGovState();
++    if (!foiaState.foiaRequests.has(userId)) foiaState.foiaRequests.set(userId, []);
++    const foia = foiaState.foiaRequests.get(userId);
++    for (const f of cap(rec.foia)) {
++      if (!f?.subject || foia.some((x) => x.subject === f.subject && x.agency === f.agency && x.submittedAt === f.submittedAt)) { skipped++; continue; }
++      foia.push({ ...f, id: uidGov("foia"), status: "draft", importedAt: new Date().toISOString() }); added++;
++    }
++    const simple = [
++      ["assets", rec.assets, "asset", (x) => x?.kind && x?.label != null,
++        (x, list) => list.some((y) => y.kind === x.kind && y.label === x.label && y.lat === x.lat && y.lng === x.lng)],
++      ["fines", rec.fines, "fine", (x) => x?.reason,
++        (x, list) => list.some((y) => y.caseNumber === x.caseNumber && y.reason === x.reason && y.amountUsd === x.amountUsd)],
++      ["meetings", rec.meetings, "mtg", (x) => x?.title && x?.scheduledAt,
++        (x, list) => list.some((y) => y.title === x.title && y.scheduledAt === x.scheduledAt)],
++      ["advocacyActions", rec.advocacy, "adv", (x) => x?.billId,
++        (x, list) => list.some((y) => y.billId === x.billId && y.contactedAt === x.contactedAt && y.message === x.message)],
++      ["documents", rec.documents, "doc", (x) => x?.title && x?.bodyText,
++        (x, list) => list.some((y) => y.title === x.title && y.publishedAt === x.publishedAt)],
++    ];
++    for (const [bucket, rows, prefix, valid, dupe] of simple) {
++      const list = ensureGovBucket(s, bucket, userId);
++      for (const row of cap(rows)) {
++        if (!valid(row) || dupe(row, list)) { skipped++; continue; }
++        list.push({ ...row, id: uidGov(prefix), importedAt: new Date().toISOString() }); added++;
++      }
++    }
++    saveGovState(); saveStateIfAvailable();
++    return { ok: true, result: { added, skipped, deduped: added === 0, board: vaultBoard(ctx),
++      note: added === 0
++        ? "Same vault file already imported — no duplicate practice records added."
++        : `Imported ${added} practice record(s); ${skipped} duplicate/invalid skipped. Nothing was filed with any agency.` } };
++  });
++  registerLensAction("government", "vault-calendar", async (ctx, _a, params = {}) => {
++    const sec = vaultSections(ctx);
++    if (!sec) return { ok: false, error: "STATE unavailable" };
++    const meeting = sec.meetings.find((m) => m.id === String(params.meetingId || ""));
++    if (!meeting) return { ok: false, error: "meeting not found in your practice register" };
++    const receipts = ensureGovBucket(sec.state, "vaultCalendarReceipts", sec.userId);
++    if (receipts.includes(meeting.id)) {
++      return { ok: true, result: { confirmed: true, deduped: true,
++        note: "Already in Calendar — hearing reminder not duplicated." } };
++    }
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof create !== "function") {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar dispatch unavailable — meeting stays in the practice register only." } };
++    }
++    const start = new Date(meeting.scheduledAt);
++    const end = new Date(start.getTime() + 3600000);
++    try {
++      const r = await create(ctx, { data: {} }, {
++        title: `Hearing: ${meeting.title}`,
++        description: `Practice-register meeting (${String(meeting.body).replace(/_/g, " ")})${meeting.location ? ` at ${meeting.location}` : ""}. Not an official notice — confirm on the official site. /lenses/government`,
++        start: start.toISOString(), end: end.toISOString(),
++      });
++      if (r?.ok === false) {
++        return { ok: true, result: { confirmed: false, recordOnly: true,
++          note: "Calendar did not confirm — meeting stays in the practice register only." } };
++      }
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar did not confirm — meeting stays in the practice register only." } };
++    }
++    receipts.push(meeting.id); saveGovState();
++    return { ok: true, result: { confirmed: true, deduped: false,
++      note: `Hearing reminder in Calendar for ${meeting.title} — practice copy, confirm officially.` } };
++  });
++
+ };
+ 
+ async function fetchJsonGov(url, headers = {}, opts = {}) {
+diff --git a/server/tests/government-vault-honesty.test.js b/server/tests/government-vault-honesty.test.js
+new file mode 100644
+index 0000000000..70c202033a
+--- /dev/null
++++ b/server/tests/government-vault-honesty.test.js
+@@ -0,0 +1,144 @@
++// Government The Town Clerk's Vault honesty pins (approved Ramaj
++// 2026-12-22 11:32 ET). Practice space: nothing filed with any
++// agency; register stamps derive from real record status; counts
++// reconcile; export strips contact/payment secrets; import dedupes.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerGovernmentActions from "../domains/government.js";
++
++const ACTIONS = new Map();
++function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }
++async function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`government.${name} not registered`);
++  return await fn(ctx, { id: null, domain: "government", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => { registerGovernmentActions(registerLensAction); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++const A = { actor: { userId: "vault-a", username: "Ana TEST" }, userId: "vault-a" };
++const B = { actor: { userId: "vault-b", username: "Ben TEST" }, userId: "vault-b" };
++const ANON = { actor: {}, userId: null };
++
++async function seed(ctx = A) {
++  const dept = (await call("departments-add", ctx, { name: "Roads TEST", shortCode: "RD" })).result.department;
++  await call("routing-rules-set", ctx, { category: "pothole", departmentId: dept.id });
++  const sr1 = (await call("service-requests-create", ctx, { category: "pothole",
++    description: "Pothole TEST Elm", lat: 41.7, lng: -73.93, address: "Elm TEST",
++    reporterEmail: "ana@example.com" })).result.request;
++  const sr2 = (await call("service-requests-create", ctx, { category: "noise_complaint",
++    description: "Noise TEST", lat: 41.7, lng: -73.93 })).result.request;
++  await call("service-requests-update-status", ctx, { id: sr2.id, status: "needs_more_info", note: "Which unit?" });
++  const permit = (await call("permits-apply", ctx, { applicantName: "Ana TEST",
++    applicantEmail: "ana@example.com", applicantPhone: "555-0100", kind: "fence",
++    description: "Fence TEST side yard", siteAddress: "1 TEST Way", feeUsd: 25 })).result.permit;
++  const foia = (await call("foia-create", ctx, { agency: "Town TEST", subject: "Minutes TEST",
++    body: "Please share TEST minutes." })).result.request;
++  const fine = (await call("fines-create", ctx, { payerName: "Ana TEST", reason: "Parking TEST",
++    amountUsd: 40, caseNumber: "CASE-TEST-1" })).result.fine;
++  const meeting = (await call("meetings-schedule", ctx, { title: "Council TEST",
++    body: "city_council", scheduledAt: new Date(Date.now() + 86400000).toISOString(),
++    location: "Hall TEST", agenda: ["Budget TEST"] })).result.meeting;
++  const doc = (await call("documents-publish", ctx, { title: "Form TEST", category: "application_form",
++    bodyText: "Practice form TEST body." })).result.document;
++  await call("voter-registration-submit", ctx, { fullName: "Ana TEST",
++    residentialAddress: "1 TEST Way", dateOfBirth: "1990-01-01", stateCode: "NY" });
++  return { dept, sr1, sr2, permit, foia, fine, meeting, doc };
++}
++
++describe("government town clerk vault honesty", () => {
++  it("board register stamps derive from status and counts reconcile; isolation; anon empty", async () => {
++    const { sr1, permit } = await seed();
++    assert.equal(sr1.status, "assigned", "routing rule auto-assigns");
++    const board = (await call("vault-board", A, {})).result;
++    assert.equal(board.viewer.signedIn, true);
++    assert.match(board.sandboxNote, /not an official government site/i);
++    assert.match(board.sandboxNote, /nothing here is filed/i);
++    const byKind = Object.fromEntries(board.register.map((e) => [e.kind + ":" + e.recordNo, e]));
++    assert.equal(board.register.find((e) => e.kind === "service_request" && e.title.includes("Pothole")).stamp, "In review");
++    assert.equal(board.register.find((e) => e.title.includes("Noise")).stamp, "Waiting on you");
++    assert.equal(board.register.find((e) => e.kind === "permit").stamp, "Waiting on you",
++      "applied + unpaid fee waits on the applicant, never In review");
++    assert.equal(board.register.find((e) => e.kind === "foia").stamp, "Waiting on you");
++    assert.match(board.register.find((e) => e.kind === "foia").subtitle, /draft/i);
++    assert.equal(board.register.find((e) => e.kind === "fine").stamp, "Waiting on you");
++    assert.equal(board.register.find((e) => e.kind === "document").stamp, "Waiting on you");
++    const q = board.queue;
++    assert.equal(q.received + q.inReview + q.waiting + q.closed, board.register.length,
++      "queue stamps sum to register total");
++    assert.equal(board.counts.register, board.register.length);
++    assert.equal(board.counts.serviceRequests, 2);
++    assert.equal(board.counts.permits, 1);
++    assert.equal(board.books.caseFiles, board.register.length);
++    assert.equal(board.books.requests311, 2);
++    // Registration summary never carries DOB/address/name.
++    assert.equal(board.registration.stateCode, "NY");
++    assert.doesNotMatch(JSON.stringify(board.registration), /1990|TEST Way|Ana/);
++    // Permit contact details stripped from board register detail.
++    assert.doesNotMatch(JSON.stringify(board.register), /ana@example\.com|555-0100/);
++    assert.ok(permit.recordNumber.startsWith("PMT-"));
++    const boardB = (await call("vault-board", B, {})).result;
++    assert.equal(boardB.register.length, 0, "other actor sees none of A's practice records");
++    const anon = (await call("vault-board", ANON, {})).result;
++    assert.equal(anon.viewer.signedIn, false);
++    assert.equal(anon.register.length, 0);
++    assert.equal(anon.counts.register, 0);
++  });
++
++  it("overdue inspection flag agrees with stamp; failed inspection flagged; paid permit moves to review", async () => {
++    const { permit } = await seed();
++    await call("permits-pay-fee", A, { id: permit.id, method: "offline" });
++    let board = (await call("vault-board", A, {})).result;
++    assert.equal(board.register.find((e) => e.kind === "permit").stamp, "In review",
++      "offline fee recorded -> under review; no card charged claim");
++    const insp = (await call("inspections-schedule", A, { permitId: permit.id, kind: "framing",
++      date: "2020-01-02", inspectorName: "Insp TEST" })).result.inspection;
++    board = (await call("vault-board", A, {})).result;
++    const entry = board.register.find((e) => e.kind === "inspection");
++    assert.equal(entry.overdue, true, "past scheduled inspection is overdue");
++    assert.equal(entry.stamp, "In review", "overdue flag and stamp agree, not Closed");
++    await call("inspections-complete", A, { id: insp.id, result: "fail", notes: "Rail TEST loose" });
++    board = (await call("vault-board", A, {})).result;
++    const done = board.register.find((e) => e.kind === "inspection");
++    assert.equal(done.stamp, "Closed");
++    assert.equal(done.overdue, false);
++    assert.match(done.flag || "", /fail/i);
++  });
++
++  it("export is practice-copy aggregates/records without secrets; import dedupes", async () => {
++    await seed();
++    const ex = await call("vault-export", A, {});
++    assert.equal(ex.ok, true, JSON.stringify(ex));
++    const payload = JSON.parse(ex.result.content);
++    assert.equal(payload.kind, "concord-townclerk-vault");
++    assert.match(payload.provenance, /practice/i);
++    assert.match(payload.provenance, /not filed/i);
++    assert.doesNotMatch(ex.result.content, /ana@example\.com|555-0100|1990-01-01|stripe|client_secret/i);
++    const first = await call("vault-import", B, { content: ex.result.content });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    assert.ok(first.result.added >= 6, `added=${first.result.added}`);
++    const second = await call("vault-import", B, { content: ex.result.content });
++    assert.equal(second.result.added, 0, "same vault file twice adds nothing");
++    assert.equal(second.result.deduped, true);
++    const boardB = (await call("vault-board", B, {})).result;
++    assert.equal(boardB.counts.serviceRequests, 2);
++    assert.equal(boardB.counts.permits, 1);
++    assert.equal(boardB.counts.foia, 1);
++    const bad = await call("vault-import", B, { content: JSON.stringify({ kind: "nope" }) });
++    assert.equal(bad.ok, false);
++  });
++
++  it("calendar hearing reminder confirmed once and deduped; unknown meeting refused", async () => {
++    const { meeting } = await seed();
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create",
++      async () => { created++; return { ok: true, result: { id: "ev1" } }; }]]);
++    const c1 = await call("vault-calendar", A, { meetingId: meeting.id });
++    assert.equal(c1.result.confirmed, true, JSON.stringify(c1));
++    assert.equal(created, 1);
++    const c2 = await call("vault-calendar", A, { meetingId: meeting.id });
++    assert.equal(c2.result.deduped, true);
++    assert.equal(created, 1);
++    const bad = await call("vault-calendar", A, { meetingId: "mtg_missing" });
++    assert.equal(bad.ok, false);
++  });
++});

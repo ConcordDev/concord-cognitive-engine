@@ -1,0 +1,2085 @@
+diff --git a/concord-frontend/app/lenses/creator/page.tsx b/concord-frontend/app/lenses/creator/page.tsx
+index bf3d0ab408..6fe95c6cbc 100644
+--- a/concord-frontend/app/lenses/creator/page.tsx
++++ b/concord-frontend/app/lenses/creator/page.tsx
+@@ -1,83 +1,15 @@
+ 'use client';
+ 
+-// Creator lens — one YouTube-Studio / Patreon-shaped app.
+-// Left rail is the only view-state machine. Every former inline tab and
+-// the hidden "Creator Studio" accordion now live as panels under
+-// components/creator/. Data is react-query via CreatorProvider.
+-
+-import { useState } from 'react';
+-import { RefreshCw } from 'lucide-react';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import LensAgentFab from '@/components/lens/LensAgentFab';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import KnowledgeEntrepreneurBadge from '@/components/creator/KnowledgeEntrepreneurBadge';
+-import { CreatorNav, CREATOR_COMMANDS, CREATOR_VIEW_LABELS } from '@/components/creator/CreatorNav';
+-import { CreatorProvider, useCreator } from '@/components/creator/CreatorProvider';
+-import { CreatorWorkPane } from '@/components/creator/CreatorWorkPane';
+-import type { CreatorView } from '@/components/creator/types';
+-
+-function CreatorChrome() {
+-  const { view, setView, me, refreshAll } = useCreator();
+-  useLensIdentity('creator');
+-  const activeLabel = CREATOR_VIEW_LABELS[view] ?? 'Creator Studio';
+-  useLensCommand(
+-    CREATOR_COMMANDS.map((c) => ({
+-      id: c.id,
+-      keys: c.keys,
+-      description: c.description,
+-      category: 'navigation' as const,
+-      action: () => setView(c.view),
+-    })),
+-    { lensId: 'creator' },
+-  );
+-
+-  return (
+-    <>
+-
+-      <div data-lens-theme="creator" className="relative min-h-full px-8 pb-28 pt-6">
+-        <header className="mb-5 flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Creator Studio · {activeLabel}</h1>
+-            <p className="mt-2 text-[13px] text-lattice-muted">Pipeline, listings, audience, and the royalty cascade, in one desk.</p>
+-            {me?.userId && <KnowledgeEntrepreneurBadge userId={me.userId} />}
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <DepthBadge lensId="creator" size="sm" />
+-          </div>
+-        </header>
+-        <div className="flex flex-col gap-5 lg:flex-row">
+-          <CreatorNav view={view} onSelect={setView} />
+-          <CreatorWorkPane />
+-        </div>
+-        <CrossLensRecentsPanel lensId="creator" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-        <button
+-          type="button"
+-          onClick={refreshAll}
+-          title="Refresh every creator feed"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <RefreshCw className="h-4 w-4" />
+-          Refresh
+-        </button>
+-      </div>
+-      <LensAgentFab
+-        lensId="creator"
+-        lensPrompt="You're inside Concord's Creator Studio — royalty cascade, listings, pipeline, audience. Prefer expert_mode for growth research, run_lens_action for listing/profile updates, create_dtu to save analysis."
+-      />
+-    </>
+-  );
+-}
+-
+-export default function CreatorDashboardPage() {
+-  const [view, setView] = useState<CreatorView>('home');
+-  return (
+-    <LensShell lensId="creator" asMain={false} disableAgentFab={true}>
+-      <CreatorProvider view={view} setView={setView}>
+-        <CreatorChrome />
+-      </CreatorProvider>
+-    </LensShell>
+-  );
++/**
++ * Creator — Creator Studio v2 (approved Ramaj 2026-12-22 17:41 ET).
++ * Thin route shell only. Previous creator panels remain in
++ * components/creator unmounted for this redesign (do-not-rewire);
++ * creations/feedback/sales/profile/plan/audience/media-kit read
++ * through the existing creator macros plus studio-* in
++ * server/domains/creator.js.
++ */
++import CreatorStudio from '@/components/creator/CreatorStudio';
++
++export default function CreatorLensPage() {
++  return <CreatorStudio />;
+ }
+diff --git a/concord-frontend/components/creator/CreatorStudio.tsx b/concord-frontend/components/creator/CreatorStudio.tsx
+new file mode 100644
+index 0000000000..68574d84fd
+--- /dev/null
++++ b/concord-frontend/components/creator/CreatorStudio.tsx
+@@ -0,0 +1,1111 @@
++'use client';
++
++/**
++ * Creator — Creator Studio v2 (approved Ramaj 2026-12-22 17:41 ET;
++ * Fan Club v1 rejected). Warm off-white/charcoal, amber sole action.
++ * Tabs once: Overview · Creations · Feedback · Sales · Public
++ * profile · Plan · Audience · Media kit. Money off: sales,
++ * supporters and payouts are records — payments/charging not open,
++ * totals per currency, On Concord vs received-elsewhere halves
++ * apart. Profile draft is not published until publish confirmed;
++ * preview-as-visitor shows only the published profile. Feedback
++ * replies recorded, not sent. Audience entered/imported snapshots,
++ * nothing pulled live. Counters operator-recorded; no sparkline or
++ * referrer share invented. Old creator panels unmounted
++ * (do-not-rewire), records preserved.
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'overview' | 'creations' | 'feedback' | 'sales' | 'profile' | 'plan' | 'audience' | 'mediakit';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'overview', label: 'Overview' }, { id: 'creations', label: 'Creations' },
++  { id: 'feedback', label: 'Feedback' }, { id: 'sales', label: 'Sales' },
++  { id: 'profile', label: 'Public profile' }, { id: 'plan', label: 'Plan' },
++  { id: 'audience', label: 'Audience' }, { id: 'mediakit', label: 'Media kit' },
++];
++const AMBER = '#b45309';
++const STAGE_LABEL: Record<string, string> = {
++  idea: 'Idea', scripted: 'Making', in_production: 'Making', scheduled: 'Scheduled', published: 'Posted',
++};
++
++const panel = 'rounded-xl border border-[#e7e0d2] bg-white shadow-[0_2px_10px_rgba(60,45,20,0.06)]';
++const inputCls = 'w-full rounded-lg border border-[#d8cfba] bg-white px-2.5 py-2 text-sm text-[#26221a] placeholder:text-[#a89a7d] focus:outline-none focus:ring-2 focus:ring-[#b45309]/30';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#8a7a5c]';
++const btnMain = 'rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded-lg border border-[#8a7a5c] bg-white px-3 py-1.5 text-sm font-medium text-[#26221a] hover:bg-[#faf6ec] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#8a7a5c] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-full border border-[#e7e0d2] bg-[#faf6ec] px-2 py-0.5 text-[11px] font-bold text-[#5c5138]';
++
++async function runRaw(action: string, input: Record<string, unknown> = {}) {
++  const r: any = await lensRun('creator', action, input);
++  const macro = r?.data?.result ?? r?.data ?? r;
++  if (r?.data?.ok === false) throw new Error(r.data.error || `${action} failed`);
++  if (macro?.ok === false) throw new Error(macro.error || `${action} failed`);
++  const data = macro?.result ?? macro;
++  return { data, note: (macro?.note || data?.note) as string | undefined };
++}
++
++export default function CreatorStudio() {
++  const [room, setRoom] = useState<Room>('overview');
++  const [loading, setLoading] = useState(true);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [board, setBoard] = useState<any>(null);
++  const [search, setSearch] = useState('');
++  const [filter, setFilter] = useState<'all' | 'published' | 'drafts' | 'scheduled'>('all');
++  const [selectedId, setSelectedId] = useState('');
++  const [creationForm, setCreationForm] = useState({ title: '', format: 'video', platform: '', stage: 'idea', scheduledDate: '', notes: '' });
++  const [trackForm, setTrackForm] = useState({ metric: 'views', delta: '' });
++  const [feedbackForm, setFeedbackForm] = useState({ author: '', body: '', category: 'praise', contentId: '' });
++  const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
++  const [salesForm, setSalesForm] = useState({ amount: '', currency: '', sourceKind: 'elsewhere', source: 'tips', note: '', date: '' });
++  const [tierForm, setTierForm] = useState({ name: '', priceMonthly: '', perks: '' });
++  const [supporterForm, setSupporterForm] = useState({ tierId: '', supporter: '' });
++  const [payoutForm, setPayoutForm] = useState({ amount: '', method: 'bank', status: 'completed', reference: '' });
++  const [profileForm, setProfileForm] = useState({ displayName: '', bio: '', links: '', featured: [] as string[] });
++  const [previewVisitor, setPreviewVisitor] = useState(false);
++  const [platformForm, setPlatformForm] = useState({ name: '', handle: '' });
++  const [snapshotForm, setSnapshotForm] = useState({ platformId: '', followers: '', date: '' });
++  const [demoForm, setDemoForm] = useState({ segment: 'referral', label: '', count: '' });
++  const [queueForm, setQueueForm] = useState({ title: '', releaseAt: '', contentId: '' });
++  const [goalForm, setGoalForm] = useState({ metric: 'followers', target: '' });
++  const [kit, setKit] = useState<any>(null);
++  const [currencyForm, setCurrencyForm] = useState('');
++
++  const load = useCallback(async () => {
++    const { data } = await runRaw('studio-board');
++    setBoard(data);
++    setCurrencyForm(data.settings?.currency || '');
++    const draft = data.profile?.draft;
++    if (draft) {
++      setProfileForm({
++        displayName: draft.displayName || '', bio: draft.bio || '',
++        links: (draft.links || []).join('\n'), featured: draft.featuredContentIds || [],
++      });
++    }
++    setSelectedId((prev) => (data.creations?.some((c: any) => c.id === prev) ? prev : data.creations?.[0]?.id || ''));
++    return data;
++  }, []);
++
++  useEffect(() => {
++    load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++  }, [load]);
++
++  const act = useCallback(async (fn: () => Promise<{ data: any; note?: string }>, reload = true) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (reload) await load();
++      if (r.note) setNotice(r.note);
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const creations: any[] = board?.creations || [];
++  const selected = creations.find((c) => c.id === selectedId) || null;
++  const commentsFor = useCallback((id: string) => (board?.feedback?.comments || []).filter((c: any) => c.contentId === id).length, [board]);
++  const visibleCreations = useMemo(() => creations.filter((c) => {
++    if (filter === 'published' && c.stage !== 'published') return false;
++    if (filter === 'scheduled' && c.stage !== 'scheduled') return false;
++    if (filter === 'drafts' && !['idea', 'scripted', 'in_production'].includes(c.stage)) return false;
++    const q = search.trim().toLowerCase();
++    return !q || c.title.toLowerCase().includes(q) || c.format.includes(q);
++  }), [creations, filter, search]);
++
++  if (loading) return <div role="status" className="min-h-full bg-[#faf7f0] p-6 text-sm">Opening the studio…</div>;
++
++  const feedback = board?.feedback || { comments: [], total: 0, open: 0, byCategory: {} };
++  const sales = board?.sales || { entries: [], byCurrency: [] };
++  const audience = board?.audience || { platforms: [], outsideTotal: 0 };
++  const profile = board?.profile || {};
++  const money = (n: number, cur?: string | null) => cur ? `${cur} ${Number(n).toFixed(2)}` : `${Number(n).toFixed(2)} (currency not stated)`;
++
++  const coverFor = (format: string) => ({
++    video: 'from-[#2e2a3a] via-[#5b4a6e] to-[#d9a441]',
++    short: 'from-[#3f3a30] via-[#8a6a35] to-[#e3c878]',
++    post: 'from-[#33413a] via-[#5f7263] to-[#cfe0c8]',
++    article: 'from-[#40342a] via-[#7a5c42] to-[#e8d9bd]',
++    podcast: 'from-[#2f3a44] via-[#54687a] to-[#b9cfdd]',
++    stream: 'from-[#442f35] via-[#7a5460] to-[#e0bcc4]',
++    newsletter: 'from-[#3a3f2e] via-[#6e7a4a] to-[#dde3bd]',
++  } as Record<string, string>)[format] || 'from-[#3f3a30] via-[#6b5b3e] to-[#d9a441]';
++  const creationCard = (c: any) => (
++    <article key={c.id} className={`${panel} overflow-hidden ${selected?.id === c.id ? 'outline outline-1 outline-[#26221a]/50' : ''}`}>
++      <button type="button" className="w-full text-left" onClick={() => { setSelectedId(c.id); setRoom('creations'); }}
++        aria-label={`Open ${c.title}`}>
++        <span className={`relative flex h-24 items-end overflow-hidden bg-gradient-to-br ${coverFor(c.format)} p-3`}>
++          <span aria-hidden="true" className="absolute -right-1 -top-4 select-none text-[88px] font-black leading-none text-white/15">{c.title.charAt(0)}</span>
++          <span className="relative rounded bg-black/55 px-2 py-0.5 text-[11px] font-bold capitalize text-white">{c.format}{c.platform ? ` · ${c.platform}` : ''}</span>
++        </span>
++        <span className="block p-3">
++          <span className="block truncate font-extrabold">{c.title}</span>
++          <span className="mt-1 flex flex-wrap gap-1.5">
++            <span className={chip}>{STAGE_LABEL[c.stage] || c.stage}</span>
++            {c.scheduledDate && <span className={chip}>{c.scheduledDate}</span>}
++          </span>
++          <span className="mt-2 block text-xs text-[#5c5138]">
++            {c.views} views · {c.clicks} clicks · {c.citations} citations · {commentsFor(c.id)} feedback
++            <span className="block text-[#8a7a5c]">counters as recorded by you{c.stage !== 'published' ? ' — not audience' : ''}</span>
++          </span>
++        </span>
++      </button>
++    </article>
++  );
++
++  const feedbackList = (limit: number) => {
++    const q = search.trim().toLowerCase();
++    const rows = feedback.comments.filter((c: any) => room !== 'feedback' || !q
++      || c.author.toLowerCase().includes(q) || c.body.toLowerCase().includes(q));
++    const shown = rows.slice(0, limit);
++    return (
++      <div>
++        {shown.map((c: any) => (
++          <article key={c.id} className="border-b border-[#f0e8d8] py-3 text-sm">
++            <p className="flex flex-wrap items-center gap-2">
++              <strong>{c.author}</strong>
++              <span className={chip}>{c.category || 'other'}</span>
++              <span className={chip}>{c.status}</span>
++              {c.pinned && <span className={chip}>pinned</span>}
++              <span className="text-xs text-[#8a7a5c]">{new Date(c.at).toLocaleDateString()}</span>
++            </p>
++            <p className="mt-1">{c.body}</p>
++            {c.reply && <p className="mt-1 rounded bg-[#faf6ec] px-2 py-1 text-xs">Your recorded reply: {c.reply} <span className="text-[#8a7a5c]">(recorded, not sent from here)</span></p>}
++            {room === 'feedback' && (
++              <span className="mt-2 flex flex-wrap items-center gap-2">
++                <input aria-label={`Reply to ${c.author}`} className={`${inputCls} max-w-sm`} placeholder="Write a reply to record"
++                  value={replyDraft[c.id] || ''} onChange={(e) => setReplyDraft({ ...replyDraft, [c.id]: e.target.value })} />
++                <button type="button" disabled={busy || !(replyDraft[c.id] || '').trim()} className={btnQuiet}
++                  onClick={() => act(() => runRaw('studio-comment-reply', { id: c.id, reply: replyDraft[c.id] }))}>Record reply</button>
++                <select aria-label={`Category for feedback from ${c.author}`} className="min-h-11 rounded-lg border border-[#d8cfba] bg-white px-2 text-sm"
++                  value={c.category || 'other'}
++                  onChange={(e) => act(() => runRaw('studio-comment-category', { id: c.id, category: e.target.value }))}>
++                  <option value="praise">Praise</option><option value="request">Request</option>
++                  <option value="question">Question</option><option value="other">Other</option>
++                </select>
++                <button type="button" disabled={busy} className={btnLink}
++                  onClick={() => act(() => runRaw('comment-update', { id: c.id, pinned: !c.pinned }))}>{c.pinned ? 'Unpin' : 'Pin'}</button>
++                <button type="button" disabled={busy} className={btnLink}
++                  onClick={() => act(() => runRaw('comment-update', { id: c.id, status: c.status === 'hidden' ? 'open' : 'hidden' }))}>
++                  {c.status === 'hidden' ? 'Unhide' : 'Hide'}
++                </button>
++                <button type="button" disabled={busy} className={btnLink}
++                  onClick={() => act(() => runRaw('comment-delete', { id: c.id })).then((r) => r && setNotice('Feedback record deleted.'))}>Delete</button>
++              </span>
++            )}
++          </article>
++        ))}
++        {rows.length === 0 && <p className="py-3 text-sm text-[#8a7a5c]">No feedback recorded{room === 'feedback' && search ? ' matching that search' : ''} yet.</p>}
++        {rows.length > shown.length && (
++          <p className="py-2 text-xs text-[#8a7a5c]">Showing {shown.length} of {rows.length} — {rows.length - shown.length} more, search to narrow.</p>
++        )}
++      </div>
++    );
++  };
++
++  const salesPanel = (
++    <div className={`${panel} p-4`}>
++      <h3 className="font-extrabold">Sales — your record</h3>
++      <p className="mt-1 rounded-lg bg-[#fdf3d7] px-3 py-2 text-sm">Payments are not open yet — this is a record, no money moves here.</p>
++      {sales.byCurrency.map((c: any) => (
++        <p key={c.currency || 'unstated'} className="mt-2 border-b border-[#f0e8d8] pb-2 text-sm">
++          <strong>{money(c.total, c.currency)}</strong> total recorded
++          <span className="block text-xs text-[#5c5138]">
++            On Concord {money(c.concord, c.currency)} · received elsewhere — you entered {money(c.elsewhere, c.currency)}
++            {c.unstated ? ` · half not stated ${money(c.unstated, c.currency)}` : ''} · {c.count} entries
++          </span>
++        </p>
++      ))}
++      {sales.entries.length === 0 && <p className="mt-2 text-sm text-[#8a7a5c]">No sales recorded yet. Record what you received, with its source — nothing is pulled from a payment provider.</p>}
++    </div>
++  );
++
++  return (
++    <div className="min-h-full bg-[#faf7f0] text-[#26221a]">
++      <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <span className="min-w-[240px] flex-1 sm:max-w-md">
++            <label className={labelCls} htmlFor="studio-search">Search creations, feedback, sales</label>
++            <input id="studio-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)}
++              placeholder="Filter by title or type…" />
++          </span>
++          <span className="ml-auto text-xs text-[#8a7a5c]">
++            {creations.length} creations · {feedback.open} feedback open · outside audience {audience.outsideTotal} (entered)
++          </span>
++        </div>
++        <nav aria-label="Creator rooms" className="mt-3 flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#e7e0d2]">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#b45309]' : 'text-[#8a7a5c] hover:text-[#26221a]'}`}
++              style={room === r.id ? { color: AMBER } : undefined}>
++              {r.label}
++            </button>
++          ))}
++        </nav>
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#b45309]/40 bg-white px-3 py-2 text-sm font-medium text-[#6b3a08]">{notice}</p>}
++
++        {room === 'overview' && (
++          <section aria-label="Overview" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++            <div className="space-y-4">
++              <div>
++                <h2 className="text-2xl font-extrabold">Your creations</h2>
++                <p className="text-sm text-[#5c5138]">{creations.length} creations — search to narrow. Showing {Math.min(visibleCreations.length, 6)} of {visibleCreations.length}.</p>
++                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Creation filter">
++                  {([['all', 'All'], ['published', 'Published'], ['drafts', `Drafts ${creations.filter((c) => ['idea', 'scripted', 'in_production'].includes(c.stage)).length}`], ['scheduled', `Scheduled ${creations.filter((c) => c.stage === 'scheduled').length}`]] as const).map(([id, label]) => (
++                    <button key={id} type="button" onClick={() => setFilter(id)}
++                      className={`min-h-11 rounded-full border px-3 py-1.5 text-sm ${filter === id ? 'border-[#26221a] bg-[#26221a] font-bold text-white' : 'border-[#d8cfba] bg-white'}`}>
++                      {label}
++                    </button>
++                  ))}
++                </div>
++                {visibleCreations.length === 0
++                  ? <p className={`${panel} mt-3 p-4 text-sm text-[#5c5138]`}>No creations yet. Add the first in Creations — cards show only counters you record.</p>
++                  : <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{visibleCreations.slice(0, 6).map(creationCard)}</div>}
++              </div>
++              <div className="grid gap-4 lg:grid-cols-3">
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Plan board</h3>
++                  {(['idea', 'making', 'scheduled', 'published'] as const).map((lane) => {
++                    const rows = creations.filter((c) => lane === 'making' ? ['scripted', 'in_production'].includes(c.stage) : c.stage === lane);
++                    return <p key={lane} className="mt-1 text-sm"><strong className="capitalize">{lane === 'published' ? 'Posted' : lane}</strong> {rows.length}{rows[0] ? ` — ${rows[0].title}` : ''}</p>;
++                  })}
++                  <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('plan')}>Open full board</button>
++                </div>
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Audience</h3>
++                  <p className="mt-1 text-sm">Outside platforms you entered/imported: <strong>{audience.outsideTotal}</strong></p>
++                  <p className="text-sm">Concord DTUs: {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published)</p>
++                  <p className="mt-1 text-xs text-[#8a7a5c]">Nothing here is pulled live; halves stay apart, no blended total.</p>
++                  <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('audience')}>Manage sources</button>
++                </div>
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Media kit</h3>
++                  <p className="mt-1 text-sm">One-page overview for collaborators and press — every number source + date.</p>
++                  <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('mediakit')}>Build media kit</button>
++                </div>
++              </div>
++            </div>
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Fan feedback <span className={chip}>{feedback.open} open</span></h3>
++                {(['praise', 'request', 'question', 'other'] as const).map((cat) => (
++                  <p key={cat} className="mt-1 flex items-center gap-2 text-sm capitalize">
++                    <span className="w-20">{cat === 'request' ? 'Requests' : cat === 'question' ? 'Questions' : cat}</span>
++                    <span className="h-1.5 flex-1 overflow-hidden rounded bg-[#f0e8d8]">
++                      <span className="block h-full"  style={{ width: feedback.total ? `${(feedback.byCategory[cat] / feedback.total) * 100}%` : '0%', backgroundColor: { praise: '#7a9a5b', request: AMBER, question: '#64748b', other: '#a89a7d' }[cat] }} />
++                    </span>
++                    <strong>{feedback.byCategory[cat] || 0}</strong>
++                  </p>
++                ))}
++                {feedbackList(2)}
++                <button type="button" className={btnLink} onClick={() => setRoom('feedback')}>Open Feedback</button>
++              </div>
++              {salesPanel}
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Public profile</h3>
++                <p className="mt-1 text-sm">
++                  {profile.published
++                    ? <>Published as <strong>{profile.published.displayName}</strong> ({new Date(profile.publishedAt).toLocaleDateString()}){profile.dirty ? ' · draft changes not published yet' : ''}</>
++                    : 'Draft — not published yet. Nothing is public until publishing is confirmed.'}
++                </p>
++                <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('profile')}>Edit public profile</button>
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'creations' && (
++          <section aria-label="Creations" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++            <div>
++              <div className="flex flex-wrap items-center gap-2">
++                <h2 className="text-2xl font-extrabold">Creations</h2>
++                <span className="text-sm text-[#5c5138]">Showing {visibleCreations.length} of {creations.length}</span>
++                <span className="ml-auto flex gap-1.5" role="group" aria-label="Creation filter">
++                  {([['all', 'All'], ['published', 'Published'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled']] as const).map(([id, label]) => (
++                    <button key={id} type="button" onClick={() => setFilter(id)}
++                      className={`min-h-11 rounded-full border px-3 py-1.5 text-sm ${filter === id ? 'border-[#26221a] bg-[#26221a] font-bold text-white' : 'border-[#d8cfba] bg-white'}`}>
++                      {label}
++                    </button>
++                  ))}
++                </span>
++              </div>
++              {visibleCreations.length === 0
++                ? <p className={`${panel} mt-3 p-4 text-sm text-[#5c5138]`}>No creations match. Add one on the right.</p>
++                : <div className="mt-3 grid gap-3 sm:grid-cols-2">{visibleCreations.map(creationCard)}</div>}
++              {selected && visibleCreations.some((c) => c.id === selected.id) && (
++                <div className={`${panel} mt-4 p-4`}>
++                  <h3 className="text-lg font-extrabold">{selected.title}</h3>
++                  <p className="mt-1 flex flex-wrap gap-1.5">
++                    <span className={chip}>{STAGE_LABEL[selected.stage]}</span>
++                    <span className="capitalize" ><span className={chip}>{selected.format}</span></span>
++                    {selected.platform && <span className={chip}>{selected.platform}</span>}
++                    {selected.publishedAt && <span className={chip}>posted {new Date(selected.publishedAt).toLocaleDateString()}</span>}
++                  </p>
++                  {selected.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{selected.notes}</p>}
++                  <p className="mt-3 text-sm">
++                    {selected.views} views · {selected.clicks} clicks ({selected.views ? Math.round(selected.clicks / selected.views * 1000) / 10 : 0}% of views) ·
++                    {' '}{selected.conversions} conversions · {selected.citations} citations · {commentsFor(selected.id)} feedback
++                  </p>
++                  <p className="text-xs text-[#8a7a5c]">Counters move only when you record them below — Concord does not pull platform analytics live, and no saves/referrer share is invented. Referral segments you log live in Audience.</p>
++                  <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => {
++                    e.preventDefault();
++                    act(() => runRaw('content-track', { id: selected.id, metric: trackForm.metric, delta: Number(trackForm.delta) }))
++                      .then((r) => { if (r) { setNotice(`Recorded ${trackForm.delta} ${trackForm.metric} for ${selected.title} — your entered count.`); setTrackForm({ ...trackForm, delta: '' }); } });
++                  }}>
++                    <span>
++                      <label className={labelCls} htmlFor="track-metric">Counter</label>
++                      <select id="track-metric" aria-label="Counter" className={`${inputCls} min-h-11`} value={trackForm.metric}
++                        onChange={(e) => setTrackForm({ ...trackForm, metric: e.target.value })}>
++                        <option value="views">Views</option><option value="clicks">Clicks</option>
++                        <option value="conversions">Conversions</option><option value="citations">Citations</option>
++                      </select>
++                    </span>
++                    <span>
++                      <label className={labelCls} htmlFor="track-delta">Add how many</label>
++                      <input id="track-delta" type="number" required className={inputCls} value={trackForm.delta}
++                        onChange={(e) => setTrackForm({ ...trackForm, delta: e.target.value })} />
++                    </span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Record counter</button>
++                  </form>
++                  <p className="mt-3 flex flex-wrap gap-2">
++                    {selected.stage !== 'published' && (
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act(() => runRaw('content-advance', { id: selected.id }))
++                          .then((r) => r && setNotice(`${selected.title} moved to ${STAGE_LABEL[r.data.stage] || r.data.stage}.`))}>
++                        Advance stage
++                      </button>
++                    )}
++                    {selected.scheduledDate && (
++                      <button type="button" disabled={busy} className={btnQuiet}
++                        onClick={() => act(() => runRaw('studio-calendar', { contentId: selected.id, date: selected.scheduledDate }))}>
++                        Add scheduled post to Calendar
++                      </button>
++                    )}
++                    <button type="button" disabled={busy} className={btnLink}
++                      onClick={() => act(() => runRaw('content-delete', { id: selected.id }))
++                        .then((r) => r && setNotice(`Creation deleted: ${selected.title}.`))}>
++                      Delete creation
++                    </button>
++                  </p>
++                </div>
++              )}
++            </div>
++            <form className={`${panel} h-fit p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act(() => runRaw('content-add', {
++                title: creationForm.title, format: creationForm.format,
++                platform: creationForm.platform || undefined, stage: creationForm.stage,
++                scheduledDate: creationForm.scheduledDate || undefined, notes: creationForm.notes || undefined,
++              })).then((r) => {
++                if (r) {
++                  setNotice(`Creation added: ${creationForm.title} (${STAGE_LABEL[creationForm.stage]}). Counters start at zero and move only when you record them.`);
++                  setCreationForm({ title: '', format: 'video', platform: '', stage: 'idea', scheduledDate: '', notes: '' });
++                }
++              });
++            }}>
++              <h3 className="text-lg font-extrabold">New creation</h3>
++              <label className={`${labelCls} mt-3`} htmlFor="creation-title">Title</label>
++              <input id="creation-title" required className={inputCls} value={creationForm.title}
++                onChange={(e) => setCreationForm({ ...creationForm, title: e.target.value })} placeholder="e.g. Golden Hour Loops" />
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span>
++                  <label className={labelCls} htmlFor="creation-format">Format</label>
++                  <select id="creation-format" aria-label="Format" className={`${inputCls} min-h-11`} value={creationForm.format}
++                    onChange={(e) => setCreationForm({ ...creationForm, format: e.target.value })}>
++                    {['video', 'short', 'post', 'article', 'podcast', 'stream', 'newsletter', 'other'].map((f) => <option key={f} value={f}>{f}</option>)}
++                  </select>
++                </span>
++                <span>
++                  <label className={labelCls} htmlFor="creation-stage">Stage</label>
++                  <select id="creation-stage" aria-label="Stage" className={`${inputCls} min-h-11`} value={creationForm.stage}
++                    onChange={(e) => setCreationForm({ ...creationForm, stage: e.target.value })}>
++                    <option value="idea">Idea</option><option value="scripted">Making (scripted)</option>
++                    <option value="in_production">Making (in production)</option>
++                    <option value="scheduled">Scheduled</option><option value="published">Posted</option>
++                  </select>
++                </span>
++              </div>
++              <label className={`${labelCls} mt-3`} htmlFor="creation-platform">Where it lives (optional)</label>
++              <input id="creation-platform" className={inputCls} value={creationForm.platform}
++                onChange={(e) => setCreationForm({ ...creationForm, platform: e.target.value })} placeholder="e.g. YouTube, Concord, Bandcamp" />
++              <label className={`${labelCls} mt-3`} htmlFor="creation-date">Scheduled date (optional)</label>
++              <input id="creation-date" type="date" className={inputCls} value={creationForm.scheduledDate}
++                onChange={(e) => setCreationForm({ ...creationForm, scheduledDate: e.target.value })} />
++              <label className={`${labelCls} mt-3`} htmlFor="creation-notes">Notes</label>
++              <textarea id="creation-notes" className={inputCls} rows={3} value={creationForm.notes}
++                onChange={(e) => setCreationForm({ ...creationForm, notes: e.target.value })} />
++              <button type="submit" disabled={busy} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: AMBER }}>Add creation</button>
++            </form>
++          </section>
++        )}
++
++        {room === 'feedback' && (
++          <section aria-label="Feedback" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++            <div className={`${panel} p-4`}>
++              <h2 className="text-xl font-extrabold">Fan feedback <span className={chip}>{feedback.open} open</span></h2>
++              <p className="mt-1 text-sm text-[#5c5138]">
++                Praise {feedback.byCategory.praise || 0} · Requests {feedback.byCategory.request || 0} ·
++                Questions {feedback.byCategory.question || 0} · Other {feedback.byCategory.other || 0} = {feedback.total} recorded.
++                Replies are recorded here, not sent — send them where the feedback came from.
++              </p>
++              {feedbackList(50)}
++            </div>
++            <form className={`${panel} h-fit p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act(async () => {
++                const r = await runRaw('comment-add', {
++                  author: feedbackForm.author, body: feedbackForm.body,
++                  contentId: feedbackForm.contentId || undefined,
++                });
++                if (r.data.comment?.id && feedbackForm.category !== 'other') {
++                  await runRaw('studio-comment-category', { id: r.data.comment.id, category: feedbackForm.category });
++                }
++                return r;
++              }).then((r) => {
++                if (r) {
++                  setNotice(`Feedback recorded from ${feedbackForm.author} (${feedbackForm.category}).`);
++                  setFeedbackForm({ author: '', body: '', category: 'praise', contentId: '' });
++                }
++              });
++            }}>
++              <h3 className="text-lg font-extrabold">Record feedback</h3>
++              <p className="mt-1 text-xs text-[#8a7a5c]">Paste in feedback from wherever fans reach you. Concord does not pull comments live from outside platforms.</p>
++              <label className={`${labelCls} mt-3`} htmlFor="fb-author">From</label>
++              <input id="fb-author" required className={inputCls} value={feedbackForm.author}
++                onChange={(e) => setFeedbackForm({ ...feedbackForm, author: e.target.value })} placeholder="e.g. Maya R." />
++              <label className={`${labelCls} mt-3`} htmlFor="fb-body">What they said</label>
++              <textarea id="fb-body" required className={inputCls} rows={3} value={feedbackForm.body}
++                onChange={(e) => setFeedbackForm({ ...feedbackForm, body: e.target.value })} />
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span>
++                  <label className={labelCls} htmlFor="fb-category">Category</label>
++                  <select id="fb-category" aria-label="Feedback category" className={`${inputCls} min-h-11`} value={feedbackForm.category}
++                    onChange={(e) => setFeedbackForm({ ...feedbackForm, category: e.target.value })}>
++                    <option value="praise">Praise</option><option value="request">Request</option>
++                    <option value="question">Question</option><option value="other">Other</option>
++                  </select>
++                </span>
++                <span>
++                  <label className={labelCls} htmlFor="fb-creation">About creation</label>
++                  <select id="fb-creation" aria-label="About creation" className={`${inputCls} min-h-11`} value={feedbackForm.contentId}
++                    onChange={(e) => setFeedbackForm({ ...feedbackForm, contentId: e.target.value })}>
++                    <option value="">General</option>
++                    {creations.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
++                  </select>
++                </span>
++              </div>
++              <button type="submit" disabled={busy} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: AMBER }}>Record feedback</button>
++            </form>
++          </section>
++        )}
++
++        {room === 'sales' && (
++          <section aria-label="Sales" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++            <div className="space-y-4">
++              {salesPanel}
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Recorded entries · {sales.entries.length}</h3>
++                {sales.entries.map((e: any) => (
++                  <p key={e.id} className="mt-2 flex flex-wrap gap-2 border-b border-[#f0e8d8] pb-2 text-sm">
++                    <strong>{money(e.amount, e.currency)}</strong>
++                    <span className={chip}>{e.sourceKind === 'concord' ? 'On Concord' : e.sourceKind === 'elsewhere' ? 'Received elsewhere — you entered' : 'Half not stated'}</span>
++                    <span className="capitalize">{String(e.source).replace('_', ' ')}</span>
++                    <span className="text-xs text-[#8a7a5c]">{e.date}{e.note ? ` · ${e.note}` : ''}</span>
++                  </p>
++                ))}
++                {sales.entries.length === 0 && <p className="mt-2 text-sm text-[#8a7a5c]">No entries yet — the not-open state above is the honest balance, not $0.00.</p>}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Supporters you recorded</h3>
++                <p className="mt-1 text-sm text-[#5c5138]">{board?.supportersNote}</p>
++                {(board?.tiers || []).map((t: any) => (
++                  <p key={t.id} className="mt-2 border-b border-[#f0e8d8] pb-2 text-sm">
++                    <strong>{t.name}</strong> — stated {money(t.priceMonthly, board?.settings?.currency || null)}/month ·
++                    {' '}{t.activeSubscribers} active recorded{t.perks?.length ? ` · perks: ${t.perks.join(', ')}` : ''}
++                  </p>
++                ))}
++                {(board?.subscriptions || []).map((sub: any) => (
++                  <p key={sub.id} className="mt-1 flex flex-wrap gap-2 text-sm">
++                    <span>{sub.supporter}</span><span className={chip}>{sub.tierName}</span><span className={chip}>{sub.status}</span>
++                    {sub.status === 'active' && (
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act(() => runRaw('subscription-cancel', { id: sub.id }))
++                          .then((r) => r && setNotice(`Supporter record cancelled: ${sub.supporter}. No charge existed to stop.`))}>
++                        Cancel record
++                      </button>
++                    )}
++                  </p>
++                ))}
++                <form className="mt-3 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('membership-tier-add', {
++                    name: tierForm.name, priceMonthly: Number(tierForm.priceMonthly),
++                    perks: tierForm.perks.split(',').map((p) => p.trim()).filter(Boolean),
++                  })).then((r) => { if (r) { setNotice(`Tier recorded: ${tierForm.name}. Stated price only — charging is not open.`); setTierForm({ name: '', priceMonthly: '', perks: '' }); } });
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="tier-name">Tier name</label>
++                    <input id="tier-name" required className={inputCls} value={tierForm.name}
++                      onChange={(e) => setTierForm({ ...tierForm, name: e.target.value })} placeholder="e.g. Front Row" />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="tier-price">Stated price / month</label>
++                    <input id="tier-price" required type="number" min="0" step="any" className={inputCls} value={tierForm.priceMonthly}
++                      onChange={(e) => setTierForm({ ...tierForm, priceMonthly: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="tier-perks">Perks, comma separated</label>
++                    <input id="tier-perks" className={inputCls} value={tierForm.perks}
++                      onChange={(e) => setTierForm({ ...tierForm, perks: e.target.value })} placeholder="monthly post, demos" />
++                  </span>
++                  <button type="submit" disabled={busy} className={btnQuiet}>Record tier</button>
++                </form>
++                <form className="mt-3 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('subscription-add', { tierId: supporterForm.tierId, supporter: supporterForm.supporter }))
++                    .then((r) => { if (r) { setNotice(`Supporter recorded: ${supporterForm.supporter}. No charge was made.`); setSupporterForm({ tierId: '', supporter: '' }); } });
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="sub-tier">Tier</label>
++                    <select id="sub-tier" aria-label="Supporter tier" required className={`${inputCls} min-h-11`} value={supporterForm.tierId}
++                      onChange={(e) => setSupporterForm({ ...supporterForm, tierId: e.target.value })}>
++                      <option value="">Choose tier</option>
++                      {(board?.tiers || []).map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
++                    </select>
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="sub-name">Supporter name/handle</label>
++                    <input id="sub-name" required className={inputCls} value={supporterForm.supporter}
++                      onChange={(e) => setSupporterForm({ ...supporterForm, supporter: e.target.value })} />
++                  </span>
++                  <button type="submit" disabled={busy} className={`${btnQuiet} self-end`}>Record supporter</button>
++                </form>
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Payout ledger — your record</h3>
++                <p className="mt-1 text-sm text-[#5c5138]">{board?.payoutsNote}</p>
++                {(board?.payouts || []).map((p: any) => (
++                  <p key={p.id} className="mt-2 flex flex-wrap gap-2 border-b border-[#f0e8d8] pb-2 text-sm">
++                    <strong>{money(p.amount, board?.settings?.currency || null)}</strong>
++                    <span className={chip}>{p.method}</span><span className={chip}>{p.status}</span>
++                    <span className="text-xs text-[#8a7a5c]">{new Date(p.at).toLocaleDateString()}{p.reference ? ` · ref ${p.reference}` : ''}</span>
++                  </p>
++                ))}
++                <form className="mt-3 grid gap-2 sm:grid-cols-4" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('payout-record', {
++                    amount: Number(payoutForm.amount), method: payoutForm.method,
++                    status: payoutForm.status, reference: payoutForm.reference || undefined,
++                  })).then((r) => { if (r) { setNotice('Payout recorded in your ledger. Concord paid nothing out.'); setPayoutForm({ amount: '', method: 'bank', status: 'completed', reference: '' }); } });
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="pay-amount">Amount received elsewhere</label>
++                    <input id="pay-amount" required type="number" min="0" step="any" className={inputCls} value={payoutForm.amount}
++                      onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="pay-method">Method</label>
++                    <select id="pay-method" aria-label="Payout method" className={`${inputCls} min-h-11`} value={payoutForm.method}
++                      onChange={(e) => setPayoutForm({ ...payoutForm, method: e.target.value })}>
++                      {['bank', 'stripe', 'paypal', 'crypto', 'other'].map((m) => <option key={m} value={m}>{m}</option>)}
++                    </select>
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="pay-status">Status</label>
++                    <select id="pay-status" aria-label="Payout status" className={`${inputCls} min-h-11`} value={payoutForm.status}
++                      onChange={(e) => setPayoutForm({ ...payoutForm, status: e.target.value })}>
++                      <option value="completed">Completed (received)</option><option value="pending">Pending</option><option value="failed">Failed</option>
++                    </select>
++                  </span>
++                  <button type="submit" disabled={busy} className={`${btnQuiet} self-end`}>Record payout</button>
++                </form>
++              </div>
++            </div>
++            <form className={`${panel} h-fit p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act(() => runRaw('studio-revenue-add', {
++                amount: Number(salesForm.amount), currency: salesForm.currency || undefined,
++                sourceKind: salesForm.sourceKind, source: salesForm.source,
++                note: salesForm.note || undefined, date: salesForm.date || undefined,
++              })).then((r) => { if (r) setSalesForm({ amount: '', currency: '', sourceKind: 'elsewhere', source: 'tips', note: '', date: '' }); });
++            }}>
++              <h3 className="text-lg font-extrabold">Record a sale</h3>
++              <label className={`${labelCls} mt-3`} htmlFor="sale-amount">Amount</label>
++              <input id="sale-amount" required type="number" min="0" step="any" className={inputCls} value={salesForm.amount}
++                onChange={(e) => setSalesForm({ ...salesForm, amount: e.target.value })} />
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span>
++                  <label className={labelCls} htmlFor="sale-currency">Currency</label>
++                  <input id="sale-currency" className={inputCls} maxLength={3} value={salesForm.currency}
++                    onChange={(e) => setSalesForm({ ...salesForm, currency: e.target.value.toUpperCase() })}
++                    placeholder={board?.settings?.currency || 'USD'} />
++                </span>
++                <span>
++                  <label className={labelCls} htmlFor="sale-date">Date</label>
++                  <input id="sale-date" type="date" className={inputCls} value={salesForm.date}
++                    onChange={(e) => setSalesForm({ ...salesForm, date: e.target.value })} />
++                </span>
++              </div>
++              <label className={`${labelCls} mt-3`} htmlFor="sale-kind">Where recorded</label>
++              <select id="sale-kind" aria-label="Where recorded" className={`${inputCls} min-h-11`} value={salesForm.sourceKind}
++                onChange={(e) => setSalesForm({ ...salesForm, sourceKind: e.target.value })}>
++                <option value="elsewhere">Received elsewhere — you entered it</option>
++                <option value="concord">On Concord</option>
++              </select>
++              <label className={`${labelCls} mt-3`} htmlFor="sale-source">Source</label>
++              <select id="sale-source" aria-label="Sale source" className={`${inputCls} min-h-11`} value={salesForm.source}
++                onChange={(e) => setSalesForm({ ...salesForm, source: e.target.value })}>
++                {['ad_revenue', 'sponsorship', 'memberships', 'merch', 'tips', 'affiliate', 'other'].map((src) => (
++                  <option key={src} value={src}>{src.replace('_', ' ')}</option>
++                ))}
++              </select>
++              <label className={`${labelCls} mt-3`} htmlFor="sale-note">Note (creation, buyer context)</label>
++              <input id="sale-note" className={inputCls} value={salesForm.note}
++                onChange={(e) => setSalesForm({ ...salesForm, note: e.target.value })} placeholder="e.g. Golden Hour Loops" />
++              <button type="submit" disabled={busy} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: AMBER }}>Record sale</button>
++              <p className="mt-2 text-xs text-[#8a7a5c]">Record only. No buy, charge, withdraw or payout happens here.</p>
++            </form>
++          </section>
++        )}
++
++        {room === 'profile' && (
++          <section aria-label="Public profile" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act(() => runRaw('studio-profile-save', {
++                displayName: profileForm.displayName, bio: profileForm.bio,
++                links: profileForm.links.split('\n').map((l) => l.trim()).filter(Boolean),
++                featuredContentIds: profileForm.featured,
++              }));
++            }}>
++              <h2 className="text-xl font-extrabold">Public profile</h2>
++              <p className="mt-1 text-sm">
++                {profile.published
++                  ? <>Published {new Date(profile.publishedAt).toLocaleString()}{profile.dirty ? ' · draft changes not published yet' : ' · draft matches published'}</>
++                  : <span className={chip}>Draft — not published yet</span>}
++              </p>
++              <label className={`${labelCls} mt-3`} htmlFor="profile-name">Display name</label>
++              <input id="profile-name" required className={inputCls} maxLength={80} value={profileForm.displayName}
++                onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} placeholder="e.g. Mara Ellis" />
++              <label className={`${labelCls} mt-3`} htmlFor="profile-bio">Bio</label>
++              <textarea id="profile-bio" className={inputCls} rows={3} maxLength={500} value={profileForm.bio}
++                onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
++                placeholder="What you make, in your words" />
++              <label className={`${labelCls} mt-3`} htmlFor="profile-links">Links, one https URL per line</label>
++              <textarea id="profile-links" className={inputCls} rows={3} value={profileForm.links}
++                onChange={(e) => setProfileForm({ ...profileForm, links: e.target.value })}
++                placeholder={'https://example.com/you'} />
++              <fieldset className="mt-3">
++                <legend className={labelCls}>Featured creations</legend>
++                {creations.length === 0 && <p className="text-sm text-[#8a7a5c]">No creations to feature yet.</p>}
++                {creations.slice(0, 12).map((c) => (
++                  <label key={c.id} className="flex min-h-11 items-center gap-2 text-sm">
++                    <input type="checkbox" className="h-5 w-5 accent-[#b45309]"
++                      checked={profileForm.featured.includes(c.id)}
++                      onChange={(e) => setProfileForm({
++                        ...profileForm,
++                        featured: e.target.checked
++                          ? [...profileForm.featured, c.id].slice(0, 6)
++                          : profileForm.featured.filter((id) => id !== c.id),
++                      })} />
++                    {c.title} <span className={chip}>{STAGE_LABEL[c.stage]}</span>
++                  </label>
++                ))}
++              </fieldset>
++              <span className="mt-4 flex flex-wrap gap-2">
++                <button type="submit" disabled={busy} className={btnQuiet}>Save draft</button>
++                <button type="button" disabled={busy || !profile.draft} className={btnMain} style={{ backgroundColor: AMBER }}
++                  onClick={() => act(() => runRaw('studio-profile-publish'))}>
++                  Publish profile
++                </button>
++              </span>
++              <p className="mt-2 text-xs text-[#8a7a5c]">Profile changes go live only when publishing is confirmed. Avatar upload is not built — no photo is claimed.</p>
++            </form>
++            <div className={`${panel} h-fit p-4`}>
++              <div className="flex items-center gap-3">
++                <h3 className="font-extrabold">{previewVisitor ? 'Preview as visitor' : 'Draft preview'}</h3>
++                <label className="ml-auto flex min-h-11 items-center gap-2 text-sm">
++                  <input type="checkbox" className="h-5 w-5 accent-[#b45309]" checked={previewVisitor}
++                    onChange={(e) => setPreviewVisitor(e.target.checked)} />
++                  Preview as visitor
++                </label>
++              </div>
++              {(() => {
++                const shown = previewVisitor ? profile.published : (profile.draft || {
++                  displayName: profileForm.displayName, bio: profileForm.bio,
++                  links: profileForm.links.split('\n').filter(Boolean), featuredContentIds: profileForm.featured,
++                });
++                if (!shown) {
++                  return <p className="mt-3 text-sm text-[#5c5138]">Nothing published yet — a visitor sees no profile until you publish. This empty state is the truth, not a placeholder person.</p>;
++                }
++                return (
++                  <div className="mt-3 rounded-xl border border-[#e7e0d2] bg-[#faf7f0] p-4">
++                    <p className="text-xs font-bold uppercase tracking-wider text-[#8a7a5c]">
++                      {previewVisitor ? `Published ${new Date(profile.publishedAt).toLocaleDateString()}` : 'Draft — not published yet'}
++                    </p>
++                    <p className="mt-1 text-2xl font-extrabold">{shown.displayName || 'Unnamed creator'}</p>
++                    <p className="mt-1 whitespace-pre-wrap text-sm">{shown.bio || 'No bio written.'}</p>
++                    {(shown.links || []).map((l: string) => (
++                      <p key={l} className="mt-1 text-sm"><a className="underline" href={l} target="_blank" rel="noreferrer">{l}</a></p>
++                    ))}
++                    {(shown.featuredContentIds || []).length > 0 && (
++                      <p className="mt-3 flex flex-wrap gap-1.5">
++                        {shown.featuredContentIds.map((id: string) => {
++                          const c = creations.find((x) => x.id === id);
++                          return c ? <span key={id} className={chip}>{c.title}</span> : null;
++                        })}
++                      </p>
++                    )}
++                  </div>
++                );
++              })()}
++            </div>
++          </section>
++        )}
++
++        {room === 'plan' && (
++          <section aria-label="Plan" className="mt-4 space-y-4">
++            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
++              {([['idea', 'Idea'], ['making', 'Making'], ['scheduled', 'Scheduled'], ['published', 'Posted']] as const).map(([lane, label]) => {
++                const rows = creations.filter((c) => lane === 'making' ? ['scripted', 'in_production'].includes(c.stage) : c.stage === lane);
++                return (
++                  <div key={lane} className={`${panel} p-3`}>
++                    <h3 className="font-extrabold">{label} <span className={chip}>{rows.length}</span></h3>
++                    {rows.map((c) => (
++                      <article key={c.id} className="mt-2 rounded-lg border border-[#f0e8d8] bg-[#faf7f0] p-2 text-sm">
++                        <p className="font-bold">{c.title}</p>
++                        <p className="text-xs capitalize text-[#8a7a5c]">{c.format}{c.scheduledDate ? ` · ${c.scheduledDate}` : ''}{c.stage === 'scripted' ? ' · scripted' : c.stage === 'in_production' ? ' · in production' : ''}</p>
++                        {c.stage !== 'published' && (
++                          <button type="button" disabled={busy} className={btnLink}
++                            onClick={() => act(() => runRaw('content-advance', { id: c.id }))
++                              .then((r) => r && setNotice(`${c.title} moved to ${STAGE_LABEL[r.data.stage] || r.data.stage}.`))}>
++                            {c.stage === 'scheduled' ? 'Mark as posted' : 'Move forward'}
++                          </button>
++                        )}
++                      </article>
++                    ))}
++                    {rows.length === 0 && <p className="mt-2 text-sm text-[#8a7a5c]">Nothing here.</p>}
++                  </div>
++                );
++              })}
++            </div>
++            <div className="grid gap-4 lg:grid-cols-2">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Publish queue — reminders, not auto-posting</h3>
++                <p className="mt-1 text-sm text-[#5c5138]">Queue entries flip to published in the studio when due and you run them; nothing posts to outside platforms from here.</p>
++                {(board?.queue || []).map((q: any) => (
++                  <p key={q.id} className="mt-2 flex flex-wrap gap-2 border-b border-[#f0e8d8] pb-2 text-sm">
++                    <strong>{q.title}</strong><span className={chip}>{q.status}</span>
++                    <span className="text-xs text-[#8a7a5c]">{new Date(q.releaseAt).toLocaleString()}</span>
++                    {q.status === 'scheduled' && (
++                      <button type="button" disabled={busy} className={btnLink}
++                        onClick={() => act(() => runRaw('publish-queue-cancel', { id: q.id }))
++                          .then((r) => r && setNotice(`Queue entry cancelled: ${q.title}.`))}>Cancel</button>
++                    )}
++                  </p>
++                ))}
++                <form className="mt-3 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(() => runRaw('publish-queue-add', {
++                    title: queueForm.title, releaseAt: new Date(queueForm.releaseAt).toISOString(),
++                    contentId: queueForm.contentId || undefined,
++                  })).then((r) => { if (r) { setNotice(`Queued reminder: ${queueForm.title}. It will not post itself.`); setQueueForm({ title: '', releaseAt: '', contentId: '' }); } });
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="queue-title">Queue title</label>
++                    <input id="queue-title" required className={inputCls} value={queueForm.title}
++                      onChange={(e) => setQueueForm({ ...queueForm, title: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="queue-when">Release reminder</label>
++                    <input id="queue-when" required type="datetime-local" className={inputCls} value={queueForm.releaseAt}
++                      onChange={(e) => setQueueForm({ ...queueForm, releaseAt: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="queue-creation">Linked creation</label>
++                    <select id="queue-creation" aria-label="Linked creation" className={`${inputCls} min-h-11`} value={queueForm.contentId}
++                      onChange={(e) => setQueueForm({ ...queueForm, contentId: e.target.value })}>
++                      <option value="">None</option>
++                      {creations.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
++                    </select>
++                  </span>
++                  <button type="submit" disabled={busy} className={btnQuiet}>Queue reminder</button>
++                  <button type="button" disabled={busy} className={btnQuiet}
++                    onClick={() => act(() => runRaw('publish-queue-run-due'))
++                      .then((r) => r && setNotice(r.data.count
++                        ? `${r.data.count} due entr${r.data.count === 1 ? 'y' : 'ies'} marked published in the studio. Nothing posted outside Concord.`
++                        : 'Nothing due yet.'))}>
++                    Run due entries
++                  </button>
++                </form>
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Goal</h3>
++                {board?.goal
++                  ? <p className="mt-1 text-sm">Target: {board.goal.target} {String(board.goal.metric).replace('_', ' ')} — progress is computed from studio records in the goal check below.</p>
++                  : <p className="mt-1 text-sm text-[#5c5138]">No goal set. A goal is your target against recorded numbers — no badge is pressed for a typed number.</p>}
++                <form className="mt-3 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  act(async () => {
++                    await runRaw('creator-goal-set', { metric: goalForm.metric, target: Number(goalForm.target) });
++                    return runRaw('creator-goal-status');
++                  }).then((r) => r && setNotice(r.data.hasGoal
++                    ? `Goal: ${r.data.current} of ${r.data.target} ${String(r.data.metric).replace('_', ' ')} (${r.data.pct}%)${r.data.met ? ' — met on recorded numbers' : ''}.`
++                    : 'Goal saved.'));
++                }}>
++                  <span>
++                    <label className={labelCls} htmlFor="goal-metric">Metric</label>
++                    <select id="goal-metric" aria-label="Goal metric" className={`${inputCls} min-h-11`} value={goalForm.metric}
++                      onChange={(e) => setGoalForm({ ...goalForm, metric: e.target.value })}>
++                      <option value="followers">Outside followers (entered)</option>
++                      <option value="monthly_posts">Posts this month</option>
++                      <option value="monthly_revenue">Recorded sales this month</option>
++                    </select>
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="goal-target">Target</label>
++                    <input id="goal-target" required type="number" min="1" className={inputCls} value={goalForm.target}
++                      onChange={(e) => setGoalForm({ ...goalForm, target: e.target.value })} />
++                  </span>
++                  <button type="submit" disabled={busy} className={`${btnQuiet} self-end`}>Set + check goal</button>
++                </form>
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'audience' && (
++          <section aria-label="Audience" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h2 className="text-xl font-extrabold">Audience — entered, not pulled live</h2>
++                <p className="mt-1 text-sm text-[#5c5138]">{audience.note}</p>
++                <p className="mt-2 text-sm">
++                  Outside total <strong>{audience.outsideTotal}</strong> (latest snapshot per platform) ·
++                  Concord DTUs {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published) — kept apart, no blended donut total.
++                </p>
++                {audience.platforms.map((p: any) => (
++                  <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e8d8] pb-2 text-sm">
++                    <strong>{p.name}</strong>{p.handle && <span className="text-xs text-[#8a7a5c]">{p.handle}</span>}
++                    <span>{p.followers} followers</span>
++                    <span className="text-xs text-[#5c5138]">
++                      {p.latestDate ? `latest snapshot ${p.latestDate} · growth ${p.growth >= 0 ? '+' : ''}${p.growth} since first of ${p.snapshots}` : 'no snapshot logged yet'}
++                    </span>
++                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                      onClick={() => act(() => runRaw('platform-delete', { id: p.id }))
++                        .then((r) => r && setNotice(`Platform removed with its snapshots: ${p.name}.`))}>Remove</button>
++                  </div>
++                ))}
++                {audience.platforms.length === 0 && <p className="mt-2 text-sm text-[#8a7a5c]">No outside platforms recorded. Add one and log dated snapshots — growth is first-to-latest, stated.</p>}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Segments you logged</h3>
++                {(() => {
++                  const rows = board?.demographics || [];
++                  const latest = new Map<string, any>();
++                  for (const r of rows) {
++                    const k = `${r.segment}::${r.label}`;
++                    if (!latest.has(k) || r.at > latest.get(k).at) latest.set(k, r);
++                  }
++                  const bySeg: Record<string, any[]> = {};
++                  for (const r of latest.values()) (bySeg[r.segment] ||= []).push(r);
++                  const segs = Object.entries(bySeg);
++                  if (!segs.length) return <p className="mt-1 text-sm text-[#8a7a5c]">No segments logged. Referral/geography/age shares appear only from counts you enter — denominators stated, shares of the logged segment total.</p>;
++                  return segs.map(([seg, list]) => {
++                    const total = list.reduce((a, r) => a + r.count, 0);
++                    return (
++                      <div key={seg} className="mt-2 text-sm">
++                        <p className="font-bold capitalize">{seg} <span className="font-normal text-[#8a7a5c]">(logged total {total})</span></p>
++                        {list.sort((a, b) => b.count - a.count).map((r) => (
++                          <p key={r.id} className="mt-0.5 flex gap-2">
++                            <span className="flex-1">{r.label}</span>
++                            <span>{r.count}</span>
++                            <span className="text-[#8a7a5c]">{total ? Math.round(r.count / total * 1000) / 10 : 0}% of logged</span>
++                            <span className="text-xs text-[#8a7a5c]">{r.date}</span>
++                          </p>
++                        ))}
++                      </div>
++                    );
++                  });
++                })()}
++              </div>
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => runRaw('platform-add', { name: platformForm.name, handle: platformForm.handle || undefined }))
++                  .then((r) => { if (r) { setNotice(`Platform recorded: ${platformForm.name}. Log a dated follower snapshot next.`); setPlatformForm({ name: '', handle: '' }); } });
++              }}>
++                <h3 className="font-extrabold">Add outside platform</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="platform-name">Platform</label>
++                <input id="platform-name" required className={inputCls} value={platformForm.name}
++                  onChange={(e) => setPlatformForm({ ...platformForm, name: e.target.value })} placeholder="e.g. Instagram" />
++                <label className={`${labelCls} mt-3`} htmlFor="platform-handle">Handle</label>
++                <input id="platform-handle" className={inputCls} value={platformForm.handle}
++                  onChange={(e) => setPlatformForm({ ...platformForm, handle: e.target.value })} placeholder="@you" />
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add platform</button>
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => runRaw('audience-log', {
++                  platformId: snapshotForm.platformId, followers: Number(snapshotForm.followers),
++                  date: snapshotForm.date || undefined,
++                })).then((r) => { if (r) { setNotice('Audience snapshot logged with its date — entered by you, not pulled live.'); setSnapshotForm({ platformId: '', followers: '', date: '' }); } });
++              }}>
++                <h3 className="font-extrabold">Log follower snapshot</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="snap-platform">Platform</label>
++                <select id="snap-platform" aria-label="Snapshot platform" required className={`${inputCls} min-h-11`} value={snapshotForm.platformId}
++                  onChange={(e) => setSnapshotForm({ ...snapshotForm, platformId: e.target.value })}>
++                  <option value="">Choose platform</option>
++                  {audience.platforms.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
++                </select>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span>
++                    <label className={labelCls} htmlFor="snap-followers">Followers</label>
++                    <input id="snap-followers" required type="number" min="0" className={inputCls} value={snapshotForm.followers}
++                      onChange={(e) => setSnapshotForm({ ...snapshotForm, followers: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="snap-date">Snapshot date</label>
++                    <input id="snap-date" type="date" className={inputCls} value={snapshotForm.date}
++                      onChange={(e) => setSnapshotForm({ ...snapshotForm, date: e.target.value })} />
++                  </span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: AMBER }}>Log snapshot</button>
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => runRaw('audience-demographic-log', {
++                  segment: demoForm.segment, label: demoForm.label, count: Number(demoForm.count),
++                })).then((r) => { if (r) { setNotice(`Segment logged: ${demoForm.segment} / ${demoForm.label}.`); setDemoForm({ segment: 'referral', label: '', count: '' }); } });
++              }}>
++                <h3 className="font-extrabold">Log audience segment</h3>
++                <div className="mt-3 grid grid-cols-3 gap-2">
++                  <span>
++                    <label className={labelCls} htmlFor="demo-segment">Segment</label>
++                    <select id="demo-segment" aria-label="Segment" className={`${inputCls} min-h-11`} value={demoForm.segment}
++                      onChange={(e) => setDemoForm({ ...demoForm, segment: e.target.value })}>
++                      {['referral', 'geography', 'age', 'device', 'acquisition'].map((seg) => <option key={seg} value={seg}>{seg}</option>)}
++                    </select>
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="demo-label">Label</label>
++                    <input id="demo-label" required className={inputCls} value={demoForm.label}
++                      onChange={(e) => setDemoForm({ ...demoForm, label: e.target.value })} placeholder="e.g. YouTube" />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="demo-count">Count</label>
++                    <input id="demo-count" required type="number" min="0" className={inputCls} value={demoForm.count}
++                      onChange={(e) => setDemoForm({ ...demoForm, count: e.target.value })} />
++                  </span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Log segment</button>
++              </form>
++            </div>
++          </section>
++        )}
++
++        {room === 'mediakit' && (
++          <section aria-label="Media kit" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h2 className="text-xl font-extrabold">Media kit</h2>
++              <p className="mt-1 text-sm text-[#5c5138]">One-page overview for collaborators and press. Every number carries its source and date; audience and sales are your entered records.</p>
++              <button type="button" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: AMBER }}
++                onClick={() => act(() => runRaw('studio-media-kit'), false).then((r) => r && setKit(r.data))}>
++                Build media kit
++              </button>
++              {kit && (
++                <div className="mt-4">
++                  {kit.lines.map((l: any) => (
++                    <p key={l.label} className="border-b border-[#f0e8d8] py-2 text-sm">
++                      <strong>{l.label}: {l.value}</strong>
++                      <span className="block text-xs text-[#5c5138]">Source: {l.source} · as of {l.asOf}</span>
++                    </p>
++                  ))}
++                  <button type="button" className={`${btnQuiet} mt-3`} onClick={() => {
++                    const blob = new Blob([kit.text], { type: 'text/plain' });
++                    const url = URL.createObjectURL(blob);
++                    const a = document.createElement('a');
++                    a.href = url; a.download = kit.filename || 'creator-media-kit.txt'; a.click();
++                    URL.revokeObjectURL(url);
++                  }}>Download media kit (.txt)</button>
++                  <p className="mt-2 text-xs text-[#8a7a5c]">Text kit from studio records. No PDF is claimed; build again after records change — the date on each line is the build date.</p>
++                </div>
++              )}
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => runRaw('studio-settings', { currency: currencyForm }));
++              }}>
++                <h3 className="font-extrabold">Studio settings</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="studio-currency">Default currency for new sales records</label>
++                <span className="mt-1 flex gap-2">
++                  <input id="studio-currency" className={inputCls} maxLength={3} value={currencyForm}
++                    onChange={(e) => setCurrencyForm(e.target.value.toUpperCase())} placeholder="USD" />
++                  <button type="submit" disabled={busy} className={btnQuiet}>Save</button>
++                </span>
++                <p className="mt-2 text-xs text-[#8a7a5c]">Each entry keeps its stated currency; totals never sum across currencies.</p>
++              </form>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Take the studio with you</h3>
++                <span className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy} className={btnQuiet} onClick={async () => {
++                    const r = await act(() => runRaw('studio-export'), false);
++                    if (!r?.data?.content) return;
++                    const blob = new Blob([r.data.content], { type: 'application/json' });
++                    const url = URL.createObjectURL(blob);
++                    const a = document.createElement('a');
++                    a.href = url; a.download = r.data.filename || 'creator-studio.json'; a.click();
++                    URL.revokeObjectURL(url);
++                  }}>Download studio export</button>
++                  <label className={`${btnQuiet} cursor-pointer`}>
++                    Import creations
++                    <input type="file" accept="application/json" className="hidden" aria-label="Import creations file"
++                      onChange={async (e) => {
++                        const file = e.target.files?.[0];
++                        e.target.value = '';
++                        if (!file) return;
++                        try {
++                          const parsed = JSON.parse(await file.text());
++                          await act(() => runRaw('studio-import', { content: parsed.content || parsed }));
++                        } catch {
++                          setError('That file is not a Creator Studio export (JSON with a content array).');
++                        }
++                      }} />
++                  </label>
++                </span>
++                <p className="mt-2 text-xs text-[#8a7a5c]">Export carries provenance. Import dedupes creations by title, names rejected rows, counters start at zero.</p>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#e7e0d2] pt-3 text-xs text-[#5c5138]">
++          <p>
++            Elsewhere: <strong>Calendar</strong> scheduled posts (Creations, confirmed + deduped) ·{' '}
++            <Link className="underline" href="/lenses/social">Social</Link> (link only) ·{' '}
++            <Link className="underline" href="/lenses/marketplace">Marketplace shelf</Link> (link only — nothing sold here) ·{' '}
++            <Link className="underline" href="/lenses/messages">Messages</Link> (link only) ·{' '}
++            <strong>Files</strong> via media-kit/export download. Link-only stops copy nothing automatically.
++          </p>
++          <p className="mt-1">
++            Not in the studio yet, named: royalty cascade + listings panels, leaderboard, revenue chart, demographics/
++            membership/payout/performance/calendar/scheduled/comments old panels (unmounted, records preserved and
++            surfaced here where the approved rooms call for them); avatar/photo uploads; live platform analytics,
++            saves and referrer shares (no source — counters and segments are your records); sending feedback replies;
++            auto-posting; charging supporters, payouts, withdraw/buy (money off); manifest label held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/creator-studio.test.tsx b/concord-frontend/tests/creator-studio.test.tsx
+new file mode 100644
+index 0000000000..f72c4d552f
+--- /dev/null
++++ b/concord-frontend/tests/creator-studio.test.tsx
+@@ -0,0 +1,170 @@
++/**
++ * Creator — Creator Studio v2 frontend pins (approved Ramaj
++ * 2026-12-22 17:41 ET; Fan Club v1 rejected). Tabs once; creation
++ * filters reconcile; counters operator-recorded; feedback replies
++ * recorded-not-sent; sales per-currency halves, money off; profile
++ * draft vs visitor-published; audience entered/not live; media kit
++ * source+date per line.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import CreatorStudio from '@/components/creator/CreatorStudio';
++
++const ok = (result: any, note?: string) =>
++  Promise.resolve({ data: { ok: true, result: { ok: true, result, note } } });
++
++const board = {
++  settings: { currency: 'USD' },
++  creations: [
++    { id: 'c1', title: 'Golden Hour Loops', format: 'video', platform: 'YouTube', stage: 'published', views: 1200, clicks: 120, conversions: 12, citations: 3, notes: 'Sunset set', scheduledDate: null, publishedAt: '2026-12-20T12:00:00Z', createdAt: '2026-12-20T00:00:00Z' },
++    { id: 'c2', title: 'Studio Diaries', format: 'post', platform: 'Concord', stage: 'scheduled', views: 0, clicks: 0, conversions: 0, citations: 0, notes: '', scheduledDate: '2026-12-28', publishedAt: null, createdAt: '2026-12-21T00:00:00Z' },
++    { id: 'c3', title: 'Loop Breakdown', format: 'article', platform: null, stage: 'scripted', views: 0, clicks: 0, conversions: 0, citations: 0, notes: '', scheduledDate: null, publishedAt: null, createdAt: '2026-12-22T00:00:00Z' },
++    { id: 'c4', title: 'Night Drive Sketch', format: 'short', platform: null, stage: 'idea', views: 0, clicks: 0, conversions: 0, citations: 0, notes: '', scheduledDate: null, publishedAt: null, createdAt: '2026-12-23T00:00:00Z' },
++  ],
++  byStage: { idea: 1, scripted: 1, in_production: 0, scheduled: 1, published: 1 },
++  feedback: {
++    total: 3, open: 2,
++    byCategory: { praise: 1, request: 1, question: 1, other: 0 },
++    comments: [
++      { id: 'f1', author: 'Maya R.', body: 'The sunset loop carried my whole evening.', category: 'praise', status: 'open', contentId: 'c1', reply: null, pinned: false, at: '2026-12-23T12:00:00Z' },
++      { id: 'f2', author: 'Jon P.', body: 'Please post the chord chart.', category: 'request', status: 'open', contentId: 'c1', reply: null, pinned: false, at: '2026-12-23T13:00:00Z' },
++      { id: 'f3', author: 'Ana L.', body: 'Which synth is that?', category: 'question', status: 'replied', contentId: null, reply: 'A borrowed Juno.', pinned: false, at: '2026-12-23T14:00:00Z' },
++    ],
++    note: 'Feedback recorded here.',
++  },
++  sales: {
++    entries: [
++      { id: 's1', amount: 214, currency: 'USD', sourceKind: 'concord', source: 'merch', note: 'Golden Hour Loops', date: '2026-12-22' },
++      { id: 's2', amount: 96, currency: 'USD', sourceKind: 'elsewhere', source: 'tips', note: 'Live set', date: '2026-12-21' },
++      { id: 's3', amount: 50, currency: 'EUR', sourceKind: 'elsewhere', source: 'sponsorship', note: 'EU sponsor', date: '2026-12-20' },
++      { id: 's4', amount: 10, currency: null, sourceKind: null, source: 'other', note: 'Legacy entry', date: '2026-11-01' },
++    ],
++    byCurrency: [
++      { currency: 'USD', concord: 214, elsewhere: 96, unstated: 0, total: 310, count: 2 },
++      { currency: 'EUR', concord: 0, elsewhere: 50, unstated: 0, total: 50, count: 1 },
++      { currency: '', concord: 0, elsewhere: 0, unstated: 10, total: 10, count: 1 },
++    ],
++  },
++  audience: {
++    platforms: [{ id: 'p1', name: 'Instagram', handle: '@mara', followers: 3410, growth: 410, latestDate: '2026-12-01', snapshots: 2 }],
++    outsideTotal: 3410,
++    note: 'Outside audience is entered/imported snapshots. Nothing here is pulled live.',
++  },
++  profile: {
++    draft: { displayName: 'Mara Ellis', bio: 'New bio not public yet.', links: ['https://example.com/mara'], featuredContentIds: ['c1'], savedAt: '2026-12-24T00:00:00Z' },
++    published: { displayName: 'Mara E.', bio: 'Old public bio.', links: [], featuredContentIds: [] },
++    publishedAt: '2026-12-10T12:00:00Z',
++    dirty: true,
++  },
++  tiers: [{ id: 't1', name: 'Front Row', priceMonthly: 8, perks: ['monthly post'], activeSubscribers: 1 }],
++  subscriptions: [{ id: 'sub1', supporter: 'Rae', tierId: 't1', tierName: 'Front Row', status: 'active' }],
++  supportersNote: 'Supporters you recorded — charging supporters is not open yet, so tier prices are stated prices, not charges, and no MRR is claimed as income.',
++  payouts: [{ id: 'pay1', amount: 96, method: 'bank', status: 'completed', reference: 'EXT-1', at: '2026-12-21T12:00:00Z' }],
++  payoutsNote: 'Payout ledger is your record of money received elsewhere. Concord pays nothing out here; completed means you recorded it completed.',
++  queue: [{ id: 'q1', title: 'Studio Diaries launch', status: 'scheduled', releaseAt: '2026-12-28T15:00:00Z', contentId: 'c2' }],
++  goal: null,
++  concord: { dtuCount: 5, publishedDtus: 2 },
++  demographics: [
++    { id: 'd1', segment: 'referral', label: 'YouTube', count: 70, date: '2026-12-01', at: '2026-12-01T00:00:00Z' },
++    { id: 'd2', segment: 'referral', label: 'Instagram', count: 30, date: '2026-12-01', at: '2026-12-01T00:00:00Z' },
++  ],
++};
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation((_d: string, name: string) => {
++    if (name === 'studio-board') return ok(board);
++    if (name === 'studio-media-kit') return ok({
++      filename: 'creator-media-kit.txt', builtAt: '2026-12-24T12:00:00Z',
++      text: 'Mara E. — Media Kit',
++      lines: [
++        { label: 'Published creations', value: '1', source: 'Creator Studio records', asOf: '2026-12-24' },
++        { label: 'Outside audience (entered/imported)', value: '3410', source: 'Instagram latest snapshot 2026-12-01', asOf: '2026-12-24' },
++      ],
++    });
++    return ok({});
++  });
++});
++
++describe('Creator Studio v2', () => {
++  it('tabs once; overview counts and sales halves reconcile, no Fan Club', async () => {
++    render(<CreatorStudio />);
++    expect(await screen.findByText('Golden Hour Loops')).toBeTruthy();
++    for (const label of ['Overview', 'Creations', 'Feedback', 'Sales', 'Public profile', 'Plan', 'Audience', 'Media kit']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.queryByText(/Fan Club/)).toBeNull();
++    expect(screen.getByText(/USD 310\.00/)).toBeTruthy();
++    expect(screen.getByText(/On Concord USD 214\.00 · received elsewhere — you entered USD 96\.00/)).toBeTruthy();
++    expect(screen.getAllByText(/EUR 50\.00/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getByText(/Payments are not open yet/)).toBeTruthy();
++    expect(screen.getByText(/draft changes not published yet/)).toBeTruthy();
++  });
++
++  it('creations filter drafts = idea+making; counters stated as recorded', async () => {
++    render(<CreatorStudio />);
++    await screen.findByText('Golden Hour Loops');
++    fireEvent.click(screen.getByRole('button', { name: 'Creations' }));
++    fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
++    expect(screen.getByText('Loop Breakdown')).toBeTruthy();
++    expect(screen.getByText('Night Drive Sketch')).toBeTruthy();
++    expect(screen.queryByText('Golden Hour Loops')).toBeNull();
++    expect(screen.getAllByText(/counters as recorded by you/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getAllByText(/counters as recorded by you — not audience/).length).toBeGreaterThanOrEqual(1);
++  });
++
++  it('feedback categories sum; reply is recorded, not sent', async () => {
++    render(<CreatorStudio />);
++    await screen.findByText('Golden Hour Loops');
++    fireEvent.click(screen.getByRole('button', { name: 'Feedback' }));
++    expect(screen.getByText(/Praise 1 · Requests 1 ·\s*Questions 1 · Other 0 = 3 recorded/)).toBeTruthy();
++    expect(screen.getByText(/Replies are recorded here, not sent/)).toBeTruthy();
++    expect(screen.getByText(/Your recorded reply: A borrowed Juno\./)).toBeTruthy();
++    expect(screen.getAllByRole('button', { name: 'Record reply' })).toHaveLength(3);
++  });
++
++  it('sales room: per-currency entries, supporters/payouts record-only, no withdraw/buy button', async () => {
++    render(<CreatorStudio />);
++    await screen.findByText('Golden Hour Loops');
++    fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
++    expect(screen.getByText(/Recorded entries · 4/)).toBeTruthy();
++    expect(screen.getByText('Half not stated')).toBeTruthy();
++    expect(screen.getByText(/charging supporters is not open yet/)).toBeTruthy();
++    expect(screen.getByText(/Concord pays nothing out here/)).toBeTruthy();
++    expect(screen.queryByRole('button', { name: /withdraw|buy now|charge/i })).toBeNull();
++  });
++
++  it('profile draft preview differs from visitor preview until publish', async () => {
++    render(<CreatorStudio />);
++    await screen.findByText('Golden Hour Loops');
++    fireEvent.click(screen.getByRole('button', { name: 'Public profile' }));
++    expect(screen.getByText('Draft preview')).toBeTruthy();
++    expect(screen.getAllByText('New bio not public yet.')).toHaveLength(2); // editor + draft preview
++    fireEvent.click(screen.getByLabelText(/Preview as visitor/));
++    expect(screen.getAllByText('Preview as visitor').length).toBeGreaterThanOrEqual(2); // heading + toggle
++    expect(screen.getByText('Old public bio.')).toBeTruthy();
++    expect(screen.getAllByText('New bio not public yet.')).toHaveLength(1); // editor only; visitor preview shows published
++    expect(screen.getByText(/Profile changes go live only when publishing is confirmed/)).toBeTruthy();
++  });
++
++  it('plan lanes, audience halves/segments, media kit source+date', async () => {
++    render(<CreatorStudio />);
++    await screen.findByText('Golden Hour Loops');
++    fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
++    expect(screen.getByRole('button', { name: 'Mark as posted' })).toBeTruthy();
++    expect(screen.getByText(/nothing posts to outside platforms/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Audience' }));
++    expect(screen.getByText(/Nothing here is pulled live/)).toBeTruthy();
++    expect(screen.getByText(/growth \+410 since first of 2/)).toBeTruthy();
++    expect(screen.getByText(/70% of logged/)).toBeTruthy();
++    expect(screen.getByText(/Concord DTUs 5 \(2 published\) — kept apart/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Media kit' }));
++    fireEvent.click(screen.getByRole('button', { name: 'Build media kit' }));
++    expect(await screen.findByText(/Published creations: 1/)).toBeTruthy();
++    expect(screen.getByText(/Source: Instagram latest snapshot 2026-12-01 · as of 2026-12-24/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/creator.md b/docs/lens-dossiers/creator.md
+new file mode 100644
+index 0000000000..47259ee9f3
+--- /dev/null
++++ b/docs/lens-dossiers/creator.md
+@@ -0,0 +1,129 @@
++# Creator — Creator Studio v2 dossier
++
++## 1. Identity and approved look
++
++Fan Club v1 was picked 2026-12-22 17:35 ET, then rejected by Ramaj
++at 17:39 ET ("Shouldn't say fan club, more like creator studio…").
++Final line in `~/workspace/lens-redesign/creator/APPROVED-LOOK.md`:
++**"Creator Studio v2 approved Ramaj 2026-12-22 17:41 ET."** Concept:
++`concept-creatorstudio-v2.webp` (held outside repo; include in the
++later PR). Warm off-white/charcoal studio dashboard, amber sole
++action, one primary per room. No pennant/felt/membership-card/pin
++language from the rejected v1, no waveform (Voice owns that), no
++masthead. Tabs once: Overview · Creations · Feedback · Sales ·
++Public profile · Plan · Audience · Media kit.
++
++## 2. Product job and standalone use
++
++A creator checks on their work in one place: creations grid with
++recorded counters and stage filters, fan feedback grouped
++Praise/Requests/Questions with recorded replies, a sales record
++with source per row, public-profile draft editor with
++preview-as-visitor, a plan board Idea → Making → Scheduled →
++Posted, audience snapshots by platform, and a media kit whose
++every number carries source + date. Someone who never heard of
++Concord can run their studio from it; Concord DTU counts are shown
++as their own half, never blended into outside audience.
++
++## 3. Data model, provenance, and legacy preservation
++
++Existing `server/domains/creator.js` substrate kept whole:
++platforms, content pipeline (idea/scripted/in_production/
++scheduled/published; views/clicks/conversions/citations counters),
++audience snapshots, legacy revenue entries, demographics segments,
++membership tiers/subscriptions, payout ledger, publish queue,
++comments, goals. Studio adds `studio-board/settings/revenue-add/
++profile-save/profile-publish/comment-category/comment-reply/
++media-kit/export/import/calendar` in the same domain file:
++per-user default currency, draft/published profile, feedback
++category, sales sourceKind + currency, transfer receipts. Legacy
++revenue rows keep currency/sourceKind unstated and are totalled in
++their own unstated row — never merged into a currency or half.
++App-own files only: creator domain, CreatorStudio component,
++tests, this dossier. No shared menu/top/Home/manifest/hooks; no
++new font. Old creator panels (cascade, leaderboard, keep menu,
++audience/calendar/comments/demographics/membership/payout/
++performance/pipeline/revenue/scheduled/followers/listings/
++overview/profile/report) remain in tree unmounted do-not-rewire;
++their records are preserved and surfaced through the approved
++rooms where the substrate supports it. Export carries provenance;
++import dedupes creations by title, names rejected rows, counters
++start at zero.
++
++## 4. Honesty, privacy, and money boundaries
++
++- Money off everywhere: "Payments are not open yet — this is a
++  record, no money moves here." No buy/charge/withdraw/payout
++  action exists. Sales totals are per currency with On Concord vs
++  received-elsewhere-you-entered halves apart; there is no grand
++  total across currencies and no $0.00 balance row.
++- Supporters are recorded supporters: charging is not open, tier
++  prices are stated prices not charges, no MRR claimed as income.
++  Payout ledger is a record of money received elsewhere; Concord
++  pays nothing out; "completed" means the user recorded it.
++- Profile: draft is not published until publish is confirmed;
++  dirty state is draft-vs-published comparison; preview-as-visitor
++  shows only the published profile (honest empty state when
++  nothing is published), never the draft dressed as live. Links
++  https-only, refused otherwise. Timestamps are real saved/
++  published times only.
++- Feedback is recorded here (entered/imported); replies are
++  recorded, not sent — send them where feedback came from.
++  Category counts reconcile to total; showing X of Y exact.
++- Audience is entered/imported dated snapshots; latest per
++  platform, growth first-to-latest stated, "Nothing here is pulled
++  live." Concord DTUs kept apart; no blended donut total. Segment
++  shares are of the logged segment total, denominator stated.
++- Counters (views/clicks/conversions/citations) move only when the
++  creator records them; draft/scheduled counters are labelled
++  records, not audience. No saves, sparkline history, or referrer
++  share is invented — referral segments appear only from logged
++  counts. Publish queue flips studio records only; nothing posts
++  to outside platforms. Goals check against recorded numbers.
++- Records are owner-scoped; isolation pinned server-side.
++
++## 5. Ecosystem connections
++
++Counted: Calendar scheduled post via existing
++`calendar.events-create` dispatch — confirmed + deduped by
++creation + date, receipt stored, stage moves to scheduled on
++confirm; absent/failed dispatch is record-only and says nothing
++was added; reminder only, nothing posts itself. Link-only,
++labelled, not counted: Social, Marketplace shelf (nothing sold
++here), Messages. Files via media-kit text + studio export
++downloads, content-verified in the walk; import dedupe walked.
++
++## 6. Unsurfaced and unbuilt, named
++
++Royalty cascade + listings panels and `royalty-summary`
++placeholder (echo only — never surfaced as earnings); leaderboard;
++revenue chart/timeseries and mixed-currency dashboard/goal revenue
++summaries (not shown — per-currency studio sales instead);
++keep-menu DTU handoff panel; creator report; avatar/photo uploads
++(no photo claimed); live platform analytics, saves, sparkline,
++referrer shares without logged segments; sending feedback
++replies; auto-posting to outside platforms; charging supporters,
++payouts, withdraw/buy (money off); signed-out public profile
++route; manifest label held for the Home pass; concept binary held
++for the PR.
++
++## 7. Verification
++
++Pins first: `server/tests/creator-studio-honesty.test.js`
++(per-currency halves/no grand total, profile draft/publish/dirty/
++https refusal, feedback categories/reply-not-sent, audience
++latest/growth/nothing-live, media-kit source+date, export
++provenance/import dedupe/counters-zero, Calendar confirm/dedupe/
++impossible-date, isolation). Frontend pins in
++`creator-studio.test.tsx`; existing creator panel suites stay
++green unmounted. Exact-final populated TEST walk, fresh-load
++true-390 every tab, media-kit/export downloads content-verified,
++concept side-by-side + critique in `~/workspace/creator-build/`.
++Exact counts in the overnight queue log entry for this lens.
++
++## 8. Product Standard classification
++
++**Not ready.** Local held build only. Readiness requires a later
++push choice after the Home/stack clears, Ramaj merge + deploy,
++and an independent live second walk on desktop plus fresh-load
++390px. Until then: built and proven locally, nothing more claimed.
+diff --git a/docs/lens-handoffs/creator-handoff.md b/docs/lens-handoffs/creator-handoff.md
+new file mode 100644
+index 0000000000..275b495780
+--- /dev/null
++++ b/docs/lens-handoffs/creator-handoff.md
+@@ -0,0 +1,67 @@
++# Handoff — Creator · Creator Studio v2 (`redesign/creator`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Creator
++- GitHub branch: `redesign/creator` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `f2eb3376e1fa1d3a0656882dd0206eac38522b89`
++- Base main: `6c4e591a51b4cc936d2112f4cfe30d9d58d323a2`
++- Approved look: `~/workspace/lens-redesign/creator/APPROVED-LOOK.md`
++- Concept picture: `concept-creatorstudio-v2.webp`, `concept-fanclub.webp` in `~/workspace/lens-redesign/creator/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/creator-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/creator/page.tsx` (M)
++- `concord-frontend/components/creator/CreatorStudio.tsx` (A)
++- `concord-frontend/tests/creator-studio.test.tsx` (A)
++- `docs/lens-dossiers/creator.md` (A)
++- `server/domains/creator.js` (M)
++- `server/tests/creator-studio-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/creator-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Creator — Creator Studio v2 (Tier 1) DONE local
++- Branch `local/creator-held-20261224`, head `f2eb3376e1fa1d3a0656882dd0206eac38522b89`, base/main `6c4e591a51b4cc936d2112f4cfe30d9d58d323a2` (ls-remote verified before commit, unmoved; main had moved twice during DIY/Creator start — Home #3377, Marketing #3373 + Real Estate #3372 — Creator built on latest). Local only, no push/PR.
++- 6 files: `server/domains/creator.js` (+studio-board/settings/revenue-add/profile-save/profile-publish/comment-category/comment-reply/media-kit/export/import/calendar beside existing platforms/content/audience/revenue/demographics/tiers/subscriptions/payouts/queue/comments/goals), `server/tests/creator-studio-honesty.test.js`, creator page thin shell (old panels unmounted do-not-rewire), `components/creator/CreatorStudio.tsx`, `tests/creator-studio.test.tsx`, dossier created 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Creator Studio v2 Ramaj 2026-12-22 17:41 ET (Fan Club v1 rejected 17:39). Tabs Overview · Creations · Feedback · Sales · Public profile · Plan · Audience · Media kit once; warm off-white/charcoal, amber sole action, one primary per room, no masthead/pennant/waveform. Creations grid filters/search, counters operator-recorded (draft = records not audience, no saves/sparkline/referrer invented); feedback Praise/Requests/Questions reconcile, replies recorded-not-sent; sales record per currency, On Concord vs received-elsewhere halves apart, legacy unstated separate, no grand total/$0.00, supporters/payouts record-only charging/payouts off; profile draft≠published, visitor preview published-only, https links refused otherwise; plan Idea→Making→Scheduled→Posted, queue reminder not auto-post, goal vs recorded numbers; audience entered/imported snapshots latest/growth dated, nothing live, Concord DTUs apart, segment shares of logged total; media kit every line source+date.
++- Proof: exact-final populated TEST walk 28/28 after second polish (`studio01678440`: 4 creations stages → counters 1200/120/3 → Calendar confirmed+deduped → filter/search reconcile → feedback 1/1/1 reply-not-sent → sales USD310 halves + EUR50 + tier/supporter/payout records → audience 3410/+410/segment 70% → profile draft/visitor-empty/publish/dirty-edit/unsafe-link-refused → plan moves/queue/goal 3410-of-4000 → media kit build+download verified → export verified → import dedupe 4 + probe 1/1/1 counters-zero → overview agrees); fresh-load true-390 every tab overflow 0; server 68/68 across 8 creator suites (6 new pins); frontend 15/15 (6 new + keep-menu/pipeline-edit/pipeline-visibility unmounted green); ESLint touched 0 errors/27 warnings; zero page errors; full typecheck not claimed.
++- Second polish from screenshots: format-varied card covers + initial watermark (no fake artwork), overview 3-col, feedback category tints, quiet selected ring, one-line counter note, phone tabs one scrollable row, filtered-out detail hidden. Critique names remaining gaps: no artwork/thumbnails or 28-day chart (no substrate), performance panel in Creations not Overview, avatar upload unbuilt, ecosystem footer link-only except Calendar counted.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, royalty cascade/listings/leaderboard/revenue-chart/keep-menu/report old panels unmounted records preserved, `royalty-summary` placeholder never surfaced, mixed-currency dashboard/timeseries summaries not shown, live analytics/saves/sparkline/referrer without logged segments, reply sending, auto-posting, charging/payouts/withdraw/buy (money off), signed-out public profile. Social/Marketplace/Messages link-only; Calendar + Files (downloads) counted.
++- Evidence: `~/workspace/creator-build/screenshots/00-concept-vs-build.png` + 01–10 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`, `media-kit-download.txt`.
++- Count basis 50 incl. Restaurant: done 9, remaining 41 of 50 (Tier 1: 8, Tier 3: 33), next Voice. Quality checkpoint 2 after Voice/Fashion (Forecast/DIY/Creator/Voice/Fashion), before Automotive. Not ready: later push choice, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Creator: Creator Studio v2 (held redesign, money off)`
++
++Body outline:
++- One app: Creator redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/creator.js b/server/domains/creator.js
+index 17414ae491..c9195315e6 100644
+--- a/server/domains/creator.js
++++ b/server/domains/creator.js
+@@ -882,4 +882,342 @@ export default function registerCreatorActions(registerLensAction) {
+     saveCrtState();
+     return { ok: true, result: { deleted: params.id } };
+   });
++  // ─── Creator Studio v2 (approved Ramaj 2026-12-22 17:41 ET) ──────
++  // Money off: sales/supporters/payouts are records. Sales totals are
++  // per currency with On Concord vs received-elsewhere halves apart;
++  // legacy entries without currency stay unstated, never merged.
++  // Profile draft is not published until publish is confirmed.
++  // Feedback reply is recorded, not sent. Audience is entered /
++  // imported snapshots — nothing pulled live.
++  function studioMap(s, key) {
++    if (!(s[key] instanceof Map)) s[key] = new Map();
++    return s[key];
++  }
++  function studioSettings(s, userId) {
++    const m = studioMap(s, "studioSettings");
++    if (!m.has(userId)) m.set(userId, { currency: "" });
++    return m.get(userId);
++  }
++  function studioProfile(s, userId) {
++    const m = studioMap(s, "studioProfile");
++    if (!m.has(userId)) m.set(userId, { draft: null, published: null, publishedAt: null });
++    return m.get(userId);
++  }
++  function studioProfileView(s, userId) {
++    const p = studioProfile(s, userId);
++    const dirty = JSON.stringify(p.draft || null) !== JSON.stringify(p.published || null);
++    return { draft: p.draft, published: p.published, publishedAt: p.publishedAt, dirty };
++  }
++  function studioSales(s, userId) {
++    const entries = [...(s.revenue.get(userId) || [])].sort((a, b) => b.date.localeCompare(a.date));
++    const byCur = new Map();
++    for (const e of entries) {
++      const cur = e.currency || "";
++      if (!byCur.has(cur)) byCur.set(cur, { currency: cur, concord: 0, elsewhere: 0, unstated: 0, total: 0, count: 0 });
++      const row = byCur.get(cur);
++      const kind = e.sourceKind === "concord" ? "concord" : e.sourceKind === "elsewhere" ? "elsewhere" : "unstated";
++      row[kind] = Math.round((row[kind] + e.amount) * 100) / 100;
++      row.total = Math.round((row.total + e.amount) * 100) / 100;
++      row.count++;
++    }
++    return {
++      entries, byCurrency: [...byCur.values()],
++      note: "Payments are not open yet — this is a record, no money moves here. Totals are per currency; On Concord and received-elsewhere halves stay apart; entries without a stated currency are never merged into a currency total.",
++    };
++  }
++  function studioAudience(s, userId) {
++    const audience = s.audience.get(userId) || [];
++    const platforms = (s.platforms.get(userId) || []).map((p) => {
++      const snaps = audience.filter((a) => a.platformId === p.id).sort((a, b) => a.date.localeCompare(b.date));
++      const latest = snaps.length ? snaps[snaps.length - 1] : null;
++      const first = snaps.length ? snaps[0] : null;
++      return {
++        id: p.id, name: p.name, handle: p.handle,
++        followers: latest ? latest.followers : 0,
++        growth: latest && first ? latest.followers - first.followers : 0,
++        latestDate: latest ? latest.date : null,
++        snapshots: snaps.length,
++      };
++    });
++    return {
++      platforms,
++      outsideTotal: platforms.reduce((a, p) => a + p.followers, 0),
++      note: "Outside platforms are numbers you entered or imported from file, dated by snapshot. Nothing here is pulled live. Concord followers are counted separately where shown.",
++    };
++  }
++  function studioFeedback(s, userId) {
++    const comments = [...(s.comments.get(userId) || [])].sort((a, b) => b.at.localeCompare(a.at));
++    const byCategory = { praise: 0, request: 0, question: 0, other: 0 };
++    for (const c of comments) byCategory[c.category || "other"] = (byCategory[c.category || "other"] || 0) + 1;
++    return {
++      comments, total: comments.length, byCategory,
++      open: comments.filter((c) => c.status === "open").length,
++      note: "Feedback recorded here (entered or imported). Replies are recorded in the studio — nothing is sent to the author from here.",
++    };
++  }
++
++  registerLensAction("creator", "studio-board", (ctx, _a, _params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const creations = [...(s.content.get(userId) || [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++    const byStage = {};
++    for (const st of CRT_STAGES) byStage[st] = creations.filter((c) => c.stage === st).length;
++    const subs = s.subscriptions.get(userId) || [];
++    const tiers = (s.tiers.get(userId) || []).map((t) => ({
++      ...t,
++      activeSubscribers: subs.filter((sub) => sub.tierId === t.id && sub.status === "active").length,
++    }));
++    const payouts = [...(s.payouts.get(userId) || [])].sort((a, b) => b.at.localeCompare(a.at));
++    const queue = [...(s.publishQueue.get(userId) || [])].sort((a, b) => a.releaseAt.localeCompare(b.releaseAt));
++    let dtuCount = 0, publishedDtus = 0;
++    const STATE = globalThis._concordSTATE;
++    if (STATE?.dtus) {
++      for (const dtu of STATE.dtus.values?.() ?? []) {
++        if (dtu.ownerUserId !== userId) continue;
++        dtuCount++;
++        if (dtu.visibility === "marketplace" || dtu.visibility === "public") publishedDtus++;
++      }
++    }
++    return { ok: true, result: {
++      settings: studioSettings(s, userId),
++      creations, byStage,
++      feedback: studioFeedback(s, userId),
++      sales: studioSales(s, userId),
++      audience: studioAudience(s, userId),
++      profile: studioProfileView(s, userId),
++      tiers, subscriptions: subs,
++      supportersNote: "Supporters you recorded — charging supporters is not open yet, so tier prices are stated prices, not charges, and no MRR is claimed as income.",
++      payouts,
++      payoutsNote: "Payout ledger is your record of money received elsewhere. Concord pays nothing out here; completed means you recorded it completed.",
++      queue,
++      goal: s.goal.get(userId) || null,
++      concord: { dtuCount, publishedDtus },
++      demographics: s.demographics.get(userId) || [],
++    } };
++  });
++
++  registerLensAction("creator", "studio-settings", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const settings = studioSettings(s, crtAid(ctx));
++    if (params.currency !== undefined) {
++      const cur = crtClean(params.currency, 8).toUpperCase();
++      if (cur && !/^[A-Z]{3}$/.test(cur)) return { ok: false, error: "Currency must be a 3-letter code (e.g. USD) or blank." };
++      settings.currency = cur;
++    }
++    saveCrtState();
++    return { ok: true, result: { settings, note: settings.currency
++      ? `New sales records default to ${settings.currency}; each entry keeps its own stated currency.`
++      : "No default currency — each sales record states its own or stays unstated." } };
++  });
++
++  registerLensAction("creator", "studio-revenue-add", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const amount = crtNum(params.amount);
++    if (!(amount > 0)) return { ok: false, error: "amount must be positive" };
++    if (!["concord", "elsewhere"].includes(String(params.sourceKind))) {
++      return { ok: false, error: "Say where it was recorded: sourceKind concord (On Concord) or elsewhere (received elsewhere — you entered it)." };
++    }
++    const currency = crtClean(params.currency, 8).toUpperCase() || studioSettings(s, userId).currency;
++    if (currency && !/^[A-Z]{3}$/.test(currency)) return { ok: false, error: "Currency must be a 3-letter code or blank." };
++    const entry = {
++      id: crtId("rev"),
++      source: crtPick(params.source, CRT_REVENUE_SOURCES, "other"),
++      sourceKind: String(params.sourceKind),
++      currency: currency || null,
++      amount: Math.round(amount * 100) / 100,
++      note: crtClean(params.note, 200) || null,
++      contentId: crtClean(params.contentId, 60) || null,
++      date: crtDay(params.date) || crtDay(crtNow()),
++      at: crtNow(),
++    };
++    crtListB(s.revenue, userId).push(entry);
++    saveCrtState();
++    return { ok: true, result: { entry, note: `Recorded ${entry.currency ? entry.currency + " " : ""}${entry.amount} (${entry.sourceKind === "concord" ? "On Concord" : "received elsewhere — you entered it"}). Payments are not open yet — no money moved.` } };
++  });
++
++  registerLensAction("creator", "studio-profile-save", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const displayName = crtClean(params.displayName, 80);
++    if (!displayName) return { ok: false, error: "Display name required for the profile draft." };
++    const links = (Array.isArray(params.links) ? params.links : []).map((l) => crtClean(l, 300)).filter(Boolean).slice(0, 8);
++    for (const link of links) {
++      if (!/^https:\/\//i.test(link)) return { ok: false, error: `Profile links must be https URLs — refused: ${link.slice(0, 60)}` };
++    }
++    const profile = studioProfile(s, userId);
++    profile.draft = {
++      displayName,
++      bio: crtClean(params.bio, 500),
++      links,
++      featuredContentIds: (Array.isArray(params.featuredContentIds) ? params.featuredContentIds : [])
++        .map((id) => crtClean(id, 60)).filter(Boolean).slice(0, 6),
++      savedAt: crtNow(),
++    };
++    saveCrtState();
++    return { ok: true, result: { profile: studioProfileView(s, userId),
++      note: "Draft saved — not published yet. Visitors still see the last published profile, if any." } };
++  });
++
++  registerLensAction("creator", "studio-profile-publish", (ctx, _a, _params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const profile = studioProfile(s, userId);
++    if (!profile.draft) return { ok: false, error: "Save a profile draft before publishing." };
++    profile.published = JSON.parse(JSON.stringify(profile.draft));
++    profile.publishedAt = crtNow();
++    saveCrtState();
++    return { ok: true, result: { profile: studioProfileView(s, userId),
++      note: `Profile published ${profile.publishedAt} — preview as visitor now shows exactly this. Later draft edits stay unpublished until you publish again.` } };
++  });
++
++  registerLensAction("creator", "studio-comment-category", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const comment = (s.comments.get(crtAid(ctx)) || []).find((c) => c.id === params.id);
++    if (!comment) return { ok: false, error: "comment not found" };
++    if (!["praise", "request", "question", "other"].includes(String(params.category))) {
++      return { ok: false, error: "category must be praise|request|question|other" };
++    }
++    comment.category = String(params.category);
++    comment.updatedAt = crtNow();
++    saveCrtState();
++    return { ok: true, result: { comment } };
++  });
++
++  registerLensAction("creator", "studio-comment-reply", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const comment = (s.comments.get(crtAid(ctx)) || []).find((c) => c.id === params.id);
++    if (!comment) return { ok: false, error: "comment not found" };
++    const reply = crtClean(params.reply, 2000);
++    if (!reply) return { ok: false, error: "Write the reply first." };
++    comment.reply = reply;
++    if (comment.status === "open") comment.status = "replied";
++    comment.updatedAt = crtNow();
++    saveCrtState();
++    return { ok: true, result: { comment,
++      note: "Reply recorded in the studio — not sent to the author from here. Send it where the feedback came from." } };
++  });
++
++  registerLensAction("creator", "studio-media-kit", (ctx, _a, _params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const asOf = crtDay(crtNow());
++    const creations = s.content.get(userId) || [];
++    const published = creations.filter((c) => c.stage === "published");
++    const audience = studioAudience(s, userId);
++    const feedback = studioFeedback(s, userId);
++    const sales = studioSales(s, userId);
++    const profile = studioProfileView(s, userId);
++    const activeSubs = (s.subscriptions.get(userId) || []).filter((sub) => sub.status === "active").length;
++    const lines = [
++      { label: "Published creations", value: published.length, source: "Creator Studio pipeline (stage = published)", asOf },
++      { label: "Creations in studio", value: creations.length, source: "Creator Studio pipeline, all stages", asOf },
++      { label: "Outside audience (entered/imported)", value: audience.outsideTotal, source: audience.platforms.map((p) => `${p.name} latest snapshot ${p.latestDate || "none"}`).join("; ") || "no platforms recorded", asOf },
++      { label: "Feedback recorded", value: feedback.total, source: "Creator Studio feedback inbox (entered/imported)", asOf },
++      { label: "Recorded supporters (active)", value: activeSubs, source: "Creator Studio supporter records — charging is not open yet", asOf },
++      ...sales.byCurrency.map((c) => ({
++        label: `Recorded sales ${c.currency || "(currency not stated)"}`,
++        value: c.total,
++        source: `Creator Studio sales record: On Concord ${c.concord}, received elsewhere ${c.elsewhere}${c.unstated ? `, unstated half ${c.unstated}` : ""} — payments are not open yet, this is a record`,
++        asOf,
++      })),
++    ];
++    const name = profile.published?.displayName || profile.draft?.displayName || "Creator";
++    const text = [
++      `${name} — Media Kit (built ${asOf})`,
++      profile.published?.bio || profile.draft?.bio || "",
++      ...lines.map((l) => `${l.label}: ${l.value} [source: ${l.source}; as of ${l.asOf}]`),
++      "Every number above carries its source and date. Audience and sales are creator-entered records, not live pulls; payments on Concord are not open yet.",
++    ].filter(Boolean).join("\n");
++    return { ok: true, result: { lines, text, filename: "creator-media-kit.txt", builtAt: crtNow(),
++      note: "Media kit built from studio records — every number carries source and date." } };
++  });
++
++  registerLensAction("creator", "studio-export", (ctx, _a, _params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const payload = {
++      provenance: "Provenance: Creator (Creator Studio) export — your creations, platforms, audience snapshots, sales records, feedback, tiers, supporters and profile. Sales/supporters are records; payments and charging are not open yet.",
++      exportedAt: crtNow(),
++      settings: studioSettings(s, userId),
++      profile: studioProfileView(s, userId),
++      content: s.content.get(userId) || [],
++      platforms: s.platforms.get(userId) || [],
++      audience: s.audience.get(userId) || [],
++      revenue: s.revenue.get(userId) || [],
++      comments: s.comments.get(userId) || [],
++      tiers: s.tiers.get(userId) || [],
++      subscriptions: s.subscriptions.get(userId) || [],
++    };
++    return { ok: true, result: { filename: "creator-studio.json", content: JSON.stringify(payload, null, 2) } };
++  });
++
++  registerLensAction("creator", "studio-import", (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const rows = Array.isArray(params.content) ? params.content : null;
++    if (!rows) return { ok: false, error: "Import needs a content array (a Creator Studio export works)." };
++    const mine = crtListB(s.content, userId);
++    let imported = 0, deduped = 0;
++    const rejected = [];
++    rows.forEach((row, i) => {
++      const title = crtClean(row?.title, 200);
++      if (!title) { rejected.push(`row ${i + 1}: no title`); return; }
++      if (mine.some((c) => c.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
++      const stage = crtPick(row.stage, CRT_STAGES, "idea");
++      mine.push({
++        id: crtId("con"), title,
++        format: crtPick(row.format, CRT_FORMATS, "other"),
++        platform: crtClean(row.platform, 60) || null,
++        stage,
++        scheduledDate: crtDay(row.scheduledDate) || null,
++        notes: crtClean(row.notes, 1000) || null,
++        views: 0, clicks: 0, conversions: 0, citations: 0, revenue: 0,
++        createdAt: crtNow(),
++        publishedAt: stage === "published" ? crtNow() : null,
++      });
++      imported++;
++    });
++    saveCrtState();
++    return { ok: true, result: { imported, deduped, rejected,
++      note: `Import: ${imported} imported, ${deduped} already in the studio (deduped by title), ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}. Imported creations start with zero counters — performance is recorded, never carried in as typed numbers.` } };
++  });
++
++  registerLensAction("creator", "studio-calendar", async (ctx, _a, params = {}) => {
++    const s = getCrtState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = crtAid(ctx);
++    const item = (s.content.get(userId) || []).find((c) => c.id === params.contentId);
++    if (!item) return { ok: false, error: "creation not found" };
++    const date = crtClean(params.date, 10) || item.scheduledDate || "";
++    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
++    const valid = m && (() => { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; })();
++    if (!valid) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the scheduled post." };
++    const receipts = studioMap(s, "studioReceipts");
++    const key = `calendar:${userId}:${item.id}:${date}`;
++    if (receipts.has(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true,
++        note: "Already in Calendar for that creation and date — no duplicate made. Scheduling here does not post anything." } };
++    }
++    const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof fn !== "function") {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar dispatch unavailable — record-only here. Nothing was posted or scheduled anywhere else." } };
++    }
++    const res = await fn(ctx, { id: null, data: {}, meta: {} }, {
++      title: `Post: ${item.title}`,
++      start: `${date}T10:00:00.000Z`, end: `${date}T10:30:00.000Z`, allDay: false,
++      description: `Creator Studio scheduled creation "${item.title}" (${item.format}${item.platform ? `, ${item.platform}` : ""}). Reminder only — posting happens where you publish.`,
++    });
++    const event = res?.result?.event || res?.event;
++    if (!res?.ok || !event) {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar did not confirm — record-only here. Nothing was posted." } };
++    }
++    receipts.set(key, { eventId: event.id || null, at: crtNow() });
++    if (item.stage !== "published") { item.stage = "scheduled"; item.scheduledDate = date; }
++    saveCrtState();
++    return { ok: true, result: { confirmed: true, deduped: false,
++      note: `Scheduled post in Calendar for ${date} and creation marked scheduled. Reminder only — nothing posts itself.` } };
++  });
++
+ }
+diff --git a/server/tests/creator-studio-honesty.test.js b/server/tests/creator-studio-honesty.test.js
+new file mode 100644
+index 0000000000..14dd93dc1b
+--- /dev/null
++++ b/server/tests/creator-studio-honesty.test.js
+@@ -0,0 +1,131 @@
++// Creator Studio honesty pins (v2 approved Ramaj 2026-12-22 17:41 ET).
++// Money off: sales are records per currency, On Concord vs received
++// elsewhere halves apart, never summed across currencies, no payout
++// claim. Profile draft != published until publish confirmed. Feedback
++// categories reconcile; reply recorded not sent. Audience entered /
++// imported, nothing pulled live. Media kit numbers source+date.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerCreatorActions from "../domains/creator.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++const call = (name, ctx, params = {}) => {
++  const fn = ACTIONS.get(`creator.${name}`);
++  assert.ok(fn, `creator.${name} not registered`);
++  return fn(ctx, { id: null, data: params, meta: {} }, params);
++};
++const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
++const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
++
++before(() => { registerCreatorActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++describe("creator studio honesty", () => {
++  it("sales records: per-currency totals, halves apart, legacy unstated never merged", () => {
++    call("studio-settings", ctxA, { currency: "USD" });
++    call("studio-revenue-add", ctxA, { amount: 214, sourceKind: "concord", source: "merch", note: "Golden Hour Loops" });
++    call("studio-revenue-add", ctxA, { amount: 96, sourceKind: "elsewhere", source: "tips", note: "Night Garden" });
++    call("studio-revenue-add", ctxA, { amount: 50, currency: "EUR", sourceKind: "elsewhere", source: "sponsorship" });
++    call("revenue-add", ctxA, { amount: 10, source: "other" }); // legacy, no currency
++    const board = call("studio-board", ctxA, {}).result;
++    const usd = board.sales.byCurrency.find((c) => c.currency === "USD");
++    assert.equal(usd.concord, 214);
++    assert.equal(usd.elsewhere, 96);
++    assert.equal(usd.total, 310);
++    assert.equal(board.sales.byCurrency.find((c) => c.currency === "EUR").total, 50);
++    assert.equal(board.sales.byCurrency.find((c) => c.currency === "").total, 10);
++    assert.equal(board.sales.grandTotal, undefined);
++    assert.match(board.sales.note, /Payments are not open yet/);
++    assert.equal(call("studio-revenue-add", ctxA, { amount: -5, sourceKind: "concord" }).ok, false);
++    assert.equal(call("studio-revenue-add", ctxA, { amount: 5, sourceKind: "bank" }).ok, false);
++    assert.equal(call("studio-board", ctxB, {}).result.sales.entries.length, 0);
++  });
++
++  it("profile draft is not published until publish confirmed; dirty after edit", () => {
++    call("studio-profile-save", ctxA, { displayName: "Mara Ellis", bio: "Loops and prints", links: ["https://example.com/mara"] });
++    let board = call("studio-board", ctxA, {}).result;
++    assert.equal(board.profile.published, null);
++    assert.equal(board.profile.dirty, true);
++    const pub = call("studio-profile-publish", ctxA, {});
++    assert.equal(pub.result.profile.published.displayName, "Mara Ellis");
++    assert.ok(pub.result.profile.publishedAt);
++    board = call("studio-board", ctxA, {}).result;
++    assert.equal(board.profile.dirty, false);
++    call("studio-profile-save", ctxA, { displayName: "Mara Ellis", bio: "New bio", links: [] });
++    board = call("studio-board", ctxA, {}).result;
++    assert.equal(board.profile.dirty, true);
++    assert.equal(board.profile.published.bio, "Loops and prints");
++    assert.equal(call("studio-profile-save", ctxA, { displayName: "X", links: ["javascript:alert(1)"] }).ok, false);
++  });
++
++  it("feedback categories reconcile, reply recorded not sent, exact +N basis", () => {
++    const c1 = call("comment-add", ctxA, { author: "Maya R.", body: "Instant save" }).result.comment;
++    call("studio-comment-category", ctxA, { id: c1.id, category: "praise" });
++    const c2 = call("comment-add", ctxA, { author: "Jonas K.", body: "Breakdown please?" }).result.comment;
++    call("studio-comment-category", ctxA, { id: c2.id, category: "request" });
++    call("comment-add", ctxA, { author: "Sam", body: "When is the next drop?" });
++    const board = call("studio-board", ctxA, {}).result;
++    assert.equal(board.feedback.total, 3);
++    assert.equal(board.feedback.byCategory.praise, 1);
++    assert.equal(board.feedback.byCategory.request, 1);
++    assert.equal(board.feedback.byCategory.other, 1);
++    assert.equal(board.feedback.open, 3);
++    const reply = call("studio-comment-reply", ctxA, { id: c1.id, reply: "Thank you!" });
++    assert.equal(reply.result.comment.status, "replied");
++    assert.match(reply.result.note, /recorded.*not sent/i);
++    assert.equal(call("studio-comment-category", ctxA, { id: c1.id, category: "spam" }).ok, false);
++  });
++
++  it("audience entered snapshots: latest per platform, growth from first, nothing live", () => {
++    const p = call("platform-add", ctxA, { name: "Instagram", handle: "@mara" }).result.platform;
++    call("audience-log", ctxA, { platformId: p.id, followers: 3000, date: "2026-11-01" });
++    call("audience-log", ctxA, { platformId: p.id, followers: 3410, date: "2026-12-01" });
++    const board = call("studio-board", ctxA, {}).result;
++    assert.equal(board.audience.outsideTotal, 3410);
++    assert.equal(board.audience.platforms[0].growth, 410);
++    assert.equal(board.audience.platforms[0].latestDate, "2026-12-01");
++    assert.match(board.audience.note, /Nothing here is pulled live/);
++  });
++
++  it("media kit numbers carry source+date; export provenance; import dedupe/rejections", () => {
++    call("content-add", ctxA, { title: "Golden Hour Loops", format: "other", stage: "published" });
++    call("content-add", ctxA, { title: "Draft story", format: "article", stage: "idea" });
++    const kit = call("studio-media-kit", ctxA, {}).result;
++    assert.ok(kit.lines.every((l) => l.source && l.asOf));
++    assert.match(kit.text, /Published creations: 1/);
++    assert.match(kit.text, /Payments are not open yet|record/i);
++    const exp = call("studio-export", ctxA, {}).result;
++    const payload = JSON.parse(exp.content);
++    assert.match(payload.provenance, /^Provenance: Creator \(Creator Studio\)/);
++    const imp = call("studio-import", ctxA, { content: [
++      { title: "Golden Hour Loops", format: "other" },
++      { title: "New poster", format: "other", stage: "scheduled", scheduledDate: "2026-12-28" },
++      { format: "video" },
++    ] });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    const board = call("studio-board", ctxA, {}).result;
++    const poster = board.creations.find((c) => c.title === "New poster");
++    assert.equal(poster.views, 0);
++  });
++
++  it("calendar scheduled post confirmed + deduped; impossible date refuses", async () => {
++    const item = call("content-add", ctxA, { title: "Lisbon Light — Set", format: "post", stage: "scheduled", scheduledDate: "2026-12-28" }).result.item;
++    assert.equal((await call("studio-calendar", ctxA, { contentId: item.id, date: "2026-02-30" })).ok, false);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([
++      ["calendar.events-create", async () => { created++; return { ok: true, result: { event: { id: "ev1" } } }; }],
++    ]);
++    const r = await call("studio-calendar", ctxA, { contentId: item.id, date: "2026-12-28" });
++    assert.equal(r.result.confirmed, true);
++    const again = await call("studio-calendar", ctxA, { contentId: item.id, date: "2026-12-28" });
++    assert.equal(again.result.deduped, true);
++    assert.equal(created, 1);
++  });
++});

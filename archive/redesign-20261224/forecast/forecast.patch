@@ -1,0 +1,2347 @@
+diff --git a/concord-frontend/app/lenses/forecast/page.tsx b/concord-frontend/app/lenses/forecast/page.tsx
+index b61c6a2ed3..5012fd7e6c 100644
+--- a/concord-frontend/app/lenses/forecast/page.tsx
++++ b/concord-frontend/app/lenses/forecast/page.tsx
+@@ -1,321 +1,16 @@
+ 'use client';
+ 
+ /**
+- * /lenses/forecast — world outlook / forecasting lens.
+- *
+- * Phase 9.3 #16. Wraps forecast.{compose, recent, multiDay, hourly, regional,
+- * accuracy, archive, subscribeAlert, listAlerts, unsubscribeAlert, checkAlerts}.
+- * 24h outlook + multi-day + hourly + per-district + accuracy + archive + alerts.
++ * Forecast — The Barograph (approved Ramaj 2026-12-22).
++ * Thin route shell only. Previous forecast panels remain in
++ * components/forecast unmounted for this redesign (do-not-rewire);
++ * world compose/hourly/multi-day/regional/accuracy/archive/alerts
++ * and real weather read through the existing forecast macros, plus
++ * baro-* places/snapshots/observations in server/lib/world-forecast.js
++ * registered beside them in server/server.js.
+  */
+-// Error handling: LensErrorBoundary (auto-mounted by LensShell) catches render/effect errors. Local fetch errors caught with try/catch where shown.
+-// Empty state: handled inline when data is empty (Sprint 17 invariant).
++import Barograph from '@/components/forecast/Barograph';
+ 
+-import { useEffect, useState } from 'react';
+-import { CalendarDays, Clock, Bell, MapPin, Target, Archive, Sun, RefreshCw, Loader2 } from 'lucide-react';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useEdgeFade } from '@/hooks/useEdgeFade';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { cn } from '@/lib/utils';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { lensRun } from '@/lib/api/client';
+-import { WeatherForecast } from '@/components/forecast/WeatherForecast';
+-import { MultiDayOutlook } from '@/components/forecast/MultiDayOutlook';
+-import { HourlyBreakdown } from '@/components/forecast/HourlyBreakdown';
+-import { RegionalForecast } from '@/components/forecast/RegionalForecast';
+-import { ForecastAccuracy } from '@/components/forecast/ForecastAccuracy';
+-import { ForecastArchive } from '@/components/forecast/ForecastArchive';
+-import { AlertSubscriptions } from '@/components/forecast/AlertSubscriptions';
+-import { ForecastKeepMenu } from '@/components/forecast/ForecastKeepMenu';
+-
+-interface Forecast {
+-  window_hours: number;
+-  weather: { kind: string; confidence: number; temperature_c: number | null; humidity_pct?: number | null } | null;
+-  ecology: { ecosystem_score: number; trend: string; ecosystem_score_delta: number } | null;
+-  factions: Array<{ id: string; predicted_kind: string; momentum: number; eta_hours: number | null; confidence: number }>;
+-  events: Array<{ kind: string; summary: string; eta_hours: number | null; confidence: number }>;
+-  drift: { likely_kind: string; severity: string } | null;
+-  composedAt?: number;
+-}
+-
+-type Tab = 'now' | 'multiday' | 'hourly' | 'regional' | 'accuracy' | 'archive' | 'alerts';
+-
+-const TABS: Array<{ id: Tab; label: string; keys: string; icon: typeof Sun }> = [
+-  { id: 'now', label: '24h', keys: '1', icon: Sun },
+-  { id: 'multiday', label: 'Multi-day', keys: '2', icon: CalendarDays },
+-  { id: 'hourly', label: 'Hourly', keys: '3', icon: Clock },
+-  { id: 'regional', label: 'Per-district', keys: '4', icon: MapPin },
+-  { id: 'accuracy', label: 'Consistency', keys: '5', icon: Target },
+-  { id: 'archive', label: 'Archive', keys: '6', icon: Archive },
+-  { id: 'alerts', label: 'Alerts', keys: '7', icon: Bell },
+-];
+-
+-export default function ForecastPage() {
+-  useLensNav('forecast');
+-  useLensIdentity('forecast');
+-  // FIX-forecast-003: the views strip is hand-rolled; bind the shared
+-  // edge-fade cue so its off-screen views are signalled at rest.
+-  const { ref: viewsNavRef, style: viewsNavStyle } = useEdgeFade<HTMLElement>();
+-  const [worldId, setWorldId] = useState('concordia-hub');
+-  const [forecast, setForecast] = useState<Forecast | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState<string | null>(null);
+-  const [composing, setComposing] = useState(false);
+-  const [tab, setTab] = useState<Tab>('now');
+-  // Bumped on every successful compose. The sibling panels fetch once on
+-  // mount, so without this signal a view mounted before a compose keeps
+-  // rendering the previous forecast until a reload (F2) — the version is
+-  // their re-read key, so one compose re-reads across every view.
+-  const [forecastVersion, setForecastVersion] = useState(0);
+-
+-  // The forecast.* macros return their payload at the top level
+-  // ({ ok, worldId, forecast }); lensRun unwraps the { ok, result } envelope so
+-  // r.data.result IS that payload. We surface the four canonical UX states:
+-  // loading (role=status), error (role=alert + Retry), empty, populated.
+-  const refresh = async () => {
+-    setLoading(true);
+-    setError(null);
+-    const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'recent', { worldId });
+-    if (r.data?.ok && r.data.result?.ok) {
+-      const fc = r.data.result.forecast || null;
+-      setForecast(fc);
+-      // FIX-forecast-006: a forecast with no weather means the world
+-      // served no sensor data — an unknown id composes "successfully"
+-      // with weather: null and the Weather card silently vanished.
+-      // Name it instead of letting the card disappear.
+-      if (fc && !fc.weather) {
+-        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+-      }
+-    } else {
+-      setForecast(null);
+-      // An unknown world id must read as an error, not a silent empty
+-      // card (FIX-forecast-006): fall back to a worded message naming
+-      // the id when the run carries no error text of its own.
+-      setError(r.data?.error || `No forecast could be loaded for world "${worldId}" — the world id may not exist.`);
+-    }
+-    setLoading(false);
+-  };
+-
+-  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is a stable inline arrow; worldId is the only legitimate change trigger
+-  useEffect(() => { void refresh(); }, [worldId]);
+-
+-  const composeFresh = async () => {
+-    setComposing(true);
+-    setError(null);
+-    const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'compose', { worldId, persist: true });
+-    if (r.data?.ok && r.data.result?.ok) {
+-      const fc = r.data.result.forecast || null;
+-      setForecast(fc);
+-      setForecastVersion((v) => v + 1);
+-      // FIX-forecast-006: same no-weather notice as refresh().
+-      if (fc && !fc.weather) {
+-        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+-      }
+-    } else {
+-      setError(r.data?.error || `Couldn't compose a forecast for world "${worldId}" — the world id may not exist.`);
+-    }
+-    setComposing(false);
+-  };
+-
+-  useLensCommand(
+-    [
+-      { id: 'tab-now', keys: '1', description: '24h forecast', category: 'navigation', action: () => setTab('now') },
+-      { id: 'tab-multiday', keys: '2', description: 'Multi-day outlook', category: 'navigation', action: () => setTab('multiday') },
+-      { id: 'tab-hourly', keys: '3', description: 'Hourly breakdown', category: 'navigation', action: () => setTab('hourly') },
+-      { id: 'tab-regional', keys: '4', description: 'Per-district forecast', category: 'navigation', action: () => setTab('regional') },
+-      { id: 'tab-accuracy', keys: '5', description: 'Forecast consistency', category: 'navigation', action: () => setTab('accuracy') },
+-      { id: 'tab-archive', keys: '6', description: 'Historical archive', category: 'navigation', action: () => setTab('archive') },
+-      { id: 'tab-alerts', keys: '7', description: 'Alert subscriptions', category: 'navigation', action: () => setTab('alerts') },
+-      { id: 'compose-fresh', keys: 'c', description: 'Compose fresh forecast', category: 'actions', action: () => { void composeFresh(); } },
+-      { id: 'refresh', keys: 'r', description: 'Refresh from cache', category: 'actions', action: () => { void refresh(); } },
+-    ],
+-    { lensId: 'forecast' },
+-  );
+-
+-  const card = 'rounded-2xl border border-white/10 bg-[#111] p-5';
+-
+-  return (
+-    <LensShell lensId="forecast" asMain={false}>
+-
+-      <DepthBadge lensId="forecast" size="sm" className="ml-2" />
+-      <div data-lens-theme="forecast" className="relative min-h-full px-8 pb-28 pt-6">
+-        {/* FIX-forecast-003: flex-wrap — at phone width the world-id
+-            group wraps below the heading instead of striking through
+-            it (the unwrapped shrink-0 group also widened the whole
+-            content column, which defeated the views strip's scroll). */}
+-        <div className="flex flex-wrap items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Forecast</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <input
+-              type="text" value={worldId} onChange={(e) => setWorldId(e.target.value)}
+-              aria-label="World id"
+-              className="w-44 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 font-mono text-[12px] text-zinc-200 focus:border-teal-400/50 focus:outline-none"
+-            />
+-            <DTUExportButton domain="forecast" data={{ worldId, forecast }} compact />
+-          </div>
+-        </div>
+-
+-        <nav ref={viewsNavRef} style={viewsNavStyle} className="no-scrollbar mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Forecast views">
+-          {TABS.map((t) => {
+-            const Icon = t.icon;
+-            const on = tab === t.id;
+-            return (
+-              <button
+-                key={t.id}
+-                type="button"
+-                onClick={() => setTab(t.id)}
+-                aria-current={on ? 'page' : undefined}
+-                className={cn(
+-                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
+-                )}
+-              >
+-                <Icon className="h-3.5 w-3.5" />
+-                {t.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{t.keys}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        {tab === 'now' && (
+-          loading ? (
+-            <div role="status" aria-live="polite" className="text-center text-zinc-400 italic py-12 border border-white/10 rounded-2xl">
+-              <span className="inline-block h-3 w-3 mr-2 rounded-full bg-indigo-500 animate-pulse" aria-hidden="true" />
+-              Loading the latest forecast…
+-            </div>
+-          ) : error ? (
+-            <div role="alert" className="text-center py-12 border border-rose-800/60 bg-rose-950/20 rounded-xl">
+-              <p className="text-rose-300 text-sm">Couldn&apos;t load the forecast.</p>
+-              <p className="text-[11px] text-rose-400/70 font-mono mt-1 break-all px-4">{error}</p>
+-              <button
+-                type="button" onClick={() => void refresh()}
+-                className="mt-4 bg-rose-800 hover:bg-rose-700 text-white text-xs px-4 py-2 rounded font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+-              >Retry</button>
+-            </div>
+-          ) : !forecast ? (
+-            <div className="text-center text-zinc-400 italic py-12 border border-white/10 rounded-2xl">
+-              No forecast yet for world &ldquo;{worldId}&rdquo;. Check the world id, or use Refresh forecast to compose the first one.
+-            </div>
+-          ) : (
+-            <div className="space-y-4">
+-              {forecast.weather && (
+-                <section className="bg-[#111] border border-cyan-700/40 rounded-2xl p-5">
+-                  <h2 className="text-xs font-bold text-cyan-300 uppercase tracking-wider mb-2">Weather</h2>
+-                  <p className="text-zinc-100">{forecast.weather.kind}{forecast.weather.temperature_c !== null ? ` · ${forecast.weather.temperature_c.toFixed(1)}°C` : ''}{forecast.weather.humidity_pct != null ? ` · ${Math.round(forecast.weather.humidity_pct)}% humidity` : ''}</p>
+-                  <p className="text-[10px] text-zinc-400 font-mono mt-1">confidence {(forecast.weather.confidence * 100).toFixed(0)}%</p>
+-                </section>
+-              )}
+-              {forecast.ecology && (
+-                <section className="bg-[#111] border border-emerald-700/40 rounded-2xl p-5">
+-                  <h2 className="text-xs font-bold text-emerald-300 uppercase tracking-wider mb-2">Ecology</h2>
+-                  <p className="text-zinc-100">Trend: {forecast.ecology.trend} · current score {forecast.ecology.ecosystem_score?.toFixed(2)}</p>
+-                </section>
+-              )}
+-              {forecast.factions.length > 0 && (
+-                <section className="bg-[#111] border border-amber-700/40 rounded-2xl p-5">
+-                  <h2 className="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">Faction Strategy</h2>
+-                  <ul className="space-y-1 text-xs">
+-                    {forecast.factions.map(f => (
+-                      <li key={f.id} className="flex justify-between gap-2">
+-                        <span className="text-zinc-100">{f.id}</span>
+-                        <span className="text-amber-200">{f.predicted_kind} · {f.eta_hours ? `${f.eta_hours.toFixed(1)}h` : 'soon'}</span>
+-                      </li>
+-                    ))}
+-                  </ul>
+-                </section>
+-              )}
+-              {forecast.events.length > 0 && (
+-                <section className="bg-[#111] border border-purple-700/40 rounded-2xl p-5">
+-                  <h2 className="text-xs font-bold text-purple-300 uppercase tracking-wider mb-2">Premonitions</h2>
+-                  <ul className="space-y-2 text-xs">
+-                    {forecast.events.map((e, i) => (
+-                      <li key={i} className="border-l-2 border-purple-500/50 pl-2">
+-                        <p className="text-zinc-100 italic">{e.summary}</p>
+-                        <p className="text-[10px] text-zinc-400 mt-0.5 font-mono">{e.kind} · {(e.confidence * 100).toFixed(0)}% conf · {e.eta_hours ? `${e.eta_hours.toFixed(1)}h` : '—'}</p>
+-                      </li>
+-                    ))}
+-                  </ul>
+-                </section>
+-              )}
+-              {forecast.drift && (
+-                <section className="bg-[#111] border border-rose-700/40 rounded-2xl p-5">
+-                  <h2 className="text-xs font-bold text-rose-300 uppercase tracking-wider mb-2">Drift Watch</h2>
+-                  <p className="text-zinc-100">{forecast.drift.likely_kind} · severity {forecast.drift.severity}</p>
+-                </section>
+-              )}
+-              {forecast.composedAt && (
+-                <p className="text-[10px] text-zinc-400 font-mono text-right">composed {new Date(forecast.composedAt * 1000).toLocaleString()}</p>
+-              )}
+-              <ForecastKeepMenu facts={{ worldId, forecast }} />
+-            </div>
+-          )
+-        )}
+-
+-        {tab === 'multiday' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-cyan-300">Multi-day outlook</h2>
+-            <MultiDayOutlook worldId={worldId} refreshKey={forecastVersion} />
+-          </section>
+-        )}
+-
+-        {tab === 'hourly' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-amber-300">Hourly breakdown</h2>
+-            <HourlyBreakdown worldId={worldId} refreshKey={forecastVersion} />
+-          </section>
+-        )}
+-
+-        {tab === 'regional' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-emerald-300">Per-district forecast</h2>
+-            <RegionalForecast worldId={worldId} refreshKey={forecastVersion} />
+-          </section>
+-        )}
+-
+-        {tab === 'accuracy' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-purple-300">Forecast consistency</h2>
+-            <ForecastAccuracy worldId={worldId} refreshKey={forecastVersion} />
+-          </section>
+-        )}
+-
+-        {tab === 'archive' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-300">Historical archive</h2>
+-            <ForecastArchive worldId={worldId} refreshKey={forecastVersion} />
+-          </section>
+-        )}
+-
+-        {tab === 'alerts' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-5">
+-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-indigo-300">Alert subscriptions</h2>
+-            <AlertSubscriptions worldId={worldId} />
+-          </section>
+-        )}
+-
+-        <section className={cn(card, 'mt-6')}>
+-          <WeatherForecast />
+-        </section>
+-
+-        <CrossLensRecentsPanel lensId="forecast" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-
+-        <button
+-          type="button"
+-          onClick={composeFresh}
+-          disabled={composing}
+-          title="Compose a fresh forecast (C)"
+-          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60 sm:fixed sm:bottom-8 sm:right-8 sm:z-30 sm:mt-0 sm:w-auto"
+-        >
+-          {composing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+-          {composing ? 'Composing…' : 'Refresh forecast'}
+-        </button>
+-      </div>
+-    </LensShell>
+-  );
++export default function ForecastLensPage() {
++  return <Barograph />;
+ }
+diff --git a/concord-frontend/components/forecast/Barograph.tsx b/concord-frontend/components/forecast/Barograph.tsx
+new file mode 100644
+index 0000000000..8ae1494774
+--- /dev/null
++++ b/concord-frontend/components/forecast/Barograph.tsx
+@@ -0,0 +1,855 @@
++'use client';
++
++/**
++ * Forecast — The Barograph (approved Ramaj 2026-12-22 11:37 ET).
++ * Cream drum paper, brass ends, ink-violet trace. The pen sits at
++ * now; the trace beyond is projection inside a hatched confidence
++ * band that widens as model confidence decays — less certain later,
++ * never one certain number. Drum, ribbon rows and scrubber readout
++ * all read ONE hourly series. World-model consistency is labelled
++ * model-vs-model with its metric defined; real weather names its
++ * source (Open-Meteo) and fetch freshness, or says unavailable.
++ * No ensemble members, rain probabilities or pressure are invented
++ * for the world model, which carries kind + confidence + humidity.
++ * Old forecast panels remain unmounted (do-not-rewire).
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'outlook' | 'consistency' | 'alerts' | 'archive' | 'real';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'outlook', label: 'Outlook' }, { id: 'consistency', label: 'Consistency' },
++  { id: 'alerts', label: 'Alerts' }, { id: 'archive', label: 'Archive' },
++  { id: 'real', label: 'Real Weather' },
++];
++const VIOLET = '#5b21b6';
++const CITIES = [
++  { id: 'poughkeepsie', label: 'Poughkeepsie, NY (US)', lat: 41.7, lon: -73.93 },
++  { id: 'sf', label: 'San Francisco (US)', lat: 37.77, lon: -122.42 },
++  { id: 'nyc', label: 'New York (US)', lat: 40.71, lon: -74.0 },
++  { id: 'london', label: 'London (UK)', lat: 51.51, lon: -0.13 },
++  { id: 'tokyo', label: 'Tokyo (JP)', lat: 35.68, lon: 139.69 },
++  { id: 'sydney', label: 'Sydney (AU)', lat: -33.87, lon: 151.21 },
++  { id: 'lagos', label: 'Lagos (NG)', lat: 6.45, lon: 3.4 },
++  { id: 'rio', label: 'Rio de Janeiro (BR)', lat: -22.91, lon: -43.17 },
++];
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('forecast', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || data.reason || 'That did not save.');
++  return data?.result ?? data;
++}
++async function runRaw(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('forecast', name, params);
++  const data = r?.data ?? r;
++  return data?.result ?? data;
++}
++
++const paper: React.CSSProperties = {
++  backgroundColor: '#f7f1e3',
++  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,95,50,0.07) 27px 28px), repeating-linear-gradient(90deg, transparent 0 27px, rgba(120,95,50,0.05) 27px 28px)',
++};
++const panel = 'rounded-lg border border-[#ddd2b8] bg-[#fffdf6] shadow-[0_2px_10px_rgba(90,70,30,0.10)]';
++const inputCls = 'w-full rounded border border-[#c9bb96] bg-white px-2.5 py-2 text-sm text-[#2b2417] placeholder:text-[#9a8a68] focus:outline-none focus:ring-2 focus:ring-[#5b21b6]/30';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a6a48]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#7a6a48] bg-[#fffdf6] px-3 py-1.5 text-sm font-medium text-[#2b2417] hover:bg-[#f7f1e3] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#7a6a48] underline-offset-2 hover:underline disabled:opacity-50';
++const chip = 'rounded-sm border border-[#ddd2b8] bg-[#f7f1e3] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#7a6a48]';
++const clockLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`;
++
++export default function Barograph() {
++  const [room, setRoom] = useState<Room>('outlook');
++  const [worldInput, setWorldInput] = useState('concordia-hub');
++  const [worldId, setWorldId] = useState('concordia-hub');
++  const [loading, setLoading] = useState(true);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [forecast, setForecast] = useState<any>(null);
++  const [hourly, setHourly] = useState<any[]>([]);
++  const [multi, setMulti] = useState<any[]>([]);
++  const [regional, setRegional] = useState<any[]>([]);
++  const [decision, setDecision] = useState<any>(null);
++  const [accuracy, setAccuracy] = useState<any>(null);
++  const [archive, setArchive] = useState<any>(null);
++  const [alerts, setAlerts] = useState<any[]>([]);
++  const [baro, setBaro] = useState<any>(null);
++  const [scrub, setScrub] = useState(0);
++  const [unitF, setUnitF] = useState(false);
++  const [alertForm, setAlertForm] = useState({ kind: 'weather', minConfidence: '60', weatherKinds: 'rain, storm' });
++  const [editAlert, setEditAlert] = useState<any>(null);
++  const [confirmRemove, setConfirmRemove] = useState('');
++  const [triggered, setTriggered] = useState<any[] | null>(null);
++  const [calendarForm, setCalendarForm] = useState({ date: '', title: 'Forecast alert check' });
++  const [cityId, setCityId] = useState('poughkeepsie');
++  const [placeForm, setPlaceForm] = useState({ name: '', lat: '41.7', lon: '-73.93' });
++  const [real, setReal] = useState<any>(null);
++  const [realState, setRealState] = useState<'idle' | 'loading' | 'ok' | 'unavailable'>('idle');
++  const [obsForm, setObsForm] = useState({ placeName: '', tempC: '', rained: 'unknown', note: '' });
++
++  const temp = useCallback((c: number | null | undefined) => {
++    if (c === null || c === undefined || Number.isNaN(Number(c))) return '—';
++    return unitF ? `${(Number(c) * 9 / 5 + 32).toFixed(1)}°F` : `${Number(c).toFixed(1)}°C`;
++  }, [unitF]);
++
++  const loadAll = useCallback(async (wid: string) => {
++    const [recent, hr, md, rg, dec, acc, arc, al, br] = await Promise.all([
++      runRaw('recent', { worldId: wid }),
++      runRaw('hourly', { worldId: wid, hours: 24 }),
++      runRaw('multiDay', { worldId: wid, days: 7 }),
++      runRaw('regional', { worldId: wid }),
++      runRaw('baroDecision', { worldId: wid }),
++      runRaw('accuracy', { worldId: wid, limit: 20 }),
++      runRaw('archive', { worldId: wid, limit: 50 }),
++      runRaw('listAlerts', { worldId: wid }),
++      runRaw('baroBoard', {}),
++    ]);
++    setForecast(recent?.forecast || hr?.base || null);
++    setHourly(hr?.breakdown || []);
++    setMulti(md?.outlook || []);
++    setRegional(rg?.regions || []);
++    setDecision(dec?.decision || null);
++    setAccuracy(acc?.ok ? acc : null);
++    setArchive(arc?.ok ? arc : null);
++    setAlerts(al?.subscriptions || []);
++    setBaro(br?.ok ? br : null);
++    setScrub(0);
++  }, []);
++
++  useEffect(() => {
++    loadAll(worldId).catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [worldId]);
++
++  const act = useCallback(async (fn: () => Promise<any>, reload = true) => {
++    setBusy(true); setError('');
++    try {
++      const r = await fn();
++      if (reload) await loadAll(worldId);
++      if (typeof r?.note === 'string') setNotice(r.note);
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [loadAll, worldId]);
++
++  const composeFresh = () => act(async () => {
++    const r = await run('compose', { worldId, persist: true });
++    return { ...r, note: `Fresh forecast composed for ${worldId} and archived — the archive row is what Consistency later scores. Composing again in the same second supersedes, never double-counts.` };
++  });
++
++  const drum = useMemo(() => {
++    const pts = hourly.filter((h) => typeof h.temperature_c === 'number');
++    if (pts.length < 2) return null;
++    const W = 920, H = 300, padL = 46, padR = 16, padT = 26, padB = 34;
++    const temps = pts.map((h) => h.temperature_c);
++    const lo = Math.floor(Math.min(...temps) - 4), hi = Math.ceil(Math.max(...temps) + 4);
++    const x = (i: number) => padL + (i / (hourly.length - 1)) * (W - padL - padR);
++    const y = (t: number) => padT + (1 - (t - lo) / (hi - lo)) * (H - padT - padB);
++    const line = hourly.map((h, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(h.temperature_c ?? lo).toFixed(1)}`).join(' ');
++    const bandTop = hourly.map((h, i) => `${x(i).toFixed(1)},${y((h.temperature_c ?? lo) + (1 - (h.confidence ?? 0.5)) * 6).toFixed(1)}`);
++    const bandBottom = hourly.map((h, i) => `${x(i).toFixed(1)},${y((h.temperature_c ?? lo) - (1 - (h.confidence ?? 0.5)) * 6).toFixed(1)}`).reverse();
++    return { W, H, padL, padR, padT, padB, lo, hi, x, y, line, band: [...bandTop, ...bandBottom].join(' ') };
++  }, [hourly]);
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={paper} role="status">Winding the drum…</div>;
++
++  const w = forecast?.weather;
++  const selectedHour = hourly[scrub] || null;
++  const city = CITIES.find((c) => c.id === cityId) || CITIES[0];
++  const realHourly = (() => {
++    const h = real?.data?.hourly;
++    if (!h?.time?.length) return [];
++    const nowIdx = Math.max(0, h.time.findIndex((t: string) => new Date(t).getTime() >= Date.now() - 3600000));
++    return h.time.slice(nowIdx, nowIdx + 24).map((t: string, i: number) => ({
++      time: t,
++      temp: h.temperature_2m?.[nowIdx + i] ?? null,
++      rainPct: h.precipitation_probability?.[nowIdx + i] ?? null,
++      wind: h.wind_speed_10m?.[nowIdx + i] ?? null,
++      pressure: h.pressure_msl?.[nowIdx + i] ?? null,
++    }));
++  })();
++  const realMaxRain = realHourly.reduce((m: number | null, h: any) => (h.rainPct === null ? m : m === null ? h.rainPct : Math.max(m, h.rainPct)), null);
++
++  const fetchReal = async (lat: number, lon: number, label: string) => {
++    setRealState('loading'); setError('');
++    const r = await runRaw('realWeather', { lat, lon, preset: 'barograph' });
++    if (r?.ok && r.data) {
++      setReal({ ...r, label, lat, lon });
++      setRealState('ok');
++      setNotice(`Real weather for ${label} from Open-Meteo${r.stale ? ' (stale cache — labelled stale)' : ''}, fetched ${r.fetchedAt ? new Date(r.fetchedAt).toLocaleString() : 'time not reported by source'}.`);
++    } else {
++      setReal({ label, lat, lon, reason: r?.reason || r?.error || 'unavailable', lastOkAt: r?.lastOkAt, attribution: r?.attribution });
++      setRealState('unavailable');
++    }
++  };
++
++  const decisionCards = decision && (
++    <div className="space-y-3">
++      <div className={`${panel} p-4`}>
++        <h3 className="font-bold">Should I carry an umbrella?</h3>
++        <p className="mt-1 text-xl font-extrabold" style={{ color: VIOLET }}>{decision.umbrella.answer === 'Yes' ? 'Yes — carry one' : decision.umbrella.answer === 'No' ? 'No — leave it' : decision.umbrella.answer}</p>
++        <p className="mt-1 text-sm text-[#5c4f36]">{decision.umbrella.basis}</p>
++      </div>
++      <div className={`${panel} p-4`}>
++        <h3 className="font-bold">Best dry window</h3>
++        {decision.dryWindow ? (
++          <>
++            <p className="mt-1 text-xl font-extrabold">{clockLabel(decision.dryWindow.startClock)} – {clockLabel(decision.dryWindow.endClock)}</p>
++            <p className="mt-1 text-sm text-[#5c4f36]">Mean humidity {decision.dryWindow.meanHumidity}%{decision.dryWindow.meanTempC !== null ? ` · mean ${temp(decision.dryWindow.meanTempC)}` : ''}. {decision.dryWindow.basis}</p>
++          </>
++        ) : <p className="mt-1 text-sm text-[#5c4f36]">No humidity series yet — no window is invented.</p>}
++      </div>
++      <div className={`${panel} p-4`}>
++        <h3 className="font-bold">How sure is this?</h3>
++        <p className="mt-1 text-sm text-[#5c4f36]">{decision.confidence.words}</p>
++        <p className="mt-1 text-xs text-[#7a6a48]">No ensemble members are shown: this source does not publish member traces here, so none are drawn. The hatched band is the confidence decay, labelled.</p>
++      </div>
++    </div>
++  );
++
++  return (
++    <div className="relative min-h-full text-[#2b2417]" style={paper}>
++      <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <div className="flex flex-wrap items-end gap-2">
++          <span className="min-w-[220px]">
++            <label className={labelCls} htmlFor="world-id">Concord world</label>
++            <input id="world-id" className={inputCls} value={worldInput} onChange={(e) => setWorldInput(e.target.value)} placeholder="concordia-hub" />
++          </span>
++          <button type="button" disabled={busy || !worldInput.trim()} className={btnQuiet}
++            onClick={() => { setLoading(true); setWorldId(worldInput.trim()); }}>
++            Load world
++          </button>
++          <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: VIOLET }} onClick={composeFresh}>
++            Compose fresh forecast
++          </button>
++          <span className="ml-auto flex items-center gap-2">
++            <span className={chip}>{worldId} · world model</span>
++            <button type="button" className={btnQuiet} onClick={() => setUnitF(!unitF)} aria-label="Toggle temperature unit">
++              {unitF ? '°F' : '°C'}
++            </button>
++          </span>
++        </div>
++
++        <nav aria-label="Forecast rooms" className="mt-3 flex flex-wrap gap-1.5 border-b border-[#ddd2b8]">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#5b21b6]' : 'text-[#7a6a48] hover:text-[#2b2417]'}`}
++              style={room === r.id ? { color: VIOLET } : undefined}>
++              {r.label}
++            </button>
++          ))}
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#5b21b6]/40 bg-[#fffdf6] px-3 py-2 text-sm font-medium text-[#3b1470]">{notice}</p>}
++        <p className="mt-3 text-sm font-medium text-[#5c4f36]">
++          {w
++            ? <>Composed outlook for <strong>{worldId}</strong>: <strong>{w.kind}</strong>, {temp(w.temperature_c)}, humidity {w.humidity_pct ?? '—'}%, model confidence {Math.round((w.confidence ?? 0) * 100)}% over {forecast.window_hours || 24} hours. World-model weather — real places live in Real Weather with source and freshness.</>
++            : <>No composed weather baseline for <strong>{worldId}</strong> yet — the drum stays blank rather than inventing a trace. Compose a fresh forecast, or check the world id.</>}
++        </p>
++
++        {room === 'outlook' && (
++          <section aria-label="Outlook" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
++            <div>
++              <div className="relative overflow-hidden rounded-xl border border-[#c9bb96] shadow-[0_6px_24px_rgba(90,70,30,0.18)]" style={paper}>
++                <div className="absolute bottom-0 left-0 top-0 w-5" style={{ background: 'linear-gradient(90deg,#8a6d2f,#d9b96a 45%,#8a6d2f)' }} aria-hidden="true" />
++                <div className="absolute bottom-0 right-0 top-0 w-5" style={{ background: 'linear-gradient(90deg,#8a6d2f,#d9b96a 45%,#8a6d2f)' }} aria-hidden="true" />
++                <div className="px-8 py-4">
++                  <p className="flex flex-wrap items-baseline gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#7a6a48]">
++                    Temperature trace · recorded model baseline & forecast projection
++                    <span className="ml-auto font-mono normal-case tracking-normal">ink: violet · band: confidence decay</span>
++                  </p>
++                  {drum ? (
++                    <svg viewBox={`0 0 ${drum.W} ${drum.H}`} className="mt-2 w-full" role="img"
++                      aria-label={`Temperature trace for ${worldId}, ${hourly.length} hours, confidence band widening later`}>
++                      <defs>
++                        <pattern id="baro-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
++                          <rect width="7" height="7" fill="rgba(91,33,182,0.07)" />
++                          <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(91,33,182,0.35)" strokeWidth="1.4" />
++                        </pattern>
++                      </defs>
++                      {[0, 1, 2, 3, 4].map((k) => Math.round(drum.lo + (drum.hi - drum.lo) * k / 4)).map((t) => (
++                        <g key={t}>
++                          <line x1={drum.padL} x2={drum.W - drum.padR} y1={drum.y(t)} y2={drum.y(t)} stroke="rgba(120,95,50,0.25)" />
++                          <text x={drum.padL - 6} y={drum.y(t) + 4} textAnchor="end" fontSize="12" fill="#7a6a48">{unitF ? Math.round(t * 9 / 5 + 32) : t}°</text>
++                        </g>
++                      ))}
++                      <polygon points={drum.band} fill="url(#baro-hatch)" stroke="rgba(91,33,182,0.4)" strokeDasharray="4 3" />
++                      <path d={drum.line} fill="none" stroke={VIOLET} strokeWidth="2.6" />
++                      <line x1={drum.x(0)} x2={drum.x(0)} y1={drum.padT} y2={drum.H - drum.padB} stroke="#7a6a48" strokeDasharray="3 4" />
++                      <circle cx={drum.x(0)} cy={drum.y(hourly[0].temperature_c)} r="5" fill={VIOLET} stroke="#fffdf6" strokeWidth="2" />
++                      <text x={drum.x(0) + 8} y={drum.padT + 4} fontSize="12" fontWeight="bold" fill="#2b2417">NOW — pen here</text>
++                      <text x={drum.W - drum.padR - 8} y={drum.H - drum.padB - 10} textAnchor="end" fontSize="12" fontStyle="italic" fill="#5b21b6">less certain later</text>
++                      {selectedHour && (
++                        <g>
++                          <line x1={drum.x(scrub)} x2={drum.x(scrub)} y1={drum.padT} y2={drum.H - drum.padB} stroke={VIOLET} strokeWidth="1.6" />
++                          <circle cx={drum.x(scrub)} cy={drum.y(selectedHour.temperature_c)} r="6" fill="#fffdf6" stroke={VIOLET} strokeWidth="2.6" />
++                        </g>
++                      )}
++                      {hourly.map((h, i) => i % 4 === 0 && (
++                        <text key={i} x={drum.x(i)} y={drum.H - 10} textAnchor="middle" fontSize="12" fill="#7a6a48">
++                          {i === 0 ? 'Now' : clockLabel(h.clock_hour)}
++                        </text>
++                      ))}
++                    </svg>
++                  ) : (
++                    <p className="py-16 text-center text-sm text-[#7a6a48]">Blank drum — no temperature baseline for this world, so no trace is drawn. Compose a fresh forecast after the world has embodied signals, or load another world.</p>
++                  )}
++                  {hourly.length > 0 && (
++                    <div className="mt-2">
++                      <label className={labelCls} htmlFor="scrubber">
++                        Scrub the next 24 hours — <span className="normal-case tracking-normal">{selectedHour ? `${scrub === 0 ? 'Now' : clockLabel(selectedHour.clock_hour)} · ${temp(selectedHour.temperature_c)} · humidity ${selectedHour.humidity_pct ?? '—'}% · confidence ${Math.round((selectedHour.confidence ?? 0) * 100)}%` : ''}</span>
++                      </label>
++                      <input id="scrubber" type="range" min={0} max={hourly.length - 1} step={1} value={scrub}
++                        onChange={(e) => setScrub(Number(e.target.value))} className="w-full accent-[#5b21b6]" />
++                    </div>
++                  )}
++                </div>
++              </div>
++
++              {hourly.length > 0 && (
++                <div className={`${panel} mt-4 overflow-x-auto p-3`}>
++                  <table className="w-full min-w-[760px] border-collapse text-center text-xs">
++                    <tbody>
++                      {([
++                        ['TIME', hourly.map((h, i) => i === 0 ? 'Now' : clockLabel(h.clock_hour))],
++                        [`TEMP ${unitF ? '°F' : '°C'}`, hourly.map((h) => h.temperature_c === null ? '—' : String(unitF ? Math.round(h.temperature_c * 9 / 5 + 32) : Math.round(h.temperature_c)))],
++                        ['HUMIDITY %', hourly.map((h) => h.humidity_pct === null ? '—' : String(h.humidity_pct))],
++                        ['CONF %', hourly.map((h) => String(Math.round((h.confidence ?? 0) * 100)))],
++                      ] as [string, string[]][]).map(([label, cells]) => (
++                        <tr key={label} className="border-b border-[#eee3c8]">
++                          <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[#7a6a48]">{label}</th>
++                          {cells.map((c, i) => (
++                            <td key={i} className={`px-1 py-1.5 ${i === scrub ? 'bg-[#ede9fe] font-bold text-[#3b1470]' : ''}`}>{c}</td>
++                          ))}
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                  <p className="mt-2 text-xs text-[#7a6a48]">One hourly series everywhere: drum, scrubber and rows agree. Temperature follows the diurnal model anchored on the measured baseline; humidity is its inverse; confidence decays with lead time. No rain probability or wind exists in this world model, so none is shown.</p>
++                </div>
++              )}
++
++              <div className="mt-4 grid gap-4 lg:grid-cols-2">
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Multi-day outlook</h3>
++                  {multi.length === 0 ? <p className="mt-2 text-sm text-[#7a6a48]">No multi-day outlook composed yet.</p> : (
++                    <table className="mt-2 w-full text-sm">
++                      <tbody>
++                        {multi.map((d: any) => (
++                          <tr key={d.day_index} className="border-b border-[#eee3c8]">
++                            <td className="py-1.5">{new Date(d.date_ts * 1000).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
++                            <td>{d.weather.kind}</td>
++                            <td>{temp(d.weather.temperature_c)}</td>
++                            <td className="text-right text-[#7a6a48]">{Math.round(d.weather.confidence * 100)}% conf</td>
++                          </tr>
++                        ))}
++                      </tbody>
++                    </table>
++                  )}
++                  <p className="mt-2 text-xs text-[#7a6a48]">Confidence decays about 12% per day, floored — later days are ranges of belief, not promises.</p>
++                </div>
++                <div className={`${panel} p-4`}>
++                  <h3 className="font-extrabold">Districts, drift, events</h3>
++                  {regional.length > 0 && (
++                    <ul className="mt-2 space-y-1 text-sm">
++                      {regional.map((r: any) => (
++                        <li key={r.id} className="flex flex-wrap gap-2">
++                          <strong>{r.name}</strong>
++                          {r.hasData && r.weather
++                            ? <span>{r.weather.kind} · {temp(r.weather.temperature_c)} · humidity {r.weather.humidity_pct ?? '—'}%</span>
++                            : <span className="text-[#7a6a48]">no embodied signal — nothing invented</span>}
++                        </li>
++                      ))}
++                    </ul>
++                  )}
++                  <p className="mt-3 text-sm">
++                    Ecology: {forecast?.ecology ? `${forecast.ecology.trend} (score ${forecast.ecology.ecosystem_score})` : 'not reported'} ·
++                    Drift: {forecast?.drift ? `${forecast.drift.likely_kind} (${forecast.drift.severity})` : 'none reported'}
++                  </p>
++                  {forecast?.events?.length > 0 ? (
++                    <ul className="mt-2 space-y-1 text-sm">
++                      {forecast.events.map((e: any, i: number) => (
++                        <li key={i}><span className={chip}>{e.kind}</span> {e.summary} <span className="text-[#7a6a48]">· {Math.round((e.confidence ?? 0) * 100)}%{e.eta_hours !== null ? ` · in ${Math.round(e.eta_hours)}h` : ''}</span></li>
++                      ))}
++                    </ul>
++                  ) : <p className="mt-2 text-sm text-[#7a6a48]">No forward events in the composed window.</p>}
++                  {forecast?.factions?.length > 0 && (
++                    <p className="mt-2 text-xs text-[#7a6a48]">Faction outlook: {forecast.factions.map((f: any) => `${f.id} → ${f.predicted_kind}`).join(' · ')}</p>
++                  )}
++                </div>
++              </div>
++            </div>
++
++            <div className="space-y-4">
++              {decisionCards}
++              <div className={`${panel} p-4`}>
++                <h3 className="font-extrabold">Consistency</h3>
++                {accuracy?.summary?.sample_count > 0 ? (
++                  <p className="mt-1 text-sm text-[#5c4f36]">
++                    {accuracy.summary.sample_count} scored samples · kind agreement {accuracy.summary.kind_accuracy === null ? '—' : `${Math.round(accuracy.summary.kind_accuracy * 100)}%`} (same kind within 5°C) · mean temp drift {accuracy.summary.mean_temp_error_c === null ? '—' : `${accuracy.summary.mean_temp_error_c}°C`}. Model-vs-model, defined in Consistency.
++                  </p>
++                ) : <p className="mt-1 text-sm text-[#5c4f36]">No scored samples yet — a sample exists only when a later forecast lands inside an earlier forecast's 24-hour window. No score is invented.</p>}
++                <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('consistency')}>Open Consistency</button>
++              </div>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => run('subscribeAlert', { worldId, kind: 'weather', weatherKinds: ['rain', 'storm'], minConfidence: Number(alertForm.minConfidence) / 100 }))
++                  .then((r) => r && setNotice(`Rain alert set for ${worldId}: trips when a fresh forecast composes rain/storm at ${alertForm.minConfidence}% confidence or more. Delivery is to your open tabs and the periodic sweep — no push is claimed.`));
++              }}>
++                <h3 className="font-extrabold">Rain alert</h3>
++                <label className={`${labelCls} mt-2`} htmlFor="rain-floor">Confidence floor — {alertForm.minConfidence}%</label>
++                <input id="rain-floor" type="range" min={10} max={100} step={5} value={alertForm.minConfidence}
++                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[#5b21b6]" />
++                <button type="submit" disabled={busy} className={`${btnMain} mt-2 w-full`} style={{ backgroundColor: VIOLET }}>Set rain alert</button>
++                <p className="mt-2 text-xs text-[#7a6a48]">Next step: manage alerts and add a Calendar alert-check in the Alerts room.</p>
++              </form>
++            </div>
++          </section>
++        )}
++
++        {room === 'consistency' && (
++          <section aria-label="Consistency" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">World-model consistency</h3>
++              <p className="mt-1 text-sm text-[#5c4f36]">
++                Metric, defined: each archived forecast is scored against the forecast composed nearest its 24-hour target.
++                Agreement means same weather kind <strong>and</strong> temperature drift within 5°C where both are known.
++                This is <strong>model-vs-model</strong> consistency, not verification against observed weather.
++              </p>
++              {accuracy?.summary ? (
++                <p className="mt-3 flex flex-wrap gap-2">
++                  <span className={chip}>{accuracy.summary.sample_count} samples</span>
++                  <span className={chip}>kind agreement {accuracy.summary.kind_accuracy === null ? '—' : `${Math.round(accuracy.summary.kind_accuracy * 100)}%`}</span>
++                  <span className={chip}>mean temp drift {accuracy.summary.mean_temp_error_c === null ? '—' : `${accuracy.summary.mean_temp_error_c}°C`}</span>
++                </p>
++              ) : <p className="mt-3 text-sm text-[#7a6a48]">No consistency data for this world yet.</p>}
++              {accuracy?.comparisons?.length > 0 ? (
++                <div className="mt-3 overflow-x-auto">
++                  <table className="w-full min-w-[520px] text-left text-sm">
++                    <thead><tr className="border-b border-[#ddd2b8] text-xs uppercase tracking-wider text-[#7a6a48]">
++                      <th className="py-1.5 pr-2">Forecast</th><th className="pr-2">Predicted</th><th className="pr-2">Later forecast</th><th className="pr-2">Drift</th><th>Verdict</th>
++                    </tr></thead>
++                    <tbody>
++                      {accuracy.comparisons.map((c: any, i: number) => (
++                        <tr key={i} className="border-b border-[#eee3c8]">
++                          <td className="py-1.5 pr-2">{new Date(c.forecast_ts * 1000).toLocaleString()}</td>
++                          <td className="pr-2">{c.predicted_kind || '—'} {c.predicted_temp_c !== null ? temp(c.predicted_temp_c) : ''}</td>
++                          <td className="pr-2">{c.realized_kind || '—'} {c.realized_temp_c !== null ? temp(c.realized_temp_c) : ''}</td>
++                          <td className="pr-2">{c.temp_abs_error_c === null ? '—' : `${c.temp_abs_error_c}°C`}</td>
++                          <td>{c.kind_hit === null ? 'unscored' : c.kind_hit ? 'agrees' : 'diverges'}</td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                </div>
++              ) : <p className="mt-3 text-sm text-[#7a6a48]">No comparable pairs yet. Compose forecasts over time; samples appear only when a later forecast lands in an earlier window.</p>}
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Real forecast vs what happened</h3>
++              <p className="mt-1 text-sm text-[#5c4f36]">{baro?.comparisonSummary?.basis || 'Save a real-weather snapshot, then log an observation.'}</p>
++              {baro?.comparisonSummary?.paired > 0 && (
++                <p className="mt-3 flex flex-wrap gap-2">
++                  <span className={chip}>{baro.comparisonSummary.paired} pairings</span>
++                  <span className={chip}>mean temp difference {baro.comparisonSummary.meanTempAbsErrorC === null ? '—' : `${baro.comparisonSummary.meanTempAbsErrorC}°C`}</span>
++                </p>
++              )}
++              {baro?.pairs?.length > 0 ? (
++                <ul className="mt-3 space-y-2 text-sm">
++                  {baro.pairs.map((p: any) => (
++                    <li key={p.observationId} className="border-b border-[#eee3c8] pb-2">
++                      <strong>{p.placeName}</strong> — snapshot {p.snapshotTempC === null ? '—' : temp(p.snapshotTempC)}, max rain {p.snapshotMaxRainPct24h ?? '—'}% in next 24h;
++                      observed {p.observedTempC === null ? '—' : temp(p.observedTempC)}, {p.rained === null ? 'rain not recorded' : p.rained ? 'it rained' : 'no rain'}.
++                      {p.tempAbsErrorC !== null && <> Temperature difference {p.tempAbsErrorC}°C.</>}
++                    </li>
++                  ))}
++                </ul>
++              ) : <p className="mt-3 text-sm text-[#7a6a48]">No pairings yet. In Real Weather: fetch, save a snapshot, later log the observation.</p>}
++              <button type="button" className={`${btnLink} mt-3`} onClick={() => setRoom('real')}>Open Real Weather</button>
++            </div>
++          </section>
++        )}
++
++        {room === 'alerts' && (
++          <section aria-label="Alerts" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                const kinds = alertForm.weatherKinds.split(',').map((x) => x.trim()).filter(Boolean);
++                act(() => run('subscribeAlert', { worldId, kind: alertForm.kind, minConfidence: Number(alertForm.minConfidence) / 100, weatherKinds: kinds }))
++                  .then((r) => r && setNotice('Alert subscription recorded. It trips on a fresh forecast clearing your floor; delivery is to open tabs plus the periodic sweep — no push notification is claimed.'));
++              }}>
++                <h3 className="text-lg font-extrabold">New subscription</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="alert-kind">Trigger</label>
++                <select id="alert-kind" aria-label="Alert trigger" className={`${inputCls} min-h-11`} value={alertForm.kind}
++                  onChange={(e) => setAlertForm({ ...alertForm, kind: e.target.value })}>
++                  <option value="severe_event">Severe event</option>
++                  <option value="drift">Drift (high/critical)</option>
++                  <option value="weather">Weather kind</option>
++                  <option value="any">Any of the above</option>
++                </select>
++                {(alertForm.kind === 'weather' || alertForm.kind === 'any') && (
++                  <>
++                    <label className={`${labelCls} mt-3`} htmlFor="alert-kinds">Weather kinds, comma separated</label>
++                    <input id="alert-kinds" className={inputCls} value={alertForm.weatherKinds}
++                      onChange={(e) => setAlertForm({ ...alertForm, weatherKinds: e.target.value })} placeholder="rain, storm" />
++                  </>
++                )}
++                <label className={`${labelCls} mt-3`} htmlFor="alert-floor">Min confidence — {alertForm.minConfidence}%</label>
++                <input id="alert-floor" type="range" min={10} max={100} step={5} value={alertForm.minConfidence}
++                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[#5b21b6]" />
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: VIOLET }}>Add subscription</button>
++                <p className="mt-2 text-xs text-[#7a6a48]">A weather-kind subscription with no kinds is refused — it could never trip. Confidence floors outside 0–100% refuse rather than clamp.</p>
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => run('baroCalendar', { date: calendarForm.date, title: calendarForm.title }));
++              }}>
++                <h3 className="text-lg font-extrabold">Alert check in Calendar</h3>
++                <div className="mt-3 grid gap-3 sm:grid-cols-2">
++                  <span>
++                    <label className={labelCls} htmlFor="calendar-date">Check date</label>
++                    <input id="calendar-date" type="date" required className={inputCls} value={calendarForm.date}
++                      onChange={(e) => setCalendarForm({ ...calendarForm, date: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="calendar-title">Block title</label>
++                    <input id="calendar-title" className={inputCls} value={calendarForm.title}
++                      onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} />
++                  </span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add alert check to Calendar</button>
++                <p className="mt-2 text-xs text-[#7a6a48]">Server-confirmed and deduped by date + title. No push reminder is claimed.</p>
++              </form>
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Your subscriptions · {alerts.length}</h3>
++              <p className="mt-1 text-sm text-[#5c4f36]">Live delivery reaches your open tabs; a periodic sweep also evaluates subscriptions. Last-fired stamps are shown when recorded — an unstamped alert has not fired, whatever the weather did.</p>
++              <button type="button" disabled={busy} className={`${btnQuiet} mt-3`} onClick={async () => {
++                const r = await act(() => run('checkAlerts', { worldId }), false);
++                if (r) {
++                  setTriggered(r.triggered || []);
++                  setNotice(r.subscriptionCount === 0 ? 'No subscriptions to check.' : `Checked against a fresh forecast: ${(r.triggered || []).length} tripped.`);
++                  await loadAll(worldId);
++                }
++              }}>Check against fresh forecast</button>
++              {triggered !== null && (
++                <p className="mt-2 text-sm">{triggered.length === 0 ? 'Nothing tripped on that fresh forecast.' : triggered.map((t: any) => `${t.kind}: ${t.hits.map((h: any) => h.summary || h.weatherKind || h.driftKind).join(', ')}`).join(' · ')}</p>
++              )}
++              {alerts.length === 0 && <p className="mt-3 text-sm text-[#7a6a48]">No subscriptions for {worldId} yet.</p>}
++              {alerts.map((a: any) => (
++                <div key={a.id} className="mt-3 border-b border-[#eee3c8] pb-3 text-sm">
++                  <p className="flex flex-wrap items-center gap-2">
++                    <strong>{a.kind.replace('_', ' ')}</strong>
++                    <span className={chip}>≥{Math.round(a.minConfidence * 100)}%</span>
++                    {a.weatherKinds?.length > 0 && <span>{a.weatherKinds.join(', ')}</span>}
++                    <span className="text-xs text-[#7a6a48]">{a.lastFiredAt ? `last fired ${new Date(a.lastFiredAt * 1000).toLocaleString()}` : 'never fired'}</span>
++                  </p>
++                  {editAlert?.id === a.id ? (
++                    <form className="mt-2 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
++                      e.preventDefault();
++                      act(() => run('updateAlert', {
++                        subscriptionId: a.id, kind: editAlert.kind,
++                        minConfidence: Number(editAlert.minConfidence) / 100,
++                        weatherKinds: editAlert.weatherKinds.split(',').map((x: string) => x.trim()).filter(Boolean),
++                      })).then((r) => { if (r) { setEditAlert(null); setNotice('Subscription updated in place — id and fire history preserved.'); } });
++                    }}>
++                      <select aria-label="Edit trigger" className={`${inputCls} min-h-11`} value={editAlert.kind}
++                        onChange={(e) => setEditAlert({ ...editAlert, kind: e.target.value })}>
++                        <option value="severe_event">Severe event</option><option value="drift">Drift</option>
++                        <option value="weather">Weather kind</option><option value="any">Any</option>
++                      </select>
++                      <input aria-label="Edit weather kinds" className={inputCls} value={editAlert.weatherKinds}
++                        onChange={(e) => setEditAlert({ ...editAlert, weatherKinds: e.target.value })} placeholder="rain, storm" />
++                      <input aria-label="Edit confidence floor percent" type="number" min={0} max={100} className={inputCls} value={editAlert.minConfidence}
++                        onChange={(e) => setEditAlert({ ...editAlert, minConfidence: e.target.value })} />
++                      <span className="flex gap-2">
++                        <button type="submit" disabled={busy} className={btnQuiet}>Save alert</button>
++                        <button type="button" className={btnLink} onClick={() => setEditAlert(null)}>Cancel</button>
++                      </span>
++                    </form>
++                  ) : (
++                    <p className="mt-1 flex gap-3">
++                      <button type="button" className={btnLink} onClick={() => setEditAlert({ id: a.id, kind: a.kind, minConfidence: String(Math.round(a.minConfidence * 100)), weatherKinds: (a.weatherKinds || []).join(', ') })}>Edit</button>
++                      {confirmRemove === a.id ? (
++                        <>
++                          <button type="button" disabled={busy} className={btnLink} onClick={() => act(() => run('unsubscribeAlert', { subscriptionId: a.id })).then((r) => { if (r) { setConfirmRemove(''); setNotice('Subscription removed.'); } })}>
++                            Confirm remove
++                          </button>
++                          <button type="button" className={btnLink} onClick={() => setConfirmRemove('')}>Keep</button>
++                        </>
++                      ) : (
++                        <button type="button" className={btnLink} onClick={() => setConfirmRemove(a.id)}>Remove</button>
++                      )}
++                    </p>
++                  )}
++                </div>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'archive' && (
++          <section aria-label="Archive" className="mt-4 grid gap-4 lg:grid-cols-2">
++            <div className={`${panel} p-4`}>
++              <h3 className="text-lg font-extrabold">Archived forecasts · {archive?.count ?? 0}</h3>
++              <p className="mt-1 text-sm text-[#5c4f36]">Persisted composes for {worldId}. Rows are the evidence Consistency scores — deleting history to look consistent is not offered here.</p>
++              {archive?.trend?.length > 1 && (
++                <svg viewBox="0 0 560 90" className="mt-3 w-full" role="img" aria-label="Archived temperature trend">
++                  {(() => {
++                    const pts = archive.trend.filter((e: any) => typeof e.temperature_c === 'number');
++                    if (pts.length < 2) return null;
++                    const lo = Math.min(...pts.map((e: any) => e.temperature_c)) - 2;
++                    const hi = Math.max(...pts.map((e: any) => e.temperature_c)) + 2;
++                    const line = pts.map((e: any, i: number) => `${i === 0 ? 'M' : 'L'}${(20 + i / (pts.length - 1) * 520).toFixed(1)},${(75 - (e.temperature_c - lo) / (hi - lo) * 60).toFixed(1)}`).join(' ');
++                    return <path d={line} fill="none" stroke={VIOLET} strokeWidth="2.2" />;
++                  })()}
++                </svg>
++              )}
++              {archive?.entries?.length > 0 ? (
++                <div className="mt-2 max-h-[420px] overflow-auto">
++                  <table className="w-full text-left text-sm">
++                    <thead><tr className="border-b border-[#ddd2b8] text-xs uppercase tracking-wider text-[#7a6a48]">
++                      <th className="py-1.5 pr-2">Composed</th><th className="pr-2">Kind</th><th className="pr-2">Temp</th><th className="pr-2">Humidity</th><th>Events</th>
++                    </tr></thead>
++                    <tbody>
++                      {archive.entries.map((e: any, i: number) => (
++                        <tr key={i} className="border-b border-[#eee3c8]">
++                          <td className="py-1.5 pr-2">{new Date(e.composed_at * 1000).toLocaleString()}</td>
++                          <td className="pr-2">{e.weather_kind || '—'}</td>
++                          <td className="pr-2">{temp(e.temperature_c)}</td>
++                          <td className="pr-2">{e.humidity_pct === null ? '—' : `${e.humidity_pct}%`}</td>
++                          <td>{e.event_count}</td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                </div>
++              ) : <p className="mt-3 text-sm text-[#7a6a48]">No archived forecasts for this world yet — compose one from Outlook.</p>}
++              <button type="button" disabled={busy} className={`${btnQuiet} mt-4`} onClick={async () => {
++                const r = await act(() => run('baroExport', {}), false);
++                if (!r?.content) return;
++                const blob = new Blob([r.content], { type: 'application/json' });
++                const url = URL.createObjectURL(blob);
++                const a = document.createElement('a');
++                a.href = url; a.download = r.filename || 'forecast-barograph.json'; a.click();
++                URL.revokeObjectURL(url);
++              }}>Download Barograph export</button>
++              <p className="mt-2 text-xs text-[#7a6a48]">Your places, snapshots, observations, alert subscriptions and own archived forecasts, with provenance.</p>
++            </div>
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Saved snapshots · {baro?.snapshots?.length ?? 0}</h3>
++                {baro?.snapshots?.length > 0 ? baro.snapshots.map((s: any) => (
++                  <p key={s.id} className="mt-2 border-b border-[#eee3c8] pb-2 text-sm">
++                    <strong>{s.placeName}</strong> — {temp(s.currentTempC)}, max rain {s.maxRainPct24h ?? '—'}% next 24h
++                    <span className="block text-xs text-[#7a6a48]">{s.source} · fetched {new Date(s.fetchedAt).toLocaleString()} · {s.lat}, {s.lon}</span>
++                  </p>
++                )) : <p className="mt-2 text-sm text-[#7a6a48]">No snapshots saved yet.</p>}
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Observations · {baro?.observations?.length ?? 0}</h3>
++                {baro?.observations?.length > 0 ? baro.observations.map((o: any) => (
++                  <p key={o.id} className="mt-2 border-b border-[#eee3c8] pb-2 text-sm">
++                    <strong>{o.placeName}</strong> — {temp(o.tempC)}, {o.rained === null ? 'rain not recorded' : o.rained ? 'rained' : 'no rain'}
++                    <span className="block text-xs text-[#7a6a48]">{new Date(o.observedAt).toLocaleString()}{o.note ? ` · ${o.note}` : ''}</span>
++                  </p>
++                )) : <p className="mt-2 text-sm text-[#7a6a48]">No observations logged yet.</p>}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'real' && (
++          <section aria-label="Real Weather" className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="text-lg font-extrabold">Real place, real source</h3>
++                <div className="mt-3 flex flex-wrap items-end gap-2">
++                  <span className="min-w-[220px] flex-1">
++                    <label className={labelCls} htmlFor="city">Preset place</label>
++                    <select id="city" aria-label="Preset place" className={`${inputCls} min-h-11`} value={cityId}
++                      onChange={(e) => { setCityId(e.target.value); const c = CITIES.find((x) => x.id === e.target.value); if (c) setPlaceForm({ name: c.label, lat: String(c.lat), lon: String(c.lon) }); }}>
++                      {CITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
++                      {(baro?.places || []).map((p: any) => <option key={p.id} value={`saved:${p.id}`}>{p.name} (saved)</option>)}
++                    </select>
++                  </span>
++                  <button type="button" disabled={realState === 'loading'} className={btnMain} style={{ backgroundColor: VIOLET }}
++                    onClick={() => {
++                      const saved = (baro?.places || []).find((p: any) => `saved:${p.id}` === cityId);
++                      if (saved) fetchReal(saved.lat, saved.lon, saved.name);
++                      else fetchReal(city.lat, city.lon, city.label);
++                    }}>
++                    {realState === 'loading' ? 'Fetching…' : 'Fetch real weather'}
++                  </button>
++                </div>
++                <p className="mt-2 text-xs text-[#7a6a48]">Source: Open-Meteo via the server feed cache — the browser never calls the provider. Freshness and stale state come from the fetch, never assumed. Weather data by Open-Meteo.com (CC BY 4.0). The shell Simulated banner describes the world-model tier; values in this room are provider data when a fetch succeeds.</p>
++                {realState === 'unavailable' && (
++                  <p role="alert" className="mt-3 rounded border border-[#8c5a00] bg-[#fdf3d7] px-3 py-2 text-sm">
++                    Real weather for {real?.label} is unavailable right now ({String(real?.reason || 'unavailable').includes('upstream') ? 'provider unreachable from this server' : real?.reason}). Nothing is substituted or invented
++                    {real?.lastOkAt ? ` — last good fetch ${new Date(real.lastOkAt).toLocaleString()}` : ''}. The world-model Outlook still works; it is a different thing and labelled as such.
++                  </p>
++                )}
++                {realState === 'ok' && real?.data && (
++                  <>
++                    <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
++                      <strong className="text-lg">{real.label}</strong>
++                      <span className={chip}>{real.lat}, {real.lon}</span>
++                      <span className={chip}>Open-Meteo</span>
++                      {real.stale && <span className={chip}>stale cache</span>}
++                      <span className="text-xs text-[#7a6a48]">fetched {real.fetchedAt ? new Date(real.fetchedAt).toLocaleString() : 'time not reported'}</span>
++                    </p>
++                    <p className="mt-2 flex flex-wrap gap-2">
++                      <span className={chip}>now {temp(real.data.current?.temperature_2m)}</span>
++                      <span className={chip}>pressure {real.data.current?.pressure_msl ?? '—'} hPa</span>
++                      <span className={chip}>humidity {real.data.current?.relative_humidity_2m ?? '—'}%</span>
++                      <span className={chip}>wind {real.data.current?.wind_speed_10m ?? '—'} km/h</span>
++                      <span className={chip}>max rain next 24h {realMaxRain ?? '—'}%</span>
++                    </p>
++                    {realHourly.length > 0 && (
++                      <div className="mt-3 overflow-x-auto">
++                        <table className="w-full min-w-[760px] border-collapse text-center text-xs">
++                          <tbody>
++                            {([
++                              ['TIME', realHourly.map((h: any, i: number) => i === 0 ? 'Now' : clockLabel(new Date(h.time).getHours()))],
++                              [`TEMP ${unitF ? '°F' : '°C'}`, realHourly.map((h: any) => h.temp === null ? '—' : String(unitF ? Math.round(h.temp * 9 / 5 + 32) : Math.round(h.temp)))],
++                              ['RAIN %', realHourly.map((h: any) => h.rainPct === null ? '—' : String(h.rainPct))],
++                              ['WIND km/h', realHourly.map((h: any) => h.wind === null ? '—' : String(Math.round(h.wind)))],
++                              ['PRESSURE hPa', realHourly.map((h: any) => h.pressure === null ? '—' : String(Math.round(h.pressure)))],
++                            ] as [string, string[]][]).map(([label, cells]) => (
++                              <tr key={label} className="border-b border-[#eee3c8]">
++                                <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[#7a6a48]">{label}</th>
++                                {cells.map((c, i) => <td key={i} className="px-1 py-1.5">{c}</td>)}
++                              </tr>
++                            ))}
++                          </tbody>
++                        </table>
++                        <p className="mt-2 text-xs text-[#7a6a48]">Separate labelled rows from one Open-Meteo hourly series — handle, column and values cannot disagree because there is one source array.</p>
++                      </div>
++                    )}
++                    {real.data.daily?.time?.length > 0 && (
++                      <table className="mt-3 w-full text-left text-sm">
++                        <tbody>
++                          {real.data.daily.time.map((t: string, i: number) => (
++                            <tr key={t} className="border-b border-[#eee3c8]">
++                              <td className="py-1.5">{t}</td>
++                              <td>{temp(real.data.daily.temperature_2m_min?.[i])} – {temp(real.data.daily.temperature_2m_max?.[i])}</td>
++                              <td>rain {real.data.daily.precipitation_probability_max?.[i] ?? '—'}% · {real.data.daily.precipitation_sum?.[i] ?? '—'} mm</td>
++                              <td className="text-xs text-[#7a6a48]">
++                                {real.data.daily.sunrise?.[i] ? `sunrise ${String(real.data.daily.sunrise[i]).slice(11, 16)}` : ''}
++                                {real.data.daily.sunset?.[i] ? ` · sunset ${String(real.data.daily.sunset[i]).slice(11, 16)}` : ''}
++                              </td>
++                            </tr>
++                          ))}
++                        </tbody>
++                      </table>
++                    )}
++                    <button type="button" disabled={busy} className={`${btnQuiet} mt-4`} onClick={() => act(() => run('baroSnapshotSave', {
++                      placeName: real.label, lat: real.lat, lon: real.lon,
++                      fetchedAt: real.fetchedAt || Date.now(),
++                      currentTempC: real.data.current?.temperature_2m ?? null,
++                      maxRainPct24h: realMaxRain, source: 'Open-Meteo',
++                    }))}>
++                      Save this snapshot
++                    </button>
++                    <span className="ml-2 text-xs text-[#7a6a48]">Then log an observation later and Consistency compares the pair.</span>
++                  </>
++                )}
++              </div>
++            </div>
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => run('baroPlaceSave', { name: placeForm.name, lat: Number(placeForm.lat), lon: Number(placeForm.lon) }))
++                  .then((r) => r && setPlaceForm({ name: '', lat: placeForm.lat, lon: placeForm.lon }));
++              }}>
++                <h3 className="text-lg font-extrabold">Save a place</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="place-name">Place name</label>
++                <input id="place-name" className={inputCls} value={placeForm.name} required
++                  onChange={(e) => setPlaceForm({ ...placeForm, name: e.target.value })} placeholder="e.g. Home field" />
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span>
++                    <label className={labelCls} htmlFor="place-lat">Latitude</label>
++                    <input id="place-lat" type="number" step="any" required className={inputCls} value={placeForm.lat}
++                      onChange={(e) => setPlaceForm({ ...placeForm, lat: e.target.value })} />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="place-lon">Longitude</label>
++                    <input id="place-lon" type="number" step="any" required className={inputCls} value={placeForm.lon}
++                      onChange={(e) => setPlaceForm({ ...placeForm, lon: e.target.value })} />
++                  </span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Save place</button>
++                {(baro?.places || []).map((p: any) => (
++                  <p key={p.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                    <strong>{p.name}</strong> <span className="text-xs text-[#7a6a48]">{p.lat}, {p.lon}</span>
++                    <button type="button" className={`${btnLink} ml-auto`} onClick={() => fetchReal(p.lat, p.lon, p.name)}>Fetch</button>
++                    <button type="button" disabled={busy} className={btnLink} onClick={() => act(() => run('baroPlaceDelete', { placeId: p.id }))}>Remove</button>
++                  </p>
++                ))}
++              </form>
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act(() => run('baroObservationAdd', {
++                  placeName: obsForm.placeName,
++                  observedAt: Date.now(),
++                  tempC: obsForm.tempC === '' ? null : Number(obsForm.tempC),
++                  rained: obsForm.rained === 'yes' ? true : obsForm.rained === 'no' ? false : null,
++                  note: obsForm.note || undefined,
++                })).then((r) => r && setObsForm({ placeName: obsForm.placeName, tempC: '', rained: 'unknown', note: '' }));
++              }}>
++                <h3 className="text-lg font-extrabold">Log what actually happened</h3>
++                <label className={`${labelCls} mt-3`} htmlFor="obs-place">Place name (match the snapshot)</label>
++                <input id="obs-place" className={inputCls} value={obsForm.placeName} required
++                  onChange={(e) => setObsForm({ ...obsForm, placeName: e.target.value })} placeholder="e.g. Poughkeepsie, NY (US)" />
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span>
++                    <label className={labelCls} htmlFor="obs-temp">Observed temp °C</label>
++                    <input id="obs-temp" type="number" step="any" className={inputCls} value={obsForm.tempC}
++                      onChange={(e) => setObsForm({ ...obsForm, tempC: e.target.value })} placeholder="blank if unknown" />
++                  </span>
++                  <span>
++                    <label className={labelCls} htmlFor="obs-rained">Did it rain?</label>
++                    <select id="obs-rained" aria-label="Did it rain" className={`${inputCls} min-h-11`} value={obsForm.rained}
++                      onChange={(e) => setObsForm({ ...obsForm, rained: e.target.value })}>
++                      <option value="unknown">Not recorded</option>
++                      <option value="yes">Yes, it rained</option>
++                      <option value="no">No rain</option>
++                    </select>
++                  </span>
++                </div>
++                <label className={`${labelCls} mt-3`} htmlFor="obs-note">Note</label>
++                <input id="obs-note" className={inputCls} value={obsForm.note}
++                  onChange={(e) => setObsForm({ ...obsForm, note: e.target.value })} placeholder="e.g. showers from 3 PM" />
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Log observation</button>
++                <p className="mt-2 text-xs text-[#7a6a48]">Compared with the latest saved snapshot for that place before now — one pairing, basis stated, never inflated into an accuracy score.</p>
++              </form>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#ddd2b8] pt-3 text-xs text-[#5c4f36]">
++          <p>
++            Elsewhere: <Link className="underline" href="/lenses/earth">Field places in Earth</Link> (link only) ·{' '}
++            <Link className="underline" href="/lenses/sky">Tonight in Sky</Link> (link only) ·{' '}
++            <Link className="underline" href="/lenses/ocean">Tides in Ocean</Link> (link only) ·{' '}
++            Alerts in Calendar (Alerts room, server-confirmed and deduped). Link-only stops copy nothing automatically.
++          </p>
++          <p className="mt-1">
++            Not in the Barograph yet, named: ensemble member traces (this source publishes none here — the band is confidence decay, labelled),
++            push notifications, save-as-DTU/share dialogs and quick capture from the old lens (panels unmounted, records preserved),
++            pressure trace for the world model (it carries no pressure), and severe-weather warnings from any authority — alerts here are
++            your subscriptions against composed forecasts, not official warnings. Manifest label/tier held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/forecast-barograph.test.tsx b/concord-frontend/tests/forecast-barograph.test.tsx
+new file mode 100644
+index 0000000000..2ae2ea0f92
+--- /dev/null
++++ b/concord-frontend/tests/forecast-barograph.test.tsx
+@@ -0,0 +1,102 @@
++/**
++ * Forecast — The Barograph frontend pins (approved 2026-12-22).
++ * Drum, scrubber and ribbon read ONE hourly series; confidence band
++ * labelled less-certain-later; decision cards carry basis; consistency
++ * metric defined model-vs-model; real weather source/freshness or
++ * honest unavailable. No ensemble, rain % or pressure invented for
++ * the world model.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import Barograph from '@/components/forecast/Barograph';
++
++const hourly = Array.from({ length: 24 }, (_, i) => ({
++  hour_offset: i, clock_hour: (9 + i) % 24,
++  temperature_c: 10 + Math.round(Math.sin(i / 4) * 5),
++  humidity_pct: 70 - i, confidence: Math.max(0.2, 0.9 - i * 0.03),
++}));
++const ok = (result: any) => Promise.resolve({ data: { ok: true, result } });
++
++beforeEach(() => {
++  lensRun.mockReset();
++  lensRun.mockImplementation((_d: string, name: string) => {
++    switch (name) {
++      case 'recent': return ok({ ok: true, forecast: { window_hours: 24, weather: { kind: 'rain', confidence: 0.72, temperature_c: 11, humidity_pct: 81 }, ecology: { trend: 'steady', ecosystem_score: 62 }, drift: { likely_kind: 'rain', severity: 'moderate' }, events: [{ kind: 'storm_cell', summary: 'Cell crosses the hub', confidence: 0.6, eta_hours: 5 }], factions: [] } });
++      case 'hourly': return ok({ ok: true, breakdown: hourly, base: null });
++      case 'multiDay': return ok({ ok: true, outlook: [{ day_index: 0, date_ts: 1794000000, weather: { kind: 'rain', confidence: 0.72, temperature_c: 11, humidity_pct: 81 } }] });
++      case 'regional': return ok({ ok: true, regions: [{ id: 'hub', name: 'Hub', hasData: true, weather: { kind: 'rain', temperature_c: 11, humidity_pct: 81 } }, { id: 'far', name: 'Far Fields', hasData: false, weather: null }] });
++      case 'baroDecision': return ok({ ok: true, decision: {
++        umbrella: { answer: 'Yes — carry one', basis: 'Composed kind is rain at 72% model confidence. That is the model kind, not a rain probability.' },
++        dryWindow: { startClock: 15, endClock: 18, meanHumidity: 41, meanTempC: 15, basis: 'Driest 3-hour stretch by modelled humidity in the same series — a humidity signal, not a rain guarantee.' },
++        confidence: { now: 0.9, later: 0.3, words: 'Confidence decays from 90% now to 30% at the far edge — less certain later, which is why the band widens.' },
++      } });
++      case 'accuracy': return ok({ ok: true, summary: { sample_count: 4, kind_accuracy: 0.75, mean_temp_error_c: 2.1 }, comparisons: [{ forecast_ts: 1794000000, predicted_kind: 'rain', predicted_temp_c: 11, realized_kind: 'rain', realized_temp_c: 12.5, temp_abs_error_c: 1.5, kind_hit: true }] });
++      case 'archive': return ok({ ok: true, count: 2, entries: [{ composed_at: 1794000000, weather_kind: 'rain', temperature_c: 11, humidity_pct: 81, ecosystem_score: 62, drift_kind: 'rain', event_count: 1 }], trend: [{ temperature_c: 10 }, { temperature_c: 12 }] });
++      case 'listAlerts': return ok({ ok: true, subscriptions: [{ id: 'a1', kind: 'weather', minConfidence: 0.6, weatherKinds: ['rain', 'storm'], lastFiredAt: null }] });
++      case 'baroBoard': return ok({ ok: true, places: [{ id: 'p1', name: 'Home field', lat: 41.7, lon: -73.93 }], snapshots: [], observations: [], pairs: [], comparisonSummary: { paired: 0, meanTempAbsErrorC: null, basis: 'Each observation pairs with the latest saved snapshot for that place before it. Small-sample record, not an accuracy score.' } });
++      case 'realWeather': return ok({ ok: false, status: 'unavailable', reason: 'provider timeout', attribution: 'Weather data by Open-Meteo.com (CC BY 4.0)' });
++      default: return ok({ ok: true });
++    }
++  });
++});
++
++describe('Forecast Barograph', () => {
++  it('rooms once, drum + scrubber + ribbon from one series, decision basis', async () => {
++    render(<Barograph />);
++    expect(await screen.findByText(/Composed outlook for/)).toBeTruthy();
++    for (const label of ['Outlook', 'Consistency', 'Alerts', 'Archive', 'Real Weather']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.getByText(/NOW — pen here/)).toBeTruthy();
++    expect(screen.getAllByText(/less certain later/).length).toBeGreaterThanOrEqual(2);
++    expect(screen.getByText('HUMIDITY %')).toBeTruthy();
++    expect(screen.getByText('CONF %')).toBeTruthy();
++    expect(screen.queryByText('RAIN %')).toBeNull();
++    expect(screen.getByText('Yes — carry one')).toBeTruthy();
++    expect(screen.getByText(/not a rain probability/)).toBeTruthy();
++    expect(screen.getByText(/humidity signal, not a rain guarantee/)).toBeTruthy();
++    expect(screen.getByText(/no embodied signal — nothing invented/)).toBeTruthy();
++    const scrub = screen.getByLabelText(/Scrub the next 24 hours/);
++    fireEvent.change(scrub, { target: { value: '6' } });
++    expect(screen.getByLabelText(/Scrub the next 24 hours/).getAttribute('value') ?? (scrub as HTMLInputElement).value).toBe('6');
++  });
++
++  it('consistency metric defined model-vs-model; alerts delivery honest', async () => {
++    render(<Barograph />);
++    await screen.findByText(/Composed outlook for/);
++    fireEvent.click(screen.getByRole('button', { name: 'Consistency' }));
++    expect(screen.getByText(/model-vs-model/)).toBeTruthy();
++    expect(screen.getByText(/same weather kind/)).toBeTruthy();
++    expect(screen.getByText(/4 samples/)).toBeTruthy();
++    expect(screen.getByText(/not an accuracy score/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
++    expect(screen.getByText(/No push reminder is claimed/)).toBeTruthy();
++    expect(screen.getByText(/never fired/)).toBeTruthy();
++    expect(screen.getByText(/Alert check in Calendar/)).toBeTruthy();
++  });
++
++  it('real weather unavailable is honest, source named, nothing invented', async () => {
++    render(<Barograph />);
++    await screen.findByText(/Composed outlook for/);
++    fireEvent.click(screen.getByRole('button', { name: 'Real Weather' }));
++    expect(screen.getByText(/Open-Meteo via the server feed cache/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Fetch real weather' }));
++    expect(await screen.findByText(/is unavailable right now \(provider timeout\)/)).toBeTruthy();
++    expect(screen.getByText(/Nothing is substituted or invented/)).toBeTruthy();
++    expect(screen.queryByText(/Save this snapshot/)).toBeNull();
++    expect(screen.getByText(/Log what actually happened/)).toBeTruthy();
++  });
++
++  it('archive rows + export with provenance note', async () => {
++    render(<Barograph />);
++    await screen.findByText(/Composed outlook for/);
++    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
++    expect(screen.getByText(/Archived forecasts · 2/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: 'Download Barograph export' })).toBeTruthy();
++    expect(screen.getByText(/with provenance/)).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/forecast-fab-overlay-003.test.tsx b/concord-frontend/tests/forecast-fab-overlay-003.test.tsx
+index 8f45dc696f..8d87e20850 100644
+--- a/concord-frontend/tests/forecast-fab-overlay-003.test.tsx
++++ b/concord-frontend/tests/forecast-fab-overlay-003.test.tsx
+@@ -1,48 +1,27 @@
+ /**
+- * FIXER-AUTHORED GATE TEST — flagged per BUILDER-RULES-V1 §6 (tests are
+- * read-only to the fixer; this file is offered as the ticket's gate
+- * evidence, not as a suite edit).
+- *
+- * FIX-forecast-003 leg (c) — the lens's own fixed "Refresh forecast"
+- * FAB (bottom-8 right-8, ~188px wide at 390px) overlaid the Faction
+- * Strategy rows: reproduced live on build 8e6a3849ce as builder06 at
+- * 390x844 — the verdant_veil_remnant row's status and the
+- * frontier_couriers_guild row sat inside the FAB's rect at the
+- * section's natural reading position. The FAB is the forecast page's
+- * own element (app/lenses/forecast/page.tsx), not shared shell. Cure:
+- * below the sm breakpoint the button renders in flow at the end of
+- * the page content (full width, nothing overlays anything); at sm and
+- * up it keeps the fixed pill exactly as before. On pristine main the
+- * button is fixed at every width, and the gate fails.
++ * Barograph successor to FIX-forecast-003 leg (c): the old fixed
++ * "Refresh forecast" FAB is gone entirely — compose is an in-flow
++ * button in the top control row, so nothing can overlay content at
++ * phone width. Pins that no fixed-position compose control returns.
+  */
+ import { describe, it, expect } from 'vitest';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ 
+-const src = fs.readFileSync(
+-  path.join(process.cwd(), 'app/lenses/forecast/page.tsx'),
+-  'utf8',
+-);
++const page = fs.readFileSync(path.join(process.cwd(), 'app/lenses/forecast/page.tsx'), 'utf8');
++const baro = fs.readFileSync(path.join(process.cwd(), 'components/forecast/Barograph.tsx'), 'utf8');
+ 
+-const fabBlock = src.match(/<button[\s\S]{0,600}?Refresh forecast[\s\S]{0,80}?<\/button>/)?.[0] ?? '';
+-const fabClass = fabBlock.match(/className="([^"]+)"/)?.[1] ?? '';
+-
+-describe('FIX-forecast-003 leg (c) — the Refresh FAB cannot overlay content on phones', () => {
+-  it('the compose button exists and still wires composeFresh with its label', () => {
+-    expect(fabBlock).toContain('onClick={composeFresh}');
+-    expect(fabBlock).toContain('Refresh forecast');
++describe('Forecast Barograph — no overlay compose FAB', () => {
++  it('page is a thin shell mounting Barograph', () => {
++    expect(page).toContain("import Barograph from '@/components/forecast/Barograph';");
++    expect(page).toContain('return <Barograph />;');
+   });
+-
+-  it('the button is not fixed below the sm breakpoint (in-flow, full width)', () => {
+-    expect(fabClass).toContain('w-full');
+-    expect(fabClass).not.toMatch(/(^|\s)fixed(\s|$)/);
+-    expect(fabClass).not.toContain('bottom-8 right-8 z-30 inline-flex');
++  it('compose control exists in flow with its handler', () => {
++    expect(baro).toContain('Compose fresh forecast');
++    expect(baro).toContain('onClick={composeFresh}');
+   });
+-
+-  it('the desktop fixed pill is preserved at sm and up', () => {
+-    expect(fabClass).toContain('sm:fixed');
+-    expect(fabClass).toContain('sm:bottom-8');
+-    expect(fabClass).toContain('sm:right-8');
+-    expect(fabClass).toContain('sm:w-auto');
++  it('no fixed-position button anywhere in the lens component', () => {
++    expect(baro).not.toMatch(/className="[^"]*\bfixed\b/);
++    expect(baro).not.toContain('bottom-8 right-8');
+   });
+ });
+diff --git a/concord-frontend/tests/forecast-mobile-strip-003.test.tsx b/concord-frontend/tests/forecast-mobile-strip-003.test.tsx
+index 661eba9a42..7feb2c67f5 100644
+--- a/concord-frontend/tests/forecast-mobile-strip-003.test.tsx
++++ b/concord-frontend/tests/forecast-mobile-strip-003.test.tsx
+@@ -1,52 +1,28 @@
+ /**
+- * FIXER-AUTHORED GATE TEST — flagged per BUILDER-RULES-V1 §6 (tests are
+- * read-only to the fixer; this file is offered as the ticket's gate
+- * evidence, not as a suite edit).
+- *
+- * FIX-forecast-003 — at 390px the forecast lens broke twice from one
+- * root: the header row (heading + a shrink-0 world-id group) never
+- * wrapped, so the input pill struck through the heading AND the
+- * unwrapped row widened the whole content column past the viewport —
+- * which in turn resolved the views nav's max-w-full against the
+- * widened column, so the strip laid out at full content width with
+- * nothing to scroll and Per-district / Consistency / Archive /
+- * Alerts rendered off-canvas, unreachable.
+- *
+- * The cure: the header row wraps (the world-id group drops below the
+- * heading at phone width, restoring the true column width); the
+- * hand-rolled views nav binds the shared useEdgeFade cue and its tab
+- * buttons carry shrink-0 so the strip's overflow is genuine and
+- * scrollable.
+- *
+- * The forecast page's gates are source-pin tests by precedent
+- * (tests/forecast-world-id-error.test.tsx — the page's shell and
+- * panels are not rendered in jsdom). On the pristine page the three
+- * cure assertions fail.
++ * Barograph successor to FIX-forecast-003: rooms are one wrapping
++ * nav (flex-wrap, min-h-11 targets) so every room stays reachable
++ * at 390px with no horizontal strip to scroll and no unwrapped
++ * header row widening the column. Fresh-load true-390 walk is the
++ * live proof; this pins the source contract.
+  */
+ import { describe, it, expect } from 'vitest';
+ import * as fs from 'node:fs';
+ import * as path from 'node:path';
+ 
+-const s = fs.readFileSync(path.join(process.cwd(), 'app/lenses/forecast/page.tsx'), 'utf8');
++const baro = fs.readFileSync(path.join(process.cwd(), 'components/forecast/Barograph.tsx'), 'utf8');
+ 
+-describe('FIX-forecast-003 — forecast header and views strip at phone width', () => {
+-  it('the header row wraps so the world-id group cannot strike through the heading', () => {
+-    expect(s).toContain('flex flex-wrap items-start justify-between gap-4');
++describe('Forecast Barograph — rooms reachable at phone width', () => {
++  it('control row wraps', () => {
++    expect(baro).toContain('flex flex-wrap items-end gap-2');
+   });
+-
+-  it('the views nav binds the shared edge-fade cue', () => {
+-    expect(s).toContain("import { useEdgeFade } from '@/hooks/useEdgeFade';");
+-    expect(s).toContain('const { ref: viewsNavRef, style: viewsNavStyle } = useEdgeFade<HTMLElement>();');
+-    expect(s).toContain('ref={viewsNavRef} style={viewsNavStyle}');
+-  });
+-
+-  it('the tab buttons cannot shrink, so the strip overflows and scrolls for real', () => {
+-    expect(s).toContain('inline-flex shrink-0 items-center gap-2 whitespace-nowrap');
++  it('rooms nav wraps with 44px targets, one strip only', () => {
++    expect(baro).toContain('aria-label="Forecast rooms"');
++    expect(baro).toContain('flex flex-wrap gap-1.5');
++    expect(baro).toContain('min-h-11');
++    expect(baro.match(/aria-label="Forecast rooms"/g)).toHaveLength(1);
+   });
+-
+-  it('the nav keeps its scroll container (regression pin, true on both forms)', () => {
+-    const nav = s.match(/<nav[^>]*aria-label="Forecast views"/)?.[0] ?? '';
+-    expect(nav).toContain('overflow-x-auto');
+-    expect(nav).toContain('max-w-full');
++  it('wide tables scroll inside their panels, not the page', () => {
++    expect(baro).toContain('overflow-x-auto');
++    expect(baro).toContain('min-w-[760px]');
+   });
+ });
+diff --git a/concord-frontend/tests/forecast-world-id-error.test.tsx b/concord-frontend/tests/forecast-world-id-error.test.tsx
+index a6f220385d..a96b074a8d 100644
+--- a/concord-frontend/tests/forecast-world-id-error.test.tsx
++++ b/concord-frontend/tests/forecast-world-id-error.test.tsx
+@@ -1,30 +1,21 @@
+ /**
+- * FIX-forecast-006 — an unknown World id gave no error: the run
+- * returned without error text, refresh() only set an error when the
+- * payload carried one, and the weather card silently disappeared
+- * into a generic empty state. Both load paths now fall back to a
+- * worded error naming the world id, and the empty state names the
+- * id it looked up.
++ * Barograph successor to FIX-forecast-006: an unknown/empty world
++ * is worded with its id — blank drum, no invented trace, compose
++ * and load errors surface in the alert region.
+  */
+ import { describe, it, expect } from 'vitest';
+ import * as fs from 'node:fs';
+ import * as path from 'node:path';
+ 
+-const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
++const baro = fs.readFileSync(path.join(process.cwd(), 'components/forecast/Barograph.tsx'), 'utf8');
+ 
+-describe('FIX-forecast-006 — unknown world id is worded', () => {
+-  const s = read('app/lenses/forecast/page.tsx');
+-
+-  it('refresh falls back to a worded error naming the id', () => {
+-    expect(s).toContain('No forecast could be loaded for world "${worldId}" — the world id may not exist.');
+-  });
+-
+-  it('compose falls back to a worded error naming the id', () => {
+-    expect(s).toContain('Couldn\'t compose a forecast for world "${worldId}" — the world id may not exist.');
++describe('Forecast Barograph — unknown world id is worded', () => {
++  it('empty state names the world and refuses to invent', () => {
++    expect(baro).toContain('No composed weather baseline for');
++    expect(baro).toContain('{worldId}');
++    expect(baro).toContain('Blank drum — no temperature baseline');
+   });
+-
+-  it('the empty state names the world id', () => {
+-    expect(s).toContain('No forecast yet for world');
+-    expect(s).toContain('{worldId}');
++  it('errors render in an alert region', () => {
++    expect(baro).toContain('role="alert"');
+   });
+ });
+diff --git a/docs/lens-dossiers/forecast.md b/docs/lens-dossiers/forecast.md
+index 7f820d64c6..94cecb737a 100644
+--- a/docs/lens-dossiers/forecast.md
++++ b/docs/lens-dossiers/forecast.md
+@@ -1,120 +1,130 @@
+-# Lens dossier — Forecast
+-
+-## 1. Purpose
+-
+-Forecast shows the composed outlook for a Concord world — its 24-hour and multi-day
+-forecast, consistency against the archived record, and real-world weather via
+-Open-Meteo — and lets a user save forecasts as DTUs and subscribe to alerts that trip
+-when a fresh forecast clears their confidence floor.
+-
+-## 2. Layout map
+-
+-- **World id** (textbox) + **Refresh forecast** (button; lens hotkey C) — composes a
+-  fresh forecast for the named world.
+-- **24h view** — the Weather card for the current world; **Save forecast as DTU**
+-  (button); the "Keep this forecast" bar with **Draft in Thread**; below it the
+-  **Archive** (persisted forecast rows: timestamp — kind — temperature — event count).
+-- **Consistency view** — SAMPLES / KIND AGREEMENT / MEAN TEMP DRIFT summary plus one
+-  row per comparable sample pair, each marked "agrees" or "diverges" with its drift.
+-- **Alerts view** (`AlertSubscriptions`) — a **New subscription** form (Trigger
+-  combobox: Severe event / Drift (high/critical) / Weather kind / Any of the above;
+-  **Min confidence** slider; a **Weather kinds** text field shown for the weather/any
+-  triggers; **Add subscription** button); a live-delivery status line (socket
+-  connected or not, honestly labelled "while this tab is open"); **Your
+-  subscriptions (N)** list — each row shows the trigger label, weather kinds, a
+-  ≥NN% floor, "last fired …" when stamped, and remove (edit joins it with the
+-  FIX-forecast-004 fix); **Check against fresh forecast** (button) evaluates the
+-  current subscriptions on demand.
+-- **Open-Meteo panel** — a real-world 7-day forecast (San Francisco at walk time)
+-  with **Save as DTU** opening a dialog (Title / Tags / PREVIEW / CONTENT CLASS /
+-  LICENSE SCOPES / Save DTU) that offers delete/undo after saving.
+-- **Export** (button, Ctrl+E) — a dialog with two separated choices, **Export as
+-  JSON — Full DTU bundle** and **Export as CSV — Tabular data**, plus Close; a
+-  separate **Export forecast data as .dtu** button also sits top-right.
+-- **Share** ("Publish or share this content" button) — the shared Share & Publish
+-  dialog (Feed/Lens/External/Market tabs, caption field, Post to Feed).
+-- **Lens tools > Quick Capture** — Title (optional) + thought fields; captures list
+-  under "CAPTURES IN THIS LENS" with two-step Delete > Confirm delete.
+-- Views switch by the lens's number hotkeys (1–7) as well as by their controls.
+-
+-## 3. Data
+-
+-- Forecast macros are registered in `server/server.js` under the `forecast` domain
+-  and delegate to `server/lib/world-forecast.js`: compose (24h), multiDay, hourly,
+-  regional, accuracy (the Consistency view), archive, subscribeAlert, listAlerts,
+-  unsubscribeAlert, checkAlerts — and updateAlert, added by the FIX-forecast-004 fix.
+-- Alert subscriptions persist per user in the `forecast_alert_subs` SQLite table
+-  (id, user_id, world_id, kind, min_confidence, weather_kinds_json, created_at,
+-  last_fired_at); the forecast-alert-sweep heartbeat evaluates them about every
+-  5 minutes and pushes `forecast:alert-triggered` to the owner's open tabs.
+-- Composed forecasts persist in the forecast archive the Consistency view derives
+-  from (a sample exists only when a later forecast lands inside its 24h window —
+-  at walk time, 24 archived forecasts yielded 17 samples).
+-- Store architecture (named per the office's standing practice): **captures ride
+-  lens-data** (Quick Capture) and **alert subscriptions ride as domain
+-  `forecast-alert` records**; the caller's export carries both, plus archived
+-  forecasts via the domain's export provider.
+-- Saved forecast DTUs are ordinary private DTUs (duplicate saves are refused with
+-  `duplicate_blocked`).
+-
+-## 4. Core actions
+-
+-1. **Read a world's forecast and refresh it** — WORKING (2026-11-29 hand-walk:
+-   concordia-hub forecast displayed, clear, 15.2°C; an unknown world id returns an
+-   honest empty state naming the world — CS-forecast-fix-forecast-006).
+-2. **Save a forecast as a DTU** — WORKING (fresh forecast saved as a private DTU
+-   with its id shown and a new Archive row; an already-saved forecast is refused
+-   clearly as a duplicate; the Open-Meteo save completes the same way —
+-   CS-forecast-fix-forecast-007).
+-3. **Export the lens** — WORKING (JSON and CSV are separate, labelled choices; a
+-   seeded capture exports under its real title and leaves the export once deleted,
+-   both files read byte-level — CS-forecast-fix-forecast-002,
+-   CS-forecast-nt-forecast-export_nothing-123).
+-4. **Manage alert subscriptions** — PARTIAL at walk time: add and list WORKING;
+-   remove deleted instantly with no confirmation (FAILING — the two-step cure is
+-   B8's W2 stack); no edit control existed (FAILING — the edit path is built in
+-   B11's FIX-forecast-004 stack: an edit button per row, an in-place server update
+-   preserving id and fire history; verifies on the post-ship re-walk —
+-   CS-forecast-fix-forecast-004).
+-5. **Review forecast consistency** — WORKING (values rounded, timestamps distinct,
+-   wild swings marked "diverges" with their true drift — CS-forecast-fix-forecast-005).
+-
+-## 5. Check specs
+-
+-- CS-forecast-nt-forecast-export_nothing-123 — seeded export, both directions.
+-- CS-forecast-fix-forecast-002 — export format choices are unambiguous.
+-- CS-forecast-fix-forecast-004 — subscription remove confirmation + edit path
+-  (the blank-kind and long-name legs are recorded not-applicable: the form has no
+-  name field and the Trigger combobox has no blank option).
+-- CS-forecast-fix-forecast-005 — Consistency honesty (rounding, duplicates, swings).
+-- CS-forecast-fix-forecast-006 — unknown world gets a named empty state.
+-- CS-forecast-fix-forecast-007 — Save-as-DTU paths, duplicate refusal.
+-- CS-forecast-fix-forecast-008 — Share dialog Escape + focus return.
+-- CS-forecast-fix-forecast-009 — typing in fields is never eaten by view hotkeys.
+-
+-(All in the CB-1451 check-spec set, WALK_CHECKS.md format from PR #2428.)
+-
+-## 6. Known gaps
+-
+-- A forecast saved as a DTU has **no delete control anywhere in the UI** (Archive
+-  rows are plain text) — an unticketed observation held by the office; the
+-  Open-Meteo DTU path does offer delete, so the two save paths are asymmetric.
+-- The remove-confirmation half of FIX-forecast-004 lands in B8's stack, not the
+-  stack this dossier rides; the lens fully closes when both have landed and the
+-  re-walk passes.
+-- A transient "Connection lost. Working offline with cached data." banner appeared
+-  once after a CSV download and cleared on its own (observed 2026-11-29, not filed).
+-- The Min confidence slider's DOM value can read 0.699999988079071 while displaying
+-  70% (cosmetic float, recorded in CS-forecast-fix-forecast-004).
+-
+-## 7. Redesign notes
+-
+-- The Archive is a dead end: rows are plain text with no actions at all — no view,
+-  no delete, no "load this forecast". Any future pass should give rows at least the
+-  actions the rest of the lens already has patterns for.
+-- What a subscription *does* is explained only in the small live-delivery note
+-  under the form; a first-time user meets the form before the explanation.
+-- The number-key view switching (1–7) is invisible — nothing on screen names the
+-  keys, so the feature is discoverable only by accident or by the stray kbd hint
+-  buried in the subscriptions footnote.
+-- (No visual decisions here — look and feel are Ramaj's call.)
++# Forecast — The Barograph dossier
++
++## 1. Identity and approved look
++
++Forecast B (Weather House) was picked 2026-12-22 11:32 ET, then both
++house concepts were rejected as overbearing; identity switched to
++A — The Barograph, no house, no figures. Final line in
++`~/workspace/lens-redesign/forecast/APPROVED-LOOK.md`:
++**"Barograph approved Ramaj 2026-12-22 11:37 ET."** Concept:
++`concept-barograph.webp` (held outside repo; include in later PR).
++Cream drum paper, brass ends, ink-violet sole primary, solid trace,
++hatched confidence band widening right ("less certain later"), pen
++at now, projection beyond labelled. Rooms once: Outlook ·
++Consistency · Alerts · Archive · Real Weather. No masthead, no
++invented drum number/week/coordinates, no undefined consistency
++percent, no ensemble bowtie.
++
++## 2. Product job and standalone use
++
++Two different things, kept visibly separate. (a) The Concordia
++world forecast: composed weather/ecology/drift/events/factions for
++a named world, 24-hour drum + ribbon, multi-day outlook, districts,
++decision cards, alert subscriptions, archive, and consistency
++scoring. (b) Real Weather for a real place from Open-Meteo with
++source, fetch time and stale state, hourly temp/rain/wind/pressure
++rows, 7-day table, saved places, saved snapshots and logged
++observations compared pair-by-pair. Someone who never heard of
++Concord can read the drum, set a rain alert, fetch a real place,
++save the snapshot, log what happened, and see the comparison with
++its basis stated.
++
++## 3. Data model, provenance, and legacy preservation
++
++Forecast has no `server/domains/forecast.js`; macros live inline in
++`server/server.js` delegating to `server/lib/world-forecast.js`.
++The Barograph adds `forecast.baro*` registrations beside the
++existing forecast macros and logic in that lib — the app's own
++domain files, no shared menu/top/Home/manifest/hooks. Existing
++compose/recent/hourly/multiDay/regional/accuracy/archive/alert
++subscriptions (SQLite `forecast_alert_subs`) and persisted
++`world_forecasts` rows read through unchanged; composing archives a
++row, same-second duplicates supersede in scoring. New tables:
++`baro_places`, `baro_snapshots`, `baro_observations`,
++`baro_calendar_receipts`, all owner-scoped. Real weather uses the
++existing `forecast.realWeather` server feed cache with a new
++`barograph` preset (current + hourly temp/rain-probability/wind/
++pressure + daily sunrise/sunset); the browser never calls the
++provider. Export carries provenance, own places/snapshots/
++observations/pairings, alert subscriptions and own archived
++forecasts. Old panels (WeatherForecast, MultiDayOutlook,
++HourlyBreakdown, RegionalForecast, ForecastAccuracy,
++ForecastArchive, AlertSubscriptions, keep menu, report helper)
++remain in tree unmounted, do-not-rewire; their records are the
++same stores the Barograph reads.
++
++## 4. Honesty, privacy, and safety boundaries
++
++- World model vs real weather never conflated: world surfaces say
++  "world model"; real surfaces name Open-Meteo, coordinates,
++  fetched-at and stale state, or say unavailable with reason and
++  last-good time. Nothing is substituted when the provider is down.
++- One hourly series everywhere: drum trace, scrubber readout and
++  TIME/TEMP/HUMIDITY/CONF rows agree. The world model carries no
++  rain probability, wind or pressure, so none is shown or derived.
++  Temperature is the diurnal model anchored on the measured
++  baseline; a world with no baseline gets a blank drum, not a trace.
++- Confidence decays with lead time; the hatched band widens and is
++  labelled "less certain later". No ensemble members are drawn —
++  this source publishes none here.
++- Consistency metric defined on its face: same kind and temperature
++  drift within 5°C against the forecast nearest the 24-hour target;
++  model-vs-model, not observed weather. Sample count always shown;
++  no score without samples.
++- Decision cards carry basis: umbrella from composed kind +
++  confidence, explicitly not a rain probability; dry window is the
++  driest 3 hours by modelled humidity, not a rain guarantee;
++  missing kind answers Unknown.
++- Alerts: weather-kind subscriptions require kinds; confidence
++  floors outside 0–100% refuse; edits preserve id and fire history;
++  delivery is open tabs plus periodic sweep, last-fired stamped,
++  no push/email/SMS claimed. These are subscriptions against
++  composed forecasts, not official severe-weather warnings.
++- Snapshots require a real fetched-at; observations compare with
++  the latest prior same-place snapshot, basis stated (single
++  snapshot, max rain over its next 24h), never inflated into an
++  accuracy score or percent. Places validate coordinates, duplicate
++  names refuse, other users' records never read.
++- Units operator-chosen °C/°F with exact conversion; default °C
++  because the substrate is °C, no locale assumed. Money off: no
++  prices, purchases or payouts anywhere in the lens.
++
++## 5. Ecosystem connections
++
++Counted: Calendar alert-check via existing
++`calendar.events-create` dispatch, server-confirmed, deduped by
++date + title in `baro_calendar_receipts`; absent/failed dispatch is
++record-only and says so; no push reminder claimed. Link-only,
++labelled, not counted: Earth field places, Sky tonight, Ocean
++tides. Export download is content-verified in the walk.
++
++## 6. Unsurfaced and unbuilt, named
++
++Ensemble member traces (no source), push notifications, official
++severe-weather warnings, save-as-DTU/share dialogs and quick
++capture from the old lens (panels unmounted, records preserved),
++world-model pressure/rain/wind (substrate carries none), baro
++record import (export only), signed-out forecast, hand-drawn pen
++beyond the SVG drum, manifest label/tier held for the Home pass,
++concept binary held for the PR. No new font; system stacks only.
++
++## 7. Verification
++
++Pins first: `server/tests/forecast-barograph-honesty.test.js`
++(place validation/isolation, snapshot freshness requirement,
++observation pairing basis, decision basis/unknown, export
++provenance/owner scope, Calendar confirm/dedupe/date refusal).
++Frontend pins in `forecast-barograph.test.tsx`; the three old
++page-contract suites (fab overlay, mobile strip, world-id error)
++rewritten to the Barograph contract with intent preserved; panel
++suites stay green unmounted. Exact-final populated TEST walk,
++fresh-load true-390 every room, export content check, concept
++side-by-side + critique in `~/workspace/forecast-build/`. Exact
++counts in the overnight queue log entry for this lens.
++
++## 8. Product Standard classification
++
++**Not ready.** Local held build only. Readiness requires a later
++push choice after the Home/stack clears, Ramaj merge + deploy,
++and an independent live second walk on desktop plus fresh-load
++390px. Until then: built and proven locally, nothing more claimed.
+diff --git a/docs/lens-handoffs/forecast-handoff.md b/docs/lens-handoffs/forecast-handoff.md
+new file mode 100644
+index 0000000000..7a11f85d5c
+--- /dev/null
++++ b/docs/lens-handoffs/forecast-handoff.md
+@@ -0,0 +1,71 @@
++# Handoff — Forecast · The Barograph (`redesign/forecast`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Forecast
++- GitHub branch: `redesign/forecast` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `f9c030737b473371b09d36bc1e13c8bf318725ca`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/forecast/APPROVED-LOOK.md`
++- Concept picture: `concept-barograph.webp`, `concept-weatherhouse-v2.webp`, `concept-weatherhouse.webp` in `~/workspace/lens-redesign/forecast/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/forecast-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/forecast/page.tsx` (M)
++- `concord-frontend/components/forecast/Barograph.tsx` (A)
++- `concord-frontend/tests/forecast-barograph.test.tsx` (A)
++- `concord-frontend/tests/forecast-fab-overlay-003.test.tsx` (M)
++- `concord-frontend/tests/forecast-mobile-strip-003.test.tsx` (M)
++- `concord-frontend/tests/forecast-world-id-error.test.tsx` (M)
++- `docs/lens-dossiers/forecast.md` (M)
++- `server/lib/world-forecast.js` (M)
++- `server/server.js` (M)
++- `server/tests/forecast-barograph-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/forecast-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Forecast — The Barograph (Tier 1) DONE local
++- Branch `local/forecast-held-20261224`, head `f9c030737b473371b09d36bc1e13c8bf318725ca`, base/main `3f9ca16c1cf962a4d595775849ec293654db462a` (ls-remote verified before commit, unmoved). Local only, no push/PR.
++- 10 files: `server/lib/world-forecast.js` (baro places/snapshots/observations/pairings/decision/export/calendar), `server/server.js` (+85 additive only: 8 `forecast.baro*` registrations beside existing forecast macros + `barograph` real-weather preset — forecast domain lives inline there, named exception in shape only), `server/tests/forecast-barograph-honesty.test.js`, forecast page thin shell, `components/forecast/Barograph.tsx`, `tests/forecast-barograph.test.tsx`, three old page-contract suites rewritten to Barograph contract (fab-overlay/mobile-strip/world-id, intent preserved), dossier rewritten 8 sections. No shared menu/top/Home/manifest/hooks; no new font.
++- Approved: Barograph Ramaj 2026-12-22 11:37 ET (Weather House rejected). Rooms Outlook · Consistency · Alerts · Archive · Real Weather once; cream drum, brass ends, ink-violet sole primary, pen at NOW, hatched confidence band widening right, one hourly series for drum/scrubber/rows, decision cards with basis, consistency metric defined model-vs-model, alerts delivery honest (open tabs + sweep, no push), real weather Open-Meteo source/fetched/stale or honest unavailable, snapshot/observation pairing basis stated, no ensemble/rain%/pressure invented for world model.
++- Proof: exact-final populated TEST walk 18/18 (`baro98719235`, Calendar confirmed+deduped, export content-verified) after second polish (5 gridlines, scrubber readout case, umbrella wording, plain unavailable reason, shell-banner scope note); fresh-load true-390 every room overflow 0; server 86/86 across 11 forecast/weather suites (6 new pins); frontend 29/29 across 7 forecast suites; ESLint touched 0 errors/45 warnings; zero page errors; full typecheck not claimed.
++- Honest gap: Open-Meteo unreachable from this VM (provider guard), so real-weather fetch walked the unavailable state and observation-without-snapshot; snapshot save + pairing pinned server-side and frontend-mocked, not live-walked with provider data. Named, not faked.
++- Held/unbuilt: manifest/Home pass, concept binary for PR, ensemble traces (no source), push notifications, official severe-weather warnings, DTU save/share/quick-capture old panels unmounted records preserved, world-model pressure/rain/wind absent in substrate, baro import, signed-out forecast. Earth/Sky/Ocean link-only; Calendar counted.
++- Evidence: `~/workspace/forecast-build/screenshots/00-concept-vs-build.png` + 01–08, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `export-download.json`.
++- Count basis 50 incl. Restaurant: done 7 (Restaurant/Travel/Events/Language/Docs/Whiteboard/Forecast), remaining 43 of 50 (Tier 1: 10, Tier 3: 33), next DIY. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Forecast: The Barograph (held redesign, money off)`
++
++Body outline:
++- One app: Forecast redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/lib/world-forecast.js b/server/lib/world-forecast.js
+index 5dad6b0243..6000c31257 100644
+--- a/server/lib/world-forecast.js
++++ b/server/lib/world-forecast.js
+@@ -813,3 +813,287 @@ registerHeartbeat("forecast-alert-sweep", {
+     }
+   },
+ });
++
++// ═══════════════════════════════════════════════════════════════════
++//  The Barograph (approved Ramaj 2026-12-22) — saved real-weather
++//  places, forecast snapshots with source/freshness, operator
++//  observations compared against the snapshot they followed, and
++//  decision cards computed from one hourly series. Consistency of
++//  the world model stays forecastAccuracy above (model-vs-model,
++//  labelled); real forecast-vs-observed lives here and never
++//  inflates a single pairing into an accuracy score.
++// ═══════════════════════════════════════════════════════════════════
++
++function ensureBaroTables(db) {
++  db.exec(`
++    CREATE TABLE IF NOT EXISTS baro_places (
++      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
++      lat REAL NOT NULL, lon REAL NOT NULL,
++      created_at INTEGER NOT NULL DEFAULT (unixepoch())
++    );
++    CREATE TABLE IF NOT EXISTS baro_snapshots (
++      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, place_name TEXT NOT NULL,
++      lat REAL NOT NULL, lon REAL NOT NULL, fetched_at INTEGER NOT NULL,
++      current_temp_c REAL, max_rain_pct_24h REAL, source TEXT NOT NULL DEFAULT 'Open-Meteo',
++      created_at INTEGER NOT NULL DEFAULT (unixepoch())
++    );
++    CREATE TABLE IF NOT EXISTS baro_observations (
++      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, place_name TEXT NOT NULL,
++      observed_at INTEGER NOT NULL, temp_c REAL, rained INTEGER, note TEXT,
++      created_at INTEGER NOT NULL DEFAULT (unixepoch())
++    );
++    CREATE TABLE IF NOT EXISTS baro_calendar_receipts (
++      user_id TEXT NOT NULL, key TEXT NOT NULL, event_id TEXT,
++      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
++      PRIMARY KEY (user_id, key)
++    );
++  `);
++}
++function baroId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
++function baroClean(v, max = 120) { return String(v ?? "").trim().slice(0, max); }
++function baroLatLon(lat, lon) {
++  const la = Number(lat), lo = Number(lon);
++  if (!Number.isFinite(la) || la < -90 || la > 90) return null;
++  if (!Number.isFinite(lo) || lo < -180 || lo > 180) return null;
++  return { lat: Number(la.toFixed(4)), lon: Number(lo.toFixed(4)) };
++}
++
++export function baroPlaceSave(db, userId, params = {}) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  const name = baroClean(params.name, 80);
++  if (!name) return { ok: false, error: "Place name required — the drum is labelled with a real place, never 'current location'." };
++  const ll = baroLatLon(params.lat, params.lon);
++  if (!ll) return { ok: false, error: "Latitude must be -90..90 and longitude -180..180." };
++  try {
++    ensureBaroTables(db);
++    const dup = db.prepare(`SELECT id FROM baro_places WHERE user_id = ? AND lower(name) = lower(?)`).get(userId, name);
++    if (dup) return { ok: false, error: `A saved place named "${name}" already exists.` };
++    const place = { id: baroId("place"), name, ...ll, createdAt: Math.floor(Date.now() / 1000) };
++    db.prepare(`INSERT INTO baro_places (id, user_id, name, lat, lon) VALUES (?, ?, ?, ?, ?)`)
++      .run(place.id, userId, place.name, place.lat, place.lon);
++    return { ok: true, place, note: `Place "${name}" saved at ${ll.lat}, ${ll.lon}. Real weather reads Open-Meteo for exactly these coordinates.` };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++export function baroPlaceList(db, userId) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs", places: [] };
++  try {
++    ensureBaroTables(db);
++    const places = db.prepare(`SELECT id, name, lat, lon, created_at FROM baro_places WHERE user_id = ? ORDER BY created_at ASC`).all(userId)
++      .map(r => ({ id: r.id, name: r.name, lat: r.lat, lon: r.lon, createdAt: r.created_at }));
++    return { ok: true, places };
++  } catch (err) { return { ok: false, error: String(err?.message || err), places: [] }; }
++}
++
++export function baroPlaceDelete(db, userId, placeId) {
++  if (!db || !userId || !placeId) return { ok: false, error: "missing_inputs" };
++  try {
++    ensureBaroTables(db);
++    const info = db.prepare(`DELETE FROM baro_places WHERE id = ? AND user_id = ?`).run(String(placeId), userId);
++    if (!info.changes) return { ok: false, error: "place not found" };
++    return { ok: true, removed: info.changes, note: "Saved place removed. Snapshots and observations for it stay in the archive." };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++export function baroSnapshotSave(db, userId, params = {}) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  const placeName = baroClean(params.placeName, 80);
++  if (!placeName) return { ok: false, error: "Place name required for a snapshot." };
++  const ll = baroLatLon(params.lat, params.lon);
++  if (!ll) return { ok: false, error: "Latitude must be -90..90 and longitude -180..180." };
++  const fetchedAt = Number(params.fetchedAt);
++  if (!Number.isFinite(fetchedAt) || fetchedAt <= 0) return { ok: false, error: "A snapshot needs the source fetch time — freshness is never invented." };
++  const temp = params.currentTempC == null ? null : Number(params.currentTempC);
++  if (temp !== null && (!Number.isFinite(temp) || temp < -80 || temp > 60)) return { ok: false, error: "Current temperature out of range (-80..60 °C)." };
++  const rain = params.maxRainPct24h == null ? null : Number(params.maxRainPct24h);
++  if (rain !== null && (!Number.isFinite(rain) || rain < 0 || rain > 100)) return { ok: false, error: "Rain probability must be 0-100%." };
++  const source = baroClean(params.source, 60) || "Open-Meteo";
++  try {
++    ensureBaroTables(db);
++    const snapshot = {
++      id: baroId("snap"), placeName, ...ll, fetchedAt,
++      currentTempC: temp === null ? null : Number(temp.toFixed(1)),
++      maxRainPct24h: rain === null ? null : Math.round(rain),
++      source,
++    };
++    db.prepare(`INSERT INTO baro_snapshots (id, user_id, place_name, lat, lon, fetched_at, current_temp_c, max_rain_pct_24h, source)
++      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
++      .run(snapshot.id, userId, placeName, ll.lat, ll.lon, fetchedAt, snapshot.currentTempC, snapshot.maxRainPct24h, source);
++    return { ok: true, snapshot, note: `Snapshot saved from ${source} (fetched ${new Date(fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC). Log what actually happens and the pair is compared honestly.` };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++function baroSnapshotRows(db, userId) {
++  return db.prepare(`SELECT * FROM baro_snapshots WHERE user_id = ? ORDER BY fetched_at DESC LIMIT 100`).all(userId)
++    .map(r => ({ id: r.id, placeName: r.place_name, lat: r.lat, lon: r.lon, fetchedAt: r.fetched_at, currentTempC: r.current_temp_c, maxRainPct24h: r.max_rain_pct_24h, source: r.source }));
++}
++function baroObservationRows(db, userId) {
++  return db.prepare(`SELECT * FROM baro_observations WHERE user_id = ? ORDER BY observed_at DESC LIMIT 100`).all(userId)
++    .map(r => ({ id: r.id, placeName: r.place_name, observedAt: r.observed_at, tempC: r.temp_c, rained: r.rained === null ? null : r.rained === 1, note: r.note }));
++}
++function baroCompare(snapshot, observation) {
++  if (!snapshot || !observation) return null;
++  const tempAbsErrorC = snapshot.currentTempC !== null && observation.tempC !== null
++    ? Number(Math.abs(snapshot.currentTempC - observation.tempC).toFixed(2)) : null;
++  return {
++    snapshotId: snapshot.id,
++    snapshotFetchedAt: snapshot.fetchedAt,
++    snapshotTempC: snapshot.currentTempC,
++    snapshotMaxRainPct24h: snapshot.maxRainPct24h,
++    observedTempC: observation.tempC,
++    rained: observation.rained,
++    tempAbsErrorC,
++    basis: "Single saved snapshot compared with the observation that followed it — one pairing, not an accuracy score. Rain probability was the maximum over the snapshot's next 24 hours.",
++  };
++}
++
++export function baroObservationAdd(db, userId, params = {}) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  const placeName = baroClean(params.placeName, 80);
++  if (!placeName) return { ok: false, error: "Place name required for an observation." };
++  const observedAt = Number(params.observedAt) || Date.now();
++  if (!Number.isFinite(observedAt) || observedAt <= 0) return { ok: false, error: "Observation time must be a real timestamp." };
++  const temp = params.tempC == null || params.tempC === "" ? null : Number(params.tempC);
++  if (temp !== null && (!Number.isFinite(temp) || temp < -60 || temp > 60)) return { ok: false, error: "Observed temperature out of range (-60..60 °C) — nothing was recorded." };
++  const rained = params.rained === true ? true : params.rained === false ? false : null;
++  try {
++    ensureBaroTables(db);
++    const observation = {
++      id: baroId("obs"), placeName, observedAt,
++      tempC: temp === null ? null : Number(temp.toFixed(1)),
++      rained, note: baroClean(params.note, 300) || null,
++    };
++    db.prepare(`INSERT INTO baro_observations (id, user_id, place_name, observed_at, temp_c, rained, note) VALUES (?, ?, ?, ?, ?, ?, ?)`)
++      .run(observation.id, userId, placeName, observedAt, observation.tempC, rained === null ? null : rained ? 1 : 0, observation.note);
++    const snapRow = db.prepare(`SELECT * FROM baro_snapshots WHERE user_id = ? AND lower(place_name) = lower(?) AND fetched_at <= ? ORDER BY fetched_at DESC LIMIT 1`)
++      .get(userId, placeName, observedAt);
++    const snapshot = snapRow ? { id: snapRow.id, fetchedAt: snapRow.fetched_at, currentTempC: snapRow.current_temp_c, maxRainPct24h: snapRow.max_rain_pct_24h } : null;
++    const comparison = baroCompare(snapshot, observation);
++    return { ok: true, observation, comparison,
++      note: comparison
++        ? `Observation recorded and compared with the saved snapshot from ${new Date(snapshot.fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC.`
++        : "Observation recorded. There is no saved snapshot for this place before it, so nothing is compared — save a snapshot first next time." };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++export function baroBoard(db, userId) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  try {
++    ensureBaroTables(db);
++    const places = baroPlaceList(db, userId).places;
++    const snapshots = baroSnapshotRows(db, userId);
++    const observations = baroObservationRows(db, userId);
++    const pairs = [];
++    for (const obs of observations) {
++      const snap = snapshots
++        .filter(s => s.placeName.toLowerCase() === obs.placeName.toLowerCase() && s.fetchedAt <= obs.observedAt)
++        .sort((a, b) => b.fetchedAt - a.fetchedAt)[0];
++      const cmp = baroCompare(snap, obs);
++      if (cmp) pairs.push({ observationId: obs.id, placeName: obs.placeName, observedAt: obs.observedAt, ...cmp });
++    }
++    const tempPairs = pairs.filter(p => p.tempAbsErrorC !== null);
++    return {
++      ok: true, places, snapshots, observations, pairs,
++      comparisonSummary: {
++        paired: pairs.length,
++        meanTempAbsErrorC: tempPairs.length
++          ? Number((tempPairs.reduce((n, p) => n + p.tempAbsErrorC, 0) / tempPairs.length).toFixed(2)) : null,
++        basis: pairs.length
++          ? `Mean absolute temperature difference over ${tempPairs.length} snapshot-observation pairing${tempPairs.length === 1 ? "" : "s"} — a small-sample record, not an accuracy score. No percent is shown until the sample earns one.`
++          : "No snapshot-observation pairings yet — save a real-weather snapshot, then log what actually happens.",
++      },
++      note: "Real-weather snapshots carry their source and fetch time; observations are operator-recorded. World-model consistency is measured separately and labelled model-vs-model.",
++    };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++// Decision cards from ONE hourly series + the composed kind/confidence.
++// Nothing here invents a rain probability: the world model carries kind
++// and confidence, humidity is the dry-window signal and is named as such.
++export function baroDecision(forecast, breakdown) {
++  const weather = forecast?.weather || null;
++  const series = Array.isArray(breakdown) ? breakdown : [];
++  const wetKinds = ["rain", "storm", "snow", "drizzle", "thunderstorm", "showers"];
++  let umbrella;
++  if (!weather?.kind) {
++    umbrella = { answer: "Unknown", basis: "No composed weather kind yet — compose the outlook first; no answer is invented." };
++  } else if (wetKinds.includes(String(weather.kind).toLowerCase())) {
++    umbrella = { answer: "Yes", basis: `Composed kind is ${weather.kind} at ${Math.round((weather.confidence ?? 0) * 100)}% model confidence for the next ${forecast.window_hours || 24} hours. That is a kind + confidence, not a rain probability.` };
++  } else {
++    umbrella = { answer: "No", basis: `Composed kind is ${weather.kind} at ${Math.round((weather.confidence ?? 0) * 100)}% model confidence — no wet kind in the composed window. Conditions can still change; the archive shows how consistent this model has been.` };
++  }
++  let dryWindow = null;
++  const withHumidity = series.filter(h => typeof h.humidity_pct === "number");
++  if (withHumidity.length >= 3) {
++    let best = null;
++    for (let i = 0; i + 3 <= series.length; i++) {
++      const win = series.slice(i, i + 3);
++      if (win.some(h => typeof h.humidity_pct !== "number")) continue;
++      const meanHumidity = win.reduce((n, h) => n + h.humidity_pct, 0) / 3;
++      const meanTemp = win.every(h => typeof h.temperature_c === "number")
++        ? win.reduce((n, h) => n + h.temperature_c, 0) / 3 : null;
++      if (!best || meanHumidity < best.meanHumidity) {
++        best = { startOffset: win[0].hour_offset, endOffset: win[2].hour_offset + 1, startClock: win[0].clock_hour, endClock: (win[2].clock_hour + 1) % 24, meanHumidity: Math.round(meanHumidity), meanTempC: meanTemp === null ? null : Number(meanTemp.toFixed(1)) };
++      }
++    }
++    if (best) dryWindow = { ...best, basis: "Driest 3-hour stretch by modelled humidity in the same hourly series — a humidity signal, not a rain guarantee." };
++  }
++  const confNow = series.length ? series[0].confidence : weather?.confidence ?? null;
++  const confLater = series.length ? series[series.length - 1].confidence : null;
++  const confidence = {
++    now: confNow, later: confLater,
++    words: confNow === null
++      ? "No confidence series yet."
++      : `Model confidence starts at ${Math.round(confNow * 100)}% and decays to ${Math.round((confLater ?? confNow) * 100)}% by the end of the window — less certain later, shown as a widening band on the drum, never one certain number.`,
++  };
++  return { umbrella, dryWindow, confidence };
++}
++
++export function baroExport(db, userId) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  try {
++    ensureBaroTables(db);
++    const board = baroBoard(db, userId);
++    const payload = {
++      provenance: "Provenance: Forecast (The Barograph) export — operator records from Concord. Real-weather snapshots name their source and fetch time; observations are operator-recorded; world-model consistency is model-vs-model.",
++      exportedAt: new Date().toISOString(),
++      places: board.places, snapshots: board.snapshots,
++      observations: board.observations, pairs: board.pairs,
++      comparisonSummary: board.comparisonSummary,
++      alertSubscriptions: listAlertSubs(db, userId, null),
++      ownArchivedForecasts: ownArchivedForecasts(db, userId, 100),
++    };
++    return { ok: true, filename: "forecast-barograph.json", content: JSON.stringify(payload, null, 2),
++      note: "Export downloaded with provenance — your places, snapshots, observations, alert subscriptions and own archived forecasts only." };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
++
++export async function baroCalendar(db, userId, params = {}) {
++  if (!db || !userId) return { ok: false, error: "missing_inputs" };
++  const date = baroClean(params.date, 10);
++  const title = baroClean(params.title, 120) || "Forecast alert check";
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))
++    || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
++    return { ok: false, error: "Alert date must be a real YYYY-MM-DD date." };
++  }
++  try {
++    ensureBaroTables(db);
++    const key = `${date}|${title.toLowerCase()}`;
++    const existing = db.prepare(`SELECT event_id FROM baro_calendar_receipts WHERE user_id = ? AND key = ?`).get(userId, key);
++    if (existing) return { ok: true, confirmed: true, deduped: true, eventId: existing.event_id, note: "Already in Calendar for that date and title — no duplicate alert block was made." };
++    const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof fn !== "function") {
++      return { ok: true, confirmed: false, deduped: false, note: "Calendar dispatch is not available — this alert check is record-only here and no reminder is claimed." };
++    }
++    const r = await fn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
++      title, description: "Forecast (The Barograph) alert check — open the Alerts room and check subscriptions against a fresh forecast.",
++      start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
++    });
++    const eventId = r?.result?.event?.id || r?.result?.id || r?.event?.id || null;
++    if (!r?.ok || !eventId) {
++      return { ok: true, confirmed: false, deduped: false, note: "Calendar did not confirm — this alert check is record-only here and no reminder is claimed." };
++    }
++    db.prepare(`INSERT INTO baro_calendar_receipts (user_id, key, event_id) VALUES (?, ?, ?)`).run(userId, key, String(eventId));
++    return { ok: true, confirmed: true, deduped: false, eventId, note: `Alert check block in Calendar on ${date}. No push reminder is claimed.` };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}
+diff --git a/server/server.js b/server/server.js
+index 097205e068..3e7b8ca154 100644
+--- a/server/server.js
++++ b/server/server.js
+@@ -39917,6 +39917,7 @@ async function getWeather(locationStr, opts={}) {
+ const _REAL_WEATHER_PRESETS = {
+   week: { current: "temperature_2m,relative_humidity_2m,weather_code", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max", forecast_days: 7 },
+   current: { current: "temperature_2m,relative_humidity_2m,wind_speed_10m,apparent_temperature,is_day,weather_code" },
++  barograph: { current: "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,pressure_msl", hourly: "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,pressure_msl", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,sunrise,sunset", forecast_days: 7 },
+ };
+ register("forecast", "realWeather", async (_ctx, input = {}) => {
+   const preset = _REAL_WEATHER_PRESETS[String(input.preset || "week")];
+@@ -96550,6 +96551,90 @@ register("forecast", "checkAlerts", async (ctx, input = {}) => {
+   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+ }, { note: "Compose a fresh forecast and return which alert subscriptions trip." });
+ 
++// The Barograph (approved Ramaj 2026-12-22) — saved places, real-weather
++// snapshots with source/freshness, operator observations, decision cards
++// from one hourly series, export and Calendar alert-check transfer.
++register("forecast", "baroBoard", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroBoard(db, userId);
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Barograph board: saved places, snapshots, observations, pairings with stated basis." });
++
++register("forecast", "baroPlaceSave", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroPlaceSave(db, userId, input || {});
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Save a named real-weather place with validated coordinates." });
++
++register("forecast", "baroPlaceDelete", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroPlaceDelete(db, userId, input?.placeId);
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Remove a saved place; snapshots and observations stay archived." });
++
++register("forecast", "baroSnapshotSave", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroSnapshotSave(db, userId, input || {});
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Save a real-weather snapshot with source and fetch time; freshness never invented." });
++
++register("forecast", "baroObservationAdd", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroObservationAdd(db, userId, input || {});
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Record an operator observation; compared with the prior saved snapshot, basis stated." });
++
++register("forecast", "baroDecision", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    const worldId = String(input?.worldId || "concordia-hub");
++    const hourly = await lib.composeHourly(db, STATE, worldId, 24);
++    if (!hourly.ok) return hourly;
++    return { ok: true, worldId, decision: lib.baroDecision(hourly.base, hourly.breakdown), composedAt: hourly.composedAt };
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Decision cards from one hourly series: umbrella kind+confidence, driest humidity window, confidence decay words." });
++
++register("forecast", "baroExport", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return lib.baroExport(db, userId);
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Provenance export of own places/snapshots/observations/alerts/archived forecasts." });
++
++register("forecast", "baroCalendar", async (ctx, input = {}) => {
++  if (!db) return { ok: false, reason: "no_db" };
++  const userId = ctx?.actor?.userId;
++  if (!userId) return { ok: false, reason: "no_user" };
++  try {
++    const lib = await import("./lib/world-forecast.js");
++    return await lib.baroCalendar(db, userId, input || {});
++  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++}, { note: "Calendar alert-check block, server-confirmed and deduped; no push reminder claimed." });
++
+ // FIX-forecast-002: the forecast domain's export provider. Until now the
+ // domain registered none, so a personal export came back empty while
+ // the caller's alerts and archived forecasts existed. The provider
+diff --git a/server/tests/forecast-barograph-honesty.test.js b/server/tests/forecast-barograph-honesty.test.js
+new file mode 100644
+index 0000000000..974b4e0e1d
+--- /dev/null
++++ b/server/tests/forecast-barograph-honesty.test.js
+@@ -0,0 +1,120 @@
++/**
++ * Forecast — The Barograph honesty pins.
++ * Run: node --test server/tests/forecast-barograph-honesty.test.js
++ */
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import Database from "better-sqlite3";
++import {
++  baroPlaceSave, baroPlaceList, baroPlaceDelete,
++  baroSnapshotSave, baroObservationAdd, baroBoard,
++  baroDecision, baroExport, baroCalendar,
++} from "../lib/world-forecast.js";
++
++const A = "baro-a", B = "baro-b";
++function bootDb() { return new Database(":memory:"); }
++
++describe("Barograph places", () => {
++  it("validates coordinates, duplicate names refused, isolation, delete own only", () => {
++    const db = bootDb();
++    assert.equal(baroPlaceSave(db, A, { name: "Home field", lat: 91, lon: 0 }).ok, false);
++    assert.equal(baroPlaceSave(db, A, { name: " ", lat: 41.7, lon: -73.93 }).ok, false);
++    const saved = baroPlaceSave(db, A, { name: "Home field", lat: 41.7, lon: -73.93 });
++    assert.equal(saved.ok, true);
++    assert.equal(baroPlaceSave(db, A, { name: "home field", lat: 41.7, lon: -73.93 }).ok, false);
++    assert.equal(baroPlaceList(db, A).places.length, 1);
++    assert.equal(baroPlaceList(db, B).places.length, 0);
++    assert.equal(baroPlaceDelete(db, B, saved.place.id).ok, false);
++    assert.equal(baroPlaceDelete(db, A, saved.place.id).ok, true);
++    assert.equal(baroPlaceList(db, A).places.length, 0);
++    db.close();
++  });
++});
++
++describe("Barograph snapshots and observations", () => {
++  it("snapshot requires source fetch time and bounded rain; observation compares with basis, no invented accuracy", () => {
++    const db = bootDb();
++    assert.equal(baroSnapshotSave(db, A, { placeName: "Home field", lat: 41.7, lon: -73.93, currentTempC: 12, maxRainPct24h: 140, fetchedAt: 1700000000000 }).ok, false);
++    assert.equal(baroSnapshotSave(db, A, { placeName: "Home field", lat: 41.7, lon: -73.93, currentTempC: 12, maxRainPct24h: 70 }).ok, false);
++    const snap = baroSnapshotSave(db, A, { placeName: "Home field", lat: 41.7, lon: -73.93, currentTempC: 12.5, maxRainPct24h: 70, fetchedAt: 1700000000000, source: "Open-Meteo" });
++    assert.equal(snap.ok, true);
++    assert.match(snap.note, /Open-Meteo/);
++    assert.equal(baroObservationAdd(db, A, { placeName: "Home field", observedAt: 1700003600000, tempC: 99, rained: true }).ok, false);
++    const obs = baroObservationAdd(db, A, { placeName: "Home field", observedAt: 1700003600000, tempC: 10.5, rained: true, note: "TEST observation" });
++    assert.equal(obs.ok, true);
++    assert.equal(obs.comparison.tempAbsErrorC, 2);
++    assert.equal(obs.comparison.snapshotMaxRainPct24h, 70);
++    assert.match(obs.comparison.basis, /single saved snapshot/i);
++    const board = baroBoard(db, A);
++    assert.equal(board.snapshots.length, 1);
++    assert.equal(board.observations.length, 1);
++    assert.equal(board.comparisonSummary.paired, 1);
++    assert.equal(board.comparisonSummary.meanTempAbsErrorC, 2);
++    assert.match(board.comparisonSummary.basis, /not an accuracy score/i);
++    assert.equal(baroBoard(db, B).snapshots.length, 0);
++    db.close();
++  });
++
++  it("observation without a prior snapshot compares to nothing, named", () => {
++    const db = bootDb();
++    const obs = baroObservationAdd(db, A, { placeName: "Nowhere field", observedAt: 1700003600000, tempC: 8, rained: false });
++    assert.equal(obs.ok, true);
++    assert.equal(obs.comparison, null);
++    assert.match(obs.note, /no saved snapshot/i);
++    db.close();
++  });
++});
++
++describe("Barograph decision cards from one series", () => {
++  const breakdown = Array.from({ length: 24 }, (_, h) => ({
++    hour_offset: h, clock_hour: (10 + h) % 24,
++    temperature_c: 10 + h * 0.2, humidity_pct: h < 6 ? 85 : 45,
++    confidence: Math.max(0.3, 0.8 - h * 0.02),
++  }));
++  it("umbrella from kind+confidence, dry window from humidity series, confidence words decay", () => {
++    const d = baroDecision({ weather: { kind: "rain", confidence: 0.72, temperature_c: 12 } }, breakdown);
++    assert.equal(d.umbrella.answer, "Yes");
++    assert.match(d.umbrella.basis, /rain/);
++    assert.match(d.umbrella.basis, /72%/);
++    assert.ok(d.dryWindow.startOffset >= 6);
++    assert.match(d.dryWindow.basis, /humidity/i);
++    assert.match(d.confidence.words, /less certain later/i);
++    assert.ok(d.confidence.later < d.confidence.now);
++  });
++  it("clear kind does not invent rain; missing series says so", () => {
++    const d = baroDecision({ weather: { kind: "clear", confidence: 0.6, temperature_c: 15 } }, breakdown);
++    assert.equal(d.umbrella.answer, "No");
++    const empty = baroDecision(null, []);
++    assert.equal(empty.umbrella.answer, "Unknown");
++    assert.equal(empty.dryWindow, null);
++  });
++});
++
++describe("Barograph export and calendar", () => {
++  it("export provenance, own records only; calendar deduped, absent dispatch record-only", async () => {
++    const db = bootDb();
++    baroPlaceSave(db, A, { name: "Home field", lat: 41.7, lon: -73.93 });
++    baroPlaceSave(db, B, { name: "Other field", lat: 40, lon: -74 });
++    const exported = baroExport(db, A);
++    assert.equal(exported.ok, true);
++    assert.match(exported.content, /Provenance:/);
++    assert.ok(exported.content.includes("Home field"));
++    assert.ok(!exported.content.includes("Other field"));
++
++    const calls = [];
++    globalThis.__concordLensActions = new Map([
++      ["calendar.events-create", async (ctx, _a, params) => { calls.push(params); return { ok: true, result: { event: { id: "evt_baro_1" } } }; }],
++    ]);
++    const cal = await baroCalendar(db, A, { date: "2027-01-15", title: "Rain alert check" });
++    assert.equal(cal.confirmed, true);
++    const again = await baroCalendar(db, A, { date: "2027-01-15", title: "Rain alert check" });
++    assert.equal(again.deduped, true);
++    assert.equal(calls.length, 1);
++    assert.equal((await baroCalendar(db, A, { date: "2027-02-30", title: "Bad" })).ok, false);
++    globalThis.__concordLensActions = new Map();
++    const absent = await baroCalendar(db, A, { date: "2027-01-16", title: "Rain alert check" });
++    assert.equal(absent.confirmed, false);
++    assert.match(absent.note, /record-only/i);
++    db.close();
++  });
++});

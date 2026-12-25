@@ -1,0 +1,2666 @@
+diff --git a/concord-frontend/app/lenses/restaurant/page.tsx b/concord-frontend/app/lenses/restaurant/page.tsx
+new file mode 100644
+index 0000000000..5f3e59f6d6
+--- /dev/null
++++ b/concord-frontend/app/lenses/restaurant/page.tsx
+@@ -0,0 +1,10 @@
++'use client';
++
++/**
++ * Restaurant — The Pass (approved look 2026-12-22, Tier 1).
++ * New app split out of Food (docs/lens-specs/restaurant-product-sheet.md):
++ * calls food-domain pass-* actions, no new server domain. Old Yelp-style
++ * directory/tips/check-ins/collections panels stay in components/food/
++ * unmounted here — do not rewire. Manifest entry held for Home pass.
++ */
++export { default } from '@/components/restaurant/ThePass';
+diff --git a/concord-frontend/components/restaurant/ThePass.tsx b/concord-frontend/components/restaurant/ThePass.tsx
+new file mode 100644
+index 0000000000..e668d35571
+--- /dev/null
++++ b/concord-frontend/components/restaurant/ThePass.tsx
+@@ -0,0 +1,1171 @@
++'use client';
++
++/**
++ * Restaurant — The Pass (approved look 2026-12-22, Tier 1).
++ * Subway tile, aluminium ticket rail, thermal tickets, order spike.
++ * A ticket spikes only when the server confirms the work is done
++ * (party seated, delivery received in full, prep finished, reply
++ * posted) — never on click or drag alone. Sole action colour is
++ * allergen purple; allergens are named in words with a marker.
++ * Operator records only: no payments, bookings requested until
++ * accepted, purchase orders are drafts/records (Concord does not
++ * contact suppliers), reviews are own-page from completed bookings,
++ * no imported ratings. Legacy directory/tips/check-ins/collections/
++ * brewery macros stay unsurfaced (named in footer + dossier).
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'pass' | 'menu' | 'ordering' | 'prep' | 'floor' | 'schedule' | 'page';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'pass', label: 'Pass' }, { id: 'menu', label: 'Menu & Costs' },
++  { id: 'ordering', label: 'Ordering' }, { id: 'prep', label: 'Prep' },
++  { id: 'floor', label: 'Floor' }, { id: 'schedule', label: 'Schedule' },
++  { id: 'page', label: 'Page' },
++];
++const PURPLE = '#5b2a86';
++
++function localToday(): string {
++  const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
++}
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('food', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++const numOrNull = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
++
++const tileBg: React.CSSProperties = {
++  backgroundColor: '#e9e7e1',
++  backgroundImage:
++    'linear-gradient(#d8d5cc 2px, transparent 2px), linear-gradient(90deg, #d8d5cc 2px, transparent 2px), linear-gradient(#e2dfd6 1px, transparent 1px)',
++  backgroundSize: '96px 48px, 96px 48px, 96px 24px',
++};
++const panel = 'rounded-md border border-[#c9c5ba] bg-[#f7f5ef] shadow-[0_1px_0_rgba(0,0,0,0.08)]';
++const ticketCls = 'relative rounded-sm border border-[#d5d1c6] bg-white px-3 pb-3 pt-4 shadow-[0_2px_5px_rgba(60,55,40,0.16)]';
++const inputCls = 'w-full rounded border border-[#b9b4a6] bg-white px-2.5 py-2 text-sm text-[#1d1b16] placeholder:text-[#8a8578] focus:outline-none focus:ring-2 focus:ring-[#5b2a86]/40';
++const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#5c574c]';
++const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
++const btnQuiet = 'rounded border border-[#8f8a7c] bg-white px-3 py-1.5 text-sm font-medium text-[#2a2822] hover:bg-[#efede6] disabled:opacity-50';
++const btnLink = 'text-xs font-medium text-[#5c574c] underline-offset-2 hover:underline disabled:opacity-50';
++
++function Clip() {
++  return <span aria-hidden className="absolute -top-2 left-1/2 h-4 w-8 -translate-x-1/2 rounded-sm border border-[#9aa0a3] bg-gradient-to-b from-[#d7dbdd] to-[#a9afb2]" />;
++}
++function AllergenLine({ dish }: { dish: any }) {
++  if (dish.allergenStatus === 'declared') {
++    return (
++      <p className="text-xs font-semibold text-[#3d1a5e]">
++        <span aria-hidden className="mr-1 inline-block h-2 w-2 rotate-45 bg-[#5b2a86]" />
++        Allergens declared: {dish.allergens.join(', ')}. Cross-contact is not guaranteed — ask the kitchen.
++      </p>
++    );
++  }
++  return <p className="text-xs text-[#5c574c]">{dish.allergenNote}</p>;
++}
++
++export default function ThePass() {
++  const [room, setRoom] = useState<Room>('pass');
++  const [board, setBoard] = useState<any>(null);
++  const [date, setDate] = useState(localToday());
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++
++  const load = useCallback(async (d: string) => {
++    const b = await run('pass-board', { date: d });
++    setBoard(b);
++    return b;
++  }, []);
++  useEffect(() => {
++    load(date).catch((e) => setError(String(e.message || e))).finally(() => setLoading(false));
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  const act = useCallback(async (name: string, params: Record<string, unknown>, fallbackNote?: string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(name, params);
++      await load(date);
++      setNotice(r?.note || fallbackNote || 'Saved — recorded.');
++      return r;
++    } catch (e: any) {
++      setError(String(e.message || e));
++      return null;
++    } finally { setBusy(false); }
++  }, [date, load]);
++
++  const currency: string | null = board?.settings?.currency || null;
++  const money = useCallback((v: any) => {
++    if (v == null || !Number.isFinite(Number(v))) return 'unknown';
++    return currency ? `${Number(v).toFixed(2)} ${currency}` : Number(v).toFixed(2);
++  }, [currency]);
++
++  // ── forms ──
++  const [dishForm, setDishForm] = useState<any>({
++    id: '', name: '', kind: 'food', section: '', price: '', target: '', sales: '',
++    allergenStatus: 'unknown', allergens: [] as string[],
++    lines: [{ name: '', qty: '', unit: 'oz', costPerUnit: '', yieldPct: '' }],
++    kcal: '', nutritionSource: '',
++  });
++  const [tableForm, setTableForm] = useState({ label: '', seats: '4', section: 'Main' });
++  const [bookingForm, setBookingForm] = useState({ guest: '', partySize: '2', date: localToday(), time: '19:00', tableId: '', notes: '' });
++  const [guestForm, setGuestForm] = useState({ guest: '', partySize: '2', date: localToday(), time: '19:00', notes: '' });
++  const [waitForm, setWaitForm] = useState({ guest: '', partySize: '2', quoted: '' });
++  const [supplierForm, setSupplierForm] = useState({ name: '', contactNote: '' });
++  const [stockForm, setStockForm] = useState({ name: '', supplierId: '', qty: '', unit: 'lb', par: '', caseSize: '', costPerUnit: '', expiryDate: '', storage: '' });
++  const [receiveQty, setReceiveQty] = useState<Record<string, string>>({});
++  const [receiveCost, setReceiveCost] = useState<Record<string, string>>({});
++  const [prepForm, setPrepForm] = useState<any>({
++    date: localToday(), covers: '',
++    tasks: [{ name: '', station: 'Larder', qtyPerCover: '', unit: 'portions' }],
++  });
++  const [shiftForm, setShiftForm] = useState({ staffName: '', station: 'Hot line', date: localToday(), start: '15:00', end: '23:00', rate: '' });
++  const [settingsForm, setSettingsForm] = useState<any>(null);
++  const [reviewForm, setReviewForm] = useState({ bookingId: '', rating: '5', text: '' });
++  const [replyText, setReplyText] = useState<Record<string, string>>({});
++  const [tempForm, setTempForm] = useState({ area: '', kind: 'cold', tempF: '' });
++  const [wasteForm, setWasteForm] = useState({ item: '', qty: '', unit: 'kg', reason: 'spoilage', costImpact: '' });
++  const [importForm, setImportForm] = useState({ kind: 'bookings', text: '' });
++  const [acceptTable, setAcceptTable] = useState<Record<string, string>>({});
++  const [prepOverride, setPrepOverride] = useState<Record<string, boolean>>({});
++
++  useEffect(() => {
++    if (board && !settingsForm) {
++      const s = board.settings;
++      setSettingsForm({
++        name: s.name || '', currency: s.currency || '', hours: s.hours || '',
++        address: s.address || '', cuisine: s.cuisine || '',
++        target: String(s.targetFoodCostPct ?? 30), published: !!s.published,
++        weekSales: s.weekSales ?? '', weekSalesBasis: s.weekSalesBasis || '',
++      });
++    }
++  }, [board, settingsForm]);
++
++  const tickets = useMemo(() => {
++    const all = board?.tickets || [];
++    const q = search.trim().toLowerCase();
++    return q ? all.filter((t: any) => `${t.title} ${t.detail} ${t.kind}`.toLowerCase().includes(q)) : all;
++  }, [board, search]);
++  const shownTickets = tickets.slice(0, 6);
++  const moreTickets = tickets.length - shownTickets.length;
++
++  if (loading) return <div className="min-h-full p-6 text-sm" style={tileBg}>Opening the pass…</div>;
++  if (!board) return <div className="min-h-full p-6 text-sm" style={tileBg}><p role="alert">{error || 'The pass could not load.'}</p></div>;
++
++  const tonight = board.tonight;
++  const nextStep = board.tickets[0]
++    ? `Next: ${board.tickets[0].title} — ${board.tickets[0].detail}.`
++    : 'Rail is clear. Bookings, orders and prep lists clip here as they come in.';
++
++  const saveDish = async () => {
++    const r = await act('pass-dish-save', {
++      id: dishForm.id || undefined, name: dishForm.name, kind: dishForm.kind, section: dishForm.section,
++      price: numOrNull(dishForm.price), targetFoodCostPct: numOrNull(dishForm.target),
++      salesCount: numOrNull(dishForm.sales), salesBasis: 'operator-entered count',
++      allergenStatus: dishForm.allergenStatus, allergens: dishForm.allergens,
++      lines: dishForm.lines.filter((l: any) => l.name.trim()).map((l: any) => ({
++        name: l.name, qty: numOrNull(l.qty), unit: l.unit,
++        costPerUnit: numOrNull(l.costPerUnit), yieldPct: numOrNull(l.yieldPct),
++      })),
++      nutrition: dishForm.kcal.trim() ? { kcal: numOrNull(dishForm.kcal), source: dishForm.nutritionSource } : undefined,
++    }, 'Dish saved — plate cost worked out from the lines you entered.');
++    if (r) setDishForm({ id: '', name: '', kind: 'food', section: '', price: '', target: '', sales: '', allergenStatus: 'unknown', allergens: [], lines: [{ name: '', qty: '', unit: 'oz', costPerUnit: '', yieldPct: '' }], kcal: '', nutritionSource: '' });
++  };
++  const editDish = (d: any) => setDishForm({
++    id: d.id, name: d.name, kind: d.kind, section: d.section || '',
++    price: d.price ?? '', target: d.targetFoodCostPct ?? '', sales: d.salesCount ?? '',
++    allergenStatus: d.allergenStatus, allergens: d.allergens || [],
++    lines: (d.lines?.length ? d.lines : [{ name: '', qty: '', unit: 'oz', costPerUnit: '', yieldPct: '' }])
++      .map((l: any) => ({ name: l.name, qty: l.qty ?? '', unit: l.unit || '', costPerUnit: l.costPerUnit ?? '', yieldPct: l.yieldPct ?? '' })),
++    kcal: d.nutrition?.kcal ?? '', nutritionSource: d.nutrition?.source || '',
++  });
++
++  const download = async (format: string) => {
++    const r = await act('pass-export', { format }, 'Export downloaded — operator records with provenance.');
++    if (!r?.content) return;
++    const blob = new Blob([r.content], { type: format === 'csv' ? 'text/csv' : 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = r.filename || 'restaurant-export'; a.click();
++    URL.revokeObjectURL(url);
++  };
++  const doImport = async () => {
++    let rows: any[] = [];
++    const text = importForm.text.trim();
++    try {
++      if (text.startsWith('[')) rows = JSON.parse(text);
++      else {
++        const [head, ...rest] = text.split('\n').filter(Boolean);
++        const keys = head.split(',').map((k) => k.trim());
++        rows = rest.map((line) => {
++          const vals = line.split(',').map((v) => v.trim());
++          const row: any = {};
++          keys.forEach((k, i) => { row[k] = vals[i]; });
++          for (const k of ['partySize', 'price', 'salesCount', 'qty', 'par', 'caseSize', 'costPerUnit']) {
++            if (row[k] != null && row[k] !== '') row[k] = Number(row[k]);
++          }
++          return row;
++        });
++      }
++    } catch { setError('Import text is not valid JSON or CSV with a header row.'); return; }
++    const r = await act('pass-import', { kind: importForm.kind, rows });
++    if (r) setNotice(`${r.imported} imported, ${r.deduped} already present, ${r.rejected.length} rejected${r.rejected.length ? `: ${r.rejected.map((x: any) => `row ${x.row} — ${x.reason}`).join('; ')}` : ''}. ${r.note || ''}`);
++  };
++
++  return (
++    <div className="min-h-full text-[#1d1b16]" style={tileBg}>
++      <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
++        <nav aria-label="Restaurant rooms" className="flex flex-wrap items-center gap-1.5">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++              aria-current={room === r.id ? 'page' : undefined}
++              className={`rounded px-3 py-2 text-sm font-bold uppercase tracking-wide ${room === r.id ? 'text-white' : 'border border-[#8f8a7c] bg-white/80 text-[#2a2822]'}`}
++              style={room === r.id ? { backgroundColor: PURPLE } : undefined}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-auto flex items-center gap-2 text-xs text-[#5c574c]">
++            <label htmlFor="pass-date" className="font-bold uppercase tracking-wide">Service date</label>
++            <input id="pass-date" type="date" value={date} className="rounded border border-[#b9b4a6] bg-white px-2 py-1.5 text-sm"
++              onChange={(e) => { setDate(e.target.value); load(e.target.value).catch((err) => setError(String(err.message || err))); }} />
++          </span>
++        </nav>
++
++        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error} Nothing was marked done.</p>}
++        {notice && !error && <p role="status" className="mt-3 rounded border border-[#5b2a86]/50 bg-white px-3 py-2 text-sm font-medium text-[#3d1a5e]">{notice}</p>}
++        <p className="mt-3 text-sm text-[#3d3a31]">{board.note}</p>
++        {!currency && <p className="text-xs text-[#5c574c]">No currency set — amounts show without a code. Set yours in Page; none is assumed from locale.</p>}
++
++        {room === 'pass' && (
++          <section aria-label="The pass rail" className="mt-4">
++            <div className="flex flex-wrap items-end justify-between gap-3">
++              <p className="text-2xl font-extrabold tracking-tight">
++                Tonight: {tonight.covers} covers accepted
++                {tonight.requestedCovers > 0 && <span className="font-medium text-[#5c574c]"> · {tonight.requestedCovers} more requested, not accepted</span>}
++                {' '}· {tonight.tablesTotal} tables ({tonight.tablesOccupied} occupied, {tonight.tablesFree} free)
++                {' '}· {tonight.ticketsNeedYou} ticket{tonight.ticketsNeedYou === 1 ? '' : 's'} need you
++              </p>
++              <span className="w-full max-w-xs">
++                <label htmlFor="ticket-search" className={labelCls}>Search tickets</label>
++                <input id="ticket-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Guest, order, prep…" />
++              </span>
++            </div>
++            <p className="mt-1 text-xs text-[#5c574c]">{tonight.basis}</p>
++
++            <div className="mt-4 rounded-md border border-[#9aa0a3] bg-gradient-to-b from-[#cfd4d6] via-[#e8ebec] to-[#a9afb2] px-3 pb-4 pt-3 shadow-inner">
++              <div className="flex min-h-[150px] items-start gap-4 overflow-x-auto pb-1">
++                {shownTickets.length === 0 && (
++                  <p className="py-6 text-sm font-medium text-[#3d3a31]">
++                    {search ? 'No tickets match that search.' : 'Rail is clear. Bookings, orders and prep lists clip here as they come in.'}
++                  </p>
++                )}
++                {shownTickets.map((t: any) => (
++                  <article key={t.id} className={`${ticketCls} w-56 shrink-0`}>
++                    <Clip />
++                    <p className="-mx-3 -mt-4 bg-[#1d1b16] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-white">{t.kind.replace('-', ' ')}</p>
++                    <h3 className="mt-1 font-bold leading-snug">{t.title}</h3>
++                    <p className="mt-1 text-sm text-[#3d3a31]">{t.detail}</p>
++                    <button type="button" className={`${btnLink} mt-2`}
++                      onClick={() => setRoom(t.kind === 'booking' ? 'floor' : t.kind === 'purchase-order' ? 'ordering' : t.kind === 'prep' ? 'prep' : t.kind === 'review' ? 'page' : 'menu')}>
++                      Open in {t.kind === 'booking' ? 'Floor' : t.kind === 'purchase-order' ? 'Ordering' : t.kind === 'prep' ? 'Prep' : t.kind === 'review' ? 'Page' : 'Menu & Costs'}
++                    </button>
++                  </article>
++                ))}
++                <div className="ml-auto flex w-44 shrink-0 flex-col items-center px-2 text-center" aria-label="Order spike">
++                  <span aria-hidden className="block h-16 w-1.5 rounded bg-gradient-to-b from-[#6d7276] to-[#3c4043]" />
++                  <span aria-hidden className="-mt-1 block h-2 w-20 rounded bg-[#565b5f]" />
++                  <p className="mt-2 text-xs font-bold uppercase tracking-wide">Spike</p>
++                  <p className="text-xs text-[#3d3a31]">Spiked = done and recorded. {board.spiked.length} today.</p>
++                  <ul className="mt-2 space-y-1 text-left text-xs text-[#3d3a31]">
++                    {board.spiked.slice(-5).map((s: any) => <li key={s.id} className="rounded-sm bg-white/80 px-2 py-1 shadow-sm">{s.detail}</li>)}
++                  </ul>
++                </div>
++              </div>
++              {moreTickets > 0 && <p className="mt-2 text-sm font-medium">+{moreTickets} more — search to narrow</p>}
++            </div>
++
++            <p className="mt-4 rounded border-l-4 bg-white px-3 py-2 text-sm font-semibold" style={{ borderColor: PURPLE }}>{nextStep}</p>
++
++            <div className="mt-4 grid gap-4 lg:grid-cols-3">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Floor · {board.tables.length} tables</h3>
++                {board.tables.length === 0
++                  ? <p className="mt-2 text-sm">No tables yet. Set up the floor so bookings can be seated.</p>
++                  : <ul className="mt-2 grid grid-cols-2 gap-2 text-sm">
++                      {board.tables.map((t: any) => (
++                        <li key={t.id} className="rounded border border-[#c9c5ba] bg-white px-2 py-2">
++                          <strong>{t.label}</strong> · seats {t.seats}<br />
++                          <span className="text-[#5c574c]">{t.section} · {t.status.replace('-', ' ')}</span>
++                        </li>
++                      ))}
++                    </ul>}
++                <button type="button" className={`${btnLink} mt-3`} onClick={() => setRoom('floor')}>Open Floor</button>
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Menu &amp; costs</h3>
++                {board.dishes.length === 0
++                  ? <p className="mt-2 text-sm">No dishes costed yet. Cost a plate from ingredient lines and yield.</p>
++                  : <ul className="mt-2 space-y-2 text-sm">
++                      {board.dishes.slice(0, 5).map((d: any) => (
++                        <li key={d.id} className="flex justify-between gap-2">
++                          <span>{d.name}</span>
++                          <span className="font-mono text-xs">{d.plateCost == null ? 'cost unknown' : `${money(d.plateCost)} · ${d.foodCostPct == null ? 'no price' : `${d.foodCostPct}%`}`}</span>
++                        </li>
++                      ))}
++                    </ul>}
++                <button type="button" className={`${btnLink} mt-3`} onClick={() => setRoom('menu')}>Open Menu &amp; Costs</button>
++              </div>
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Prep</h3>
++                {board.prepLists.filter((p: any) => p.date === date).length === 0
++                  ? <p className="mt-2 text-sm">No prep list for {date}. Scale one to tonight&apos;s covers.</p>
++                  : board.prepLists.filter((p: any) => p.date === date).map((p: any) => (
++                      <p key={p.id} className="mt-2 text-sm">For {p.covers} covers: {p.doneCount} of {p.tasks.length} tasks done{p.status === 'finished' ? ' — finished and spiked' : ''}.</p>
++                    ))}
++                <button type="button" className={`${btnLink} mt-3`} onClick={() => setRoom('prep')}>Open Prep</button>
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'menu' && (
++          <section aria-label="Menu and costs" className="mt-4 grid gap-4 xl:grid-cols-[minmax(340px,460px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); saveDish(); }}>
++              <h3 className="font-bold uppercase tracking-wide">{dishForm.id ? 'Edit dish' : 'Cost a dish'}</h3>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span className="col-span-2"><label className={labelCls} htmlFor="dish-name">Dish name</label>
++                  <input id="dish-name" className={inputCls} value={dishForm.name} onChange={(e) => setDishForm({ ...dishForm, name: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="dish-kind">Kind</label>
++                  <select id="dish-kind" className={inputCls} value={dishForm.kind} onChange={(e) => setDishForm({ ...dishForm, kind: e.target.value })}>
++                    <option value="food">Food</option><option value="drink">Drink (pour cost)</option>
++                  </select></span>
++                <span><label className={labelCls} htmlFor="dish-section">Menu section</label>
++                  <input id="dish-section" className={inputCls} value={dishForm.section} onChange={(e) => setDishForm({ ...dishForm, section: e.target.value })} placeholder="Mains" /></span>
++                <span><label className={labelCls} htmlFor="dish-price">Menu price</label>
++                  <input id="dish-price" className={inputCls} inputMode="decimal" value={dishForm.price} onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })} placeholder="Blank = unknown" /></span>
++                <span><label className={labelCls} htmlFor="dish-target">Target food cost %</label>
++                  <input id="dish-target" className={inputCls} inputMode="decimal" value={dishForm.target} onChange={(e) => setDishForm({ ...dishForm, target: e.target.value })} placeholder={String(board.settings.targetFoodCostPct ?? 30)} /></span>
++                <span className="col-span-2"><label className={labelCls} htmlFor="dish-sales">Recorded sales count (for menu engineering)</label>
++                  <input id="dish-sales" className={inputCls} inputMode="numeric" value={dishForm.sales} onChange={(e) => setDishForm({ ...dishForm, sales: e.target.value })} placeholder="Blank = not recorded" /></span>
++              </div>
++              <fieldset className="mt-4">
++                <legend className={labelCls}>Ingredient lines — quantity × cost per unit ÷ yield</legend>
++                {dishForm.lines.map((l: any, i: number) => (
++                  <div key={i} className="mt-2 grid grid-cols-[1fr_64px_56px_84px_64px] gap-1.5">
++                    <input aria-label={`Ingredient ${i + 1} name`} className={inputCls} value={l.name} placeholder="Salmon"
++                      onChange={(e) => { const lines = [...dishForm.lines]; lines[i] = { ...l, name: e.target.value }; setDishForm({ ...dishForm, lines }); }} />
++                    <input aria-label={`Ingredient ${i + 1} quantity`} className={inputCls} inputMode="decimal" value={l.qty} placeholder="Qty"
++                      onChange={(e) => { const lines = [...dishForm.lines]; lines[i] = { ...l, qty: e.target.value }; setDishForm({ ...dishForm, lines }); }} />
++                    <input aria-label={`Ingredient ${i + 1} unit`} className={inputCls} value={l.unit} placeholder="oz"
++                      onChange={(e) => { const lines = [...dishForm.lines]; lines[i] = { ...l, unit: e.target.value }; setDishForm({ ...dishForm, lines }); }} />
++                    <input aria-label={`Ingredient ${i + 1} cost per unit`} className={inputCls} inputMode="decimal" value={l.costPerUnit} placeholder="Cost/unit"
++                      onChange={(e) => { const lines = [...dishForm.lines]; lines[i] = { ...l, costPerUnit: e.target.value }; setDishForm({ ...dishForm, lines }); }} />
++                    <input aria-label={`Ingredient ${i + 1} yield percent`} className={inputCls} inputMode="decimal" value={l.yieldPct} placeholder="Yield %"
++                      onChange={(e) => { const lines = [...dishForm.lines]; lines[i] = { ...l, yieldPct: e.target.value }; setDishForm({ ...dishForm, lines }); }} />
++                  </div>
++                ))}
++                <button type="button" className={`${btnLink} mt-2`}
++                  onClick={() => setDishForm({ ...dishForm, lines: [...dishForm.lines, { name: '', qty: '', unit: 'oz', costPerUnit: '', yieldPct: '' }] })}>
++                  Add ingredient line
++                </button>
++                <p className="mt-1 text-xs text-[#5c574c]">A blank cost or quantity makes the plate cost unknown — it is never filled in for you.</p>
++              </fieldset>
++              <div className="mt-4">
++                <label className={labelCls} htmlFor="dish-allergen-status">Allergen declaration</label>
++                <select id="dish-allergen-status" className={inputCls} value={dishForm.allergenStatus}
++                  onChange={(e) => setDishForm({ ...dishForm, allergenStatus: e.target.value })}>
++                  <option value="unknown">Not declared yet</option>
++                  <option value="declared">Contains named allergens</option>
++                  <option value="none-declared">None of the listed allergens in this dish</option>
++                </select>
++                {dishForm.allergenStatus === 'declared' && (
++                  <div className="mt-2 flex flex-wrap gap-1.5">
++                    {board.allergens.map((a: string) => {
++                      const on = dishForm.allergens.includes(a);
++                      return (
++                        <button key={a} type="button" aria-pressed={on}
++                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${on ? 'text-white' : 'bg-white text-[#2a2822]'}`}
++                          style={on ? { backgroundColor: PURPLE, borderColor: PURPLE } : { borderColor: '#8f8a7c' }}
++                          onClick={() => setDishForm({ ...dishForm, allergens: on ? dishForm.allergens.filter((x: string) => x !== a) : [...dishForm.allergens, a] })}>
++                          <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rotate-45 bg-current" />{a}
++                        </button>
++                      );
++                    })}
++                  </div>
++                )}
++                <p className="mt-1 text-xs text-[#5c574c]">A declaration, not a guarantee: cross-contact is possible and guests are told to ask the kitchen. No allergen-free claim is recorded here.</p>
++              </div>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span><label className={labelCls} htmlFor="dish-kcal">Nutrition kcal (optional)</label>
++                  <input id="dish-kcal" className={inputCls} inputMode="decimal" value={dishForm.kcal} onChange={(e) => setDishForm({ ...dishForm, kcal: e.target.value })} /></span>
++                <span><label className={labelCls} htmlFor="dish-nutrition-source">Nutrition source</label>
++                  <input id="dish-nutrition-source" className={inputCls} value={dishForm.nutritionSource} onChange={(e) => setDishForm({ ...dishForm, nutritionSource: e.target.value })} placeholder="Required with kcal" /></span>
++              </div>
++              <button type="submit" disabled={busy} className={`${btnMain} mt-4`} style={{ backgroundColor: PURPLE }}>
++                {dishForm.id ? 'Save dish' : 'Cost this dish'}
++              </button>
++              {dishForm.id && <button type="button" className={`${btnLink} ml-3`} onClick={() => setDishForm({ id: '', name: '', kind: 'food', section: '', price: '', target: '', sales: '', allergenStatus: 'unknown', allergens: [], lines: [{ name: '', qty: '', unit: 'oz', costPerUnit: '', yieldPct: '' }], kcal: '', nutritionSource: '' })}>Start a new dish</button>}
++            </form>
++
++            <div className="space-y-3">
++              {board.dishes.length === 0 && <div className={`${panel} p-4 text-sm`}>No dishes yet. Cost your first plate on the left — yield, portion cost and food-cost % against your target.</div>}
++              {board.dishes.map((d: any) => (
++                <article key={d.id} className={`${ticketCls}`}>
++                  <Clip />
++                  <div className="flex flex-wrap items-baseline justify-between gap-2">
++                    <h3 className="text-lg font-bold">{d.name} <span className="text-xs font-semibold uppercase tracking-wide text-[#5c574c]">{d.kind === 'drink' ? 'pour cost' : d.section || 'menu'}</span></h3>
++                    <p className="font-mono text-sm">
++                      plate {money(d.plateCost)} · price {money(d.price)} ·{' '}
++                      {d.foodCostPct == null ? 'food cost unknown' : `${d.foodCostPct}% vs ${d.targetFoodCostPct}% target`}
++                      {d.suggestedPrice != null && <> · price at target {money(d.suggestedPrice)}</>}
++                    </p>
++                  </div>
++                  <p className="text-xs font-semibold" style={{ color: d.costStatus === 'over-target' ? '#8c2f24' : '#3d1a5e' }}>
++                    {d.costStatus === 'unknown'
++                      ? `Cost unknown${d.unknownCostLines?.length ? ` — no cost recorded for ${d.unknownCostLines.join(', ')}` : d.price == null ? ' — no menu price recorded' : ''}. Never shown as on-target.`
++                      : d.costStatus === 'over-target' ? 'Over your target food cost.' : 'On or under your target food cost.'}
++                    {d.quadrant && <> Menu engineering: <strong>{d.quadrant}</strong> ({d.quadrantBasis})</>}
++                    {!d.quadrant && d.quadrantBasis && <> {d.quadrantBasis}</>}
++                  </p>
++                  {d.lines?.length > 0 && (
++                    <table className="mt-2 w-full text-left text-sm">
++                      <thead><tr className="text-[11px] uppercase tracking-wide text-[#5c574c]"><th className="py-1">Ingredient</th><th>Qty</th><th>Cost/unit</th><th>Yield</th><th className="text-right">Line cost</th></tr></thead>
++                      <tbody>
++                        {d.lines.map((l: any, i: number) => (
++                          <tr key={i} className="border-t border-[#e4e0d4]">
++                            <td className="py-1">{l.name}</td><td>{l.qty ?? '—'} {l.unit}</td>
++                            <td>{l.costPerUnit == null ? 'not recorded' : `${Number(l.costPerUnit).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}${currency ? ` ${currency}` : ''}`}</td>
++                            <td>{l.yieldPct == null ? '100% assumed in calc — enter yield to refine' : `${l.yieldPct}%`}</td>
++                            <td className="text-right font-mono">{l.lineCost == null ? 'unknown' : money(l.lineCost)}</td>
++                          </tr>
++                        ))}
++                      </tbody>
++                    </table>
++                  )}
++                  <div className="mt-2"><AllergenLine dish={d} /></div>
++                  {d.nutrition && <p className="text-xs text-[#5c574c]">Nutrition: {d.nutrition.kcal} kcal — source: {d.nutrition.source}.</p>}
++                  {d.salesCount != null && <p className="text-xs text-[#5c574c]">Recorded sales: {d.salesCount} ({d.salesBasis}).</p>}
++                  <div className="mt-2 flex gap-3">
++                    <button type="button" className={btnLink} onClick={() => editDish(d)}>Edit {d.name}</button>
++                    <button type="button" className={btnLink} disabled={busy}
++                      onClick={() => act('pass-dish-delete', { id: d.id }, `Dish deleted: ${d.name}.`)}>Delete {d.name}</button>
++                  </div>
++                </article>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'ordering' && (
++          <section aria-label="Ordering and stock" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => { e.preventDefault(); act('pass-supplier-save', supplierForm, 'Supplier saved.').then((r) => r && setSupplierForm({ name: '', contactNote: '' })); }}>
++                <h3 className="font-bold uppercase tracking-wide">Suppliers</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="supplier-name">Supplier name</label>
++                    <input id="supplier-name" className={inputCls} value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="supplier-contact">How you order (your note)</label>
++                    <input id="supplier-contact" className={inputCls} value={supplierForm.contactNote} onChange={(e) => setSupplierForm({ ...supplierForm, contactNote: e.target.value })} placeholder="Phone, portal, rep…" /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add supplier</button>
++                <ul className="mt-3 space-y-1 text-sm">
++                  {board.suppliers.map((s: any) => <li key={s.id}><strong>{s.name}</strong>{s.contactNote && <span className="text-[#5c574c]"> · {s.contactNote}</span>}</li>)}
++                  {board.suppliers.length === 0 && <li className="text-[#5c574c]">No suppliers yet.</li>}
++                </ul>
++              </form>
++
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-stock-save', {
++                  name: stockForm.name, supplierId: stockForm.supplierId || undefined,
++                  qty: numOrNull(stockForm.qty), unit: stockForm.unit, par: numOrNull(stockForm.par),
++                  caseSize: numOrNull(stockForm.caseSize), costPerUnit: numOrNull(stockForm.costPerUnit),
++                  expiryDate: stockForm.expiryDate || undefined, storage: stockForm.storage,
++                }, 'Count saved — stock value and par state come from this count.')
++                  .then((r) => r && setStockForm({ name: '', supplierId: '', qty: '', unit: 'lb', par: '', caseSize: '', costPerUnit: '', expiryDate: '', storage: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Count stock</h3>
++                <div className="mt-3 grid grid-cols-3 gap-3">
++                  <span className="col-span-2"><label className={labelCls} htmlFor="stock-name">Item</label>
++                    <input id="stock-name" className={inputCls} value={stockForm.name} onChange={(e) => setStockForm({ ...stockForm, name: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="stock-supplier">Supplier</label>
++                    <select id="stock-supplier" className={inputCls} value={stockForm.supplierId} onChange={(e) => setStockForm({ ...stockForm, supplierId: e.target.value })}>
++                      <option value="">Unassigned</option>
++                      {board.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="stock-qty">Counted qty</label>
++                    <input id="stock-qty" className={inputCls} inputMode="decimal" value={stockForm.qty} onChange={(e) => setStockForm({ ...stockForm, qty: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="stock-unit">Unit</label>
++                    <input id="stock-unit" className={inputCls} value={stockForm.unit} onChange={(e) => setStockForm({ ...stockForm, unit: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="stock-par">Par level</label>
++                    <input id="stock-par" className={inputCls} inputMode="decimal" value={stockForm.par} onChange={(e) => setStockForm({ ...stockForm, par: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="stock-case">Case size</label>
++                    <input id="stock-case" className={inputCls} inputMode="decimal" value={stockForm.caseSize} onChange={(e) => setStockForm({ ...stockForm, caseSize: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="stock-cost">Cost per unit</label>
++                    <input id="stock-cost" className={inputCls} inputMode="decimal" value={stockForm.costPerUnit} onChange={(e) => setStockForm({ ...stockForm, costPerUnit: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="stock-expiry">Expiry / use-by</label>
++                    <input id="stock-expiry" type="date" className={inputCls} value={stockForm.expiryDate} onChange={(e) => setStockForm({ ...stockForm, expiryDate: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="stock-storage">Storage</label>
++                    <input id="stock-storage" className={inputCls} value={stockForm.storage} onChange={(e) => setStockForm({ ...stockForm, storage: e.target.value })} placeholder="Walk-in, dry store…" /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Save count</button>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Stock on hand</h3>
++                {board.stock.length === 0 && <p className="mt-2 text-sm">Nothing counted yet. Counts drive par ordering — stale counts are labelled, never refreshed for you.</p>}
++                <ul className="mt-2 space-y-2 text-sm">
++                  {board.stock.map((s: any) => (
++                    <li key={s.id} className="rounded border border-[#c9c5ba] bg-white px-3 py-2">
++                      <strong>{s.name}</strong> · {s.qty} {s.unit}
++                      {s.par != null && <> · par {s.par}</>}
++                      {s.stockValue != null && <> · value {money(s.stockValue)}</>}
++                      <br />
++                      <span className="text-xs text-[#5c574c]">
++                        {s.flags.length ? s.flags.join(' · ') : 'in stock'}
++                        {s.expiryDate && <> · use by {s.expiryDate}{s.daysToExpiry != null && ` (${s.daysToExpiry < 0 ? `${-s.daysToExpiry}d past` : `${s.daysToExpiry}d left`})`}</>}
++                        {' '}· counted {s.countedAt}{s.stale ? ' — stale count, recount before ordering' : ''}
++                        {s.storage && <> · {s.storage}</>}
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++                <button type="button" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}
++                  onClick={() => act('pass-po-generate', {})}>
++                  Draft orders from par
++                </button>
++                <p className="mt-1 text-xs text-[#5c574c]">Drafts only, grouped by supplier and rounded up to whole cases. Concord does not contact suppliers.</p>
++              </div>
++            </div>
++
++            <div className="space-y-4">
++              <div className="space-y-3">
++                <h3 className="font-bold uppercase tracking-wide">Purchase orders</h3>
++                {board.purchaseOrders.length === 0 && <div className={`${panel} p-4 text-sm`}>No orders yet. Count stock against par, then draft orders.</div>}
++                {[...board.purchaseOrders].reverse().map((po: any) => {
++                  const sup = board.suppliers.find((s: any) => s.id === po.supplierId);
++                  return (
++                    <article key={po.id} className={ticketCls}>
++                      <Clip />
++                      <h4 className="font-bold">Order · {sup?.name || 'Unassigned supplier'} <span className="text-xs font-semibold uppercase tracking-wide text-[#5b2a86]">{po.status.replace('-', ' ')}</span></h4>
++                      <p className="text-xs text-[#5c574c]">{po.basis} Supplier contacted by Concord: no.</p>
++                      <ul className="mt-2 space-y-2 text-sm">
++                        {po.lines.map((l: any) => {
++                          const key = `${po.id}:${l.stockId}`;
++                          const remaining = Math.round((l.qtyOrdered - l.receivedQty) * 100) / 100;
++                          return (
++                            <li key={l.stockId} className="rounded border border-[#e4e0d4] px-2 py-2">
++                              <strong>{l.name}</strong>: order {l.qtyOrdered} {l.unit}
++                              {l.cases != null && <> ({l.cases} case{l.cases === 1 ? '' : 's'} of {l.caseSize}; on hand {l.onHand}, par {l.par}, need {l.need})</>}
++                              {' '}· received {l.receivedQty}
++                              {remaining > 0 && po.status !== 'received' && (
++                                <span className="mt-1 flex flex-wrap items-end gap-2">
++                                  <span><label className={labelCls} htmlFor={`recv-${key}`}>Received qty</label>
++                                    <input id={`recv-${key}`} className={`${inputCls} w-24`} inputMode="decimal"
++                                      value={receiveQty[key] ?? String(remaining)}
++                                      onChange={(e) => setReceiveQty({ ...receiveQty, [key]: e.target.value })} /></span>
++                                  <span><label className={labelCls} htmlFor={`cost-${key}`}>New cost/unit (optional)</label>
++                                    <input id={`cost-${key}`} className={`${inputCls} w-28`} inputMode="decimal"
++                                      value={receiveCost[key] ?? ''}
++                                      onChange={(e) => setReceiveCost({ ...receiveCost, [key]: e.target.value })} /></span>
++                                  <button type="button" disabled={busy} className={btnQuiet}
++                                    onClick={() => act('pass-po-receive', { poId: po.id, lines: [{ stockId: l.stockId, receivedQty: numOrNull(receiveQty[key] ?? String(remaining)), newCostPerUnit: numOrNull(receiveCost[key] ?? '') ?? undefined }] })}>
++                                    Receive {l.name}
++                                  </button>
++                                </span>
++                              )}
++                            </li>
++                          );
++                        })}
++                      </ul>
++                      {po.status === 'draft' && (
++                        <button type="button" disabled={busy} className={`${btnQuiet} mt-3`}
++                          onClick={() => act('pass-po-mark-sent', { poId: po.id })}>
++                          I sent this myself — record as sent
++                        </button>
++                      )}
++                      {po.status === 'received' && <p className="mt-2 text-sm font-semibold text-[#3d1a5e]">Received in full and recorded — ticket spiked.</p>}
++                    </article>
++                  );
++                })}
++              </div>
++
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-waste-add', { item: wasteForm.item, qty: numOrNull(wasteForm.qty), unit: wasteForm.unit, reason: wasteForm.reason, costImpact: numOrNull(wasteForm.costImpact) ?? 0, date })
++                  .then((r) => r && setWasteForm({ item: '', qty: '', unit: 'kg', reason: 'spoilage', costImpact: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Waste log</h3>
++                <div className="mt-3 grid grid-cols-3 gap-3">
++                  <span><label className={labelCls} htmlFor="waste-item">Item</label>
++                    <input id="waste-item" className={inputCls} value={wasteForm.item} onChange={(e) => setWasteForm({ ...wasteForm, item: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="waste-qty">Qty</label>
++                    <input id="waste-qty" className={inputCls} inputMode="decimal" value={wasteForm.qty} onChange={(e) => setWasteForm({ ...wasteForm, qty: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="waste-unit">Unit</label>
++                    <input id="waste-unit" className={inputCls} value={wasteForm.unit} onChange={(e) => setWasteForm({ ...wasteForm, unit: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="waste-reason">Reason</label>
++                    <select id="waste-reason" className={inputCls} value={wasteForm.reason} onChange={(e) => setWasteForm({ ...wasteForm, reason: e.target.value })}>
++                      <option value="spoilage">Spoilage</option><option value="overproduction">Overproduction</option>
++                      <option value="prep_waste">Prep waste</option><option value="customer_return">Customer return</option><option value="other">Other</option>
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="waste-cost">Cost impact (your figure)</label>
++                    <input id="waste-cost" className={inputCls} inputMode="decimal" value={wasteForm.costImpact} onChange={(e) => setWasteForm({ ...wasteForm, costImpact: e.target.value })} /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Log waste</button>
++                <p className="mt-2 text-sm">
++                  Totals by unit: {Object.entries(board.waste.totalsByUnit).map(([u, q]: any) => `${q} ${u}`).join(' · ') || 'none logged'}
++                  {' '}· cost impact {money(board.waste.totalCostImpact)}
++                </p>
++                <p className="text-xs text-[#5c574c]">{board.waste.basis}</p>
++              </form>
++
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-temp-log', { area: tempForm.area, kind: tempForm.kind, tempF: numOrNull(tempForm.tempF), date })
++                  .then((r) => r && setTempForm({ area: '', kind: 'cold', tempF: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Temperature log</h3>
++                <div className="mt-3 grid grid-cols-3 gap-3">
++                  <span><label className={labelCls} htmlFor="temp-area">Unit / area</label>
++                    <input id="temp-area" className={inputCls} value={tempForm.area} onChange={(e) => setTempForm({ ...tempForm, area: e.target.value })} placeholder="Walk-in" required /></span>
++                  <span><label className={labelCls} htmlFor="temp-kind">Kind</label>
++                    <select id="temp-kind" className={inputCls} value={tempForm.kind} onChange={(e) => setTempForm({ ...tempForm, kind: e.target.value })}>
++                      <option value="cold">Cold (41 °F or below)</option><option value="hot">Hot hold (135 °F or above)</option>
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="temp-value">Reading °F</label>
++                    <input id="temp-value" className={inputCls} inputMode="decimal" value={tempForm.tempF} onChange={(e) => setTempForm({ ...tempForm, tempF: e.target.value })} required /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Log reading</button>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {[...board.temps].reverse().slice(0, 6).map((t: any) => (
++                    <li key={t.id}>{t.date} · {t.area} · {t.tempF} °F · <strong>{t.flag.replaceAll('-', ' ')}</strong></li>
++                  ))}
++                </ul>
++                <p className="mt-1 text-xs text-[#5c574c]">Reference points from the FDA Food Code. This log is your record; your health inspector has the final say — Concord does not certify food safety.</p>
++              </form>
++            </div>
++          </section>
++        )}
++
++        {room === 'prep' && (
++          <section aria-label="Prep" className="mt-4 grid gap-4 xl:grid-cols-[minmax(340px,460px)_1fr]">
++            <form className={`${panel} p-4`} onSubmit={(e) => {
++              e.preventDefault();
++              act('pass-prep-save', {
++                date: prepForm.date, covers: numOrNull(prepForm.covers),
++                tasks: prepForm.tasks.filter((t: any) => t.name.trim()).map((t: any) => ({
++                  name: t.name, station: t.station, qtyPerCover: numOrNull(t.qtyPerCover), unit: t.unit,
++                })),
++              }).then((r) => r && setPrepForm({ date, covers: '', tasks: [{ name: '', station: 'Larder', qtyPerCover: '', unit: 'portions' }] }));
++            }}>
++              <h3 className="font-bold uppercase tracking-wide">Prep list scaled to covers</h3>
++              <div className="mt-3 grid grid-cols-2 gap-3">
++                <span><label className={labelCls} htmlFor="prep-date">Prep date</label>
++                  <input id="prep-date" type="date" className={inputCls} value={prepForm.date} onChange={(e) => setPrepForm({ ...prepForm, date: e.target.value })} required /></span>
++                <span><label className={labelCls} htmlFor="prep-covers">Covers to prep for</label>
++                  <input id="prep-covers" className={inputCls} inputMode="numeric" value={prepForm.covers} onChange={(e) => setPrepForm({ ...prepForm, covers: e.target.value })} placeholder={`Book says ${tonight.covers} accepted`} required /></span>
++              </div>
++              <p className="mt-1 text-xs text-[#5c574c]">Tonight&apos;s book: {tonight.covers} accepted covers, {tonight.requestedCovers} requested. You choose the prep number — no forecast is invented.</p>
++              {prepForm.tasks.map((t: any, i: number) => (
++                <div key={i} className="mt-2 grid grid-cols-[1fr_110px_84px_84px] gap-1.5">
++                  <input aria-label={`Prep task ${i + 1} name`} className={inputCls} value={t.name} placeholder="Portion salmon"
++                    onChange={(e) => { const tasks = [...prepForm.tasks]; tasks[i] = { ...t, name: e.target.value }; setPrepForm({ ...prepForm, tasks }); }} />
++                  <input aria-label={`Prep task ${i + 1} station`} className={inputCls} value={t.station} placeholder="Station"
++                    onChange={(e) => { const tasks = [...prepForm.tasks]; tasks[i] = { ...t, station: e.target.value }; setPrepForm({ ...prepForm, tasks }); }} />
++                  <input aria-label={`Prep task ${i + 1} quantity per cover`} className={inputCls} inputMode="decimal" value={t.qtyPerCover} placeholder="Per cover"
++                    onChange={(e) => { const tasks = [...prepForm.tasks]; tasks[i] = { ...t, qtyPerCover: e.target.value }; setPrepForm({ ...prepForm, tasks }); }} />
++                  <input aria-label={`Prep task ${i + 1} unit`} className={inputCls} value={t.unit} placeholder="portions"
++                    onChange={(e) => { const tasks = [...prepForm.tasks]; tasks[i] = { ...t, unit: e.target.value }; setPrepForm({ ...prepForm, tasks }); }} />
++                </div>
++              ))}
++              <button type="button" className={`${btnLink} mt-2`}
++                onClick={() => setPrepForm({ ...prepForm, tasks: [...prepForm.tasks, { name: '', station: 'Hot line', qtyPerCover: '', unit: 'portions' }] })}>
++                Add prep task
++              </button>
++              <br />
++              <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Save prep list</button>
++            </form>
++            <div className="space-y-3">
++              {board.prepLists.length === 0 && <div className={`${panel} p-4 text-sm`}>No prep lists yet. One list, one state — the rail ticket and this room always agree.</div>}
++              {[...board.prepLists].reverse().map((p: any) => (
++                <article key={p.id} className={ticketCls}>
++                  <Clip />
++                  <h3 className="font-bold">Prep · {p.date} · {p.covers} covers <span className="text-xs font-semibold uppercase tracking-wide text-[#5b2a86]">{p.doneCount} of {p.tasks.length} done{p.status === 'finished' ? ' — finished, spiked' : ''}</span></h3>
++                  {[...new Set(p.tasks.map((t: any) => t.station))].map((station: any) => (
++                    <div key={station} className="mt-2">
++                      <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5c574c]">{station}</p>
++                      <ul className="mt-1 space-y-1">
++                        {p.tasks.map((t: any, i: number) => t.station !== station ? null : (
++                          <li key={i}>
++                            <label className="flex items-center gap-2 text-sm">
++                              <input type="checkbox" checked={prepOverride[`${p.id}:${i}`] ?? t.done} className="h-5 w-5 accent-[#5b2a86]"
++                                aria-label={`${t.name} done`}
++                                onChange={async (e) => {
++                                  const key = `${p.id}:${i}`; const want = e.target.checked;
++                                  setPrepOverride((o) => ({ ...o, [key]: want }));
++                                  const r = await act('pass-prep-toggle', { prepId: p.id, taskIndex: i, done: want });
++                                  if (!r) setPrepOverride((o) => { const n = { ...o }; delete n[key]; return n; });
++                                }} />
++                              <span className={(prepOverride[`${p.id}:${i}`] ?? t.done) ? 'line-through opacity-60' : ''}>
++                                {t.name}{t.scaledQty != null && <> — {t.scaledQty} {t.unit} <span className="text-xs text-[#5c574c]">({t.qtyPerCover} per cover × {p.covers})</span></>}
++                              </span>
++                            </label>
++                          </li>
++                        ))}
++                      </ul>
++                    </div>
++                  ))}
++                </article>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'floor' && (
++          <section aria-label="Floor and book" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Floor plan · {board.tables.length} tables · {tonight.seatsTotal} seats</h3>
++                {board.tables.length === 0 && <p className="mt-2 text-sm">No tables yet — the count above and the plan below always agree because they read the same records.</p>}
++                <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
++                  {board.tables.map((t: any) => (
++                    <li key={t.id} className={`rounded border px-3 py-3 text-sm ${t.status === 'occupied' ? 'border-[#5b2a86] bg-[#efe9f7]' : 'border-[#c9c5ba] bg-white'}`}>
++                      <strong className="text-base">{t.label}</strong><br />
++                      seats {t.seats} · {t.section}<br />
++                      <span className="font-semibold">{t.status.replace('-', ' ')}</span>
++                      {t.status === 'needs-clearing' && (
++                        <button type="button" disabled={busy} className={`${btnLink} block mt-1`}
++                          onClick={() => act('pass-table-save', { id: t.id, label: t.label, seats: t.seats, section: t.section, status: 'free' }, `${t.label} cleared and free.`)}>
++                          Mark {t.label} cleared
++                        </button>
++                      )}
++                    </li>
++                  ))}
++                </ul>
++                <form className="mt-4 grid grid-cols-4 gap-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act('pass-table-save', { label: tableForm.label, seats: numOrNull(tableForm.seats), section: tableForm.section }, 'Table saved on the floor plan.')
++                    .then((r) => r && setTableForm({ label: '', seats: '4', section: 'Main' }));
++                }}>
++                  <span><label className={labelCls} htmlFor="table-label">Table label</label>
++                    <input id="table-label" className={inputCls} value={tableForm.label} onChange={(e) => setTableForm({ ...tableForm, label: e.target.value })} placeholder="T5" required /></span>
++                  <span><label className={labelCls} htmlFor="table-seats">Seats</label>
++                    <input id="table-seats" className={inputCls} inputMode="numeric" value={tableForm.seats} onChange={(e) => setTableForm({ ...tableForm, seats: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="table-section">Section</label>
++                    <input id="table-section" className={inputCls} value={tableForm.section} onChange={(e) => setTableForm({ ...tableForm, section: e.target.value })} /></span>
++                  <span className="flex items-end"><button type="submit" disabled={busy} className={btnQuiet}>Add table</button></span>
++                </form>
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Walk-in waitlist</h3>
++                <form className="mt-3 grid grid-cols-4 gap-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act('pass-waitlist-add', { guest: waitForm.guest, partySize: numOrNull(waitForm.partySize), quotedWaitMin: numOrNull(waitForm.quoted) ?? undefined }, 'Party on the waitlist.')
++                    .then((r) => r && setWaitForm({ guest: '', partySize: '2', quoted: '' }));
++                }}>
++                  <span><label className={labelCls} htmlFor="wait-guest">Guest</label>
++                    <input id="wait-guest" className={inputCls} value={waitForm.guest} onChange={(e) => setWaitForm({ ...waitForm, guest: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="wait-party">Party size</label>
++                    <input id="wait-party" className={inputCls} inputMode="numeric" value={waitForm.partySize} onChange={(e) => setWaitForm({ ...waitForm, partySize: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="wait-quoted">Wait you quoted (min, optional)</label>
++                    <input id="wait-quoted" className={inputCls} inputMode="numeric" value={waitForm.quoted} onChange={(e) => setWaitForm({ ...waitForm, quoted: e.target.value })} placeholder="Blank = none quoted" /></span>
++                  <span className="flex items-end"><button type="submit" disabled={busy} className={btnQuiet}>Add to waitlist</button></span>
++                </form>
++                <ul className="mt-3 space-y-2 text-sm">
++                  {board.waitlist.map((w: any) => (
++                    <li key={w.id} className="flex flex-wrap items-center gap-2 rounded border border-[#c9c5ba] bg-white px-3 py-2">
++                      <strong>{w.guest}</strong> · {w.partySize} · <span className="text-[#5c574c]">{w.waitNote}</span>
++                      <span className="ml-auto flex gap-2">
++                        <button type="button" disabled={busy} className={btnQuiet}
++                          onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'seated' }, `${w.guest} seated and recorded — ticket spiked.`)}>Seat {w.guest}</button>
++                        <button type="button" disabled={busy} className={btnLink}
++                          onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'left' }, `${w.guest} marked as left.`)}>Left</button>
++                      </span>
++                    </li>
++                  ))}
++                  {board.waitlist.length === 0 && <li className="text-[#5c574c]">Nobody waiting. Waits are only ever what the host quoted — never position × minutes.</li>}
++                </ul>
++              </div>
++            </div>
++
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-booking-create', {
++                  guest: bookingForm.guest, partySize: numOrNull(bookingForm.partySize),
++                  date: bookingForm.date, time: bookingForm.time,
++                  tableId: bookingForm.tableId || undefined, notes: bookingForm.notes,
++                }).then((r) => r && setBookingForm({ guest: '', partySize: '2', date, time: '19:00', tableId: '', notes: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">New booking request</h3>
++                <div className="mt-3 grid grid-cols-3 gap-3">
++                  <span><label className={labelCls} htmlFor="booking-guest">Guest name</label>
++                    <input id="booking-guest" className={inputCls} value={bookingForm.guest} onChange={(e) => setBookingForm({ ...bookingForm, guest: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="booking-party">Party size</label>
++                    <input id="booking-party" className={inputCls} inputMode="numeric" value={bookingForm.partySize} onChange={(e) => setBookingForm({ ...bookingForm, partySize: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="booking-table">Table (optional)</label>
++                    <select id="booking-table" className={inputCls} value={bookingForm.tableId} onChange={(e) => setBookingForm({ ...bookingForm, tableId: e.target.value })}>
++                      <option value="">Assign on accept</option>
++                      {board.tables.map((t: any) => <option key={t.id} value={t.id}>{t.label} · seats {t.seats}</option>)}
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="booking-date">Date</label>
++                    <input id="booking-date" type="date" className={inputCls} value={bookingForm.date} onChange={(e) => setBookingForm({ ...bookingForm, date: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="booking-time">Time</label>
++                    <input id="booking-time" type="time" className={inputCls} value={bookingForm.time} onChange={(e) => setBookingForm({ ...bookingForm, time: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="booking-notes">Notes</label>
++                    <input id="booking-notes" className={inputCls} value={bookingForm.notes} onChange={(e) => setBookingForm({ ...bookingForm, notes: e.target.value })} placeholder="Allergy, occasion…" /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Add booking request</button>
++                <p className="mt-1 text-xs text-[#5c574c]">Lands as requested. It is only a reservation when you accept it. No deposit or payment is taken.</p>
++              </form>
++
++              <div className="space-y-3">
++                <h3 className="font-bold uppercase tracking-wide">The book · {date} · {tonight.covers} accepted covers</h3>
++                {board.bookings.length === 0 && <div className={`${panel} p-4 text-sm`}>No bookings for {date} yet.</div>}
++                {board.bookings.map((b: any) => {
++                  const table = board.tables.find((t: any) => t.id === b.tableId);
++                  return (
++                    <article key={b.id} className={ticketCls}>
++                      <Clip />
++                      <div className="flex flex-wrap items-baseline justify-between gap-2">
++                        <h4 className="font-bold">{b.time} · {b.guest} · {b.partySize} covers</h4>
++                        <span className="text-xs font-bold uppercase tracking-wide text-[#5b2a86]">{b.status}</span>
++                      </div>
++                      <p className="text-sm text-[#3d3a31]">
++                        {table ? `Table ${table.label} (seats ${table.seats})` : 'No table assigned'}
++                        {b.source === 'guest-request' && ' · guest request from your page'}
++                        {b.source === 'import' && ' · imported'}
++                        {b.notes && <> · {b.notes}</>}
++                      </p>
++                      {b.status === 'requested' && <p className="text-xs font-semibold text-[#8c2f24]">Requested — not accepted yet. The guest does not have a table until you accept.</p>}
++                      <div className="mt-2 flex flex-wrap items-end gap-2">
++                        {b.status === 'requested' && (
++                          <>
++                            <span><label className={labelCls} htmlFor={`accept-table-${b.id}`}>Seat at table</label>
++                              <select id={`accept-table-${b.id}`} className={`${inputCls} w-40`}
++                                value={acceptTable[b.id] ?? b.tableId ?? ''}
++                                onChange={(e) => setAcceptTable({ ...acceptTable, [b.id]: e.target.value })}>
++                                <option value="">No table yet</option>
++                                {board.tables.map((t: any) => <option key={t.id} value={t.id}>{t.label} · seats {t.seats}</option>)}
++                              </select></span>
++                            <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: PURPLE }}
++                              onClick={() => act('pass-booking-transition', { bookingId: b.id, to: 'accepted', tableId: acceptTable[b.id] || b.tableId || undefined }, `Accepted: ${b.guest}. Now it is a reservation.`)}>
++                              Accept {b.guest}
++                            </button>
++                          </>
++                        )}
++                        {b.status === 'accepted' && (
++                          <>
++                            <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: PURPLE }}
++                              onClick={() => act('pass-booking-transition', { bookingId: b.id, to: 'seated' })}>
++                              Seat {b.guest}
++                            </button>
++                            <button type="button" disabled={busy} className={btnQuiet}
++                              onClick={() => act('pass-booking-calendar', { bookingId: b.id })}>
++                              Add to Calendar
++                            </button>
++                            <button type="button" disabled={busy} className={btnLink}
++                              onClick={() => act('pass-booking-transition', { bookingId: b.id, to: 'no-show' }, `${b.guest} marked no-show. No fee is charged here.`)}>
++                              No-show
++                            </button>
++                          </>
++                        )}
++                        {b.status === 'seated' && (
++                          <button type="button" disabled={busy} className={btnQuiet}
++                            onClick={() => act('pass-booking-transition', { bookingId: b.id, to: 'completed' }, `${b.guest} completed — table needs clearing. Their visit can now be reviewed on your page.`)}>
++                            Complete {b.guest}
++                          </button>
++                        )}
++                        {['requested', 'accepted'].includes(b.status) && (
++                          <button type="button" disabled={busy} className={btnLink}
++                            onClick={() => act('pass-booking-transition', { bookingId: b.id, to: 'cancelled' }, `Booking cancelled: ${b.guest}.`)}>
++                            Cancel
++                          </button>
++                        )}
++                        {b.calendar?.confirmed && <span className="text-xs text-[#5c574c]">In Calendar (event {b.calendar.eventId}).</span>}
++                      </div>
++                    </article>
++                  );
++                })}
++              </div>
++            </div>
++          </section>
++        )}
++
++        {room === 'schedule' && (
++          <section aria-label="Schedule" className="mt-4 grid gap-4 xl:grid-cols-[minmax(340px,460px)_1fr]">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-shift-save', {
++                  staffName: shiftForm.staffName, station: shiftForm.station, date: shiftForm.date,
++                  start: shiftForm.start, end: shiftForm.end, ratePerHour: numOrNull(shiftForm.rate) ?? undefined,
++                }).then((r) => r && setShiftForm({ ...shiftForm, staffName: '' }));
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Record a shift</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="shift-name">Staff name</label>
++                    <input id="shift-name" className={inputCls} value={shiftForm.staffName} onChange={(e) => setShiftForm({ ...shiftForm, staffName: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="shift-station">Station</label>
++                    <input id="shift-station" className={inputCls} value={shiftForm.station} onChange={(e) => setShiftForm({ ...shiftForm, station: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="shift-date">Date</label>
++                    <input id="shift-date" type="date" className={inputCls} value={shiftForm.date} onChange={(e) => setShiftForm({ ...shiftForm, date: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="shift-rate">Rate per hour (optional)</label>
++                    <input id="shift-rate" className={inputCls} inputMode="decimal" value={shiftForm.rate} onChange={(e) => setShiftForm({ ...shiftForm, rate: e.target.value })} placeholder="Blank = no labour cost shown" /></span>
++                  <span><label className={labelCls} htmlFor="shift-start">Start</label>
++                    <input id="shift-start" type="time" className={inputCls} value={shiftForm.start} onChange={(e) => setShiftForm({ ...shiftForm, start: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="shift-end">End</label>
++                    <input id="shift-end" type="time" className={inputCls} value={shiftForm.end} onChange={(e) => setShiftForm({ ...shiftForm, end: e.target.value })} required /></span>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Save shift</button>
++                <p className="mt-1 text-xs text-[#5c574c]">Recorded shifts only — not payroll, no pay is calculated for payment or sent, and no hours-law claim is made. Punches and pay live in HR.</p>
++              </form>
++              <div className={`${panel} p-4 text-sm`}>
++                <h3 className="font-bold uppercase tracking-wide">Labour against sales</h3>
++                <p className="mt-2">
++                  {board.schedule.shifts} shifts · {board.schedule.hours} hours · labour cost from entered rates {money(board.schedule.labourCostKnown)}
++                  {board.schedule.labourPct != null
++                    ? <> · <strong>{board.schedule.labourPct}%</strong> of entered sales</>
++                    : ' · labour % not shown'}
++                </p>
++                <p className="mt-1 text-xs text-[#5c574c]">{board.schedule.basis}</p>
++                {settingsForm && (
++                  <form className="mt-3 grid grid-cols-2 gap-3" onSubmit={(e) => {
++                    e.preventDefault();
++                    act('pass-settings-save', { weekSales: numOrNull(String(settingsForm.weekSales)) ?? 0, weekSalesBasis: settingsForm.weekSalesBasis }, 'Sales figure saved with its basis.');
++                  }}>
++                    <span><label className={labelCls} htmlFor="week-sales">Sales for the period</label>
++                      <input id="week-sales" className={inputCls} inputMode="decimal" value={settingsForm.weekSales}
++                        onChange={(e) => setSettingsForm({ ...settingsForm, weekSales: e.target.value })} placeholder="Your figure" /></span>
++                    <span><label className={labelCls} htmlFor="week-sales-basis">Which period / source</label>
++                      <input id="week-sales-basis" className={inputCls} value={settingsForm.weekSalesBasis}
++                        onChange={(e) => setSettingsForm({ ...settingsForm, weekSalesBasis: e.target.value })} placeholder="Week of … from till report" /></span>
++                    <button type="submit" disabled={busy} className={btnQuiet}>Save sales figure</button>
++                  </form>
++                )}
++                <p className="mt-3 text-xs text-[#5c574c]">
++                  Ecosystem: <Link className="underline" href="/lenses/hr">HR Punch Clock</Link> for punches and pay (link only — shifts recorded here are not sent there automatically).
++                </p>
++              </div>
++            </div>
++            <div className={`${panel} p-4`}>
++              <h3 className="font-bold uppercase tracking-wide">Shifts by station</h3>
++              {board.shifts.length === 0 && <p className="mt-2 text-sm">No shifts recorded. Add who is on which station, and a rate only if you want labour cost shown.</p>}
++              {[...new Set(board.shifts.map((s: any) => s.station || 'Unassigned'))].map((station: any) => (
++                <div key={station} className="mt-3">
++                  <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5c574c]">{station}</p>
++                  <ul className="mt-1 space-y-1 text-sm">
++                    {board.shifts.filter((s: any) => (s.station || 'Unassigned') === station)
++                      .sort((a: any, b: any) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))
++                      .map((s: any) => (
++                        <li key={s.id} className="flex flex-wrap gap-2 rounded border border-[#e4e0d4] bg-white px-3 py-2">
++                          <strong>{s.staffName}</strong> · {s.date} {s.start}–{s.end} · {s.hours}h
++                          <span className="text-[#5c574c]">{s.labourCost == null ? 'no rate entered — labour cost unknown' : `labour ${money(s.labourCost)} at ${money(s.ratePerHour)}/h entered`}</span>
++                          <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
++                            onClick={() => act('pass-shift-delete', { id: s.id }, `Shift deleted: ${s.staffName} ${s.date}.`)}>Delete</button>
++                        </li>
++                      ))}
++                  </ul>
++                </div>
++              ))}
++            </div>
++          </section>
++        )}
++
++        {room === 'page' && settingsForm && (
++          <section aria-label="Restaurant page and reviews" className="mt-4 grid gap-4 xl:grid-cols-2">
++            <div className="space-y-4">
++              <form className={`${panel} p-4`} onSubmit={(e) => {
++                e.preventDefault();
++                act('pass-settings-save', {
++                  name: settingsForm.name, currency: settingsForm.currency || '',
++                  hours: settingsForm.hours, address: settingsForm.address, cuisine: settingsForm.cuisine,
++                  targetFoodCostPct: numOrNull(settingsForm.target) ?? undefined,
++                  published: settingsForm.published,
++                }, settingsForm.published ? 'Page published in this app — preview on the right is what guests see here.' : 'Page settings saved. Page stays unpublished.');
++              }}>
++                <h3 className="font-bold uppercase tracking-wide">Your restaurant page</h3>
++                <div className="mt-3 grid grid-cols-2 gap-3">
++                  <span><label className={labelCls} htmlFor="page-name">Restaurant name</label>
++                    <input id="page-name" className={inputCls} value={settingsForm.name} onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })} placeholder="Name your restaurant" /></span>
++                  <span><label className={labelCls} htmlFor="page-currency">Currency code you use</label>
++                    <input id="page-currency" className={inputCls} value={settingsForm.currency} maxLength={3}
++                      onChange={(e) => setSettingsForm({ ...settingsForm, currency: e.target.value.toUpperCase() })} placeholder="USD" /></span>
++                  <span><label className={labelCls} htmlFor="page-cuisine">Cuisine</label>
++                    <input id="page-cuisine" className={inputCls} value={settingsForm.cuisine} onChange={(e) => setSettingsForm({ ...settingsForm, cuisine: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="page-hours">Hours (your words)</label>
++                    <input id="page-hours" className={inputCls} value={settingsForm.hours} onChange={(e) => setSettingsForm({ ...settingsForm, hours: e.target.value })} placeholder="Tue–Sat 17:00–22:00" /></span>
++                  <span className="col-span-2"><label className={labelCls} htmlFor="page-address">Address</label>
++                    <input id="page-address" className={inputCls} value={settingsForm.address} onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })} /></span>
++                  <span><label className={labelCls} htmlFor="page-target">Default target food cost %</label>
++                    <input id="page-target" className={inputCls} inputMode="decimal" value={settingsForm.target} onChange={(e) => setSettingsForm({ ...settingsForm, target: e.target.value })} /></span>
++                  <label className="flex items-end gap-2 pb-2 text-sm font-medium">
++                    <input type="checkbox" className="h-5 w-5 accent-[#5b2a86]" checked={settingsForm.published}
++                      onChange={(e) => setSettingsForm({ ...settingsForm, published: e.target.checked })} />
++                    Publish page in this app
++                  </label>
++                </div>
++                <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Save page</button>
++                <p className="mt-1 text-xs text-[#5c574c]">Publishing shows the preview here and lets guest requests land in your book as requested. A signed-out public page and photo uploads are not built yet — listed below, not implied.</p>
++              </form>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Guest preview {board.settings.published ? '(published)' : '(not published)'}</h3>
++                <p className="mt-2 text-xl font-bold">{board.settings.name || 'Your restaurant'}</p>
++                <p className="text-sm text-[#3d3a31]">
++                  {[board.settings.cuisine, board.settings.hours, board.settings.address].filter(Boolean).join(' · ') || 'Add cuisine, hours and address so guests see the right details.'}
++                </p>
++                <p className="mt-1 text-sm">
++                  {board.reviewsSummary.average != null
++                    ? <><strong>{board.reviewsSummary.average} of 5</strong> from {board.reviewsSummary.count} verified-visit review{board.reviewsSummary.count === 1 ? '' : 's'} on this page.</>
++                    : 'No verified-visit reviews yet — no rating is shown rather than an invented one.'}
++                </p>
++                <ul className="mt-3 space-y-2">
++                  {board.dishes.map((d: any) => (
++                    <li key={d.id} className="rounded border border-[#e4e0d4] bg-white px-3 py-2 text-sm">
++                      <span className="flex justify-between gap-2"><strong>{d.name}</strong><span>{d.price == null ? 'price not listed' : money(d.price)}</span></span>
++                      <AllergenLine dish={d} />
++                      {d.nutrition && <span className="text-xs text-[#5c574c]">{d.nutrition.kcal} kcal · source: {d.nutrition.source}</span>}
++                    </li>
++                  ))}
++                  {board.dishes.length === 0 && <li className="text-sm text-[#5c574c]">Menu is empty — dishes you cost appear here with allergens named.</li>}
++                </ul>
++                <form className="mt-4 border-t border-[#d5d1c6] pt-3" onSubmit={(e) => {
++                  e.preventDefault();
++                  act('pass-booking-create', {
++                    guest: guestForm.guest, partySize: numOrNull(guestForm.partySize),
++                    date: guestForm.date, time: guestForm.time, notes: guestForm.notes, source: 'guest-request',
++                  }).then((r) => r && setGuestForm({ guest: '', partySize: '2', date, time: '19:00', notes: '' }));
++                }}>
++                  <h4 className="font-bold">Request a table</h4>
++                  <div className="mt-2 grid grid-cols-3 gap-2">
++                    <span><label className={labelCls} htmlFor="guest-name">Your name</label>
++                      <input id="guest-name" className={inputCls} value={guestForm.guest} onChange={(e) => setGuestForm({ ...guestForm, guest: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="guest-party">Party size</label>
++                      <input id="guest-party" className={inputCls} inputMode="numeric" value={guestForm.partySize} onChange={(e) => setGuestForm({ ...guestForm, partySize: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="guest-date">Date</label>
++                      <input id="guest-date" type="date" className={inputCls} value={guestForm.date} onChange={(e) => setGuestForm({ ...guestForm, date: e.target.value })} required /></span>
++                    <span><label className={labelCls} htmlFor="guest-time">Time</label>
++                      <input id="guest-time" type="time" className={inputCls} value={guestForm.time} onChange={(e) => setGuestForm({ ...guestForm, time: e.target.value })} required /></span>
++                    <span className="col-span-2"><label className={labelCls} htmlFor="guest-notes">Notes for the kitchen</label>
++                      <input id="guest-notes" className={inputCls} value={guestForm.notes} onChange={(e) => setGuestForm({ ...guestForm, notes: e.target.value })} placeholder="Allergies, occasion…" /></span>
++                  </div>
++                  <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PURPLE }}>Send table request</button>
++                  <p className="mt-1 text-xs text-[#5c574c]">A request, not a reservation — the restaurant accepts it in the book. No payment or deposit is taken.</p>
++                </form>
++              </div>
++            </div>
++
++            <div className="space-y-4">
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Reviews on your page</h3>
++                <p className="mt-1 text-xs text-[#5c574c]">{board.reviewsSummary.basis}
++                  {board.reviewsSummary.legacyUnverifiedCount > 0 && <> {board.reviewsSummary.legacyUnverifiedCount} legacy unverified review(s) shown below, excluded.</>}</p>
++                <form className="mt-3 grid grid-cols-3 gap-2" onSubmit={(e) => {
++                  e.preventDefault();
++                  act('pass-review-create', { bookingId: reviewForm.bookingId, rating: numOrNull(reviewForm.rating), text: reviewForm.text }, 'Review recorded from a completed visit.')
++                    .then((r) => r && setReviewForm({ bookingId: '', rating: '5', text: '' }));
++                }}>
++                  <span><label className={labelCls} htmlFor="review-booking">Completed visit</label>
++                    <select id="review-booking" className={inputCls} value={reviewForm.bookingId} onChange={(e) => setReviewForm({ ...reviewForm, bookingId: e.target.value })} required>
++                      <option value="">Choose a completed booking</option>
++                      {board.allBookings.filter((b: any) => b.status === 'completed').map((b: any) => (
++                        <option key={b.id} value={b.id}>{b.date} {b.time} · {b.guest} · {b.partySize}</option>
++                      ))}
++                    </select></span>
++                  <span><label className={labelCls} htmlFor="review-rating">Rating 1–5</label>
++                    <input id="review-rating" className={inputCls} inputMode="numeric" min={1} max={5} value={reviewForm.rating} onChange={(e) => setReviewForm({ ...reviewForm, rating: e.target.value })} required /></span>
++                  <span><label className={labelCls} htmlFor="review-text">Review text</label>
++                    <input id="review-text" className={inputCls} value={reviewForm.text} onChange={(e) => setReviewForm({ ...reviewForm, text: e.target.value })} required /></span>
++                  <button type="submit" disabled={busy} className={btnQuiet}>Record review</button>
++                </form>
++                <div className="mt-3 space-y-3">
++                  {board.reviews.length === 0 && <p className="text-sm">No reviews yet. A review can only follow a completed booking — owners cannot review themselves into a rating.</p>}
++                  {[...board.reviews].reverse().map((r: any) => (
++                    <article key={r.id} className={ticketCls}>
++                      <Clip />
++                      <p className="font-bold">{r.rating} of 5 · {r.guest}</p>
++                      <p className="text-sm">{r.text}</p>
++                      <p className="mt-1 text-xs text-[#5c574c]">{r.verifiedVisitBasis}</p>
++                      {r.reply
++                        ? <p className="mt-2 rounded bg-[#efe9f7] px-3 py-2 text-sm"><strong>Owner reply:</strong> {r.reply.text}</p>
++                        : (
++                          <form className="mt-2 flex gap-2" onSubmit={(e) => {
++                            e.preventDefault();
++                            act('pass-review-reply', { reviewId: r.id, text: replyText[r.id] || '' });
++                          }}>
++                            <span className="flex-1"><label className={labelCls} htmlFor={`reply-${r.id}`}>Your reply</label>
++                              <input id={`reply-${r.id}`} className={inputCls} value={replyText[r.id] || ''}
++                                onChange={(e) => setReplyText({ ...replyText, [r.id]: e.target.value })} required /></span>
++                            <span className="flex items-end">
++                              <button type="submit" disabled={busy} className={btnMain} style={{ backgroundColor: PURPLE }}>Post reply</button>
++                            </span>
++                          </form>
++                        )}
++                    </article>
++                  ))}
++                </div>
++              </div>
++
++              <div className={`${panel} p-4`}>
++                <h3 className="font-bold uppercase tracking-wide">Your records in and out</h3>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy} className={btnQuiet} onClick={() => download('json')}>Export everything (JSON)</button>
++                  <button type="button" disabled={busy} className={btnQuiet} onClick={() => download('csv')}>Export menu costs (CSV)</button>
++                  <button type="button" disabled={busy} className={btnQuiet}
++                    onClick={() => act('pass-legacy-import', {})}>
++                    Bring in older Food records
++                  </button>
++                </div>
++                <p className="mt-1 text-xs text-[#5c574c]">Older floor tables, diner bookings and page reviews copy in once and dedupe on re-run. Legacy bookings land as requested; legacy reviews stay labelled unverified. Originals are untouched.</p>
++                <form className="mt-4" onSubmit={(e) => { e.preventDefault(); doImport(); }}>
++                  <div className="grid grid-cols-[160px_1fr] gap-2">
++                    <span><label className={labelCls} htmlFor="import-kind">Import kind</label>
++                      <select id="import-kind" className={inputCls} value={importForm.kind} onChange={(e) => setImportForm({ ...importForm, kind: e.target.value })}>
++                        <option value="bookings">Bookings</option><option value="dishes">Dishes</option><option value="stock">Stock</option>
++                      </select></span>
++                    <span><label className={labelCls} htmlFor="import-text">Rows — JSON list or CSV with header</label>
++                      <textarea id="import-text" className={inputCls} rows={4} value={importForm.text}
++                        onChange={(e) => setImportForm({ ...importForm, text: e.target.value })}
++                        placeholder={'guest,partySize,date,time\nExample Guest,2,2026-12-31,19:00'} /></span>
++                  </div>
++                  <button type="submit" disabled={busy} className={`${btnQuiet} mt-2`}>Import rows</button>
++                  <p className="mt-1 text-xs text-[#5c574c]">Duplicates are skipped and rejected rows are named with reasons. Imported bookings land as requested; imported dishes keep allergens unknown until you declare them.</p>
++                </form>
++                <h4 className="mt-4 font-bold uppercase tracking-wide text-sm">Recent recorded actions</h4>
++                <ul className="mt-1 space-y-1 text-xs text-[#3d3a31]">
++                  {board.audit.slice(0, 8).map((a: any) => (
++                    <li key={a.id}>{a.at.slice(0, 16).replace('T', ' ')} · {a.detail}{a.spiked ? ' · spiked' : ''}</li>
++                  ))}
++                  {board.audit.length === 0 && <li>Nothing recorded yet.</li>}
++                </ul>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-8 border-t border-[#c9c5ba] pt-3 text-xs text-[#5c574c]">
++          <p>
++            Ecosystem: <Link className="underline" href="/lenses/calendar">Calendar</Link> (accepted bookings transfer with dedupe, verified above) ·{' '}
++            <Link className="underline" href="/lenses/hr">HR Punch Clock</Link> (link only — shifts are not sent automatically) ·{' '}
++            <Link className="underline" href="/lenses/food">Food Counter</Link> (link only — home cooking stays there; older records import explicitly in Page).
++          </p>
++          <p className="mt-1">
++            Not built / unsurfaced, named: payments, deposits, POS and delivery ordering (money off); signed-out public page and photo uploads;
++            public restaurant directory, rankings, tips, check-ins and collections from the old Yelp-style surface; brewery finder;
++            staff roles/permissions beyond this operator account; supplier messaging (orders are your records).
++            Manifest entry for /lenses/restaurant is held for the Home pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/restaurant-pass.test.tsx b/concord-frontend/tests/restaurant-pass.test.tsx
+new file mode 100644
+index 0000000000..8ed8bc45f1
+--- /dev/null
++++ b/concord-frontend/tests/restaurant-pass.test.tsx
+@@ -0,0 +1,92 @@
++import React from 'react';
++import { fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import ThePass from '@/components/restaurant/ThePass';
++
++const today = (() => {
++  const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
++})();
++
++const board = {
++  date: today,
++  settings: { name: 'TEST Bistro', currency: 'USD', targetFoodCostPct: 30, hours: 'Tue–Sat 17:00–22:00', address: '', cuisine: 'Test', published: true, weekSales: null, weekSalesBasis: '' },
++  dishes: [{
++    id: 'd1', name: 'TEST Salmon', kind: 'food', section: 'Mains', price: 24, plateCost: 6.58,
++    foodCostPct: 27.42, costStatus: 'on-target', targetFoodCostPct: 30, suggestedPrice: 21.93,
++    allergenStatus: 'declared', allergens: ['fish', 'milk'],
++    allergenNote: 'Declared by the operator: fish, milk. Cross-contact is not guaranteed — ask the kitchen.',
++    lines: [{ name: 'Salmon', qty: 6, unit: 'oz', costPerUnit: 0.875, yieldPct: 85, lineCost: 6.18 }],
++    unknownCostLines: [], quadrant: null, quadrantBasis: 'Menu engineering needs at least 4 dishes with recorded sales counts and margins.',
++    nutrition: null, salesCount: null,
++  }],
++  tables: [{ id: 't1', label: 'T1', seats: 4, section: 'Main', status: 'free', bookingId: null }],
++  bookings: [{ id: 'b1', guest: 'TEST Guest', partySize: 2, date: today, time: '19:00', tableId: 't1', status: 'requested', source: 'guest-request', notes: '', calendar: null }],
++  allBookings: [],
++  waitlist: [], suppliers: [], stock: [], purchaseOrders: [], prepLists: [], shifts: [],
++  reviews: [], temps: [],
++  tonight: { covers: 0, requestedCovers: 2, tablesTotal: 1, tablesOccupied: 0, tablesFree: 1, seatsTotal: 4, ticketsNeedYou: 1, basis: 'Covers count accepted and seated bookings for this date only; requested covers are shown separately.' },
++  tickets: [{ id: 't_b1', kind: 'booking', refId: 'b1', title: 'TEST Guest · 2 · 19:00', detail: 'Booking requested — not accepted yet', needsYou: true }],
++  spiked: [], audit: [],
++  reviewsSummary: { count: 0, average: null, legacyUnverifiedCount: 0, basis: 'Own-page reviews from verified visits (completed bookings) only. No imported ratings.' },
++  schedule: { shifts: 0, hours: 0, labourCostKnown: 0, shiftsWithoutRate: 0, labourPct: null, basis: 'Recorded shifts only — not payroll.' },
++  waste: { entries: [], totalsByUnit: {}, totalCostImpact: 0, basis: 'Waste quantities are totalled per unit, never mixed.' },
++  allergens: ['milk', 'egg', 'fish', 'sesame'],
++  note: 'Operator records only. No payments are taken here, bookings are requested until you accept them, and Concord does not contact suppliers or guests.',
++};
++
++function mockAll() {
++  lensRun.mockImplementation(async (_d: string, name: string) => {
++    if (name === 'pass-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: { note: 'Saved — recorded.' } } };
++  });
++}
++
++describe('Restaurant The Pass', () => {
++  beforeEach(() => { lensRun.mockReset(); mockAll(); });
++
++  it('rooms once, rail ticket + spike, tonight counts reconcile, no LIVE/payment/Google copy', async () => {
++    render(<ThePass />);
++    for (const room of ['Pass', 'Menu & Costs', 'Ordering', 'Prep', 'Floor', 'Schedule', 'Page']) {
++      expect(await screen.findByRole('button', { name: room })).toBeTruthy();
++    }
++    expect(await screen.findByText(/Tonight: 0 covers accepted/)).toBeTruthy();
++    expect(screen.getByText(/2 more requested, not accepted/)).toBeTruthy();
++    expect(screen.getByText(/1 tables \(0 occupied, 1 free\)/)).toBeTruthy();
++    expect(screen.getByText('TEST Guest · 2 · 19:00')).toBeTruthy();
++    expect(screen.getByText(/Spiked = done and recorded/)).toBeTruthy();
++    const text = document.body.textContent || '';
++    expect(text).not.toMatch(/\bLIVE\b|Last sync|Google rating|pay now|checkout/i);
++    expect(text).toMatch(/No payments are taken here/);
++  });
++
++  it('menu room: plate cost traceable, allergens in words, unknown never on-target copy', async () => {
++    render(<ThePass />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Menu & Costs' }));
++    expect(await screen.findByText(/plate 6\.58 USD · price 24\.00 USD · 27\.42% vs 30% target/)).toBeTruthy();
++    expect(screen.getByText(/Allergens declared: fish, milk\. Cross-contact is not guaranteed/)).toBeTruthy();
++    expect(screen.getByText(/A declaration, not a guarantee/)).toBeTruthy();
++  });
++
++  it('floor room: requested is not accepted, accept is the purple action', async () => {
++    render(<ThePass />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Floor' }));
++    expect(await screen.findByText(/Requested — not accepted yet/)).toBeTruthy();
++    const accept = screen.getByRole('button', { name: 'Accept TEST Guest' });
++    fireEvent.click(accept);
++    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('food', 'pass-booking-transition',
++      expect.objectContaining({ bookingId: 'b1', to: 'accepted' })));
++  });
++
++  it('page room: no rating invented, guest request is a request not a reservation', async () => {
++    render(<ThePass />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Page' }));
++    expect(await screen.findByText(/No verified-visit reviews yet — no rating is shown/)).toBeTruthy();
++    expect(screen.getByText(/A request, not a reservation/)).toBeTruthy();
++    expect(screen.getByText(/Manifest entry for \/lenses\/restaurant is held/)).toBeTruthy();
++  });
++});
+diff --git a/docs/lens-dossiers/restaurant.md b/docs/lens-dossiers/restaurant.md
+new file mode 100644
+index 0000000000..9c541c93be
+--- /dev/null
++++ b/docs/lens-dossiers/restaurant.md
+@@ -0,0 +1,133 @@
++# Restaurant — The Pass
++
++## 1. Identity
++Approved look 2026-12-22 17:17 ET (identity A, picked 17:16):
++subway-tile workspace, aluminium ticket rail with thermal tickets,
++order spike at the rail end, sole deep allergen-purple action.
++Rooms once: Pass · Menu & Costs · Ordering · Prep · Floor ·
++Schedule · Page. No masthead, one ticket search, no LIVE/sync
++copy, no green ticks beside the purple. Distinct from Fitness
++(rubber/oak/steel) and Daily (cloth/paper). New app split out of
++Food per `docs/lens-specs/restaurant-product-sheet.md`; route
++`/lenses/restaurant` calls food-domain `pass-*` actions — no new
++server domain named restaurant (`server/lib/restaurant.js` is
++Concordia's minigame). No new font (system stack), so no
++`tests/setup.ts` change.
++
++## 2. Substrate
++One operator document per user in food lens state
++(`restaurantPass`): settings (name, operator-chosen currency,
++target food cost, hours, address, cuisine, published, entered
++sales + basis), dishes with ingredient lines, tables, bookings,
++waitlist, suppliers, stock, purchase orders, prep lists, shifts,
++reviews, temperature log, waste log, audit trail. Derived on
++read: plate cost (qty × cost/unit ÷ yield), food-cost % vs
++target, suggested price at target, menu-engineering quadrant
++from recorded sales + margin medians, stock flags
++(expired/use-soon/below-par/stale-count), tonight covers/tables/
++tickets, labour cost/% from entered rates and sales, waste
++totals per unit, review average from verified visits only.
++Legacy Food records (floorplan tables, diner reservations, owned
++business page, old reviews) import explicitly once with dedupe;
++originals untouched. Export JSON (everything, provenance) and
++CSV (menu costs); import bookings/dishes/stock from JSON or CSV
++with dedupe and named rejections.
++
++## 3. Honesty rules
++- No payments, deposits, POS, delivery ordering. Payment/card/
++  deposit fields are never read or stored.
++- Bookings are requested until the operator accepts; seating
++  requires acceptance; double-booking a table at a date/time and
++  oversize parties are refused with reasons. Covers count
++  accepted+seated only; requested covers shown separately.
++  Floor count, seats and statuses read the same records as the
++  header — they reconcile by construction.
++- A ticket spikes only on server-confirmed completion: party
++  seated (or waitlist seated), delivery received in full, last
++  prep task ticked, owner reply posted. Never on click/drag.
++- Purchase orders are drafts from counted stock vs par, rounded
++  up to whole cases. "Recorded as sent" is the operator's own
++  record; Concord does not contact suppliers and says so.
++  Receiving updates stock quantity, count date, expiry and cost;
++  over-receiving is refused. Re-priced ingredients re-cost
++  dishes on next read.
++- Plate cost is unknown when any line lacks quantity/cost or the
++  dish lacks a price — never 0% or "on-target" (the legacy
++  `costPlate` failure). Currency is operator-chosen; unset shows
++  amounts without a code, never a locale guess.
++- Allergens are an operator declaration in words with a marker:
++  declared list, none-declared, or unknown. No allergen-free
++  claim can be recorded; cross-contact is never guaranteed and
++  guests are told to ask the kitchen. Nutrition requires its
++  source or is refused.
++- Reviews are own-page only, one per completed booking, with the
++  verified-visit basis stated. Imported/Google ratings are never
++  claimed; a supplied source field is discarded. Legacy reviews
++  stay labelled unverified and out of the average. No rating is
++  shown when none exist.
++- Waitlist waits are only what the host quoted; no position ×
++  minutes invention. Prep quantities scale per-cover × covers
++  with the formula shown; one prep state feeds rail and room.
++- Shifts are recorded time; labour cost/% only from entered
++  rates and entered sales with basis, withheld while any shift
++  lacks a rate. Not payroll; no pay sent; no hours-law claim.
++- Temperature log flags against FDA Food Code reference points
++  (41 °F cold / 135 °F hot hold) and states it is the operator's
++  record, not certification — the inspector has the final say.
++- Stock counts go stale after 7 days and are labelled; expiry
++  states derive from recorded dates. Waste totals per unit,
++  never mixed. Per-user isolation; audit trail of recorded
++  actions including spikes.
++
++## 4. Ecosystem
++Calendar: accepted booking transfers via existing
++`calendar.events-create` dispatch, deduped per booking, verified
++server-confirmed or honest record-only; 2-hour block assumption
++stated. HR Punch Clock and Food Counter are link-only and
++labelled as such — shifts and home-cooking records are not sent
++automatically. Guest table requests from the Page preview land
++in the same book as requested.
++
++## 5. Unsurfaced (named, records preserved)
++Legacy Yelp-style directory (`biz-list/search/map`,
++`top-restaurants`, `cuisine-facets`, discover dashboard),
++tips, check-ins, collections, photo-by-URL, review votes,
++diner waitlist family, brewery finder, and the old
++Kitchen/Ops workbench invented-figure surfaces (hard-coded
++ticket average, covers forecast, default labour rate/popularity)
++are not rewired into The Pass; their records remain in food
++state and the operator-relevant ones import explicitly.
++`costPlate`/`menuAnalysis`/`generatePo`/`generatePrepList`/
++`wasteReport`/`pourCost` artifact macros remain for Food; The
++Pass reads its own operator records so counts reconcile.
++
++## 6. Held for Home/PR pass
++Manifest entry for `/lenses/restaurant` (label/tier/icon, shared
++file untouched per Claude scope); concept picture inclusion in
++PR (binary; reference approved-looks package/Mac zip —
++`concept-pass.webp`); Food page footer `RestaurantTools`
++retirement once Restaurant ships; any shared menu/top/Home
++change. Unbuilt, named in UI: signed-out public page, photo
++uploads, staff roles/permissions beyond the operator account,
++supplier/guest messaging, copy-last-week schedule, item-sales
++and supplier-price CSV mappings beyond the generic row import.
++
++## 7. Proof
++Server honesty pins `restaurant-pass-honesty.test.js` (12) plus
++existing food suites; frontend `restaurant-pass.test.tsx` (4).
++Live walk + fresh-load 390 evidence in
++`~/workspace/restaurant-build/screenshots/` with
++CONCEPT-CRITIQUE.md. Exact counts in the build report;
++readiness Not ready until push → merge → deploy → independent
++live second walk (desktop + fresh 390).
++
++## 8. Product Standard
++Stands alone as a small-restaurant pass: cost every plate with
++yield and allergens declared, order from par and receive
++deliveries into stock, prep scaled to tonight's book, run one
++booking book and floor plan with no table booked twice,
++schedule the line with honest labour figures, and keep an
++own-page menu and verified-visit reviews. Every number traces
++to an operator record or a stated calculation; missing inputs
++read unknown; nothing is paid, sent, rated or certified by
++implication.
+diff --git a/docs/lens-handoffs/restaurant-handoff.md b/docs/lens-handoffs/restaurant-handoff.md
+new file mode 100644
+index 0000000000..a711629da9
+--- /dev/null
++++ b/docs/lens-handoffs/restaurant-handoff.md
+@@ -0,0 +1,66 @@
++# Handoff — Restaurant · The Pass (`redesign/restaurant`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Restaurant
++- GitHub branch: `redesign/restaurant` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `9acfc07800377ac51c97efc148cf147b1b5b3095`
++- Base main: `3f9ca16c1cf962a4d595775849ec293654db462a`
++- Approved look: `~/workspace/lens-redesign/restaurant/APPROVED-LOOK.md`
++- Concept picture: `concept-pass.webp` in `~/workspace/lens-redesign/restaurant/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/restaurant-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/restaurant/page.tsx` (A)
++- `concord-frontend/components/restaurant/ThePass.tsx` (A)
++- `concord-frontend/tests/restaurant-pass.test.tsx` (A)
++- `docs/lens-dossiers/restaurant.md` (A)
++- `server/domains/food.js` (M)
++- `server/tests/restaurant-pass-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/restaurant-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Restaurant — The Pass (Tier 1 #4) DONE local
++- Branch local/restaurant-held-20261224 head 9acfc0780037 base main 3f9ca16c1c (ls-remote verified before commit, unmoved)
++- Files (6): server/domains/food.js (+pass-* macros), server/tests/restaurant-pass-honesty.test.js, concord-frontend/app/lenses/restaurant/page.tsx, components/restaurant/ThePass.tsx, tests/restaurant-pass.test.tsx, docs/lens-dossiers/restaurant.md. No shared menu/top/Home/manifest/hooks; no new font.
++- Walk 24/24 exact-final TEST populated (dish cost/allergens → booking requested→accept→Calendar confirmed+deduped→seat spike→complete→prep scaled/spike→PO par/recorded-sent/receive spike→waste/temp→schedule labour→review/reply spike→guest request→export verified→import dedupe→rail search), fresh-load 390 all 7 rooms overflow 0, zero page errors. Evidence ~/workspace/restaurant-build/screenshots/ 00 side-by-side, 01–10; CONCEPT-CRITIQUE.md; walk-final.log.
++- Tests: server 89/89 (12 new honesty + food parity/step1/step4-6 + restaurant/combo existing); frontend 8/8 (4 new + food-counter-tonight); eslint touched 0 errors/61 any-warnings. Full typecheck not claimed.
++- Held: manifest entry /lenses/restaurant for Home pass; concept picture binary for PR (concept-pass.webp in approved-looks package); Food footer RestaurantTools retirement after ship.
++- Unsurfaced/unbuilt named: payments/POS/delivery, signed-out public page, photo uploads, directory/rankings/tips/check-ins/collections/brewery, staff roles, supplier/guest messaging, copy-last-week.
++- Remaining after Restaurant: 49 of 50 (Tier 1: 16, Tier 3: 33).
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Restaurant: The Pass (held redesign, money off)`
++
++Body outline:
++- One app: Restaurant redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/food.js b/server/domains/food.js
+index 629c85d69d..d0f6885434 100644
+--- a/server/domains/food.js
++++ b/server/domains/food.js
+@@ -2913,6 +2913,844 @@ export default function registerFoodActions(registerLensAction) {
+       return { ok: false, error: `openfoodfacts unreachable: ${e instanceof Error ? e.message : String(e)}` };
+     }
+   });
++
++  // ─── Restaurant — The Pass (approved look 2026-12-22) ────────────────
++  // New /lenses/restaurant app calling food-domain pass-* actions (product
++  // sheet: no new server domain named restaurant — server/lib/restaurant.js
++  // is Concordia's minigame). Operator records only: no payments, bookings
++  // requested until accepted, PO "sent" is operator-recorded (Concord does
++  // not contact suppliers), reviews own-page from completed bookings only,
++  // allergens are an operator declaration, never an allergen-free claim.
++  const PASS_ALLERGENS = ["milk", "egg", "fish", "crustacean shellfish", "tree nuts", "peanut", "wheat", "soy", "sesame", "celery", "mustard", "lupin", "molluscs", "sulphites"];
++  const passUid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
++  const passRound2 = (n) => Math.round(n * 100) / 100;
++  const passNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
++  const passDateOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`));
++  const passTimeOk = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ""));
++
++  function passDoc(ctx) {
++    const state = getFoodState(); if (!state) return null;
++    if (!(state.restaurantPass instanceof Map)) state.restaurantPass = new Map();
++    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
++    if (!state.restaurantPass.has(userId)) {
++      state.restaurantPass.set(userId, {
++        settings: { name: "", currency: null, targetFoodCostPct: 30, hours: "", address: "", cuisine: "", published: false, weekSales: null, weekSalesBasis: "" },
++        dishes: [], tables: [], bookings: [], waitlist: [], suppliers: [], stock: [],
++        purchaseOrders: [], prepLists: [], shifts: [], reviews: [], temps: [], waste: [], audit: [],
++      });
++    }
++    return state.restaurantPass.get(userId);
++  }
++  function passAudit(doc, action, detail, spiked = false) {
++    doc.audit.push({ id: passUid("aud"), at: new Date().toISOString(), action, detail, spiked });
++    if (doc.audit.length > 400) doc.audit = doc.audit.slice(-400);
++  }
++  function passDishView(doc, d) {
++    const lines = (d.lines || []).map((l) => {
++      const qty = passNum(l.qty); const cpu = passNum(l.costPerUnit);
++      const yieldPct = passNum(l.yieldPct);
++      const known = qty != null && qty > 0 && cpu != null && cpu >= 0 && (yieldPct == null || (yieldPct > 0 && yieldPct <= 100));
++      return { ...l, lineCost: known ? passRound2((qty * cpu) / ((yieldPct ?? 100) / 100)) : null };
++    });
++    const unknownCostLines = lines.filter((l) => l.lineCost == null).map((l) => l.name);
++    const plateCost = lines.length && !unknownCostLines.length
++      ? passRound2(lines.reduce((s, l) => s + l.lineCost, 0)) : null;
++    const price = passNum(d.price);
++    const target = passNum(d.targetFoodCostPct) ?? doc.settings.targetFoodCostPct ?? 30;
++    const foodCostPct = plateCost != null && price != null && price > 0
++      ? passRound2((plateCost / price) * 100) : null;
++    const costStatus = foodCostPct == null ? "unknown" : foodCostPct <= target ? "on-target" : "over-target";
++    const allergenNote = d.allergenStatus === "declared"
++      ? `Declared by the operator: ${(d.allergens || []).join(", ")}. Cross-contact is not guaranteed — ask the kitchen.`
++      : d.allergenStatus === "none-declared"
++        ? "Operator declares none of the listed allergens in this dish. That is not an allergen-free guarantee — cross-contact is possible, ask the kitchen."
++        : "Allergens not declared for this dish — ask the kitchen before ordering.";
++    return {
++      ...d, lines, unknownCostLines, plateCost, foodCostPct, costStatus,
++      targetFoodCostPct: target,
++      suggestedPrice: plateCost != null && target > 0 ? passRound2(plateCost / (target / 100)) : null,
++      margin: plateCost != null && price != null ? passRound2(price - plateCost) : null,
++      allergenNote,
++    };
++  }
++  function passQuadrants(doc) {
++    const views = doc.dishes.map((d) => passDishView(doc, d));
++    const eligible = views.filter((v) => v.margin != null && passNum(v.salesCount) != null);
++    if (eligible.length < 4) return views.map((v) => ({ ...v, quadrant: null, quadrantBasis: "Menu engineering needs at least 4 dishes with recorded sales counts and margins." }));
++    const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
++    const medSales = median(eligible.map((v) => Number(v.salesCount)));
++    const medMargin = median(eligible.map((v) => v.margin));
++    return views.map((v) => {
++      if (v.margin == null || passNum(v.salesCount) == null) return { ...v, quadrant: null, quadrantBasis: "No recorded sales count or margin for this dish." };
++      const popular = Number(v.salesCount) >= medSales; const profitable = v.margin >= medMargin;
++      return {
++        ...v,
++        quadrant: popular && profitable ? "star" : popular ? "plowhorse" : profitable ? "puzzle" : "dog",
++        quadrantBasis: `Recorded sales vs median ${medSales}, margin vs median ${medMargin} across ${eligible.length} dishes with both.`,
++      };
++    });
++  }
++  function passStockView(s, today) {
++    const expiry = s.expiryDate && passDateOk(s.expiryDate) ? s.expiryDate : null;
++    const daysToExpiry = expiry ? Math.round((Date.parse(`${expiry}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000) : null;
++    const countedDaysAgo = s.countedAt && passDateOk(s.countedAt)
++      ? Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${s.countedAt}T12:00:00Z`)) / 86400000)) : null;
++    return {
++      ...s, daysToExpiry, countedDaysAgo,
++      state: daysToExpiry != null && daysToExpiry < 0 ? "expired"
++        : daysToExpiry != null && daysToExpiry <= 3 ? "use-soon"
++        : passNum(s.par) != null && Number(s.qty) < Number(s.par) ? "below-par" : "in-stock",
++      flags: [
++        ...(daysToExpiry != null && daysToExpiry < 0 ? ["expired"] : []),
++        ...(daysToExpiry != null && daysToExpiry >= 0 && daysToExpiry <= 3 ? ["use-soon"] : []),
++        ...(passNum(s.par) != null && Number(s.qty) < Number(s.par) ? ["below-par"] : []),
++        ...(countedDaysAgo == null || countedDaysAgo > 7 ? ["stale-count"] : []),
++      ],
++      stale: countedDaysAgo == null || countedDaysAgo > 7,
++      stockValue: passNum(s.costPerUnit) != null ? passRound2(Number(s.qty) * Number(s.costPerUnit)) : null,
++    };
++  }
++  function passBoard(doc, date) {
++    const today = passDateOk(date) ? date : new Date().toISOString().slice(0, 10);
++    const dishes = passQuadrants(doc);
++    const bookings = doc.bookings.filter((b) => b.date === today)
++      .sort((a, b) => String(a.time).localeCompare(String(b.time)));
++    const covers = bookings.filter((b) => ["accepted", "seated"].includes(b.status))
++      .reduce((s, b) => s + Number(b.partySize || 0), 0);
++    const requestedCovers = bookings.filter((b) => b.status === "requested")
++      .reduce((s, b) => s + Number(b.partySize || 0), 0);
++    const tickets = [];
++    for (const b of bookings.filter((x) => x.status === "requested")) {
++      tickets.push({ id: `t_${b.id}`, kind: "booking", refId: b.id, title: `${b.guest} · ${b.partySize} · ${b.time}`, detail: "Booking requested — not accepted yet", needsYou: true });
++    }
++    for (const po of doc.purchaseOrders.filter((p) => ["draft", "recorded-sent", "partially-received"].includes(p.status))) {
++      const sup = doc.suppliers.find((s) => s.id === po.supplierId);
++      tickets.push({ id: `t_${po.id}`, kind: "purchase-order", refId: po.id, title: `Order · ${sup?.name || "supplier"}`, detail: po.status === "draft" ? "Draft order — not sent by Concord" : po.status === "recorded-sent" ? "Recorded as sent by you — awaiting delivery" : "Partly received — rest still to come", needsYou: true });
++    }
++    for (const p of doc.prepLists.filter((x) => x.date === today && x.status !== "finished")) {
++      const done = p.tasks.filter((t) => t.done).length;
++      tickets.push({ id: `t_${p.id}`, kind: "prep", refId: p.id, title: `Prep for ${p.covers} covers`, detail: `${done} of ${p.tasks.length} tasks done`, needsYou: true });
++    }
++    for (const r of doc.reviews.filter((x) => !x.reply)) {
++      tickets.push({ id: `t_${r.id}`, kind: "review", refId: r.id, title: `Review · ${r.rating} of 5`, detail: "Own-page review waiting for your reply", needsYou: true });
++    }
++    for (const d of dishes.filter((x) => x.costStatus !== "on-target")) {
++      tickets.push({ id: `t_${d.id}`, kind: "plate-cost", refId: d.id, title: d.name, detail: d.costStatus === "unknown" ? "Plate cost unknown — a price or ingredient cost is missing" : `Food cost ${d.foodCostPct}% vs ${d.targetFoodCostPct}% target`, needsYou: true });
++    }
++    const verified = doc.reviews.filter((r) => r.verifiedVisitBasis && !String(r.verifiedVisitBasis).startsWith("legacy"));
++    const weekShifts = doc.shifts; // all recorded shifts in doc are the operator's current schedule set
++    const labourCostKnown = passRound2(weekShifts.reduce((s, x) => s + (x.labourCost || 0), 0));
++    const shiftsWithoutRate = weekShifts.filter((x) => x.labourCost == null).length;
++    const wasteTotals = {};
++    for (const w of doc.waste) wasteTotals[w.unit] = passRound2((wasteTotals[w.unit] || 0) + Number(w.qty || 0));
++    return {
++      date: today, settings: doc.settings, dishes,
++      tables: doc.tables, bookings, allBookings: doc.bookings,
++      waitlist: doc.waitlist.filter((w) => w.status === "waiting"),
++      suppliers: doc.suppliers,
++      stock: doc.stock.map((s) => passStockView(s, today)),
++      purchaseOrders: doc.purchaseOrders,
++      prepLists: doc.prepLists.map((p) => ({ ...p, doneCount: p.tasks.filter((t) => t.done).length })),
++      shifts: doc.shifts, reviews: doc.reviews, temps: doc.temps.slice(-30),
++      tonight: {
++        covers, requestedCovers,
++        tablesTotal: doc.tables.length,
++        tablesOccupied: doc.tables.filter((t) => t.status === "occupied").length,
++        tablesFree: doc.tables.filter((t) => t.status === "free").length,
++        seatsTotal: doc.tables.reduce((s, t) => s + Number(t.seats || 0), 0),
++        ticketsNeedYou: tickets.length,
++        basis: "Covers count accepted and seated bookings for this date only; requested covers are shown separately.",
++      },
++      tickets,
++      spiked: doc.audit.filter((a) => a.spiked && a.at.slice(0, 10) === today),
++      audit: doc.audit.slice(-40).reverse(),
++      reviewsSummary: {
++        count: verified.length,
++        average: verified.length ? passRound2(verified.reduce((s, r) => s + r.rating, 0) / verified.length) : null,
++        legacyUnverifiedCount: doc.reviews.length - verified.length,
++        basis: "Own-page reviews from verified visits (completed bookings) only. No imported ratings; legacy unverified reviews are excluded from the average.",
++      },
++      schedule: {
++        shifts: weekShifts.length,
++        hours: passRound2(weekShifts.reduce((s, x) => s + (x.hours || 0), 0)),
++        labourCostKnown, shiftsWithoutRate,
++        labourPct: doc.settings.weekSales > 0 && !shiftsWithoutRate
++          ? passRound2((labourCostKnown / doc.settings.weekSales) * 100) : null,
++        basis: shiftsWithoutRate
++          ? `${shiftsWithoutRate} shift(s) have no entered rate, so labour % is not shown. Recorded shifts only — not payroll, no pay is calculated or sent.`
++          : `Labour cost from entered rates against ${doc.settings.weekSalesBasis || "operator-entered sales"}. Recorded shifts only — not payroll, no pay is calculated or sent.`,
++      },
++      waste: {
++        entries: doc.waste.slice(-30).reverse(), totalsByUnit: wasteTotals,
++        totalCostImpact: passRound2(doc.waste.reduce((s, w) => s + (Number(w.costImpact) || 0), 0)),
++        basis: "Waste quantities are totalled per unit, never mixed. Cost impact is operator-entered.",
++      },
++      allergens: PASS_ALLERGENS,
++      note: "Operator records only. No payments are taken here, bookings are requested until you accept them, and Concord does not contact suppliers or guests.",
++    };
++  }
++
++  registerLensAction("food", "pass-board", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: passBoard(doc, params.date) };
++  });
++
++  registerLensAction("food", "pass-settings-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
++      return { ok: false, error: "Currency must be a 3-letter code you choose (for example USD) — none is assumed from locale." };
++    }
++    const s = doc.settings;
++    for (const k of ["name", "hours", "address", "cuisine", "weekSalesBasis"]) {
++      if (params[k] != null) s[k] = String(params[k]).slice(0, 300);
++    }
++    if (params.currency != null) s.currency = params.currency === "" ? null : String(params.currency);
++    if (params.targetFoodCostPct != null) {
++      const t = passNum(params.targetFoodCostPct);
++      if (t == null || t <= 0 || t >= 100) return { ok: false, error: "Target food cost must be between 1 and 99 percent." };
++      s.targetFoodCostPct = t;
++    }
++    if (params.weekSales != null) {
++      const w = passNum(params.weekSales);
++      if (w == null || w < 0) return { ok: false, error: "Week sales must be a number you enter, or blank." };
++      s.weekSales = w > 0 ? w : null;
++    }
++    if (params.published != null) s.published = !!params.published;
++    passAudit(doc, "settings", s.published ? "Page published by operator" : "Settings saved");
++    saveStateIfAvailable();
++    return { ok: true, result: { settings: s } };
++  });
++
++  registerLensAction("food", "pass-dish-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    if (params.allergenFreeClaim) {
++      return { ok: false, error: "An allergen-free claim cannot be recorded here. Declare the allergens in the dish; cross-contact is never guaranteed." };
++    }
++    const name = String(params.name || "").trim();
++    if (!name) return { ok: false, error: "Dish name required." };
++    const allergenStatus = ["declared", "none-declared", "unknown"].includes(params.allergenStatus) ? params.allergenStatus : "unknown";
++    const allergens = Array.isArray(params.allergens) ? params.allergens.map((a) => String(a).toLowerCase()) : [];
++    const badAllergen = allergens.find((a) => !PASS_ALLERGENS.includes(a));
++    if (badAllergen) return { ok: false, error: `"${badAllergen}" is not in the allergen list (${PASS_ALLERGENS.join(", ")}).` };
++    if (allergenStatus === "declared" && !allergens.length) return { ok: false, error: "Declared status needs at least one named allergen, or use unknown / none-declared." };
++    let nutrition = null;
++    if (params.nutrition != null) {
++      const kcal = passNum(params.nutrition.kcal);
++      const source = String(params.nutrition.source || "").trim();
++      if (kcal == null || kcal < 0) return { ok: false, error: "Nutrition kcal must be a number, or leave nutrition out." };
++      if (!source) return { ok: false, error: "Nutrition needs its source named (how it was worked out), or leave it out — estimates are never invented here." };
++      nutrition = { kcal, source };
++    }
++    const lines = (Array.isArray(params.lines) ? params.lines : []).slice(0, 40).map((l) => ({
++      name: String(l.name || "").trim() || "Ingredient",
++      qty: passNum(l.qty), unit: String(l.unit || "").slice(0, 20),
++      costPerUnit: passNum(l.costPerUnit),
++      yieldPct: passNum(l.yieldPct),
++    }));
++    for (const l of lines) {
++      if (l.yieldPct != null && (l.yieldPct <= 0 || l.yieldPct > 100)) return { ok: false, error: `Yield for ${l.name} must be 1–100%.` };
++      if (l.qty != null && l.qty < 0) return { ok: false, error: `Quantity for ${l.name} cannot be negative.` };
++      if (l.costPerUnit != null && l.costPerUnit < 0) return { ok: false, error: `Cost for ${l.name} cannot be negative.` };
++    }
++    const price = passNum(params.price);
++    if (price != null && price < 0) return { ok: false, error: "Price cannot be negative." };
++    const existing = params.id ? doc.dishes.find((d) => d.id === params.id) : null;
++    const dish = existing || { id: passUid("dish"), createdAt: new Date().toISOString() };
++    Object.assign(dish, {
++      name, kind: params.kind === "drink" ? "drink" : "food",
++      section: String(params.section || "").slice(0, 60),
++      price, targetFoodCostPct: passNum(params.targetFoodCostPct),
++      allergenStatus, allergens: allergenStatus === "declared" ? allergens : [],
++      lines, nutrition,
++      salesCount: passNum(params.salesCount),
++      salesBasis: params.salesCount != null ? String(params.salesBasis || "operator-entered count") : "",
++      updatedAt: new Date().toISOString(),
++    });
++    if (!existing) doc.dishes.push(dish);
++    passAudit(doc, "dish", `Dish saved: ${name}`);
++    saveStateIfAvailable();
++    return { ok: true, result: { dish: passDishView(doc, dish) } };
++  });
++
++  registerLensAction("food", "pass-dish-delete", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const i = doc.dishes.findIndex((d) => d.id === params.id);
++    if (i < 0) return { ok: false, error: "Dish not found." };
++    const [gone] = doc.dishes.splice(i, 1);
++    passAudit(doc, "dish", `Dish deleted: ${gone.name}`);
++    saveStateIfAvailable();
++    return { ok: true, result: { id: gone.id, deleted: true } };
++  });
++
++  registerLensAction("food", "pass-table-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const label = String(params.label || "").trim();
++    const seats = Math.round(passNum(params.seats) || 0);
++    if (!label) return { ok: false, error: "Table label required." };
++    if (seats < 1 || seats > 50) return { ok: false, error: "Seats must be 1–50." };
++    const existing = params.id ? doc.tables.find((t) => t.id === params.id)
++      : doc.tables.find((t) => t.label.toLowerCase() === label.toLowerCase() && !t.legacyId);
++    if (params.id && !existing) return { ok: false, error: "Table not found." };
++    const table = existing || { id: passUid("tbl"), status: "free", bookingId: null };
++    Object.assign(table, { label, seats, section: String(params.section || "Main").slice(0, 60) });
++    if (params.status && ["free", "needs-clearing", "out-of-service"].includes(params.status) && table.status !== "occupied") {
++      table.status = params.status; if (params.status === "free") table.bookingId = null;
++    }
++    if (!existing) doc.tables.push(table);
++    saveStateIfAvailable();
++    return { ok: true, result: { table } };
++  });
++
++  registerLensAction("food", "pass-booking-create", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const guest = String(params.guest || "").trim();
++    const partySize = Math.round(passNum(params.partySize) || 0);
++    if (!guest) return { ok: false, error: "Guest name required." };
++    if (partySize < 1 || partySize > 100) return { ok: false, error: "Party size must be 1–100." };
++    if (!passDateOk(params.date)) return { ok: false, error: "Booking date must be a real date (YYYY-MM-DD)." };
++    if (!passTimeOk(params.time)) return { ok: false, error: "Booking time must be HH:MM (24-hour)." };
++    const table = params.tableId ? doc.tables.find((t) => t.id === params.tableId) : null;
++    if (params.tableId && !table) return { ok: false, error: "That table is not on your floor plan." };
++    // Payment/deposit/card fields are never read or stored — no payments here.
++    const booking = {
++      id: passUid("bk"), guest, partySize, date: params.date, time: params.time,
++      tableId: table?.id || null, notes: String(params.notes || "").slice(0, 300),
++      contactNote: String(params.contactNote || "").slice(0, 120),
++      source: params.source === "guest-request" ? "guest-request" : params.source === "import" ? "import" : "host",
++      status: "requested", calendar: null,
++      createdAt: new Date().toISOString(),
++    };
++    doc.bookings.push(booking);
++    passAudit(doc, "booking", `Booking requested: ${guest} · ${partySize} · ${booking.date} ${booking.time}`);
++    saveStateIfAvailable();
++    return { ok: true, result: { booking, note: "Requested — not accepted until the restaurant accepts it. No payment or deposit is taken." } };
++  });
++
++  registerLensAction("food", "pass-booking-transition", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const booking = doc.bookings.find((b) => b.id === params.bookingId);
++    if (!booking) return { ok: false, error: "Booking not found in your book." };
++    const to = String(params.to || "");
++    const allowed = {
++      requested: ["accepted", "cancelled"],
++      accepted: ["seated", "cancelled", "no-show"],
++      seated: ["completed"],
++      completed: [], cancelled: [], "no-show": [],
++    }[booking.status] || [];
++    if (!allowed.includes(to)) {
++      return { ok: false, error: `A ${booking.status} booking cannot become ${to || "that"}. ${booking.status === "requested" ? "Accept it first — requested is not accepted." : ""}`.trim() };
++    }
++    let spiked = false;
++    if (to === "accepted") {
++      const tableId = params.tableId || booking.tableId;
++      const table = tableId ? doc.tables.find((t) => t.id === tableId) : null;
++      if (tableId && !table) return { ok: false, error: "That table is not on your floor plan." };
++      if (table && booking.partySize > table.seats) {
++        return { ok: false, error: `Party of ${booking.partySize} does not fit ${table.label}, which seats ${table.seats}. Pick a bigger table or split the party.` };
++      }
++      if (table) {
++        const clash = doc.bookings.find((b) => b.id !== booking.id && b.tableId === table.id
++          && b.date === booking.date && b.time === booking.time && ["accepted", "seated"].includes(b.status));
++        if (clash) return { ok: false, error: `${table.label} is already booked at ${booking.time} on ${booking.date} (${clash.guest}). No table is booked twice.` };
++        booking.tableId = table.id;
++      }
++    }
++    if (to === "seated") {
++      const table = booking.tableId ? doc.tables.find((t) => t.id === booking.tableId) : null;
++      if (table && table.status === "occupied" && table.bookingId !== booking.id) {
++        return { ok: false, error: `${table.label} is occupied. Clear it or seat them elsewhere.` };
++      }
++      if (table) { table.status = "occupied"; table.bookingId = booking.id; }
++      spiked = true;
++    }
++    if (to === "completed" || to === "cancelled" || to === "no-show") {
++      const table = booking.tableId ? doc.tables.find((t) => t.id === booking.tableId) : null;
++      if (table && table.bookingId === booking.id) {
++        table.status = to === "completed" ? "needs-clearing" : "free";
++        table.bookingId = null;
++      }
++    }
++    booking.status = to;
++    booking[`${to}At`] = new Date().toISOString();
++    passAudit(doc, "booking", `Booking ${to}: ${booking.guest} · ${booking.partySize} · ${booking.date} ${booking.time}`, spiked);
++    saveStateIfAvailable();
++    return { ok: true, result: { booking, spiked, note: spiked ? "Seated and recorded — ticket spiked." : `Booking ${to} and recorded.` } };
++  });
++
++  registerLensAction("food", "pass-booking-calendar", async (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const booking = doc.bookings.find((b) => b.id === params.bookingId);
++    if (!booking) return { ok: false, error: "Booking not found in your book." };
++    if (!["accepted", "seated"].includes(booking.status)) {
++      return { ok: false, error: "Only an accepted booking goes to Calendar — a request is not a reservation yet." };
++    }
++    if (booking.calendar?.confirmed) {
++      return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: booking.calendar.eventId, note: "Already in Calendar for this booking — not added twice." } };
++    }
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (!create) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this booking is a record only, no calendar event was created." } };
++    }
++    try {
++      const start = `${booking.date}T${booking.time}:00`;
++      const endDate = new Date(`${start}`);
++      endDate.setHours(endDate.getHours() + 2);
++      const p = (n) => String(n).padStart(2, "0");
++      const end = `${endDate.getFullYear()}-${p(endDate.getMonth() + 1)}-${p(endDate.getDate())}T${p(endDate.getHours())}:${p(endDate.getMinutes())}:00`;
++      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
++        title: `Booking: ${booking.guest} · ${booking.partySize} covers${doc.settings.name ? ` at ${doc.settings.name}` : ""}`,
++        start, end,
++        description: `Accepted restaurant booking (2-hour block assumed — edit in Calendar if your turn differs). Source: Restaurant Pass booking ${booking.id}.`,
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false || !eventId) {
++        return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — booking stays a record here, nothing was added." } };
++      }
++      booking.calendar = { confirmed: true, eventId, at: new Date().toISOString() };
++      passAudit(doc, "calendar", `Booking added to Calendar: ${booking.guest} ${booking.date} ${booking.time}`);
++      saveStateIfAvailable();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "In Calendar for the booking time (2-hour block). In-app only — no guest notification is claimed." } };
++    } catch (_e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — booking stays a record here, nothing was added." } };
++    }
++  });
++
++  registerLensAction("food", "pass-waitlist-add", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const guest = String(params.guest || "").trim();
++    const partySize = Math.round(passNum(params.partySize) || 0);
++    if (!guest || partySize < 1) return { ok: false, error: "Guest name and party size required." };
++    const quoted = passNum(params.quotedWaitMin);
++    if (quoted != null && (quoted < 0 || quoted > 600)) return { ok: false, error: "Quoted wait must be 0–600 minutes, as quoted by the host." };
++    const entry = {
++      id: passUid("wl"), guest, partySize, quotedWaitMin: quoted,
++      waitNote: quoted == null ? "No wait quoted — Concord does not invent one from position." : `Wait of about ${quoted} min quoted by the host.`,
++      status: "waiting", joinedAt: new Date().toISOString(),
++    };
++    doc.waitlist.push(entry);
++    saveStateIfAvailable();
++    return { ok: true, result: { entry } };
++  });
++
++  registerLensAction("food", "pass-waitlist-transition", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const entry = doc.waitlist.find((w) => w.id === params.id);
++    if (!entry || entry.status !== "waiting") return { ok: false, error: "Waitlist party not found or already handled." };
++    if (!["seated", "left"].includes(params.to)) return { ok: false, error: "Waitlist party can be seated or marked left." };
++    entry.status = params.to;
++    entry[`${params.to}At`] = new Date().toISOString();
++    passAudit(doc, "waitlist", `Waitlist ${params.to}: ${entry.guest} · ${entry.partySize}`, params.to === "seated");
++    saveStateIfAvailable();
++    return { ok: true, result: { entry, spiked: params.to === "seated" } };
++  });
++
++  registerLensAction("food", "pass-supplier-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const name = String(params.name || "").trim();
++    if (!name) return { ok: false, error: "Supplier name required." };
++    const existing = params.id ? doc.suppliers.find((s) => s.id === params.id)
++      : doc.suppliers.find((s) => s.name.toLowerCase() === name.toLowerCase());
++    const supplier = existing || { id: passUid("sup") };
++    Object.assign(supplier, { name, contactNote: String(params.contactNote || "").slice(0, 200) });
++    if (!existing) doc.suppliers.push(supplier);
++    saveStateIfAvailable();
++    return { ok: true, result: { supplier } };
++  });
++
++  registerLensAction("food", "pass-stock-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const name = String(params.name || "").trim();
++    if (!name) return { ok: false, error: "Stock item name required." };
++    const qty = passNum(params.qty); const par = passNum(params.par);
++    const caseSize = passNum(params.caseSize); const cpu = passNum(params.costPerUnit);
++    if (qty == null || qty < 0) return { ok: false, error: "Counted quantity must be 0 or more — count it, do not guess it here." };
++    if (par != null && par < 0) return { ok: false, error: "Par cannot be negative." };
++    if (caseSize != null && caseSize <= 0) return { ok: false, error: "Case size must be above 0." };
++    if (cpu != null && cpu < 0) return { ok: false, error: "Cost per unit cannot be negative." };
++    if (params.expiryDate && !passDateOk(params.expiryDate)) return { ok: false, error: "Expiry must be a real date or blank." };
++    const supplier = params.supplierId ? doc.suppliers.find((s) => s.id === params.supplierId) : null;
++    if (params.supplierId && !supplier) return { ok: false, error: "That supplier is not in your list." };
++    const existing = params.id ? doc.stock.find((s) => s.id === params.id)
++      : doc.stock.find((s) => s.name.toLowerCase() === name.toLowerCase());
++    const stock = existing || { id: passUid("stk") };
++    Object.assign(stock, {
++      name, supplierId: supplier?.id || null, qty, unit: String(params.unit || "ea").slice(0, 20),
++      par, caseSize, costPerUnit: cpu,
++      expiryDate: params.expiryDate || null,
++      storage: String(params.storage || "").slice(0, 60),
++      countedAt: passDateOk(params.countedAt) ? params.countedAt : new Date().toISOString().slice(0, 10),
++    });
++    if (!existing) doc.stock.push(stock);
++    saveStateIfAvailable();
++    return { ok: true, result: { stock: passStockView(stock, new Date().toISOString().slice(0, 10)) } };
++  });
++
++  registerLensAction("food", "pass-po-generate", (ctx, _a, _params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const below = doc.stock.filter((s) => passNum(s.par) != null && Number(s.qty) < Number(s.par));
++    if (!below.length) return { ok: true, result: { purchaseOrders: [], note: "Nothing is below par on your last count — no order drafted." } };
++    const bySupplier = new Map();
++    for (const s of below) {
++      const key = s.supplierId || "unassigned";
++      if (!bySupplier.has(key)) bySupplier.set(key, []);
++      const need = passRound2(Number(s.par) - Number(s.qty));
++      const cases = passNum(s.caseSize) ? Math.ceil(need / Number(s.caseSize)) : null;
++      bySupplier.get(key).push({
++        stockId: s.id, name: s.name, unit: s.unit, onHand: s.qty, par: s.par, need,
++        caseSize: s.caseSize, cases,
++        qtyOrdered: cases != null ? passRound2(cases * Number(s.caseSize)) : need,
++        costPerUnit: s.costPerUnit, receivedQty: 0,
++      });
++    }
++    const created = [];
++    for (const [supplierId, lines] of bySupplier) {
++      const po = {
++        id: passUid("po"), supplierId: supplierId === "unassigned" ? null : supplierId,
++        lines, status: "draft", supplierContacted: false,
++        createdAt: new Date().toISOString(),
++        basis: "Drafted from your last count against par, rounded up to whole cases where a case size is recorded.",
++      };
++      doc.purchaseOrders.push(po); created.push(po);
++    }
++    passAudit(doc, "order", `${created.length} draft order(s) from par`);
++    saveStateIfAvailable();
++    return { ok: true, result: { purchaseOrders: created, note: "Drafts only — Concord has not contacted any supplier. Send it your usual way, then record it as sent." } };
++  });
++
++  registerLensAction("food", "pass-po-mark-sent", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const po = doc.purchaseOrders.find((p) => p.id === params.poId);
++    if (!po) return { ok: false, error: "Order not found." };
++    if (po.status !== "draft") return { ok: false, error: `This order is already ${po.status}.` };
++    po.status = "recorded-sent";
++    po.sentRecordedAt = new Date().toISOString();
++    po.supplierContacted = false;
++    passAudit(doc, "order", "Order recorded as sent by operator");
++    saveStateIfAvailable();
++    return { ok: true, result: { purchaseOrder: po, note: "Recorded as sent by you. Concord did not contact the supplier — this is your record that you sent it." } };
++  });
++
++  registerLensAction("food", "pass-po-receive", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const po = doc.purchaseOrders.find((p) => p.id === params.poId);
++    if (!po) return { ok: false, error: "Order not found." };
++    if (!["draft", "recorded-sent", "partially-received"].includes(po.status)) {
++      return { ok: false, error: `This order is ${po.status} — nothing left to receive against it.` };
++    }
++    const lines = Array.isArray(params.lines) ? params.lines : [];
++    if (!lines.length) return { ok: false, error: "Say what actually arrived, line by line." };
++    for (const l of lines) {
++      const line = po.lines.find((x) => x.stockId === l.stockId);
++      if (!line) return { ok: false, error: "A received line is not on this order." };
++      const qty = passNum(l.receivedQty);
++      if (qty == null || qty <= 0) return { ok: false, error: `Received quantity for ${line.name} must be above 0.` };
++      if (line.receivedQty + qty > line.qtyOrdered) {
++        return { ok: false, error: `${line.name}: receiving ${qty} would exceed the ${line.qtyOrdered} ordered (${line.receivedQty} already received). Record over-delivery as a stock count instead.` };
++      }
++      if (l.newCostPerUnit != null && (passNum(l.newCostPerUnit) == null || passNum(l.newCostPerUnit) < 0)) {
++        return { ok: false, error: `New cost for ${line.name} must be 0 or more.` };
++      }
++    }
++    for (const l of lines) {
++      const line = po.lines.find((x) => x.stockId === l.stockId);
++      const qty = Number(l.receivedQty);
++      line.receivedQty = passRound2(line.receivedQty + qty);
++      const stock = doc.stock.find((s) => s.id === l.stockId);
++      if (stock) {
++        stock.qty = passRound2(Number(stock.qty) + qty);
++        stock.countedAt = new Date().toISOString().slice(0, 10);
++        if (l.newCostPerUnit != null) stock.costPerUnit = Number(l.newCostPerUnit);
++        if (l.expiryDate && passDateOk(l.expiryDate)) stock.expiryDate = l.expiryDate;
++      }
++    }
++    const complete = po.lines.every((l) => l.receivedQty >= l.qtyOrdered);
++    po.status = complete ? "received" : "partially-received";
++    if (complete) po.receivedAt = new Date().toISOString();
++    passAudit(doc, "order", complete ? "Delivery received in full — ticket spiked" : "Delivery partly received", complete);
++    saveStateIfAvailable();
++    return { ok: true, result: { purchaseOrder: po, spiked: complete, note: complete ? "Received and recorded — stock updated, ticket spiked. Dishes using a re-priced ingredient re-cost from the new price." : "Partly received and recorded — the rest is still on the rail." } };
++  });
++
++  registerLensAction("food", "pass-prep-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    if (!passDateOk(params.date)) return { ok: false, error: "Prep date must be a real date." };
++    const covers = Math.round(passNum(params.covers) || 0);
++    if (covers < 1 || covers > 10000) return { ok: false, error: "Covers to prep for must be 1–10,000 — use tonight's book, not a forecast invented here." };
++    const tasks = (Array.isArray(params.tasks) ? params.tasks : []).slice(0, 60).map((t) => {
++      const qpc = passNum(t.qtyPerCover);
++      return {
++        name: String(t.name || "").trim() || "Prep task",
++        station: String(t.station || "Kitchen").slice(0, 40),
++        qtyPerCover: qpc, unit: String(t.unit || "portions").slice(0, 20),
++        scaledQty: qpc != null ? passRound2(qpc * covers) : null,
++        done: false, doneAt: null,
++      };
++    });
++    if (!tasks.length) return { ok: false, error: "Add at least one prep task." };
++    const existing = params.id ? doc.prepLists.find((p) => p.id === params.id) : null;
++    const prepList = existing || { id: passUid("prep"), createdAt: new Date().toISOString() };
++    Object.assign(prepList, { date: params.date, covers, tasks, status: "open" });
++    if (!existing) doc.prepLists.push(prepList);
++    passAudit(doc, "prep", `Prep list for ${covers} covers on ${params.date}: ${tasks.length} tasks`);
++    saveStateIfAvailable();
++    return { ok: true, result: { prepList: { ...prepList, doneCount: 0 }, note: `Quantities scaled to ${covers} covers (quantity per cover × covers). One prep state — the rail and the Prep room read this same list.` } };
++  });
++
++  registerLensAction("food", "pass-prep-toggle", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const prep = doc.prepLists.find((p) => p.id === params.prepId);
++    if (!prep) return { ok: false, error: "Prep list not found." };
++    const task = prep.tasks[Number(params.taskIndex)];
++    if (!task) return { ok: false, error: "Prep task not found." };
++    task.done = !!params.done;
++    task.doneAt = task.done ? new Date().toISOString() : null;
++    const doneCount = prep.tasks.filter((t) => t.done).length;
++    const finished = doneCount === prep.tasks.length;
++    prep.status = finished ? "finished" : "open";
++    if (finished) passAudit(doc, "prep", `Prep finished for ${prep.covers} covers — ticket spiked`, true);
++    saveStateIfAvailable();
++    return { ok: true, result: { prepList: { ...prep, doneCount }, spiked: finished, note: finished ? "Last task ticked — prep finished and recorded, ticket spiked." : `${doneCount} of ${prep.tasks.length} prep tasks done.` } };
++  });
++
++  registerLensAction("food", "pass-temp-log", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const area = String(params.area || "").trim();
++    const tempF = passNum(params.tempF);
++    const kind = params.kind === "hot" ? "hot" : "cold";
++    if (!area) return { ok: false, error: "Name the unit or holding area." };
++    if (tempF == null || tempF < -60 || tempF > 400) return { ok: false, error: "Temperature must be the reading you took, in °F." };
++    const flag = kind === "cold" ? (tempF <= 41 ? "in-range" : "above-cold-limit") : (tempF >= 135 ? "in-range" : "below-hot-hold");
++    const entry = { id: passUid("tmp"), area, kind, tempF, flag, date: passDateOk(params.date) ? params.date : new Date().toISOString().slice(0, 10), at: new Date().toISOString() };
++    doc.temps.push(entry);
++    saveStateIfAvailable();
++    return { ok: true, result: { entry, note: `Logged against FDA Food Code reference points (cold 41 °F or below, hot hold 135 °F or above). This log is your record; your health inspector has the final say — Concord does not certify food safety.` } };
++  });
++
++  registerLensAction("food", "pass-waste-add", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const item = String(params.item || "").trim();
++    const qty = passNum(params.qty);
++    if (!item || qty == null || qty <= 0) return { ok: false, error: "Waste item and quantity above 0 required." };
++    const entry = {
++      id: passUid("wst"), item, qty, unit: String(params.unit || "kg").slice(0, 20),
++      reason: ["spoilage", "overproduction", "prep_waste", "customer_return", "other"].includes(params.reason) ? params.reason : "other",
++      costImpact: passNum(params.costImpact) ?? 0,
++      date: passDateOk(params.date) ? params.date : new Date().toISOString().slice(0, 10),
++    };
++    if (entry.costImpact < 0) return { ok: false, error: "Cost impact cannot be negative." };
++    doc.waste.push(entry);
++    saveStateIfAvailable();
++    return { ok: true, result: { entry } };
++  });
++
++  registerLensAction("food", "pass-shift-save", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const staffName = String(params.staffName || "").trim();
++    if (!staffName) return { ok: false, error: "Staff name required." };
++    if (!passDateOk(params.date)) return { ok: false, error: "Shift date must be a real date." };
++    if (!passTimeOk(params.start) || !passTimeOk(params.end)) return { ok: false, error: "Shift start and end must be HH:MM." };
++    const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
++    if (mins(params.end) <= mins(params.start)) return { ok: false, error: "Shift end must be after its start (overnight shifts: record them as two dated shifts)." };
++    const rate = passNum(params.ratePerHour);
++    if (rate != null && rate < 0) return { ok: false, error: "Rate cannot be negative." };
++    const hours = passRound2((mins(params.end) - mins(params.start)) / 60);
++    const existing = params.id ? doc.shifts.find((s) => s.id === params.id) : null;
++    const shift = existing || { id: passUid("shf") };
++    Object.assign(shift, {
++      staffName, station: String(params.station || "").slice(0, 40),
++      date: params.date, start: params.start, end: params.end, hours,
++      ratePerHour: rate, labourCost: rate != null ? passRound2(hours * rate) : null,
++    });
++    if (!existing) doc.shifts.push(shift);
++    saveStateIfAvailable();
++    return { ok: true, result: { shift, note: "Recorded shift. Hours and any labour cost come only from times and a rate you entered — this is not payroll and no pay is sent." } };
++  });
++
++  registerLensAction("food", "pass-shift-delete", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const i = doc.shifts.findIndex((s) => s.id === params.id);
++    if (i < 0) return { ok: false, error: "Shift not found." };
++    doc.shifts.splice(i, 1);
++    saveStateIfAvailable();
++    return { ok: true, result: { deleted: true } };
++  });
++
++  registerLensAction("food", "pass-review-create", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const booking = doc.bookings.find((b) => b.id === params.bookingId);
++    if (!booking) return { ok: false, error: "Reviews need a booking in your book — verified visits only, no imported ratings." };
++    if (booking.status !== "completed") {
++      return { ok: false, error: `That visit is ${booking.status}, not completed. A review can only follow a completed visit.` };
++    }
++    if (doc.reviews.some((r) => r.bookingId === booking.id)) return { ok: false, error: "That visit already has its review — one review per completed booking." };
++    const rating = Math.round(passNum(params.rating) || 0);
++    if (rating < 1 || rating > 5) return { ok: false, error: "Rating must be 1–5." };
++    const text = String(params.text || "").trim();
++    if (!text) return { ok: false, error: "Review text required." };
++    const review = {
++      id: passUid("rev"), bookingId: booking.id, guest: booking.guest, rating, text: text.slice(0, 1000),
++      source: "own-page",
++      verifiedVisitBasis: `Verified visit: completed booking ${booking.date} ${booking.time}, party of ${booking.partySize}. Recorded on your own page — not imported from any review site.`,
++      reply: null, createdAt: new Date().toISOString(),
++    };
++    doc.reviews.push(review);
++    passAudit(doc, "review", `Review recorded (${rating} of 5) from completed booking`);
++    saveStateIfAvailable();
++    return { ok: true, result: { review } };
++  });
++
++  registerLensAction("food", "pass-review-reply", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const review = doc.reviews.find((r) => r.id === params.reviewId);
++    if (!review) return { ok: false, error: "Review not found." };
++    const text = String(params.text || "").trim();
++    if (!text) return { ok: false, error: "Reply text required." };
++    review.reply = { text: text.slice(0, 1000), at: new Date().toISOString() };
++    passAudit(doc, "review", "Owner reply posted under review — ticket spiked", true);
++    saveStateIfAvailable();
++    return { ok: true, result: { review, spiked: true, note: "Reply recorded under the review on your page — ticket spiked. No guest notification is claimed." } };
++  });
++
++  registerLensAction("food", "pass-export", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const provenance = `Restaurant Pass export ${new Date().toISOString()} — operator records entered in Concord. Costs, prices, counts and sales are operator-entered; derived figures state their basis in the app. No payment data exists here.`;
++    if (params.format === "csv") {
++      const esc = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
++      const rows = [["dish", "kind", "price", "plate_cost", "food_cost_pct", "target_pct", "cost_status", "allergens_declared", "sales_count_recorded"]];
++      for (const d of passQuadrants(doc)) {
++        rows.push([d.name, d.kind, d.price ?? "", d.plateCost ?? "", d.foodCostPct ?? "", d.targetFoodCostPct, d.costStatus,
++          d.allergenStatus === "declared" ? d.allergens.join("; ") : d.allergenStatus, d.salesCount ?? ""]);
++      }
++      return { ok: true, result: { format: "csv", filename: "restaurant-menu-costs.csv", content: rows.map((r) => r.map(esc).join(",")).join("\n"), provenance } };
++    }
++    const payload = {
++      provenance, settings: doc.settings,
++      dishes: passQuadrants(doc), tables: doc.tables, bookings: doc.bookings,
++      waitlist: doc.waitlist, suppliers: doc.suppliers, stock: doc.stock,
++      purchaseOrders: doc.purchaseOrders, prepLists: doc.prepLists, shifts: doc.shifts,
++      reviews: doc.reviews, temps: doc.temps, waste: doc.waste, audit: doc.audit,
++    };
++    return { ok: true, result: { format: "json", filename: "restaurant-pass-export.json", content: JSON.stringify(payload, null, 2), provenance } };
++  });
++
++  registerLensAction("food", "pass-import", (ctx, _a, params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const kind = String(params.kind || "");
++    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 500) : null;
++    if (!rows) return { ok: false, error: "Import rows must be a list." };
++    let imported = 0; let deduped = 0; const rejected = [];
++    rows.forEach((row, idx) => {
++      try {
++        if (kind === "bookings") {
++          const guest = String(row.guest || "").trim();
++          const partySize = Math.round(passNum(row.partySize) || 0);
++          if (!guest || partySize < 1 || !passDateOk(row.date) || !passTimeOk(row.time)) {
++            rejected.push({ row: idx + 1, reason: "Needs guest, party size 1+, a real date and HH:MM time." }); return;
++          }
++          if (doc.bookings.some((b) => b.guest.toLowerCase() === guest.toLowerCase() && b.date === row.date && b.time === row.time && b.partySize === partySize)) { deduped++; return; }
++          doc.bookings.push({
++            id: passUid("bk"), guest, partySize, date: row.date, time: row.time, tableId: null,
++            notes: String(row.notes || "").slice(0, 300), contactNote: "", source: "import",
++            status: "requested", calendar: null, createdAt: new Date().toISOString(),
++          });
++          imported++;
++        } else if (kind === "dishes") {
++          const name = String(row.name || "").trim();
++          if (!name) { rejected.push({ row: idx + 1, reason: "Dish name required." }); return; }
++          if (doc.dishes.some((d) => d.name.toLowerCase() === name.toLowerCase())) { deduped++; return; }
++          const price = passNum(row.price);
++          doc.dishes.push({
++            id: passUid("dish"), name, kind: row.kind === "drink" ? "drink" : "food", section: "",
++            price: price != null && price >= 0 ? price : null, targetFoodCostPct: null,
++            allergenStatus: "unknown", allergens: [], lines: [], nutrition: null,
++            salesCount: passNum(row.salesCount), salesBasis: row.salesCount != null ? "imported count — operator supplied" : "",
++            createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
++          });
++          imported++;
++        } else if (kind === "stock") {
++          const name = String(row.name || "").trim();
++          const qty = passNum(row.qty);
++          if (!name || qty == null || qty < 0) { rejected.push({ row: idx + 1, reason: "Stock needs a name and a counted quantity 0+." }); return; }
++          if (doc.stock.some((s) => s.name.toLowerCase() === name.toLowerCase())) { deduped++; return; }
++          doc.stock.push({
++            id: passUid("stk"), name, supplierId: null, qty, unit: String(row.unit || "ea").slice(0, 20),
++            par: passNum(row.par), caseSize: passNum(row.caseSize), costPerUnit: passNum(row.costPerUnit),
++            expiryDate: passDateOk(row.expiryDate) ? row.expiryDate : null, storage: "",
++            countedAt: new Date().toISOString().slice(0, 10),
++          });
++          imported++;
++        } else {
++          rejected.push({ row: idx + 1, reason: `Unknown import kind "${kind}" — use bookings, dishes or stock.` });
++        }
++      } catch (e) { rejected.push({ row: idx + 1, reason: String(e?.message || e) }); }
++    });
++    passAudit(doc, "import", `Import ${kind}: ${imported} imported, ${deduped} already present, ${rejected.length} rejected`);
++    saveStateIfAvailable();
++    return { ok: true, result: { imported, deduped, rejected, note: kind === "bookings" ? "Imported bookings land as requested — accept them in the book; an import never confirms a table." : "Imported rows are operator-supplied records; allergens on imported dishes stay unknown until you declare them." } };
++  });
++
++  registerLensAction("food", "pass-legacy-import", (ctx, _a, _params = {}) => {
++    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
++    const state = getFoodState();
++    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
++    const imported = { tables: 0, bookings: 0, reviews: 0, page: 0 };
++    let deduped = 0;
++    for (const t of state.floorplanTables?.get(userId) || []) {
++      const legacyId = `floorplan:${t.id}`;
++      if (doc.tables.some((x) => x.legacyId === legacyId)) { deduped++; continue; }
++      doc.tables.push({
++        id: passUid("tbl"), legacyId, label: String(t.label || t.name || "Table"),
++        seats: Math.max(1, Math.round(passNum(t.seats ?? t.capacity) || 2)),
++        section: String(t.section || "Main"), status: "free", bookingId: null,
++      });
++      imported.tables++;
++    }
++    for (const r of state.reservations?.get(userId) || []) {
++      const legacyId = `reservation:${r.id}`;
++      if (doc.bookings.some((x) => x.legacyId === legacyId)) { deduped++; continue; }
++      const date = String(r.date || r.dateTime || "").slice(0, 10);
++      const rawTime = String(r.time || String(r.dateTime || "").slice(11, 16) || "");
++      const time = passTimeOk(rawTime) ? rawTime : "19:00";
++      if (!passDateOk(date)) { deduped++; continue; }
++      doc.bookings.push({
++        id: passUid("bk"), legacyId,
++        guest: String(r.guestName || r.name || "Legacy booking (diner name not stored)"),
++        partySize: Math.max(1, Math.round(passNum(r.partySize) || 2)),
++        date, time, tableId: null,
++        notes: "Imported from the old diner booking store, where it was marked confirmed with nobody accepting it. It lands here as requested — accept it in the book.",
++        contactNote: "", source: "import", status: "requested", calendar: null,
++        createdAt: new Date().toISOString(),
++      });
++      imported.bookings++;
++    }
++    const ownedBiz = [...(state.businesses?.values?.() || [])].filter((b) => b && b.ownerUserId === userId);
++    if (ownedBiz.length && !doc.settings.name) {
++      const b = ownedBiz[0];
++      doc.settings.name = String(b.name || "");
++      doc.settings.address = String(b.address || "");
++      doc.settings.cuisine = String(b.cuisine || "");
++      doc.settings.hours = b.hours && typeof b.hours === "object" ? `${b.hours.open || ""}–${b.hours.close || ""}` : String(b.hours || "");
++      imported.page = 1;
++    }
++    const ownedIds = new Set(ownedBiz.map((b) => b.id));
++    for (const r of [...(state.reviews?.values?.() || [])].flatMap((v) => (Array.isArray(v) ? v : [v]))) {
++      if (!r || !ownedIds.has(r.bizId)) continue;
++      const legacyId = `review:${r.id}`;
++      if (doc.reviews.some((x) => x.legacyId === legacyId)) { deduped++; continue; }
++      doc.reviews.push({
++        id: passUid("rev"), legacyId, bookingId: null,
++        guest: "Legacy reviewer (name not stored)",
++        rating: Math.min(5, Math.max(1, Math.round(passNum(r.rating) || 3))),
++        text: String(r.text || "").slice(0, 1000), source: "own-page",
++        verifiedVisitBasis: "legacy-unverified: from the old review store with no completed-booking proof — excluded from the average.",
++        reply: null, createdAt: r.createdAt || new Date().toISOString(),
++      });
++      imported.reviews++;
++    }
++    passAudit(doc, "import", `Legacy import: ${imported.tables} tables, ${imported.bookings} bookings, ${imported.reviews} reviews, page ${imported.page}; ${deduped} already present`);
++    saveStateIfAvailable();
++    return { ok: true, result: { imported, deduped, note: "Older Food-lens records copied in once and deduped on re-run. Legacy bookings land as requested; legacy reviews stay labelled unverified and out of the average. Originals are untouched." } };
++  });
+ };
+ 
+ function hashStringFood(s) {
+diff --git a/server/tests/restaurant-pass-honesty.test.js b/server/tests/restaurant-pass-honesty.test.js
+new file mode 100644
+index 0000000000..2ba12ac8a4
+--- /dev/null
++++ b/server/tests/restaurant-pass-honesty.test.js
+@@ -0,0 +1,309 @@
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerFoodActions from "../domains/food.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`food.${name}`);
++  assert.ok(fn, `food.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerFoodActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "owner_a" }, userId: "owner_a" };
++const B = { actor: { userId: "owner_b" }, userId: "owner_b" };
++const TODAY = "2026-12-24";
++
++function dish(ctx = A, extra = {}) {
++  const r = call("pass-dish-save", ctx, {
++    name: "TEST Salmon", kind: "food", price: 24, targetFoodCostPct: 30,
++    allergenStatus: "declared", allergens: ["fish", "milk"],
++    lines: [
++      { name: "Salmon", qty: 6, unit: "oz", costPerUnit: 0.875, yieldPct: 85 },
++      { name: "Butter", qty: 1, unit: "oz", costPerUnit: 0.4, yieldPct: 100 },
++    ],
++    ...extra,
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.dish;
++}
++function table(ctx = A, extra = {}) {
++  const r = call("pass-table-save", ctx, { label: "T1", seats: 4, section: "Main", ...extra });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.table;
++}
++function booking(ctx = A, extra = {}) {
++  const r = call("pass-booking-create", ctx, {
++    guest: "TEST Guest", partySize: 2, date: TODAY, time: "19:00", ...extra,
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.booking;
++}
++
++describe("restaurant pass honesty", () => {
++  it("plate cost: yield traceable, missing price/cost is unknown never on-target 0%", () => {
++    const d = dish();
++    // 6oz * 0.875 / 0.85 = 6.176 -> 6.18 ; butter 0.40 ; total 6.58
++    assert.equal(d.lines[0].lineCost, 6.18);
++    assert.equal(d.plateCost, 6.58);
++    assert.equal(d.foodCostPct, 27.42);
++    assert.equal(d.costStatus, "on-target");
++    assert.equal(d.suggestedPrice, 21.93);
++    const noPrice = dish(A, { id: undefined, name: "TEST No price", price: null });
++    assert.equal(noPrice.foodCostPct, null);
++    assert.equal(noPrice.costStatus, "unknown");
++    const noCost = dish(A, { name: "TEST No cost", lines: [{ name: "Mystery", qty: 1, unit: "ea", costPerUnit: null }] });
++    assert.equal(noCost.plateCost, null);
++    assert.equal(noCost.costStatus, "unknown");
++    assert.deepEqual(noCost.unknownCostLines, ["Mystery"]);
++  });
++
++  it("allergens: declaration only, allergen-free claim refused, unknown labelled, nutrition needs source", () => {
++    const claim = call("pass-dish-save", A, { name: "TEST Claim", allergenFreeClaim: true, lines: [] });
++    assert.equal(claim.ok, false);
++    assert.match(claim.error, /allergen-free/i);
++    const unknown = dish(A, { name: "TEST Unknown", allergenStatus: "unknown", allergens: [] });
++    assert.equal(unknown.allergenStatus, "unknown");
++    assert.match(unknown.allergenNote, /not declared.*ask the kitchen/i);
++    const bad = call("pass-dish-save", A, { name: "TEST Bad", allergenStatus: "declared", allergens: ["glitter"], lines: [] });
++    assert.equal(bad.ok, false);
++    const nut = call("pass-dish-save", A, { name: "TEST Nut", lines: [], nutrition: { kcal: 500 } });
++    assert.equal(nut.ok, false);
++    const nutOk = dish(A, { name: "TEST Nut ok", nutrition: { kcal: 500, source: "operator recipe calc 2026-12-24" } });
++    assert.equal(nutOk.nutrition.source, "operator recipe calc 2026-12-24");
++  });
++
++  it("booking: requested until accepted, double-book and oversize refused, seat spikes only after accept, payment stripped", () => {
++    const t = table();
++    const b1 = booking(A, { tableId: t.id, deposit: 50, cardNumber: "4242" });
++    assert.equal(b1.status, "requested");
++    assert.equal("deposit" in b1, false);
++    assert.equal("cardNumber" in b1, false);
++    const seatEarly = call("pass-booking-transition", A, { bookingId: b1.id, to: "seated" });
++    assert.equal(seatEarly.ok, false);
++    const big = booking(A, { guest: "TEST Big", partySize: 9, time: "20:00", tableId: t.id });
++    const bigAccept = call("pass-booking-transition", A, { bookingId: big.id, to: "accepted" });
++    assert.equal(bigAccept.ok, false);
++    assert.match(bigAccept.error, /seats 4/);
++    const acc = call("pass-booking-transition", A, { bookingId: b1.id, to: "accepted" });
++    assert.equal(acc.ok, true, JSON.stringify(acc));
++    const b2 = booking(A, { guest: "TEST Second", tableId: t.id });
++    const clash = call("pass-booking-transition", A, { bookingId: b2.id, to: "accepted" });
++    assert.equal(clash.ok, false);
++    assert.match(clash.error, /already booked/);
++    const seat = call("pass-booking-transition", A, { bookingId: b1.id, to: "seated" });
++    assert.equal(seat.ok, true);
++    assert.equal(seat.result.spiked, true);
++    let board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.tonight.covers, 2);
++    assert.equal(board.tonight.tablesTotal, 1);
++    assert.equal(board.tonight.tablesOccupied, 1);
++    assert.equal(board.spiked.length, 1);
++    const done = call("pass-booking-transition", A, { bookingId: b1.id, to: "completed" });
++    assert.equal(done.ok, true);
++    board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.tables[0].status, "needs-clearing");
++    // cross-user isolation
++    assert.equal(call("pass-booking-transition", B, { bookingId: b2.id, to: "accepted" }).ok, false);
++    assert.equal(call("pass-board", B, { date: TODAY }).result.bookings.length, 0);
++  });
++
++  it("calendar: accepted booking dispatch deduped; absent dispatch is honest record-only", async () => {
++    const b = booking();
++    const early = await call("pass-booking-calendar", A, { bookingId: b.id });
++    assert.equal(early.ok, false);
++    call("pass-booking-transition", A, { bookingId: b.id, to: "accepted" });
++    const absent = await call("pass-booking-calendar", A, { bookingId: b.id });
++    assert.equal(absent.result.calendarConfirmed, false);
++    assert.match(absent.result.note, /record only/);
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", (ctx, _a, p) => {
++      calls++; assert.match(p.title, /TEST Guest/);
++      return { ok: true, result: { event: { id: "ev1" } } };
++    }]]);
++    const ok1 = await call("pass-booking-calendar", A, { bookingId: b.id });
++    assert.equal(ok1.result.calendarConfirmed, true);
++    const ok2 = await call("pass-booking-calendar", A, { bookingId: b.id });
++    assert.equal(ok2.result.deduped, true);
++    assert.equal(calls, 1);
++  });
++
++  it("ordering: PO from par case-rounded, sent is operator-recorded only, receiving updates stock+cost and spikes", () => {
++    const sup = call("pass-supplier-save", A, { name: "TEST Supplier" }).result.supplier;
++    const stock = call("pass-stock-save", A, {
++      name: "Salmon fillet", supplierId: sup.id, qty: 2, unit: "lb", par: 10,
++      caseSize: 6, costPerUnit: 14, expiryDate: "2026-12-26", countedAt: TODAY,
++    }).result.stock;
++    assert.ok(stock.flags.includes("below-par") && stock.flags.includes("use-soon"), JSON.stringify(stock.flags));
++    const gen = call("pass-po-generate", A, {});
++    assert.equal(gen.ok, true, JSON.stringify(gen));
++    assert.equal(gen.result.purchaseOrders.length, 1);
++    const po = gen.result.purchaseOrders[0];
++    assert.equal(po.status, "draft");
++    assert.equal(po.lines[0].cases, 2); // need 8, case 6 -> 2 cases = 12
++    assert.equal(po.lines[0].qtyOrdered, 12);
++    assert.equal(po.supplierContacted, false);
++    const sent = call("pass-po-mark-sent", A, { poId: po.id });
++    assert.equal(sent.result.purchaseOrder.status, "recorded-sent");
++    assert.equal(sent.result.purchaseOrder.supplierContacted, false);
++    assert.match(sent.result.note, /did not contact/);
++    const part = call("pass-po-receive", A, { poId: po.id, lines: [{ stockId: stock.id, receivedQty: 6, newCostPerUnit: 15 }] });
++    assert.equal(part.result.purchaseOrder.status, "partially-received");
++    assert.equal(part.result.spiked, false);
++    const full = call("pass-po-receive", A, { poId: po.id, lines: [{ stockId: stock.id, receivedQty: 6 }] });
++    assert.equal(full.result.purchaseOrder.status, "received");
++    assert.equal(full.result.spiked, true);
++    const after = call("pass-board", A, { date: TODAY }).result.stock[0];
++    assert.equal(after.qty, 14);
++    assert.equal(after.costPerUnit, 15);
++    const over = call("pass-po-receive", A, { poId: po.id, lines: [{ stockId: stock.id, receivedQty: 1 }] });
++    assert.equal(over.ok, false);
++  });
++
++  it("prep: scaled to covers one state, spike only when every task done; temps flagged not certified", () => {
++    const prep = call("pass-prep-save", A, {
++      date: TODAY, covers: 80,
++      tasks: [
++        { name: "Portion salmon", station: "Larder", qtyPerCover: 0.25, unit: "portions" },
++        { name: "Blanch greens", station: "Hot line", qtyPerCover: 0.5, unit: "portions" },
++      ],
++    }).result.prepList;
++    assert.equal(prep.tasks[0].scaledQty, 20);
++    assert.equal(prep.doneCount, 0);
++    const t1 = call("pass-prep-toggle", A, { prepId: prep.id, taskIndex: 0, done: true });
++    assert.equal(t1.result.spiked, false);
++    assert.equal(t1.result.prepList.doneCount, 1);
++    const t2 = call("pass-prep-toggle", A, { prepId: prep.id, taskIndex: 1, done: true });
++    assert.equal(t2.result.spiked, true);
++    assert.equal(t2.result.prepList.status, "finished");
++    const temp = call("pass-temp-log", A, { area: "Walk-in", kind: "cold", tempF: 45, date: TODAY });
++    assert.equal(temp.result.entry.flag, "above-cold-limit");
++    assert.match(temp.result.note, /your record.*inspector/i);
++    const hot = call("pass-temp-log", A, { area: "Hot hold", kind: "hot", tempF: 140, date: TODAY });
++    assert.equal(hot.result.entry.flag, "in-range");
++  });
++
++  it("reviews: verified visit only via completed booking, one per booking, reply spikes, no imported rating", () => {
++    const b = booking();
++    const early = call("pass-review-create", A, { bookingId: b.id, rating: 5, text: "Great" });
++    assert.equal(early.ok, false);
++    call("pass-booking-transition", A, { bookingId: b.id, to: "accepted" });
++    call("pass-booking-transition", A, { bookingId: b.id, to: "seated" });
++    call("pass-booking-transition", A, { bookingId: b.id, to: "completed" });
++    const rev = call("pass-review-create", A, { bookingId: b.id, rating: 4, text: "TEST lovely", source: "Google" });
++    assert.equal(rev.ok, true, JSON.stringify(rev));
++    assert.equal(rev.result.review.source, "own-page");
++    assert.match(rev.result.review.verifiedVisitBasis, /completed booking/);
++    const again = call("pass-review-create", A, { bookingId: b.id, rating: 5, text: "again" });
++    assert.equal(again.ok, false);
++    const reply = call("pass-review-reply", A, { reviewId: rev.result.review.id, text: "Thank you" });
++    assert.equal(reply.result.spiked, true);
++    const board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.reviewsSummary.average, 4);
++    assert.equal(board.reviewsSummary.count, 1);
++    assert.match(board.reviewsSummary.basis, /own-page.*verified/i);
++  });
++
++  it("schedule: hours computed, labour cost only with entered rate and sales basis, no payroll claim", () => {
++    const s1 = call("pass-shift-save", A, { staffName: "TEST Cook", station: "Hot line", date: TODAY, start: "15:00", end: "23:00", ratePerHour: 18 });
++    assert.equal(s1.result.shift.hours, 8);
++    assert.equal(s1.result.shift.labourCost, 144);
++    const s2 = call("pass-shift-save", A, { staffName: "TEST Host", station: "Floor", date: TODAY, start: "17:00", end: "22:00" });
++    assert.equal(s2.result.shift.labourCost, null);
++    const bad = call("pass-shift-save", A, { staffName: "X", date: TODAY, start: "23:00", end: "15:00" });
++    assert.equal(bad.ok, false);
++    let board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.schedule.labourCostKnown, 144);
++    assert.equal(board.schedule.labourPct, null);
++    call("pass-settings-save", A, { name: "TEST Bistro", currency: "USD", weekSales: 2400, weekSalesBasis: "operator-entered week of 2026-12-21" });
++    board = call("pass-board", A, { date: TODAY }).result;
++    // one shift has no entered rate, so a labour % would understate — withheld
++    assert.equal(board.schedule.labourPct, null);
++    assert.match(board.schedule.basis, /no entered rate/);
++    call("pass-shift-save", A, { id: s2.result.shift.id, staffName: "TEST Host", station: "Floor", date: TODAY, start: "17:00", end: "22:00", ratePerHour: 18 });
++    board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.schedule.labourCostKnown, 234); // 144 + 5h*18
++    assert.equal(board.schedule.labourPct, 9.75);
++    assert.match(board.schedule.basis, /not payroll/i);
++    assert.equal(board.settings.currency, "USD");
++  });
++
++  it("currency unset by default, settings validate; waitlist wait is host-quoted only", () => {
++    const board = call("pass-board", A, { date: TODAY }).result;
++    assert.equal(board.settings.currency, null);
++    assert.equal(call("pass-settings-save", A, { currency: "dollars" }).ok, false);
++    const w = call("pass-waitlist-add", A, { guest: "TEST Walk-in", partySize: 3 });
++    assert.equal(w.result.entry.quotedWaitMin, null);
++    assert.match(w.result.entry.waitNote, /no wait quoted/i);
++    const w2 = call("pass-waitlist-add", A, { guest: "TEST Walk-in 2", partySize: 2, quotedWaitMin: 25 });
++    assert.equal(w2.result.entry.quotedWaitMin, 25);
++    assert.match(w2.result.entry.waitNote, /quoted by the host/);
++  });
++
++  it("export provenance + import dedupe with rejected reasons; waste totals per unit never mixed", () => {
++    dish(); booking();
++    call("pass-waste-add", A, { item: "Salmon trim", qty: 2, unit: "kg", reason: "prep_waste", costImpact: 10, date: TODAY });
++    call("pass-waste-add", A, { item: "Milk", qty: 3, unit: "L", reason: "spoilage", costImpact: 4, date: TODAY });
++    const board = call("pass-board", A, { date: TODAY }).result;
++    assert.deepEqual(board.waste.totalsByUnit, { kg: 2, L: 3 });
++    assert.equal(board.waste.totalCostImpact, 14);
++    const exp = call("pass-export", A, { format: "json" });
++    const parsed = JSON.parse(exp.result.content);
++    assert.match(parsed.provenance, /operator records/);
++    assert.equal(parsed.dishes.length, 1);
++    assert.equal(JSON.stringify(parsed).includes("cardNumber"), false);
++    const imp = call("pass-import", A, { kind: "bookings", rows: [
++      { guest: "TEST Guest", partySize: 2, date: TODAY, time: "19:00" },
++      { guest: "TEST New", partySize: 4, date: TODAY, time: "20:30" },
++      { guest: "", partySize: 0, date: "nope", time: "99:99" },
++    ] });
++    assert.equal(imp.result.imported, 1);
++    assert.equal(imp.result.deduped, 1);
++    assert.equal(imp.result.rejected.length, 1);
++    assert.ok(imp.result.rejected[0].reason.length > 0);
++    const imported = call("pass-board", A, { date: TODAY }).result.bookings.find((b) => b.guest === "TEST New");
++    assert.equal(imported.status, "requested");
++  });
++
++  it("legacy records preserved: explicit import dedupes, legacy confirmed becomes requested, legacy reviews unverified excluded from average", () => {
++    // seed legacy stores the way older macros wrote them
++    call("floorplan-table-add", A, { label: "Legacy 1", seats: 2 });
++    const biz = call("biz-create", A, { name: "TEST Legacy Bistro", cuisine: "test" }).result.business;
++    call("reservation-create", A, { bizId: biz.id, partySize: 2, dateTime: `${TODAY}T18:00` });
++    call("review-create", B, { bizId: biz.id, rating: 5, text: "TEST legacy review" });
++    assert.ok(globalThis._concordSTATE.foodLens);
++    const imp1 = call("pass-legacy-import", A, {});
++    assert.equal(imp1.ok, true, JSON.stringify(imp1));
++    assert.ok(imp1.result.imported.tables >= 1);
++    const board = call("pass-board", A, { date: TODAY }).result;
++    const legacyBooking = board.bookings.find((b) => b.legacyId);
++    assert.ok(legacyBooking, "legacy booking imported");
++    assert.equal(legacyBooking.status, "requested");
++    assert.equal(board.settings.name, "TEST Legacy Bistro");
++    assert.equal(board.reviewsSummary.legacyUnverifiedCount, 1);
++    assert.equal(board.reviewsSummary.average, null);
++    const imp2 = call("pass-legacy-import", A, {});
++    assert.equal(imp2.result.imported.tables, 0);
++    assert.equal(imp2.result.imported.bookings, 0);
++  });
++
++  it("menu engineering needs sales+margin basis; quadrant from recorded counts only", () => {
++    const mk = (name, price, cost, sales) => dish(A, {
++      name, price, salesCount: sales,
++      lines: [{ name: "Base", qty: 1, unit: "ea", costPerUnit: cost, yieldPct: 100 }],
++    });
++    mk("TEST Star", 20, 8, 40); mk("TEST Plow", 14, 8, 40);
++    mk("TEST Puzzle", 20, 8, 10); mk("TEST Dog", 14, 8, 10);
++    const board = call("pass-board", A, { date: TODAY }).result;
++    const byName = Object.fromEntries(board.dishes.map((d) => [d.name, d.quadrant]));
++    assert.equal(byName["TEST Star"], "star");
++    assert.equal(byName["TEST Plow"], "plowhorse");
++    assert.equal(byName["TEST Puzzle"], "puzzle");
++    assert.equal(byName["TEST Dog"], "dog");
++  });
++});
