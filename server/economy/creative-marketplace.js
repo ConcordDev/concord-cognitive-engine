@@ -16,6 +16,7 @@
 
 import { randomUUID, createHash } from "crypto";
 import { alternativeMusicDenial } from "../lib/dtu-product.js";
+import { marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { assertPaidPurchaseAllowed } from "./money-gate.js";
@@ -218,6 +219,15 @@ export function publishArtifact(db, {
   creatorId, type, title, description, filePath, fileSize, fileHash,
   price, tierPrices, creative = {}, license = {}, previewPath,
 }) {
+  // CI-17: licence-class enforcement on the listing path (the storefront
+  // path CI-04 builds on), same gate as marketplace.sell. Behind
+  // FF_ASSET_LICENSE_GATE (default off = unchanged). Runs before any db
+  // touch so a refusal never half-lists.
+  const licenseDenied = marketplaceLicenseDenial({
+    meta: { ...creative, ...license, file: filePath },
+    data: { ...(creative?.data || {}) },
+  });
+  if (licenseDenied) return licenseDenied;
   ensureTierPricingColumn(db);
 
   if (!creatorId) return { ok: false, error: "missing_creator_id" };
