@@ -69,6 +69,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.jumpFallLand': false, // AN-F05 jump/fall/land
   'cf.anim.crouch': false, // AN-F06 crouch
   'cf.anim.swim': false, // AN-F07 swim
+  'cf.anim.social': false, // AN-F17 interact clips
 });
 
 const FLAG_ENV = Object.freeze({
@@ -91,6 +92,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.jumpFallLand': 'CONCORDIA_FF_ANIM_JUMP_FALL_LAND',
   'cf.anim.crouch': 'CONCORDIA_FF_ANIM_CROUCH',
   'cf.anim.swim': 'CONCORDIA_FF_ANIM_SWIM',
+  'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
 });
 
 /**

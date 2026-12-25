@@ -483,6 +483,9 @@ namespace Concordia
 
         public void OpenTalk(GuestNpc npc, string first)
         {
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSocial))
+                Debug.Log("[AN-F17] talk clip=" +
+                    (Concordia.Aura.InteractClipMap.ClipFor("talk") ?? "null"));
             talkOpen = true;
             menuOpen = false;
             skillOpen = false;
@@ -1007,6 +1010,11 @@ namespace Concordia
 
         void Interact()
         {
+            // AN-F17: log the interact clip (cf.anim.social, default off;
+            // upper-body playback is AN-F08 editor cross-lane).
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSocial))
+                Debug.Log("[AN-F17] interact clip=" +
+                    (Concordia.Aura.InteractClipMap.ClipFor("interact") ?? "null"));
             SkillPylon nearest = null;
             float best = 3.4f;
             foreach (var p in FindObjectsByType<SkillPylon>(FindObjectsInactive.Exclude))
