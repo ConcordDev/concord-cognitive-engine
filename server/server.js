@@ -22398,6 +22398,7 @@ import {
   stoppedOnLength,
   buildChatHistoryMessages,
   withChatToneReminder,
+  isSmallTalkTurn,
 } from "./lib/chat-reply-policy.js";
 
 // Single-instance fallback: someone running one plain `ollama serve` (every
@@ -30193,14 +30194,13 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
   // Implicit pattern analysis — gradual drift toward user's communication style (learning rate 0.05)
   const _promptWords = prompt.split(/\s+/).length;
   const _hasTechnicalTerms = /\b(api|function|algorithm|database|config|deploy|debug|error|stack|runtime|server|endpoint|schema|query|index|cache|thread|async|promise|callback|middleware)\b/i.test(prompt);
-  const _isShortMessage = _promptWords < 15;
   const _isLongMessage = _promptWords > 50;
   const _hasEmoji = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u.test(prompt);
   const _hasGreeting = /\b(thanks|thank you|please|hi |hey |hello|cheers|appreciate)\b/i.test(prompt);
   const _lr = 0.05;
   if (_hasTechnicalTerms) signals.push({ field:"technicality", dir:"up", amount:_lr });
-  if (_isShortMessage) signals.push({ field:"verbosity", dir:"down", amount:_lr });
-  else if (_isLongMessage) signals.push({ field:"verbosity", dir:"up", amount:_lr });
+  // A short question is not a wish for a short answer, so only "shorter" and the like (above) lower this.
+  if (_isLongMessage) signals.push({ field:"verbosity", dir:"up", amount:_lr });
   if (_hasEmoji || _hasGreeting) signals.push({ field:"warmth", dir:"up", amount:_lr });
 
   // Always increment exchange counter
@@ -31949,6 +31949,7 @@ ${_operatorV6Block}` : "";
     verbosity: _affStyle.verbosity ?? styleVec?.verbosity ?? 0.5,
   });
   const _conversationalChat = isConversationalChatMode(mode);
+  const _smallTalk = isSmallTalkTurn(prompt, sess.messages);
   // Self-continuation (lib/chat/self-continuation.js). Off unless CONCORD_CHAT_SELF_CONTINUE=1;
   // CONCORD_SELF_CONTINUE_KILL=1 or the kill file (default /tmp/concord-self-continue.off) stops it live.
   // When on, the first call is time-boxed to roundTokens and a checkpoint block carries the rest.
@@ -31988,7 +31989,7 @@ ${_operatorV6Block}` : "";
     // Inject affect-aware behavioral guidance into system prompt
     const _affectGuidance = _aff.policy ? [
       _affStyle.warmth > 0.6 ? "Be warm and encouraging." : _affStyle.warmth < 0.3 ? "Be direct and precise." : "",
-      _affStyle.directness > 0.7 ? "Get to the point quickly." : "",
+      _affStyle.directness > 0.7 ? "Lead with the main point." : "",
       _affSafety.strictness > 0.7 ? "Be cautious with uncertain claims." : "",
       _affCog.exploration > 0.6 ? "Explore alternative viewpoints." : "",
     ].filter(Boolean).join(" ") : "";
@@ -32071,6 +32072,7 @@ ${_operatorV6Block}` : "";
     // Build the full conscious prompt with identity, personality, memory, and context
     const _consciousParams = getConsciousParams({ exchange_count: (sess.messages || []).length });
     const system = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+      smallTalk: _smallTalk,
       dtu_count: STATE.dtus?.size || 0,
       domain_count: Object.keys(STATE.domains || {}).length || _enrichedFocus.reduce((s, d) => { s.add(d.domain); return s; }, new Set()).size,
       lens: currentLens || mode || "general",
@@ -32088,7 +32090,7 @@ ${_operatorV6Block}` : "";
       voice_exemplars: _voiceExemplarsForPrompt(),
       moodColor: _chatMoodColor,
       actor: ctx?.actor || null,
-    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode);
+    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk });
     const _userContent = _computeGroundTruth
       ? `${_computeGroundTruth.groundTruthBlock}\n\n${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`
       : `${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`;
@@ -32099,7 +32101,7 @@ ${_operatorV6Block}` : "";
     if (_chatMemory.text) messages = [{ role: "system", content: _chatMemory.text }, ...messages];
     if (_userMemoryMsg) messages = [_userMemoryMsg, ...messages];
     if (_chatTodayLine) messages = [{ role: "system", content: _chatTodayLine }, ...messages];
-    if (_conversationalChat) messages = withChatToneReminder(messages);
+    if (_conversationalChat) messages = withChatToneReminder(messages, { smallTalk: _smallTalk });
     const _llmSpan = startSpan("llm.chat", { mode, sessionId, promptLength: prompt.length });
     _chatProgress(ctx, { stage: "thinking", label: "Thinking" });
     _selfContSystem = system + _selfContBlock + smallModelPromptSuffix(brainModel);
@@ -32191,6 +32193,7 @@ ${_operatorV6Block}` : "";
       const _directDtuContext = _enrichedFocus.map(d => `TITLE: ${d.title}\nTIER: ${d.tier}\nTAGS: ${(d.tags||[]).join(", ")}\nCRETI:\n${buildCretiText(d)}\n---`).join("\n");
       const _directParams = getConsciousParams({ exchange_count: (sess.messages || []).length });
       const _directSystem = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+        smallTalk: _smallTalk,
         dtu_count: STATE.dtus?.size || 0,
         domain_count: Object.keys(STATE.domains || {}).length,
         lens: currentLens || mode || "general",
@@ -32205,14 +32208,14 @@ ${_operatorV6Block}` : "";
         styleHints: buildStyleHints(styleVec),
         voice_exemplars: _voiceExemplarsForPrompt(),
         moodColor: _chatMoodColor,
-      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode);
+      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk });
       _selfContSystem = _directSystem + _selfContBlock + smallModelPromptSuffix(brainModel);
       const _directMessages = [
         { role: "system", content: _selfContSystem },
         ...(_chatMemory.text ? [{ role: "system", content: _chatMemory.text }] : []),
         ...(_userMemoryMsg ? [_userMemoryMsg] : []),
         ...(_chatTodayLine ? [{ role: "system", content: _chatTodayLine }] : []),
-        ...(isConversationalChatMode(mode) ? withChatToneReminder(buildChatHistoryMessages(sess.messages, prompt)) : buildChatHistoryMessages(sess.messages, prompt)),
+        ...(isConversationalChatMode(mode) ? withChatToneReminder(buildChatHistoryMessages(sess.messages, prompt), { smallTalk: _smallTalk }) : buildChatHistoryMessages(sess.messages, prompt)),
       ];
       const _directAc = new AbortController();
       const _directTimeout = setTimeout(() => _directAc.abort(), resolveChatTimeoutMs(_chatMaxTokens));
@@ -61195,7 +61198,9 @@ function initChatSocketHandlers(io) {
             const _streamConsciousParams = getConsciousParams({ exchange_count: (_streamSess.messages || []).length });
             const _streamStyleVec = getSessionStyleVector(sessionId);
             const _streamMaxTokens = resolveChatMaxTokens({ verbosity: _streamStyleVec?.verbosity });
+            const _streamSmallTalk = isSmallTalkTurn(String(prompt), _streamSess.messages);
             const _streamSystem = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+              smallTalk: _streamSmallTalk,
               dtu_count: STATE.dtus?.size || 0,
               domain_count: Object.keys(STATE.domains || {}).length,
               lens: lens || "general",
@@ -61209,7 +61214,7 @@ function initChatSocketHandlers(io) {
               affectGuidance: "",
               styleHints: buildStyleHints(_streamStyleVec),
               actor: (() => { try { const _u = socket.data?.userId ? AuthDB.getUser(socket.data.userId) : null; return _u ? { username: _u.username, role: _u.role } : null; } catch { return null; } })(),
-            }), "chat");
+            }), "chat", { smallTalk: _streamSmallTalk });
 
             // Prior turns once. Current user message is already on the session.
             const _streamMessages = withChatToneReminder(buildChatHistoryMessages(_streamSess.messages, String(prompt)));

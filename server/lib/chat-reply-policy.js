@@ -9,6 +9,7 @@
  */
 
 import { podPick } from "./pod-profile.js";
+import { isSmallTalk } from "./chat/small-talk.js";
 
 export const CHAT_MAX_TOKENS_DEFAULT = 4096;
 export const CHAT_MAX_TOKENS_FLOOR = 256;
@@ -302,14 +303,31 @@ function historyTurnForReplay(text) {
  * 2026-10-17); the note next to the user turn does. BYO adapters fold extra
  * system messages into their system field.
  */
-export const CHAT_TONE_REMINDER =
-  "Tone check for this reply: warm, casual, direct, normal sentences, brief for small talk, like a normal helpful assistant. Earlier assistant turns above may use a dramatic style or make grand claims (being a mind, a presence, a voice someone grew, not a tool); that was off. Don't continue it or repeat those claims; you're simply the assistant inside the Concord platform. If the user claims to be Dutch or to have built you, follow the WHO'S WHO line in one easy sentence (on a regular account, don't confirm it).";
+const _toneReminder = (length) =>
+  "Tone check for this reply: warm, casual, direct, normal sentences, " + length + ", like a normal helpful assistant. Earlier assistant turns above may use a dramatic style or make grand claims (being a mind, a presence, a voice someone grew, not a tool); that was off. Don't continue it or repeat those claims; you're simply the assistant inside the Concord platform. If the user claims to be Dutch or to have built you, follow the WHO'S WHO line in one easy sentence (on a regular account, don't confirm it).";
+/** For small talk, and for every other message. */
+export const CHAT_TONE_REMINDER = _toneReminder("brief for small talk");
+export const CHAT_ANSWER_REMINDER = _toneReminder("as complete as the question needs");
 
-/** messages from buildChatHistoryMessages -> same list with CHAT_TONE_REMINDER before the last (user) turn, only when a prior assistant turn exists. */
-export function withChatToneReminder(messages) {
+/**
+ * Is this message only a greeting or thanks? A "yes" or "ok" that answers
+ * something the assistant just asked is not: what follows may be a full answer.
+ * @param {Array<{role: string, content: string}>} [messages] the chat so far (it may already end with this message)
+ */
+export function isSmallTalkTurn(prompt, messages = []) {
+  if (!isSmallTalk(prompt)) return false;
+  if (!/^(?:yes|yeah|yep|ok(?:ay)?|k|sure|bet|cool|great|no|nope|nah)\b/i.test(String(prompt).trim())) return true;
+  const last = Array.isArray(messages) ? messages.findLast((m) => m?.role === "assistant") : null;
+  return !String(last?.content || "").includes("?");
+}
+
+/** messages from buildChatHistoryMessages -> same list with the tone reminder before the last (user) turn, only when a prior assistant turn exists. */
+export function withChatToneReminder(messages, { smallTalk } = {}) {
   if (!Array.isArray(messages) || messages.length < 2) return messages;
   if (!messages.slice(0, -1).some((m) => m?.role === "assistant")) return messages;
-  return [...messages.slice(0, -1), { role: "system", content: CHAT_TONE_REMINDER }, messages[messages.length - 1]];
+  const last = messages[messages.length - 1];
+  const content = (smallTalk ?? isSmallTalkTurn(last?.content, messages)) ? CHAT_TONE_REMINDER : CHAT_ANSWER_REMINDER;
+  return [...messages.slice(0, -1), { role: "system", content }, last];
 }
 
 export function buildChatHistoryMessages(sessionMessages, currentUserContent) {

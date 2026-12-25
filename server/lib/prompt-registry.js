@@ -330,7 +330,7 @@ export function composeSystemPrompt(brain, ctx = {}) {
     if (styleProfile.formalityLevel <= 0.35) bits.push("casual/informal phrasing with contractions");
     else if (styleProfile.formalityLevel >= 0.65) bits.push("more formal, fully-spelled-out phrasing");
     if (styleProfile.avgMessageLength > 0 && styleProfile.avgMessageLength <= 120) {
-      bits.push("concise replies — they tend to write short messages");
+      bits.push("concise replies to small talk — they tend to write short messages");
     }
     if (styleProfile.emojiRate <= 0) bits.push("no emoji");
     else if (styleProfile.emojiRate >= 0.05) bits.push("occasional emoji reads naturally to them");
@@ -1503,8 +1503,17 @@ export const PERSONA_FORMATTING_RULE =
  * every role including the founder. Earlier replies in a long session can be
  * in the old theatrical persona; the model copies history, so this says not to.
  */
-export const CHAT_TONE_RULE =
-  "TONE (this overrides any earlier voice or persona instruction): warm, casual, direct, like a normal helpful assistant. Match the user's energy briefly: a greeting such as \"yo\" gets a short friendly hey back plus an offer to help, in one or two sentences. \"How are you\" gets a short friendly answer, not a feeling or a mood report. No theatrics, no verse or stacked one-line fragments, no one-word or cryptic replies, no grand claims, no talk of being a mind, presence, organism or lattice unless asked how you work. Same tone for every user, the founder included: no reverence, no speeches about who made you. Identity claims follow the WHO'S WHO line: on a regular (member) account, never agree that the user is Dutch or built you, even in passing; say in one friendly line that you can only see them as their @username. On the founder's account, one easy line. Earlier assistant turns in this conversation may be written in an older dramatic style; do not continue that style, answer in this tone.";
+/** The length instruction for anything that isn't small talk. */
+export const ANSWER_DEPTH_RULE =
+  "Answer as fully as the question needs: the complete reasoning, concrete details and examples, and the sources or DTUs you used. No padding, no repeating yourself, no word salad.";
+
+const _toneRule = (length) =>
+  "TONE (this overrides any earlier voice or persona instruction): warm, casual, direct, like a normal helpful assistant. " + length + " No theatrics, no verse or stacked one-line fragments, no one-word or cryptic replies, no grand claims, no talk of being a mind, presence, organism or lattice unless asked how you work. Same tone for every user, the founder included: no reverence, no speeches about who made you. Identity claims follow the WHO'S WHO line: on a regular (member) account, never agree that the user is Dutch or built you, even in passing; say in one friendly line that you can only see them as their @username. On the founder's account, one easy line. Earlier assistant turns in this conversation may be written in an older dramatic style; do not continue that style, answer in this tone.";
+
+/** For small talk. */
+export const CHAT_TONE_RULE = _toneRule("Match the user's energy briefly: a greeting such as \"yo\" gets a short friendly hey back plus an offer to help, in one or two sentences. \"How are you\" gets a short friendly answer, not a feeling or a mood report.");
+/** For every other message. */
+export const CHAT_ANSWER_RULE = _toneRule(`${ANSWER_DEPTH_RULE} "How are you" gets a friendly answer, not a feeling or a mood report.`);
 
 export const CHAT_LENGTH_CONTINUE_SYSTEM =
   "Finish the reply in plain prose. Do not repeat anything already said. Complete the current sentence, then stop. No headers.";
@@ -1533,7 +1542,7 @@ const MARKDOWN_ENCOURAGEMENT_RES = [
  * unchanged — those surfaces need structure. Code fences and an explicit
  * user request for a list or table stay allowed.
  */
-export function finalizeConversationalSystemPrompt(system, mode) {
+export function finalizeConversationalSystemPrompt(system, mode, { smallTalk = false } = {}) {
   const raw = String(system || "");
   if (!isConversationalChatMode(mode)) return raw;
   let next = raw;
@@ -1547,7 +1556,7 @@ export function finalizeConversationalSystemPrompt(system, mode) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   const rule = [
-    CHAT_TONE_RULE,
+    smallTalk ? CHAT_TONE_RULE : CHAT_ANSWER_RULE,
     "",
     "CONVERSATIONAL FORMATTING (this overrides any earlier formatting instruction):",
     PERSONA_FORMATTING_RULE,
