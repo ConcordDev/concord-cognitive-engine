@@ -140,6 +140,7 @@ const EXPECTED_FLAGS = {
   "cf.economy.lensDistricts": false, // CI-11
   "cf.hud.caravanTrade": false, // SY-G17
   "cf.standing.panel": false, // AD-A25
+  "cf.standing.effects": false, // AD-A26
 };
 
 const stubDeps = {

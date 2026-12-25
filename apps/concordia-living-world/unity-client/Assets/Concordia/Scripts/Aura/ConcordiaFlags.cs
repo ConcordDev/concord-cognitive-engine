@@ -395,6 +395,9 @@ namespace Concordia.Aura
         /// <summary>cf.standing.panel — AD-A25 Standing panel per country. Default OFF.</summary>
         public const string StandingPanel = "cf.standing.panel";
 
+        /// <summary>cf.standing.effects — AD-A26 Reputation effects. Default OFF.</summary>
+        public const string StandingEffects = "cf.standing.effects";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -520,6 +523,7 @@ namespace Concordia.Aura
             { EconomyLensDistricts, false },
             { HudCaravanTrade, false },
             { StandingPanel, false },
+            { StandingEffects, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
