@@ -16296,7 +16296,7 @@ async function runMacro(domain, name, input, ctx) {
     embodied: new Set(["signals_for_player", "signals_for_world", "channels"]),
     scars: new Set(["list"]),
     mount: new Set(["bond_state"]),
-    reflex: new Set(["status", "recent_proposals", "history"]),
+    reflex: new Set(["status", "history"]), // proposals name files and faults: admins only
     chat: new Set(["timeline", "summary"]),
     semantic: new Set(["status", "similar", "embed", "compare", "search_thoughts"]),
     narrative: new Set(["ripple_report", "ripple_for_world"]),
@@ -95149,32 +95149,31 @@ register("reflex", "status", async (_ctx, _input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Aggregate status of the four reflex detectors." });
 
-register("reflex", "recent_proposals", (_ctx, input = {}) => {
+register("reflex", "recent_proposals", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
   if (!db) return { ok: false, reason: "no_db" };
-  const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
   try {
-    // Reflex detectors post auto-proposals via auto-proposal.js → auto_proposals
-    // (council_proposals isn't migrated, so that lib-created table is canonical).
-    const rows = db.prepare(`
-      SELECT id, kind, severity, title AS summary, body, status, created_at
-      FROM auto_proposals
-      ORDER BY created_at DESC LIMIT ?
-    `).all(limit);
-    return { ok: true, proposals: rows };
-  } catch (err) {
-    // Fallback for builds where no reflex proposal has been posted yet
-    // (auto_proposals not yet lib-created) — narrowed to reflex-kind rows.
-    try {
-      const rows = db.prepare(`
-        SELECT id, kind, severity, title AS summary, body, status, created_at
-        FROM auto_proposals
-        WHERE body LIKE '%reflex%' OR kind LIKE 'reflex_%'
-        ORDER BY created_at DESC LIMIT ?
-      `).all(limit);
-      return { ok: true, proposals: rows };
-    } catch (err2) { return { ok: false, error: String(err2?.message || err) }; }
-  }
-}, { note: "Recent governance proposals filed by reflex detectors." });
+    const { listProposals } = await import("./lib/governance/auto-proposal.js");
+    return { ok: true, ...listProposals(db, { limit: Math.min(50, Math.max(1, Number(input.limit) || 20)) }) };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "The review queue: proposals filed by detectors, open ones first. Admin only." });
+
+register("reflex", "decide_proposal", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const { decideProposal } = await import("./lib/governance/auto-proposal.js");
+    return decideProposal(db, { id: input.id, decision: input.decision, note: input.note, by: ctx?.actor?.userId });
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Approve or reject a proposal. Records the decision; runs nothing. Admin only." });
+
+// On a clock of its own: hosts with little memory pause the heartbeat registry.
+_unrefInTest(setInterval(async () => {
+  if (READ_REPLICA || !db) return;
+  const { expireProposals } = await import("./lib/governance/auto-proposal.js");
+  const r = expireProposals(db);
+  if (r.expired) structuredLog("info", "proposals_expired", { expired: r.expired });
+}, 3_600_000));
 
 // Phase 5.3: Semantic search on the user's own thoughts (idea #18).
 register("semantic", "search_thoughts", async (ctx, input = {}) => {
@@ -95841,7 +95840,7 @@ register("reflex", "propose_fix", async (ctx, input = {}) => {
   try {
     proposal = db.prepare(`
       SELECT id, kind, severity, title AS summary, body, status, created_at
-      FROM auto_proposals WHERE id = ?
+      FROM council_proposals WHERE id = ?
     `).get(proposalId);
   } catch { /* table optional */ }
   if (!proposal) return { ok: false, reason: "proposal_not_found" };

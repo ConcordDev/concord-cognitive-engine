@@ -310,6 +310,9 @@ const REVIEWED = {
   "lib/lattice-seed.js": 1,
   "lib/lfg.js": 1,
   "lib/literary-vec.js": 1,
+  // lib/governance/auto-proposal.js — the table name is one of two literals picked by
+  // proposalTable() from which exists; every value is bound.
+  "lib/governance/auto-proposal.js": 7,
   // lib/log-retention.js (2) — table/tsColumn/keyColumn and the extraWhere
   // literal come only from the frozen RETAINED_LOGS constant (no
   // caller-supplied SQL); the cutoff, limit and row id are bound with `?`.
