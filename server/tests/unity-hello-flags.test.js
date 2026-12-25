@@ -49,6 +49,7 @@ const EXPECTED_FLAGS = {
   "cf.world.dayNight": false,
   "cf.input.gamepadLook": false,
   "cf.feel.shakeSettings": false,
+  "cf.combat.courtRefusal": false, // SY-C18
   "cf.hud.playerVitals": false, // SY-C16
   "cf.hud.damageNumbers": false, // SY-C15
   "cf.hud.enemyHealthBars": false, // SY-C14

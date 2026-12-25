@@ -155,6 +155,9 @@ namespace Concordia.Aura
         /// <summary>cf.hud.playerVitals — SY-C16 player vitals. Default OFF.</summary>
         public const string HudPlayerVitals = "cf.hud.playerVitals";
 
+        /// <summary>cf.combat.courtRefusal — SY-C18 Court refusal regression. Default OFF.</summary>
+        public const string CombatCourtRefusal = "cf.combat.courtRefusal";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -200,6 +203,7 @@ namespace Concordia.Aura
             { HudEnemyHealthBars, false },
             { HudDamageNumbers, false },
             { HudPlayerVitals, false },
+            { CombatCourtRefusal, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

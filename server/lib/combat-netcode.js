@@ -81,6 +81,7 @@
 
 import logger from "../logger.js";
 import { applyHitToState } from "./combat-state.js";
+import { courtRefusal } from "./concordia-court-refusal.js"; // SY-C18
 
 const MAX_BROADCAST_RADIUS_M = 1500;     // bigger than VIEW_DISTANCE
 const MIN_ATTACK_COOLDOWN_MS = 200;       // hard floor; weapons may set higher
@@ -112,7 +113,7 @@ export function recordAttackSwing(attackerId, { cooldownMs = MIN_ATTACK_COOLDOWN
  * @param {boolean} args.isCrit
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = false, swing = null }) {
+export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = false, swing = null, court = null }) {
   if (!attacker?.id || !victim?.id) return { ok: false, reason: "missing_ids" };
   if (attacker.id === victim.id)     return { ok: false, reason: "self_target" };
   if (attacker.cityId !== victim.cityId) return { ok: false, reason: "cross_city" };
@@ -130,6 +131,16 @@ export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = fa
     const dz = attacker.position.z - victim.position.z;
     const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (dist > reach + 0.5) return { ok: false, reason: "out_of_reach", dist, reach };
+  }
+
+  // SY-C18 Court refusal (opt-in): only when the caller passes
+  // { court: { field | flowerLaw, inArena } } (cf.combat.courtRefusal,
+  // default OFF). No court arg = legacy validation exactly. Checked
+  // before swing dedupe so a refused hit never consumes a swing slot.
+  if (court) {
+    const refusal = courtRefusal(court);
+    if (refusal.refused) return { ok: false, reason: "court_refusal",
+      courtReason: refusal.reason };
   }
 
   // SY-C02 one hit per target per swing (opt-in): only when the caller
