@@ -31,6 +31,11 @@ namespace Concordia.Tests
             Assert.True(ConcordiaFlags.On(ConcordiaFlags.LocomotionPolish));
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.SettingsTabs));
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.Mature));
+            // Batch-1 flags ship default OFF (flag off = legacy behaviour).
+            Assert.False(ConcordiaFlags.On(ConcordiaFlags.CombatServerAuthority));
+            Assert.False(ConcordiaFlags.On(ConcordiaFlags.NetLivingHub));
+            Assert.False(ConcordiaFlags.On(ConcordiaFlags.SaveServerFirst));
+            Assert.False(ConcordiaFlags.On(ConcordiaFlags.SaveAutosave));
         }
 
         [Test]

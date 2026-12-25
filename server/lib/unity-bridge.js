@@ -42,13 +42,31 @@ export const UNITY_MESSAGE_TYPES = {
  * as: server-advertised value, else local value, else off — so this set is
  * the operator's override layer, and it names every cf.* flag of record:
  * cf.anim.locomotionPolish (P0-13), cf.ui.settingsTabs (P0-11), cf.mature
- * (MA-01). The Godot mount passes no flag provider, so the Godot hello is
- * unchanged.
+ * (MA-01), cf.combat.serverAuthority (P0-14), cf.net.livingHub (P0-15),
+ * cf.save.serverFirst (P0-21), cf.save.autosave (P0-25). Batch-1 flags
+ * ship default OFF; an operator flips one per-deployment via its
+ * CONCORDIA_FF_* env var (1/true/on or 0/false/off; anything else is
+ * ignored, never guessed). The Godot mount passes no flag provider, so
+ * the Godot hello is unchanged.
  */
 export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.locomotionPolish': true,
   'cf.ui.settingsTabs': false,
   'cf.mature': false,
+  'cf.combat.serverAuthority': false,
+  'cf.net.livingHub': false,
+  'cf.save.serverFirst': false,
+  'cf.save.autosave': false,
+});
+
+const FLAG_ENV = Object.freeze({
+  'cf.anim.locomotionPolish': 'CONCORDIA_FF_ANIM_LOCOMOTION_POLISH',
+  'cf.ui.settingsTabs': 'CONCORDIA_FF_UI_SETTINGS_TABS',
+  'cf.mature': 'CONCORDIA_FF_MATURE',
+  'cf.combat.serverAuthority': 'CONCORDIA_FF_COMBAT_SERVER_AUTHORITY',
+  'cf.net.livingHub': 'CONCORDIA_FF_NET_LIVING_HUB',
+  'cf.save.serverFirst': 'CONCORDIA_FF_SAVE_SERVER_FIRST',
+  'cf.save.autosave': 'CONCORDIA_FF_SAVE_AUTOSAVE',
 });
 
 /**
@@ -56,8 +74,17 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
  * (not the frozen object) so a caller can never mutate the advertisement.
  * @returns {Object<string, boolean>}
  */
-export function getConcordiaHelloFlags() {
-  return { ...CONCORDIA_HELLO_FLAGS };
+export function getConcordiaHelloFlags(env = process.env) {
+  const flags = { ...CONCORDIA_HELLO_FLAGS };
+  for (const [flag, envName] of Object.entries(FLAG_ENV)) {
+    const raw = env?.[envName];
+    if (raw == null) continue;
+    const v = String(raw).trim().toLowerCase();
+    if (v === '1' || v === 'true' || v === 'on') flags[flag] = true;
+    else if (v === '0' || v === 'false' || v === 'off') flags[flag] = false;
+    // Invalid values are ignored: the shipped default stands.
+  }
+  return flags;
 }
 
 /**

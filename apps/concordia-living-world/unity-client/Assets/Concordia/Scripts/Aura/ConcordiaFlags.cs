@@ -30,11 +30,28 @@ namespace Concordia.Aura
         /// <summary>cf.mature — the MA-01 mature-content gate.</summary>
         public const string Mature = "cf.mature";
 
+        /// <summary>cf.combat.serverAuthority — P0-14 combat client halves.</summary>
+        public const string CombatServerAuthority = "cf.combat.serverAuthority";
+
+        /// <summary>cf.net.livingHub — P0-15 net + living hub.</summary>
+        public const string NetLivingHub = "cf.net.livingHub";
+
+        /// <summary>cf.save.serverFirst — P0-21…P0-24 server-first save chain.
+        /// Default OFF: flag off = legacy local save behaviour unchanged.</summary>
+        public const string SaveServerFirst = "cf.save.serverFirst";
+
+        /// <summary>cf.save.autosave — P0-25 autosave + indicator. Default OFF.</summary>
+        public const string SaveAutosave = "cf.save.autosave";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
             { SettingsTabs, false },
             { Mature, false },
+            { CombatServerAuthority, false },
+            { NetLivingHub, false },
+            { SaveServerFirst, false },
+            { SaveAutosave, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
