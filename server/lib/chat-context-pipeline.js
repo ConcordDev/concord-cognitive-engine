@@ -22,7 +22,6 @@
 import { getSummaryText } from "./conversation-summarizer.js";
 import { filterByEmergentConsent } from "./consent.js";
 import { decryptBlob } from "./personal-locker/crypto.js";
-import { applyDHTP } from "./dhtp.js";
 
 // ── Hardware Detection ───────────────────────────────────────────────────────
 
@@ -342,20 +341,12 @@ export function runContextHarvest(STATE, opts = {}) {
   // Prepend personal DTUs — user's own context is highest relevance
   const fullWorkingSet = [...personalSubstrate, ...consolidated].slice(0, maxN);
 
-  // DHTP — apply preset compression (Sprint 60+)
-  // If a preset matches the prompt, it specifies a reduced DTU budget
-  // and produces a compact token-efficient context block.
-  const _dhtp = applyDHTP({
-    prompt: prompt || "",
-    workingSetDtus: fullWorkingSet,
-    baseSystemPrompt: "",  // system prompt composed later
-  });
-  // Filter working set by preset's budget (if matched)
-  let dhtpFilteredSet = fullWorkingSet;
-  if (_dhtp.compressed && _dhtp.dtuBudgetPct < 50) {
-    const reducedN = Math.max(1, Math.floor((fullWorkingSet.length * _dhtp.dtuBudgetPct) / 50));
-    dhtpFilteredSet = fullWorkingSet.slice(0, reducedN);
-  }
+  // A preset spends less on DTUs. The caller passes one (dhtp.js#chatPreset)
+  // only when it sends that preset's template to the model.
+  const preset = opts.preset || null;
+  const presetSet = preset && preset.dtuBudgetPct < 50 && fullWorkingSet.length
+    ? fullWorkingSet.slice(0, Math.max(1, Math.floor((fullWorkingSet.length * preset.dtuBudgetPct) / 50)))
+    : fullWorkingSet;
 
   return {
     ok: true,
@@ -365,14 +356,13 @@ export function runContextHarvest(STATE, opts = {}) {
       entityState: entityResult.ok ? "available" : "unavailable",
       megaHyperConsolidation: removedCount,
       personalSubstrate: personalSubstrate.length,
-      dhtp: _dhtp.compressed ? "compressed" : "passthrough",
+      dhtp: preset ? "compressed" : "passthrough",
     },
     conversationSummary,
     entityState,
     entityStateBlock,
     personalSubstrate,
-    consolidatedWorkingSet: dhtpFilteredSet,
-    dhtpBlock: _dhtp,
+    consolidatedWorkingSet: presetSet,
     fullWorkingSet: fullWorkingSet,
     hardwareTier,
     maxWorkingSet: maxN,
