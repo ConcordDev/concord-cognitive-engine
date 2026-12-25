@@ -289,6 +289,17 @@ export default function PhotographyPage() {
     }
   }, []);
 
+  // Develop reads the photo catalog once it mounts; a new roll or frame
+  // changes this key so it reads again, and a frame click focuses it there.
+  const developReloadKey = rolls.map((r) => `${r.id}:${r.frames.length}`).join('|');
+  const [developId, setDevelopId] = useState<string | null>(null);
+  const openInDevelop = useCallback((frameId: string) => {
+    setDevelopId(frameId);
+    if (typeof document !== 'undefined') {
+      document.querySelector('[data-testid="ph-develop"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
   const removeFrame = useCallback(async (rollId: string, frameId: string) => {
     setBusy(true);
     setActionError('');
@@ -413,19 +424,28 @@ export default function PhotographyPage() {
                     <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
                       {roll.frames.map((frame) => (
                         <li key={frame.id} data-testid="ph-frame" className="group relative">
-                          {frame.mediaId ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={`/api/media/${frame.mediaId}/stream`}
-                              alt={frame.filename}
-                              className="aspect-square w-full rounded-md border border-white/10 object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="flex aspect-square w-full items-center justify-center rounded-md border border-white/10 bg-zinc-900 px-2 text-center font-mono text-[11px] text-zinc-400">
-                              {frame.filename}
-                            </div>
-                          )}
+                          {/* A frame is a photo in the catalog (same id): opening it
+                              selects it in Develop, which used to be unreachable. */}
+                          <button
+                            type="button"
+                            onClick={() => openInDevelop(frame.id)}
+                            className="block w-full rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                            aria-label={`Develop ${frame.filename}`}
+                          >
+                            {frame.mediaId ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={`/api/media/${frame.mediaId}/stream`}
+                                alt={frame.filename}
+                                className="aspect-square w-full rounded-md border border-white/10 object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="flex aspect-square w-full items-center justify-center rounded-md border border-white/10 bg-zinc-900 px-2 text-center font-mono text-[11px] text-zinc-400">
+                                {frame.filename}
+                              </div>
+                            )}
+                          </button>
                           {frameMetaLine(frame) ? (
                             <p className="mt-1 text-[11px] text-zinc-400">{frameMetaLine(frame)}</p>
                           ) : null}
@@ -476,7 +496,7 @@ export default function PhotographyPage() {
           )}
         </section>
 
-        <EditingPanel />
+        <EditingPanel reloadKey={developReloadKey} focusPhotoId={developId} />
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
