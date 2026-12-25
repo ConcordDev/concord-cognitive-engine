@@ -157,6 +157,7 @@ const EXPECTED_FLAGS = {
   "cf.world.ambientDensity": false, // AD-A24
   "cf.world.livingLoop": false, // AD-02
   "cf.content.heroArchetypes": false, // CP-09
+  "cf.play.characterCreator": false, // AU-04
 };
 
 const stubDeps = {

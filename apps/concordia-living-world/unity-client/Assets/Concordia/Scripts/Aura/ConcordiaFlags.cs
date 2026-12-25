@@ -446,6 +446,9 @@ namespace Concordia.Aura
         /// <summary>cf.content.heroArchetypes — CP-09 Hero archetypes + KayKit undead. Default OFF.</summary>
         public const string ContentHeroArchetypes = "cf.content.heroArchetypes";
 
+        /// <summary>cf.play.characterCreator — AU-04 Character creator + HUD unification. Default OFF.</summary>
+        public const string PlayCharacterCreator = "cf.play.characterCreator";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -588,6 +591,7 @@ namespace Concordia.Aura
             { WorldAmbientDensity, false },
             { WorldLivingLoop, false },
             { ContentHeroArchetypes, false },
+            { PlayCharacterCreator, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
