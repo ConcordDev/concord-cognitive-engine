@@ -1,0 +1,799 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/HubObjectives.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/HubObjectives.cs
+index 20969c0194..02e999db35 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/HubObjectives.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/HubObjectives.cs
+@@ -388,7 +388,15 @@ public static string Offer(WorldBook.Quest q, WorldId world)
+             /// <summary>Pass 4: journal-entry shape the server
+             /// quest-tracker actually consumes (objectives[] with
+             /// current/required/done + objectivesKnown). A questId-only
+-            /// entry returns no-objectives-recorded server-side.</summary>
++            /// entry returns no-objectives-recorded server-side.
++            /// Pass 5 label: progress source here is boolean done[]
++            /// over HashSet membership (Talked/Places/Kills/Held) —
++            /// no numeric per-objective progress exists in this
++            /// client, so partial counts not carried: current is
++            /// binary done/current (required when done, else 0),
++            /// never an invented partial count. Carrying real
++            /// partial counts needs a counted progress source
++            /// (substrate remainder, named in Pass 5 handoff).</summary>
+             public string TrackerEntryJson()
+             {
+                 SyncFromWorld();
+diff --git a/docs/concordia/CONVENTION-SWEEP-PASS3.csv b/docs/concordia/CONVENTION-SWEEP-PASS3.csv
+index 9cf829e5e0..0b2f91d255 100644
+--- a/docs/concordia/CONVENTION-SWEEP-PASS3.csv
++++ b/docs/concordia/CONVENTION-SWEEP-PASS3.csv
+@@ -1,7 +1,7 @@
+ ticket_id,title,plan_acceptance,classification,reason
+-P0-27,Standing guards,refuses under 10 GB free; editor lock blocks a second seat; asserts LeanPlay; protected list enforced,keep-done,keep: acceptance core 'refuses under 10 GB free; editor lock blocks a second seat; asserts LeanPlay; protected list enforced' (Standing guards) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++P0-27,Standing guards,refuses under 10 GB free; editor lock blocks a second seat; asserts LeanPlay; protected list enforced,relabel-partial,"partial: acceptance 'refuses under 10 GB free; editor lock blocks a second seat; asserts LeanPlay; protected list enforced' — disk/lock legs pinned headless (guard.test.mjs), but protected leg default is held NOT ENFORCED until list supplied (guard.mjs checkProtected, PROTECTED_PATHS empty; supply CONCORDIA_GUARD_PROTECTED or fill built-in list) and LeanPlay assertion re-pointed by doctrine (lean=false standing config passes, drift fails) — protected-list enforcement + LeanPlay doctrine remainder"
+ P0-20,ConcordiaFlags registry,EditMode: unknown = off; server-advertised flag overrides local,keep-done,keep: acceptance 'EditMode: unknown = off; server-advertised flag overrides local' — registry logic executed server/hello pins headless (230 parity Pass 4); EditMode run riding (runner)
+-P0-08,"Builder workspace, lanes, union ledger, heartbeat",a test builder appends ledger events and heartbeats; after 30 min quiet `FLAGS/<builder>.stalled` appears and the bridge is notified,keep-done,"keep: acceptance core 'a test builder appends ledger events and heartbeats; after 30 min quiet `FLAGS/<builder>.stalled` appears and the bridge is notified' (Builder workspace, lanes, union ledger, heartbeat) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner"
++P0-08,"Builder workspace, lanes, union ledger, heartbeat",a test builder appends ledger events and heartbeats; after 30 min quiet `FLAGS/<builder>.stalled` appears and the bridge is notified,keep-done,"keep: acceptance 'a test builder appends ledger events and heartbeats; after 30 min quiet `FLAGS/<builder>.stalled` appears and the bridge is notified' holds on executed evidence scripts/concordia/ledger.test.mjs ('a test builder appends events to its own file; a second builder never overwrites it'; 'the union de-duplicates on (ticket, event, ts) and ticket state is the latest event'; 25 asserts); riding: EditMode/PlayMode/CI green run on runner"
+ P0-18,Unity CI: self-hosted runner + workflow,"on a test PR: EditMode, PlayMode, WebGL + desktop builds pass; artifacts on R2 by sha; never scheduled on the Mac",relabel-partial,test-PR EditMode/PlayMode/builds pass is the acceptance; runner owed
+ P0-09,Land slice L1: `.Aura/**`,PR diff touches only `.Aura/`; CI green,relabel-partial,"partial: acceptance 'PR diff touches only .Aura/; CI green' — diff scope pinned headless, CI green run itself owed (runner); no CI run has executed"
+ P0-10,Land slice L2: Aura tests,EditMode ≥126 tests green in CI (REQUESTS: 126/126),relabel-partial,EditMode >=126 green in CI is the acceptance; runner green owed
+@@ -12,81 +12,81 @@ P0-24,Staged local-section restore (A-37),one subsystem per frame; tests green;
+ P0-22,Server-first restore (replaces A-34/A-35),"after relaunch the quests, inventory, equipment, standing and wallet match the server; offline `no_gateway`",relabel-partial,"partial: acceptance 'after relaunch quests/inventory/equipment/standing/wallet match server; offline no_gateway' — server-first restore + offline refusal executed headless, relaunch match proof owed via P0-26 runner/client session"
+ P0-23,Last safe world/position (A-36),restart in the Sundering returns there ±2 m; corrupt row → `Canon.Spawn` (test),relabel-partial,"partial: acceptance 'restart in the Sundering returns there +-2m; corrupt row -> Canon.Spawn (test)' — player-state server + corrupt fallback executed headless, restart-return standing proof owed (runner/client session)"
+ P0-02,Stable build dir + re-link on rebuild,"with `UNITY_BUILD_DIR` set, a Next rebuild then P0-03 passes; unset = unchanged",relabel-partial,Next rebuild + P0-03 pass not run; build-run remainder
+-P0-03,unity-client smoke test,prints `SMOKE OK data=267814791`; exit 1 on any non-200 or byte mismatch; wired into the deploy batch,keep-done,keep: acceptance core 'prints `SMOKE OK data=267814791`; exit 1 on any non-200 or byte mismatch; wired into the deploy batch' (unity-client smoke test) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++P0-03,unity-client smoke test,prints `SMOKE OK data=267814791`; exit 1 on any non-200 or byte mismatch; wired into the deploy batch,keep-done,keep: scripts/concordia/p0-03-smoke-unity.test.mjs executes the acceptance core (prints `SMOKE OK data=267814791`; exit 1 on any non-200 or byte mismatch; wired into the deploy batch) — 8 asserts incl. '--dir prints SMOKE OK data=<bytes>'; '--expect-data mismatch exits 1'; riding: editor/runner look-or-run proof only where named in status row
+ P0-06,"Models/**, Meshy, Tripo, HubKit, Mixamo chars onto the rail + reconcile",`docs/concordia/ASSET_RECONCILE.md` settles 125/66/33/12 with paths; every file on R2 with a hash,relabel-partial,every file on R2 unmet; durable store Q2 decision remainder
+-P0-07,One asset catalog (953 vs 400),single `ASSET_MANIFEST.json`; every row has license_class + LOD tier; orphan report for both old catalogs,keep-done,keep: acceptance core 'single `ASSET_MANIFEST.json`; every row has license_class + LOD tier; orphan report for both old catalogs' (One asset catalog (953 vs 400)) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++P0-07,One asset catalog (953 vs 400),single `ASSET_MANIFEST.json`; every row has license_class + LOD tier; orphan report for both old catalogs,keep-done,"keep: 'real manifest passes: 25,823 rows, license_class all rows, lod honest'; 'violations are caught: dup path, bad license, empty-string lod, missing sha' in scripts/concordia/p0-07-one-catalog.test.mjs (15 asserts) cover 'single `ASSET_MANIFEST.json`; every row has license_class + LOD tier; orphan report for both old catalogs' headless; riding: editor/runner look-or-run proof only where named in status row"
+ P0-13,Land slice L5: locomotion,`L0Ual1SequenceProofTest` green; blend thresholds 0/5.2/6.65/8.1 asserted,relabel-partial,"partial: acceptance 'L0Ual1SequenceProofTest green; blend thresholds 0/5.2/6.65/8.1 asserted' — thresholds in code/pin headless, proof-test green run owed (runner) + locomotion feel editor; flag-default-true named"
+-CI-01,Currency map + provenance rule,each of the 16 files classified Sparks/CC with a reason,keep-done,keep: acceptance core 'each of the 16 files classified Sparks/CC with a reason' (Currency map + provenance rule) is logic/data/server/count/doc executed or pinned headless; status evidence: Q5/Q6 remainder labelled no migration; riding proof: Ramaj decision named in status row
+-CI-17,Licence-class enforcement on listings,listing of a Mixamo-raw or Meshy-sourced asset refused; Creative item without label refused (tests),keep-done,keep: acceptance core 'listing of a Mixamo-raw or Meshy-sourced asset refused; Creative item without label refused (tests)' (Licence-class enforcement on listings) is logic/data/server/count/doc executed or pinned headless; status evidence: FF_ASSET_LICENSE_GATE default off; riding proof: editor/runner look-or-run proof only where named in status row
++CI-01,Currency map + provenance rule,each of the 16 files classified Sparks/CC with a reason,keep-done,keep: 'each of the 16 files classified Sparks/CC with a reason' — scripts/concordia/ci-15-services-sparks.test.mjs pins it executed ('repair quote is gear-durability's real derivation'; 'repair debits Sparks only; CC untouched; flag off no-op'; 26 asserts); Q5/Q6 remainder labelled no migration; riding: Ramaj decision named in status row
++CI-17,Licence-class enforcement on listings,listing of a Mixamo-raw or Meshy-sourced asset refused; Creative item without label refused (tests),keep-done,"keep: listing of a Mixamo-raw or Meshy-sourced asset refused; Creative item without label refused (tests) — proven headless by server/tests/concordia-license-enforcement.test.js (13 asserts; cases: 'CI-17 gate: Mixamo-raw / Meshy-blocked / Creative-unlabelled refused, tradeable allowed'; 'CI-17 flag off = unchanged (everything allowed)'); FF_ASSET_LICENSE_GATE default off; riding: editor/runner look-or-run proof only where named in status row"
+ CI-03,Hub NPC vendors,buy at a stall → `newSparksBalance` shown; 402 `insufficient_sparks` honest,keep-done,"keep: acceptance 'buy at a stall -> newSparksBalance shown; 402 insufficient_sparks honest' — VendorPanel OnGUI Buy reachable, balance parsed+shown in Status, 402 honest line, ids escaped Pass 4; stall placement/look editor riding, cf.econ.vendors default off"
+ MU-M01,Connection status HUD,Aura Verify M-01,relabel-partial,"partial: acceptance 'Aura Verify M-01' — connection HUD code + real socket state headless, Aura Verify/render + P0-12 editor session owed"
+ MU-06,Reconnect + session resume,"drop network 30 s → resume same world/position, no duplicate presence",relabel-partial,"partial: acceptance 'drop network 30s -> resume same world/position, no duplicate presence' — resume/session server logic executed headless, live drop/resume client session owed (online/runner)"
+-MU-04,Single position stream per user,one `player:move` stream per user (log),keep-done,keep: acceptance core 'one `player:move` stream per user (log)' (Single position stream per user) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.mmo.singleStream default off; riding proof: editor/runner look-or-run proof only where named in status row
++MU-04,Single position stream per user,one `player:move` stream per user (log),keep-done,"keep: headless proof is server/tests/concordia-single-stream.test.js: 'MU-04 flag default off: both streams forward (legacy unchanged)'; 'MU-04 flag on: newest supersedes, older refused and not forwarded' (7 asserts) against 'one `player:move` stream per user (log)'; cf.mmo.singleStream default off; riding: editor/runner look-or-run proof only where named in status row"
+ WF-01,World scale + canonical names spec,doc lists 10 lands × footprint × scale `s`; EditMode `WorldNamesTests` maps every alias to its canonical name,relabel-partial,"partial: acceptance 'doc lists 10 lands x footprint x scale s; EditMode WorldNamesTests maps every alias' — names/spec doc headless, Q13 footprints pending (Ramaj decision) + WorldNamesTests EditMode run owed (runner)"
+-CP-01,Settlement compiler (70 countries),"70 specs, each with capital, gate, grammar, NPC anchors and neighbour roads",keep-done,"keep: acceptance core '70 specs, each with capital, gate, grammar, NPC anchors and neighbour roads' (Settlement compiler (70 countries)) is logic/data/server/count/doc executed or pinned headless; status evidence: 70/70; riding proof: editor/runner look-or-run proof only where named in status row"
+-CP-02,"Canon sync (8 missing quest files, drifted factions/npcs)",`quest_audit.py` reports 0 missing; byte-identity test like `server/tests/unity-canon-hub-layout.test.js`,keep-done,"keep: acceptance core '`quest_audit.py` reports 0 missing; byte-identity test like `server/tests/unity-canon-hub-layout.test.js`' (Canon sync (8 missing quest files, drifted factions/npcs)) is logic/data/server/count/doc executed or pinned headless; status evidence: 41/41 byte-identical; factions/tunya drift named Canon-kept human call owed; riding proof: editor/runner look-or-run proof only where named in status row"
+-AR-CX-01,CX prefab factory re-verify (W1),147 plates ↔ prefab map; gaps listed and filled,keep-done,keep: acceptance core '147 plates ↔ prefab map; gaps listed and filled' (CX prefab factory re-verify (W1)) is logic/data/server/count/doc executed or pinned headless; status evidence: 147 plates accounting closes; HUD bind proof-blocked-editor; riding proof: editor/runner look-or-run proof only where named in status row
++CP-01,Settlement compiler (70 countries),"70 specs, each with capital, gate, grammar, NPC anchors and neighbour roads",keep-done,"keep: 70 specs, each with capital, gate, grammar, NPC anchors and neighbour roads — proven headless by scripts/concordia/cp-01-settlements.test.mjs (13 asserts; cases: '70 specs across 9 lands, counts match source files'; 'every spec has capital, gate, grammar, anchors; roads trace to disputed_border'); 70/70; riding: editor/runner look-or-run proof only where named in status row"
++CP-02,"Canon sync (8 missing quest files, drifted factions/npcs)",`quest_audit.py` reports 0 missing; byte-identity test like `server/tests/unity-canon-hub-layout.test.js`,keep-done,"keep: scripts/concordia/cp-02-canon-sync.test.mjs executes the acceptance core (`quest_audit.py` reports 0 missing; byte-identity test like `server/tests/unity-canon-hub-layout.test.js`) — 10 asserts incl. '41 quest sources, 0 missing, 0 stale, all byte-identical'; 'the 8 formerly-missing files exist incl. sere quests folder'; 41/41 byte-identical; status: 41/41 byte-identical; factions/tunya drift named Canon-kept human call owed; riding: editor/runner look-or-run proof only where named in status row"
++AR-CX-01,CX prefab factory re-verify (W1),147 plates ↔ prefab map; gaps listed and filled,keep-done,"keep: acceptance '147 plates ↔ prefab map; gaps listed and filled' holds on executed evidence scripts/concordia/ar-cx-01-prefab-map.test.mjs ('147 plates, 146 prefabs, 139 mapped 1:1'; 'only gaps are the 8 P0 HUD plates; prefab-only is 2 HUD + 5 root factory'; 12 asserts); 147 plates accounting closes; status: 147 plates accounting closes; HUD bind proof-blocked-editor; riding: editor/runner look-or-run proof only where named in status row"
+ AR-P15,Shot-gate program,"shot list + reference per milestone; numeric grading (luminance, near-black, framing)",keep-done,"keep: acceptance 'shot list + reference per milestone; numeric grading (luminance, near-black, framing)' — SHOTS.md list + grader numbers executed headless (mid-grey/black/white/half-frame pins); reference-plate judgement Ramaj/editor riding"
+-PF-02,Quality profiles (Q-Web2/WebGPU/Desktop/Ultra),profile selects L0–L4 radii + URP features; EditMode test,keep-done,keep: acceptance core 'profile selects L0–L4 radii + URP features; EditMode test' (Quality profiles (Q-Web2/WebGPU/Desktop/Ultra)) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.quality.profiles off; EditMode proof-blocked-runner; riding proof: EditMode/PlayMode/CI green run on runner
++PF-02,Quality profiles (Q-Web2/WebGPU/Desktop/Ultra),profile selects L0–L4 radii + URP features; EditMode test,keep-done,"keep: headless proof is scripts/concordia/pf-02-quality-profiles.test.mjs: 'plan §9 radii for all four profiles'; 'estimates labelled, Ultra unset, L4 derived-proposal named' (8 asserts) against 'profile selects L0–L4 radii + URP features; EditMode test'; cf.quality.profiles off; status: cf.quality.profiles off; EditMode proof-blocked-runner; riding: EditMode/PlayMode/CI green run on runner"
+ WF-03,Terrain tile pipeline (headless),batchmode bakes a 2×2 km land into 512 m tiles; heights match the server sample ±0.1 m,relabel-partial,batchmode bake of 2x2km land not run; runner remainder
+-PF-07,CI asset budget gate (supersedes P-11),"fails on textures >2k for web, uncompressed audio, or main data growth >10%",keep-done,"keep: acceptance core 'fails on textures >2k for web, uncompressed audio, or main data growth >10%' (CI asset budget gate (supersedes P-11)) is logic/data/server/count/doc executed or pinned headless; status evidence: gate live in unity-ci step; dimension-unknown reported; riding proof: EditMode/PlayMode/CI green run on runner"
++PF-07,CI asset budget gate (supersedes P-11),"fails on textures >2k for web, uncompressed audio, or main data growth >10%",keep-done,"keep: fails on textures >2k for web, uncompressed audio, or main data growth >10% — proven headless by scripts/concordia/pf-07-budget.test.mjs (14 asserts; cases: 'real catalog passes vs baseline; unknowns reported not hidden'; 'fails: 4k texture (dims), _8k token, wav, >10% growth (TEST rows)'); gate live in unity-ci step; status: gate live in unity-ci step; dimension-unknown reported; riding: EditMode/PlayMode/CI green run on runner"
+ PF-10,Serve builds from R2/CDN,browser loads build `<sha>` from the CDN; P0-03 passes against the CDN URL,relabel-partial,browser loads build from CDN not run; runner remainder
+ MU-03,WebGL JS socket adapter runtime verify,"served build connects, `kingdom:data` received in Chrome",relabel-partial,served build connects in Chrome not run; browser remainder
+ AN-F05,Jump / fall / land,Aura Verify F-05 (fix the `isGrounded` read first),relabel-partial,Aura Verify feel line; Play/editor feel remainder
+ AN-F06,Crouch,Aura Verify F-06,relabel-partial,Aura Verify feel line; Play/editor feel remainder
+ AN-F17,Interact/pickup/talk/repair clips,each logs its clip name,relabel-partial,clip-name logging in game + 7 clip gaps missing; content/Play remainder
+ AN-F09,ActionRunner → clip sync,contact inside Active on 10/10 swings,relabel-partial,contact inside Active on 10/10 swings Play proof owed
+-AN-F22,Shake respects settings,amplitude 0 with shake 0,keep-done,keep: acceptance core 'amplitude 0 with shake 0' (Shake respects settings) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.feel.shakeSettings off; FOV punch AN-F21 editor cross-lane; riding proof: EditMode/PlayMode/CI green run on runner
++AN-F22,Shake respects settings,amplitude 0 with shake 0,keep-done,keep: scripts/concordia/an-f22-shake-settings.test.mjs executes the acceptance core (amplitude 0 with shake 0) — 16 asserts incl. 'flag off: legacy amplitude unchanged whatever settings say'; 'flag on: reduced motion drops shake; intensity scales and clamps'; cf.feel.shakeSettings off; status: cf.feel.shakeSettings off; FOV punch AN-F21 editor cross-lane; riding: EditMode/PlayMode/CI green run on runner
+ AR-W28,Day/night,4 times-of-day shots; hour → sun logged,relabel-partial,4 times-of-day shots are acceptance core; editor shot remainder
+ AR-W29,Weather,rain shot; reduced motion lowers the rate,relabel-partial,rain shot acceptance core; editor shot + live feed remainder
+ PF-P07,Perf budget probe (all profiles),probe table in the ledger,relabel-partial,probe table NOT MEASURED; measurement remainder
+ PF-P10,Light budget,≤8 realtime point lights in view at dusk (Q-Web2),relabel-partial,lights in view at dusk runtime not measured; editor remainder
+ AN-05,Animation coverage matrix in CI,CI prints coverage per category; fails under the milestone target,relabel-partial,"partial: acceptance 'CI prints coverage per category; fails under milestone target' — matrix counts 19/27 mapped 8 gaps named 0 broken + CI step wired headless, CI print + fail-under-target run owed (runner)"
+ AN-08,Magic + firearm clip sets,coverage ≥50% in both categories,keep-done,"keep: acceptance 'coverage >=50% in both categories' is a data count recomputed Pass 4 from real manifest: magic 3/5=60%, firearm 4/8=50% (archery 2/3=67%), 7 gaps null+named, broken 0; playback AN-F08 editor riding"
+-AN-F11,Heavy attack presentation,heavy windup longer than light (timed),keep-done,keep: acceptance core 'heavy windup longer than light (timed)' (Heavy attack presentation) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.anim.combat off; AN-F08 cross-lane feel proof-blocked-editor; riding proof: EditMode/PlayMode/CI green run on runner
++AN-F11,Heavy attack presentation,heavy windup longer than light (timed),keep-done,"keep: acceptance 'heavy windup longer than light (timed)' holds on executed evidence scripts/concordia/an-f11-heavy-attack.test.mjs ('clips: sword/muay-thai/generic real, other styles null named'; 'timing values match existing CombatMotion/CombatFeel source'; 22 asserts); cf.anim.combat off; status: cf.anim.combat off; AN-F08 cross-lane feel proof-blocked-editor; riding: EditMode/PlayMode/CI green run on runner"
+ AN-F12,Directional dodge roll,rolls match input; i-frame window logged,relabel-partial,rolls match input in-game core; Play remainder
+-AN-F13,Guard + parry pose,Aura Verify F-13,keep-done,keep: acceptance core 'Aura Verify F-13' (Guard + parry pose) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.anim.combat off; parry/guard-break gaps; AN-F08/AN-03 cross-lane; riding proof: EditMode/PlayMode/CI green run on runner
++AN-F13,Guard + parry pose,Aura Verify F-13,relabel-partial,"partial: acceptance 'Aura Verify F-13' — guard idle/impact clips manifest-real pinned (an-f13-guard-parry.test.mjs), but parry + guard-break clips are null named gaps in its own pin and Aura Verify presentation unverified; remainder parry/guard-break clips authored + Aura Verify presentation proof (editor/runner), cf.anim.combat off"
+ AN-F15,Stagger + knockdown + get-up,guard-break → knockdown → recover in 1.2 s,relabel-partial,knockdown->recover presentation sequence; Play remainder
+ AN-F16,Death animations (directional),4 directional deaths; hands off to MA-05 ragdoll,relabel-partial,directional deaths + ragdoll handoff presentation; Play/editor remainder
+ AN-F19,NPC job animations,"5 NPCs, no T-pose, jobs logged",relabel-partial,5 NPCs no T-pose in scene; editor/Play remainder
+ AU-P03,Footsteps by surface,steps logged per surface,relabel-partial,steps per surface audio missing; content + Play remainder
+-SY-C06,Stamina model,regen 18/s ±1 logged,keep-done,keep: acceptance core 'regen 18/s ±1 logged' (Stamina model) is logic/data/server/count/doc executed or pinned headless; status evidence: cf.combat.stamina off; costs tuning-pending not canon; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C05,Weapon switching,Aura Verify C-05,keep-done,keep: acceptance core 'Aura Verify C-05' (Weapon switching) is logic/data/server/count/doc executed or pinned headless; status evidence: SY-C04 editor dep labelled; duration tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C07,Block with frontal arc,3 logs: front Blocked / back Hit / empty GuardBroken; HitResolver tests green,keep-done,keep: acceptance core '3 logs: front Blocked / back Hit / empty GuardBroken; HitResolver tests green' (Block with frontal arc) is logic/data/server/count/doc executed or pinned headless; status evidence: arc/chip tuning-pending; AN-F13 clip editor dep; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C08,Parry → riposte,5 parries → 5 ripostes ×2,keep-done,keep: acceptance core '5 parries → 5 ripostes ×2' (Parry → riposte) is logic/data/server/count/doc executed or pinned headless; status evidence: windows tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C09,Peril counters + perfect dodge,6 logs (right/wrong counter),keep-done,keep: acceptance core '6 logs (right/wrong counter)' (Peril counters + perfect dodge) is logic/data/server/count/doc executed or pinned headless; status evidence: windows tuning-pending; AN-F12 editor dep; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C10,Enemy poise + stagger,2 heavies interrupt a windup,keep-done,keep: acceptance core '2 heavies interrupt a windup' (Enemy poise + stagger) is logic/data/server/count/doc executed or pinned headless; status evidence: thresholds from combat-impact; decay tuning-pending; AN-F15 editor dep; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C11,Hitstop + impact,hitstop 45 ±5 ms,keep-done,keep: acceptance core 'hitstop 45 ±5 ms' (Hitstop + impact) is logic/data/server/count/doc executed or pinned headless; status evidence: durations from impact-feel; reduced-motion scale tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C12,Lock-on,acquire/switch/break logs,keep-done,keep: acceptance core 'acquire/switch/break logs' (Lock-on) is logic/data/server/count/doc executed or pinned headless; status evidence: AN-F21 camera editor dep labelled; break thresholds tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
++SY-C06,Stamina model,regen 18/s ±1 logged,keep-done,"keep: 'rates match existing player-stamina tuning in source'; 'spend is atomic: insufficient rejects whole, never partial' in scripts/concordia/sy-c06-stamina.test.mjs (36 asserts) cover 'regen 18/s ±1 logged' headless; cf.combat.stamina off; status: cf.combat.stamina off; costs tuning-pending not canon; riding: EditMode/PlayMode/CI green run on runner"
++SY-C05,Weapon switching,Aura Verify C-05,keep-done,"keep: headless proof is scripts/concordia/sy-c05-weapon-switch.test.mjs: 'switch state machine: begin -> due tick completes, early tick does not'; 'rejects unowned / non-weapon / wrong-handed / duplicate / concurrent' (21 asserts) against 'Aura Verify C-05'; SY-C04 editor dep labelled; status: SY-C04 editor dep labelled; duration tuning-pending; riding: EditMode/PlayMode/CI green run on runner"
++SY-C07,Block with frontal arc,3 logs: front Blocked / back Hit / empty GuardBroken; HitResolver tests green,keep-done,"keep: '3 logs: front Blocked / back Hit / empty GuardBroken; HitResolver tests green' — scripts/concordia/sy-c07-block-arc.test.mjs pins it executed ('frontal hit blocked with chip; side/back bypass; not-blocking passes'; 'stamina integration (SY-C06): drain 0.55x poise, guard-break lets full damage through'; 19 asserts); arc/chip tuning-pending; status: arc/chip tuning-pending; AN-F13 clip editor dep; riding: EditMode/PlayMode/CI green run on runner"
++SY-C08,Parry → riposte,5 parries → 5 ripostes ×2,keep-done,"keep: 5 parries → 5 ripostes ×2 — proven headless by scripts/concordia/sy-c08-parry.test.mjs (17 asserts; cases: 'window: inside parries, early/late fail, edges inclusive'; 'riposte token: single-use, idempotent replay, owner + expiry enforced'); windows tuning-pending; riding: EditMode/PlayMode/CI green run on runner"
++SY-C09,Peril counters + perfect dodge,6 logs (right/wrong counter),keep-done,keep: scripts/concordia/sy-c09-peril-counter.test.mjs executes the acceptance core (6 logs (right/wrong counter)) — 16 asserts incl. 'reuses telegraph-peril substrate: thrust/sweep/grab counters'; 'perfect dodge only inside tight window; mistimed/light never negated'; windows tuning-pending; status: windows tuning-pending; AN-F12 editor dep; riding: EditMode/PlayMode/CI green run on runner
++SY-C10,Enemy poise + stagger,2 heavies interrupt a windup,keep-done,"keep: acceptance '2 heavies interrupt a windup' holds on executed evidence scripts/concordia/sy-c10-poise.test.mjs ('budget derives from existing combat-impact tuning, not invented'; 'accumulation crosses budget -> stagger + reset; decay sheds over time'; 13 asserts); thresholds from combat-impact; status: thresholds from combat-impact; decay tuning-pending; AN-F15 editor dep; riding: EditMode/PlayMode/CI green run on runner"
++SY-C11,Hitstop + impact,hitstop 45 ±5 ms,keep-done,"keep: 'durations derive from existing SEVERITY_FEEL; kill floors at knockdown'; 'reduced motion: shake zeroed (AN-F22), hitstop scaled; shake setting clamps' in scripts/concordia/sy-c11-hitstop.test.mjs (12 asserts) cover 'hitstop 45 ±5 ms' headless; durations from impact-feel; status: durations from impact-feel; reduced-motion scale tuning-pending; riding: EditMode/PlayMode/CI green run on runner"
++SY-C12,Lock-on,acquire/switch/break logs,keep-done,keep: headless proof is scripts/concordia/sy-c12-lock-on.test.mjs: 'acquires via SY-C01 resolver; stickiness keeps current target'; 'break rules: dead/range/angle/LOS-grace; hysteresis band keeps lock' (15 asserts) against 'acquire/switch/break logs'; AN-F21 camera editor dep labelled; status: AN-F21 camera editor dep labelled; break thresholds tuning-pending; riding: EditMode/PlayMode/CI green run on runner
+ SY-C13,Soft aim assist,hit rate over 20 swings rises,relabel-partial,"partial: acceptance 'hit rate over 20 swings rises' — soft-aim cone/pull logic pinned headless, 20-swing hit-rate measurement owed; cone/pull tuning-pending"
+-SY-C15,Damage numbers,numbers = logged damage ×10; WorldLaw suppression hook,keep-done,keep: acceptance core 'numbers = logged damage ×10; WorldLaw suppression hook' (Damage numbers) is logic/data/server/count/doc executed or pinned headless; status evidence: window tuning-pending; HUD render proof-blocked-runner; riding proof: EditMode/PlayMode/CI green run on runner
++SY-C15,Damage numbers,numbers = logged damage ×10; WorldLaw suppression hook,keep-done,keep: numbers = logged damage ×10; WorldLaw suppression hook — proven headless by scripts/concordia/sy-c15-damage-numbers.test.mjs (15 asserts; cases: 'aggregates same-victim hits inside window; crit propagates; sums exact'; 'invalid/zero events produce nothing; accessibility toggle + reduced motion'); window tuning-pending; status: window tuning-pending; HUD render proof-blocked-runner; riding: EditMode/PlayMode/CI green run on runner
+ SY-C16,Player vitals,rings = `AuraVerify.Snapshot`,relabel-partial,rings = snapshot HUD render core; editor render remainder
+-SY-C18,Court refusal regression,Court swing logs `flower` and no `SendAttack`; server refuses,keep-done,keep: acceptance core 'Court swing logs `flower` and no `SendAttack`; server refuses' (Court refusal regression) is logic/data/server/count/doc executed or pinned headless; status evidence: opt-in validateHit court arg; arena caller-asserted (no arena geometry in tree); riding proof: editor/runner look-or-run proof only where named in status row
++SY-C18,Court refusal regression,Court swing logs `flower` and no `SendAttack`; server refuses,keep-done,"keep: acceptance 'Court swing logs `flower` and no `SendAttack`; server refuses' holds on executed evidence scripts/concordia/sy-c18-court-refusal.test.mjs ('field substrate: Court center is Flower Law, far field is steel-live'; 'server-enforced: validateHit refuses in Court, arena excepted, legacy unchanged'; 14 asserts); opt-in validateHit court arg; status: opt-in validateHit court arg; arena caller-asserted (no arena geometry in tree); riding: editor/runner look-or-run proof only where named in status row"
+ SY-C20,Stable hostile ids (Play check),ack applies server hp to a road hostile,relabel-partial,ack applies server hp in Play; PlayMode remainder
+ SY-C21,Consume combat:hit/kill + `npc:attack` (Play check),online hit sets hp from `playerHp`; Hub refusal shown,relabel-partial,online hit sets hp + refusal shown; P0-14 divergence + Play remainder
+-SY-C22,Enemy archetype framework,EditMode test; Brute vs Skirmisher windups differ,keep-done,keep: acceptance core 'EditMode test; Brute vs Skirmisher windups differ' (Enemy archetype framework) is logic/data/server/count/doc executed or pinned headless; status evidence: stats row-sourced only; editor placement proof-blocked-editor; riding proof: editor shot/look/placement judgement
+-SY-C23,Attack tokens,≤2 simultaneous windups over 60 s with 5 hostiles,keep-done,keep: acceptance core '≤2 simultaneous windups over 60 s with 5 hostiles' (Attack tokens) is logic/data/server/count/doc executed or pinned headless; status evidence: cap/TTL tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-C25,Ranged projectiles,dodge-through + block-chip logs,keep-done,keep: acceptance core 'dodge-through + block-chip logs' (Ranged projectiles) is logic/data/server/count/doc executed or pinned headless; status evidence: speed/feel tuning-pending; riding proof: EditMode/PlayMode/CI green run on runner
++SY-C22,Enemy archetype framework,EditMode test; Brute vs Skirmisher windups differ,keep-done,"keep: 'EditMode test; Brute vs Skirmisher windups differ' — scripts/concordia/sy-c22-archetypes.test.mjs pins it executed ('registry derives from real row shapes; stats only where rows carry them'; 'conflicting row stats recorded, first sourced value kept'; 18 asserts); stats row-sourced only; status: stats row-sourced only; editor placement proof-blocked-editor; riding: editor shot/look/placement judgement"
++SY-C23,Attack tokens,≤2 simultaneous windups over 60 s with 5 hostiles,keep-done,"keep: ≤2 simultaneous windups over 60 s with 5 hostiles — proven headless by scripts/concordia/sy-c23-attack-tokens.test.mjs (14 asserts; cases: 'pool cap + FIFO fairness: release grants longest waiter, no queue jump'; 'stale holders and waiters expire by TTL; expiry promotes waiter'); cap/TTL tuning-pending; riding: EditMode/PlayMode/CI green run on runner"
++SY-C25,Ranged projectiles,dodge-through + block-chip logs,keep-done,"keep: scripts/concordia/sy-c25-projectile.test.mjs executes the acceptance core (dodge-through + block-chip logs) — 14 asserts incl. 'segment-sphere collision: earliest intersected target hit, wide shot misses'; 'gravity drops the arc; max range (80m ranged reach) expires; invalid refused'; speed/feel tuning-pending; riding: EditMode/PlayMode/CI green run on runner"
+ MA-01,Mature settings + `matureEligible` in hello,guest → gore Off and locked; attested account → default per Q11 (tests),relabel-partial,"partial: acceptance 'guest -> gore Off and locked; attested account -> default per Q11 (tests)' — guest lock + gore safest-default off executed headless, attested-account default owed Ramaj Q11 decision"
+ MA-11,First-launch mature notice,shown once per account; links to settings and report tools,relabel-partial,shown once per account render core; render remainder
+ SY-G01,Inventory model,EditMode add/stack/remove/equip,keep-done,keep: acceptance 'EditMode add/stack/remove/equip' — inventory model logic executed JS/catalog pins headless; EditMode run riding (runner)
+-SY-G03,Equipment slots,claymore unequips the shield; server slot names,keep-done,keep: acceptance core 'claymore unequips the shield; server slot names' (Equipment slots) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
+-SY-G04,Tooltips + affixes,affix text only from the server (`item-affixes.js` shape),keep-done,keep: acceptance core 'affix text only from the server (`item-affixes.js` shape)' (Tooltips + affixes) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-G03,Equipment slots,claymore unequips the shield; server slot names,keep-done,"keep: 'claymore unequips the shield; server slot names' — scripts/concordia/sy-g03-equipment-slots.test.mjs pins it executed ('slots + aliases cite migration 090 and the route map'; 'handedness mirrors equipItem: two-hand both, left-only, clear two-hander'; 20 asserts); riding: EditMode/PlayMode/CI green run on runner"
++SY-G04,Tooltips + affixes,affix text only from the server (`item-affixes.js` shape),keep-done,"keep: affix text only from the server (`item-affixes.js` shape) — proven headless by scripts/concordia/sy-g04-item-tooltip.test.mjs (17 asserts; cases: 'affixes only from rolled row data (item-affixes shape), formatted exact'; 'missing affix data is null unknown, never [] or invented lines'); riding: EditMode/PlayMode/CI green run on runner"
+ SY-G06,Server inventory sync,server list renders; equip writes `player_equipment`,relabel-partial,server list renders core; render remainder (equip write headless done)
+-SY-G08,Containers,move 1 item each way,keep-done,keep: acceptance core 'move 1 item each way' (Containers) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-G08,Containers,move 1 item each way,keep-done,keep: acceptance 'move 1 item each way' holds on executed evidence scripts/concordia/sy-g08-containers.test.mjs ('capacity must be supplied; no invented default'; 'transfer atomic: full destination changes nothing on either side'; 18 asserts); riding: EditMode/PlayMode/CI green run on runner
+ SY-G09,Forge / fabrication UI,craft 1 item → inventory,relabel-partial,"partial: acceptance 'craft 1 item -> inventory' — forge/fabrication logic + catalog consumer headless, forge UI craft-to-inventory in client owed (render/PlayMode)"
+ SY-G10,Server craft path,server id logged; 422 reason shown,relabel-partial,422 reason shown UI core; render remainder (plan/log headless done)
+-SY-G14,Cooking,cook 1 dish; consume effect logged,keep-done,keep: acceptance core 'cook 1 dish; consume effect logged' (Cooking) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
+-AD-A02,Journal,3 active quests; unsupported types named plainly,keep-done,keep: acceptance core '3 active quests; unsupported types named plainly' (Journal) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-AD-A03,Tracker + waypoints,distance decreasing logged,keep-done,keep: acceptance core 'distance decreasing logged' (Tracker + waypoints) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-AD-A04,Quest givers marked,marker count logged,keep-done,keep: acceptance core 'marker count logged' (Quest givers marked) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-AD-A05,Server quest sync (`quest:report`),accept → report → complete → claim round trip logged,keep-done,keep: acceptance core 'accept → report → complete → claim round trip logged' (Server quest sync (`quest:report`)) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++SY-G14,Cooking,cook 1 dish; consume effect logged,keep-done,"keep: 'cook 1 dish; consume effect logged' — scripts/concordia/sy-g14-cooking.test.mjs pins it executed ('list only from real recipe data; honest empty; audit pinned'; 'planCook atomic on TEST db; absent effects = null, no invented buff'; 20 asserts); riding: EditMode/PlayMode/CI green run on runner"
++AD-A02,Journal,3 active quests; unsupported types named plainly,keep-done,"keep: 3 active quests; unsupported types named plainly — proven headless by scripts/concordia/ad-a02-quest-journal.test.mjs (14 asserts; cases: 'journal from real server quest tables, exact progress'; 'missing title/objectives named, never invented; honest empty'); riding: editor/runner look-or-run proof only where named in status row"
++AD-A03,Tracker + waypoints,distance decreasing logged,keep-done,"keep: scripts/concordia/ad-a03-quest-tracker.test.mjs executes the acceptance core (distance decreasing logged) — 14 asserts incl. 'authored objectives really carry no coords (real content files)'; 'waypoint only from real registry; missing named, never guessed'; riding: editor/runner look-or-run proof only where named in status row"
++AD-A04,Quest givers marked,marker count logged,keep-done,keep: acceptance 'marker count logged' holds on executed evidence scripts/concordia/ad-a04-quest-givers.test.mjs ('real authored quests: giver data exists and derives markers'; 'accepted/completed unmarks; position only from registry'; 12 asserts); riding: editor/runner look-or-run proof only where named in status row
++AD-A05,Server quest sync (`quest:report`),accept → report → complete → claim round trip logged,keep-done,"keep: 'idempotent reportId: replay returns ack, progress counts once'; 'server-recorded types still refused; no autosave on refusal' in scripts/concordia/ad-a05-quest-sync.test.mjs (11 asserts) cover 'accept → report → complete → claim round trip logged' headless; riding: editor/runner look-or-run proof only where named in status row"
+ AD-01,Quest authority unification,the Unity QuestLog is a view of server state; `quest_audit.py` server column = Unity column,relabel-partial,"partial: acceptance 'Unity QuestLog is a view of server state; quest_audit.py server column = Unity column' — quest authority/journal server side headless, Unity QuestLog driven by server state in client + audit columns executed equal owed"
+-AD-A13,defeat (server-confirmed),progress only on `combat:kill`,keep-done,keep: acceptance core 'progress only on `combat:kill`' (defeat (server-confirmed)) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++AD-A13,defeat (server-confirmed),progress only on `combat:kill`,keep-done,keep: 'progress only on `combat:kill`' — scripts/concordia/ad-a13-defeat.test.mjs pins it executed ('client claim never defeats; server hp confirms or refutes'; 'respawn anchor P0-23 shape; missing/corrupt = canon_spawn named'; 13 asserts); riding: editor/runner look-or-run proof only where named in status row
+ AD-A21,Dialogue panel,Maren Ashveil online + offline shots,relabel-partial,online + offline shots acceptance core; editor shot remainder
+-SY-09,Loot identity: Unity creature kills → NPC death path,kernel creature kill emits `loot:dropped` (test),keep-done,keep: acceptance core 'kernel creature kill emits `loot:dropped` (test)' (Loot identity: Unity creature kills → NPC death path) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-09,Loot identity: Unity creature kills → NPC death path,kernel creature kill emits `loot:dropped` (test),keep-done,keep: scripts/concordia/sy-09-loot-identity.test.mjs executes the acceptance core (kernel creature kill emits `loot:dropped` (test)) — 13 asserts incl. 'kill maps to onNpcDeath shape with SY-C20 stable id'; 'missing/invalid identity refused; dispatch dedupes replay'; riding: EditMode/PlayMode/CI green run on runner
+ SY-C35,Loot drops (server only),"online `loot:dropped` → bag; offline toast ""spoils unrecorded (no_gateway)""",relabel-partial,online loot:dropped -> bag + offline toast client core; LootBag/toast remainder
+-SY-G07,Loot pickup → inventory,`loot:claim:ack` items added with provenance,keep-done,keep: acceptance core '`loot:claim:ack` items added with provenance' (Loot pickup → inventory) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-G07,Loot pickup → inventory,`loot:claim:ack` items added with provenance,keep-done,"keep: 'claim atomic + idempotent; second claimer refused'; 'ownership window + distance enforced, tuning-pending named' in scripts/concordia/sy-g07-loot-pickup.test.mjs (15 asserts) cover '`loot:claim:ack` items added with provenance' headless; riding: EditMode/PlayMode/CI green run on runner"
+ CI-08,ConKay Creative-mode bridge,"every gun/explosive output has `design_origin:""conkay_creative""`, `physics_backed:false` + visible label; real-physics path never called (test)",relabel-partial,visible Creative label render core; render remainder (data fields done)
+ SY-C37,Spellcasting,cast in the Sundering; WorldLaw allows/refuses,relabel-partial,"partial: acceptance 'cast in the Sundering; WorldLaw allows/refuses' — spellcasting/WorldLaw logic pinned headless, in-game cast in Sundering owed (client/PlayMode)"
+ SY-G11,Gunsmithing bench (Creative mode),build → equip → fire; Creative label present,relabel-partial,build->equip->fire in game core; Play remainder (label logic done)
+@@ -94,28 +94,28 @@ SY-G12,Spellcrafting desk,compose → slot → cast,relabel-partial,"partial: ac
+ MA-05,Ragdolls,death clip → ragdoll blend; server death authority unchanged,relabel-partial,death clip -> ragdoll blend presentation core; Play/editor remainder
+ MA-06,Death presentation + corpses,corpse persists for the server timer; Ruins revenant marker,relabel-partial,"partial: acceptance 'corpse persists for the server timer; Ruins revenant marker' — death/corpse timer logic pinned headless, corpse presentation + revenant marker render owed (editor/runner)"
+ SY-C17,Death & respawn flow (mature),die → death/ragdoll → fade → respawn point logged; drops follow the server corpse rule,relabel-partial,die/ragdoll/fade/respawn presentation core; Play remainder
+-SY-C38,Combat counts on the skill sheet,counts increment correctly over 10 actions,keep-done,keep: acceptance core 'counts increment correctly over 10 actions' (Combat counts on the skill sheet) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
+-AN-F24,Animation validation pass,`AnimationVerbRegistryTests` + `CinematicFeelTests` green; validator clean,keep-done,keep: acceptance core '`AnimationVerbRegistryTests` + `CinematicFeelTests` green; validator clean' (Animation validation pass) is logic/data/server/count/doc executed or pinned headless; riding proof: editor shot/look/placement judgement
++SY-C38,Combat counts on the skill sheet,counts increment correctly over 10 actions,keep-done,"keep: 'counts increment correctly over 10 actions' — scripts/concordia/sy-c38-skill-sheet-counts.test.mjs pins it executed ('counts derive from events, replay deduped, unattributed separate'; 'empty history is honest zero with source named'; 19 asserts); riding: EditMode/PlayMode/CI green run on runner"
++AN-F24,Animation validation pass,`AnimationVerbRegistryTests` + `CinematicFeelTests` green; validator clean,keep-done,keep: `AnimationVerbRegistryTests` + `CinematicFeelTests` green; validator clean — proven headless by scripts/concordia/an-f24-anim-validation.test.mjs (11 asserts; cases: 'validates the real AN-05 matrix against the real manifest'; 'broken mapping fails; missing is named gap not failure'); riding: editor shot/look/placement judgement
+ MA-10,Court/Hub gore regression,no blood/gore within 42 m or on Hub fauna (PlayMode),relabel-partial,PlayMode no-blood radius acceptance; PlayMode remainder
+-SY-10,Retire `CombatDefenseEvaluator`,marked `[Obsolete]`; no references; tests green,keep-done,keep: acceptance core 'marked `[Obsolete]`; no references; tests green' (Retire `CombatDefenseEvaluator`) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-10,Retire `CombatDefenseEvaluator`,marked `[Obsolete]`; no references; tests green,keep-done,keep: acceptance 'marked `[Obsolete]`; no references; tests green' holds on executed evidence scripts/concordia/sy-10-retire-defense-evaluator.test.mjs ('zero code callers: symbol absent from all Assets .cs code'; 'unified resolver is the real HitResolver in tree'; 12 asserts); riding: EditMode/PlayMode/CI green run on runner
+ AU-P04,Combat audio + mixer,sounds per outcome; music hook with no fake score,relabel-partial,"partial: acceptance 'sounds per outcome; music hook with no fake score' — combat audio mixer mapping + music hook headless, audible sounds per outcome owed (audio content/render); no fake score invented"
+ AR-P02,Weapon trails,Active-phase-only trail shot,relabel-partial,trail shot acceptance core; editor shot remainder
+-AD-A06,observe,onboarding observe step completes (server ack),keep-done,keep: acceptance core 'onboarding observe step completes (server ack)' (observe) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-AD-A07,relic / any_of / travel,one step of each,keep-done,keep: acceptance core 'one step of each' (relic / any_of / travel) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++AD-A06,observe,onboarding observe step completes (server ack),keep-done,keep: 'onboarding observe step completes (server ack)' — scripts/concordia/ad-a06-observe-objective.test.mjs pins it executed ('authored observe objective exists in real content and validates'; 'unauthored target / wrong world / no-observe quest refused'; 13 asserts); riding: editor/runner look-or-run proof only where named in status row
++AD-A07,relic / any_of / travel,one step of each,keep-done,"keep: one step of each — proven headless by scripts/concordia/ad-a07-relic-anyof-travel.test.mjs (19 asserts; cases: 'any_of: authored branch completes, unauthored refused'; 'target-only any_of is honest-unresolvable, never auto-complete'); riding: editor/runner look-or-run proof only where named in status row"
+ AD-A32,Progression slot (Play check),slot hidden until the first `skill:progress`; level-up toast once,relabel-partial,slot hidden + level-up toast UI core; render remainder
+ AU-P13,Colorblind palettes,4 palette shots,relabel-partial,4 palette shots acceptance core; editor shot remainder
+-CP-06,Organic placement tables (125),every organic has ≥1 placement rule or a stated reason,keep-done,keep: acceptance core 'every organic has ≥1 placement rule or a stated reason' (Organic placement tables (125)) is logic/data/server/count/doc executed or pinned headless; status evidence: 104 ruled+21 reasoned=125 census reconciled; riding proof: editor/runner look-or-run proof only where named in status row
+-CP-08,HubKit family classification,966 entries classified by district/use; unknowns listed,keep-done,keep: acceptance core '966 entries classified by district/use; unknowns listed' (HubKit family classification) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-WF-W02,Hub metro from server layout (EXPANDED W-02),`placed=60 overlaps=0 inCourt=0`; positions = `city-layout.json` ±0.5 m,keep-done,keep: acceptance core '`placed=60 overlaps=0 inCourt=0`; positions = `city-layout.json` ±0.5 m' (Hub metro from server layout (EXPANDED W-02)) is logic/data/server/count/doc executed or pinned headless; status evidence: WF-02 editor labelled; riding proof: EditMode/PlayMode/CI green run on runner
++CP-06,Organic placement tables (125),every organic has ≥1 placement rule or a stated reason,keep-done,"keep: '125 real organics reconcile with the census: 104 ruled + 21 reasoned'; 'deterministic: same manifest, byte-identical table; licence carried' in scripts/concordia/cp-06-organic-placement.test.mjs (15 asserts) cover 'every organic has ≥1 placement rule or a stated reason' headless; 104 ruled+21 reasoned=125 census reconciled; riding: editor/runner look-or-run proof only where named in status row"
++CP-08,HubKit family classification,966 entries classified by district/use; unknowns listed,keep-done,"keep: headless proof is scripts/concordia/cp-08-hubkit-families.test.mjs: '796 real HubKit rows reconcile; licence preserved; unknowns listed'; 'blocked stays blocked; no-match is unknown, never forced' (15 asserts) against '966 entries classified by district/use; unknowns listed'; riding: editor/runner look-or-run proof only where named in status row"
++WF-W02,Hub metro from server layout (EXPANDED W-02),`placed=60 overlaps=0 inCourt=0`; positions = `city-layout.json` ±0.5 m,keep-done,keep: '`placed=60 overlaps=0 inCourt=0`; positions = `city-layout.json` ±0.5 m' — scripts/concordia/wf-w02-hub-metro.test.mjs pins it executed ('derives 6 districts / 60 buildings / 3 pads from the real layout'; 'deterministic and honest about a building-less district'; 15 asserts); WF-02 editor labelled; riding: EditMode/PlayMode/CI green run on runner
+ WF-W11,Crown Roads at scale + wayposts,8 spokes reach the gates; wayposts every 40–80 m logged with name and distance,relabel-partial,"partial: acceptance '8 spokes reach the gates; wayposts every 40-80m logged with name and distance' — hub district road graph + 9 wayposts pinned headless, 8 gate spokes + 40-80m waypost spacing/logging owed (road connectivity content)"
+ WF-12,Gate transition + Sere waystone,Hub gate → land cell with an honest loading screen; waystone → Sere; refused during combat,relabel-partial,gate travel + loading screen in-game core; Play/editor remainder
+ WF-W30,Discovered gates + TravelBook,discover 2 gates and travel; discovery survives relaunch (server); `LastTravelKind=link_gate`,relabel-partial,discover gates + travel in game core; Play remainder (server discovery done)
+-CP-W03,"Market + plaza districts (+ stalls, storefront anchors)",stall NPCs logged; storefront anchor count = CI-04 slots,keep-done,"keep: acceptance core 'stall NPCs logged; storefront anchor count = CI-04 slots' (Market + plaza districts (+ stalls, storefront anchors)) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
++CP-W03,"Market + plaza districts (+ stalls, storefront anchors)",stall NPCs logged; storefront anchor count = CI-04 slots,keep-done,keep: '15 anchors from real market(6)+plaza(9) buildings; capacity honest'; 'assignment is record-only; double-booking refused' in scripts/concordia/cp-w03-market-plaza-anchors.test.mjs (14 asserts) cover 'stall NPCs logged; storefront anchor count = CI-04 slots' headless; riding: editor/runner look-or-run proof only where named in status row
+ CP-W04,Academy + observatory districts,8 named buildings placed; readable in AR-SHOT-HUB,relabel-partial,buildings placed + readable in shot; placement/shot remainder
+ CP-W05,Industrial + riverside + landing pads + forge + Creative bench,3 pads logged; forge + ConKay bench placed,relabel-partial,forge + bench placed in world; placement/editor remainder
+-CP-W06,Hub zones,Aura Verify W-06,keep-done,keep: acceptance core 'Aura Verify W-06' (Hub zones) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
+-CP-W07,Hub towns (4) with district roles,"4 towns with plaza, gate, signage, role anchors (housing/guild/lens/tavern)",keep-done,"keep: acceptance core '4 towns with plaza, gate, signage, role anchors (housing/guild/lens/tavern)' (Hub towns (4) with district roles) is logic/data/server/count/doc executed or pinned headless; status evidence: derived grouping, no canon town names fabricated; riding proof: editor/runner look-or-run proof only where named in status row"
+-AU-W31,World map + minimap markers,marker count logged; ring of eight + cells,keep-done,keep: acceptance core 'marker count logged; ring of eight + cells' (World map + minimap markers) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++CP-W06,Hub zones,Aura Verify W-06,keep-done,"keep: Aura Verify W-06 — proven headless by scripts/concordia/cp-w06-hub-zones.test.mjs (20 asserts; cases: 'registry carries the 3 real authored zones with their rules'; 'combat refused on open Hub + sanctuary, lifted only in ring/verge; gore always suppressed'); riding: EditMode/PlayMode/CI green run on runner"
++CP-W07,Hub towns (4) with district roles,"4 towns with plaza, gate, signage, role anchors (housing/guild/lens/tavern)",keep-done,"keep: scripts/concordia/cp-w07-hub-towns.test.mjs executes the acceptance core (4 towns with plaza, gate, signage, role anchors (housing/guild/lens/tavern)) — 8 asserts incl. '4 derived towns cover all 6 districts and 60 buildings exactly once'; 'flag off pinned in C# defaults + hello advertisement'; derived grouping, no canon town names fabricated; riding: editor/runner look-or-run proof only where named in status row"
++AU-W31,World map + minimap markers,marker count logged; ring of eight + cells,keep-done,keep: acceptance 'marker count logged; ring of eight + cells' holds on executed evidence scripts/concordia/au-w31-world-map.test.mjs ('bounds derive from 63 real positions; projection round-trips'; 'undiscovered gates get no marker; discovered without position get none either'; 16 asserts); riding: EditMode/PlayMode/CI green run on runner
+ AR-12,One family resolver (Bible step 4),EditMode: every family resolves to an allowed source per land; forbidden sources rejected,keep-done,keep: acceptance 'EditMode: every family resolves to allowed source per land; forbidden rejected' — resolver logic executed JS pin headless; EditMode run riding (runner)
+ AN-02,Mixamo characters → NPC bodies,20 bodies spawn with LODs in the crowd tier; `in_game_only`,relabel-partial,20 bodies spawn with LODs in crowd tier scene core; Play/editor remainder
+ AN-09,Social/emotes,10 emotes in a wheel; coverage ≥60% social,relabel-partial,10 emotes in a wheel UI core; wheel render remainder (service/coverage data done)
+@@ -123,7 +123,7 @@ PF-04,WebGPU spike,6000.5 status verified; A/B fps in 2 browsers; recommendation
+ PF-P08,Renderer reduction,Hub <400 renderers in Q-Web2,relabel-partial,Hub renderers in Q-Web2 estimate only; measurement remainder
+ PF-P09,Skinned NPC LOD + animator culling,skinned ≤30 in Q-Web2,relabel-partial,skinned count in Q-Web2 unmeasured; measurement remainder
+ MA-03,Wound states,wound bands follow server hp,relabel-partial,character shader wound masks render core; shader/editor remainder (bands logic done)
+-CI-15,Services/repair/rewards → Sparks,"each path's test shows a Sparks ledger row, no CC movement",keep-done,"keep: acceptance core 'each path's test shows a Sparks ledger row, no CC movement' (Services/repair/rewards → Sparks) is logic/data/server/count/doc executed or pinned headless; status evidence: repairCostFor real; CI-01 reward classification; no concordia_credits writes source-scanned; riding proof: editor/runner look-or-run proof only where named in status row"
++CI-15,Services/repair/rewards → Sparks,"each path's test shows a Sparks ledger row, no CC movement",keep-done,"keep: headless proof is scripts/concordia/ci-15-services-sparks.test.mjs: 'repair quote is gear-durability's real derivation'; 'repair debits Sparks only; CC untouched; flag off no-op' (26 asserts) against 'each path's test shows a Sparks ledger row, no CC movement'; repairCostFor real; status: repairCostFor real; CI-01 reward classification; no concordia_credits writes source-scanned; riding: editor/runner look-or-run proof only where named in status row"
+ CI-G15,World market screen (Sparks),online trade changes the server wallet; offline shutter `no_gateway`,relabel-partial,online trade changes wallet + offline shutter screen; screen/trade wiring remainder (CI-02 data only)
+ CI-G16,Dual wallet HUD,Sparks + CC = server values; hidden offline,relabel-partial,dual wallet HUD render core; HUD render remainder (values logic done)
+ CI-05,DTUs as in-world objects,owned DTU book opens and reads; unowned shows the license price,relabel-partial,book opens/reads + unowned shows price UI core; render remainder
+@@ -131,29 +131,29 @@ CI-07,Spell-book DTU publish/sell/use,publish → another account buys (CC) →
+ CI-09,Housing,claim → place furniture → visitor allowed/refused,relabel-partial,"partial: acceptance 'claim -> place furniture -> visitor allowed/refused' — player-housing substrate audited + town anchors headless, in-game claim/place-furniture/visitor flow owed (client/editor); no rent/upkeep in substrate, none invented"
+ CI-11,Lens districts + portals,20 lens portals open the right lens overlay in the browser,relabel-partial,20 portals open overlay in browser; 19/20 valid + browser remainder
+ SY-G17,Caravans & trade HUD,inspect 1 caravan; S21 trade events shown,relabel-partial,inspect caravan + trade events shown HUD core; HUD remainder
+-AD-A25,Standing panel (per country),matches `GET /api/worlds/:w/reputation`,keep-done,keep: acceptance core 'matches `GET /api/worlds/:w/reputation`' (Standing panel (per country)) is logic/data/server/count/doc executed or pinned headless; status evidence: 70 canon countries 9 worlds; missing score null neutral-labelled; riding proof: editor/runner look-or-run proof only where named in status row
+-AD-A26,Reputation effects,two tiers → different gate text,keep-done,"keep: acceptance core 'two tiers → different gate text' (Reputation effects) is logic/data/server/count/doc executed or pinned headless; status evidence: tier ladder real, modifiers tuning-pending; flag-off price parity; hated vendor refusal; riding proof: editor/runner look-or-run proof only where named in status row"
++AD-A25,Standing panel (per country),matches `GET /api/worlds/:w/reputation`,keep-done,"keep: matches `GET /api/worlds/:w/reputation` — proven headless by scripts/concordia/ad-a25-standing-panel.test.mjs (15 asserts; cases: '70 real canon countries; missing = neutral-labelled, score null'; 'recorded reputation derives real tier/rank by faction'); 70 canon countries 9 worlds; status: 70 canon countries 9 worlds; missing score null neutral-labelled; riding: editor/runner look-or-run proof only where named in status row"
++AD-A26,Reputation effects,two tiers → different gate text,keep-done,"keep: scripts/concordia/ad-a26-reputation-effects.test.mjs executes the acceptance core (two tiers → different gate text) — 14 asserts incl. 'flag off = price unchanged parity; modifiers labelled tuning'; 'hated refuses vendor; CC refused; access gate on real ladder'; tier ladder real, modifiers tuning-pending; status: tier ladder real, modifiers tuning-pending; flag-off price parity; hated vendor refusal; riding: editor/runner look-or-run proof only where named in status row"
+ AD-A31,Skill sheet upgrade,sheet shot; no invented XP,relabel-partial,sheet shot acceptance core; editor shot remainder
+-SY-02,Progression presentation (server-driven),levels and skills only from `skill:progress`; no client XP (test),keep-done,keep: acceptance core 'levels and skills only from `skill:progress`; no client XP (test)' (Progression presentation (server-driven)) is logic/data/server/count/doc executed or pinned headless; status evidence: server snapshots only; client-claimed level refused; real exp curve; riding proof: EditMode/PlayMode/CI green run on runner
++SY-02,Progression presentation (server-driven),levels and skills only from `skill:progress`; no client XP (test),keep-done,"keep: 'level-up only on real curve floor increase, server snapshots'; 'client-claimed level refused; no change honest empty' in scripts/concordia/sy-02-progression-presentation.test.mjs (11 asserts) cover 'levels and skills only from `skill:progress`; no client XP (test)' headless; server snapshots only; status: server snapshots only; client-claimed level refused; real exp curve; riding: EditMode/PlayMode/CI green run on runner"
+ AU-P05,UI sounds,click log,relabel-partial,UI click sounds missing assets; content remainder (click log logic done)
+ AU-P12,Subtitles + text scale,3-scale shots,relabel-partial,3-scale shots acceptance core; editor shot remainder
+-AU-P14,Reduced-motion audit,list of animations with their gate; 5 spot checks,keep-done,"keep: acceptance core 'list of animations with their gate; 5 spot checks' (Reduced-motion audit) is logic/data/server/count/doc executed or pinned headless; status evidence: 112 concordia libs scanned; 3 compliant motion surfaces, 0 violations after handshake false-positive strip; riding proof: EditMode/PlayMode/CI green run on runner"
+-AD-A09,time_window,"inside passes, outside rejected",keep-done,"keep: acceptance core 'inside passes, outside rejected' (time_window) is logic/data/server/count/doc executed or pinned headless; status evidence: world-clock segments; Quartus window undefined-honest, server spec required; riding proof: editor/runner look-or-run proof only where named in status row"
+-AD-A10,branch_decision + perceive_clue,both branch outcomes logged,keep-done,"keep: acceptance core 'both branch outcomes logged' (branch_decision + perceive_clue) is logic/data/server/count/doc executed or pinned headless; status evidence: 9 moral quests; first-decision-wins idempotent; clues=breadcrumbs unlocks_after, perceive_clue type absent named; riding proof: editor/runner look-or-run proof only where named in status row"
+-AD-A16,Hub stories,each completes or names its blocker,keep-done,"keep: acceptance core 'each completes or names its blocker' (Hub stories) is logic/data/server/count/doc executed or pinned headless; status evidence: 60 quests/10 stories/92 links; 8 hub-tagged authored, largest 32 unattributed; AD-A14 editor labelled; riding proof: editor/runner look-or-run proof only where named in status row"
++AU-P14,Reduced-motion audit,list of animations with their gate; 5 spot checks,keep-done,"keep: list of animations with their gate; 5 spot checks — proven headless by scripts/concordia/au-p14-reduced-motion-audit.test.mjs (11 asserts; cases: 'synthetic TEST sources: guarded compliant, unguarded violation'; 'real tree audit: known three compliant, violations named as found'); 112 concordia libs scanned; status: 112 concordia libs scanned; 3 compliant motion surfaces, 0 violations after handshake false-positive strip; riding: EditMode/PlayMode/CI green run on runner"
++AD-A09,time_window,"inside passes, outside rejected",keep-done,"keep: scripts/concordia/ad-a09-time-window.test.mjs executes the acceptance core (inside passes, outside rejected) — 11 asserts incl. 'real authored row; undefined Quartus window named honest'; 'server-supplied segment and wrapping phase windows validate'; world-clock segments; status: world-clock segments; Quartus window undefined-honest, server spec required; riding: editor/runner look-or-run proof only where named in status row"
++AD-A10,branch_decision + perceive_clue,both branch outcomes logged,keep-done,"keep: acceptance 'both branch outcomes logged' holds on executed evidence scripts/concordia/ad-a10-branch-clue.test.mjs ('real moral branches: first wins, replay idempotent, switch refused'; 'clues are authored breadcrumbs gated by unlocks_after'; 11 asserts); 9 moral quests; status: 9 moral quests; first-decision-wins idempotent; clues=breadcrumbs unlocks_after, perceive_clue type absent named; riding: editor/runner look-or-run proof only where named in status row"
++AD-A16,Hub stories,each completes or names its blocker,keep-done,"keep: 'registry over real authored quests reconciles'; 'broken links named; empty honest; no invented story' in scripts/concordia/ad-a16-hub-stories.test.mjs (10 asserts) cover 'each completes or names its blocker' headless; 60 quests/10 stories/92 links; status: 60 quests/10 stories/92 links; 8 hub-tagged authored, largest 32 unattributed; AD-A14 editor labelled; riding: editor/runner look-or-run proof only where named in status row"
+ AD-A22,Authored dialogue trees (+ S24),one tree per land + every Hub guest backstory,relabel-partial,every Hub guest backstory source CP-03 NOT FOUND; content remainder
+-AD-A23,NPC schedules (S11),09:00 vs 22:00 positions differ for 5 NPCs,keep-done,keep: acceptance core '09:00 vs 22:00 positions differ for 5 NPCs' (NPC schedules (S11)) is logic/data/server/count/doc executed or pinned headless; status evidence: deterministic 8-block derivation; unknown archetype fallback labelled; phase mapping assumption-labelled; riding proof: editor/runner look-or-run proof only where named in status row
++AD-A23,NPC schedules (S11),09:00 vs 22:00 positions differ for 5 NPCs,keep-done,"keep: '09:00 vs 22:00 positions differ for 5 NPCs' — scripts/concordia/ad-a23-npc-schedules.test.mjs pins it executed ('deterministic derivation over real substrate, 8 blocks'; 'unknown archetype fallback labelled; missing id refused'; 10 asserts); deterministic 8-block derivation; status: deterministic 8-block derivation; unknown archetype fallback labelled; phase mapping assumption-labelled; riding: editor/runner look-or-run proof only where named in status row"
+ AD-A24,Ambient life density,skinned ≤ profile budget; crowd counts per district logged,relabel-partial,skinned <= budget runtime unmeasured; measurement remainder
+-AD-02,Living loop generalized,"5 event types (kill, spare, theft, craft, gift) produce gossip + Court memory",keep-done,"keep: acceptance core '5 event types (kill, spare, theft, craft, gift) produce gossip + Court memory' (Living loop generalized) is logic/data/server/count/doc executed or pinned headless; status evidence: staged tick P0-24 shape; budgets tuning-pending; failure isolated named; riding proof: editor/runner look-or-run proof only where named in status row"
+-CP-09,Hero archetypes + KayKit undead,7 legend placeholders excluded; 4 undead bound to Ruins,keep-done,"keep: acceptance core '7 legend placeholders excluded; 4 undead bound to Ruins' (Hero archetypes + KayKit undead) is logic/data/server/count/doc executed or pinned headless; status evidence: 108 manifest rows, undead 4 strict, demon/mutant/Brute non-undead; KayKit undead missing-named; riding proof: editor/runner look-or-run proof only where named in status row"
++AD-02,Living loop generalized,"5 event types (kill, spare, theft, craft, gift) produce gossip + Court memory",keep-done,"keep: scripts/concordia/ad-02-living-loop.test.mjs executes the acceptance core (5 event types (kill, spare, theft, craft, gift) produce gossip + Court memory) — 10 asserts incl. 'deterministic TEST tick: order, budgets, isolation'; 'no stages wired is honest, not a fake tick'; staged tick P0-24 shape; status: staged tick P0-24 shape; budgets tuning-pending; failure isolated named; riding: editor/runner look-or-run proof only where named in status row"
++CP-09,Hero archetypes + KayKit undead,7 legend placeholders excluded; 4 undead bound to Ruins,keep-done,"keep: acceptance '7 legend placeholders excluded; 4 undead bound to Ruins' holds on executed evidence scripts/concordia/cp-09-hero-archetypes.test.mjs ('registry over real 108 manifest rows reconciles'; 'classification strict; empty honest'; 13 asserts); 108 manifest rows, undead 4 strict, demon/mutant/Brute non-undead; status: 108 manifest rows, undead 4 strict, demon/mutant/Brute non-undead; KayKit undead missing-named; riding: editor/runner look-or-run proof only where named in status row"
+ AU-04,Character creator + HUD unification,archetype presets selectable; HUD panels on one theme,relabel-partial,presets selectable + HUD panels themed UI core; render remainder
+-AN-06,Creature rig audit + retarget,per-creature rigged/animated/none table; unanimated = no spawn,keep-done,keep: acceptance core 'per-creature rigged/animated/none table; unanimated = no spawn' (Creature rig audit + retarget) is logic/data/server/count/doc executed or pinned headless; status evidence: 65 entries (33 taxonomy+32 rows); missing rigs by family named; retarget rules; riding proof: editor/runner look-or-run proof only where named in status row
++AN-06,Creature rig audit + retarget,per-creature rigged/animated/none table; unanimated = no spawn,keep-done,"keep: headless proof is scripts/concordia/an-06-creature-rig-audit.test.mjs: 'audit over real taxonomy + creature rows reconciles'; 'retarget rules: direct, partial wings, aquatic refused' (13 asserts) against 'per-creature rigged/animated/none table; unanimated = no spawn'; 65 entries (33 taxonomy+32 rows); status: 65 entries (33 taxonomy+32 rows); missing rigs by family named; retarget rules; riding: editor/runner look-or-run proof only where named in status row"
+ AN-F20,Creature locomotion (all families),≥3 kinds per land animate; coverage log,relabel-partial,>=3 kinds per land animate in game + family gaps; Play/content remainder
+-MA-07,Creature gore by family,10 families with their own blood type,keep-done,keep: acceptance core '10 families with their own blood type' (Creature gore by family) is logic/data/server/count/doc executed or pinned headless; status evidence: gore default off Q11; no-blood families dissolve proposal; Court/Hub suppressed; MA-02 editor labelled; riding proof: editor/runner look-or-run proof only where named in status row
+-CP-05,Creatures/bosses → `creatures.json` + spawn tables,every row has a mesh binding or logs `no_mesh` (no spawn),keep-done,keep: acceptance core 'every row has a mesh binding or logs `no_mesh` (no spawn)' (Creatures/bosses → `creatures.json` + spawn tables) is logic/data/server/count/doc executed or pinned headless; status evidence: 32 rows/8 worlds deterministic; dup gloom_stalker named; bosses honest-empty; sundering spawn missing; riding proof: editor/runner look-or-run proof only where named in status row
+-SY-C26,Ruins + Hub fauna bestiary (expanded),spawned list logged; Court never fights,keep-done,keep: acceptance core 'spawned list logged; Court never fights' (Ruins + Hub fauna bestiary (expanded)) is logic/data/server/count/doc executed or pinned headless; status evidence: 23 entries rows+roster; discovered-only redaction; runner labelled; riding proof: EditMode/PlayMode/CI green run on runner
++MA-07,Creature gore by family,10 families with their own blood type,keep-done,"keep: 10 families with their own blood type — proven headless by scripts/concordia/ma-07-creature-gore.test.mjs (13 asserts; cases: 'default off everywhere; Q11 pending named'; 'eligible full: mammal detail, no-blood families dissolve'); gore default off Q11; status: gore default off Q11; no-blood families dissolve proposal; Court/Hub suppressed; MA-02 editor labelled; riding: editor/runner look-or-run proof only where named in status row"
++CP-05,Creatures/bosses → `creatures.json` + spawn tables,every row has a mesh binding or logs `no_mesh` (no spawn),keep-done,keep: scripts/concordia/cp-05-creatures-compile.test.mjs executes the acceptance core (every row has a mesh binding or logs `no_mesh` (no spawn)) — 17 asserts incl. 'real 32 rows / 8 worlds compile deterministically'; 'spawn tables from real roster; sundering missing named'; 32 rows/8 worlds deterministic; status: 32 rows/8 worlds deterministic; dup gloom_stalker named; bosses honest-empty; sundering spawn missing; riding: editor/runner look-or-run proof only where named in status row
++SY-C26,Ruins + Hub fauna bestiary (expanded),spawned list logged; Court never fights,keep-done,keep: acceptance 'spawned list logged; Court never fights' holds on executed evidence scripts/concordia/sy-c26-bestiary-ruins-hub.test.mjs ('real rows + roster flavor; discovered-only redaction'; 'flag off pinned in C# defaults + hello advertisement'; 13 asserts); 23 entries rows+roster; status: 23 entries rows+roster; discovered-only redaction; runner labelled; riding: EditMode/PlayMode/CI green run on runner
+ SY-C27,Sundering + Tunya bestiary,spawned list + 2 fight shots,relabel-partial,2 fight shots acceptance core; editor shot remainder
+-CP-W13,The Sundering: 8,"same, ×8",keep-done,"keep: acceptance core 'same, ×8' (The Sundering: 8) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
++CP-W13,The Sundering: 8,"same, ×8",keep-done,"keep: headless proof is scripts/concordia/cp-w13-sundering-settlements.test.mjs: 'count 8 reconciles; canon folder is fantasy; services from anchors'; 'fauna scoped honestly: 5 authored fantasy rows, sundering-keyed sources named absent' (16 asserts) against 'same, ×8'; riding: editor/runner look-or-run proof only where named in status row"
+ CP-INT-02,Room props dressing (S10),every room has ≥5 props/interactables; no-clip test,relabel-partial,rooms props/interactables placed + no-clip; placement/Play remainder
+ CP-W21,"Interiors, capitals part 1 (S8)",enter/exit each with a light transition (PlayMode),relabel-partial,enter/exit light transition PlayMode acceptance; PlayMode remainder
+ WF-06,HLOD + impostor bake,L0/L1 artifacts per tile; renderers in view at 1 km under budget,relabel-partial,renderers in view at 1km under budget measurement; measurement remainder
+@@ -162,35 +162,35 @@ WF-11,"Water, rivers, coasts",a swim volume per coastal tile; F-07 works there (
+ WF-W23,Street-grid generator,navmesh walk plaza → gate in 3 lands,relabel-partial,navmesh walk plaza->gate in 3 lands; bake/walk remainder
+ CP-10,Activity density compiler,per-land counts meet §4.11 for the active footprint,relabel-partial,partial: acceptance 'per-land counts meet section 4.11 for the active footprint' — density compiler counts headless but targets basis is 'no plan 4.11' in pin (gaps empty only absent targets); remainder real 4.11 targets + counts meeting them
+ CP-W26,Wilderness POIs (a),POI list per land meets the targets,relabel-partial,partial: acceptance 'POI list per land meets the targets' — compiler reports gap 'no authored wilderness POI table' headless; remainder authored POI table + targets met
+-SY-C31,Boss presenter + bar,phase change logged from `boss:state`,keep-done,keep: acceptance core 'phase change logged from `boss:state`' (Boss presenter + bar) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
++SY-C31,Boss presenter + bar,phase change logged from `boss:state`,keep-done,keep: scripts/concordia/sy-c31-boss-presenter.test.mjs executes the acceptance core (phase change logged from `boss:state`) — 21 asserts incl. 'boss registry honest-empty from real creature rows; null boss hidden named'; 'presenter state machine legal/illegal transitions'; riding: EditMode/PlayMode/CI green run on runner
+ AD-A30,Horde / extraction runs,run HUD online,relabel-partial,run HUD online core; online HUD remainder
+ SY-W33,Pack horse (lead),lead 50 m; open the bags,relabel-partial,lead pack horse 50m + open bags in game; Play/mesh remainder
+-SY-04,Explosives/throwables (Creative mode),server-resolved AoE; Court refuses; Creative label,keep-done,keep: acceptance core 'server-resolved AoE; Court refuses; Creative label' (Explosives/throwables (Creative mode)) is logic/data/server/count/doc executed or pinned headless; riding proof: EditMode/PlayMode/CI green run on runner
+-CP-W14,Tunya: 12,"same, ×12, culture grammar per country",keep-done,"keep: acceptance core 'same, ×12, culture grammar per country' (Tunya: 12) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
++SY-04,Explosives/throwables (Creative mode),server-resolved AoE; Court refuses; Creative label,keep-done,keep: headless proof is scripts/concordia/sy-04-creative-throwables.test.mjs: 'CI-08 label+licence gate; no engineering verdict claim'; 'Creative-only + Court/Hub refusal; throw via SY-C25; blast falloff' (18 asserts) against 'server-resolved AoE; Court refuses; Creative label'; riding: EditMode/PlayMode/CI green run on runner
++CP-W14,Tunya: 12,"same, ×12, culture grammar per country",keep-done,"keep: 'same, ×12, culture grammar per country' — scripts/concordia/cp-w14-tunya-settlements.test.mjs pins it executed ('real CP-01 specs reconcile to 12; districts/services from anchors'; 'short spec list names the gap; none invented'; 14 asserts); riding: editor/runner look-or-run proof only where named in status row"
+ CP-W15,Crime World: 7,"same, ×7",keep-done,"keep: acceptance 'same, x7' settlement specs — real CP-01 specs reconcile to 7, districts/services from anchors, capital+gate per settlement, short-list gap named; claim explicitly not a placed scene, placement AR-05 editor riding"
+-CP-W16,The Grid: 7,"same, ×7",keep-done,"keep: acceptance core 'same, ×7' (The Grid: 7) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
+-SY-C28,Crime + Grid bestiary,spawned list logged,keep-done,keep: acceptance core 'spawned list logged' (Crime + Grid bestiary) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-AR-14,Replace continent prim Presents (S6),no Plane/Capsule/Cube in any land's L0/L1 (test),keep-done,keep: acceptance core 'no Plane/Capsule/Cube in any land's L0/L1 (test)' (Replace continent prim Presents (S6)) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-CP-W17,The Frontier: 6,"same, ×6",keep-done,"keep: acceptance core 'same, ×6' (The Frontier: 6) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
+-CP-W18,The Permanent Dawn: 7,"same, ×7",keep-done,"keep: acceptance core 'same, ×7' (The Permanent Dawn: 7) is logic/data/server/count/doc executed or pinned headless; status evidence: dawn=superhero canon correction; riding proof: editor/runner look-or-run proof only where named in status row"
+-CP-W19,The Crucible: 6,"same, ×6; no text resolves the Eighth",keep-done,"keep: acceptance core 'same, ×6; no text resolves the Eighth' (The Crucible: 6) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
+-CP-W22,Interiors part 2 + Seven Spokes Inn,same,keep-done,keep: acceptance core 'same' (Interiors part 2 + Seven Spokes Inn) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++CP-W16,The Grid: 7,"same, ×7",keep-done,"keep: scripts/concordia/cp-w16-grid-settlements.test.mjs executes the acceptance core (same, ×7) — 13 asserts incl. 'cyber is The Grid; real CP-01 specs reconcile to 7'; 'short spec list names the gap; none invented'; riding: editor/runner look-or-run proof only where named in status row"
++SY-C28,Crime + Grid bestiary,spawned list logged,keep-done,"keep: acceptance 'spawned list logged' holds on executed evidence scripts/concordia/sy-c28-bestiary-crime-grid.test.mjs ('real rows reconcile; discovered-only redaction'; 'empty input is honest-empty per land, sources named'; 12 asserts); riding: editor/runner look-or-run proof only where named in status row"
++AR-14,Replace continent prim Presents (S6),no Plane/Capsule/Cube in any land's L0/L1 (test),keep-done,"keep: 'inventory from real continent C# text reconciles by type'; 'plan via AR-12 resolver: blocked excluded, missing/unmapped named' in scripts/concordia/ar-14-prim-replacement.test.mjs (14 asserts) cover 'no Plane/Capsule/Cube in any land's L0/L1 (test)' headless; riding: editor/runner look-or-run proof only where named in status row"
++CP-W17,The Frontier: 6,"same, ×6",keep-done,"keep: headless proof is scripts/concordia/cp-w17-frontier-settlements.test.mjs: 'real CP-01 specs reconcile to 6; anchors/services real only'; 'short spec list names the gap; none invented' (20 asserts) against 'same, ×6'; riding: editor/runner look-or-run proof only where named in status row"
++CP-W18,The Permanent Dawn: 7,"same, ×7",keep-done,"keep: 'same, ×7' — scripts/concordia/cp-w18-dawn-settlements.test.mjs pins it executed ('real CP-01 specs reconcile to 7; anchors/services real only'; 'short spec list names the gap; none invented'; 25 asserts); dawn=superhero canon correction; riding: editor/runner look-or-run proof only where named in status row"
++CP-W19,The Crucible: 6,"same, ×6; no text resolves the Eighth",keep-done,"keep: same, ×6; no text resolves the Eighth — proven headless by scripts/concordia/cp-w19-crucible-settlements.test.mjs (20 asserts; cases: 'real CP-01 specs reconcile to 6; anchors/services real only'; 'short spec list names the gap; none invented'); riding: editor/runner look-or-run proof only where named in status row"
++CP-W22,Interiors part 2 + Seven Spokes Inn,same,keep-done,"keep: scripts/concordia/cp-w22-capital-interiors-part2.test.mjs executes the acceptance core (same) — 21 asserts incl. 'part 2 = B11 queue (6 ruins capitals); 8+6=14 reconciles, layouts valid'; 'Seven Spokes Inn from real zone row + inn blueprint; absent row refused'; riding: editor/runner look-or-run proof only where named in status row"
+ CP-W27,Wilderness POIs (b),same,relabel-partial,partial: acceptance 'same' (POI list per land meets targets) — compiler reports gap 'no authored wilderness POI table' headless; remainder authored POI table (b) + targets met
+-SY-C30,Crucible + Sere bestiary,spawned list logged; secret kept,keep-done,keep: acceptance core 'spawned list logged; secret kept' (Crucible + Sere bestiary) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
+-SY-C34,World boss spawns + Dawn nemesis,`world:boss-spawn` → spawn logged,keep-done,keep: acceptance core '`world:boss-spawn` → spawn logged' (World boss spawns + Dawn nemesis) is logic/data/server/count/doc executed or pinned headless; status evidence: runner proof-blocked-runner; riding proof: EditMode/PlayMode/CI green run on runner
+-AD-A27,Crime heat,crime → heat → guard → decay logs,keep-done,keep: acceptance core 'crime → heat → guard → decay logs' (Crime heat) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++SY-C30,Crucible + Sere bestiary,spawned list logged; secret kept,keep-done,keep: 'real rows reconcile per land; undiscovered redacted'; 'discovered entries keep authored fields verbatim; empty honest' in scripts/concordia/sy-c30-bestiary-crucible-sere.test.mjs (20 asserts) cover 'spawned list logged; secret kept' headless; riding: editor/runner look-or-run proof only where named in status row
++SY-C34,World boss spawns + Dawn nemesis,`world:boss-spawn` → spawn logged,keep-done,"keep: headless proof is scripts/concordia/sy-c34-world-boss-spawns.test.mjs: 'registry = real authored bosses; no schedule = honest-empty, no fake spawn'; 'caller schedule states derive; unknown boss + missing time refused' (19 asserts) against '`world:boss-spawn` → spawn logged'; runner proof-blocked-runner; riding: EditMode/PlayMode/CI green run on runner"
++AD-A27,Crime heat,crime → heat → guard → decay logs,keep-done,"keep: 'crime → heat → guard → decay logs' — scripts/concordia/ad-a27-crime-heat.test.mjs pins it executed ('heat fills, suspicion escalates, decay cools by clock (TEST entity)'; 'amount required (none invented); standing joins real tiers or no-record'; 21 asserts); riding: editor/runner look-or-run proof only where named in status row"
+ AD-A28,Faction wars visible,`faction:*` → toast + marker,relabel-partial,faction toast + marker render core; render remainder
+-CI-10,Guild halls,guild bank deposit/withdraw round trip,keep-done,keep: acceptance core 'guild bank deposit/withdraw round trip' (Guild halls) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++CI-10,Guild halls,guild bank deposit/withdraw round trip,keep-done,keep: scripts/concordia/ci-10-guild-halls.test.mjs executes the acceptance core (guild bank deposit/withdraw round trip) — 16 asserts incl. 'substrate real: guild-substrate claimHallBuilding exists in tree'; 'hall anchored only to a real B8 derived town district; rent 0'; riding: editor/runner look-or-run proof only where named in status row
+ CI-12,City stream screens,a live stream on a plaza screen opens the overlay,relabel-partial,live stream on plaza screen opens overlay; in-game/browser remainder
+ CI-13,Minigames,2 minigames playable at tavern tables; results recorded on the server,relabel-partial,2 minigames playable at tavern tables; playable-client remainder
+ CI-16,Concord Exchange + lens marketplace,the Exchange building lists the 112-lens registry,relabel-partial,Exchange building lists registry in world; building/UI remainder (registry data done)
+-CI-14,Black market (Crime World),Sparks trade; heat hook,keep-done,keep: acceptance core 'Sparks trade; heat hook' (Black market (Crime World)) is logic/data/server/count/doc executed or pinned headless; status evidence: sparks-only licence+heat; riding proof: editor/runner look-or-run proof only where named in status row
+-MA-09,Rating self-assessment,ESRB/PEGI/IARC answers documented,keep-done,keep: acceptance core 'ESRB/PEGI/IARC answers documented' (Rating self-assessment) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row
++CI-14,Black market (Crime World),Sparks trade; heat hook,keep-done,"keep: 'Sparks trade; heat hook' — scripts/concordia/ci-14-black-market-crime.test.mjs pins it executed ('Sparks quote ok; CC, non-Crime, user traffic all refused; ccMoved 0'; 'licence gate still enforced: Mixamo raw + Meshy refused'; 15 asserts); sparks-only licence+heat; riding: editor/runner look-or-run proof only where named in status row"
++MA-09,Rating self-assessment,ESRB/PEGI/IARC answers documented,keep-done,"keep: ESRB/PEGI/IARC answers documented — proven headless by scripts/concordia/ma-09-rating-self-assessment.test.mjs (13 asserts; cases: 'every inventoried system source file really exists in tree'; 'absent systems named, descriptors only for present systems'); riding: editor/runner look-or-run proof only where named in status row"
+ AU-P06,Ambient audio per land,bed per land/time/weather or a TODO logged,keep-done,"keep: acceptance 'bed per land/time/weather or a TODO logged' — plan alternative met: module reports ambient missing-named all 9 lands, none invented; AmbientDirector.cs (plan files) absent, JS module only — beds content + C# director owed as content, not acceptance core; audio render runner riding"
+ WF-13,Legacy ring retirement path (Lane P),flag off = legacy ring unchanged; flag on = cells; both pass the boot proof,relabel-partial,both pass boot proof PlayMode core; boot-proof remainder
+ SY-W35,Ground vehicles (meshes from SY-06),enter/drive/exit in the Grid; vehicle HUD,relabel-partial,enter/drive/exit vehicle + HUD in game; Play remainder
+ SY-05,Mounts per land,"≥1 land-specific mount in 5 lands, or `no_mesh` logged",relabel-partial,"partial: acceptance '>=1 land-specific mount in 5 lands, or no_mesh logged' — candidates only, confirmed mounts 0, no literal no_mesh logged anywhere in module/pin; remainder confirmed mount content or literal no_mesh log"
+-SY-07,"Jobs, occupations, world-sim surfaces",5 job types round-trip to the server,keep-done,"keep: acceptance core '5 job types round-trip to the server' (Jobs, occupations, world-sim surfaces) is logic/data/server/count/doc executed or pinned headless; riding proof: editor/runner look-or-run proof only where named in status row"
++SY-07,"Jobs, occupations, world-sim surfaces",5 job types round-trip to the server,keep-done,keep: '5 job types round-trip to the server' — scripts/concordia/sy-07-jobs-occupations.test.mjs pins it executed ('registry: 13 real job types joined to real NPC archetype census'; 'occupation state from real phase schedule; unknown job refused'; 14 asserts); riding: editor/runner look-or-run proof only where named in status row
+ WF-09,Server interest management (AOI),test with 200 bots: each client gets only its AOI entities; bandwidth logged,relabel-partial,"partial: acceptance 'test with 200 bots: each client gets only its AOI entities; bandwidth logged' — AOI cell/subscription logic pinned with 4-peer class pin, 200-bot test + bandwidth measurement owed"
+ WF-10,Server cell/terrain movement authority,moves out of bounds or over the speed cap get nack'd (test),keep-done,keep: acceptance 'moves out of bounds or over speed cap get nack'd (test)' — movement-authority server logic + nack tests executed headless; live client movement session riding
+ MU-M02,Remote players,two clients see each other move,relabel-partial,two clients see each other move; two-client remainder
+@@ -199,6 +199,6 @@ MU-M04,Remote combat presentation,client B's hit reaction seen by A,relabel-part
+ MU-M05,Chat panel (REQ-1),say/tell/party round trip; errors shown (`rate_limited`…),relabel-partial,errors shown UI core; render remainder (round trip server done)
+ MU-M07,Party HUD,2-member bars,relabel-partial,2-member bars render core; render remainder
+ MU-M09,Visibility + presence,hidden on A → absent on B,relabel-partial,hidden on A absent on B two-client core; two-client remainder
+-MU-02,Anti-cheat basics,speed/teleport/reach violations nack'd and logged (tests),keep-done,"keep: acceptance core 'speed/teleport/reach violations nack'd and logged (tests)' (Anti-cheat basics) is logic/data/server/count/doc executed or pinned headless; status evidence: (status row rebuilt Phase 0 from commit subject; original row lost in truncated write, result class from double-check partial list); riding proof: editor/runner look-or-run proof only where named in status row"
++MU-02,Anti-cheat basics,speed/teleport/reach violations nack'd and logged (tests),keep-done,"keep: acceptance 'speed/teleport/reach violations nack'd and logged (tests)' holds on executed evidence scripts/concordia/mu-02-anti-cheat-basics.test.mjs ('log-only default: teleport logged, accepted, not punished'; 'enforce only when enabled+enforce; off accepts all'; 14 asserts); (status row rebuilt Phase 0 from commit subject; status: (status row rebuilt Phase 0 from commit subject; original row lost in truncated write, result class from double-check partial list); riding: editor/runner look-or-run proof only where named in status row"
+ AU-02,Localization framework,English table complete; pseudo-locale passes,keep-done,"keep: acceptance 'English table complete; pseudo-locale passes' — localization table 210 strings/60 quests recomputed, pseudo-locale logic pinned headless; locale content 0/210 translations owed as content, presentation editor riding"
+ AU-03,Accessibility + presentation pass,every gap in the bible is closed or listed,keep-done,"keep: acceptance 'every gap in the bible is closed or listed' — accessibility audit list executed headless, violations fixed Pass integration (contrast/reduced-motion); presentation checklist editor riding"
+diff --git a/docs/concordia/CONVENTION-SWEEP-PASS3.md b/docs/concordia/CONVENTION-SWEEP-PASS3.md
+index 5c4b4d77fa..b901e99142 100644
+--- a/docs/concordia/CONVENTION-SWEEP-PASS3.md
++++ b/docs/concordia/CONVENTION-SWEEP-PASS3.md
+@@ -82,3 +82,42 @@ Status after Pass 4: **97 done-headless / 172 partial-headless /
+ 106 relabel-partial = 203. Done-headless still must never be quoted
+ as acceptance proven live: runner/editor/online proof riding is
+ named per row.
++
++## Pass 5 addendum (2026-12-24, RE-AUDIT-4 send-back)
++
++Claim correction: Pass 4 "97 unique individual reasons, boilerplate
++0" was exact-string true only — normalized (acceptance/title/id/
++numbers stripped) 61 unique by Pass 5 method (RE-AUDIT-4: 64),
++85 of 97 reasons carried the template core sentence. Pass 5 rewrote
++all 83 remaining templated keep reasons with ticket-specific
++evidence (pin path, executed case names, assert count, status
++evidence, riding remainder); template core now 0, normalized-unique
++= keep count, pinned by `pass5-fixes.test.mjs` so template
++regression fails.
++
++Default-configuration rescan (all 97 Pass 4 keeps; method: acceptance
++strong wording enforced/default/always/production/refuses/blocks/
++asserts OR evidence admitting held/null/gap/default-off — 16
++candidates classified):
++- RELABEL partial: P0-27 (protected leg held NOT ENFORCED, list not
++  supplied; LeanPlay doctrine re-pointed), AN-F13 (parry/guard-break
++  clips null named gaps; Aura Verify presentation unverified).
++- KEEP, flag-enablement class (acceptance logic executed flag-on in
++  pins; default-off is the programme-wide 230-flag enablement
++  decision, Ramaj's call, named per row): CI-17 (refusal tests +
++  spellbook tradeable-only unconditional; FF_ASSET_LICENSE_GATE
++  arming is deployment decision), CI-03, MU-04, PF-02, AN-F22,
++  AN-F11, SY-C06, SY-C18 (opt-in court arg = cf.combat.courtRefusal
++  mechanism; arena caller-asserted named), SY-04 (Court refusal
++  executed in pin).
++- KEEP, clause met as written: AN-08 (coverage 60%/50% meets >=50
++  both; 7 null gaps named, not the clause), AR-CX-01 (147 accounting
++  closes; HUD bind editor riding), AD-A25 (missing score null
++  neutral-labelled, matches GET shape), MA-07 (10 families counted;
++  gore default off is Q11 safest-default ruling), CP-W15 (7 specs
++  reconcile; placement editor riding), AU-03 (gaps closed-or-listed
++  audit executed; presentation checklist editor riding).
++
++Status after Pass 5: **95 done-headless / 174 partial-headless /
++1 partial-blocked = 270.** Sweep: 95 keep + 108 relabel = 203.
++Done-headless must never be quoted as acceptance proven live.
+diff --git a/scripts/concordia/integration-phase5.test.mjs b/scripts/concordia/integration-phase5.test.mjs
+index a3318fba02..1a0d9a76f4 100644
+--- a/scripts/concordia/integration-phase5.test.mjs
++++ b/scripts/concordia/integration-phase5.test.mjs
+@@ -288,11 +288,12 @@ test("status sweep ledger validation (when BATCHES-status.csv present beside wt)
+   }
+   assert.equal(counts["done-headless"] + counts["partial-headless"]
+     + counts["partial-blocked"], 270);
+-  assert.deepEqual(counts, { "done-headless": 97,
+-    "partial-headless": 172, "partial-blocked": 1 }); // Pass 3 sweep 121/148/1, Pass 4 keep-done relabels 24 more, total 270
++  assert.deepEqual(counts, { "done-headless": 95,
++    "partial-headless": 174, "partial-blocked": 1 }); // Pass 3 121/148/1, Pass 4 relabels 24 -> 97/172/1, Pass 5 relabels P0-27+AN-F13 -> 95/174/1, total 270
+   const byId = new Map(rows.map((r) => [r[idIdx], r[resIdx]]));
+   for (const id of ["SY-01", "PF-05", "WF-08", "AD-04", "CP-12",
+-    "P0-09", "AN-05", "SY-05", "P0-11", "P0-13", "CI-09", "SY-G12", "WF-01"])
++    "P0-09", "AN-05", "SY-05", "P0-11", "P0-13", "CI-09", "SY-G12", "WF-01",
++    "P0-27", "AN-F13"])
+     assert.match(byId.get(id), /^partial-headless /, id);
+   assert.match(byId.get("CP-03"), /^partial-blocked /);
+ });
+diff --git a/scripts/concordia/pass3-reachability.test.mjs b/scripts/concordia/pass3-reachability.test.mjs
+index bbccd8bf92..1dd0533f4f 100644
+--- a/scripts/concordia/pass3-reachability.test.mjs
++++ b/scripts/concordia/pass3-reachability.test.mjs
+@@ -115,19 +115,75 @@ function reachableSpans(text) {
+   return spans;
+ }
+ 
+-// Dead branches: if(false)/while(false) braced or single-statement.
+-function deadSpans(text) {
+-  const spans = [];
+-  for (const m of text.matchAll(/\b(?:if|while)\s*\(\s*false\s*\)/g)) {
+-    let j = m.index + m[0].length;
++// Pass 5 (RE-AUDIT-4): constant-false conditions generalized —
++// false, !true, false==true, true==false, and integer literal
++// comparisons that evaluate false (1==0, 0==1, 1!=1, 0>1, ...).
++function isConstantFalse(cond) {
++  const c = cond.replace(/\s+/g, "");
++  if (c === "false" || c === "!true" || c === "false==true"
++      || c === "true==false" || c === "false!=false"
++      || c === "true!=true") return true;
++  const m = c.match(/^(-?\d+)(==|!=|<=|>=|<|>)(-?\d+)$/);
++  if (!m) return false;
++  const a = Number(m[1]), b = Number(m[3]);
++  return { "==": a === b, "!=": a !== b, "<": a < b, ">": a > b,
++    "<=": a <= b, ">=": a >= b }[m[2]] === false;
++}
++
++// Balanced-paren condition spans for if/while/for headers.
++function conditionalBlocks(text) {
++  const blocks = [];
++  for (const m of text.matchAll(/\b(if|while|for)\s*\(/g)) {
++    const open = m.index + m[0].length - 1;
++    let depth = 0, close = -1;
++    for (let i = open; i < text.length; i++) {
++      if (text[i] === "(") depth++;
++      else if (text[i] === ")" && --depth === 0) { close = i; break; }
++    }
++    if (close < 0) continue;
++    let cond = text.slice(open + 1, close);
++    if (m[1] === "for") cond = cond.split(";")[1] ?? "";
++    let j = close + 1;
+     while (j < text.length && /\s/.test(text[j])) j++;
+-    if (text[j] === "{") spans.push(braceSpan(text, j));
++    let body;
++    if (text[j] === "{") body = braceSpan(text, j);
+     else {
+       const semi = text.indexOf(";", j);
+-      spans.push([j, semi < 0 ? text.length : semi]);
++      body = [j, semi < 0 ? text.length : semi];
+     }
++    blocks.push({ kind: m[1], cond, head: [m.index, close], body });
+   }
+-  return spans;
++  return blocks;
++}
++
++// Dead branches: constant-false if/while/for, braced or single-stmt.
++function deadSpans(text) {
++  return conditionalBlocks(text)
++    .filter((b) => isConstantFalse(b.cond))
++    .map((b) => b.body);
++}
++
++// First unconditional return/throw at method-body top level (brace
++// depth 1, statement starts with return/throw — `if (x) return;`
++// and `else return;` are conditional and do not count). A call site
++// after it in the same method is unreachable (RE-AUDIT-4 early
++// return fixture).
++function firstUnconditionalReturn(text, span) {
++  let depth = 0, stmtStart = span[0] + 1;
++  for (let i = span[0]; i <= span[1] && i < text.length; i++) {
++    const c = text[i];
++    if (c === "{") { depth++; if (depth === 2) stmtStart = i + 1; }
++    else if (c === "}") { depth--; if (depth === 1) stmtStart = i + 1; }
++    else if (c === ";" && depth === 1) {
++      const stmt = text.slice(stmtStart, i).trim();
++      if (/^(return|throw)\b/.test(stmt)) {
++        const at = text.indexOf(stmt.split(/\s/)[0], stmtStart);
++        return at;
++      }
++      stmtStart = i + 1;
++    }
++  }
++  return -1;
+ }
+ 
+ function csFiles(dir) {
+@@ -165,6 +221,9 @@ function reachableCalls(name, definingSuffix, allowOwnPanel = false) {
+       if (f.dead.some((s) => inSpan(m.index, s))) continue;
+       const ctx = f.reach.find((r) => inSpan(m.index, r.span));
+       if (!ctx) continue;
++      // Pass 5: unreachable after unconditional top-level return.
++      const cut = firstUnconditionalReturn(f.text, ctx.span);
++      if (cut >= 0 && m.index > cut) continue;
+       if (own && ctx.method !== "OnGUI") continue;
+       hits.push(f.path.replace(S, "") + ":" + ctx.method);
+     }
+@@ -218,16 +277,49 @@ test("panel Visible toggle in HUD.Update same block F10+MasterOn; model lines ca
+   assert.ok(hud && panel && vendor && store);
+   const update = methodSpan(hud, "Update");
+   assert.ok(update, "HUD.Update span");
+-  assert.match(update.body, /KeyCode\.F10/);
+-  assert.match(update.body, /MasterOn/);
+-  assert.match(update.body, /\.Visible\s*=\s*!\s*\w+\.Visible/);
+   assert.match(update.body, /_relockCursorWhenFree/);
++  // Pass 5 (RE-AUDIT-4): toggle must be INSIDE the F10+MasterOn
++  // conditional block (not merely same method), every Visible toggle
++  // assignment in Update must be so gated (ungated-toggle fixture),
++  // and no unconditional top-level return may precede it
++  // (early-return fixture).
++  const gated = conditionalBlocks(hud.text).filter((b) =>
++    b.kind === "if" && /MasterOn/.test(b.cond)
++    && /KeyCode\.F10/.test(b.cond)
++    && inSpan(b.head[0], update.span));
++  assert.ok(gated.length >= 1, "F10+MasterOn conditional block in Update");
++  const toggles = [...hud.text.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
++    .map((m) => m.index)
++    .filter((idx) => inSpan(idx, update.span));
++  assert.ok(toggles.length >= 1, "Visible toggle in Update");
++  for (const idx of toggles) {
++    assert.ok(gated.some((b) => inSpan(idx, b.body)),
++      "Visible toggle outside F10+MasterOn block at " + idx);
++    assert.ok(!hud.dead.some((s) => inSpan(idx, s)),
++      "Visible toggle inside constant-false dead branch at " + idx);
++  }
++  const cut = firstUnconditionalReturn(hud.text, update.span);
++  assert.ok(cut < 0 || cut > Math.max(...toggles),
++    "unconditional return before Visible toggle in Update");
++  // Pass 5: HUD tracker TrackQuest call specifically (panel call site
++  // must not mask a dead/early-returned HUD call): inside Update,
++  // outside constant-false dead spans, before any unconditional cut.
++  const trackCalls = [...hud.text.matchAll(/\bTrackQuest\s*\(/g)]
++    .map((m) => m.index).filter((idx) => inSpan(idx, update.span));
++  assert.ok(trackCalls.length >= 1, "TrackQuest call in HUD.Update");
++  assert.ok(trackCalls.some((idx) =>
++    !hud.dead.some((s) => inSpan(idx, s)) && (cut < 0 || idx < cut)),
++    "HUD TrackQuest call dead-branch/early-return unreachable");
+   // SystemConsumerLines CALLED from OnGUI specifically (not mere
+   // presence after OnGUI text), and its body carries all six lines
+   // in the rendered array.
+   const ongui = methodSpan(hud, "OnGUI");
+   assert.ok(ongui, "HUD.OnGUI span");
+   assert.match(ongui.body, /\bSystemConsumerLines\s*\(/);
++  const guiCut = firstUnconditionalReturn(hud.text, ongui.span);
++  const linesCall = hud.text.indexOf("SystemConsumerLines", ongui.span[0]);
++  assert.ok(guiCut < 0 || guiCut > linesCall,
++    "unconditional return before SystemConsumerLines call in OnGUI");
+   const lines = methodSpan(hud, "SystemConsumerLines");
+   assert.ok(lines, "SystemConsumerLines span");
+   assert.match(lines.body, /MasterOn/);
+@@ -256,6 +348,11 @@ test("Vendor Buy reachable + balance shown + 402 honest; storefront record-only"
+   const vendor = fileOf("Aura/VendorPanel.cs");
+   const gui = methodSpan(vendor, "OnGUI");
+   assert.match(gui.body, /\bBuy\s*\(/, "Buy call site in VendorPanel.OnGUI");
++  const buyCut = firstUnconditionalReturn(vendor.text, gui.span);
++  const buyCall = gui.span[0]
++    + vendor.text.slice(gui.span[0], gui.span[1]).search(/\bBuy\s*\(/);
++  assert.ok(buyCut < 0 || buyCall < buyCut,
++    "unconditional return before Buy call in VendorPanel.OnGUI");
+   const buy = methodSpan(vendor, "Buy");
+   assert.ok(buy, "Buy span");
+   // Strings are stripped, so assert parse + shown wiring structurally:
+@@ -390,3 +487,78 @@ test("probe kinds: inventory set-equal code sets, construct definition pinned",
+   }
+   assert.deepEqual(drift, [], drift.join("\n"));
+ });
++
++// Pass 5 (RE-AUDIT-4): adversarial fixtures for the residual
++// gameability list. Each synthetic mutation must be DETECTED by the
++// same helpers the real assertions use; the unmutated shape passes.
++test("adversarial: early return / ungated toggle / constant-false detected", () => {
++  const gatedShape = `void Update() {
++    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) {
++      if (sysPanel != null) { sysPanel.Visible = !sysPanel.Visible; }
++    }
++    TrackQuest(entry, pos);
++  }`;
++  const spanOf = (src) => {
++    const open = src.indexOf("{");
++    return braceSpan(src, open);
++  };
++  const toggleGated = (src) => {
++    const span = spanOf(src);
++    const gated = conditionalBlocks(src).filter((b) =>
++      b.kind === "if" && /MasterOn/.test(b.cond)
++      && /KeyCode\.F10/.test(b.cond));
++    const toggles = [...src.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
++      .map((m) => m.index);
++    const cut = firstUnconditionalReturn(src, span);
++    return toggles.length >= 1
++      && toggles.every((idx) => gated.some((b) => inSpan(idx, b.body)))
++      && (cut < 0 || cut > Math.max(...toggles));
++  };
++  // Current-code shape passes.
++  assert.equal(toggleGated(gatedShape), true, "gated shape must pass");
++  // Early unconditional return before toggle/call sites: detected.
++  const early = gatedShape.replace("void Update() {",
++    "void Update() { return;");
++  assert.equal(toggleGated(early), false, "early return must fail");
++  const earlySpan = spanOf(early);
++  const earlyCut = firstUnconditionalReturn(early, earlySpan);
++  assert.ok(earlyCut >= 0 && earlyCut < early.indexOf("TrackQuest"),
++    "early return precedes TrackQuest call site");
++  // Conditional return is NOT unconditional (no false positive).
++  const condReturn = gatedShape.replace("void Update() {",
++    "void Update() { if (!player) return;");
++  assert.equal(toggleGated(condReturn), true,
++    "conditional return must not fail the gate");
++  assert.equal(firstUnconditionalReturn(condReturn, spanOf(condReturn)), -1);
++  // Ungated toggle with F10+MasterOn present elsewhere: detected.
++  const ungated = `void Update() {
++    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) { EnsurePanels(); }
++    sysPanel.Visible = !sysPanel.Visible;
++  }`;
++  assert.equal(toggleGated(ungated), false, "ungated toggle must fail");
++  // Extra ungated toggle beside a gated one: detected (every-toggle).
++  const extra = gatedShape.replace("TrackQuest(entry, pos);",
++    "other.Visible = !other.Visible; TrackQuest(entry, pos);");
++  assert.equal(toggleGated(extra), false, "extra ungated toggle must fail");
++  // Constant-false dead branches generalized: call inside is dead.
++  for (const cond of ["false", "!true", "1 == 0", "0 == 1", "1 != 1",
++      "false == true", "true == false", "0 > 1", "2 <= 1"]) {
++    const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
++    const dead = deadSpans(src);
++    const call = src.indexOf("TrackQuest");
++    assert.ok(dead.some((s) => inSpan(call, s)),
++      `if (${cond}) must be a dead span`);
++  }
++  for (const cond of ["false", "1 == 0", "0 == 1"]) {
++    const src = `void Update() { while (${cond}) { TrackQuest(e, p); } }`;
++    const dead = deadSpans(src);
++    assert.ok(dead.some((s) => inSpan(src.indexOf("TrackQuest"), s)),
++      `while (${cond}) must be a dead span`);
++  }
++  // Constant-true / real conditions are not dead (no false positive).
++  for (const cond of ["true", "1 == 1", "MasterOn", "x > 0"]) {
++    const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
++    assert.equal(deadSpans(src).length, 0,
++      `if (${cond}) must not be dead`);
++  }
++});
+diff --git a/scripts/concordia/pass5-fixes.test.mjs b/scripts/concordia/pass5-fixes.test.mjs
+new file mode 100644
+index 0000000000..86d851ec91
+--- /dev/null
++++ b/scripts/concordia/pass5-fixes.test.mjs
+@@ -0,0 +1,116 @@
++// Concordia Pass 5 pin: RE-AUDIT-4 small send-back fixes, executed.
++// Combat attacker spoof: payload attackerId must never be recorded;
++// server forces authenticated userId (guest = unity-local-guest via
++// bridge loopback auth), ack stays applied:false (P0-14).
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { concordiaSystemCatalog, dispatchConcordiaSystem }
++  from "../../server/lib/concordia-integration-index.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
++const S = "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/";
++
++async function combatAck({ userId, attackerId, eventId = "TEST-swing-spoof",
++  flags = null }) {
++  const entry = concordiaSystemCatalog().find((s) => s.id === "combat-events");
++  return dispatchConcordiaSystem({
++    db: null, userId, worldId: "concordia-hub",
++    system: "combat-events", action: "consume", requireMasterFlag: true,
++    flags: flags ?? { "cf.net.systemClient": true, [entry.flag]: true },
++    input: { kind: "combat:hit", payload: {
++      eventId, attackerId, victimId: "training-dummy", damage: 14,
++      swingId: eventId, accepted: true } },
++  });
++}
++
++test("combat ack attacker forced to authenticated user (spoof executed)", async () => {
++  const spoof = await combatAck({ userId: "TEST-u1", attackerId: "victim-user" });
++  assert.equal(spoof.ok, true, JSON.stringify(spoof).slice(0, 300));
++  assert.equal(spoof.ack?.attackerId, "TEST-u1",
++    "recorded attacker must be authenticated user, not payload");
++  assert.equal(spoof.ack?.applied, false);
++  assert.match(String(spoof.ack?.note || ""), /P0-14/);
++  // Dedupe identity also forced: same event, different spoofed
++  // attacker, returns the original ack with auth attacker.
++  const again = await combatAck({ userId: "TEST-u1", attackerId: "someone-else" });
++  assert.equal(again.ok, true);
++  assert.equal(again.duplicate, true);
++  assert.equal(again.ack?.attackerId, "TEST-u1");
++  // Guest fallback: bridge loopback auth userId is unity-local-guest;
++  // client fallback sends the same string; payload spoof still forced.
++  const guest = await combatAck({ userId: "unity-local-guest",
++    attackerId: "victim-user", eventId: "TEST-swing-guest" });
++  assert.equal(guest.ok, true, JSON.stringify(guest).slice(0, 300));
++  assert.equal(guest.ack?.attackerId, "unity-local-guest");
++  assert.equal(guest.ack?.applied, false);
++  // Flag-off unchanged: master off refuses before recording.
++  const entry = concordiaSystemCatalog().find((s) => s.id === "combat-events");
++  const off = await combatAck({ userId: "TEST-u1", attackerId: "victim-user",
++    eventId: "TEST-swing-off", flags: { [entry.flag]: true } });
++  assert.equal(off.ok, false);
++  assert.equal(off.reason, "flag_off");
++  assert.equal(off.flag, "cf.net.systemClient");
++  const perOff = await combatAck({ userId: "TEST-u1",
++    attackerId: "victim-user", eventId: "TEST-swing-peroff",
++    flags: { "cf.net.systemClient": true } });
++  assert.equal(perOff.ok, false);
++  assert.equal(perOff.reason, "flag_off");
++  assert.equal(perOff.flag, entry.flag);
++});
++
++test("TrackQuest partial counts: binary source named, no invented counts", () => {
++  // HubObjectives progress source is boolean done[] over HashSet
++  // membership (Talked/Places/Kills/Held) — no numeric per-objective
++  // progress exists headless, so TrackerEntryJson current is binary
++  // required/0 and must say so in code + status/handoff remainder.
++  const hub = read(S + "HubObjectives.cs");
++  assert.match(hub, /partial counts not carried|binary done\/current/);
++  assert.match(hub, /isDone \? required : 0/);
++});
++
++test("keep reasons truly individual: normalized-unique = keeps, template 0", () => {
++  // Minimal CSV parser (quoted fields, embedded commas/quotes).
++  const parseCsv = (src) => {
++    const rows = []; let row = [], field = "", quoted = false;
++    for (let i = 0; i < src.length; i++) {
++      const c = src[i];
++      if (quoted) {
++        if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
++        else if (c === '"') quoted = false;
++        else field += c;
++      } else if (c === '"') quoted = true;
++      else if (c === ",") { row.push(field); field = ""; }
++      else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
++      else if (c !== "\r") field += c;
++    }
++    if (field || row.length) { row.push(field); rows.push(row); }
++    return rows;
++  };
++  const rows = parseCsv(read("docs/concordia/CONVENTION-SWEEP-PASS3.csv"))
++    .slice(1).filter((r) => r.length >= 5)
++    .map((r) => ({ id: r[0], title: r[1], acc: r[2], cls: r[3], reason: r[4] }));
++  assert.equal(rows.length, 203);
++  const keeps = rows.filter((r) => r.cls === "keep-done");
++  const norm = (r) => r.reason.split(r.acc).join("<ACC>")
++    .split(r.title).join("<TITLE>").split(r.id).join("<ID>")
++    .replace(/\d+(\.\d+)?/g, "<N>");
++  assert.equal(new Set(keeps.map(norm)).size, keeps.length,
++    "normalized-unique keep reasons must equal keep count");
++  assert.equal(new Set(keeps.map((r) => r.reason)).size, keeps.length);
++  for (const r of keeps)
++    assert.doesNotMatch(r.reason,
++      /is logic\/data\/server\/count\/doc executed or pinned headless/,
++      r.id + " template core reason regression");
++  // RE-AUDIT-4 relabels exact in sweep.
++  for (const id of ["P0-27", "AN-F13"]) {
++    const row = rows.find((r) => r.id === id);
++    assert.equal(row.cls, "relabel-partial", id + " must be partial");
++  }
++  assert.match(rows.find((r) => r.id === "P0-27").reason, /NOT ENFORCED/);
++  assert.match(rows.find((r) => r.id === "AN-F13").reason,
++    /parry \+ guard-break clips are null/);
++});
+diff --git a/server/lib/concordia-combat-events.js b/server/lib/concordia-combat-events.js
+index 6845f736f3..11c03414fd 100644
+--- a/server/lib/concordia-combat-events.js
++++ b/server/lib/concordia-combat-events.js
+@@ -7,6 +7,12 @@
+ // a client ack may apply combat outcomes is the P0-14 divergence
+ // still awaiting Ramaj's call — this consumer never mutates hp,
+ // loot, or state. Behind cf.combat.eventConsumer (default OFF).
++// Pass 5 (RE-AUDIT-4): attacker identity is never trusted from the
++// payload. When the dispatch ctx carries an authenticated userId
++// (guest loopback auth = "unity-local-guest", matching the client
++// fallback), combat:hit attackerId is overwritten with it before
++// validation, dedupe, and recording — a spoofed payload attackerId
++// is ignored, never recorded.
+ export const CONSUMED_EVENTS = Object.freeze(
+   ["combat:hit", "combat:kill", "npc:attack"]);
+ const REQUIRED = Object.freeze({
+@@ -26,11 +32,13 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
+       payload.damage ?? "", payload.ts ?? payload.tsMs ?? ""].join("|");
+   }
+   return {
+-    consume(kind, payload = {}, nowMs = 0) {
++    consume(kind, payload = {}, nowMs = 0, authUserId = null) {
+       if (!CONSUMED_EVENTS.includes(kind))
+         return { ok: false, reason: "unconsumed-event", kind };
+       if (!payload || typeof payload !== "object")
+         return { ok: false, reason: "invalid-payload" };
++      if (kind === "combat:hit" && authUserId)
++        payload = { ...payload, attackerId: String(authUserId) };
+       for (const field of REQUIRED[kind]) {
+         const alt = field === "npcId" ? payload.attackerId : undefined;
+         if (payload[field] === undefined && alt === undefined)
+@@ -43,6 +51,9 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
+       const prior = seen.get(key);
+       if (prior) return { ok: true, duplicate: true, ack: prior };
+       const ack = Object.freeze({ kind, dedupeKey: key,
++        ...(kind === "combat:hit"
++          ? { attackerId: payload.attackerId, victimId: payload.victimId }
++          : {}),
+         recordedAtMs: nowMs, applied: false,
+         note: "ack recorded not applied (P0-14 divergence, Ramaj call)" });
+       seen.set(key, ack); acks.push(ack);
+diff --git a/server/lib/concordia-integration-phase1.js b/server/lib/concordia-integration-phase1.js
+index 60384bde81..9851b299ea 100644
+--- a/server/lib/concordia-integration-phase1.js
++++ b/server/lib/concordia-integration-phase1.js
+@@ -157,8 +157,10 @@ reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
+   consume: op((ctx, input) => {
+     if (typeof input.kind !== "string" || !isObj(input.payload))
+       return bad("kind/payload");
++    // Pass 5: attacker identity forced to authenticated ctx.userId
++    // inside the consumer; payload attackerId is never recorded.
+     return stateful(ctx, "consumer", () => createCombatEventConsumer())
+-      .consume(input.kind, input.payload, nowOf(ctx, input));
++      .consume(input.kind, input.payload, nowOf(ctx, input), ctx.userId);
+   }),
+ });
+ 

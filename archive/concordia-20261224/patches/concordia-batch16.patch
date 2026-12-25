@@ -1,0 +1,2298 @@
+From 1baf19515c03dfa80c3900e5561734d9115d0b09 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:27 +0000
+Subject: [PATCH 1/8] CP-11 companions content S22: registry compiled only from
+ explicit companion markers in real NPC/creature rows (137 NPCs/32 creatures
+ census, 0 markers = honest-empty, archetypes never promoted), dialogue
+ linkage from real quest hooks/panels, CP-03 NOT FOUND labelled, no invented
+ companions; C# mirror; cf.content.companionsContent off
+
+---
+ .../Scripts/Aura/CompanionsContent.cs         | 13 ++++
+ .../Scripts/Aura/CompanionsContent.cs.meta    |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Tests/EditMode/CompanionsContentTests.cs  | 14 +++++
+ .../EditMode/CompanionsContentTests.cs.meta   |  2 +
+ .../cp-11-companions-content.test.mjs         | 63 +++++++++++++++++++
+ server/lib/concordia-companions-content.js    | 63 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 164 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs.meta
+ create mode 100644 scripts/concordia/cp-11-companions-content.test.mjs
+ create mode 100644 server/lib/concordia-companions-content.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs
+new file mode 100644
+index 0000000000..0acabd1584
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-11 companions content S22 mirror (server wins;
++    /// concordia-companions-content.js). cf.content.companionsContent OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class CompanionsContent
++    {
++        public const string HonestEmptyReason =
++            "no authored companion marker; none invented";
++        public const string Cp03 = "NOT FOUND (B3), missing-labelled";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs.meta
+new file mode 100644
+index 0000000000..1ed62a1bfc
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 123fb76ae2a4f6091021d2a9c48ecc7a
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index a9a51b21ec..cf88b7bd63 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -689,6 +689,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.gate6Checklist — GATE-6 M6 gate (QA-6) headless half. Default OFF.</summary>
+         public const string NetGate6Checklist = "cf.net.gate6Checklist";
+ 
++        /// <summary>cf.content.companionsContent — CP-11 companions content S22. Default OFF.</summary>
++        public const string ContentCompanionsContent = "cf.content.companionsContent";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -912,6 +915,7 @@ namespace Concordia.Aura
+             { NetTwoClientTest, false },
+             { NetOverflowInstances, false },
+             { NetGate6Checklist, false },
++            { ContentCompanionsContent, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs
+new file mode 100644
+index 0000000000..5126dd8126
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-11 mirror. EditMode proof-blocked-runner.</summary>
++    public class CompanionsContentTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(CompanionsContent.Cp03, Does.Contain("NOT FOUND"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs.meta
+new file mode 100644
+index 0000000000..1b7fe75a00
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 73d3665a1418967dffa288c12d27bed8
+diff --git a/scripts/concordia/cp-11-companions-content.test.mjs b/scripts/concordia/cp-11-companions-content.test.mjs
+new file mode 100644
+index 0000000000..3d60b5ab1d
+--- /dev/null
++++ b/scripts/concordia/cp-11-companions-content.test.mjs
+@@ -0,0 +1,63 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { compileCompanionRegistry, companionMarker }
++  from "../../server/lib/concordia-companions-content.js";
++function loadWorld(file) {
++  const dir = path.join(ROOT, "content/world");
++  const rows = [];
++  for (const land of fs.readdirSync(dir).sort()) {
++    const p = path.join(dir, land, file);
++    if (fs.existsSync(p)) rows.push(...JSON.parse(read(p)));
++  }
++  return rows;
++}
++describe("CP-11 companions content", () => {
++  it("real census: 137 NPCs, 32 creatures, 0 markers, honest-empty", () => {
++    const npcs = loadWorld("npcs.json");
++    const creatures = loadWorld("creatures.json");
++    const quests = fs.readdirSync(path.join(ROOT, "content/quests"))
++      .filter((f) => f.endsWith(".json"))
++      .flatMap((f) => JSON.parse(read(path.join("content/quests", f))));
++    const r = compileCompanionRegistry({ npcs, creatures, quests });
++    assert.equal(r.census.npcRows, 137);
++    assert.equal(r.census.creatureRows, 32);
++    assert.equal(r.census.questRows, 60);
++    assert.equal(r.counts.companions, 0);
++    assert.equal(r.honestEmpty, true);
++    assert.match(r.cp03, /NOT FOUND/);
++    assert.ok(r.census.archetypes.warrior > 0);
++  });
++  it("TEST marked rows compile; unmarked archetype never promoted", () => {
++    const r = compileCompanionRegistry({
++      npcs: [{ id: "TEST-companion", name: "TEST", world_id: "test",
++        companion: true, quest_hooks: ["q1", "missing"] },
++        { id: "plain-warrior", archetype: "warrior" }],
++      creatures: [{ id: "TEST-pet", recruitable: true }],
++      quests: [{ id: "q1" }] });
++    assert.deepEqual(r.companions.map((c) => c.id),
++      ["TEST-companion", "TEST-pet"]);
++    assert.deepEqual(
++      r.companions[0].dialogue.hooksResolvingToQuests, ["q1"]);
++    assert.equal(companionMarker({ companion: "yes" }), null);
++    assert.equal(companionMarker(null), null);
++  });
++  it("empty input is honest-empty, duplicates named", () => {
++    assert.equal(compileCompanionRegistry().honestEmpty, true);
++    const r = compileCompanionRegistry({ npcs: [
++      { id: "x", companion_role: "scout" },
++      { id: "x", companion: true }] });
++    assert.deepEqual(r.duplicates, ["x"]);
++    assert.equal(r.companions[0].role, "scout");
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentCompanionsContent, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.companionsContent': false/);
++  });
++});
+diff --git a/server/lib/concordia-companions-content.js b/server/lib/concordia-companions-content.js
+new file mode 100644
+index 0000000000..99be577aaf
+--- /dev/null
++++ b/server/lib/concordia-companions-content.js
+@@ -0,0 +1,63 @@
++
++// CP-11 companions content (S22). A companion exists ONLY if a
++// real authored NPC/creature row carries an explicit companion
++// marker (companion===true, recruitable===true, or a non-empty
++// companion_role). Census 2026-12-24: 137 NPC rows + 32 creature
++// rows, ZERO markers — registry is honest-empty; archetypes
++// (warrior/healer/...) are counted, never promoted to companions.
++// Dialogue linkage derives from real quest data (quest_hooks on
++// NPC rows, AD-A21 panels). CP-03 Grok slices NOT FOUND (B3):
++// labelled missing, nothing generated to fill them.
++// Behind cf.content.companionsContent (default OFF).
++const MARKERS = ["companion", "recruitable", "companion_role"];
++export function companionMarker(row) {
++  if (!row || typeof row !== "object") return null;
++  if (row.companion === true) return "companion";
++  if (row.recruitable === true) return "recruitable";
++  if (typeof row.companion_role === "string" && row.companion_role)
++    return "companion_role";
++  return null;
++}
++export function compileCompanionRegistry({ npcs = [],
++    creatures = [], quests = [] } = {}) {
++  const npcRows = (Array.isArray(npcs) ? npcs : []).filter((r) => r?.id);
++  const creatureRows = (Array.isArray(creatures) ? creatures : [])
++    .filter((r) => r?.id);
++  const questIds = new Set((Array.isArray(quests) ? quests : [])
++    .filter((q) => q?.id).map((q) => q.id));
++  const archetypes = {};
++  for (const r of npcRows)
++    if (r.archetype) archetypes[r.archetype] =
++      (archetypes[r.archetype] ?? 0) + 1;
++  const companions = [], seen = new Set(), duplicates = [];
++  for (const [kind, rows] of [["npc", npcRows],
++      ["creature", creatureRows]]) {
++    for (const row of rows) {
++      const marker = companionMarker(row);
++      if (!marker) continue;
++      if (seen.has(row.id)) { duplicates.push(row.id); continue; }
++      seen.add(row.id);
++      const hooks = Array.isArray(row.quest_hooks)
++        ? row.quest_hooks.filter((h) => typeof h === "string") : [];
++      companions.push({ id: row.id, name: row.name ?? null, kind,
++        worldId: row.world_id ?? null, marker,
++        role: row.companion_role ?? null,
++        dialogue: { questHooks: hooks,
++          hooksResolvingToQuests: hooks.filter((h) => questIds.has(h)),
++          panelSource: "AD-A21 buildDialoguePanel over authored quests" } });
++    }
++  }
++  companions.sort((a, b) => a.id.localeCompare(b.id));
++  return { companions, duplicates,
++    census: { npcRows: npcRows.length,
++      creatureRows: creatureRows.length,
++      questRows: questIds.size, archetypes,
++      archetypeNote: "counted only; no archetype is promoted to companion without an explicit marker" },
++    counts: { companions: companions.length,
++      duplicates: duplicates.length },
++    honestEmpty: companions.length === 0,
++    emptyReason: companions.length === 0
++      ? "no authored NPC/creature row carries a companion marker; none invented" : null,
++    cp03: "missing-labelled: CP-03 Grok slices NOT FOUND (B3); companion content slices absent",
++    authoredFieldsNeeded: MARKERS };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 68bad33b99..7ed9bbba49 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -272,6 +272,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
+   'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
+   'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
++  'cf.content.companionsContent': false, // CP-11 companions content S22
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -496,6 +497,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
+   'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
+   'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
++  'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 7edf4e7909..5bcc54333a 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -238,6 +238,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.twoClientTest": false, // MU-M10
+   "cf.net.overflowInstances": false, // MU-05
+   "cf.net.gate6Checklist": false, // GATE-6
++  "cf.content.companionsContent": false, // CP-11
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From b363adbd61b249423e1b2755489be100f28f27ca Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:28 +0000
+Subject: [PATCH 2/8] CP-12 raid roster S23: roster derived only from real
+ authored boss registry (2 encounters, lockouts/phases authored, land
+ unassigned Q14 named), further raid slots honest-empty, raid party size
+ tuning-pending (no canon size invented), CP-03 NOT FOUND; C# mirror;
+ cf.content.raidRoster off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/RaidRoster.cs      | 12 ++++++
+ .../Concordia/Scripts/Aura/RaidRoster.cs.meta |  2 +
+ .../Tests/EditMode/RaidRosterTests.cs         | 14 +++++++
+ .../Tests/EditMode/RaidRosterTests.cs.meta    |  2 +
+ scripts/concordia/cp-12-raid-roster.test.mjs  | 42 +++++++++++++++++++
+ server/lib/concordia-raid-roster.js           | 41 ++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 120 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs.meta
+ create mode 100644 scripts/concordia/cp-12-raid-roster.test.mjs
+ create mode 100644 server/lib/concordia-raid-roster.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index cf88b7bd63..b4adb0d6dd 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -692,6 +692,9 @@ namespace Concordia.Aura
+         /// <summary>cf.content.companionsContent — CP-11 companions content S22. Default OFF.</summary>
+         public const string ContentCompanionsContent = "cf.content.companionsContent";
+ 
++        /// <summary>cf.content.raidRoster — CP-12 raid roster content S23. Default OFF.</summary>
++        public const string ContentRaidRoster = "cf.content.raidRoster";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -916,6 +919,7 @@ namespace Concordia.Aura
+             { NetOverflowInstances, false },
+             { NetGate6Checklist, false },
+             { ContentCompanionsContent, false },
++            { ContentRaidRoster, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs
+new file mode 100644
+index 0000000000..9e8fc9e0e9
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-12 raid roster content S23 mirror (server wins;
++    /// concordia-raid-roster.js). cf.content.raidRoster OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RaidRoster
++    {
++        public const int AuthoredRaids = 2;
++        public const string PartySize = "tuning-pending, not invented";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs.meta
+new file mode 100644
+index 0000000000..76e973e42f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 140601ba22821669e33897e0a9e2ed5a
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs
+new file mode 100644
+index 0000000000..a0d9d29336
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-12 mirror. EditMode proof-blocked-runner.</summary>
++    public class RaidRosterTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(RaidRoster.AuthoredRaids, Is.EqualTo(2));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs.meta
+new file mode 100644
+index 0000000000..af45b6c211
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bb1d60459bf4c75f1a332600311220b3
+diff --git a/scripts/concordia/cp-12-raid-roster.test.mjs b/scripts/concordia/cp-12-raid-roster.test.mjs
+new file mode 100644
+index 0000000000..b40774387e
+--- /dev/null
++++ b/scripts/concordia/cp-12-raid-roster.test.mjs
+@@ -0,0 +1,42 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { compileRaidRoster, raidById, RAID_TUNING }
++  from "../../server/lib/concordia-raid-roster.js";
++describe("CP-12 raid roster", () => {
++  it("real registry: exactly 2 authored raids, lockouts authored", () => {
++    const r = compileRaidRoster();
++    assert.equal(r.counts.authoredRaids, 2);
++    assert.deepEqual(r.raids.map((x) => x.bossId).sort(),
++      ["hollow_warden", "tide_colossus"]);
++    assert.equal(raidById("raid:hollow_warden").lockoutH, 18);
++    assert.equal(raidById("raid:tide_colossus").lockoutH, 24);
++    assert.equal(r.counts.landAssigned, 0);
++    assert.match(raidById("raid:tide_colossus").landNote, /Q14/);
++    assert.equal(raidById("raid:invented"), null);
++  });
++  it("target slots beyond authored are honest-empty, gap named", () => {
++    const r = compileRaidRoster({ targetSlots: 6 });
++    assert.equal(r.gap, 4);
++    assert.equal(r.emptySlots.length, 4);
++    assert.ok(r.emptySlots.every((s) => s.raidId === null));
++    assert.equal(compileRaidRoster().gap, null);
++  });
++  it("party size tuning-pending, never invented; CP-03 labelled", () => {
++    assert.equal(RAID_TUNING.partySize, null);
++    assert.equal(RAID_TUNING.tuningPending, true);
++    assert.ok(compileRaidRoster().raids
++      .every((x) => x.partySize === null));
++    assert.match(compileRaidRoster().cp03, /NOT FOUND/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentRaidRoster, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.raidRoster': false/);
++  });
++});
+diff --git a/server/lib/concordia-raid-roster.js b/server/lib/concordia-raid-roster.js
+new file mode 100644
+index 0000000000..32a5524778
+--- /dev/null
++++ b/server/lib/concordia-raid-roster.js
+@@ -0,0 +1,41 @@
++
++// CP-12 raid roster content (S23). Roster derives ONLY from the
++// real authored boss registry (dungeon-instance
++// DUNGEON_ENCOUNTERS via SY-C34 worldBossRegistry): 2 encounters
++// (hollow_warden lockout 18h, tide_colossus 24h), neither carries
++// a land (tide_colossus Q14 unassigned). No other raid is
++// authored, so additional slots are honest-empty — none invented.
++// No canon raid party size exists in tree: tuning-pending, caller
++// supplies. CP-03 slices NOT FOUND. Behind cf.content.raidRoster.
++import { worldBossRegistry }
++  from "./concordia-world-boss-spawns.js";
++export const RAID_TUNING = Object.freeze({
++  partySize: null, tuningPending: true,
++  note: "no canon raid party size in tree; Ramaj/tuning call, not defaulted here" });
++export function compileRaidRoster({ targetSlots = null } = {}) {
++  const bosses = worldBossRegistry();
++  const raids = bosses.map((b) => ({ raidId: `raid:${b.id}`,
++    bossId: b.id, name: b.name, baseHp: b.baseHp,
++    phases: b.phases, lockoutH: b.lockoutH, land: b.land,
++    landNote: b.landNote, partySize: null,
++    partySizeBasis: "tuning-pending; no canon raid size authored",
++    source: "DUNGEON_ENCOUNTERS authored encounter" }));
++  const target = Number.isInteger(targetSlots) && targetSlots > 0
++    ? targetSlots : null;
++  const emptySlots = target === null ? []
++    : Array.from({ length: Math.max(0, target - raids.length) },
++        (_, i) => ({ slot: raids.length + i + 1, raidId: null,
++          reason: "no authored raid encounter for this slot; none invented" }));
++  return { raids, emptySlots,
++    counts: { authoredRaids: raids.length,
++      targetSlots: target, emptySlots: emptySlots.length,
++      landAssigned: raids.filter((r) => r.land).length },
++    gap: target === null ? null
++      : Math.max(0, target - raids.length),
++    honestEmpty: raids.length === 0,
++    cp03: "missing-labelled: CP-03 Grok slices NOT FOUND (B3)",
++    tuning: RAID_TUNING };
++}
++export function raidById(raidId, roster = compileRaidRoster()) {
++  return roster.raids.find((r) => r.raidId === raidId) ?? null;
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 7ed9bbba49..87a2d7e71c 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -273,6 +273,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
+   'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
+   'cf.content.companionsContent': false, // CP-11 companions content S22
++  'cf.content.raidRoster': false, // CP-12 raid roster content S23
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -498,6 +499,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
+   'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
+   'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
++  'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 5bcc54333a..26f6cf9329 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -239,6 +239,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.overflowInstances": false, // MU-05
+   "cf.net.gate6Checklist": false, // GATE-6
+   "cf.content.companionsContent": false, // CP-11
++  "cf.content.raidRoster": false, // CP-12
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 20aa6ae9f2e006b3df2b9db15a3659e133ba5c03 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:30 +0000
+Subject: [PATCH 3/8] AD-03 dungeon roster: compile over real authored
+ encounters (2) + per-land registry honest-empty, count reconciles vs ~35
+ target with gap 33 named, no invented dungeons/land assignments; C# mirror;
+ cf.play.dungeonRoster off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/DungeonRoster.cs   | 13 +++++++
+ .../Scripts/Aura/DungeonRoster.cs.meta        |  2 +
+ .../Tests/EditMode/DungeonRosterTests.cs      | 15 +++++++
+ .../Tests/EditMode/DungeonRosterTests.cs.meta |  2 +
+ .../concordia/ad-03-dungeon-roster.test.mjs   | 39 +++++++++++++++++++
+ server/lib/concordia-dungeon-roster.js        | 39 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 117 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs.meta
+ create mode 100644 scripts/concordia/ad-03-dungeon-roster.test.mjs
+ create mode 100644 server/lib/concordia-dungeon-roster.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index b4adb0d6dd..a5e8c39b42 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -695,6 +695,9 @@ namespace Concordia.Aura
+         /// <summary>cf.content.raidRoster — CP-12 raid roster content S23. Default OFF.</summary>
+         public const string ContentRaidRoster = "cf.content.raidRoster";
+ 
++        /// <summary>cf.play.dungeonRoster — AD-03 dungeon roster ~35. Default OFF.</summary>
++        public const string PlayDungeonRoster = "cf.play.dungeonRoster";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -920,6 +923,7 @@ namespace Concordia.Aura
+             { NetGate6Checklist, false },
+             { ContentCompanionsContent, false },
+             { ContentRaidRoster, false },
++            { PlayDungeonRoster, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs
+new file mode 100644
+index 0000000000..dbe6813372
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AD-03 dungeon roster ~35 mirror (server wins;
++    /// concordia-dungeon-roster.js). cf.play.dungeonRoster OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class DungeonRoster
++    {
++        public const int Target = 35;
++        public const int Authored = 2;
++        public const int Gap = 33; // named, none invented
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs.meta
+new file mode 100644
+index 0000000000..d8a2f53857
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 9ed2fbc4f0d42c0f0ba04c3704819ef6
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs
+new file mode 100644
+index 0000000000..ffbbfb759f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AD-03 mirror. EditMode proof-blocked-runner.</summary>
++    public class DungeonRosterTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(DungeonRoster.Authored + DungeonRoster.Gap,
++                Is.EqualTo(DungeonRoster.Target));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs.meta
+new file mode 100644
+index 0000000000..bc3da8b0a3
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bd277e5d6aab33109103c2635ece65ae
+diff --git a/scripts/concordia/ad-03-dungeon-roster.test.mjs b/scripts/concordia/ad-03-dungeon-roster.test.mjs
+new file mode 100644
+index 0000000000..723276df6a
+--- /dev/null
++++ b/scripts/concordia/ad-03-dungeon-roster.test.mjs
+@@ -0,0 +1,39 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { compileDungeonRoster, DUNGEON_TARGET }
++  from "../../server/lib/concordia-dungeon-roster.js";
++describe("AD-03 dungeon roster", () => {
++  it("reconciles: 2 authored + 33 gap = ~35 target", () => {
++    const lands = fs.readdirSync(path.join(ROOT, "content/world"),
++      { withFileTypes: true }).filter((d) => d.isDirectory()
++        && !d.name.startsWith("_")).map((d) => d.name).sort();
++    const r = compileDungeonRoster({ landIds: lands });
++    assert.equal(DUNGEON_TARGET, 35);
++    assert.equal(r.reconciliation.authored, 2);
++    assert.equal(r.reconciliation.gap, 33);
++    assert.equal(r.reconciliation.reconciles, true);
++    assert.deepEqual(r.dungeons.map((d) => d.dungeonId),
++      ["hollow_warden", "tide_colossus"]);
++    assert.equal(r.counts.landsWithDungeons, 0);
++    assert.ok(r.perLand.every((l) => l.honestEmpty));
++    assert.deepEqual(r.unassigned.sort(),
++      ["hollow_warden", "tide_colossus"]);
++  });
++  it("no land invented; smaller target still reconciles", () => {
++    const r = compileDungeonRoster({ target: 2 });
++    assert.equal(r.reconciliation.gap, 0);
++    assert.ok(r.dungeons.every((d) => d.land === null));
++    assert.match(r.dungeons[0].landNote, /not placed by guess/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayDungeonRoster, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.dungeonRoster': false/);
++  });
++});
+diff --git a/server/lib/concordia-dungeon-roster.js b/server/lib/concordia-dungeon-roster.js
+new file mode 100644
+index 0000000000..da026c4f78
+--- /dev/null
++++ b/server/lib/concordia-dungeon-roster.js
+@@ -0,0 +1,39 @@
++
++// AD-03 dungeon roster (~35 target). Compile over the REAL
++// authored encounters (DUNGEON_ENCOUNTERS: hollow_warden,
++// tide_colossus) and the AD-A29 per-land registry. Neither
++// encounter carries a land field, so every land list is
++// honest-empty and both encounters are named unassigned.
++// Reconciliation vs the ~35 plan target: authored 2, gap 33 —
++// the gap is named, never filled with invented dungeons.
++// Behind cf.play.dungeonRoster (default OFF).
++import { DUNGEON_ENCOUNTERS } from "./dungeon-instance.js";
++import { landDungeonRegistry } from "./concordia-dungeon-hold.js";
++export const DUNGEON_TARGET = 35; // plan "~35", approximate
++export function compileDungeonRoster({ landIds = [],
++    target = DUNGEON_TARGET } = {}) {
++  const encounters = Object.values(DUNGEON_ENCOUNTERS);
++  const dungeons = encounters.map((e) => ({ dungeonId: e.id,
++    name: e.name, baseHp: e.baseHp,
++    phases: e.phases.map((p) => p.name), lockoutH: e.lockoutH,
++    land: e.land ?? null,
++    landNote: e.land ? null
++      : "no land field authored; unassigned, not placed by guess",
++    source: "DUNGEON_ENCOUNTERS authored encounter" }))
++    .sort((a, b) => a.dungeonId.localeCompare(b.dungeonId));
++  const perLand = landDungeonRegistry(landIds);
++  const gap = Math.max(0, target - dungeons.length);
++  return { dungeons, perLand: perLand.lands,
++    unassigned: perLand.unassignedEncounters,
++    reconciliation: { target, targetBasis: "plan AD-03 '~35' (approximate)",
++      authored: dungeons.length, gap,
++      reconciles: dungeons.length + gap === target,
++      gapNote: gap > 0
++        ? `${gap} dungeons short of ~35 target; authoring owed, none invented`
++        : "target met by authored encounters" },
++    counts: { authored: dungeons.length,
++      lands: perLand.counts.lands,
++      landsWithDungeons: perLand.counts.landsWithDungeons,
++      unassigned: perLand.unassignedEncounters.length },
++    honestEmpty: dungeons.length === 0 };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 87a2d7e71c..07b120069a 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -274,6 +274,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
+   'cf.content.companionsContent': false, // CP-11 companions content S22
+   'cf.content.raidRoster': false, // CP-12 raid roster content S23
++  'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -500,6 +501,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
+   'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
+   'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
++  'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 26f6cf9329..4076af1968 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -240,6 +240,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.gate6Checklist": false, // GATE-6
+   "cf.content.companionsContent": false, // CP-11
+   "cf.content.raidRoster": false, // CP-12
++  "cf.play.dungeonRoster": false, // AD-03
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From d2e8ec003610e6072d6956b16368a2c60c259abe Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:31 +0000
+Subject: [PATCH 4/8] AD-04 raids S23: raid state machine over CP-12 roster (2
+ real bosses), MU-M08 party scaling mirrored, authored lockouts, damage cap
+ reject-not-clamp, loot eligibility record-only ccMoved 0 money off,
+ party-size bounds tuning-pending proposals; C# mirror; cf.play.raids off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |   4 +
+ .../Assets/Concordia/Scripts/Aura/Raids.cs    |  12 ++
+ .../Concordia/Scripts/Aura/Raids.cs.meta      |   2 +
+ .../Concordia/Tests/EditMode/RaidsTests.cs    |  14 +++
+ .../Tests/EditMode/RaidsTests.cs.meta         |   2 +
+ scripts/concordia/ad-04-raids.test.mjs        |  76 ++++++++++++
+ server/lib/concordia-raids.js                 | 115 ++++++++++++++++++
+ server/lib/unity-bridge.js                    |   2 +
+ server/tests/unity-hello-flags.test.js        |   1 +
+ 9 files changed, 228 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs.meta
+ create mode 100644 scripts/concordia/ad-04-raids.test.mjs
+ create mode 100644 server/lib/concordia-raids.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index a5e8c39b42..9f87fa5e75 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -698,6 +698,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.dungeonRoster — AD-03 dungeon roster ~35. Default OFF.</summary>
+         public const string PlayDungeonRoster = "cf.play.dungeonRoster";
+ 
++        /// <summary>cf.play.raids — AD-04 raids S23. Default OFF.</summary>
++        public const string PlayRaids = "cf.play.raids";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -924,6 +927,7 @@ namespace Concordia.Aura
+             { ContentCompanionsContent, false },
+             { ContentRaidRoster, false },
+             { PlayDungeonRoster, false },
++            { PlayRaids, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs
+new file mode 100644
+index 0000000000..e2fe59ad90
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AD-04 raids S23 mirror (server wins;
++    /// concordia-raids.js). cf.play.raids OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class Raids
++    {
++        public const string Loot = "record-only, ccMoved 0, money off";
++        public const string Bounds = "tuning-pending proposals";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs.meta
+new file mode 100644
+index 0000000000..27f9855c01
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d92bc40eab15e8fa2da4118c87b9aabe
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs
+new file mode 100644
+index 0000000000..1d52762961
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AD-04 mirror. EditMode proof-blocked-runner.</summary>
++    public class RaidsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(Raids.Loot, Does.Contain("ccMoved 0"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs.meta
+new file mode 100644
+index 0000000000..1b8259e7f1
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5ecbb9b08392cac9e9273a148b47fc59
+diff --git a/scripts/concordia/ad-04-raids.test.mjs b/scripts/concordia/ad-04-raids.test.mjs
+new file mode 100644
+index 0000000000..c1a2b46b78
+--- /dev/null
++++ b/scripts/concordia/ad-04-raids.test.mjs
+@@ -0,0 +1,76 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createRaidStore, RAID_TUNING }
++  from "../../server/lib/concordia-raids.js";
++import { resolvedDamageCap } from "../../server/lib/combat-limits.js";
++describe("AD-04 raids", () => {
++  it("opens only CP-12 authored raids; scaling mirrors MU-M08", () => {
++    const s = createRaidStore();
++    assert.deepEqual(s.rosterIds().sort(),
++      ["raid:hollow_warden", "raid:tide_colossus"]);
++    assert.equal(s.open({ raidId: "raid:invented",
++      party: { members: ["a", "b"] } }).reason, "unknown-raid");
++    const r = s.open({ raidId: "raid:tide_colossus",
++      party: { id: "TEST-party", members: ["a", "b", "c"] } });
++    assert.equal(r.ok, true);
++    // 6000 x 1 x (1 + 2*0.6) = 13200
++    assert.equal(r.raid.encounter.maxHp, 13200);
++    assert.equal(r.raid.ccMoved, 0);
++  });
++  it("party bounds are tuning-pending proposals, enforced as labelled", () => {
++    const s = createRaidStore();
++    const r = s.open({ raidId: "raid:hollow_warden",
++      party: { members: ["solo"] } });
++    assert.equal(r.reason, "party-size-out-of-proposal-bounds");
++    assert.equal(r.tuningPending, true);
++    assert.equal(RAID_TUNING.tuningPending, true);
++  });
++  it("defeat: authored lockout + record-only loot, cap rejects whole", () => {
++    const s = createRaidStore();
++    const open = s.open({ raidId: "raid:hollow_warden",
++      party: { members: ["a", "b"] }, nowMs: 0 });
++    const id = open.raid.id;
++    const cap = resolvedDamageCap();
++    const over = s.hit({ instanceId: id, userId: "a",
++      damage: cap + 1 });
++    assert.equal(over.reason, "damage_cap_exceeded");
++    assert.equal(s.hit({ instanceId: id, userId: "outsider",
++      damage: 1 }).reason, "not-a-raid-member");
++    let last;
++    for (let i = 0; i < 100 && (!last || last.raid.status === "active"); i++)
++      last = s.hit({ instanceId: id, userId: i % 2 ? "a" : "b",
++        damage: cap, nowMs: 1000 });
++    assert.equal(last.raid.status, "defeated");
++    assert.equal(last.raid.lootEligibility.recordOnly, true);
++    assert.deepEqual(last.raid.lootEligibility.itemsMinted, []);
++    assert.equal(last.raid.lootEligibility.ccMoved, 0);
++    assert.equal(s.lockoutFor("raid:hollow_warden", "a", 1000).locked,
++      true);
++    assert.equal(s.lockoutFor("raid:hollow_warden", "a",
++      1000 + 18 * 3600_000 + 1).locked, false);
++    const again = s.open({ raidId: "raid:hollow_warden",
++      party: { members: ["a", "c"] }, nowMs: 2000 });
++    assert.equal(again.reason, "member-locked-out");
++    assert.equal(again.lockoutH, 18);
++  });
++  it("abandon: no lockout, terminal state refuses hits", () => {
++    const s = createRaidStore();
++    const open = s.open({ raidId: "raid:tide_colossus",
++      party: { members: ["a", "b"] } });
++    assert.equal(s.abandon({ instanceId: open.raid.id }).ok, true);
++    assert.equal(s.hit({ instanceId: open.raid.id, userId: "a",
++      damage: 1 }).reason, "raid-not-active");
++    assert.equal(s.lockoutFor("raid:tide_colossus", "a").locked, false);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayRaids, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.raids': false/);
++  });
++});
+diff --git a/server/lib/concordia-raids.js b/server/lib/concordia-raids.js
+new file mode 100644
+index 0000000000..5213602080
+--- /dev/null
++++ b/server/lib/concordia-raids.js
+@@ -0,0 +1,115 @@
++
++// AD-04 raids (S23). State machine over the CP-12 raid roster
++// (real authored bosses only; unknown raid refused by name).
++// Scaling mirrors MU-M08 party dungeon / dungeon-instance:
++// maxHp = baseHp x healthMul x (1 + (party-1) x 0.6). Damage
++// goes through the shared resolvedDamageCap, reject-not-clamp.
++// Lockout per player from the authored lockoutH in an in-memory
++// TEST store (labelled; prod adapter is dungeon-instance DB).
++// Loot eligibility is RECORD-ONLY: eligible members named, no
++// items minted, ccMoved 0 (money off). Party-size bounds are
++// tuning-pending proposals (no canon raid size, CP-12).
++// Behind cf.play.raids (default OFF).
++import { DUNGEON_ENCOUNTERS } from "./dungeon-instance.js";
++import { resolvedDamageCap } from "./combat-limits.js";
++import { compileRaidRoster } from "./concordia-raid-roster.js";
++export const RAID_TUNING = Object.freeze({
++  minPartySize: 2, maxPartySize: 20, tuningPending: true,
++  note: "proposal bounds only; no canon raid size authored (CP-12)" });
++export function createRaidStore({ tuning = RAID_TUNING } = {}) {
++  const lockouts = new Map(); const raids = new Map(); let seq = 0;
++  const roster = new Map(compileRaidRoster().raids
++    .map((r) => [r.raidId, r]));
++  function snapshot(r) {
++    return { ...r, members: r.members.slice(),
++      encounter: { ...r.encounter } };
++  }
++  return {
++    rosterIds: () => [...roster.keys()],
++    open({ raidId, party, nowMs = 0, healthMul = 1 } = {}) {
++      const entry = roster.get(raidId);
++      if (!entry) return { ok: false, reason: "unknown-raid",
++        knownRaids: [...roster.keys()],
++        note: "only CP-12 authored raids open; none invented" };
++      if (!party || !Array.isArray(party.members)
++          || !party.members.length)
++        return { ok: false, reason: "party-required" };
++      if (party.members.length < tuning.minPartySize
++          || party.members.length > tuning.maxPartySize)
++        return { ok: false, reason: "party-size-out-of-proposal-bounds",
++          tuningPending: true, bounds: tuning,
++          size: party.members.length };
++      if (!Number.isFinite(healthMul) || healthMul <= 0)
++        return { ok: false, reason: "invalid-health-mul" };
++      const locked = party.members.filter((m) =>
++        (lockouts.get(`${raidId}:${m}`) ?? 0) > nowMs);
++      if (locked.length) return { ok: false,
++        reason: "member-locked-out", locked,
++        lockoutH: entry.lockoutH };
++      const boss = DUNGEON_ENCOUNTERS[entry.bossId];
++      const sizeFactor = 1 + (party.members.length - 1) * 0.6;
++      const maxHp = Math.round(boss.baseHp * healthMul * sizeFactor);
++      const raid = { id: `raid-instance:${++seq}`, raidId,
++        partyId: party.id ?? null, members: party.members.slice(),
++        status: "active", openedAtMs: nowMs, ccMoved: 0,
++        encounter: { bossId: boss.id, name: boss.name, hp: maxHp,
++          maxHp, sizeFactor, healthMul, phaseIndex: 0,
++          phaseName: boss.phases[0].name, hits: 0, damageBy: {},
++          derivation: "baseHp x healthMul x (1+(party-1)*0.6), MU-M08 mirror" } };
++      raids.set(raid.id, raid);
++      return { ok: true, raid: snapshot(raid) };
++    },
++    hit({ instanceId, userId, damage, nowMs = 0 } = {}) {
++      const raid = raids.get(instanceId);
++      if (!raid) return { ok: false, reason: "unknown-instance" };
++      if (raid.status !== "active")
++        return { ok: false, reason: "raid-not-active",
++          status: raid.status };
++      if (!raid.members.includes(userId))
++        return { ok: false, reason: "not-a-raid-member" };
++      const requested = Number(damage);
++      if (!Number.isFinite(requested) || requested <= 0)
++        return { ok: false, reason: "invalid-damage" };
++      const cap = resolvedDamageCap();
++      if (requested > cap) return { ok: false,
++        reason: "damage_cap_exceeded", cap, requested,
++        hp: raid.encounter.hp, note: "rejected whole, never clamped" };
++      const enc = raid.encounter;
++      const boss = DUNGEON_ENCOUNTERS[enc.bossId];
++      enc.hp = Math.max(0, enc.hp - requested);
++      enc.hits++; enc.damageBy[userId] =
++        (enc.damageBy[userId] ?? 0) + requested;
++      const pct = enc.maxHp ? enc.hp / enc.maxHp : 0;
++      boss.phases.forEach((p, i) => {
++        if (pct <= p.atHpPct) enc.phaseIndex = i; });
++      enc.phaseName = boss.phases[enc.phaseIndex].name;
++      if (enc.hp === 0) {
++        raid.status = "defeated";
++        const entry = roster.get(raid.raidId);
++        const until = nowMs + entry.lockoutH * 3600_000;
++        for (const m of raid.members)
++          lockouts.set(`${raid.raidId}:${m}`, until);
++        raid.lockoutUntilMs = until;
++        raid.lootEligibility = { recordOnly: true,
++          system: "SY-G08 loot (not minted here)",
++          eligible: raid.members.slice(), itemsMinted: [],
++          ccMoved: 0, moneyOff: true };
++      }
++      return { ok: true, raid: snapshot(raid) };
++    },
++    abandon({ instanceId } = {}) {
++      const raid = raids.get(instanceId);
++      if (!raid) return { ok: false, reason: "unknown-instance" };
++      if (raid.status !== "active")
++        return { ok: false, reason: "raid-not-active",
++          status: raid.status };
++      raid.status = "abandoned";
++      return { ok: true, raid: snapshot(raid),
++        note: "no lockout on abandon; authored lockout applies on defeat" };
++    },
++    lockoutFor: (raidId, userId, nowMs = 0) => ({
++      locked: (lockouts.get(`${raidId}:${userId}`) ?? 0) > nowMs,
++      untilMs: lockouts.get(`${raidId}:${userId}`) ?? null }),
++    storeKind: "in-memory TEST store; prod = dungeon-instance DB",
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 07b120069a..30fd7d1e57 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -275,6 +275,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.companionsContent': false, // CP-11 companions content S22
+   'cf.content.raidRoster': false, // CP-12 raid roster content S23
+   'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
++  'cf.play.raids': false, // AD-04 raids S23
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -502,6 +503,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
+   'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
+   'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
++  'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 4076af1968..81cca3bcd3 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -241,6 +241,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.companionsContent": false, // CP-11
+   "cf.content.raidRoster": false, // CP-12
+   "cf.play.dungeonRoster": false, // AD-03
++  "cf.play.raids": false, // AD-04
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 3d28cd279ffa11bd4e0351bc50f68f118b257504 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:32 +0000
+Subject: [PATCH 5/8] AD-05 companions S22: follow/commands/dialogue state over
+ CP-11 registry (real registry empty so recruit honestly refused; TEST
+ registry labelled proves path), loyalty event-record only tuning-pending
+ (npc-relationships is DB NPC-NPC, not reused as player loyalty), block/mute
+ respected via MA-08 safety store; C# mirror; cf.play.companions off
+
+---
+ .../Concordia/Scripts/Aura/Companions.cs      |  12 +++
+ .../Concordia/Scripts/Aura/Companions.cs.meta |   2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |   4 +
+ .../Tests/EditMode/CompanionsTests.cs         |  14 +++
+ .../Tests/EditMode/CompanionsTests.cs.meta    |   2 +
+ scripts/concordia/ad-05-companions.test.mjs   |  75 +++++++++++++
+ server/lib/concordia-companions.js            | 100 ++++++++++++++++++
+ server/lib/unity-bridge.js                    |   2 +
+ server/tests/unity-hello-flags.test.js        |   1 +
+ 9 files changed, 212 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs.meta
+ create mode 100644 scripts/concordia/ad-05-companions.test.mjs
+ create mode 100644 server/lib/concordia-companions.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs
+new file mode 100644
+index 0000000000..76a32ace5b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AD-05 companions S22 mirror (server wins;
++    /// concordia-companions.js). cf.play.companions OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class Companions
++    {
++        public const string Loyalty = "event-record only, score tuning-pending";
++        public const string Registry = "CP-11 honest-empty today";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs.meta
+new file mode 100644
+index 0000000000..836c811a59
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Companions.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: b6b2d4a83a509cadc1312bbe79193a74
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 9f87fa5e75..bd0cd66c79 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -701,6 +701,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.raids — AD-04 raids S23. Default OFF.</summary>
+         public const string PlayRaids = "cf.play.raids";
+ 
++        /// <summary>cf.play.companions — AD-05 companions S22. Default OFF.</summary>
++        public const string PlayCompanions = "cf.play.companions";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -928,6 +931,7 @@ namespace Concordia.Aura
+             { ContentRaidRoster, false },
+             { PlayDungeonRoster, false },
+             { PlayRaids, false },
++            { PlayCompanions, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs
+new file mode 100644
+index 0000000000..8c4c753e9c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AD-05 mirror. EditMode proof-blocked-runner.</summary>
++    public class CompanionsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(Companions.Loyalty, Does.Contain("tuning-pending"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs.meta
+new file mode 100644
+index 0000000000..ce8967aba1
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: b528abc20998456f02844a7cc365c0a1
+diff --git a/scripts/concordia/ad-05-companions.test.mjs b/scripts/concordia/ad-05-companions.test.mjs
+new file mode 100644
+index 0000000000..a73670e89d
+--- /dev/null
++++ b/scripts/concordia/ad-05-companions.test.mjs
+@@ -0,0 +1,75 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createCompanionStore, LOYALTY_TUNING }
++  from "../../server/lib/concordia-companions.js";
++import { compileCompanionRegistry }
++  from "../../server/lib/concordia-companions-content.js";
++import { createSocialSafetyStore }
++  from "../../server/lib/concordia-social-safety.js";
++const TEST_REGISTRY = compileCompanionRegistry({ npcs: [
++  { id: "TEST-companion", name: "TEST", companion: true }] });
++describe("AD-05 companions", () => {
++  it("real CP-11 registry empty: recruit honestly refused", () => {
++    const s = createCompanionStore();
++    assert.equal(s.registryHonestEmpty(), true);
++    const r = s.recruit({ userId: "u1", companionId: "anyone" });
++    assert.equal(r.ok, false);
++    assert.match(r.note, /honest-empty/);
++  });
++  it("TEST registry: recruit/follow/stay/dismiss state machine", () => {
++    const s = createCompanionStore({ registry: TEST_REGISTRY });
++    assert.equal(s.recruit({ userId: "u1",
++      companionId: "TEST-companion" }).state.mode, "follow");
++    assert.equal(s.recruit({ userId: "u1",
++      companionId: "TEST-companion" }).reason,
++      "already-has-companion");
++    assert.equal(s.command({ userId: "u1", command: "stay" })
++      .state.mode, "stay");
++    assert.equal(s.command({ userId: "u1", command: "dance" }).reason,
++      "unknown-command");
++    const d = s.dialogue({ userId: "u1", quest: { id: "q1",
++      title: "TEST quest", description: "TEST line" } });
++    assert.equal(d.ok, true);
++    assert.equal(d.panel.lines.length, 2);
++    assert.equal(s.command({ userId: "u1", command: "dismiss" })
++      .dismissed, "TEST-companion");
++    assert.equal(s.stateFor("u1"), null);
++  });
++  it("loyalty is event-record only, score tuning-pending", () => {
++    const s = createCompanionStore({ registry: TEST_REGISTRY });
++    s.recruit({ userId: "u1", companionId: "TEST-companion" });
++    const r = s.recordLoyaltyEvent({ userId: "u1",
++      kind: "TEST-shared-victory", nowMs: 5 });
++    assert.equal(r.loyalty.score, null);
++    assert.equal(r.loyalty.tuningPending, true);
++    assert.equal(r.loyalty.eventsRecorded, 1);
++    assert.equal(LOYALTY_TUNING.score, null);
++  });
++  it("block/mute respected: recruit refused, dialogue suppressed", () => {
++    const safety = createSocialSafetyStore();
++    safety.block({ userId: "u1", targetId: "TEST-companion" });
++    const s = createCompanionStore({ registry: TEST_REGISTRY, safety });
++    assert.equal(s.recruit({ userId: "u1",
++      companionId: "TEST-companion" }).reason,
++      "companion-blocked-by-player");
++    const safety2 = createSocialSafetyStore();
++    const s2 = createCompanionStore(
++      { registry: TEST_REGISTRY, safety: safety2 });
++    s2.recruit({ userId: "u1", companionId: "TEST-companion" });
++    safety2.mute({ userId: "u1", targetId: "TEST-companion" });
++    assert.equal(s2.dialogue({ userId: "u1",
++      quest: { id: "q1", title: "t" } }).reason,
++      "companion-muted-by-player");
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayCompanions, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.companions': false/);
++  });
++});
+diff --git a/server/lib/concordia-companions.js b/server/lib/concordia-companions.js
+new file mode 100644
+index 0000000000..9b50dc09f9
+--- /dev/null
++++ b/server/lib/concordia-companions.js
+@@ -0,0 +1,100 @@
++
++// AD-05 companions (S22). Follow/commands/dialogue integration
++// state over the CP-11 companion registry. The real registry is
++// honest-empty today (0 authored companion markers), so recruit
++// against it is refused by name — no companion is invented; a
++// caller-supplied TEST registry (labelled) proves the path.
++// Dialogue reuses AD-A21 buildDialoguePanel over authored quests.
++// Loyalty: no player-companion loyalty system exists in tree
++// (npc-relationships.js is DB-backed NPC-NPC kinds, not player
++// loyalty), so loyalty is an event RECORD only with
++// tuningPending score — no score formula invented. Block/mute:
++// MA-08 safety store respected — a blocked/muted companion id
++// cannot be recruited and its dialogue is suppressed.
++// Behind cf.play.companions (default OFF).
++import { compileCompanionRegistry }
++  from "./concordia-companions-content.js";
++import { buildDialoguePanel } from "./concordia-dialogue-panel.js";
++export const COMPANION_COMMANDS = Object.freeze(
++  ["follow", "stay", "dismiss"]);
++export const LOYALTY_TUNING = Object.freeze({
++  score: null, tuningPending: true,
++  note: "no player-companion loyalty system in tree; events recorded, score formula is a tuning/Ramaj call" });
++export function createCompanionStore({ registry = null,
++    safety = null } = {}) {
++  const reg = registry ?? compileCompanionRegistry();
++  const byId = new Map((reg.companions ?? []).map((c) => [c.id, c]));
++  const active = new Map(); // userId -> state
++  const suppressed = (userId, companionId) => {
++    if (!safety) return null;
++    if (safety.blockedFor?.(userId)?.includes(companionId))
++      return "companion-blocked-by-player";
++    if (safety.mutedFor?.(userId)
++        ?.some((m) => m.targetId === companionId))
++      return "companion-muted-by-player";
++    return null;
++  };
++  return {
++    registrySize: () => byId.size,
++    registryHonestEmpty: () => byId.size === 0,
++    recruit({ userId, companionId, nowMs = 0 } = {}) {
++      if (!userId || !companionId)
++        return { ok: false, reason: "missing-ids" };
++      const companion = byId.get(companionId);
++      if (!companion) return { ok: false,
++        reason: "unknown-companion-not-in-cp11-registry",
++        registrySize: byId.size,
++        note: byId.size === 0
++          ? "CP-11 registry honest-empty: no authored companion markers; none invented"
++          : "companion id not in supplied registry" };
++      const sup = suppressed(userId, companionId);
++      if (sup) return { ok: false, reason: sup };
++      if (active.has(userId)) return { ok: false,
++        reason: "already-has-companion",
++        current: active.get(userId).companionId };
++      const state = { userId, companionId, mode: "follow",
++        recruitedAtMs: nowMs, loyaltyEvents: [],
++        loyalty: { ...LOYALTY_TUNING } };
++      active.set(userId, state);
++      return { ok: true, state: { ...state }, companion };
++    },
++    command({ userId, command } = {}) {
++      const state = active.get(userId);
++      if (!state) return { ok: false, reason: "no-active-companion" };
++      if (!COMPANION_COMMANDS.includes(command))
++        return { ok: false, reason: "unknown-command",
++          commands: COMPANION_COMMANDS };
++      if (command === "dismiss") {
++        active.delete(userId);
++        return { ok: true, dismissed: state.companionId,
++          loyaltyEvents: state.loyaltyEvents.slice() };
++      }
++      state.mode = command;
++      return { ok: true, state: { ...state } };
++    },
++    dialogue({ userId, quest } = {}) {
++      const state = active.get(userId);
++      if (!state) return { ok: false, reason: "no-active-companion" };
++      const sup = suppressed(userId, state.companionId);
++      if (sup) return { ok: false, reason: sup,
++        note: "block/mute suppresses companion dialogue (MA-08)" };
++      const panel = buildDialoguePanel(quest);
++      return { ok: panel.ok, companionId: state.companionId,
++        mode: state.mode, panel,
++        note: "AD-A21 panel over authored quest; no prose generated" };
++    },
++    recordLoyaltyEvent({ userId, kind, nowMs = 0 } = {}) {
++      const state = active.get(userId);
++      if (!state) return { ok: false, reason: "no-active-companion" };
++      if (!kind) return { ok: false, reason: "missing-kind" };
++      const event = { kind, atMs: nowMs };
++      state.loyaltyEvents.push(event);
++      return { ok: true, event,
++        loyalty: { ...LOYALTY_TUNING,
++          eventsRecorded: state.loyaltyEvents.length } };
++    },
++    stateFor: (userId) => active.has(userId)
++      ? { ...active.get(userId) } : null,
++    storeKind: "in-memory TEST store; persistence adapter is caller DB",
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 30fd7d1e57..d35d5f3abc 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -276,6 +276,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.raidRoster': false, // CP-12 raid roster content S23
+   'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
+   'cf.play.raids': false, // AD-04 raids S23
++  'cf.play.companions': false, // AD-05 companions S22
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -504,6 +505,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
+   'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
+   'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
++  'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 81cca3bcd3..4c5489bc20 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -242,6 +242,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.raidRoster": false, // CP-12
+   "cf.play.dungeonRoster": false, // AD-03
+   "cf.play.raids": false, // AD-04
++  "cf.play.companions": false, // AD-05
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 8db5dfc784d1094fda3f276d65100f5e818c5175 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:51 +0000
+Subject: [PATCH 6/8] PF-08 cloud streaming spike: decision-brief cost model
+ only from docs/DEPLOYMENT_TOPOLOGY.md plan estimates labelled (5-15
+ Mbps/user, ~$8/hr/GPU cloud refs, handful render vs thousands cognition
+ sessions), Q17 undecided plan recommends no, NO prototype/external/spend
+ claim; C# mirror; cf.perf.cloudStreamingSpike off
+
+---
+ .../Scripts/Aura/CloudStreamingSpike.cs       | 12 ++++
+ .../Scripts/Aura/CloudStreamingSpike.cs.meta  |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../EditMode/CloudStreamingSpikeTests.cs      | 14 ++++
+ .../EditMode/CloudStreamingSpikeTests.cs.meta |  2 +
+ .../pf-08-cloud-streaming-spike.test.mjs      | 49 +++++++++++++
+ server/lib/concordia-cloud-streaming-spike.js | 69 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 155 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs.meta
+ create mode 100644 scripts/concordia/pf-08-cloud-streaming-spike.test.mjs
+ create mode 100644 server/lib/concordia-cloud-streaming-spike.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs
+new file mode 100644
+index 0000000000..762f69dbf7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>PF-08 cloud streaming spike mirror (server wins;
++    /// concordia-cloud-streaming-spike.js). cf.perf.cloudStreamingSpike OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class CloudStreamingSpike
++    {
++        public const string Q17 = "undecided; plan recommends no";
++        public const bool PrototypeClaimed = false;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs.meta
+new file mode 100644
+index 0000000000..9923f1d900
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 242b352577978a1007d5e248e9d9d79f
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index bd0cd66c79..f8e2e0b23a 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -704,6 +704,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.companions — AD-05 companions S22. Default OFF.</summary>
+         public const string PlayCompanions = "cf.play.companions";
+ 
++        /// <summary>cf.perf.cloudStreamingSpike — PF-08 cloud streaming spike. Default OFF.</summary>
++        public const string PerfCloudStreamingSpike = "cf.perf.cloudStreamingSpike";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -932,6 +935,7 @@ namespace Concordia.Aura
+             { PlayDungeonRoster, false },
+             { PlayRaids, false },
+             { PlayCompanions, false },
++            { PerfCloudStreamingSpike, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs
+new file mode 100644
+index 0000000000..dd69339e03
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>PF-08 mirror. EditMode proof-blocked-runner.</summary>
++    public class CloudStreamingSpikeTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(CloudStreamingSpike.PrototypeClaimed, Is.False);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs.meta
+new file mode 100644
+index 0000000000..1700834f9f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 828df9ca26f051c66f532c19bc05719a
+diff --git a/scripts/concordia/pf-08-cloud-streaming-spike.test.mjs b/scripts/concordia/pf-08-cloud-streaming-spike.test.mjs
+new file mode 100644
+index 0000000000..9e6eb28e9e
+--- /dev/null
++++ b/scripts/concordia/pf-08-cloud-streaming-spike.test.mjs
+@@ -0,0 +1,49 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { cloudStreamingCostModel, cloudStreamingDecisionBrief,
++  PLAN_ESTIMATES } from "../../server/lib/concordia-cloud-streaming-spike.js";
++describe("PF-08 cloud streaming spike", () => {
++  it("plan estimates labelled with source, ranges not points", () => {
++    assert.deepEqual(PLAN_ESTIMATES.mbpsPerUser, { low: 5, high: 15 });
++    assert.equal(PLAN_ESTIMATES.gpuHourUsd, 8);
++    assert.match(PLAN_ESTIMATES.source, /DEPLOYMENT_TOPOLOGY/);
++    assert.match(PLAN_ESTIMATES.basis, /plan-estimate/);
++    // source doc really carries these estimates
++    const doc = read("docs/DEPLOYMENT_TOPOLOGY.md");
++    assert.match(doc, /5–15 Mbps/);
++    assert.match(doc, /\$8\/hr\/GPU/);
++  });
++  it("cost model: bandwidth range, GPU math only with caller inputs", () => {
++    const m = cloudStreamingCostModel({ concurrentUsers: 100 });
++    assert.deepEqual(m.bandwidthMbps, { low: 500, high: 1500 });
++    assert.equal(m.gpus, null);
++    assert.match(m.missingInputs[0], /usersPerGpu/);
++    const m2 = cloudStreamingCostModel({ concurrentUsers: 100,
++      usersPerGpu: 4, hoursPerMonth: 100 });
++    assert.equal(m2.gpus, 25);
++    assert.equal(m2.monthlyGpuUsd, 25 * 8 * 100);
++    assert.equal(cloudStreamingCostModel({}).ok, false);
++    assert.equal(cloudStreamingCostModel(
++      { concurrentUsers: 0 }).ok, false);
++  });
++  it("brief: Q17 undecided, plan recommends no, zero claims/spend", () => {
++    const b = cloudStreamingDecisionBrief({ concurrentUsers: 10 });
++    assert.match(b.q17Status, /undecided/);
++    assert.match(b.planRecommendation, /^no/);
++    assert.equal(b.prototypeClaimed, false);
++    assert.equal(b.externalCallsMade, false);
++    assert.equal(b.spendIncurredUsd, 0);
++    assert.equal(b.model.spendIncurredUsd, 0);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PerfCloudStreamingSpike, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.perf\.cloudStreamingSpike': false/);
++  });
++});
+diff --git a/server/lib/concordia-cloud-streaming-spike.js b/server/lib/concordia-cloud-streaming-spike.js
+new file mode 100644
+index 0000000000..d1fbdbd24f
+--- /dev/null
++++ b/server/lib/concordia-cloud-streaming-spike.js
+@@ -0,0 +1,69 @@
++
++// PF-08 cloud streaming spike (optional, Q17-gated). DECISION
++// BRIEF DATA ONLY: a cost model over the plan estimates already
++// in docs/DEPLOYMENT_TOPOLOGY.md (Setup A pixel streaming:
++// ~5-15 Mbps + a GPU render context per concurrent user; cloud
++// refs ~$8/hr/GPU; one GPU serves thousands of cognition
++// requests but only a handful of render sessions; recommendation
++// there and in plan: NOT on the build path / recommends no).
++// Q17 is UNDECIDED (Ramaj go/no-go). This module claims NO
++// prototype, makes NO external call, and spends nothing; every
++// figure is labelled plan-estimate, never measured.
++// Behind cf.perf.cloudStreamingSpike (default OFF).
++export const PLAN_ESTIMATES = Object.freeze({
++  mbpsPerUser: Object.freeze({ low: 5, high: 15 }),
++  gpuHourUsd: 8,
++  renderSessionsPerGpu: "a handful (plan wording; no exact figure authored)",
++  cognitionRequestsPerGpu: "thousands (plan wording)",
++  source: "docs/DEPLOYMENT_TOPOLOGY.md Setup A (plan estimates, not measured)",
++  basis: "plan-estimate-labelled" });
++export function cloudStreamingCostModel({ concurrentUsers,
++    hoursPerMonth = null, usersPerGpu = null } = {}) {
++  if (!Number.isInteger(concurrentUsers) || concurrentUsers <= 0)
++    return { ok: false, reason: "concurrentUsers-required-positive-integer",
++      note: "caller supplies the scenario; no audience size invented" };
++  const { mbpsPerUser, gpuHourUsd } = PLAN_ESTIMATES;
++  const bandwidthMbps = { low: concurrentUsers * mbpsPerUser.low,
++    high: concurrentUsers * mbpsPerUser.high };
++  // GPU count needs a users-per-GPU assumption the plan does not
++  // pin ("a handful"): caller-supplied or named missing.
++  let gpus = null, monthlyGpuUsd = null;
++  if (Number.isFinite(usersPerGpu) && usersPerGpu > 0) {
++    gpus = Math.ceil(concurrentUsers / usersPerGpu);
++    if (Number.isFinite(hoursPerMonth) && hoursPerMonth > 0)
++      monthlyGpuUsd = gpus * gpuHourUsd * hoursPerMonth;
++  }
++  return { ok: true, scenario: { concurrentUsers,
++      hoursPerMonth, usersPerGpu },
++    bandwidthMbps,
++    bandwidthGbps: { low: bandwidthMbps.low / 1000,
++      high: bandwidthMbps.high / 1000 },
++    gpus, monthlyGpuUsd,
++    missingInputs: [
++      ...(gpus === null
++        ? ["usersPerGpu: plan says only 'a handful' of render sessions per GPU; caller/Ramaj assumption required"] : []),
++      ...(monthlyGpuUsd === null && gpus !== null
++        ? ["hoursPerMonth required for a monthly figure"] : [])],
++    excludes: ["egress/bandwidth charges", "encoder/media-bridge build",
++      "matchmaking + VRAM reclaim build", "support/ops",
++      "cognition GPU contention (Setup A starves brains on shared GPU)"],
++    estimates: PLAN_ESTIMATES,
++    prototypeClaimed: false, externalCallsMade: false,
++    spendIncurredUsd: 0 };
++}
++export function cloudStreamingDecisionBrief(scenario = {}) {
++  const model = cloudStreamingCostModel(scenario);
++  return { ticket: "PF-08", gate: "Q17 cloud streaming go/no-go",
++    q17Status: "undecided (Ramaj call)",
++    planRecommendation: "no — plan recommends no; DEPLOYMENT_TOPOLOGY Setup A 'deliberately not on the build path', Setup B client-render is the default",
++    onlyWorthItIf: "dedicated render GPU (second card or MIG partition), never the shared cognition GPU (plan wording)",
++    reuseIfPursued: ["existing WebRTC signalling (webrtc-signalling.js + simple-peer)",
++      "_sweepSocketState per-session context reclaim",
++      "CONCORD_PIXEL_STREAM flag named in plan (not created here)"],
++    netNewIfPursued: ["headless renderer", "NVENC encoder",
++      "media bridge", "matchmaking", "VRAM reclaim"],
++    model,
++    prototypeClaimed: false, externalCallsMade: false,
++    spendIncurredUsd: 0,
++    proof: "decision-brief data only; proof-blocked-decision (Q17)" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index d35d5f3abc..5ea2209a3b 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -277,6 +277,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
+   'cf.play.raids': false, // AD-04 raids S23
+   'cf.play.companions': false, // AD-05 companions S22
++  'cf.perf.cloudStreamingSpike': false, // PF-08 cloud streaming spike
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -506,6 +507,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
+   'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
+   'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
++  'cf.perf.cloudStreamingSpike': 'CONCORDIA_FF_PERF_CLOUD_STREAMING_SPIKE',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 4c5489bc20..38b64b8fda 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -243,6 +243,7 @@ const EXPECTED_FLAGS = {
+   "cf.play.dungeonRoster": false, // AD-03
+   "cf.play.raids": false, // AD-04
+   "cf.play.companions": false, // AD-05
++  "cf.perf.cloudStreamingSpike": false, // PF-08
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 1c54cbdfb839e2abf30123881de57af208693582 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:58 +0000
+Subject: [PATCH 7/8] AU-02 localization framework: string-table extraction
+ over real quest/dialogue strings (60 quests) + caller UI strings,
+ deterministic keys, locale fallback chain, missing translations and
+ placeholder mismatches named, no machine-translated fake locale (only
+ caller-supplied locales), editor proof labelled; C# mirror;
+ cf.ui.localization off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/Localization.cs    | 12 +++
+ .../Scripts/Aura/Localization.cs.meta         |  2 +
+ .../Tests/EditMode/LocalizationTests.cs       | 14 +++
+ .../Tests/EditMode/LocalizationTests.cs.meta  |  2 +
+ scripts/concordia/au-02-localization.test.mjs | 58 +++++++++++
+ server/lib/concordia-localization.js          | 99 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 194 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs.meta
+ create mode 100644 scripts/concordia/au-02-localization.test.mjs
+ create mode 100644 server/lib/concordia-localization.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index f8e2e0b23a..c80591ba21 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -707,6 +707,9 @@ namespace Concordia.Aura
+         /// <summary>cf.perf.cloudStreamingSpike — PF-08 cloud streaming spike. Default OFF.</summary>
+         public const string PerfCloudStreamingSpike = "cf.perf.cloudStreamingSpike";
+ 
++        /// <summary>cf.ui.localization — AU-02 localization framework. Default OFF.</summary>
++        public const string UiLocalization = "cf.ui.localization";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -936,6 +939,7 @@ namespace Concordia.Aura
+             { PlayRaids, false },
+             { PlayCompanions, false },
+             { PerfCloudStreamingSpike, false },
++            { UiLocalization, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs
+new file mode 100644
+index 0000000000..36af626809
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AU-02 localization framework mirror (server wins;
++    /// concordia-localization.js). cf.ui.localization OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class Localization
++    {
++        public const string SourceLocale = "en";
++        public const string FakeLocales = "none created; missing named";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs.meta
+new file mode 100644
+index 0000000000..f430f3ef29
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c94cd5838496d9cc4deb8c9f0acbd4a8
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs
+new file mode 100644
+index 0000000000..98167a1354
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AU-02 mirror. EditMode proof-blocked-runner.</summary>
++    public class LocalizationTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(Localization.SourceLocale, Is.EqualTo("en"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs.meta
+new file mode 100644
+index 0000000000..54a0bcb77c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 1cd8495bf17db4a75b27b02f00b2b8c2
+diff --git a/scripts/concordia/au-02-localization.test.mjs b/scripts/concordia/au-02-localization.test.mjs
+new file mode 100644
+index 0000000000..aaa6553a3c
+--- /dev/null
++++ b/scripts/concordia/au-02-localization.test.mjs
+@@ -0,0 +1,58 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { extractStringTable, validateLocale, localize,
++  localizationReport } from "../../server/lib/concordia-localization.js";
++function realQuests() {
++  return fs.readdirSync(path.join(ROOT, "content/quests"))
++    .filter((f) => f.endsWith(".json"))
++    .flatMap((f) => JSON.parse(read(path.join("content/quests", f))));
++}
++describe("AU-02 localization", () => {
++  it("extracts real strings from 60 authored quests, keys stable", () => {
++    const quests = realQuests();
++    assert.equal(quests.length, 60);
++    const a = extractStringTable({ quests });
++    const b = extractStringTable({ quests });
++    assert.deepEqual(a.keys, b.keys);
++    assert.ok(a.counts.strings > 100);
++    assert.ok(a.keys.every((k) => k.startsWith("quest.")));
++    assert.equal(a.sourceLocale, "en");
++  });
++  it("missing translations named; no fake locale by default", () => {
++    const r = localizationReport({ quests: realQuests() });
++    assert.deepEqual(r.suppliedLocales, []);
++    assert.match(r.localesNote, /no fake locale/);
++    const table = extractStringTable({ uiStrings:
++      { greet: "Hello {name}", bye: "Bye" } });
++    const v = validateLocale(table, "TEST-locale",
++      { "ui.greet": "TEST {nombre}" });
++    assert.deepEqual(v.missing, ["ui.bye"]);
++    assert.equal(v.placeholderMismatches.length, 1);
++    assert.deepEqual(v.placeholderMismatches[0].want, ["name"]);
++    assert.equal(v.complete, false);
++  });
++  it("fallback chain exact -> language -> source -> key, named", () => {
++    const table = extractStringTable({ uiStrings: { hi: "Hi" } });
++    const locales = { "TEST": { "ui.hi": "TEST-hi" } };
++    assert.equal(localize(table, locales, "TEST-XX", "ui.hi").text,
++      "TEST-hi");
++    const fb = localize(table, {}, "fr", "ui.hi");
++    assert.equal(fb.text, "Hi");
++    assert.equal(fb.fellBack, true);
++    assert.equal(fb.localeUsed, "en");
++    const none = localize(table, {}, "fr", "ui.absent");
++    assert.equal(none.text, "ui.absent");
++    assert.match(none.reason, /key shown/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ UiLocalization, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.ui\.localization': false/);
++  });
++});
+diff --git a/server/lib/concordia-localization.js b/server/lib/concordia-localization.js
+new file mode 100644
+index 0000000000..4518c5fbd2
+--- /dev/null
++++ b/server/lib/concordia-localization.js
+@@ -0,0 +1,99 @@
++
++// AU-02 localization framework. String-table extraction over
++// REAL authored strings: quest title/description/moral-branch/
++// breadcrumb text via the AD-A21 panel shape, plus caller-
++// supplied UI strings. Keys are deterministic
++// (quest.<id>.title etc). Validation names missing translations
++// and {placeholder} mismatches per locale. Fallback chain:
++// exact locale -> language part -> source locale -> key itself
++// (named, never silent). NO locale is invented and nothing is
++// machine-translated: locales exist only if the caller supplies
++// a table; today that means source strings only, every other
++// locale missing-named. Editor look proof-blocked-editor.
++// Behind cf.ui.localization (default OFF).
++import { buildDialoguePanel } from "./concordia-dialogue-panel.js";
++export const SOURCE_LOCALE = "en";
++export function extractStringTable({ quests = [],
++    uiStrings = {} } = {}) {
++  const table = {}, problems = [];
++  const put = (key, text, origin) => {
++    if (typeof text !== "string" || !text.trim()) return;
++    if (table[key] && table[key].text !== text)
++      problems.push({ key, reason: "duplicate-key-different-text",
++        kept: table[key].origin, dropped: origin });
++    else table[key] = { text, origin };
++  };
++  for (const quest of Array.isArray(quests) ? quests : []) {
++    const panel = buildDialoguePanel(quest);
++    if (!panel.ok) { problems.push({ key: null,
++      reason: panel.reason }); continue; }
++    const counts = {};
++    for (const line of panel.lines) {
++      counts[line.kind] = (counts[line.kind] ?? 0) + 1;
++      put(`quest.${quest.id}.${line.kind}.${counts[line.kind]}`,
++        line.text, `content/quests quest ${quest.id}`);
++    }
++    for (const choice of panel.choices)
++      if (choice.consequence)
++        put(`quest.${quest.id}.choice.${choice.id}.consequence`,
++          choice.consequence, `content/quests quest ${quest.id}`);
++  }
++  for (const [key, text] of Object.entries(uiStrings ?? {}))
++    put(`ui.${key}`, text, "caller-supplied UI string");
++  const keys = Object.keys(table).sort();
++  return { sourceLocale: SOURCE_LOCALE,
++    strings: Object.fromEntries(keys.map((k) => [k, table[k]])),
++    keys, problems,
++    counts: { strings: keys.length, problems: problems.length,
++      quests: (Array.isArray(quests) ? quests : []).length },
++    honestEmpty: keys.length === 0 };
++}
++const placeholders = (s) =>
++  [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
++export function validateLocale(table, locale, translations = {}) {
++  const keys = table?.keys ?? [];
++  const missing = [], placeholderMismatches = [], extra = [];
++  for (const key of keys) {
++    const t = translations?.[key];
++    if (typeof t !== "string" || !t.trim()) { missing.push(key); continue; }
++    const want = placeholders(table.strings[key].text);
++    const got = placeholders(t);
++    if (want.join(",") !== got.join(","))
++      placeholderMismatches.push({ key, want, got });
++  }
++  for (const key of Object.keys(translations ?? {}))
++    if (!keys.includes(key)) extra.push(key);
++  return { locale, total: keys.length,
++    translated: keys.length - missing.length,
++    missing, placeholderMismatches, extra: extra.sort(),
++    complete: missing.length === 0
++      && placeholderMismatches.length === 0,
++    note: "missing named, never machine-translated to fill" };
++}
++export function localize(table, locales, locale, key) {
++  const chain = [locale, String(locale ?? "").split("-")[0],
++    SOURCE_LOCALE].filter((v, i, a) => v && a.indexOf(v) === i);
++  for (const loc of chain) {
++    const text = loc === SOURCE_LOCALE
++      ? table?.strings?.[key]?.text
++      : locales?.[loc]?.[key];
++    if (typeof text === "string" && text.trim())
++      return { key, text, localeUsed: loc,
++        fellBack: loc !== locale };
++  }
++  return { key, text: key, localeUsed: null, fellBack: true,
++    reason: "no-translation-and-no-source-string; key shown, named" };
++}
++export function localizationReport({ quests = [], uiStrings = {},
++    locales = {} } = {}) {
++  const table = extractStringTable({ quests, uiStrings });
++  const supplied = Object.keys(locales ?? {}).sort();
++  return { table,
++    locales: supplied.map((loc) =>
++      validateLocale(table, loc, locales[loc])),
++    suppliedLocales: supplied,
++    localesNote: supplied.length === 0
++      ? "no translation tables supplied; source locale only, no fake locale created"
++      : "only caller-supplied locales validated",
++    editorProof: "proof-blocked-editor (in-client text rendering/overflow)" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 5ea2209a3b..418de1a1cf 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -278,6 +278,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.raids': false, // AD-04 raids S23
+   'cf.play.companions': false, // AD-05 companions S22
+   'cf.perf.cloudStreamingSpike': false, // PF-08 cloud streaming spike
++  'cf.ui.localization': false, // AU-02 localization framework
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -508,6 +509,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
+   'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
+   'cf.perf.cloudStreamingSpike': 'CONCORDIA_FF_PERF_CLOUD_STREAMING_SPIKE',
++  'cf.ui.localization': 'CONCORDIA_FF_UI_LOCALIZATION',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 38b64b8fda..c0834fefa6 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -244,6 +244,7 @@ const EXPECTED_FLAGS = {
+   "cf.play.raids": false, // AD-04
+   "cf.play.companions": false, // AD-05
+   "cf.perf.cloudStreamingSpike": false, // PF-08
++  "cf.ui.localization": false, // AU-02
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From fbd1ae2b93f54a5f4be25fa5e31db5fbc784593c Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:36:59 +0000
+Subject: [PATCH 8/8] AU-03 accessibility+presentation pass: audit tool over
+ real subtitle/text-scale (AU-P12), colorblind palettes contrast (AU-P13),
+ reduced-motion audit (AU-P14) systems with violations named not smoothed,
+ settings normalization as in-scope fix path, presentation checklist
+ editor-labelled; C# mirror; cf.ui.accessibilityAudit off
+
+---
+ .../Scripts/Aura/AccessibilityAudit.cs        |  12 +++
+ .../Scripts/Aura/AccessibilityAudit.cs.meta   |   2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |   4 +
+ .../Tests/EditMode/AccessibilityAuditTests.cs |  14 +++
+ .../EditMode/AccessibilityAuditTests.cs.meta  |   2 +
+ .../au-03-accessibility-audit.test.mjs        |  60 +++++++++++
+ server/lib/concordia-accessibility-audit.js   | 101 ++++++++++++++++++
+ server/lib/unity-bridge.js                    |   2 +
+ server/tests/unity-hello-flags.test.js        |   1 +
+ 9 files changed, 198 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs.meta
+ create mode 100644 scripts/concordia/au-03-accessibility-audit.test.mjs
+ create mode 100644 server/lib/concordia-accessibility-audit.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs
+new file mode 100644
+index 0000000000..44a1de78b0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AU-03 accessibility + presentation pass mirror (server wins;
++    /// concordia-accessibility-audit.js). cf.ui.accessibilityAudit OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class AccessibilityAudit
++    {
++        public const double ContrastMin = 4.5; // WCAG AA normal text
++        public const string Presentation = "proof-blocked-editor checklist";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs.meta
+new file mode 100644
+index 0000000000..9b311554ea
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 30f1a266b4e5c01965f7f87710b3227b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index c80591ba21..d21fb699b4 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -710,6 +710,9 @@ namespace Concordia.Aura
+         /// <summary>cf.ui.localization — AU-02 localization framework. Default OFF.</summary>
+         public const string UiLocalization = "cf.ui.localization";
+ 
++        /// <summary>cf.ui.accessibilityAudit — AU-03 accessibility + presentation pass. Default OFF.</summary>
++        public const string UiAccessibilityAudit = "cf.ui.accessibilityAudit";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -940,6 +943,7 @@ namespace Concordia.Aura
+             { PlayCompanions, false },
+             { PerfCloudStreamingSpike, false },
+             { UiLocalization, false },
++            { UiAccessibilityAudit, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs
+new file mode 100644
+index 0000000000..ce9b0b967b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AU-03 mirror. EditMode proof-blocked-runner.</summary>
++    public class AccessibilityAuditTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.That(AccessibilityAudit.ContrastMin, Is.EqualTo(4.5));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs.meta
+new file mode 100644
+index 0000000000..b2743d0791
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: f84ffb0b28b209d6703530a117e1f8b7
+diff --git a/scripts/concordia/au-03-accessibility-audit.test.mjs b/scripts/concordia/au-03-accessibility-audit.test.mjs
+new file mode 100644
+index 0000000000..1b0873b0b7
+--- /dev/null
++++ b/scripts/concordia/au-03-accessibility-audit.test.mjs
+@@ -0,0 +1,60 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { accessibilityAudit, auditPalettes,
++  normalizeAccessibilitySettings, CONTRAST_MIN }
++  from "../../server/lib/concordia-accessibility-audit.js";
++describe("AU-03 accessibility audit", () => {
++  it("palette contrast computed over real AU-P13 roles, failures named", () => {
++    const r = auditPalettes();
++    assert.equal(r.counts.modes, 2);
++    assert.equal(r.counts.rolePairs, 12);
++    for (const m of r.modes) for (const role of m.roles) {
++      assert.ok(role.ratio > 1);
++      assert.equal(role.passes, role.ratio >= CONTRAST_MIN);
++    }
++    // every violation is a real sub-AA pair, none hidden
++    assert.ok(r.violations.every((v) => v.ratio < CONTRAST_MIN));
++    assert.equal(r.clean, r.violations.length === 0);
++    console.log("AU-03 palette violations vs #101418:",
++      JSON.stringify(r.violations));
++  });
++  it("full audit over real concordia lib sources (AU-P14 scan)", () => {
++    const dir = path.join(ROOT, "server/lib");
++    const sources = fs.readdirSync(dir)
++      .filter((f) => f.startsWith("concordia-") && f.endsWith(".js"))
++      .sort().map((f) => ({ name: f, text: read(path.join("server/lib", f)) }));
++    const r = accessibilityAudit({ sources,
++      lines: [{ speaker: "TEST", text: "TEST line" }, { text: "" }] });
++    assert.equal(r.motion.counts.scanned, sources.length);
++    assert.ok(r.counts.motionCompliant > 0);
++    assert.ok(r.violations.some(
++      (v) => v.system === "AU-P12 subtitles"));
++    assert.ok(r.presentationChecklist
++      .every((c) => /proof-blocked/.test(c.proof)));
++    console.log("AU-03 motion violations:",
++      JSON.stringify(r.motion.violations.map((v) => v.name)));
++  });
++  it("settings normalization: clamps + named fallbacks (in-scope fix)", () => {
++    const s = normalizeAccessibilitySettings(
++      { textScale: 99, paletteMode: "nope", reducedMotion: true });
++    assert.ok(s.textScale <= 1.6);
++    assert.equal(s.paletteMode, "default");
++    assert.match(s.paletteNote, /falls back/);
++    assert.equal(s.reducedMotion, true);
++    const ok = normalizeAccessibilitySettings(
++      { paletteMode: "okabe-ito" });
++    assert.equal(ok.paletteMode, "okabe-ito");
++    assert.equal(ok.paletteNote, null);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ UiAccessibilityAudit, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.ui\.accessibilityAudit': false/);
++  });
++});
+diff --git a/server/lib/concordia-accessibility-audit.js b/server/lib/concordia-accessibility-audit.js
+new file mode 100644
+index 0000000000..a5fc66b92f
+--- /dev/null
++++ b/server/lib/concordia-accessibility-audit.js
+@@ -0,0 +1,101 @@
++
++// AU-03 accessibility + presentation pass. Audit tool over the
++// REAL existing systems: AU-P12 subtitles/text-scale, AU-P13
++// colorblind palettes (WCAG contrast computed, failing role
++// pairs NAMED), AU-P14 reduced-motion source audit. Violations
++// are reported, never smoothed into a pass. In-scope fixes are
++// the existing normalization/gate helpers surfaced through
++// normalizeAccessibilitySettings (clamp text scale, reduced-
++// motion gate) — other files' violations go to their owners.
++// Presentation checklist items are editor-labelled
++// (proof-blocked-editor/runner), not claimed checked here.
++// Behind cf.ui.accessibilityAudit (default OFF).
++import { SUBTITLE_TUNING, normalizeTextScaleSettings,
++  buildSubtitleQueue } from "./concordia-subtitles-text-scale.js";
++import { PALETTES, contrastRatio, applyPalette }
++  from "./concordia-colorblind-palettes.js";
++import { auditReducedMotion, normalizeReducedMotionSettings,
++  reducedMotionGate } from "./concordia-reduced-motion-audit.js";
++export const CONTRAST_MIN = 4.5; // WCAG AA normal text
++export function auditPalettes({ background = "#101418",
++    minRatio = CONTRAST_MIN } = {}) {
++  const modes = [];
++  for (const mode of Object.keys(PALETTES).sort()) {
++    const roles = Object.entries(PALETTES[mode]).map(
++      ([role, hex]) => ({ role, hex,
++        ratio: contrastRatio(hex, background),
++        passes: contrastRatio(hex, background) >= minRatio }));
++    modes.push({ mode, background, roles,
++      violations: roles.filter((r) => !r.passes)
++        .map((r) => ({ mode, role: r.role, hex: r.hex,
++          ratio: r.ratio, minRatio,
++          reason: "contrast-below-wcag-aa-normal-text" })) });
++  }
++  const violations = modes.flatMap((m) => m.violations);
++  return { modes, violations, minRatio, background,
++    counts: { modes: modes.length,
++      rolePairs: modes.reduce((n, m) => n + m.roles.length, 0),
++      violations: violations.length },
++    clean: violations.length === 0 };
++}
++export function auditSubtitles({ lines = [] } = {}) {
++  const queue = buildSubtitleQueue(lines);
++  const violations = [];
++  if (!(SUBTITLE_TUNING.textScaleMax > SUBTITLE_TUNING.textScaleMin))
++    violations.push({ reason: "text-scale-range-invalid" });
++  if (queue.skipped.length)
++    violations.push({ reason: "empty-subtitle-lines-skipped",
++      count: queue.skipped.length });
++  const noSpeaker = queue.queue.filter((q) => !q.speaker).length;
++  return { tuning: SUBTITLE_TUNING, queueCounts:
++      { lines: queue.queue.length, skipped: queue.skipped.length,
++        noSpeaker },
++    violations,
++    notes: ["reading speed + scale bounds tuning-pending proposals (AU-P12)",
++      noSpeaker ? "speaker null where source data has none; not invented" : null]
++      .filter(Boolean) };
++}
++export function normalizeAccessibilitySettings(stored = {}) {
++  const text = normalizeTextScaleSettings(stored);
++  const motion = normalizeReducedMotionSettings(stored);
++  return { ...text, ...motion,
++    paletteMode: Object.hasOwn(PALETTES, stored?.paletteMode)
++      ? stored.paletteMode : "default",
++    paletteNote: Object.hasOwn(PALETTES, stored?.paletteMode)
++      ? null : "unknown/absent palette mode falls back to default, named",
++    subtitlesEnabled: stored?.subtitlesEnabled !== false };
++}
++export function accessibilityAudit({ sources = [], lines = [],
++    background = "#101418" } = {}) {
++  const palettes = auditPalettes({ background });
++  const subtitles = auditSubtitles({ lines });
++  const motion = auditReducedMotion(sources);
++  const violations = [
++    ...palettes.violations.map((v) => ({ system: "AU-P13 palettes", ...v })),
++    ...subtitles.violations.map((v) => ({ system: "AU-P12 subtitles", ...v })),
++    ...motion.violations.map((v) => ({ system: "AU-P14 reduced-motion", ...v }))];
++  return { palettes, subtitles, motion, violations,
++    counts: { violations: violations.length,
++      paletteRolePairs: palettes.counts.rolePairs,
++      motionScanned: motion.counts.scanned,
++      motionCompliant: motion.counts.compliant },
++    clean: violations.length === 0,
++    cleanNote: violations.length === 0
++      ? "no violations in audited scope; presentation still editor-labelled below"
++      : "violations named above; not smoothed into a pass",
++    presentationChecklist: [
++      { item: "subtitle rendering legible in-client at max text scale",
++        proof: "proof-blocked-editor" },
++      { item: "palette modes applied to live HUD roles (SY-C24)",
++        proof: "proof-blocked-editor" },
++      { item: "reduced-motion visual check (shake/trails/hitstop off)",
++        proof: "proof-blocked-runner" },
++      { item: "settings screen exposes subtitles/palette/motion/text-scale",
++        proof: "proof-blocked-editor" },
++      { item: "presentation pass judgement (AU-03 M8)",
++        proof: "proof-blocked-editor (Ramaj seat)" }],
++    inScopeFixes: ["normalizeAccessibilitySettings clamps/fallbacks named",
++      "reducedMotionGate static-value path (AU-P14)"],
++    applyPaletteAvailable: typeof applyPalette === "function",
++    reducedMotionGateAvailable: typeof reducedMotionGate === "function" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 418de1a1cf..a6b2779fc7 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -279,6 +279,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.companions': false, // AD-05 companions S22
+   'cf.perf.cloudStreamingSpike': false, // PF-08 cloud streaming spike
+   'cf.ui.localization': false, // AU-02 localization framework
++  'cf.ui.accessibilityAudit': false, // AU-03 accessibility + presentation pass
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -510,6 +511,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
+   'cf.perf.cloudStreamingSpike': 'CONCORDIA_FF_PERF_CLOUD_STREAMING_SPIKE',
+   'cf.ui.localization': 'CONCORDIA_FF_UI_LOCALIZATION',
++  'cf.ui.accessibilityAudit': 'CONCORDIA_FF_UI_ACCESSIBILITY_AUDIT',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index c0834fefa6..c2d351d029 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -245,6 +245,7 @@ const EXPECTED_FLAGS = {
+   "cf.play.companions": false, // AD-05
+   "cf.perf.cloudStreamingSpike": false, // PF-08
+   "cf.ui.localization": false, // AU-02
++  "cf.ui.accessibilityAudit": false, // AU-03
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+

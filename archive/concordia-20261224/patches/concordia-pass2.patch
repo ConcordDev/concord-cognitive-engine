@@ -1,0 +1,2494 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs
+new file mode 100644
+index 0000000000..29b11876c7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs
+@@ -0,0 +1,66 @@
++using System.Collections.Generic;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Pass 2 probe-kind classification (re-audit defect 2). Recount
++    /// over the 183 Phase1-4 descriptors, by parsing each probe
++    /// lambda: 112 method-invoke, 1 construct-property (SY-C22),
++    /// 56 descriptor-const, 14 library. Const mirrors expose no
++    /// method to call; they are descriptor DATA rendered by
++    /// ConcordiaSystemPanel and, where a server catalog operation
++    /// exists, invoked for real through concordia:system — never
++    /// counted as behaviour invocation. Full per-ticket inventory:
++    /// docs/concordia/CLIENT-ADOPTION-INVENTORY.csv.
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        static readonly HashSet<string> DescriptorConstTickets =
++            new HashSet<string>
++            {
++                "CI-04", "CI-03", "SY-C23", "SY-10", "AN-09", "CP-W05",
++                "AN-02", "CP-W21", "WF-08", "WF-W24", "CP-INT-02", "WF-07",
++                "WF-W23", "CP-W13", "SY-C28", "SY-C29", "CP-W15", "CP-W16",
++                "SY-W34", "SY-C32", "AD-A30", "SY-W33", "CP-W14", "SY-C30",
++                "CP-W22", "CP-W19", "CP-W18", "AD-A28", "CP-W17", "AD-06",
++                "WF-W25", "CP-W20", "SY-C33", "CP-W27", "SY-C34", "AU-P06",
++                "CI-14", "CI-16", "SY-W35", "CI-10", "SY-07", "AD-A18",
++                "AD-A20", "AD-A17", "AD-A19", "SY-05", "SY-08", "MU-M05",
++                "MU-M06", "MU-M04", "AU-03", "CP-11", "AD-03", "AU-02",
++                "CP-12", "AD-04",
++                // Pass 2 Phase5 additions:
++                "AD-A27",
++            };
++
++        static ProbeKind KindOf(string ticket, bool library)
++        {
++            if (library) return ProbeKind.Library;
++            if (ticket == "SY-C22" || ticket == "SY-G08")
++                return ProbeKind.ConstructProperty;
++            if (DescriptorConstTickets.Contains(ticket))
++                return ProbeKind.DescriptorConst;
++            return ProbeKind.MethodInvoke;
++        }
++
++        static string ConsumerOf(string ticket, ProbeKind kind)
++        {
++            switch (kind)
++            {
++                case ProbeKind.Library:
++                    return ticket == "SY-06"
++                        ? "library: vehicle mesh pipeline record; meshes honest-missing, no runtime claim"
++                        : "library-by-design: listed in ConcordiaSystemPanel, no gameplay claim";
++                case ProbeKind.DescriptorConst:
++                    return ticket == "CI-03"
++                        ? "VendorPanel + hub-vendors catalog op via concordia:system; C# mirror is descriptor data"
++                        : ticket == "CI-04"
++                        ? "StorefrontPanel + creator-storefronts ops via concordia:system; C# mirror is descriptor data"
++                        : "ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued";
++                case ProbeKind.ConstructProperty:
++                    return "ConcordiaSystemPanel InvokeDescriptor (construct + result rendered)";
++                default:
++                    return "ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored";
++            }
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs.meta
+new file mode 100644
+index 0000000000..4ab795baf5
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Kinds.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8ae209d68f0a485e8b4c69b55691052e
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs
+index b255d9e984..66a8bc11d9 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs
+@@ -5,17 +5,16 @@ namespace Concordia.Aura
+ {
+     /// <summary>
+     /// Concordia integration Phase 1 (B4-B7): descriptors for all 62
+-    /// Phase-1 Aura classes (60 wire + 2 library-by-design). Every Probe
+-    /// actually invokes class behaviour with safe probe inputs (static
+-    /// method call, const/property read, or instance construct + call) —
+-    /// typeof-only descriptors do not count. Probes run only from
+-    /// ConcordiaAuraComposition.OnHello when the descriptor flag is on;
+-    /// library descriptors are listed, never probed as gameplay.
++    /// Phase-1 Aura classes (60 wire + 2 library-by-design). Probe kinds are explicit (KindOf).
+     /// Vendor/Storefront panel behaviour is Phase 2: their descriptors
+     /// here only read the Enabled gate; panel wiring stays EnsurePanels.
+     /// Mature probes use safest inputs (gore off / hub suppression), so a
+     /// probe can never present gore. Flag per descriptor verified against
+     /// ConcordiaFlags constants (Ragdoll = MatureRagdolls, not Mature).
++    /// Pass 2 kind honesty: method-invoke probes call behaviour and
++    /// results are stored/rendered; descriptor-const probes are
++    /// const/property mirrors = descriptor data, listed not run as
++    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
+     /// </summary>
+     public static partial class ConcordiaAuraComposition
+     {
+@@ -28,10 +27,9 @@ namespace Concordia.Aura
+                 Flag = flag,
+                 SystemType = type,
+                 Probe = probe,
+-                Consumer = library
+-                    ? "library-by-design: listed disabled, no gameplay claim"
+-                    : "ConcordiaAuraComposition.OnHello probe (hello + HUD debug line)",
++                Consumer = ConsumerOf(ticket, KindOf(ticket, library)),
+                 Library = library,
++                Kind = KindOf(ticket, library),
+             };
+         }
+ 
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs
+index 17aecf9897..54da3046d8 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs
+@@ -7,12 +7,7 @@ namespace Concordia.Aura
+     /// <summary>
+     /// Concordia integration Phase 2 (B8 hub/world + B9 economy/housing/
+     /// lens portals): descriptors for all 31 Phase-2 Aura classes (28 wire
+-    /// + 3 library-by-design). Every Probe actually invokes class
+-    /// behaviour with safe probe inputs (static method call or const/
+-    /// property read) — typeof-only descriptors do not count. Probes run
+-    /// only from ConcordiaAuraComposition.OnHello when the descriptor
+-    /// flag is on; library descriptors are listed, never probed as
+-    /// gameplay. Economy probes are predicates/labels only: no probe
++    /// + 3 library-by-design). Probe kinds are explicit (KindOf). Economy probes are predicates/labels only: no probe
+     /// trades, spends, or moves Concord Coin (money off, CC record-only;
+     /// Sparks settlement is server-side). Licence probes pin the refused
+     /// side (blocked_pending never placeable/tradeable). WoundStates
+@@ -25,6 +20,10 @@ namespace Concordia.Aura
+     /// StorefrontPanel creative-marketplace routes, record-only status)
+     /// is pinned structurally in integration-phase2.test.mjs, and
+     /// RefreshPanelsOnHello below is their flag-gated refresh trigger.
++    /// Pass 2 kind honesty: method-invoke probes call behaviour and
++    /// results are stored/rendered; descriptor-const probes are
++    /// const/property mirrors = descriptor data, listed not run as
++    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
+     /// </summary>
+     public static partial class ConcordiaAuraComposition
+     {
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase3.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase3.cs
+index dff2b78e7f..3efd39cb5c 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase3.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase3.cs
+@@ -7,13 +7,8 @@ namespace Concordia.Aura
+     /// Concordia integration Phase 3 (B10 adventure + B11/B12 lands,
+     /// boss, mounts + B13 lands/main-arc-adjacent + B14 chains, guild,
+     /// stream, minigames, vehicles, WorldLaw): descriptors for all 70
+-    /// Phase-3 Aura classes (65 wire + 5 library-by-design). Every Probe
+-    /// actually invokes class behaviour with safe probe inputs (static
+-    /// method call where the mirror has one, const reads where it is
+-    /// const-only) — typeof-only descriptors do not count. Probes run
+-    /// only from ConcordiaAuraComposition.OnHello when the descriptor
+-    /// flag is on; library descriptors are listed, never probed as
+-    /// gameplay. Safest sides pinned: CreatureGore NoBlood (gore off),
++    /// Phase-3 Aura classes (65 wire + 5 library-by-design). Probe
++    /// kinds are explicit (KindOf). Safest sides pinned: CreatureGore NoBlood (gore off),
+     /// attend/stealth server-known false (refusal side), Meshy/HLOD/
+     /// room-props blocked_pending licence side, black-market/exchange/
+     /// guild/jobs CcMoved/MoneyMoved 0 record-only, ambient beds 0 in
+@@ -27,6 +22,10 @@ namespace Concordia.Aura
+     /// concordia:system consumer; these mirrors are the client
+     /// composition surface (hello + HUD debug line). Compile/EditMode
+     /// proof-blocked-runner/editor.
++    /// Pass 2 kind honesty: method-invoke probes call behaviour and
++    /// results are stored/rendered; descriptor-const probes are
++    /// const/property mirrors = descriptor data, listed not run as
++    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
+     /// </summary>
+     public static partial class ConcordiaAuraComposition
+     {
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs
+index 60cb9e35ce..6ff3b3323e 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs
+@@ -6,13 +6,7 @@ namespace Concordia.Aura
+     /// <summary>
+     /// Concordia integration Phase 4 (B15 MMO + B16 companions/raids/
+     /// dungeons/localization/accessibility): descriptors for all 20
+-    /// Phase-4 Aura classes (16 wire + 4 library-by-design). Every
+-    /// Probe actually invokes class behaviour with safe probe inputs
+-    /// (static method call where the mirror has one, const reads
+-    /// where it is const-only) — typeof-only descriptors do not
+-    /// count. Probes run only from ConcordiaAuraComposition.OnHello
+-    /// when the descriptor flag is on; library descriptors are
+-    /// listed, never probed as gameplay. Safest sides pinned:
++    /// Phase-4 Aura classes (16 wire + 4 library-by-design). Probe kinds are explicit (KindOf). Safest sides pinned:
+     /// anti-cheat log-only (Enforces(true,false) false, nobody
+     /// punished), chat profanity filter absent-named, party-dungeon
+     /// CcMoved 0 + not locked out, party HUD missing hp null (never
+@@ -34,6 +28,10 @@ namespace Concordia.Aura
+     /// gateway/consumer paths, not Phase-4 server wire rows); these
+     /// mirrors are the client composition surface (hello + HUD
+     /// debug line). Compile/EditMode proof-blocked-runner/editor.
++    /// Pass 2 kind honesty: method-invoke probes call behaviour and
++    /// results are stored/rendered; descriptor-const probes are
++    /// const/property mirrors = descriptor data, listed not run as
++    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
+     /// </summary>
+     public static partial class ConcordiaAuraComposition
+     {
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs
+new file mode 100644
+index 0000000000..b20a6e9192
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs
+@@ -0,0 +1,33 @@
++using System;
++using System.Collections.Generic;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Pass 2 Phase 5 descriptors: the six B6-B16 done tickets that
++    /// had neither a server catalog row nor a client descriptor
++    /// (sweep finding). SY-G08/SY-G09/SY-C37/WF-W02 invoke real
++    /// mirror methods; AD-A27 is a const mirror (descriptor data;
++    /// behaviour lives in the crime-heat catalog op); SY-06 is
++    /// library asset-pipeline record, meshes honest-missing, never
++    /// runtime gameplay. Server ops: concordia-integration-phase5.js.
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        static partial void AddPhase5(List<Descriptor> systems)
++        {
++            systems.Add(D("SY-G08", ConcordiaFlags.GearContainers, typeof(Containers),
++                () => { var c = new Containers(4); c.NoteAdded(false); return c.CanAccept(false) + "|" + c.SlotsUsed + "/" + c.Capacity; }, false));
++            systems.Add(D("SY-G09", ConcordiaFlags.GearForgePanel, typeof(ForgePanel),
++                () => ForgePanel.CanCraft(new[] { 2, 1 }, new[] { 2, 1 }) + "|" + ForgePanel.EmptyReason, false));
++            systems.Add(D("SY-C37", ConcordiaFlags.CombatSpellcasting, typeof(Spellcasting),
++                () => Spellcasting.CanCast(20.0, 18.0, 0L, 1000L), false));
++            systems.Add(D("WF-W02", ConcordiaFlags.HubMetro, typeof(HubMetro),
++                () => HubMetro.CentroidAxis(120.0, 10) + "|" + HubMetro.LayoutDistricts + "/" + HubMetro.LayoutBuildings, false));
++            systems.Add(D("AD-A27", ConcordiaFlags.PlayCrimeHeat, typeof(CrimeHeat),
++                () => CrimeHeat.HeatMax, false));
++            systems.Add(D("SY-06", ConcordiaFlags.VehicleMeshPipeline, typeof(VehicleMeshPipeline),
++                () => VehicleMeshPipeline.VehicleKinds + "|" + VehicleMeshPipeline.Generated, true));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs.meta
+new file mode 100644
+index 0000000000..eb4f1620b2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase5.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a93740f08b784e3a85fe6b1b3f707341
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+index a3b1cd249a..07e91358a5 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+@@ -5,17 +5,36 @@ using UnityEngine;
+ namespace Concordia.Aura
+ {
+     /// <summary>
+-    /// Concordia Aura composition: the client consumer for integrated Aura
+-    /// systems. Phase files (ConcordiaAuraComposition.PhaseN.cs) register
+-    /// descriptors whose Probe actually invokes the class behaviour/constant;
+-    /// this core is consumed on ConcordClient hello (OnHello) and by
+-    /// ConcordiaHUD (debug line + EnsurePanels). A descriptor whose flag is
+-    /// off is never probed: flag-off = legacy client behaviour unchanged.
+-    /// Library-by-design classes are listed with Library=true and are only
+-    /// described, never presented as gameplay.
++    /// Concordia Aura composition: client descriptor registry for
++    /// integrated Aura systems, consumed on ConcordClient hello
++    /// (OnHello), by ConcordiaHUD (debug line + EnsurePanels), and by
++    /// ConcordiaSystemPanel (kind-labelled list + InvokeDescriptor).
++    ///
++    /// Pass 2 honesty (re-audit defect 2): every descriptor carries
++    /// an explicit ProbeKind. Method-invoke descriptors call a real
++    /// mirror method and the result is STORED (LastProbeResults) and
++    /// rendered by the panel. Descriptor-const entries are
++    /// const/property mirrors with no method to call: descriptor
++    /// data, listed and rendered as such; their behaviour (where
++    /// any) is the server catalog operation invoked through
++    /// concordia:system. Library entries are listed with a named
++    /// consumer and no gameplay claim. Flag-off descriptors never
++    /// run: legacy client behaviour unchanged.
++    /// Recount: Phase1-4 basis 183 = 112 method-invoke + 1
++    /// construct-property + 56 descriptor-const + 14 library;
++    /// Phase5 adds 6 = 3 + 1 + 1 + 1; total 189 = 115/2/57/15.
++    /// Inventory of record: docs/concordia/CLIENT-ADOPTION-INVENTORY.csv.
+     /// </summary>
+     public static partial class ConcordiaAuraComposition
+     {
++        public enum ProbeKind
++        {
++            MethodInvoke,
++            ConstructProperty,
++            DescriptorConst,
++            Library,
++        }
++
+         public struct Descriptor
+         {
+             public string Ticket;
+@@ -24,18 +43,35 @@ namespace Concordia.Aura
+             public Func<object> Probe;
+             public string Consumer;
+             public bool Library;
++            public ProbeKind Kind;
++            public string KindLabel => Kind == ProbeKind.MethodInvoke
++                ? "method-invoke"
++                : Kind == ProbeKind.ConstructProperty
++                ? "construct-property"
++                : Kind == ProbeKind.DescriptorConst
++                ? "descriptor-const"
++                : "library";
+         }
+ 
+         public static string LastSnapshotLine { get; private set; } = "";
+         public static int LastEnabledCount { get; private set; }
+         public static int LastRegisteredCount { get; private set; }
++        /// <summary>Method/construct results from the last hello or
++        /// panel invocation, by ticket — applied to the panel/HUD
++        /// model, never thrown away.</summary>
++        public static readonly Dictionary<string, string> LastProbeResults =
++            new Dictionary<string, string>();
++
++        static List<Descriptor> _all;
++        public static List<Descriptor> Descriptors => _all ?? (_all = All());
+ 
+         static partial void AddPhase1(List<Descriptor> systems);
+         static partial void AddPhase2(List<Descriptor> systems);
+         static partial void AddPhase3(List<Descriptor> systems);
+         static partial void AddPhase4(List<Descriptor> systems);
++        static partial void AddPhase5(List<Descriptor> systems);
+         // Phase 2: flag-gated vendor/storefront refresh after hello flags
+-        // are applied (post-auth); elided if the Phase 2 file is absent.
++        // are applied; elided if the Phase 2 file is absent.
+         static partial void RefreshPanelsOnHello();
+ 
+         public static List<Descriptor> All()
+@@ -45,35 +81,87 @@ namespace Concordia.Aura
+             AddPhase2(systems);
+             AddPhase3(systems);
+             AddPhase4(systems);
++            AddPhase5(systems);
+             return systems;
+         }
+ 
+-        /// <summary>Probe every enabled non-library system once. Returns a
+-        /// HUD-safe one-line summary; per-system failures are named in the
+-        /// line count, never thrown into the hello path.</summary>
++        /// <summary>Run enabled method-invoke/construct descriptors
++        /// once per hello and store every result. Descriptor-const
++        /// and library entries are counted and listed, never run as
++        /// behaviour. The HUD line names the kind split so the count
++        /// can never overclaim.</summary>
+         public static string OnHello()
+         {
+-            var systems = All();
++            var systems = Descriptors;
+             LastRegisteredCount = systems.Count;
++            LastProbeResults.Clear();
+             var enabled = 0;
++            var ran = 0;
++            var constListed = 0;
++            var libraryListed = 0;
+             var failed = 0;
+             foreach (var s in systems)
+             {
+-                if (s.Library) continue;
++                if (s.Kind == ProbeKind.Library) { libraryListed++; continue; }
+                 if (string.IsNullOrEmpty(s.Flag) || !ConcordiaFlags.On(s.Flag)) continue;
+                 enabled++;
+-                try { s.Probe?.Invoke(); }
+-                catch { failed++; }
++                if (s.Kind == ProbeKind.DescriptorConst) { constListed++; continue; }
++                try
++                {
++                    var result = s.Probe?.Invoke();
++                    LastProbeResults[s.Ticket] =
++                        result != null ? result.ToString() : "(null)";
++                    ran++;
++                }
++                catch (Exception e)
++                {
++                    failed++;
++                    LastProbeResults[s.Ticket] = "probe-failed: " + e.GetType().Name;
++                }
+             }
+             LastEnabledCount = enabled;
+-            LastSnapshotLine = "aura " + enabled + "/" + systems.Count + " systems on"
+-                + (failed > 0 ? " (" + failed + " probe-failed)" : "");
++            LastSnapshotLine = "aura " + enabled + "/" + systems.Count + " on ("
++                + ran + " method results stored, " + constListed
++                + " descriptor-const listed, " + libraryListed + " library"
++                + (failed > 0 ? ", " + failed + " probe-failed" : "") + ")";
+             RefreshPanelsOnHello();
+             return LastSnapshotLine;
+         }
+ 
++        /// <summary>Panel invocation by ticket. Method/construct:
++        /// runs and renders the result. Descriptor-const: renders
++        /// the descriptor data labelled as data. Library: names the
++        /// consumer, runs nothing. Unknown/flag-off refuse by name.</summary>
++        public static string InvokeDescriptor(string ticket)
++        {
++            foreach (var s in Descriptors)
++            {
++                if (s.Ticket != ticket) continue;
++                if (s.Kind == ProbeKind.Library)
++                    return ticket + " library — " + s.Consumer;
++                if (string.IsNullOrEmpty(s.Flag) || !ConcordiaFlags.On(s.Flag))
++                    return ticket + " refused: flag_off (" + s.Flag + ")";
++                try
++                {
++                    var result = s.Probe?.Invoke();
++                    var text = result != null ? result.ToString() : "(null)";
++                    LastProbeResults[ticket] = text;
++                    return ticket + " " + s.KindLabel + " → " + text
++                        + (s.Kind == ProbeKind.DescriptorConst
++                            ? " (descriptor data; behaviour via concordia:system catalog op where registered)"
++                            : "");
++                }
++                catch (Exception e)
++                {
++                    return ticket + " probe-failed: " + e.GetType().Name;
++                }
++            }
++            return ticket + " refused: unknown_descriptor";
++        }
++
+         /// <summary>Flag-gated panel wiring consumed from ConcordiaHUD.Awake:
+-        /// vendor/storefront panels exist only when their flags are on.</summary>
++        /// vendor/storefront panels exist only when their flags are on;
++        /// the generic system panel only under cf.net.systemClient.</summary>
+         public static void EnsurePanels(GameObject host)
+         {
+             if (host == null) return;
+@@ -83,6 +171,9 @@ namespace Concordia.Aura
+             if (ConcordiaFlags.On(ConcordiaFlags.EconStores)
+                 && host.GetComponent<StorefrontPanel>() == null)
+                 host.AddComponent<StorefrontPanel>();
++            if (ConcordiaFlags.On(ConcordiaFlags.NetSystemClient)
++                && host.GetComponent<ConcordiaSystemPanel>() == null)
++                host.AddComponent<ConcordiaSystemPanel>();
+         }
+     }
+ }
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index d21fb699b4..28ad379d05 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -182,6 +182,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.restRetry — SY-G05 REST helper retry/offline policy. Default OFF.</summary>
+         public const string NetRestRetry = "cf.net.restRetry";
+ 
++        /// <summary>cf.net.systemClient — Pass 2 Unity concordia:system client master gate. Default OFF: flag-off sends nothing, legacy paths unchanged. Per-system catalog flag must also be on.</summary>
++        public const string NetSystemClient = "cf.net.systemClient";
++
+         /// <summary>cf.gear.inventoryModel — SY-G01 inventory model. Default OFF.</summary>
+         public const string GearInventoryModel = "cf.gear.inventoryModel";
+ 
+@@ -767,6 +770,7 @@ namespace Concordia.Aura
+             { MatureNotice, false },
+             { SocialReportBlockMute, false },
+             { NetRestRetry, false },
++            { NetSystemClient, false },
+             { GearInventoryModel, false },
+             { GearEquipmentSlots, false },
+             { GearTooltips, false },
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs
+new file mode 100644
+index 0000000000..a99d0537c0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs
+@@ -0,0 +1,246 @@
++using System;
++using System.Collections.Generic;
++using System.Threading.Tasks;
++using UnityEngine;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Pass 2 client adoption: typed concordia:system request/response
++    /// over the EXISTING ConcordClient gateway socket (no parallel
++    /// socket). Master gate cf.net.systemClient (default OFF) plus the
++    /// per-system catalog flag must both be on, or nothing is sent and
++    /// the caller gets a local flag_off result — never a fake success.
++    /// Identity is server-injected from the authenticated socket; this
++    /// client never asserts who the player is or any server truth in
++    /// the payload. Offline / not-ready answers no_gateway by name;
++    /// unknown_system / unknown_action / flag_off / auth_required and
++    /// every module refusal keep their server reason verbatim.
++    /// C# compile is proof-blocked-runner (no Unity runner this pass).
++    /// </summary>
++    public static class ConcordiaSystemClient
++    {
++        [Serializable]
++        public class CatalogEntry
++        {
++            public string id;
++            public string ticket;
++            public string flag;
++            public int phase;
++            public List<string> actions = new List<string>();
++        }
++
++        [Serializable]
++        class CatalogDoc
++        {
++            public bool ok;
++            public string reason;
++            public string requestId;
++            public List<CatalogEntry> systems = new List<CatalogEntry>();
++        }
++
++        [Serializable]
++        class ResultDoc
++        {
++            public bool ok;
++            public string reason;
++            public string error;
++            public string system;
++            public string action;
++            public string requestId;
++            public string flag;
++            public string note;
++        }
++
++        /// <summary>One dispatch outcome. Raw is the server body verbatim
++        /// (or the local refusal body when nothing was sent).</summary>
++        public class Result
++        {
++            public bool Ok;
++            public string Reason = "";
++            public string System = "";
++            public string Action = "";
++            public string RequestId = "";
++            public string Flag = "";
++            public string Raw = "";
++            public bool Sent;
++            public string Line => Ok
++                ? "system " + System + "." + Action + " ok"
++                : "system " + System + "." + Action + " refused: " + Reason
++                  + (Sent ? "" : " (not sent)");
++        }
++
++        public static Result LastResult { get; private set; }
++        public static string LastReason { get; private set; } = "";
++        public static List<CatalogEntry> LastCatalog { get; private set; } =
++            new List<CatalogEntry>();
++        public static string CatalogLine { get; private set; } =
++            "systems catalog not fetched";
++
++        public static bool MasterOn => ConcordiaFlags.On(ConcordiaFlags.NetSystemClient);
++
++        public static string Escape(string s)
++        {
++            if (string.IsNullOrEmpty(s)) return "";
++            return s.Replace("\\", "\\\\").Replace("\"", "\\\"")
++                    .Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
++        }
++
++        /// <summary>Wire shape pinned against the gateway contract:
++        /// {system, action, worldId, requestId, input}. No identity
++        /// field exists here by construction.</summary>
++        public static string BuildSystemDataJson(string system, string action,
++            string worldId, string inputJson, string requestId)
++        {
++            var input = string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson.Trim();
++            if (!input.StartsWith("{")) input = "{}";
++            return "{\"system\":\"" + Escape(system)
++                + "\",\"action\":\"" + Escape(action)
++                + "\",\"worldId\":\"" + Escape(worldId)
++                + "\",\"requestId\":\"" + Escape(requestId)
++                + "\",\"input\":" + input + "}";
++        }
++
++        public static string BuildCatalogDataJson(string requestId)
++        {
++            return "{\"requestId\":\"" + Escape(requestId) + "\"}";
++        }
++
++        /// <summary>Local refusal body for flag_off / no_gateway /
++        /// timeout: same shape the server returns, ok:false always.</summary>
++        public static string LocalRefusalJson(string reason, string system,
++            string action, string requestId, string flag = "")
++        {
++            return "{\"ok\":false,\"reason\":\"" + Escape(reason)
++                + "\",\"system\":\"" + Escape(system)
++                + "\",\"action\":\"" + Escape(action)
++                + "\",\"requestId\":\"" + Escape(requestId)
++                + "\",\"flag\":\"" + Escape(flag) + "\",\"local\":true}";
++        }
++
++        public static Result ParseResult(string raw, string system,
++            string action, string requestId, bool sent)
++        {
++            var r = new Result
++            {
++                System = system ?? "", Action = action ?? "",
++                RequestId = requestId ?? "", Raw = raw ?? "", Sent = sent,
++            };
++            if (string.IsNullOrEmpty(raw))
++            {
++                r.Ok = false; r.Reason = "no_gateway";
++                return r;
++            }
++            try
++            {
++                var doc = JsonUtility.FromJson<ResultDoc>(raw);
++                if (doc != null)
++                {
++                    r.Ok = doc.ok;
++                    r.Reason = !string.IsNullOrEmpty(doc.reason) ? doc.reason
++                        : (!string.IsNullOrEmpty(doc.error) ? doc.error
++                        : (doc.ok ? "" : "refused"));
++                    if (!string.IsNullOrEmpty(doc.system)) r.System = doc.system;
++                    if (!string.IsNullOrEmpty(doc.action)) r.Action = doc.action;
++                    if (!string.IsNullOrEmpty(doc.requestId)) r.RequestId = doc.requestId;
++                    r.Flag = doc.flag ?? "";
++                    return r;
++                }
++            }
++            catch { /* fall through to named refusal */ }
++            r.Ok = false; r.Reason = "unparseable_result";
++            return r;
++        }
++
++        static Result Record(Result r)
++        {
++            LastResult = r;
++            LastReason = r.Ok ? "" : r.Reason;
++            return r;
++        }
++
++        /// <summary>Invoke one catalog operation. systemFlag is the
++        /// catalog flag for the system; both gates must be on.</summary>
++        public static async Task<Result> Invoke(string system, string action,
++            string systemFlag, string inputJson = "{}", int timeoutMs = 8000)
++        {
++            var client = ConcordClient.Live;
++            if (client == null)
++                return Record(ParseResult(
++                    LocalRefusalJson("no_gateway", system, action, "", systemFlag),
++                    system, action, "", false));
++            var raw = await client.SystemRunAwait(system, action, systemFlag,
++                inputJson, timeoutMs);
++            var sent = !(raw != null && raw.Contains("\"local\":true"));
++            return Record(ParseResult(raw, system, action, "", sent));
++        }
++
++        public static CatalogEntry FindEntry(string systemId)
++        {
++            foreach (var e in LastCatalog)
++                if (e != null && e.id == systemId) return e;
++            return null;
++        }
++
++        /// <summary>Generic-panel path: invoke a catalog entry by id.
++        /// Unknown id / unknown action refuse by name, nothing sent.</summary>
++        public static async Task<Result> InvokeCatalog(string systemId,
++            string action, string inputJson = "{}", int timeoutMs = 8000)
++        {
++            var entry = FindEntry(systemId);
++            if (entry == null)
++                return Record(ParseResult(
++                    LocalRefusalJson("unknown_system", systemId, action, ""),
++                    systemId, action, "", false));
++            if (entry.actions == null || !entry.actions.Contains(action))
++                return Record(ParseResult(
++                    LocalRefusalJson("unknown_action", systemId, action, "", entry.flag),
++                    systemId, action, "", false));
++            return await Invoke(entry.id, action, entry.flag, inputJson, timeoutMs);
++        }
++
++        /// <summary>Fetch the server catalog (concordia:systems).
++        /// Flag-off / offline: catalog stays as-is, line names why.</summary>
++        public static async Task<bool> FetchCatalog(int timeoutMs = 8000)
++        {
++            var client = ConcordClient.Live;
++            if (client == null)
++            {
++                CatalogLine = "systems catalog unavailable: no_gateway";
++                LastReason = "no_gateway";
++                return false;
++            }
++            var raw = await client.SystemsCatalogAwait(timeoutMs);
++            if (string.IsNullOrEmpty(raw) || raw.Contains("\"local\":true"))
++            {
++                var r = ParseResult(raw, "concordia:systems", "catalog", "", false);
++                CatalogLine = "systems catalog unavailable: " + r.Reason;
++                LastReason = r.Reason;
++                return false;
++            }
++            try
++            {
++                var doc = JsonUtility.FromJson<CatalogDoc>(raw);
++                if (doc != null && doc.ok && doc.systems != null)
++                {
++                    LastCatalog = doc.systems;
++                    CatalogLine = "systems catalog: " + LastCatalog.Count
++                        + " systems (flag-gated; invoke by id)";
++                    LastReason = "";
++                    return true;
++                }
++                CatalogLine = "systems catalog refused: "
++                    + (doc != null && !string.IsNullOrEmpty(doc.reason)
++                        ? doc.reason : "refused");
++                LastReason = CatalogLine;
++                return false;
++            }
++            catch
++            {
++                CatalogLine = "systems catalog unavailable: unparseable_result";
++                LastReason = "unparseable_result";
++                return false;
++            }
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs.meta
+new file mode 100644
+index 0000000000..68643a083d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemClient.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 66aa472cf8b7402096f38eb0241cef19
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs
+new file mode 100644
+index 0000000000..0bb1f0bebc
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs
+@@ -0,0 +1,299 @@
++using System;
++using System.Globalization;
++using System.Text.RegularExpressions;
++using System.Threading.Tasks;
++using UnityEngine;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Pass 2 slice consumers of the concordia:system path. Each one
++    /// builds its request from real player/world/panel state, applies
++    /// the response to a client model line/raw body the HUD and panels
++    /// render, and surfaces refusal/offline by name. Nothing here
++    /// invents a success: flag-off and no_gateway lines say so, and
++    /// raw server bodies are kept verbatim beside every summary.
++    /// Money off: storefront intent is record-only; vendor quote moves
++    /// nothing (Sparks buy stays the existing REST route in the panel).
++    /// </summary>
++    public static class ConcordiaSystemConsumers
++    {
++        public static string VendorLine { get; private set; } = "vendors: not fetched";
++        public static string VendorRaw { get; private set; } = "";
++        public static string StorefrontLine { get; private set; } = "storefronts: not fetched";
++        public static string StorefrontRaw { get; private set; } = "";
++        public static string QuestLine { get; private set; } = "quests: not fetched";
++        public static string QuestRaw { get; private set; } = "";
++        public static string CombatLine { get; private set; } = "combat systems: idle";
++        public static string RestLine { get; private set; } = "rest-retry: idle";
++        public static string PlayerLine { get; private set; } = "player state: not resumed yet";
++        static bool _everReady;
++
++        public static string SystemLine =>
++            ConcordiaSystemClient.CatalogLine + " · "
++            + (ConcordiaSystemClient.LastResult != null
++                ? ConcordiaSystemClient.LastResult.Line : "no system call yet");
++
++        /// <summary>Connection HUD model: real socket/hello state plus
++        /// the last system outcome. No invented latency.</summary>
++        public static string ConnectionLine
++        {
++            get
++            {
++                var c = ConcordClient.Live;
++                bool open = c != null && c.Connected;
++                bool ready = c != null && c.Ready;
++                if (ready) _everReady = true;
++                var state = ConnectionHud.Derive(open, ready, _everReady);
++                var label = ConnectionHud.Label(state,
++                    c != null ? c.WorldId : null, ConcordClient.LastReason);
++                if (!ConcordiaSystemClient.MasterOn)
++                    return label + " · systems flag_off";
++                var last = ConcordiaSystemClient.LastResult;
++                return label + " · systems "
++                    + (last == null ? "idle" : last.Line);
++            }
++        }
++
++        static int Count(string raw, string needle)
++        {
++            if (string.IsNullOrEmpty(raw)) return 0;
++            int n = 0, i = 0;
++            while ((i = raw.IndexOf(needle, i, StringComparison.Ordinal)) >= 0)
++            { n++; i += needle.Length; }
++            return n;
++        }
++
++        static string Str(string raw, string key)
++        {
++            if (string.IsNullOrEmpty(raw)) return "";
++            var m = Regex.Match(raw, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"");
++            return m.Success ? m.Groups[1].Value : "";
++        }
++
++        static string Num(string raw, string key)
++        {
++            if (string.IsNullOrEmpty(raw)) return "";
++            var m = Regex.Match(raw, "\"" + key + "\"\\s*:\\s*(-?[0-9]+(\\.[0-9]+)?)");
++            return m.Success ? m.Groups[1].Value : "";
++        }
++
++        static string Esc(string s) => ConcordiaSystemClient.Escape(s ?? "");
++        static string F(float v) => v.ToString("R", CultureInfo.InvariantCulture);
++
++        /// <summary>Hello/reconnect entry: catalog first, then the
++        /// slice fetches whose flags are on. Flag-off master = lines
++        /// name flag_off and nothing is sent (legacy hello untouched).</summary>
++        public static async Task OnHello()
++        {
++            RefreshPlayerLine();
++            if (!ConcordiaSystemClient.MasterOn)
++            {
++                VendorLine = "vendors: flag_off (legacy panel path)";
++                StorefrontLine = "storefronts: flag_off (legacy panel path)";
++                QuestLine = "quests: flag_off";
++                return;
++            }
++            await ConcordiaSystemClient.FetchCatalog();
++            await RefreshVendor();
++            await RefreshStorefront("");
++            await FetchQuestJournal();
++            RefreshPlayerLine();
++        }
++
++        /// <summary>Player state / reconnect resume model, from the
++        /// real hello + player:state ack state (P0-23 / MU-06).</summary>
++        public static void RefreshPlayerLine()
++        {
++            var c = ConcordClient.Live;
++            if (c == null || !c.Ready)
++            {
++                PlayerLine = "player state: no_gateway (not resumed)";
++                return;
++            }
++            var ack = PlayerStateSync.LastAck;
++            var anchor = ack != null && ack.state != null && ack.state.position != null
++                ? "anchor " + ack.state.worldId + " ("
++                  + ack.state.position.x.ToString("F1", CultureInfo.InvariantCulture) + ","
++                  + ack.state.position.z.ToString("F1", CultureInfo.InvariantCulture) + ")"
++                : (ack != null && !string.IsNullOrEmpty(ack.fallback)
++                    ? "fallback " + ack.fallback : "anchor pending");
++            PlayerLine = "player state: " + (c.LastHelloResumed ? "resumed" : "fresh hello")
++                + " · " + c.WorldId + " · " + anchor;
++        }
++
++        // ---- Vendor (CI-03) -------------------------------------------
++        public static async Task<ConcordiaSystemClient.Result> RefreshVendor()
++        {
++            var r = await ConcordiaSystemClient.Invoke(
++                "hub-vendors", "catalog", ConcordiaFlags.EconVendors, "{}");
++            VendorRaw = r.Ok ? r.Raw : "";
++            VendorLine = r.Ok
++                ? "vendors: " + Count(r.Raw, "\"inventory\"")
++                  + " shops loaded (Sparks only)"
++                : "vendors unavailable: " + r.Reason;
++            return r;
++        }
++
++        /// <summary>Real server quote (scarcity-priced); moves nothing.
++        /// The Sparks debit itself stays VendorPanel.Buy's REST route.</summary>
++        public static async Task<ConcordiaSystemClient.Result> VendorQuote(
++            string npcId, string itemId, int quantity)
++        {
++            var input = "{\"npcId\":\"" + Esc(npcId) + "\",\"itemId\":\""
++                + Esc(itemId) + "\",\"quantity\":" + quantity + "}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "hub-vendors", "quote", ConcordiaFlags.EconVendors, input);
++            VendorLine = r.Ok
++                ? "vendor quote: " + itemId + " x" + quantity + " = "
++                  + Num(r.Raw, "totalCost") + " Sparks (not bought)"
++                : "vendor quote refused: " + r.Reason;
++            if (r.Ok) VendorRaw = r.Raw;
++            return r;
++        }
++
++        // ---- Storefront (CI-04, money off record-only) ----------------
++        public static async Task<ConcordiaSystemClient.Result> RefreshStorefront(
++            string creatorId)
++        {
++            var input = "{\"creatorId\":\"" + Esc(creatorId) + "\",\"limit\":50}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "creator-storefronts", "list", ConcordiaFlags.EconStores, input);
++            StorefrontRaw = r.Ok ? r.Raw : "";
++            StorefrontLine = r.Ok
++                ? "storefronts: " + Num(r.Raw, "total")
++                  + " listings (money off: intent only)"
++                : "storefronts unavailable: " + r.Reason;
++            return r;
++        }
++
++        /// <summary>Record-only licence intent. No buyer identity is
++        /// sent; the gateway injects the authenticated user and the
++        /// server looks the price up itself. Price-0 records free.</summary>
++        public static async Task<ConcordiaSystemClient.Result> RecordStorefrontIntent(
++            string artifactId)
++        {
++            var input = "{\"artifactId\":\"" + Esc(artifactId) + "\"}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "creator-storefronts", "recordIntent", ConcordiaFlags.EconStores, input);
++            StorefrontRaw = r.Raw;
++            StorefrontLine = r.Ok
++                ? (r.Raw.Contains("\"recordOnly\":true")
++                    ? "storefront intent recorded — no coin moved (money off)"
++                    : "storefront: " + Str(r.Raw, "status"))
++                : "storefront intent refused: " + r.Reason;
++            return r;
++        }
++
++        // ---- Quest fetch / track / report -----------------------------
++        public static async Task<ConcordiaSystemClient.Result> FetchQuestJournal()
++        {
++            var r = await ConcordiaSystemClient.Invoke(
++                "quest-journal", "journal", ConcordiaFlags.QuestJournal, "{}");
++            QuestRaw = r.Ok ? r.Raw : "";
++            QuestLine = r.Ok
++                ? "quest journal: " + Count(r.Raw, "\"questId\"") + " entries"
++                : "quest journal unavailable: " + r.Reason;
++            return r;
++        }
++
++        /// <summary>Tracker line from a real journal entry + the
++        /// player's actual position; server derives the line.</summary>
++        public static async Task<ConcordiaSystemClient.Result> TrackQuest(
++            string entryJson, Vector3 playerPos)
++        {
++            var entry = string.IsNullOrWhiteSpace(entryJson) ? "{}" : entryJson.Trim();
++            var input = "{\"entry\":" + entry + ",\"playerPos\":{\"x\":"
++                + F(playerPos.x) + ",\"z\":" + F(playerPos.z) + "}}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "quest-tracker", "track", ConcordiaFlags.QuestTracker, input);
++            var line = Str(r.Raw, "line");
++            QuestLine = r.Ok
++                ? (string.IsNullOrEmpty(line) ? "quest tracker: tracked" : line)
++                : "quest tracker refused: " + r.Reason;
++            if (r.Ok) QuestRaw = r.Raw;
++            return r;
++        }
++
++        /// <summary>Objective report through quest-sync authority. An
++        /// advanced ack fires the existing autosave trigger exactly as
++        /// the legacy quest:report ack did; replay/refusal does not.</summary>
++        public static async Task<ConcordiaSystemClient.Result> ReportQuest(
++            string questId, string type, string target, string reportId)
++        {
++            var input = "{\"questId\":\"" + Esc(questId) + "\",\"type\":\""
++                + Esc(type) + "\",\"target\":\"" + Esc(target)
++                + "\",\"reportId\":\"" + Esc(reportId) + "\"}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "quest-sync", "report", "cf.quest.sync", input);
++            if (r.Ok)
++            {
++                bool already = r.Raw.Contains("\"already\":true");
++                QuestSync.OnAck(true, already, Str(r.Raw, "autosaveTrigger"),
++                    Time.realtimeSinceStartupAsDouble);
++                QuestLine = "quest report: " + questId + " "
++                    + (already ? "already recorded" : "advanced");
++                QuestRaw = r.Raw;
++            }
++            else QuestLine = "quest report refused: " + r.Reason;
++            return r;
++        }
++
++        // ---- Combat dummy / strike ack --------------------------------
++        /// <summary>One-hit-per-swing registry + combat-event ack
++        /// record for a real strike on a real target. The ack is
++        /// recorded, never applied to hp (P0-14 divergence, Ramaj
++        /// call) — CombatLine says exactly that.</summary>
++        public static async Task<ConcordiaSystemClient.Result> CombatStrike(
++            string swingId, string targetId)
++        {
++            var begin = await ConcordiaSystemClient.Invoke(
++                "swing-registry", "begin", ConcordiaFlags.CombatOneHitPerSwing,
++                "{\"swingId\":\"" + Esc(swingId) + "\"}");
++            if (!begin.Ok)
++            {
++                CombatLine = "swing refused: " + begin.Reason;
++                return begin;
++            }
++            var hit = await ConcordiaSystemClient.Invoke(
++                "swing-registry", "hit", ConcordiaFlags.CombatOneHitPerSwing,
++                "{\"swingId\":\"" + Esc(swingId) + "\",\"targetId\":\""
++                + Esc(targetId) + "\"}");
++            bool accepted = hit.Ok && hit.Raw.Contains("\"accepted\":true");
++            CombatLine = accepted
++                ? "swing hit accepted: " + targetId + " (one per swing)"
++                : "swing hit refused: " + (hit.Ok ? Str(hit.Raw, "reason") : hit.Reason);
++            var ack = await ConcordiaSystemClient.Invoke(
++                "combat-events", "consume", ConcordiaFlags.CombatEventConsumer,
++                "{\"kind\":\"npc:attack:ack\",\"payload\":{\"swingId\":\""
++                + Esc(swingId) + "\",\"targetId\":\"" + Esc(targetId)
++                + "\",\"accepted\":" + (accepted ? "true" : "false") + "}}");
++            CombatLine += ack.Ok
++                ? " · ack recorded, not applied (P0-14)"
++                : " · ack record refused: " + ack.Reason;
++            return hit;
++        }
++
++        // ---- REST retry classification (SY-G05) -----------------------
++        /// <summary>Server classification of a real ConcordRest result;
++        /// the local RestRetryPolicy mirror drives the actual retry
++        /// loop in ConcordRest, this keeps the two honest against
++        /// each other and surfaces the decision in the HUD model.</summary>
++        public static async Task<ConcordiaSystemClient.Result> ClassifyRest(
++            bool ok, long status, string reason, string method, int attempt)
++        {
++            var input = "{\"result\":{\"ok\":" + (ok ? "true" : "false")
++                + ",\"status\":" + status + ",\"reason\":\"" + Esc(reason)
++                + "\"},\"method\":\"" + Esc(method) + "\",\"attempt\":"
++                + attempt + "}";
++            var r = await ConcordiaSystemClient.Invoke(
++                "rest-retry", "classify", ConcordiaFlags.NetRestRetry, input);
++            RestLine = r.Ok
++                ? "rest-retry: " + (r.Raw.Contains("\"retry\":true")
++                    ? "retry in " + Num(r.Raw, "delayMs") + "ms"
++                    : "no retry (" + Str(r.Raw, "reason") + ")")
++                : "rest-retry unavailable: " + r.Reason;
++            return r;
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs.meta
+new file mode 100644
+index 0000000000..2c6e0a5a78
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemConsumers.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 23f3332b72344abe8b16f9ec71c7f73d
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs
+new file mode 100644
+index 0000000000..8f82b13c58
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs
+@@ -0,0 +1,132 @@
++using System.Threading.Tasks;
++using UnityEngine;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Pass 2 generic system panel: fetch the concordia:systems
++    /// catalog, list systems/actions/flags, invoke any catalog
++    /// operation by id with player-typed JSON input, and render the
++    /// result or named refusal. Also lists composition descriptors
++    /// with their explicit kind (method-invoke / construct-property /
++    /// descriptor-const / library) so const mirrors are never
++    /// presented as behaviour. Master flag off: panel draws the
++    /// honest disabled line and sends nothing. IMGUI code only;
++    /// editor look/feel is proof-blocked-editor.
++    /// </summary>
++    public class ConcordiaSystemPanel : MonoBehaviour
++    {
++        public bool Visible;
++        string _systemId = "";
++        string _action = "";
++        string _inputJson = "{}";
++        string _descriptorTicket = "";
++        Vector2 _scroll;
++        public string ResultLine { get; private set; } = "no invocation yet";
++        public string ResultRaw { get; private set; } = "";
++        bool _busy;
++
++        public static bool Enabled => ConcordiaSystemClient.MasterOn;
++
++        public async Task<bool> FetchCatalog()
++        {
++            if (_busy) return false;
++            _busy = true;
++            try
++            {
++                bool ok = await ConcordiaSystemClient.FetchCatalog();
++                ResultLine = ConcordiaSystemClient.CatalogLine;
++                return ok;
++            }
++            finally { _busy = false; }
++        }
++
++        /// <summary>Invoke by catalog id; result applied to the panel
++        /// model (ResultLine/ResultRaw) and the shared LastResult.</summary>
++        public async Task<ConcordiaSystemClient.Result> InvokeCatalog(
++            string systemId, string action, string inputJson)
++        {
++            if (_busy) return ConcordiaSystemClient.LastResult;
++            _busy = true;
++            try
++            {
++                var r = await ConcordiaSystemClient.InvokeCatalog(
++                    systemId, action, inputJson);
++                ResultLine = r.Line;
++                ResultRaw = r.Raw;
++                return r;
++            }
++            finally { _busy = false; }
++        }
++
++        /// <summary>Descriptor invocation by ticket: method-invoke
++        /// descriptors run their method and the result is rendered;
++        /// descriptor-const entries render their descriptor data
++        /// labelled as such; library entries name their consumer.
++        /// Flag-off descriptors refuse by name, nothing runs.</summary>
++        public string InvokeDescriptor(string ticket)
++        {
++            ResultLine = ConcordiaAuraComposition.InvokeDescriptor(ticket);
++            ResultRaw = ResultLine;
++            return ResultLine;
++        }
++
++        void OnGUI()
++        {
++            if (!Visible) return;
++            float w = Mathf.Min(640f, Screen.width - 32f);
++            float h = Mathf.Min(520f, Screen.height - 32f);
++            var rect = new Rect(16f, 16f, w, h);
++            GUI.Box(rect, "Concordia systems");
++            GUILayout.BeginArea(new Rect(rect.x + 12f, rect.y + 28f,
++                rect.width - 24f, rect.height - 40f));
++            if (!Enabled)
++            {
++                GUILayout.Label("systems disabled (cf.net.systemClient off) — nothing sent");
++                GUILayout.Label(ConcordiaSystemConsumers.ConnectionLine);
++                GUILayout.EndArea();
++                return;
++            }
++            GUILayout.Label(ConcordiaSystemConsumers.ConnectionLine);
++            GUILayout.Label(ConcordiaSystemClient.CatalogLine);
++            GUILayout.BeginHorizontal();
++            if (GUILayout.Button("Fetch catalog", GUILayout.Width(120f)) && !_busy)
++                _ = FetchCatalog();
++            GUILayout.Label("system id");
++            _systemId = GUILayout.TextField(_systemId, GUILayout.Width(180f));
++            GUILayout.Label("action");
++            _action = GUILayout.TextField(_action, GUILayout.Width(120f));
++            GUILayout.EndHorizontal();
++            GUILayout.BeginHorizontal();
++            GUILayout.Label("input JSON");
++            _inputJson = GUILayout.TextField(_inputJson);
++            if (GUILayout.Button("Invoke", GUILayout.Width(80f)) && !_busy)
++                _ = InvokeCatalog(_systemId.Trim(), _action.Trim(), _inputJson);
++            GUILayout.EndHorizontal();
++            GUILayout.BeginHorizontal();
++            GUILayout.Label("descriptor ticket");
++            _descriptorTicket = GUILayout.TextField(_descriptorTicket,
++                GUILayout.Width(140f));
++            if (GUILayout.Button("Run descriptor", GUILayout.Width(130f)))
++                InvokeDescriptor(_descriptorTicket.Trim());
++            GUILayout.EndHorizontal();
++            GUILayout.Label(ResultLine);
++            _scroll = GUILayout.BeginScrollView(_scroll);
++            foreach (var e in ConcordiaSystemClient.LastCatalog)
++            {
++                if (e == null) continue;
++                GUILayout.Label(e.id + "  ·  " + e.ticket + "  ·  " + e.flag
++                    + (ConcordiaFlags.On(e.flag) ? " [on]" : " [off]")
++                    + "  ·  " + string.Join(", ", e.actions));
++            }
++            if (ConcordiaSystemClient.LastCatalog.Count == 0)
++                GUILayout.Label("(catalog empty — fetch it; nothing invented)");
++            GUILayout.Label("— descriptors (kind-labelled) —");
++            foreach (var d in ConcordiaAuraComposition.Descriptors)
++                GUILayout.Label(d.Ticket + "  ·  " + d.KindLabel + "  ·  "
++                    + d.Consumer);
++            GUILayout.EndScrollView();
++            GUILayout.EndArea();
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs.meta
+new file mode 100644
+index 0000000000..a60d5668ec
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaSystemPanel.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5db05e39f3364482adc7f37c86c8ea76
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Net/ConcordRest.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Net/ConcordRest.cs
+index d2ee809703..c8ffcfeb91 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Net/ConcordRest.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Net/ConcordRest.cs
+@@ -35,7 +35,27 @@ namespace Concordia
+ 
+         public static Task<Result> Post(string path, string json) => Send("POST", path, json ?? "{}");
+ 
++        /// <summary>SY-G05: retry loop behind cf.net.restRetry using
++        /// the RestRetryPolicy mirror (server rest-retry.classify is
++        /// the same policy; ConcordiaSystemConsumers.ClassifyRest
++        /// cross-checks). Flag off = single attempt, legacy exactly.
++        /// POST without idempotency key never retries (policy).</summary>
+         static async Task<Result> Send(string method, string path, string json)
++        {
++            var r = await SendOnce(method, path, json);
++            if (!Aura.ConcordiaFlags.On(Aura.ConcordiaFlags.NetRestRetry))
++                return r;
++            for (int attempt = 1; ; attempt++)
++            {
++                if (!Aura.RestRetryPolicy.ShouldRetry(r.ok, r.status,
++                        r.reason, attempt, method, false, out int delayMs))
++                    return r;
++                await Task.Delay(delayMs);
++                r = await SendOnce(method, path, json);
++            }
++        }
++
++        static async Task<Result> SendOnce(string method, string path, string json)
+         {
+             var client = ConcordClient.Live;
+             var origin = client ? client.RestOrigin : null;
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StorefrontPanel.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StorefrontPanel.cs
+index 7115676fb8..1b537f8e21 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StorefrontPanel.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StorefrontPanel.cs
+@@ -12,10 +12,12 @@ namespace Concordia.Aura
+     /// returns a royalty-cascade preview labelled estimate/record-only —
+     /// no Concord Coin, fee, or payout moves, and this panel says so in
+     /// its status line instead of implying a settled purchase. Price-0
+-    /// free listings record a free licence intent. The buyer is always
+-    /// the signed-in user: the server enforces buyerId == session user,
+-    /// and this client never sends someone else's id (it sends none —
+-    /// the route derives it; see routes/creative-marketplace.js).
++    /// free listings record a free licence intent. Pass 2 system path
++    /// (RecordIntentViaSystem) sends NO buyer identity: the gateway
++    /// injects the authenticated user and the server looks the price
++    /// up itself. The legacy REST Buy below still sends the caller's
++    /// own id because that route requires it and enforces
++    /// buyerId == session user server-side.
+     /// Headless-authored; in-editor look/feel is proof-blocked-editor.
+     /// </summary>
+     public class StorefrontPanel : MonoBehaviour
+@@ -68,5 +70,32 @@ namespace Concordia.Aura
+                 : (r.ok && !ConcordRest.SaysNotOk(r.body) ? "purchase recorded" : "buy failed: " + r);
+             return r.status;
+         }
++
++        /// <summary>Pass 2: listings via concordia:system
++        /// creator-storefronts.list; response applied to
++        /// LastBody/Status, refusal named.</summary>
++        public async Task<bool> RefreshViaSystem(string creatorId)
++        {
++            var r = await ConcordiaSystemConsumers.RefreshStorefront(creatorId);
++            LastBody = r.Ok ? r.Raw : "";
++            Status = ConcordiaSystemConsumers.StorefrontLine;
++            return r.Ok;
++        }
++
++        /// <summary>Pass 2: record-only intent via
++        /// creator-storefronts.recordIntent. No buyer identity sent;
++        /// money off, no coin moves; price-0 records free.</summary>
++        public async Task<bool> RecordIntentViaSystem(string artifactId)
++        {
++            if (!Enabled || string.IsNullOrEmpty(artifactId))
++            {
++                Status = "storefronts disabled (cf.econ.stores off)";
++                return false;
++            }
++            var r = await ConcordiaSystemConsumers.RecordStorefrontIntent(artifactId);
++            LastBody = r.Raw;
++            Status = ConcordiaSystemConsumers.StorefrontLine;
++            return r.Ok;
++        }
+     }
+ }
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/VendorPanel.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/VendorPanel.cs
+index b1aa5060d3..d9ffcb3c7a 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/VendorPanel.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/VendorPanel.cs
+@@ -48,6 +48,26 @@ namespace Concordia.Aura
+             return true;
+         }
+ 
++        /// <summary>Pass 2: catalog via concordia:system hub-vendors
++        /// op; response applied to CatalogJson/Status. Refusal and
++        /// flag_off surface by name; nothing invented.</summary>
++        public async Task<bool> RefreshViaSystem()
++        {
++            var r = await ConcordiaSystemConsumers.RefreshVendor();
++            CatalogJson = r.Ok ? r.Raw : "";
++            Status = ConcordiaSystemConsumers.VendorLine;
++            return r.Ok;
++        }
++
++        /// <summary>Pass 2: server quote via hub-vendors.quote
++        /// (moves nothing; Buy below is the Sparks debit).</summary>
++        public async Task<bool> QuoteViaSystem(string npcId, string itemId, int quantity)
++        {
++            var r = await ConcordiaSystemConsumers.VendorQuote(npcId, itemId, quantity);
++            Status = ConcordiaSystemConsumers.VendorLine;
++            return r.Ok;
++        }
++
+         /// <summary>Buy via the existing Sparks-only route. Returns the
+         /// server's status (200 bought, 402 insufficient_sparks, …);
+         /// -1 when the flag is off and nothing was sent.</summary>
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
+index c47e7dd083..c8c74f9fe2 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
+@@ -31,6 +31,11 @@ namespace Concordia
+             new Dictionary<string, TaskCompletionSource<string>>();
+         readonly Dictionary<string, TaskCompletionSource<string>> _lensWait =
+             new Dictionary<string, TaskCompletionSource<string>>();
++        // Pass 2: concordia:system / concordia:systems correlation,
++        // same waiter pattern as lens/dialogue over this one socket.
++        readonly Dictionary<string, TaskCompletionSource<string>> _systemWait =
++            new Dictionary<string, TaskCompletionSource<string>>();
++        public static string LastSystemReason { get; private set; } = "";
+         public bool Connected =>
+ #if UNITY_WEBGL && !UNITY_EDITOR
+             _jsOpen;
+@@ -374,6 +379,17 @@ namespace Concordia
+             RunLine = "";
+             SkillLattice.Reset();
+             ProximityVoice.Reset();
++            // Pass 2: pending system calls fail honestly as no_gateway,
++            // never hang and never fake success across a disconnect.
++            if (_systemWait.Count > 0)
++            {
++                var pending = new List<KeyValuePair<string, TaskCompletionSource<string>>>(_systemWait);
++                _systemWait.Clear();
++                foreach (var kv in pending)
++                    kv.Value.TrySetResult(ConcordiaSystemClient.LocalRefusalJson(
++                        "no_gateway", "", "", kv.Key));
++            }
++            LastSystemReason = "no_gateway";
+         }
+ 
+         void HandleFrame(string evt, string text)
+@@ -387,8 +403,9 @@ namespace Concordia
+                 // ConcordiaFlags registry. Absent flags: nothing changes.
+                 var flagsJson = JsonObjectSpan(text, "flags");
+                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
+-                // Integration composition: probe enabled Aura systems once
+-                // per hello; flag-off systems are never probed.
++                // Integration composition: run enabled method-invoke
++                // descriptors once per hello, results stored; const/
++                // library listed, flag-off never runs.
+                 AuraCompositionLine = Concordia.Aura.ConcordiaAuraComposition.OnHello();
+                 // MU-06: remember the session token + whether this hello
+                 // resumed. State re-fetch rides the P0-22/23 calls below.
+@@ -399,6 +416,10 @@ namespace Concordia
+                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
+                 ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
+                 _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise
++                // Pass 2: concordia:system slice consumers (catalog,
++                // vendor/storefront/quest fetch, player resume line).
++                // Master flag off = lines name flag_off, nothing sent.
++                _ = Concordia.Aura.ConcordiaSystemConsumers.OnHello();
+                 return;
+             }
+             if (evt == "player:move:refused")
+@@ -595,6 +616,17 @@ namespace Concordia
+                 RunMain(() => WorldClock.PushFeed("economy", line));
+                 return;
+             }
++            if (evt == "concordia:system:result" || evt == "concordia:systems:result")
++            {
++                var sysReq = JsonString(text, "requestId");
++                if (!string.IsNullOrEmpty(sysReq) && _systemWait.TryGetValue(sysReq, out var sysTcs))
++                {
++                    sysTcs.TrySetResult(text);
++                    return;
++                }
++                LastSystemReason = "orphan_result";
++                return;
++            }
+             if (evt == "lens:result")
+             {
+                 // A LensRunAwait caller gets its own reply by requestId.
+@@ -1163,6 +1195,113 @@ namespace Concordia
+             }
+         }
+ 
++        /// <summary>Pass 2: one concordia:system dispatch over this
++        /// socket. Master flag cf.net.systemClient AND the per-system
++        /// catalog flag must be on, else NOTHING is sent and a local
++        /// flag_off body returns (legacy behaviour untouched). Not
++        /// Ready (offline / pre-hello) returns local no_gateway.
++        /// Timeout returns local timeout. Server refusals
++        /// (unknown_system, unknown_action, flag_off, auth_required,
++        /// module reasons) return verbatim. Identity is injected by
++        /// the gateway from the authenticated socket, never sent.</summary>
++        public async Task<string> SystemRunAwait(string system, string action,
++            string systemFlag, string inputJson = "{}", int timeoutMs = 8000)
++        {
++            var id = Guid.NewGuid().ToString("N");
++            if (!ConcordiaFlags.On(ConcordiaFlags.NetSystemClient))
++            {
++                LastSystemReason = "flag_off";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "flag_off", system, action, id, ConcordiaFlags.NetSystemClient);
++            }
++            if (!string.IsNullOrEmpty(systemFlag) && !ConcordiaFlags.On(systemFlag))
++            {
++                LastSystemReason = "flag_off";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "flag_off", system, action, id, systemFlag);
++            }
++            if (!Ready)
++            {
++                LastSystemReason = "no_gateway";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "no_gateway", system, action, id, systemFlag);
++            }
++            var wait = new TaskCompletionSource<string>();
++            _systemWait[id] = wait;
++            try
++            {
++                await SendEvt("concordia:system",
++                    ConcordiaSystemClient.BuildSystemDataJson(
++                        system, action, worldId, inputJson, id));
++                var done = await Task.WhenAny(wait.Task, Task.Delay(timeoutMs));
++                if (done != wait.Task)
++                {
++                    LastSystemReason = "timeout";
++                    return ConcordiaSystemClient.LocalRefusalJson(
++                        "timeout", system, action, id, systemFlag);
++                }
++                var raw = wait.Task.Result;
++                LastSystemReason = raw != null && raw.Contains("\"ok\":false")
++                    ? "refused" : "";
++                return raw;
++            }
++            catch
++            {
++                LastSystemReason = "no_gateway";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "no_gateway", system, action, id, systemFlag);
++            }
++            finally
++            {
++                _systemWait.Remove(id);
++            }
++        }
++
++        /// <summary>Pass 2: fetch the concordia:systems catalog.
++        /// Same gates as SystemRunAwait (master flag only).</summary>
++        public async Task<string> SystemsCatalogAwait(int timeoutMs = 8000)
++        {
++            var id = Guid.NewGuid().ToString("N");
++            if (!ConcordiaFlags.On(ConcordiaFlags.NetSystemClient))
++            {
++                LastSystemReason = "flag_off";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "flag_off", "concordia:systems", "catalog", id,
++                    ConcordiaFlags.NetSystemClient);
++            }
++            if (!Ready)
++            {
++                LastSystemReason = "no_gateway";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "no_gateway", "concordia:systems", "catalog", id, "");
++            }
++            var wait = new TaskCompletionSource<string>();
++            _systemWait[id] = wait;
++            try
++            {
++                await SendEvt("concordia:systems",
++                    ConcordiaSystemClient.BuildCatalogDataJson(id));
++                var done = await Task.WhenAny(wait.Task, Task.Delay(timeoutMs));
++                if (done != wait.Task)
++                {
++                    LastSystemReason = "timeout";
++                    return ConcordiaSystemClient.LocalRefusalJson(
++                        "timeout", "concordia:systems", "catalog", id, "");
++                }
++                return wait.Task.Result;
++            }
++            catch
++            {
++                LastSystemReason = "no_gateway";
++                return ConcordiaSystemClient.LocalRefusalJson(
++                    "no_gateway", "concordia:systems", "catalog", id, "");
++            }
++            finally
++            {
++                _systemWait.Remove(id);
++            }
++        }
++
+         /// <summary>The account's saved Concordia character, or null if none / unreachable.</summary>
+         public async Task<Appearance> LoadAccountCharacter(int timeoutMs = 5000)
+         {
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
+index a9bfedff90..6445f9028f 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
+@@ -256,12 +256,10 @@ namespace Concordia
+         {
+             if (!Aura.ConnectionHud.Enabled) return;
+             var c = ConcordClient.Live;
+-            bool open = c != null && c.Connected;
+             bool ready = c != null && c.Ready;
+             if (ready) _everConnected = true;
+-            var state = Aura.ConnectionHud.Derive(open, ready, _everConnected);
+-            string text = Aura.ConnectionHud.Label(
+-                state, c != null ? c.WorldId : null, ConcordClient.LastReason);
++            // Pass 2: connection + last system outcome in one line.
++            string text = Aura.ConcordiaSystemConsumers.ConnectionLine;
+             GUI.Label(new Rect(12f, h - 34f, 320f, 24f), text);
+         }
+ 
+@@ -375,7 +373,8 @@ namespace Concordia
+                 + "  ·  " + SkillLattice.HudLine(), _small);
+             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
+                 + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
+-                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine), _small);
++                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine)
++                + "  ·  " + Aura.ConcordiaSystemConsumers.SystemLine, _small);
+             GUI.Label(new Rect(32, 102 + extra, 250, 16),
+                 player.LandLine, _small);
+             var field = WorldField.HudLine(player.world, player.transform.position);
+@@ -1072,7 +1071,19 @@ namespace Concordia
+             GUI.DrawTexture(new Rect(cx - 160, y, 320, string.IsNullOrEmpty(peril) ? 36 : 52), _white);
+             GUI.color = Color.white;
+             var label = dummy ? ActorLabel(dummy) : (host ? ActorLabel(host) : "foe");
+-            float hpT = dummy ? Mathf.Clamp01(dummy.hp / 80f) : 1f;
++            // SY-C14: behind cf.hud.enemyHealthBars the fill derives
++            // through EnemyHealthBar.Fraction from real hp/maxHp
++            // (-1 = hidden: dead/no-server-hp); flag off = legacy.
++            float hpT = 1f;
++            if (dummy)
++            {
++                if (Aura.ConcordiaFlags.On(Aura.ConcordiaFlags.HudEnemyHealthBars))
++                {
++                    float f = Aura.EnemyHealthBar.Fraction(dummy.hp, dummy.maxHp, true);
++                    hpT = f < 0f ? 0f : f;
++                }
++                else hpT = Mathf.Clamp01(dummy.hp / dummy.maxHp);
++            }
+             GUI.Label(new Rect(cx - 150, y + 2, 300, 16), label, _center);
+             DrawBar(cx - 140, y + 20, 280, 8, hpT, new Color(0.82f, 0.16f, 0.14f));
+             if (!string.IsNullOrEmpty(peril))
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaPlayer.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaPlayer.cs
+index 1b919a1158..c438f0387c 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaPlayer.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaPlayer.cs
+@@ -1105,8 +1105,30 @@ namespace Concordia
+                 return;
+             }
+ #if ENABLE_INPUT_SYSTEM
+-            if (Mouse.current == null) return;
+-            cam.Look(Mouse.current.delta.ReadValue());
++            if (Mouse.current != null)
++                cam.Look(Mouse.current.delta.ReadValue());
++            // AN-F23: right-stick look through GamepadLook shaping +
++            // persisted settings, behind cf.input.gamepadLook.
++            // Flag off / no pad = mouse-only legacy exactly.
++            // LookDelta returns degrees; ChaseCamera.Look scales
++            // delta.x*0.0022 rad and pitch -= delta.y*0.0018, so
++            // convert deg->rad and divide by those constants.
++            var pad = Gamepad.current;
++            if (pad != null && Concordia.Aura.ConcordiaFlags.On(
++                    Concordia.Aura.ConcordiaFlags.InputGamepadLook))
++            {
++                var stick = pad.rightStick.ReadValue();
++                Concordia.Aura.GamepadLook.LookDelta(stick.x, stick.y,
++                    Time.deltaTime,
++                    ConcordiaSettings.GamepadSensitivity,
++                    ConcordiaSettings.GamepadDeadzone,
++                    ConcordiaSettings.GamepadCurveExponent,
++                    ConcordiaSettings.GamepadInvertY, true,
++                    out float yawDeg, out float pitchDeg);
++                const float Deg2Rad = 0.017453292f;
++                cam.Look(new Vector2(yawDeg * Deg2Rad / 0.0022f,
++                    -pitchDeg * Deg2Rad / 0.0018f));
++            }
+ #else
+             cam.Look(new Vector2(Input.GetAxis("Mouse X") * 22f, Input.GetAxis("Mouse Y") * 22f));
+ #endif
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/TrainingDummy.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/TrainingDummy.cs
+index 842d6f9db2..896d665984 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/TrainingDummy.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/TrainingDummy.cs
+@@ -5,6 +5,9 @@ namespace Concordia
+     public class TrainingDummy : MonoBehaviour
+     {
+         public float hp = 80;
++        /// <summary>SY-C14: real max for EnemyHealthBar.Fraction
++        /// (revive restores to this; server hp acks override hp).</summary>
++        public float maxHp = 80;
+         public bool unburied;
+         public bool living;
+         [SerializeField] string kernelTargetId = "ArenaDummy";
+diff --git a/docs/concordia/CLIENT-ADOPTION-INVENTORY.csv b/docs/concordia/CLIENT-ADOPTION-INVENTORY.csv
+new file mode 100644
+index 0000000000..a51248708d
+--- /dev/null
++++ b/docs/concordia/CLIENT-ADOPTION-INVENTORY.csv
+@@ -0,0 +1,190 @@
++ticket,type,flag,kind,consumer,catalog_system,reason
++CI-04,StorefrontPanel,cf.econ.stores,descriptor-const,StorefrontPanel + creator-storefronts ops via concordia:system; C# mirror is descriptor data,creator-storefronts,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CI-03,VendorPanel,cf.econ.vendors,descriptor-const,VendorPanel + hub-vendors catalog op via concordia:system; C# mirror is descriptor data,hub-vendors,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AN-F09,ActionClipSync,cf.anim.combat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AR-W28,DayNightClock,cf.world.dayNight,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F16,DeathPresentation,cf.anim.combat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F13,GuardParryPresentation,cf.anim.combat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F11,HeavyAttackPresentation,cf.anim.combat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++PF-P10,LightBudget,cf.perf.probe,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F19,NpcJobClips,cf.anim.npcJobs,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++PF-P07,PerfBudget,cf.perf.probe,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F15,StaggerPresentation,cf.anim.combat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C06,StaminaModel,cf.combat.stamina,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C02,SwingHitRegistry,cf.combat.oneHitPerSwing,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,swing-registry,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C01,UnifiedCombatTarget,cf.combat.unifiedTarget,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-08,WeaponClipSets,cf.anim.weaponSets,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AR-W29,WeatherState,cf.world.weather,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C13,AimAssist,cf.combat.aimAssist,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,aim-assist,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C23,AttackTokens,cf.combat.attackTokens,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",attack-tokens,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C07,BlockArc,cf.combat.blockArc,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,block-arc,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C18,CourtRefusal,cf.combat.courtRefusal,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C22,EnemyArchetype,cf.combat.archetypes,construct-property,ConcordiaSystemPanel InvokeDescriptor (construct + result rendered),archetypes,constructs mirror instance and reads/calls; result rendered
++SY-C14,EnemyHealthBar,cf.hud.enemyHealthBars,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,enemy-health-bar,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C11,HitstopImpact,cf.feel.hitstop,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,hitstop,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C20,HostileId,cf.combat.stableHostileIds,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C12,LockOn,cf.combat.lockOn,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,lock-on,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-01,MatureSettings,cf.mature,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C08,ParryRiposte,cf.combat.parry,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,parry,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C09,PerilCounter,cf.combat.perilCounters,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,peril-counter,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C16,PlayerVitals,cf.hud.playerVitals,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C10,PoiseModel,cf.combat.poise,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,poise,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C25,ProjectileSim,cf.combat.projectiles,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-08,SocialSafety,cf.social.reportBlockMute,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C05,WeaponSwitch,cf.combat.weaponSwitch,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,weapon-switch,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G14,Cooking,cf.gear.cooking,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,cooking,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G10,CraftPath,cf.gear.craftPath,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A13,Defeat,cf.quest.defeat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A21,DialoguePanel,cf.quest.dialogue,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G03,EquipmentSlots,cf.gear.equipmentSlots,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,equipment-slots,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G13,GatheringNodes,cf.gear.gatheringNodes,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,gathering-nodes,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G01,InventoryModel,cf.gear.inventoryModel,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G06,InventorySync,cf.gear.inventorySync,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,inventory-sync,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G04,ItemTooltip,cf.gear.tooltips,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,item-tooltip,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A04,QuestGivers,cf.quest.giverMarkers,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,quest-givers,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G05,RestRetryPolicy,cf.net.restRetry,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,rest-retry,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F24,AnimValidation,cf.anim.validationPass,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++AU-P13,ColorblindPalettes,cf.ui.colorblindPalettes,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-P04,CombatAudioMixer,cf.audio.combatMixer,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-01,ContentPacks,cf.core.contentPacks,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,content-packs,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-06,Corpses,cf.mature.corpses,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-10,CourtHubGoreGuard,cf.mature.courtHubGoreGuard,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-08,CreativeBridge,cf.creative.conkayBridge,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C17,DeathRespawn,cf.mature.deathRespawn,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,death-respawn,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G11,GunsmithingBench,cf.creative.gunsmithingBench,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,gunsmithing-bench,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A06,ObserveObjective,cf.quest.observeObjective,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,observe-objective,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A32,ProgressionSlot,cf.play.progressionSlot,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-05,Ragdoll,cf.mature.ragdolls,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,ragdoll,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A07,RelicAnyOfTravel,cf.quest.relicAnyOfTravel,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,relic-anyof-travel,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C38,SkillSheetCounts,cf.combat.skillSheetCounts,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G12,SpellcraftingDesk,cf.creative.spellcraftingDesk,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,spellcrafting-desk,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-03,TunyaSliceVerify,cf.core.tunyaSliceVerify,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++SY-10,UnifiedDefense,cf.combat.unifiedDefense,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",retire-defense-evaluator,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AR-P02,WeaponTrails,cf.combat.weaponTrails,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,weapon-trails,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-W04,AcademyObservatory,cf.hub.academyObservatory,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-W11,CrownRoads,cf.hub.crownRoads,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-09,Emotes,cf.anim.emotes,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",emotes,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AR-12,FamilyResolver,cf.assets.familyResolver,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-12,GateTransition,cf.hub.gateTransition,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++PF-06,HeapDownloadBudget,cf.perf.heapDownloadBudget,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++CP-08,HubKitFamilies,cf.hub.hubkitFamilies,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-W05,IndustrialDistricts,cf.hub.industrialDistricts,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",industrial-districts,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W03,MarketPlazaAnchors,cf.hub.marketPlaza,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,market-plaza-anchors,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-02,NpcBodies,cf.anim.npcBodies,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-06,OrganicPlacement,cf.hub.organicPlacement,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++PF-P08,RendererReduction,cf.perf.rendererReduction,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++PF-P09,SkinnedLod,cf.perf.skinnedLod,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++PF-05,ThreadsSpike,cf.perf.threadsSpike,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++PF-04,WebgpuSpike,cf.perf.webgpuSpike,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-W31,WorldMap,cf.hub.worldMap,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,world-map,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-G17,CaravanTradeHud,cf.hud.caravanTrade,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,caravan-trade-hud,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-05,DtuWorldObjects,cf.economy.dtuWorldObjects,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,dtu-world-objects,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-G16,DualWalletHud,cf.economy.dualWalletHud,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,dual-wallet-hud,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-06,EvoAssetProvenance,cf.economy.evoAssetProvenance,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,evo-asset-provenance,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-11,LensDistricts,cf.economy.lensDistricts,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,lens-districts,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-02,ProgressionPresentation,cf.play.progressionPresentation,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,progression-presentation,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-P14,ReducedMotionAudit,cf.audio.reducedMotionAudit,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A26,ReputationEffects,cf.standing.effects,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,reputation-effects,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-15,ServicesSparks,cf.economy.servicesSparks,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,services-sparks,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-07,SpellbookDtu,cf.economy.spellbookDtu,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,spellbook-dtu,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-P12,SubtitlesTextScale,cf.audio.subtitles,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-P05,UiSounds,cf.audio.uiSounds,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,ui-sounds,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-G15,WorldMarketScreen,cf.economy.worldMarketScreen,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,world-market-screen,probe lambda calls mirror method; result stored on hello and rendered in panel
++CI-02,WorldMarketSparks,cf.economy.worldMarketSparks,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,world-market-sparks,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-03,WoundStates,cf.mature.woundStates,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A24,AmbientDensity,cf.world.ambientDensity,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,ambient-density,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A12,AttendEventObjective,cf.quest.attendEvent,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,attend-event,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C26,BestiaryRuinsHub,cf.play.bestiaryRuinsHub,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,bestiary-ruins-hub,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C27,BestiarySunderingTunya,cf.play.bestiarySunderingTunya,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,bestiary-sundering-tunya,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A10,BranchClueObjective,cf.quest.branchClue,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,branch-clue,probe lambda calls mirror method; result stored on hello and rendered in panel
++AU-04,CharacterCreatorModel,cf.play.characterCreator,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,character-creator,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A11,CraftObjectives,cf.quest.craftObjectives,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,craft-objectives,probe lambda calls mirror method; result stored on hello and rendered in panel
++MA-07,CreatureGore,cf.mature.creatureGore,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-F20,CreatureLocomotion,cf.anim.creatureLocomotion,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,creature-locomotion,probe lambda calls mirror method; result stored on hello and rendered in panel
++AN-06,CreatureRigAudit,cf.anim.creatureRigAudit,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++CP-05,CreaturesCompile,cf.content.creaturesCompile,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,creatures-compile,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A22,DialogueTrees,cf.quest.dialogueTrees,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,dialogue-trees,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-09,HeroArchetypes,cf.content.heroArchetypes,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,hero-archetypes,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A16,HubStories,cf.quest.hubStories,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,hub-stories,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-INT-01,InteriorGrammar,cf.content.interiorGrammar,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,interior-grammar,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-02,LivingLoop,cf.world.livingLoop,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,living-loop,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-07,MeshyPlacement,cf.content.meshyPlacement,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,meshy-placement,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A23,NpcSchedules,cf.world.npcSchedules,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A08,StealthObjective,cf.quest.stealthTraverse,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,stealth-objective,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A09,TimeWindowObjective,cf.quest.timeWindow,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C31,BossPresenter,cf.hud.bossPresenter,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-W21,CapitalInteriors,cf.content.capitalInteriors,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-04,GrokQuestImport,cf.content.grokQuestImport,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,grok-quest-import,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-06,HlodImpostor,cf.world.hlodImpostor,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,hlod-impostor,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-08,NavTiles,cf.world.navTiles,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",nav-tiles,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++WF-W24,RegionalRoads,cf.world.regionalRoads,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-INT-02,RoomProps,cf.content.roomProps,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",room-props,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W12,RuinsSettlements,cf.content.ruinsSettlements,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,ruins-settlements,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-07,ScatterInstancing,cf.world.scatterInstancing,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",scatter-instancing,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++WF-W23,StreetGrid,cf.world.streetGrid,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",street-grid,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W13,SunderingSettlements,cf.content.sunderingSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",sundering-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++WF-11,WaterCoasts,cf.world.waterCoasts,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,water-coasts,probe lambda calls mirror method; result stored on hello and rendered in panel
++CP-W26,WildernessPois,cf.content.wildernessPois,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C28,BestiaryCrimeGrid,cf.play.bestiaryCrimeGrid,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C29,BestiaryDawnFrontier,cf.play.bestiaryDawnFrontier,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",bestiary-dawn-frontier,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W15,CrimeSettlements,cf.content.crimeSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",crime-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W16,GridSettlements,cf.content.gridSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",grid-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-W34,HitchedWagon,cf.world.hitchedWagon,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",hitched-wagon,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C32,HollowWarden,cf.combat.hollowWarden,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",hollow-warden,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A30,HordeExtraction,cf.play.hordeExtraction,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",horde-extraction,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-W33,PackHorse,cf.world.packHorse,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",pack-horse,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AR-14,PrimReplacement,cf.assets.primReplacement,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++CP-W14,TunyaSettlements,cf.content.tunyaSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",tunya-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C30,BestiaryCrucibleSere,cf.play.bestiaryCrucibleSere,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",bestiary-crucible-sere,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W22,CapitalInteriorsPart2,cf.content.capitalInteriorsPart2,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",capital-interiors-part2,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W19,CrucibleSettlements,cf.content.crucibleSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",crucible-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W18,DawnSettlements,cf.content.dawnSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",dawn-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A28,FactionWarsVisible,cf.play.factionWarsVisible,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",faction-wars-visible,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W17,FrontierSettlements,cf.content.frontierSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",frontier-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-06,MainArc,cf.quest.mainArc,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++WF-W25,RegionalRoadsB,cf.world.regionalRoadsB,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",regional-roads-b,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W20,SereSettlements,cf.content.sereSettlements,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",sere-settlements,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C33,TideColossus,cf.combat.tideColossus,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",tide-colossus,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-W27,WildernessPoisB,cf.content.wildernessPoisB,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",wilderness-pois-b,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-C34,WorldBossSpawns,cf.play.worldBossSpawns,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AU-P06,AmbientAudioPerLand,cf.audio.ambientPerLand,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",ambient-audio-per-land,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CI-14,BlackMarketCrime,cf.economy.blackMarketCrime,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",black-market-crime,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CI-16,ConcordExchange,cf.economy.concordExchange,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",concord-exchange,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-W35,GroundVehicles,cf.vehicle.groundVehicles,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",ground-vehicles,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CI-10,GuildHalls,cf.city.guildHalls,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",guild-halls,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-07,JobsOccupations,cf.world.jobsOccupations,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",jobs-occupations,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A18,LandChainsCrimeGrid,cf.quest.crimeGridChains,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",land-chains-crime-grid,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A20,LandChainsCrucibleTunyaSere,cf.quest.crucibleTunyaSereChains,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",land-chains-crucible-tunya-sere,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A17,LandChainsFrontierRuins,cf.quest.frontierRuinsChains,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-A19,LandChainsSunderingDawn,cf.quest.sunderingDawnChains,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",land-chains-sundering-dawn,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++WF-13,LegacyRingRetirement,cf.world.legacyRingRetirement,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++SY-05,MountsPerLand,cf.vehicle.mountsPerLand,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",mounts-per-land,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AU-01,MusicSourcing,cf.audio.musicSourcing,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++MA-09,RatingSelfAssessment,cf.mature.ratingSelfAssessment,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++SY-08,WorldLawMechanics,cf.world.worldLawMechanics,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",worldlaw-mechanics,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++MU-02,AntiCheatBasics,cf.net.antiCheat,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,anti-cheat-basics,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-09,AoiInterest,cf.net.aoiInterest,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-M05,ChatPanel,cf.social.chatPanel,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++GATE-6,Gate6Checklist,cf.net.gate6Checklist,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++MU-01,LoadBots,cf.net.loadBots,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++WF-10,MovementAuthority,cf.net.movementAuthority,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-05,OverflowInstances,cf.net.overflowInstances,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,overflow-instances,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-M08,PartyDungeon,cf.social.partyDungeon,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,party-dungeon,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-M07,PartyHud,cf.ui.partyHud,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,party-hud,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-M06,PartyInvite,cf.social.partyInvite,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++MU-M09,PresenceVisibility,cf.net.presenceVisibility,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,,probe lambda calls mirror method; result stored on hello and rendered in panel
++MU-M04,RemoteCombat,cf.combat.remotePresentation,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++MU-M10,TwoClientTest,cf.net.twoClientTest,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++AU-03,AccessibilityAudit,cf.ui.accessibilityAudit,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",accessibility-audit,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++PF-08,CloudStreamingSpike,cf.perf.cloudStreamingSpike,library,"library-by-design: listed in ConcordiaSystemPanel, no gameplay claim",,"library-by-design; named consumer, no gameplay claim"
++CP-11,CompanionsContent,cf.content.companionsContent,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-03,DungeonRoster,cf.play.dungeonRoster,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",dungeon-roster,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AU-02,Localization,cf.ui.localization,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",localization,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++CP-12,RaidRoster,cf.content.raidRoster,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++AD-04,Raids,cf.play.raids,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",raids,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-G08,Containers,cf.gear.containers,construct-property,ConcordiaSystemPanel InvokeDescriptor (construct + result rendered),containers,constructs mirror instance and reads/calls; result rendered
++SY-G09,ForgePanel,cf.gear.forgePanel,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,forge-panel,probe lambda calls mirror method; result stored on hello and rendered in panel
++SY-C37,Spellcasting,cf.combat.spellcasting,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,spellcasting,probe lambda calls mirror method; result stored on hello and rendered in panel
++WF-W02,HubMetro,cf.hub.metro,method-invoke,ConcordiaSystemPanel InvokeDescriptor (method result rendered) + OnHello result stored,hub-metro,probe lambda calls mirror method; result stored on hello and rendered in panel
++AD-A27,CrimeHeat,cf.play.crimeHeat,descriptor-const,"ConcordiaSystemPanel descriptor display (descriptor data, not behaviour); server op via concordia:system where catalogued",crime-heat,"const/property mirror exposes no method; reclassified descriptor data, not behaviour invocation"
++SY-06,VehicleMeshPipeline,cf.vehicle.meshPipeline,library,"library: vehicle mesh pipeline record; meshes honest-missing, no runtime claim",,"library-by-design; named consumer, no gameplay claim"
+diff --git a/scripts/concordia/integration-phase4.test.mjs b/scripts/concordia/integration-phase4.test.mjs
+index 258c2d473d..f1408f336e 100644
+--- a/scripts/concordia/integration-phase4.test.mjs
++++ b/scripts/concordia/integration-phase4.test.mjs
+@@ -96,9 +96,9 @@ const CASES = {
+     ["lockout", { raidId: "raid:tide_colossus", nowMs: 1000 }]] },
+ };
+ 
+-test("catalog: exactly 11 Phase-4 systems, prior 114 intact, total 125, library/test-only excluded", () => {
++test("catalog: exactly 11 Phase-4 systems, prior 114 intact, total 136, library/test-only excluded", () => {
+   const catalog = concordiaSystemCatalog();
+-  assert.equal(catalog.length, 125);
++  assert.equal(catalog.length, 136);
+   const byPhase = (p) => catalog.filter((s) => s.phase === p);
+   assert.equal(byPhase(1).length, 37);
+   assert.equal(byPhase(2).length, 22);
+diff --git a/scripts/concordia/integration-phase5.test.mjs b/scripts/concordia/integration-phase5.test.mjs
+index f3741826d5..8a09f33d9f 100644
+--- a/scripts/concordia/integration-phase5.test.mjs
++++ b/scripts/concordia/integration-phase5.test.mjs
+@@ -288,8 +288,8 @@ test("status sweep ledger validation (when BATCHES-status.csv present beside wt)
+   }
+   assert.equal(counts["done-headless"] + counts["partial-headless"]
+     + counts["partial-blocked"], 270);
+-  assert.deepEqual(counts, { "done-headless": 217,
+-    "partial-headless": 52, "partial-blocked": 1 });
++  assert.deepEqual(counts, { "done-headless": 203,
++    "partial-headless": 66, "partial-blocked": 1 }); // Pass 2 relabels: 14 done->partial, total 270
+   const byId = new Map(rows.map((r) => [r[idIdx], r[resIdx]]));
+   for (const id of ["SY-01", "PF-05", "WF-08", "AD-04", "CP-12"])
+     assert.match(byId.get(id), /^partial-headless /, id);
+diff --git a/scripts/concordia/integration-phase6.test.mjs b/scripts/concordia/integration-phase6.test.mjs
+index a281044466..146c707b6d 100644
+--- a/scripts/concordia/integration-phase6.test.mjs
++++ b/scripts/concordia/integration-phase6.test.mjs
+@@ -16,12 +16,14 @@
+ //    imported by the PF-05 measurement module (itself listed).
+ // 2. C# Aura orphan closure, filename-stem basis: every Aura/*.cs
+ //    class name is referenced by non-test C# (composition
+-//    descriptors cover the 183 inventory classes: 62+31+70+20,
+-//    14 library + 169 wire probes invoking behaviour beyond typeof).
++//    descriptors cover the inventory classes: Phase1-4 183 =
++//    62+31+70+20 (112 method-invoke + 1 construct-property + 56
++//    descriptor-const + 14 library; Pass 2 recount, const mirrors
++//    are descriptor data not behaviour), Phase5 +6 = 189 total.
+ // 3. Flag parity/defaults: JS hello flags == C# ConcordiaFlags
+-//    constants == C# Defaults == env mappings (229 each); the only
++//    constants == C# Defaults == env mappings (230 each); the only
+ //    default-true flags are cf.anim.locomotionPolish +
+-//    cf.net.livingHub; catalog = 125 systems (37+22+55+11), unique
++//    cf.net.livingHub; catalog = 136 systems (37+22+55+11+11), unique
+ //    ids/flags, every catalog flag in hello + env, none default-on.
+ // 4. Grep invariants: no hardcoded node_modules path in concordia
+ //    pins (test-deps.mjs helper comment excepted); no nonzero
+@@ -168,7 +170,7 @@ test("C# Aura classes: 0 orphans filename-basis; descriptors 183 = 62+31+70+20,
+   }
+ });
+ 
+-test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true", () => {
++test("flag parity 230 JS == C# consts == C# defaults == env; only 2 default-true", () => {
+   const ub = read(path.join(ROOT, "server/lib/unity-bridge.js"));
+   const helloBlock = ub.split("CONCORDIA_HELLO_FLAGS = Object.freeze({")[1]
+     .split("});")[0];
+@@ -185,13 +187,13 @@ test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true
+   const defaults = [...defaultsBlock.matchAll(/\{\s*(\w+),\s*(true|false)\s*\}/g)]
+     .map((m) => [consts[m[1]], m[2] === "true"]);
+ 
+-  assert.equal(Object.keys(hello).length, 229);
+-  assert.equal(Object.keys(env).length, 229);
+-  assert.equal(Object.keys(consts).length, 229);
+-  assert.equal(defaults.length, 229);
++  assert.equal(Object.keys(hello).length, 230);
++  assert.equal(Object.keys(env).length, 230);
++  assert.equal(Object.keys(consts).length, 230);
++  assert.equal(defaults.length, 230);
+   assert.deepEqual(Object.keys(env).sort(), Object.keys(hello).sort());
+   assert.deepEqual(Object.values(consts).sort(), Object.keys(hello).sort());
+-  assert.equal(new Set(Object.values(env)).size, 229, "env names unique");
++  assert.equal(new Set(Object.values(env)).size, 230, "env names unique");
+   const trueHello = Object.keys(hello).filter((k) => hello[k]).sort();
+   assert.deepEqual(trueHello,
+     ["cf.anim.locomotionPolish", "cf.net.livingHub"]);
+@@ -205,14 +207,14 @@ test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true
+     assert.equal(hello[f], false, `${f} must default off`);
+ });
+ 
+-test("catalog 125 = 37+22+55+11, unique ids/flags, all flags in hello+env, none default-on", () => {
++test("catalog 136 = 37+22+55+11+11, unique ids/flags, all flags in hello+env, none default-on", () => {
+   const catalog = concordiaSystemCatalog();
+-  assert.equal(catalog.length, 125);
++  assert.equal(catalog.length, 136);
+   const byPhase = {};
+   for (const s of catalog) byPhase[s.phase] = (byPhase[s.phase] || 0) + 1;
+-  assert.deepEqual(byPhase, { 1: 37, 2: 22, 3: 55, 4: 11 });
+-  assert.equal(new Set(catalog.map((s) => s.id)).size, 125);
+-  assert.equal(new Set(catalog.map((s) => s.flag)).size, 125);
++  assert.deepEqual(byPhase, { 1: 37, 2: 22, 3: 55, 4: 11, 5: 11 });
++  assert.equal(new Set(catalog.map((s) => s.id)).size, 136);
++  assert.equal(new Set(catalog.map((s) => s.flag)).size, 136);
+   const ub = read(path.join(ROOT, "server/lib/unity-bridge.js"));
+   const helloBlock = ub.split("CONCORDIA_HELLO_FLAGS = Object.freeze({")[1]
+     .split("});")[0];
+diff --git a/scripts/concordia/pass2-client-adoption.test.mjs b/scripts/concordia/pass2-client-adoption.test.mjs
+new file mode 100644
+index 0000000000..66aad34249
+--- /dev/null
++++ b/scripts/concordia/pass2-client-adoption.test.mjs
+@@ -0,0 +1,167 @@
++// Concordia Pass 2 pin: client adoption + honesty closure.
++// Fail-before: run against head 6b6eccecf4 this file failed 6/6
++// (no Unity concordia:system sender, no consumers, 229 flags, no
++// descriptor kinds/inventory, thin tickets uncatalogued, gamepad/
++// healthbar unwired). Pass-after pins the closure headless-side;
++// C# compile/EditMode/PlayMode remain proof-blocked-runner/editor.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { concordiaSystemCatalog, dispatchConcordiaSystem }
++  from "../../server/lib/concordia-integration-index.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
++const S = "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/";
++
++test("client sends concordia:system over existing socket, flag-gated, correlated", () => {
++  const client = read(S + "ConcordClient.cs");
++  assert.match(client, /SendEvt\("concordia:system"/);
++  assert.match(client, /SendEvt\("concordia:systems"/);
++  assert.match(client, /concordia:system:result/);
++  assert.match(client, /concordia:systems:result/);
++  assert.match(client, /NetSystemClient/);
++  assert.match(client, /no_gateway/);
++  assert.match(client, /flag_off/);
++  assert.match(client, /timeout/);
++  // No parallel socket: the sender lives on ConcordClient itself.
++  assert.doesNotMatch(read(S + "Aura/ConcordiaSystemClient.cs"),
++    /ClientWebSocket|new WebSocket/);
++  const sys = read(S + "Aura/ConcordiaSystemClient.cs");
++  assert.doesNotMatch(sys, /\\"userId\\":/);
++  assert.doesNotMatch(sys, /\\"buyerId\\":/);
++  assert.match(sys, /requestId/);
++  assert.match(sys, /unknown_system/);
++  // Wire shape keys exactly as gateway reads them.
++  for (const k of ["system", "action", "worldId", "requestId", "input"])
++    assert.ok(sys.includes('\\"' + k + '\\":'), k);
++});
++
++test("slice consumers use responses (lines + raw bodies applied)", () => {
++  const cons = read(S + "Aura/ConcordiaSystemConsumers.cs");
++  for (const id of ["hub-vendors", "creator-storefronts", "quest-journal",
++    "quest-tracker", "quest-sync", "swing-registry", "combat-events",
++    "rest-retry"])
++    assert.ok(cons.includes(id), id);
++  for (const field of ["VendorLine", "StorefrontLine", "QuestLine",
++    "CombatLine", "PlayerLine", "ConnectionLine", "VendorRaw",
++    "StorefrontRaw", "QuestRaw"])
++    assert.ok(cons.includes(field), field);
++  // Quest ack response drives the autosave trigger; combat ack is
++  // recorded-not-applied by name (P0-14).
++  assert.match(cons, /QuestSync\.OnAck/);
++  assert.match(cons, /ack recorded, not applied \(P0-14\)/);
++  const panel = read(S + "Aura/ConcordiaSystemPanel.cs");
++  assert.match(panel, /InvokeCatalog/);
++  assert.match(panel, /FetchCatalog/);
++  assert.match(panel, /ResultLine/);
++  assert.match(panel, /KindLabel/);
++});
++
++test("flag parity 230 exact, master default OFF", () => {
++  const bridge = read("server/lib/unity-bridge.js");
++  const flagsCs = read(S + "Aura/ConcordiaFlags.cs");
++  const hello = [...bridge.matchAll(/'(cf\.[a-zA-Z0-9.]+)':\s*(?:true|false)/g)].map(m => m[1]);
++  const env = [...bridge.matchAll(/'(cf\.[a-zA-Z0-9.]+)':\s*'[A-Z][A-Z0-9_]*'/g)].map(m => m[1]);
++  const consts = [...flagsCs.matchAll(/=\s*"(cf\.[a-zA-Z0-9.]+)";/g)].map(m => m[1]);
++  const defaults = [...flagsCs.matchAll(/\{\s*\w+,\s*(?:true|false)\s*\}/g)];
++  for (const [n, a] of [["hello", hello], ["env", env], ["consts", consts]])
++    assert.equal(new Set(a).size, 230, n + "=" + new Set(a).size);
++  assert.equal(defaults.length, 230, "defaults=" + defaults.length);
++  assert.ok(hello.includes("cf.net.systemClient"));
++  assert.match(flagsCs, /\{\s*NetSystemClient,\s*false\s*\}/);
++  assert.match(bridge, /'cf\.net\.systemClient': false/);
++});
++
++test("descriptor kinds classified; inventory recount exact; unexplained const 0", () => {
++  const comp = read(S + "Aura/ConcordiaAuraComposition.cs");
++  assert.match(comp, /ProbeKind/);
++  assert.match(comp, /LastProbeResults/);
++  assert.doesNotMatch(comp, /discarded/i);
++  const inv = read("docs/concordia/CLIENT-ADOPTION-INVENTORY.csv")
++    .trim().split("\n");
++  assert.equal(inv.length - 1, 189, "inventory rows");
++  const kinds = {};
++  for (const line of inv.slice(1)) {
++    const kind = line.split(",")[3];
++    kinds[kind] = (kinds[kind] || 0) + 1;
++  }
++  assert.deepEqual(kinds, {
++    "method-invoke": 115, "construct-property": 2,
++    "descriptor-const": 57, "library": 15,
++  });
++  const unexplained = inv.slice(1).filter(l =>
++    /,descriptor-const,/.test(l)
++    && !/ConcordiaSystemPanel|VendorPanel|StorefrontPanel/.test(l));
++  assert.equal(unexplained.length, 0, unexplained.join("\n"));
++  // Every inventory row names a consumer.
++  for (const line of inv.slice(1))
++    assert.ok(line.split(",").length >= 7, line);
++});
++
++test("catalog 136; thin + sweep + slice systems present; dispatch contract", async () => {
++  const catalog = concordiaSystemCatalog();
++  assert.equal(catalog.length, 136);
++  const ids = new Set(catalog.map(s => s.id));
++  for (const id of ["enemy-health-bar", "interior-grammar",
++    "ruins-settlements", "hollow-warden", "hub-vendors",
++    "creator-storefronts", "containers", "forge-panel",
++    "spellcasting", "hub-metro", "crime-heat"])
++    assert.ok(ids.has(id), id);
++  const flags = {};
++  for (const s of catalog) flags[s.flag] = true;
++  const d = (system, action, input = {}, f = flags, userId = "u1") =>
++    dispatchConcordiaSystem({ db: null, userId, worldId: "concordia-hub",
++      system, action, input, flags: f });
++  // Client request shape (system/action/input) reaches real ops.
++  const vendor = await d("hub-vendors", "catalog");
++  assert.equal(vendor.ok, true);
++  assert.ok(vendor.vendors.length >= 3);
++  const quote = await d("hub-vendors", "quote",
++    { npcId: "merchant_01", itemId: "stone", quantity: 2 });
++  assert.equal(quote.ok, true);
++  assert.equal(quote.currency, "sparks");
++  // Flag-off / unknown refuse by name; module never runs.
++  assert.equal((await d("hub-vendors", "catalog", {}, {})).reason, "flag_off");
++  assert.equal((await d("nope", "x")).reason, "unknown_system");
++  assert.equal((await d("hub-vendors", "nope")).reason, "unknown_action");
++  assert.equal((await d("hub-vendors", "catalog", {}, flags, null)).reason,
++    "auth_required");
++  // Identity spoof in input is never trusted (crime-heat entity).
++  const heat = await d("crime-heat", "event",
++    { amount: 5, entityId: "victim", userId: "victim" });
++  assert.equal(heat.entityId, "u1");
++  // Storefront without db refuses honestly; no invented listings.
++  assert.equal((await d("creator-storefronts", "list")).reason,
++    "db_unavailable");
++  // Thin-ticket ops behave.
++  assert.equal((await d("enemy-health-bar", "derive",
++    { hp: 40, maxHp: 80 })).fraction, 0.5);
++  assert.equal((await d("enemy-health-bar", "derive", {})).visible, false);
++  const warden = await d("hollow-warden", "create", { partySize: 1 });
++  assert.equal(warden.ok, true);
++  const hit = await d("hollow-warden", "hit",
++    { damage: 10, userId: "victim" });
++  assert.equal(hit.ok, true);
++  assert.ok(hit.hp < warden.encounter.maxHp);
++  assert.equal((await d("forge-panel", "panel", {})).empty, true);
++  const metro = await d("hub-metro", "derive", {});
++  assert.equal(metro.ok, true);
++  assert.ok(metro.counts.districts > 0);
++});
++
++test("gamepad + healthbar + rest-retry client wiring", () => {
++  const player = read(S + "ConcordiaPlayer.cs");
++  assert.match(player, /GamepadLook\.LookDelta/);
++  assert.match(player, /InputGamepadLook/);
++  assert.match(player, /GamepadSensitivity/);
++  const hud = read(S + "ConcordiaHUD.cs");
++  assert.match(hud, /EnemyHealthBar\.Fraction/);
++  assert.match(hud, /ConcordiaSystemConsumers\.ConnectionLine/);
++  assert.match(hud, /ConcordiaSystemConsumers\.SystemLine/);
++  const rest = read(S + "Aura/Net/ConcordRest.cs");
++  assert.match(rest, /RestRetryPolicy\.ShouldRetry/);
++  assert.match(rest, /NetRestRetry/);
++});
+diff --git a/server/lib/concordia-integration-index.js b/server/lib/concordia-integration-index.js
+index 4bb988cb8a..4fe8528306 100644
+--- a/server/lib/concordia-integration-index.js
++++ b/server/lib/concordia-integration-index.js
+@@ -14,6 +14,7 @@ import "./concordia-integration-phase1.js";
+ import "./concordia-integration-phase2.js";
+ import "./concordia-integration-phase3.js";
+ import "./concordia-integration-phase4.js";
++import "./concordia-integration-phase5.js"; // Pass 2 catalog closure
+ 
+ export {
+   registerConcordiaSystem,
+diff --git a/server/lib/concordia-integration-phase5.js b/server/lib/concordia-integration-phase5.js
+new file mode 100644
+index 0000000000..daac39ae34
+--- /dev/null
++++ b/server/lib/concordia-integration-phase5.js
+@@ -0,0 +1,329 @@
++// server/lib/concordia-integration-phase5.js
++//
++// Pass 2 catalog closure (re-audit defects 1+3): the slice systems
++// the Unity client now consumes by name (hub-vendors,
++// creator-storefronts), the four thin-done tickets that were done
++// but not catalogued (SY-C14, CP-INT-01, CP-W12, SY-C32), and the
++// five B6-B16 sweep systems with real server behaviour but no
++// catalog row (SY-G08, SY-G09, SY-C37, WF-W02, AD-A27). SY-06 stays
++// library (asset pipeline, meshes honest-missing) — no catalog row
++// dressed as gameplay.
++//
++// Same rules as phases 1-4: flag-gated by the consumer (flag_off,
++// module never runs), authenticated user injected as ctx.userId
++// (payload identity never trusted — storefront buyer and crime-heat
++// entity are ctx.userId, prices looked up server-side), money off
++// (consumer guard; storefront record-only, vendor quote moves
++// nothing, Sparks debit stays the existing REST buy route).
++import { readFileSync } from "fs";
++import { registerConcordiaSystem } from "./concordia-system-consumer.js";
++import { npcVendorCatalog, npcShopQuote } from "../routes/npc-shop.js";
++import { getBalances } from "./currency.js";
++import { searchArtifacts, purchaseArtifact, getArtifact }
++  from "../economy/creative-marketplace.js";
++import { royaltyCascadePreview } from "./storefront-record.js";
++import { deriveHealthBar, deriveHealthBars } from "./concordia-health-bar.js";
++import { generateInterior, validateInterior }
++  from "./concordia-interior-grammar.js";
++import { buildLandSettlements, ANCHOR_SERVICE }
++  from "./concordia-ruins-settlements.js";
++import { bossRegistry, createWardenEncounter, wardenPresenter,
++  applyWardenHit } from "./concordia-hollow-warden.js";
++import { createContainer, containerView, transfer }
++  from "./concordia-containers.js";
++import { buildForgePanel, normalizeRecipe } from "./concordia-forge-panel.js";
++import { normalizeSpell, createCaster, cast } from "./concordia-spellcasting.js";
++import { deriveMetro, validateMetro } from "./concordia-hub-metro.js";
++import { crimeHeatEvent, crimeHeatState, clearCrimeHeat }
++  from "./concordia-crime-heat.js";
++
++const bad = (field) => ({ ok: false, reason: "invalid_input", field });
++const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
++const isArr = Array.isArray;
++const nowOf = (ctx, input) => (Number.isFinite(input.nowMs) ? input.nowMs : ctx.now);
++function stateful(ctx, key, factory) {
++  if (!ctx.state.has(key)) ctx.state.set(key, factory());
++  return ctx.state.get(key);
++}
++const needDb = (ctx) => (ctx.db ? null
++  : { ok: false, reason: "db_unavailable",
++      note: "this system reads/writes server tables; no db in dispatch ctx, refusing rather than inventing state" });
++function reg(id, ticket, flag, operations) {
++  registerConcordiaSystem({ id, ticket, flag, phase: 5, operations });
++}
++const op = (run) => ({ run });
++
++// ---- Slice: vendor + storefront (CI-03 / CI-04) --------------------
++
++reg("hub-vendors", "CI-03", "cf.econ.vendors", {
++  // Real NPC_SHOPS records, same rows as GET /api/npc-shop/catalog.
++  catalog: op(() => {
++    const vendors = npcVendorCatalog();
++    return { ok: true, enabled: true, currency: "sparks", vendors,
++      count: vendors.length };
++  }),
++  shop: op((ctx, input) => {
++    if (typeof input.npcId !== "string") return bad("npcId");
++    const shop = npcVendorCatalog().find((v) => v.id === input.npcId);
++    if (!shop) return { ok: false, reason: "shop_not_found" };
++    // Sparks balance is the authenticated user's own, or honestly
++    // null without a db — never an invented 0.
++    let sparks = null;
++    if (ctx.db) {
++      try { sparks = getBalances(ctx.db, ctx.userId).sparks; }
++      catch { sparks = null; }
++    }
++    return { ok: true, shop, sparks,
++      sparksNote: sparks === null ? "balance-unavailable-no-db" : null };
++  }),
++  // Quote only (scarcity-priced, same math as buy); debit stays REST.
++  quote: op((ctx, input) => {
++    if (typeof input.npcId !== "string" || typeof input.itemId !== "string")
++      return bad("npcId/itemId");
++    return npcShopQuote(ctx.db, { npcId: input.npcId,
++      itemId: input.itemId, quantity: input.quantity ?? 1 });
++  }),
++});
++
++reg("creator-storefronts", "CI-04", "cf.econ.stores", {
++  list: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    const limit = Number.isInteger(input.limit)
++      ? Math.min(100, Math.max(1, input.limit)) : 50;
++    const r = searchArtifacts(ctx.db, {
++      creatorId: typeof input.creatorId === "string" && input.creatorId
++        ? input.creatorId : undefined,
++      limit, offset: 0 });
++    return { ok: true, items: r.items, total: r.total,
++      moneyOff: true,
++      note: "listings are real creative_artifacts rows; purchases record intent only while money is off" };
++  }),
++  // Buyer is ctx.userId; price/tier resolved server-side by
++  // purchaseArtifact. Money off + stores env on = record-only
++  // intent (price-0 recorded free); otherwise its named refusal.
++  recordIntent: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.artifactId !== "string" || !input.artifactId)
++      return bad("artifactId");
++    const r = purchaseArtifact(ctx.db, { buyerId: ctx.userId,
++      artifactId: input.artifactId,
++      tier: typeof input.tier === "string" ? input.tier : undefined });
++    return r.ok ? { ...r, ccMoved: 0 } : r;
++  }),
++  // Labelled estimate from the DB row's own price; client-supplied
++  // price is ignored by construction (never read).
++  preview: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.artifactId !== "string") return bad("artifactId");
++    const artifact = getArtifact(ctx.db, input.artifactId);
++    if (!artifact) return { ok: false, reason: "artifact_not_found" };
++    const price = Number.isFinite(artifact.price) ? artifact.price : null;
++    if (price === null) return { ok: false, reason: "invalid_price" };
++    return { ok: true, artifactId: input.artifactId, listedPrice: price,
++      royaltyCascadePreview: royaltyCascadePreview(price), ccMoved: 0 };
++  }),
++});
++
++// ---- Thin-done catalog closure -------------------------------------
++
++reg("enemy-health-bar", "SY-C14", "cf.hud.enemyHealthBars", {
++  // Server hp/maxHp in, bar derivation out; missing hp hides the
++  // bar by name. Client HUD uses the C# mirror for the live dummy.
++  derive: op((ctx, input) => ({ ok: true, ...deriveHealthBar({
++    hp: input.hp, maxHp: input.maxHp,
++    previousHp: Number.isFinite(input.previousHp) ? input.previousHp : null,
++    showAtFull: input.showAtFull === true }) })),
++  deriveMany: op((ctx, input) => {
++    if (!isArr(input.targets)) return bad("targets");
++    const bars = deriveHealthBars(input.targets,
++      { showAtFull: input.showAtFull === true });
++    return { ok: true, bars, count: bars.length };
++  }),
++});
++
++reg("interior-grammar", "CP-INT-01", "cf.content.interiorGrammar", {
++  // Generated layout DATA from real ROOM_TEMPLATES; explicitly not
++  // a placed scene (runner placement proof-blocked-runner).
++  generate: op((ctx, input) => generateInterior({
++    seed: Number.isFinite(input.seed) ? input.seed : 1,
++    roomKinds: isArr(input.roomKinds) ? input.roomKinds : [] })),
++  validate: op((ctx, input) => {
++    if (!isObj(input.layout)) return bad("layout");
++    return validateInterior(input.layout);
++  }),
++});
++
++reg("ruins-settlements", "CP-W12", "cf.content.ruinsSettlements", {
++  // Settlement SPEC derivation from caller-supplied compiled specs
++  // (CP-01 rows); services only from anchor kinds present. Output
++  // is spec data, not a placed scene.
++  build: op((ctx, input) => {
++    if (!isArr(input.specs)) return bad("specs");
++    return buildLandSettlements(input.specs, {
++      land: typeof input.land === "string" ? input.land : null,
++      expectedCount: Number.isInteger(input.expectedCount)
++        ? input.expectedCount : null,
++      npcs: isArr(input.npcs) ? input.npcs : [] });
++  }),
++  service: op((ctx, input) => {
++    if (typeof input.anchorKind !== "string") return bad("anchorKind");
++    return { ok: true, anchorKind: input.anchorKind,
++      service: ANCHOR_SERVICE[input.anchorKind] ?? null,
++      note: ANCHOR_SERVICE[input.anchorKind]
++        ? null : "unmapped anchor kind; no service invented" };
++  }),
++});
++
++reg("hollow-warden", "SY-C32", "cf.combat.hollowWarden", {
++  registry: op(() => ({ ok: true, ...bossRegistry() })),
++  // Encounter state is per-(system,user,world) session state;
++  // authored baseHp/phases from DUNGEON_ENCOUNTERS, never invented.
++  create: op((ctx, input) => {
++    const r = createWardenEncounter({
++      partySize: Number.isInteger(input.partySize) ? input.partySize : 1,
++      healthMul: Number.isFinite(input.healthMul) ? input.healthMul : 1 });
++    if (!r.ok) return r;
++    ctx.state.set("encounter", r.encounter);
++    return { ok: true, encounter: r.encounter,
++      presenter: wardenPresenter(r.encounter),
++      stateKind: "per-session consumer state; persistence caller-side" };
++  }),
++  // Attacker is ctx.userId; damage server-validated against the
++  // shared cap by the module (over-cap rejected whole).
++  hit: op((ctx, input) => {
++    const enc = ctx.state.get("encounter");
++    if (!enc) return { ok: false, reason: "no_encounter",
++      note: "create the encounter first; no boss state invented" };
++    if (!Number.isFinite(input.damage)) return bad("damage");
++    const r = applyWardenHit(enc, { userId: ctx.userId, damage: input.damage });
++    return r.ok ? { ...r, presenter: wardenPresenter(enc) } : r;
++  }),
++  present: op((ctx) => {
++    const enc = ctx.state.get("encounter");
++    if (!enc) return { ok: false, reason: "no_encounter" };
++    return { ok: true, presenter: wardenPresenter(enc) };
++  }),
++});
++
++// ---- B6-B16 sweep: real behaviour, previously uncatalogued ---------
++
++reg("containers", "SY-G08", "cf.gear.containers", {
++  // Capacity caller-supplied (no canon size); containers live in
++  // per-session state keyed by id. Persistence stays caller-db.
++  create: op((ctx, input) => {
++    const r = createContainer({ id: input.id, capacity: input.capacity,
++      rows: isArr(input.rows) ? input.rows : [] });
++    if (!r.ok) return r;
++    stateful(ctx, "containers", () => new Map()).set(r.container.id, r.container);
++    return { ok: true, view: containerView(r.container),
++      stateKind: "per-session consumer state; persistence caller-side" };
++  }),
++  view: op((ctx, input) => {
++    const c = stateful(ctx, "containers", () => new Map()).get(input.id);
++    if (!c) return { ok: false, reason: "unknown_container" };
++    return { ok: true, view: containerView(c) };
++  }),
++  transfer: op((ctx, input) => {
++    const map = stateful(ctx, "containers", () => new Map());
++    const from = map.get(input.fromId);
++    const to = map.get(input.toId);
++    if (!from || !to) return { ok: false, reason: "unknown_container" };
++    if (typeof input.itemId !== "string") return bad("itemId");
++    const r = transfer(from, to, { itemId: input.itemId,
++      quantity: input.quantity ?? 1 });
++    return r.ok ? { ...r, from: containerView(from), to: containerView(to) } : r;
++  }),
++});
++
++reg("forge-panel", "SY-G09", "cf.gear.forgePanel", {
++  // Recipes/inventory are caller-supplied real rows (crafting API
++  // shapes); empty in = honest empty panel, nothing invented.
++  panel: op((ctx, input) => buildForgePanel({
++    recipes: isArr(input.recipes) ? input.recipes : [],
++    inventoryRows: isArr(input.inventoryRows) ? input.inventoryRows : [] })),
++  normalize: op((ctx, input) => {
++    if (!isObj(input.recipe)) return bad("recipe");
++    return normalizeRecipe(input.recipe);
++  }),
++});
++
++reg("spellcasting", "SY-C37", "cf.combat.spellcasting", {
++  normalize: op((ctx, input) => {
++    const spell = normalizeSpell(isObj(input.spell) ? input.spell : null);
++    return spell ? { ok: true, spell }
++      : { ok: false, reason: "invalid_spell_row",
++          note: "spell rows must carry id, resource_bar mana|stamina, finite bar_cost (content/skills.json shape)" };
++  }),
++  // Caster is per-session state seeded from caller spell rows +
++  // pool; empty spellbook casts nothing and says so. Real mana
++  // substrate persistence is owed (named), pool is session state.
++  cast: op((ctx, input) => {
++    if (typeof input.spellId !== "string") return bad("spellId");
++    let caster = ctx.state.get("caster");
++    if (!caster || input.reset === true) {
++      caster = createCaster({
++        spells: isArr(input.spells) ? input.spells : [],
++        mana: isObj(input.mana) ? { ...input.mana } : null,
++        stamina: isObj(input.stamina) ? { ...input.stamina } : null });
++      ctx.state.set("caster", caster);
++    }
++    const r = cast(caster, input.spellId, {
++      nowMs: nowOf(ctx, input),
++      castMs: Number.isFinite(input.castMs) ? input.castMs : null,
++      origin: isObj(input.origin) ? input.origin : null,
++      direction: isObj(input.direction) ? input.direction : null,
++      projectileSpeed: Number.isFinite(input.projectileSpeed)
++        ? input.projectileSpeed : null });
++    return { ...r, casts: caster.casts,
++      stateKind: "per-session caster; mana substrate persistence owed" };
++  }),
++});
++
++function hubLayout(input) {
++  if (isObj(input.layout) && isArr(input.layout.buildings))
++    return { layout: input.layout, source: "caller-supplied layout rows" };
++  try {
++    const layout = JSON.parse(readFileSync(
++      "content/world/concordia-hub/city-layout.json", "utf8"));
++    if (layout && isArr(layout.buildings))
++      return { layout, source: "content/world/concordia-hub/city-layout.json" };
++  } catch { /* fall through to honest refusal */ }
++  return { layout: null, source: null };
++}
++
++reg("hub-metro", "WF-W02", "cf.hub.metro", {
++  // Derivation from the hub layout of record; table, not a built
++  // road/scene (placement is editor work, proof-blocked-editor).
++  derive: op((ctx, input) => {
++    const { layout, source } = hubLayout(input);
++    if (!layout) return { ok: false, reason: "layout_unavailable" };
++    return { ok: true, source, ...deriveMetro(layout) };
++  }),
++  validate: op((ctx, input) => {
++    const { layout, source } = hubLayout(input);
++    if (!layout) return { ok: false, reason: "layout_unavailable" };
++    return { ok: true, source, ...validateMetro(layout, deriveMetro(layout)) };
++  }),
++});
++
++reg("crime-heat", "AD-A27", "cf.play.crimeHeat", {
++  // Entity is always the authenticated user: a client cannot heat
++  // someone else. Amount caller-supplied (no crime-weight table
++  // invented; tuning-pending), substrate is authority-heat.
++  event: op((ctx, input) => crimeHeatEvent({
++    worldId: ctx.worldId ?? "concordia-hub", entityId: ctx.userId,
++    amount: input.amount, now: nowOf(ctx, input),
++    wantedLevel: Number.isFinite(input.wantedLevel) ? input.wantedLevel : 0,
++    standingScore: Number.isFinite(input.standingScore)
++      ? input.standingScore : null,
++    factionId: typeof input.factionId === "string" ? input.factionId : null })),
++  state: op((ctx, input) => ({ ok: true, ...crimeHeatState({
++    worldId: ctx.worldId ?? "concordia-hub", entityId: ctx.userId,
++    now: nowOf(ctx, input),
++    wantedLevel: Number.isFinite(input.wantedLevel) ? input.wantedLevel : 0 }) })),
++  clear: op((ctx) => {
++    clearCrimeHeat({ worldId: ctx.worldId ?? "concordia-hub",
++      entityId: ctx.userId });
++    return { ok: true, cleared: true, entity: "authenticated user" };
++  }),
++});
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index a6b2779fc7..8a97fb86a5 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -103,6 +103,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.combat.blockArc': false, // SY-C07 block frontal arc
+   'cf.combat.weaponSwitch': false, // SY-C05 weapon switching
+   'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
++  'cf.net.systemClient': false, // Pass2 Unity concordia:system client master gate
+   'cf.gear.inventoryModel': false, // SY-G01 inventory model
+   'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
+   'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
+@@ -335,6 +336,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.combat.blockArc': 'CONCORDIA_FF_COMBAT_BLOCK_ARC',
+   'cf.combat.weaponSwitch': 'CONCORDIA_FF_COMBAT_WEAPON_SWITCH',
+   'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
++  'cf.net.systemClient': 'CONCORDIA_FF_NET_SYSTEM_CLIENT',
+   'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
+   'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
+   'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',
+diff --git a/server/routes/npc-shop.js b/server/routes/npc-shop.js
+index c76263f82d..877961cbb5 100644
+--- a/server/routes/npc-shop.js
++++ b/server/routes/npc-shop.js
+@@ -52,6 +52,40 @@ export function vendorsEnabled(env = process.env) {
+   return v === "1" || v === "true" || v === "on";
+ }
+ 
++/** Pass 2: vendor catalog of record for the concordia:system
++ * hub-vendors op — same NPC_SHOPS rows the REST catalog serves. */
++export function npcVendorCatalog() {
++  return Object.entries(NPC_SHOPS).map(([id, shop]) => ({
++    id, name: shop.name, worldId: shop.worldId,
++    inventory: shop.inventory.map((i) => ({ ...i })),
++  }));
++}
++
++/** Pass 2: scarcity-priced Sparks quote, same math as the buy route
++ * (priceModulator bounded [0.75,1.5], flat 1.0 without db/cache).
++ * Quote moves nothing; the buy route remains the only debit. */
++export function npcShopQuote(db, { npcId, itemId, quantity = 1 } = {}) {
++  const shop = NPC_SHOPS[npcId];
++  if (!shop) return { ok: false, reason: "shop_not_found" };
++  const item = shop.inventory.find((i) => i.id === itemId);
++  if (!item) return { ok: false, reason: "item_not_in_shop" };
++  if (!Number.isInteger(quantity) || quantity < 1)
++    return { ok: false, reason: "invalid_quantity" };
++  if (quantity > item.quantity)
++    return { ok: false, reason: "insufficient_stock", stock: item.quantity };
++  let scarcityMult = 1.0;
++  if (db) {
++    try { scarcityMult = priceModulator(db, shop.worldId, item.resourceKind || item.id); }
++    catch { scarcityMult = 1.0; }
++  }
++  const unitPrice = Math.max(1, Math.round(item.price * scarcityMult));
++  return { ok: true, npcId, itemId, name: item.name, quantity,
++    unitPrice, basePrice: item.price,
++    scarcityMult: Math.round(scarcityMult * 100) / 100,
++    totalCost: unitPrice * quantity, currency: "sparks",
++    note: "quote only; Sparks debit stays POST /api/npc-shop/:npcId/buy" };
++}
++
+ export default function createNPCShopRouter({ requireAuth, db }) {
+   const router = Router();
+   const auth = typeof requireAuth === "function" && requireAuth.length === 0 ? requireAuth() : requireAuth;
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index c2d351d029..54d6b2b069 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -69,6 +69,7 @@ const EXPECTED_FLAGS = {
+   "cf.combat.blockArc": false, // SY-C07
+   "cf.combat.weaponSwitch": false, // SY-C05
+   "cf.net.restRetry": false, // SY-G05
++  "cf.net.systemClient": false, // Pass 2 client master gate
+   "cf.gear.inventoryModel": false, // SY-G01
+   "cf.gear.equipmentSlots": false, // SY-G03
+   "cf.gear.tooltips": false, // SY-G04

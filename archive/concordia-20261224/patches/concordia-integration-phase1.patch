@@ -1,0 +1,1297 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs
+new file mode 100644
+index 0000000000..b255d9e984
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs
+@@ -0,0 +1,104 @@
++using System;
++using System.Collections.Generic;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Concordia integration Phase 1 (B4-B7): descriptors for all 62
++    /// Phase-1 Aura classes (60 wire + 2 library-by-design). Every Probe
++    /// actually invokes class behaviour with safe probe inputs (static
++    /// method call, const/property read, or instance construct + call) —
++    /// typeof-only descriptors do not count. Probes run only from
++    /// ConcordiaAuraComposition.OnHello when the descriptor flag is on;
++    /// library descriptors are listed, never probed as gameplay.
++    /// Vendor/Storefront panel behaviour is Phase 2: their descriptors
++    /// here only read the Enabled gate; panel wiring stays EnsurePanels.
++    /// Mature probes use safest inputs (gore off / hub suppression), so a
++    /// probe can never present gore. Flag per descriptor verified against
++    /// ConcordiaFlags constants (Ragdoll = MatureRagdolls, not Mature).
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        static Descriptor D(string ticket, string flag, Type type,
++            Func<object> probe, bool library)
++        {
++            return new Descriptor
++            {
++                Ticket = ticket,
++                Flag = flag,
++                SystemType = type,
++                Probe = probe,
++                Consumer = library
++                    ? "library-by-design: listed disabled, no gameplay claim"
++                    : "ConcordiaAuraComposition.OnHello probe (hello + HUD debug line)",
++                Library = library,
++            };
++        }
++
++        static partial void AddPhase1(List<Descriptor> systems)
++        {
++            systems.Add(D("CI-04", ConcordiaFlags.EconStores, typeof(StorefrontPanel), () => StorefrontPanel.Enabled, false)); // StorefrontPanel cf.econ.stores
++            systems.Add(D("CI-03", ConcordiaFlags.EconVendors, typeof(VendorPanel), () => VendorPanel.Enabled, false)); // VendorPanel cf.econ.vendors
++            systems.Add(D("AN-F09", ConcordiaFlags.AnimCombat, typeof(ActionClipSync), () => ActionClipSync.Solve(100, 100, 400f, 0.5f).Speed, false)); // ActionClipSync cf.anim.combat
++            systems.Add(D("AR-W28", ConcordiaFlags.WorldDayNight, typeof(DayNightClock), () => DayNightClock.Compute(0L, 0.0, 0.0).Phase.ToString(), false)); // DayNightClock cf.world.dayNight
++            systems.Add(D("AN-F16", ConcordiaFlags.AnimCombat, typeof(DeathPresentation), () => DeathPresentation.ClipFor(true, 0f, "Standing"), false)); // DeathPresentation cf.anim.combat
++            systems.Add(D("AN-F13", ConcordiaFlags.AnimCombat, typeof(GuardParryPresentation), () => GuardParryPresentation.ClipFor("Guarding", "Blocked", true), false)); // GuardParryPresentation cf.anim.combat
++            systems.Add(D("AN-F11", ConcordiaFlags.AnimCombat, typeof(HeavyAttackPresentation), () => HeavyAttackPresentation.ClipFor("Sword", true) + "" + HeavyAttackPresentation.DurationScale(true), false)); // HeavyAttackPresentation cf.anim.combat
++            systems.Add(D("PF-P10", ConcordiaFlags.PerfProbe, typeof(LightBudget), () => LightBudget.SerializedVerdict(4, 8).ToString(), false)); // LightBudget cf.perf.probe
++            systems.Add(D("AN-F19", ConcordiaFlags.AnimNpcJobs, typeof(NpcJobClips), () => NpcJobClips.ClipFor("farmer", "work"), false)); // NpcJobClips cf.anim.npcJobs
++            systems.Add(D("PF-P07", ConcordiaFlags.PerfProbe, typeof(PerfBudget), () => PerfBudget.Evaluate(10L, 20L, false).ToString(), false)); // PerfBudget cf.perf.probe
++            systems.Add(D("AN-F15", ConcordiaFlags.AnimCombat, typeof(StaggerPresentation), () => StaggerPresentation.ClipFor("Flinch", 0f, "Standing", false), false)); // StaggerPresentation cf.anim.combat
++            systems.Add(D("SY-C06", ConcordiaFlags.CombatStamina, typeof(StaminaModel), () => { var m = new StaminaModel(100f); m.Spend(StaminaModel.CostLightAttackProposal); return m.Value; }, false)); // StaminaModel cf.combat.stamina
++            systems.Add(D("SY-C02", ConcordiaFlags.CombatOneHitPerSwing, typeof(SwingHitRegistry), () => { var r = new SwingHitRegistry(); r.BeginSwing("probe", 0L); return r.RegisterHit("probe", "target", 0L); }, false)); // SwingHitRegistry cf.combat.oneHitPerSwing
++            systems.Add(D("SY-C01", ConcordiaFlags.CombatUnifiedTarget, typeof(UnifiedCombatTarget), () => UnifiedCombatTarget.Score(10f, 5f, false) + "" + (UnifiedCombatTarget.Rejection(false, true, true, false, 10f, 5f, true) ?? "eligible"), false)); // UnifiedCombatTarget cf.combat.unifiedTarget
++            systems.Add(D("AN-08", ConcordiaFlags.AnimWeaponSets, typeof(WeaponClipSets), () => WeaponClipSets.ClipFor("magic", "cast_1h"), false)); // WeaponClipSets cf.anim.weaponSets
++            systems.Add(D("AR-W29", ConcordiaFlags.WorldWeather, typeof(WeatherState), () => WeatherState.CanTransition(WeatherKind.Clear, WeatherKind.Overcast) + "" + WeatherState.SeasonFor(6, false).ToString(), false)); // WeatherState cf.world.weather
++            systems.Add(D("SY-C13", ConcordiaFlags.CombatAimAssist, typeof(AimAssist), () => AimAssist.CorrectionDeg(6f, 10f, true, 1f), false)); // AimAssist cf.combat.aimAssist
++            systems.Add(D("SY-C23", ConcordiaFlags.CombatAttackTokens, typeof(AttackTokens), () => AttackTokens.MaxConcurrentAttackersProposal + "" + AttackTokens.TokenTtlMsProposal, false)); // AttackTokens cf.combat.attackTokens
++            systems.Add(D("SY-C07", ConcordiaFlags.CombatBlockArc, typeof(BlockArc), () => BlockArc.InsideArc(0f, 30f) + "" + BlockArc.AngleDeltaDeg(350f, 10f), false)); // BlockArc cf.combat.blockArc
++            systems.Add(D("SY-C18", ConcordiaFlags.CombatCourtRefusal, typeof(CourtRefusal), () => CourtRefusal.Refused(true, false), false)); // CourtRefusal cf.combat.courtRefusal
++            systems.Add(D("SY-C22", ConcordiaFlags.CombatArchetypes, typeof(EnemyArchetype), () => new EnemyArchetype { Archetype = "probe", Count = 1 }.TuningPending, false)); // EnemyArchetype cf.combat.archetypes
++            systems.Add(D("SY-C14", ConcordiaFlags.HudEnemyHealthBars, typeof(EnemyHealthBar), () => EnemyHealthBar.Fraction(50f, 100f, false), false)); // EnemyHealthBar cf.hud.enemyHealthBars
++            systems.Add(D("SY-C11", ConcordiaFlags.FeelHitstop, typeof(HitstopImpact), () => HitstopImpact.TargetHitstopMs("rocked", false) + "" + HitstopImpact.ShakeFactor(false, 1f), false)); // HitstopImpact cf.feel.hitstop
++            systems.Add(D("SY-C20", ConcordiaFlags.CombatStableHostileIds, typeof(HostileId), () => HostileId.IsHostileId(HostileId.Prefix + "" + "probe"), false)); // HostileId cf.combat.stableHostileIds
++            systems.Add(D("SY-C12", ConcordiaFlags.CombatLockOn, typeof(LockOn), () => LockOn.BreakReason(true, 10f, 0f, 0f) ?? "locked", false)); // LockOn cf.combat.lockOn
++            systems.Add(D("MA-01", ConcordiaFlags.Mature, typeof(MatureSettings), () => MatureSettings.EffectiveGore("full", false, false), false)); // MatureSettings cf.mature
++            systems.Add(D("SY-C08", ConcordiaFlags.CombatParry, typeof(ParryRiposte), () => ParryRiposte.Judge(9900f, 10000f), false)); // ParryRiposte cf.combat.parry
++            systems.Add(D("SY-C09", ConcordiaFlags.CombatPerilCounters, typeof(PerilCounter), () => PerilCounter.RequiredCounter("thrust") + "" + PerilCounter.Negates("thrust", "dodge"), false)); // PerilCounter cf.combat.perilCounters
++            systems.Add(D("SY-C16", ConcordiaFlags.HudPlayerVitals, typeof(PlayerVitals), () => PlayerVitals.HpState(50f, 100f) + "" + PlayerVitals.Fraction(50f, 100f), false)); // PlayerVitals cf.hud.playerVitals
++            systems.Add(D("SY-C10", ConcordiaFlags.CombatPoise, typeof(PoiseModel), () => { var p = new PoiseModel(PoiseModel.BasePoise); return p.ApplyHit(1f, 0f) + "" + p.Accumulated; }, false)); // PoiseModel cf.combat.poise
++            systems.Add(D("SY-C25", ConcordiaFlags.CombatProjectiles, typeof(ProjectileSim), () => ProjectileSim.SegmentPointDistance(0f,0f,0f, 10f,0f,0f, 5f,3f,0f) + "" + ProjectileSim.MaxRangeM, false)); // ProjectileSim cf.combat.projectiles
++            systems.Add(D("MA-08", ConcordiaFlags.SocialReportBlockMute, typeof(SocialSafety), () => { var s = new SocialSafety(); s.Blocked.Add("probe"); return s.ChatVisible("probe") + "" + s.PresenceVisible("other"); }, false)); // SocialSafety cf.social.reportBlockMute
++            systems.Add(D("SY-C05", ConcordiaFlags.CombatWeaponSwitch, typeof(WeaponSwitch), () => { var w = new WeaponSwitch("a"); w.Begin("b", 0f); return w.Tick(WeaponSwitch.SwitchMsProposal) + "" + w.EquippedId; }, false)); // WeaponSwitch cf.combat.weaponSwitch
++            systems.Add(D("SY-G14", ConcordiaFlags.GearCooking, typeof(Cooking), () => Cooking.IsCooking("consumable", false) + "" + Cooking.ValidEffect("stamina_regen", 1.5, 300000.0), false)); // Cooking cf.gear.cooking
++            systems.Add(D("SY-G10", ConcordiaFlags.GearCraftPath, typeof(CraftPath), () => CraftPath.PlanOk(true, true, new int[] { 2 }, new int[] { 2 }) + "" + CraftPath.ExecuteEndpoint, false)); // CraftPath cf.gear.craftPath
++            systems.Add(D("AD-A13", ConcordiaFlags.QuestDefeat, typeof(Defeat), () => { var d = new Defeat(); d.Claim(); return d.Phase; }, false)); // Defeat cf.quest.defeat
++            systems.Add(D("AD-A21", ConcordiaFlags.QuestDialogue, typeof(DialoguePanel), () => DialoguePanel.ChoiceKnown(new string[] { "a" }, "a") + "" + DialoguePanel.EmptyReason, false)); // DialoguePanel cf.quest.dialogue
++            systems.Add(D("SY-G03", ConcordiaFlags.GearEquipmentSlots, typeof(EquipmentSlots), () => EquipmentSlots.ResolveSlot("chest") + "" + EquipmentSlots.HandAllowed("main_hand", "either", true), false)); // EquipmentSlots cf.gear.equipmentSlots
++            systems.Add(D("SY-G13", ConcordiaFlags.GearGatheringNodes, typeof(GatheringNodes), () => GatheringNodes.ToolCompatible("axe", "tree") + "" + GatheringNodes.GatherRange, false)); // GatheringNodes cf.gear.gatheringNodes
++            systems.Add(D("SY-G01", ConcordiaFlags.GearInventoryModel, typeof(InventoryModel), () => { var inv = new InventoryModel(); inv.Add("herb", 2, 50); return inv.Rows.Count + "" + InventoryModel.MaxSlots; }, false)); // InventoryModel cf.gear.inventoryModel
++            systems.Add(D("SY-G06", ConcordiaFlags.GearInventorySync, typeof(InventorySync), () => new InventorySync("v1").Apply("d1", "v1", "v2"), false)); // InventorySync cf.gear.inventorySync
++            systems.Add(D("SY-G04", ConcordiaFlags.GearTooltips, typeof(ItemTooltip), () => ItemTooltip.FormatAffix("Sharp", 5.0, null, "damage"), false)); // ItemTooltip cf.gear.tooltips
++            systems.Add(D("AD-A04", ConcordiaFlags.QuestGiverMarkers, typeof(QuestGivers), () => QuestGivers.MarkerFor("npc-1", null), false)); // QuestGivers cf.quest.giverMarkers
++            systems.Add(D("SY-G05", ConcordiaFlags.NetRestRetry, typeof(RestRetryPolicy), () => { int delay; var retry = RestRetryPolicy.ShouldRetry(false, 503L, "unreachable", 1, "GET", false, out delay); return retry + "" + delay; }, false)); // RestRetryPolicy cf.net.restRetry
++            systems.Add(D("AN-F24", ConcordiaFlags.AnimValidationPass, typeof(AnimValidation), () => AnimValidation.Passes(10, 8, 2, 0), true)); // AnimValidation cf.anim.validationPass
++            systems.Add(D("AU-P13", ConcordiaFlags.UiColorblindPalettes, typeof(ColorblindPalettes), () => ColorblindPalettes.ContrastRatio(0.5, 0.1) + "" + ColorblindPalettes.HostileOkabeIto, false)); // ColorblindPalettes cf.ui.colorblindPalettes
++            systems.Add(D("AU-P04", ConcordiaFlags.AudioCombatMixer, typeof(CombatAudioMixer), () => CombatAudioMixer.AmbienceGain(1.0, 0.5, true, false), false)); // CombatAudioMixer cf.audio.combatMixer
++            systems.Add(D("SY-01", ConcordiaFlags.CoreContentPacks, typeof(ContentPacks), () => ContentPacks.ValidManifest("gameplaycore/combat", 1, 3), false)); // ContentPacks cf.core.contentPacks
++            systems.Add(D("MA-06", ConcordiaFlags.MatureCorpses, typeof(Corpses), () => Corpses.Presentation("hub", true, true, true, "full"), false)); // Corpses cf.mature.corpses
++            systems.Add(D("MA-10", ConcordiaFlags.MatureCourtHubGoreGuard, typeof(CourtHubGoreGuard), () => CourtHubGoreGuard.Suppressed("court"), false)); // CourtHubGoreGuard cf.mature.courtHubGoreGuard
++            systems.Add(D("CI-08", ConcordiaFlags.CreativeConkayBridge, typeof(CreativeBridge), () => CreativeBridge.LabelOk(CreativeBridge.CreativeLabel) + "" + CreativeBridge.LicenceGatePasses("creator-owned"), false)); // CreativeBridge cf.creative.conkayBridge
++            systems.Add(D("SY-C17", ConcordiaFlags.MatureDeathRespawn, typeof(DeathRespawn), () => DeathRespawn.CanRespawn(false, false) + "" + DeathRespawn.SparksCharged + "" + DeathRespawn.CcCharged, false)); // DeathRespawn cf.mature.deathRespawn
++            systems.Add(D("SY-G11", ConcordiaFlags.CreativeGunsmithingBench, typeof(GunsmithingBench), () => GunsmithingBench.PartUsable(1.0), false)); // GunsmithingBench cf.creative.gunsmithingBench
++            systems.Add(D("AD-A06", ConcordiaFlags.QuestObserveObjective, typeof(ObserveObjective), () => ObserveObjective.WithinRadius(10.0) + "" + ObserveObjective.RadiusMProposal, false)); // ObserveObjective cf.quest.observeObjective
++            systems.Add(D("AD-A32", ConcordiaFlags.PlayProgressionSlot, typeof(ProgressionSlot), () => ProgressionSlot.LevelFloat(ProgressionSlot.ExpForLevel(5.0)), false)); // ProgressionSlot cf.play.progressionSlot
++            systems.Add(D("MA-05", ConcordiaFlags.MatureRagdolls, typeof(Ragdoll), () => Ragdoll.Allowed(true, true, true, "off"), false)); // Ragdoll cf.mature.ragdolls
++            systems.Add(D("AD-A07", ConcordiaFlags.QuestRelicAnyOfTravel, typeof(RelicAnyOfTravel), () => RelicAnyOfTravel.TravelComplete("tunya", "tunya") + "" + RelicAnyOfTravel.RelicHeld(1, 1), false)); // RelicAnyOfTravel cf.quest.relicAnyOfTravel
++            systems.Add(D("SY-C38", ConcordiaFlags.CombatSkillSheetCounts, typeof(SkillSheetCounts), () => SkillSheetCounts.DedupeKey("hit", "e1"), false)); // SkillSheetCounts cf.combat.skillSheetCounts
++            systems.Add(D("SY-G12", ConcordiaFlags.CreativeSpellcraftingDesk, typeof(SpellcraftingDesk), () => SpellcraftingDesk.ComponentUsable(1.0), false)); // SpellcraftingDesk cf.creative.spellcraftingDesk
++            systems.Add(D("SY-03", ConcordiaFlags.CoreTunyaSliceVerify, typeof(TunyaSliceVerify), () => TunyaSliceVerify.RecipeId + "" + TunyaSliceVerify.RuntimeProof, true)); // TunyaSliceVerify cf.core.tunyaSliceVerify
++            systems.Add(D("SY-10", ConcordiaFlags.CombatUnifiedDefense, typeof(UnifiedDefense), () => UnifiedDefense.Resolver + "" + UnifiedDefense.RetiredEvaluatorAvailable, false)); // UnifiedDefense cf.combat.unifiedDefense
++            systems.Add(D("AR-P02", ConcordiaFlags.CombatWeaponTrails, typeof(WeaponTrails), () => WeaponTrails.Alpha(0.0) + "" + WeaponTrails.Suppressed(true), false)); // WeaponTrails cf.combat.weaponTrails
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs.meta
+new file mode 100644
+index 0000000000..ac3f7481e6
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase1.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: bf4313feac0b00ea359a11516947ac2c
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/scripts/concordia/integration-phase1.test.mjs b/scripts/concordia/integration-phase1.test.mjs
+new file mode 100644
+index 0000000000..1408edad32
+--- /dev/null
++++ b/scripts/concordia/integration-phase1.test.mjs
+@@ -0,0 +1,425 @@
++// Concordia integration Phase 1 pin: every Phase-1 wire system is reachable
++// through the real consumer dispatch (flag-off refuses, flag-on executes
++// real module behaviour on TEST input derived from the per-ticket pins),
++// at least combat+gear/quest+creative/mature through the real gateway
++// websocket concordia:system path, and the C# Phase-1 composition covers
++// all 62 inventory classes with behaviour-invoking probes (structural;
++// EditMode/runner proof is proof-blocked-editor/runner, not claimed here).
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import http from "node:http";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { Database, serverDep } from "./test-deps.mjs";
++import {
++  concordiaSystemCatalog, dispatchConcordiaSystem,
++} from "../../server/lib/concordia-integration-index.js";
++import { mountGodotGateway } from "../../server/lib/godot-gateway.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const AURA = path.join(ROOT,
++  "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura");
++
++// TEST db, migration-068 quest shapes (from ad-a02/ad-a05 pins).
++function testDb() {
++  const db = new Database(":memory:");
++  db.exec(`CREATE TABLE player_quests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
++      quest_id TEXT NOT NULL, world_id TEXT NOT NULL,
++      status TEXT NOT NULL DEFAULT 'active', completed_at INTEGER,
++      rewarded_at INTEGER, accepted_at INTEGER NOT NULL DEFAULT (unixepoch()),
++      UNIQUE(user_id, world_id, quest_id));
++    CREATE TABLE quest_objectives (id TEXT PRIMARY KEY, quest_id TEXT NOT NULL,
++      type TEXT NOT NULL, target TEXT NOT NULL, required_count INTEGER DEFAULT 1,
++      description TEXT, order_index INTEGER DEFAULT 0);
++    CREATE TABLE player_quest_progress (id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
++      world_id TEXT NOT NULL, quest_id TEXT NOT NULL, objective_id TEXT NOT NULL,
++      current_count INTEGER DEFAULT 0, completed_at INTEGER,
++      UNIQUE(user_id, world_id, quest_id, objective_id));
++    CREATE TABLE world_quests (id TEXT PRIMARY KEY, world_id TEXT,
++      giver_npc_id TEXT, title TEXT, description TEXT,
++      objectives_json TEXT, reward_json TEXT, status TEXT);
++    CREATE TABLE player_inventory (id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
++      item_type TEXT NOT NULL DEFAULT 'material', item_id TEXT NOT NULL,
++      item_name TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL DEFAULT 1,
++      quality INTEGER NOT NULL DEFAULT 50,
++      acquired_at INTEGER NOT NULL DEFAULT (unixepoch()));`);
++  db.prepare(`INSERT INTO world_quests (id, world_id, giver_npc_id, title, description)
++    VALUES ('TEST-q1', 'TEST-world', 'TEST-npc', 'TEST Quest', 'TEST desc')`).run();
++  db.prepare(`INSERT INTO player_quests (id, user_id, quest_id, world_id, status)
++    VALUES ('TEST-pq1', 'TEST-user', 'TEST-q1', 'TEST-world', 'active')`).run();
++  db.prepare(`INSERT INTO quest_objectives (id, quest_id, type, target, required_count, description, order_index)
++    VALUES ('TEST-o1', 'TEST-q1', 'reach_location', 'TEST-place', 2, 'Reach TEST place', 0)`).run();
++  return db;
++}
++
++const part = (slot, extra = {}) => ({ partId: "p-" + slot, slot,
++  caliberId: "cal-1", actionId: "act-1", condition: 1, ...extra });
++const comp = (slot, extra = {}) => ({ componentId: "c-" + slot, slot,
++  condition: 1, compatibilityTags: ["arcane"], ...extra });
++
++// id -> { flag (verified vs hello/headers), user?, mature?, steps }
++const CASES = {
++  "swing-registry": { flag: "cf.combat.oneHitPerSwing", steps: [
++    ["begin", { swingId: "s1", nowMs: 1000 }],
++    ["hit", { swingId: "s1", targetId: "t1", nowMs: 1100 }]] },
++  "aim-assist": { flag: "cf.combat.aimAssist", steps: [
++    ["correction", { offsetDeg: 6, distanceM: 10 }]] },
++  "archetypes": { flag: "cf.combat.archetypes", steps: [
++    ["registry", { rows: [
++      { id: "n1", archetype: "wolf", hp: 50, maxHp: 50, level: 3 },
++      { id: "n2", archetype: "wolf" }], lookup: "wolf" }]] },
++  "attack-tokens": { flag: "cf.combat.attackTokens", steps: [
++    ["request", { targetId: "boss", attackerId: "npc1", nowMs: 0 }]] },
++  "block-arc": { flag: "cf.combat.blockArc", steps: [
++    ["resolve", { blocking: true, facingDeg: 0, attackerBearingDeg: 30, damage: 100 }]] },
++  "combat-events": { flag: "cf.combat.eventConsumer", steps: [
++    ["consume", { kind: "combat:hit", nowMs: 0, payload:
++      { eventId: "e1", attackerId: "a", victimId: "v", damage: 10 } }]] },
++  "damage-numbers": { flag: "cf.hud.damageNumbers", steps: [
++    ["aggregate", { events: [
++      { victimId: "v", damage: 10, tsMs: 0 },
++      { victimId: "v", damage: 5, tsMs: 100, isCrit: true }] }]] },
++  "hitstop": { flag: "cf.feel.hitstop", steps: [
++    ["derive", { severity: "rocked" }]] },
++  "lock-on": { flag: "cf.combat.lockOn", steps: [
++    ["acquire", { nowMs: 0, candidates: [
++      { id: "near", distanceM: 10, angleDeg: 40, alive: true, hostile: true },
++      { id: "center", distanceM: 30, angleDeg: 0, alive: true, hostile: true }] }]] },
++  "parry": { flag: "cf.combat.parry", steps: [
++    ["judge", { parryEventId: "p1", attackerId: "npc1", parryAtMs: 9900, impactAtMs: 10000 }],
++    ["consume", { tokenId: "riposte:p1", nowMs: 10100 }]] },
++  "peril-counter": { flag: "cf.combat.perilCounters", steps: [
++    ["judge", { attack: { heavy: true, weapon: "spear" },
++      defenseAction: "dodge", defenseStartMs: 9700, impactAtMs: 10000 }]] },
++  "poise": { flag: "cf.combat.poise", steps: [
++    ["hit", { targetId: "boss", poiseDamage: 5, nowMs: 1000, actor: {} }]] },
++  "weapon-switch": { flag: "cf.combat.weaponSwitch", steps: [
++    ["begin", { slot: "right", itemId: "w1", nowMs: 0, inventory:
++      [{ id: "w1", weapon_class: "sword", handedness: "either" }] }],
++    ["tick", { nowMs: 1000 }]] },
++  "cooking": { flag: "cf.gear.cooking", steps: [
++    ["plan", { recipe: { id: "TEST-stew", title: "TEST Stew", data: {
++        output_type: "consumable", output_item: "TEST-stew-dish",
++        shelfLifeHours: 48,
++        resource_requirements: [{ resource_id: "herb", quantity: 2 }],
++        effects: [{ effect_id: "stamina_regen", magnitude: 1.5, durationMs: 300000 }] } },
++      inventoryRows: [{ item_id: "herb", quantity: 2 }] }]] },
++  "equipment-slots": { flag: "cf.gear.equipmentSlots", steps: [
++    ["validate", { slot: "main_hand", equipped: {}, row:
++      { id: "w1", weapon_class: "sword", handedness: "either" } }]] },
++  "gathering-nodes": { flag: "cf.gear.gatheringNodes", steps: [
++    ["gather", { tool: "axe", amount: 3, nowSec: 1000,
++      playerPos: { x: 1, z: 1 }, node: { id: "n1", world_id: "fantasy",
++        node_type: "tree", resource_id: "wood", x: 0, y: 0, z: 0,
++        quantity_remaining: 10, max_quantity: 10, respawn_hours: 24,
++        is_depleted: 0, respawn_at: null } }]] },
++  "inventory-sync": { flag: "cf.gear.inventorySync", steps: [
++    ["save", { rows: [{ item_id: "herb", quantity: 2 }] }],
++    ["load", {}]] },
++  "item-tooltip": { flag: "cf.gear.tooltips", steps: [
++    ["build", { row: { item_id: "sword1", item_name: "TEST Sword",
++      item_type: "weapon", quality: 80, weapon_class: "sword",
++      handedness: "either", affixes: [{ id: "a1", slot: "prefix",
++        stat: "damage", value: 5, label: "Sharp", tier: 1 }] } }]] },
++  "loot-drops": { flag: "cf.loot.drops", steps: [
++    // clientDrops in the payload must be stripped by the adapter: the
++    // module refuses client rolls, so ok:true proves it never forwarded.
++    ["roll", { speciesId: "deer", deathId: "hostile:TEST",
++      clientDrops: [{ item_id: "fake" }], rolledBy: "client" }]] },
++  "loot-identity": { flag: "cf.loot.identity", steps: [
++    ["map", { spawnKey: "TEST-spawn-1", archetype: "wolf" }]] },
++  "loot-pickup": { flag: "cf.loot.pickup", steps: [
++    ["register", { dropId: "d1", deathId: "hostile:TEST", item_id: "herb",
++      quantity: 2, x: 0, z: 0, ownerId: null, nowMs: 0 }],
++    ["claim", { dropId: "d1", claimId: "c1", nowMs: 1000,
++      playerPos: { x: 1, z: 0 }, inventory: { rows: [], maxSlots: 24 } }]] },
++  "rest-retry": { flag: "cf.net.restRetry", steps: [
++    ["classify", { result: { ok: false, status: 503, reason: "unreachable" },
++      attempt: 1, method: "GET" }]] },
++  "quest-authority-unify": { flag: "cf.quest.authority", steps: [
++    ["route", { action: "complete-legacy" }]] },
++  "quest-givers": { flag: "cf.quest.giverMarkers", steps: [
++    ["markers", { quests: [{ id: "q1", giver_npc_id: "npc1", title: "TEST" }],
++      playerStatus: {}, npcPositions: { npc1: { x: 1, y: 0, z: 2 } } }]] },
++  "quest-journal": { flag: "cf.quest.journal", user: "TEST-user", steps: [
++    ["journal", {}]] },
++  "quest-sync": { flag: "cf.quest.sync", user: "TEST-user", steps: [
++    ["report", { questId: "TEST-q1", type: "reach_location",
++      target: "TEST-place", reportId: "TEST-r1", now: 100000 }]] },
++  "quest-tracker": { flag: "cf.quest.tracker", steps: [
++    ["track", { entry: { questId: "q1", objectivesKnown: true, objectives: [
++        { id: "o1", type: "reach_location", target: "place1",
++          description: "Reach place", current: 0, required: 1, done: false }] },
++      positions: { place1: { x: 3, y: 0, z: 4 } },
++      playerPos: { x: 0, z: 0 } }]] },
++  "observe-objective": { flag: "cf.quest.observeObjective", steps: [
++    ["validate", { quest: { objectives: [
++        { id: "o1", type: "observe", target: "shrine", required_count: 1 }] },
++      target: "shrine", playerPos: { x: 0, y: 0, z: 0 },
++      targetPos: { x: 3, y: 0, z: 4 }, nowMs: 100000 }]] },
++  "relic-anyof-travel": { flag: "cf.quest.relicAnyOfTravel", steps: [
++    ["anyOf", { objective: { type: "any_of", branches: [
++        { type: "kill", target: "wolf", required_count: 2 },
++        { type: "gather", target: "herb", required_count: 3 }] },
++      progress: { "gather:herb": 3 } }],
++    ["travel", { objective: { type: "travel", target: "TEST-world" },
++      positionSamples: [{ x: 0, y: 0, z: 0 }, { x: 3, y: 0, z: 4 }] }]] },
++  "content-packs": { flag: "cf.core.contentPacks", steps: [
++    ["register", { manifest: { id: "gameplaycore/combat", version: 1,
++        files: ["Combat/a.txt"] }, existingFiles: ["Combat/a.txt"] }]] },
++  "death-respawn": { flag: "cf.mature.deathRespawn", mature: true, steps: [
++    ["claim", { cause: "combat", nowMs: 0 }],
++    ["confirm", { cause: "combat", serverHp: 0, nowMs: 1000,
++      killer: { id: "k1" }, player: { id: "TEST-death-respawn",
++        worldId: "tunya", x: 1, y: 2, z: 3, xp: 1000,
++        faction: "watch", factionRep: { watch: 50 } } }]] },
++  "firearms": { flag: "cf.combat.firearms", steps: [
++    ["create", { design: { designId: "f1",
++      label: "non-physics Concordia design", licence: "creator-owned",
++      stats: { damage: 20, magazineCapacity: 2, reloadTime: 1.5 } } }],
++    ["loadReload", { designId: "f1", rounds: 3, nowMs: 0, finishAtMs: 1500 }],
++    ["fire", { designId: "f1", nowMs: 2000,
++      origin: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 },
++      targets: [{ id: "near", alive: true,
++        position: { x: 5, y: 0, z: 0 }, radius: 1 }] }]] },
++  "gunsmithing-bench": { flag: "cf.creative.gunsmithingBench", steps: [
++    ["assemble", { designId: "g1", licence: "creator-owned", selection: {
++      Receiver: part("Receiver", { contribution:
++        { damage: 8, magazineCapacity: 6, reloadTime: 2 } }),
++      Barrel: part("Barrel", { contribution: { damage: 12 } }),
++      ChamberCaliber: part("ChamberCaliber"),
++      Action: part("Action"), Magazine: part("Magazine") } }]] },
++  "ragdoll": { flag: "cf.mature.ragdolls", mature: true, steps: [
++    ["impulse", { impulse: 10, direction: { x: 3, y: 0, z: 4 } }],
++    ["gate", { entityId: "e1", account: { adult_attested: true },
++      stored: { gore: "reduced" } }]] },
++  "retire-defense-evaluator": { flag: "cf.combat.unifiedDefense", steps: [
++    ["map", { outcome: "PerfectGuarded" }]] },
++  "spellcrafting-desk": { flag: "cf.creative.spellcraftingDesk", steps: [
++    ["assemble", { designId: "sp1", licence: "creator-owned",
++      costRow: { resource_bar: "mana", bar_cost: 10 }, selection: {
++        Source: comp("Source", { contribution: { potency: 10 } }),
++        Form: comp("Form"), Delivery: comp("Delivery") } }]] },
++  "weapon-trails": { flag: "cf.combat.weaponTrails", steps: [
++    ["derive", { nowMs: 1000, samples: [
++      { tip: { x: 0, y: 1, z: 0 }, base: { x: 0, y: 0, z: 0 }, atMs: 900 },
++      { tip: { x: 1, y: 1, z: 0 }, base: { x: 1, y: 0, z: 0 }, atMs: 1000 }] }]] },
++};
++
++test("catalog covers exactly the 37 Phase-1 wire systems with verified flags", () => {
++  const catalog = concordiaSystemCatalog();
++  assert.equal(catalog.length, 37);
++  assert.deepEqual(catalog.map((s) => s.id).sort(),
++    Object.keys(CASES).sort());
++  for (const s of catalog) {
++    assert.equal(s.phase, 1, s.id);
++    assert.equal(s.flag, CASES[s.id].flag, `${s.id} flag`);
++    assert.ok(s.ticket, s.id);
++    assert.ok(s.actions.length >= 1, s.id);
++  }
++});
++
++test("every system flag-off dispatch refuses flag_off", async () => {
++  for (const s of concordiaSystemCatalog()) {
++    const res = await dispatchConcordiaSystem({
++      userId: "TEST-flag-off", worldId: "TEST-world",
++      system: s.id, action: s.actions[0], input: {}, flags: {} });
++    assert.equal(res.ok, false, s.id);
++    assert.equal(res.reason, "flag_off", s.id);
++    assert.equal(res.flag, s.flag, s.id);
++  }
++});
++
++test("every system flag-on representative operation executes real behaviour", async () => {
++  const db = testDb();
++  try {
++    for (const [id, c] of Object.entries(CASES)) {
++      const flags = { [c.flag]: true, ...(c.mature ? { "cf.mature": true } : {}) };
++      let last = null;
++      for (const [action, input] of c.steps) {
++        last = await dispatchConcordiaSystem({
++          db, userId: c.user ?? `TEST-${id}`, worldId: "TEST-world",
++          system: id, action, input, flags });
++        assert.notEqual(last.reason, "unknown_system", `${id}.${action}`);
++        assert.notEqual(last.reason, "unknown_action", `${id}.${action}`);
++        assert.notEqual(last.reason, "flag_off", `${id}.${action}`);
++        assert.notEqual(last.reason, "system_failed",
++          `${id}.${action}: ${last.error ?? ""}`);
++        assert.equal(last.ok, true,
++          `${id}.${action} expected ok, got ${JSON.stringify(last)}`);
++      }
++      assert.ok(last, id);
++    }
++  } finally { db.close(); }
++});
++
++test("honest refusals: mature gate, missing db, duplicate hit, unconfirmed respawn, Creative label", async () => {
++  // Mature systems refuse without cf.mature even when their own flag is on.
++  for (const [id, action] of [["death-respawn", "claim"], ["ragdoll", "gate"]]) {
++    const res = await dispatchConcordiaSystem({
++      userId: "TEST-mature-off", worldId: "TEST-world", system: id, action,
++      input: { entityId: "e1" }, flags: { [CASES[id].flag]: true } });
++    assert.equal(res.ok, false, id);
++    assert.equal(res.reason, "mature_gate_off", id);
++  }
++  // DB systems refuse honestly with no db in ctx.
++  for (const [id, action, input] of [
++    ["quest-journal", "journal", {}],
++    ["quest-sync", "report", { questId: "q", type: "reach_location", target: "p" }],
++    ["inventory-sync", "load", {}],
++  ]) {
++    const res = await dispatchConcordiaSystem({
++      db: null, userId: "TEST-nodb", worldId: "TEST-world",
++      system: id, action, input, flags: { [CASES[id].flag]: true } });
++    assert.equal(res.ok, false, id);
++    assert.equal(res.reason, "db_unavailable", id);
++  }
++  // One hit per swing: duplicate is a named refusal, not double-counted.
++  const flags = { "cf.combat.oneHitPerSwing": true };
++  const base = { userId: "TEST-dup", worldId: "TEST-world",
++    system: "swing-registry", flags };
++  await dispatchConcordiaSystem({ ...base, action: "begin",
++    input: { swingId: "s9", nowMs: 0 } });
++  const first = await dispatchConcordiaSystem({ ...base, action: "hit",
++    input: { swingId: "s9", targetId: "t1", nowMs: 10 } });
++  const dup = await dispatchConcordiaSystem({ ...base, action: "hit",
++    input: { swingId: "s9", targetId: "t1", nowMs: 20 } });
++  assert.equal(first.ok, true);
++  assert.equal(dup.ok, false); assert.equal(dup.reason, "duplicate-hit");
++  // Respawn never invents state: refused before server confirmation.
++  const respawn = await dispatchConcordiaSystem({
++    userId: "TEST-no-death", worldId: "TEST-world",
++    system: "death-respawn", action: "respawn", input: {},
++    flags: { "cf.mature.deathRespawn": true, "cf.mature": true } });
++  assert.equal(respawn.ok, false);
++  assert.equal(respawn.reason, "not-confirmed-dead");
++  // Creative outputs keep the non-physics label; unlabelled design refused.
++  const unlabelled = await dispatchConcordiaSystem({
++    userId: "TEST-creative", worldId: "TEST-world", system: "firearms",
++    action: "create", flags: { "cf.combat.firearms": true },
++    input: { design: { designId: "x", label: "gun", licence: "creator-owned" } } });
++  assert.equal(unlabelled.ok, false);
++  const bench = await dispatchConcordiaSystem({
++    userId: "TEST-creative", worldId: "TEST-world",
++    system: "gunsmithing-bench", action: "panel", input: { parts: [] },
++    flags: { "cf.creative.gunsmithingBench": true } });
++  assert.equal(bench.ok, true);
++  assert.match(bench.label, /non-physics/);
++  assert.equal(bench.empty, true); // honest empty, no fabricated parts
++});
++
++test("gateway websocket concordia:system path: combat + gear/quest + creative/mature", async () => {
++  const { WebSocket } = serverDep("ws");
++  const helloFlags = {
++    "cf.combat.parry": true, "cf.gear.equipmentSlots": true,
++    "cf.creative.gunsmithingBench": true,
++    "cf.mature.ragdolls": true, "cf.mature": true };
++  const server = http.createServer();
++  const gateway = mountGodotGateway(server, {
++    verifyToken: (t) => (t === "good" ? { userId: "TEST-gateway" } : null),
++    getUser: (id) => ({ id, username: "tester" }),
++    getHelloFlags: () => helloFlags,
++    db: null,
++  });
++  await new Promise((r) => server.listen(0, "127.0.0.1", r));
++  const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/godot-ws`);
++  const frames = [];
++  ws.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
++  const waitFor = async (requestId) => {
++    const deadline = Date.now() + 3000;
++    while (Date.now() < deadline) {
++      const f = frames.find((x) => x.evt === "concordia:system:result"
++        && x.data.requestId === requestId);
++      if (f) return f.data;
++      await new Promise((r) => setTimeout(r, 10));
++    }
++    throw new Error(`timeout ${requestId}: ${JSON.stringify(frames)}`);
++  };
++  try {
++    await new Promise((r) => ws.once("open", r));
++    ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
++    const calls = [
++      ["gw-combat", "parry", "judge",
++        { parryEventId: "gw1", attackerId: "npc1", parryAtMs: 9900, impactAtMs: 10000 }],
++      ["gw-gear", "equipment-slots", "validate",
++        { slot: "chest", row: { id: "armor1" }, equipped: {} }],
++      ["gw-creative", "gunsmithing-bench", "assemble",
++        { designId: "gw-g1", licence: "creator-owned", selection: {
++          Receiver: part("Receiver"), Barrel: part("Barrel"),
++          ChamberCaliber: part("ChamberCaliber"), Action: part("Action"),
++          Magazine: part("Magazine") } }],
++      ["gw-mature", "ragdoll", "gate",
++        { entityId: "e1", account: { adult_attested: true },
++          stored: { gore: "off" } }],
++    ];
++    for (const [requestId, system, action, input] of calls) {
++      ws.send(JSON.stringify({ evt: "concordia:system", data: {
++        system, action, worldId: "TEST-world", input, requestId } }));
++      const res = await waitFor(requestId);
++      assert.equal(res.ok, true, `${system}: ${JSON.stringify(res)}`);
++      assert.equal(res.system, system);
++      if (system === "gunsmithing-bench") assert.match(res.label, /non-physics/);
++      if (system === "ragdoll") {
++        // Gore stored off = death-anim fallback even with flags on.
++        assert.equal(res.allowed, false);
++        assert.equal(res.presentation, "death-anim");
++      }
++    }
++    // Flag-off through the gateway refuses too (legacy path untouched).
++    ws.send(JSON.stringify({ evt: "concordia:system", data: {
++      system: "lock-on", action: "acquire", worldId: "TEST-world",
++      input: { candidates: [] }, requestId: "gw-flag-off" } }));
++    const off = await waitFor("gw-flag-off");
++    assert.equal(off.ok, false); assert.equal(off.reason, "flag_off");
++  } finally {
++    ws.close(); gateway.close();
++    await new Promise((r) => server.close(r));
++  }
++});
++
++test("structural: phase1 module imports exactly the 37 wire modules, no circular deps, library rows excluded", () => {
++  const src = fs.readFileSync(
++    path.join(ROOT, "server/lib/concordia-integration-phase1.js"), "utf8");
++  const imports = [...src.matchAll(/from "\.\/(concordia-[a-z0-9-]+)\.js"/g)]
++    .map((m) => m[1]).filter((n) => n !== "concordia-system-consumer");
++  assert.equal(imports.length, 37, imports.join(","));
++  assert.equal(new Set(imports).size, 37);
++  assert.ok(!imports.includes("concordia-anim-validation"));
++  assert.ok(!imports.includes("concordia-tunya-slice-verify"));
++  assert.doesNotMatch(src, /^import[^\n]*(unity-bridge|domains\/|gateway)/m);
++  assert.equal((src.match(/^reg\(/gm) || []).length, 37);
++});
++
++test("structural C#: all 62 Phase-1 classes described, probes invoke behaviour, flags exist", () => {
++  const comp = fs.readFileSync(
++    path.join(AURA, "ConcordiaAuraComposition.Phase1.cs"), "utf8");
++  const flagsSrc = fs.readFileSync(
++    path.join(AURA, "ConcordiaFlags.cs"), "utf8");
++  assert.match(comp, /static partial void AddPhase1\(List<Descriptor> systems\)/);
++  const classes = ["StorefrontPanel","VendorPanel","ActionClipSync","DayNightClock","DeathPresentation","GuardParryPresentation","HeavyAttackPresentation","LightBudget","NpcJobClips","PerfBudget","StaggerPresentation","StaminaModel","SwingHitRegistry","UnifiedCombatTarget","WeaponClipSets","WeatherState","AimAssist","AttackTokens","BlockArc","CourtRefusal","EnemyArchetype","EnemyHealthBar","HitstopImpact","HostileId","LockOn","MatureSettings","ParryRiposte","PerilCounter","PlayerVitals","PoiseModel","ProjectileSim","SocialSafety","WeaponSwitch","Cooking","CraftPath","Defeat","DialoguePanel","EquipmentSlots","GatheringNodes","InventoryModel","InventorySync","ItemTooltip","QuestGivers","RestRetryPolicy","AnimValidation","ColorblindPalettes","CombatAudioMixer","ContentPacks","Corpses","CourtHubGoreGuard","CreativeBridge","DeathRespawn","GunsmithingBench","ObserveObjective","ProgressionSlot","Ragdoll","RelicAnyOfTravel","SkillSheetCounts","SpellcraftingDesk","TunyaSliceVerify","UnifiedDefense","WeaponTrails"];
++  assert.equal(classes.length, 62);
++  for (const name of classes) {
++    assert.ok(comp.includes(`typeof(${name})`), `${name} descriptor missing`);
++    // Probe invokes the class (method/const/property/constructor), not typeof-only:
++    // the descriptor line must reference Name. or new Name beyond typeof(Name).
++    const line = comp.split("\n").find((l) => l.includes(`typeof(${name})`));
++    const beyondTypeof = line.replace(`typeof(${name})`, "");
++    assert.ok(beyondTypeof.includes(`${name}.`)
++      || beyondTypeof.includes(`new ${name}`),
++      `${name} probe does not invoke behaviour: ${line}`);
++  }
++  assert.equal((comp.match(/systems\.Add\(D\(/g) || []).length, 62);
++  assert.equal((comp.match(/, true\)\); \/\//g) || []).length, 2,
++    "exactly 2 library descriptors");
++  assert.equal((comp.match(/, false\)\); \/\//g) || []).length, 60,
++    "exactly 60 wire descriptors");
++  const flagConsts = [...comp.matchAll(/ConcordiaFlags\.(\w+)/g)]
++    .map((m) => m[1]);
++  assert.ok(flagConsts.length >= 62);
++  for (const c of new Set(flagConsts))
++    assert.ok(flagsSrc.includes(`const string ${c} =`),
++      `ConcordiaFlags.${c} does not exist`);
++  // Ragdoll descriptor uses the ragdolls flag, not bare cf.mature.
++  assert.match(comp, /ConcordiaFlags\.MatureRagdolls, typeof\(Ragdoll\)/);
++});
+diff --git a/server/lib/concordia-integration-index.js b/server/lib/concordia-integration-index.js
+index e2e5969c72..2d1f93f830 100644
+--- a/server/lib/concordia-integration-index.js
++++ b/server/lib/concordia-integration-index.js
+@@ -10,7 +10,7 @@ import {
+ } from "./concordia-system-consumer.js";
+ 
+ // Phase registrations (appended per phase; each import registers its systems).
+-// import "./concordia-integration-phase1.js";
++import "./concordia-integration-phase1.js";
+ // import "./concordia-integration-phase2.js";
+ // import "./concordia-integration-phase3.js";
+ // import "./concordia-integration-phase4.js";
+diff --git a/server/lib/concordia-integration-phase1.js b/server/lib/concordia-integration-phase1.js
+new file mode 100644
+index 0000000000..60384bde81
+--- /dev/null
++++ b/server/lib/concordia-integration-phase1.js
+@@ -0,0 +1,720 @@
++// server/lib/concordia-integration-phase1.js
++//
++// Concordia integration Phase 1 (B4-B7 combat/gear/quest/creative/mature):
++// explicit adapters registering every Phase-1 wire module with the shared
++// concordia:system consumer (concordia-system-consumer.js). Each operation
++// executes real module behaviour on validated input; stateful factories are
++// held in ctx.state (per system/user/world, forgotten on disconnect).
++// Flags verified against unity-bridge CONCORDIA_HELLO_FLAGS + module headers
++// (inventory corrections: quest-sync=cf.quest.sync, ragdoll=cf.mature.ragdolls,
++// observe-objective=cf.quest.observeObjective). Library-by-design rows
++// (concordia-anim-validation, concordia-tunya-slice-verify) are NOT registered:
++// offline CI/runner tools, no runtime player path.
++// Money off / CC record-only (consumer guard), gore default off: mature
++// systems additionally require cf.mature. Creative outputs keep their
++// non-physics label from the modules. This file must not import
++// unity-bridge/domains/gateway (circular); gateway+domain import the index.
++import { registerConcordiaSystem } from "./concordia-system-consumer.js";
++import { SwingHitRegistry } from "./concordia-swing-registry.js";
++import { aimCorrection } from "./concordia-aim-assist.js";
++import { buildArchetypeRegistry, getArchetype } from "./concordia-archetypes.js";
++import { createTokenPool } from "./concordia-attack-tokens.js";
++import { resolveBlock, bearingDeg } from "./concordia-block-arc.js";
++import { createCombatEventConsumer } from "./concordia-combat-events.js";
++import { aggregateDamageNumbers } from "./concordia-damage-numbers.js";
++import { deriveHitstop } from "./concordia-hitstop.js";
++import { createLockState, acquireLock, tickLock, releaseLock } from "./concordia-lock-on.js";
++import { createParryState, judgeParry, consumeRiposte } from "./concordia-parry.js";
++import { judgePerilCounter } from "./concordia-peril-counter.js";
++import { createPoiseState, applyPoiseHit, poiseFraction } from "./concordia-poise.js";
++import { createSwitchState, beginSwitch, tickSwitch, cancelSwitch } from "./concordia-weapon-switch.js";
++import { listCookingRecipes, planCook } from "./concordia-cooking.js";
++import { validateEquip } from "./concordia-equipment-slots.js";
++import { createNodeRegistry, gatherStep, nodeState } from "./concordia-gathering-nodes.js";
++import { diffInventory, createSyncState, applyDelta, saveSnapshot, loadSnapshot } from "./concordia-inventory-sync.js";
++import { buildTooltip } from "./concordia-item-tooltip.js";
++import { rollServerLoot } from "./concordia-loot-drops.js";
++import { mapCreatureKill } from "./concordia-loot-identity.js";
++import { createDropRegistry, registerDrop, claimPickup } from "./concordia-loot-pickup.js";
++import { classifyRetry, admitOffline } from "./concordia-rest-retry.js";
++import { routeQuestAction, classifyQuestPaths } from "./concordia-quest-authority-unify.js";
++import { deriveGiverMarkers } from "./concordia-quest-givers.js";
++import { getJournal, journalLines } from "./concordia-quest-journal.js";
++import { createQuestSync } from "./concordia-quest-sync.js";
++import { buildTracker, trackerLine } from "./concordia-quest-tracker.js";
++import { validateObserveReport } from "./concordia-observe-objective.js";
++import { evaluateAnyOf, validateAnyOfReport, evaluateTravel, evaluateRelic } from "./concordia-relic-anyof-travel.js";
++import { validatePackManifest, createPackRegistry, modulePacksFromListing } from "./concordia-content-packs.js";
++import { createDeathFlow, claimDeath, confirmDeath, respawnPlayer, deathPresentation } from "./concordia-death-respawn.js";
++import { createFirearm, loadReserve, startReload, finishReloadIfReady, fire } from "./concordia-firearms.js";
++import { buildBenchPanel, validateRecipe, assembleDesign } from "./concordia-gunsmithing-bench.js";
++import { ragdollGate, deriveImpulse, createRagdollState } from "./concordia-ragdoll.js";
++import { mapLegacyOutcome, defenseRoute } from "./concordia-retire-defense-evaluator.js";
++import { buildDeskPanel, validateSpellRecipe, assembleSpell } from "./concordia-spellcrafting-desk.js";
++import { deriveTrail } from "./concordia-weapon-trails.js";
++
++const bad = (field) => ({ ok: false, reason: "invalid_input", field });
++const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
++const nowOf = (ctx, input) => (Number.isFinite(input.nowMs) ? input.nowMs : ctx.now);
++function stateful(ctx, key, factory) {
++  if (!ctx.state.has(key)) ctx.state.set(key, factory());
++  return ctx.state.get(key);
++}
++const needDb = (ctx) => (ctx.db ? null
++  : { ok: false, reason: "db_unavailable",
++      note: "this system reads/writes server tables; no db in dispatch ctx, refusing rather than inventing state" });
++const matureGate = (ctx) => (ctx.flags?.["cf.mature"] === true ? null
++  : { ok: false, reason: "mature_gate_off",
++      note: "cf.mature must be on in addition to the system flag; gore defaults off (Q11 safest default)" });
++function reg(id, ticket, flag, operations) {
++  registerConcordiaSystem({ id, ticket, flag, phase: 1, operations });
++}
++const op = (run) => ({ run });
++
++// ---- Combat (B4-B5) -------------------------------------------------------
++
++reg("swing-registry", "SY-C02", "cf.combat.oneHitPerSwing", {
++  begin: op((ctx, input) => {
++    if (typeof input.swingId !== "string" || !input.swingId) return bad("swingId");
++    const r = stateful(ctx, "registry", () => new SwingHitRegistry());
++    return r.beginSwing(input.swingId, nowOf(ctx, input));
++  }),
++  hit: op((ctx, input) => {
++    if (typeof input.swingId !== "string" || typeof input.targetId !== "string")
++      return bad("swingId/targetId");
++    const r = stateful(ctx, "registry", () => new SwingHitRegistry());
++    const res = r.registerHit(input.swingId, input.targetId, nowOf(ctx, input));
++    return { ok: res.accepted, ...res };
++  }),
++  end: op((ctx, input) => {
++    const r = stateful(ctx, "registry", () => new SwingHitRegistry());
++    return { ok: true, ended: r.endSwing(input.swingId), size: r.size };
++  }),
++});
++
++reg("aim-assist", "SY-C13", "cf.combat.aimAssist", {
++  correction: op((ctx, input) => {
++    if (!Number.isFinite(input.offsetDeg) || !Number.isFinite(input.distanceM))
++      return bad("offsetDeg/distanceM");
++    return { ok: true, ...aimCorrection({
++      offsetDeg: input.offsetDeg, distanceM: input.distanceM,
++      settings: isObj(input.settings) ? input.settings : {} }) };
++  }),
++});
++
++reg("archetypes", "SY-C22", "cf.combat.archetypes", {
++  // Rows are caller-supplied real NPC/creature rows; stats only from rows.
++  registry: op((ctx, input) => {
++    if (!Array.isArray(input.rows)) return bad("rows");
++    const registry = buildArchetypeRegistry(input.rows);
++    const out = { ok: true, ...registry };
++    if (typeof input.lookup === "string")
++      out.lookup = getArchetype(registry, input.lookup);
++    return out;
++  }),
++});
++
++reg("attack-tokens", "SY-C23", "cf.combat.attackTokens", {
++  request: op((ctx, input) => {
++    if (!input.targetId || !input.attackerId) return bad("targetId/attackerId");
++    return stateful(ctx, "pool", () => createTokenPool())
++      .request({ targetId: input.targetId, attackerId: input.attackerId,
++        nowMs: nowOf(ctx, input) });
++  }),
++  release: op((ctx, input) => {
++    if (!input.targetId || !input.attackerId) return bad("targetId/attackerId");
++    return stateful(ctx, "pool", () => createTokenPool())
++      .release({ targetId: input.targetId, attackerId: input.attackerId,
++        nowMs: nowOf(ctx, input) });
++  }),
++  snapshot: op((ctx, input) => {
++    if (!input.targetId) return bad("targetId");
++    return { ok: true, ...stateful(ctx, "pool", () => createTokenPool())
++      .snapshot(input.targetId, nowOf(ctx, input)) };
++  }),
++});
++
++reg("block-arc", "SY-C07", "cf.combat.blockArc", {
++  resolve: op((ctx, input) => {
++    if (!Number.isFinite(input.facingDeg) || !Number.isFinite(input.damage))
++      return bad("facingDeg/damage");
++    let attackerBearingDeg = input.attackerBearingDeg;
++    if (!Number.isFinite(attackerBearingDeg)) {
++      // Derive bearing from real positions when the caller supplies them.
++      attackerBearingDeg = bearingDeg(input.defenderPos, input.attackerPos);
++      if (attackerBearingDeg === null) return bad("attackerBearingDeg|positions");
++    }
++    return { ok: true, ...resolveBlock({
++      blocking: input.blocking === true, facingDeg: input.facingDeg,
++      attackerBearingDeg, damage: input.damage,
++      poiseDamage: Number.isFinite(input.poiseDamage) ? input.poiseDamage : 0 }) };
++  }),
++});
++
++reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
++  // Ack is recorded, never applied (P0-14 divergence, Ramaj call) — the
++  // module itself enforces that; this op cannot mutate hp/loot/state.
++  consume: op((ctx, input) => {
++    if (typeof input.kind !== "string" || !isObj(input.payload))
++      return bad("kind/payload");
++    return stateful(ctx, "consumer", () => createCombatEventConsumer())
++      .consume(input.kind, input.payload, nowOf(ctx, input));
++  }),
++});
++
++reg("damage-numbers", "SY-C15", "cf.hud.damageNumbers", {
++  aggregate: op((ctx, input) => {
++    if (!Array.isArray(input.events)) return bad("events");
++    const numbers = aggregateDamageNumbers(input.events,
++      { settings: isObj(input.settings) ? input.settings : {} });
++    return { ok: true, numbers, count: numbers.length };
++  }),
++});
++
++reg("hitstop", "SY-C11", "cf.feel.hitstop", {
++  derive: op((ctx, input) => ({ ok: true, ...deriveHitstop({
++    severity: typeof input.severity === "string" ? input.severity : "none",
++    momentum: Number.isFinite(input.momentum) ? input.momentum : 0,
++    killed: input.killed === true,
++    reducedMotion: input.reducedMotion === true,
++    cameraShake: Number.isFinite(input.cameraShake) ? input.cameraShake : 1 }) })),
++});
++
++reg("lock-on", "SY-C12", "cf.combat.lockOn", {
++  acquire: op((ctx, input) => {
++    if (!Array.isArray(input.candidates)) return bad("candidates");
++    const state = stateful(ctx, "lock", () => createLockState());
++    return acquireLock(state, { selfId: ctx.userId,
++      candidates: input.candidates, nowMs: nowOf(ctx, input),
++      excludeId: input.excludeId ?? null,
++      friendlyFire: input.friendlyFire === true });
++  }),
++  tick: op((ctx, input) => {
++    const state = stateful(ctx, "lock", () => createLockState());
++    return { ok: true, ...tickLock(state,
++      { candidate: isObj(input.candidate) ? input.candidate : null,
++        nowMs: nowOf(ctx, input) }) };
++  }),
++  release: op((ctx) => releaseLock(stateful(ctx, "lock", () => createLockState()))),
++});
++
++reg("parry", "SY-C08", "cf.combat.parry", {
++  judge: op((ctx, input) => {
++    if (!input.parryEventId || !input.attackerId) return bad("parryEventId/attackerId");
++    if (!Number.isFinite(input.parryAtMs) || !Number.isFinite(input.impactAtMs))
++      return bad("parryAtMs/impactAtMs");
++    // Defender is the authenticated user; payload cannot parry for someone else.
++    return judgeParry(stateful(ctx, "parry", () => createParryState()), {
++      parryEventId: input.parryEventId, defenderId: ctx.userId,
++      attackerId: input.attackerId,
++      parryAtMs: input.parryAtMs, impactAtMs: input.impactAtMs });
++  }),
++  consume: op((ctx, input) => {
++    if (!input.tokenId) return bad("tokenId");
++    return consumeRiposte(stateful(ctx, "parry", () => createParryState()),
++      { tokenId: input.tokenId, defenderId: ctx.userId,
++        nowMs: nowOf(ctx, input) });
++  }),
++});
++
++reg("peril-counter", "SY-C09", "cf.combat.perilCounters", {
++  judge: op((ctx, input) => {
++    if (!isObj(input.attack) || typeof input.defenseAction !== "string")
++      return bad("attack/defenseAction");
++    if (!Number.isFinite(input.defenseStartMs) || !Number.isFinite(input.impactAtMs))
++      return bad("defenseStartMs/impactAtMs");
++    return judgePerilCounter({ attack: input.attack,
++      defenseAction: input.defenseAction,
++      defenseStartMs: input.defenseStartMs, impactAtMs: input.impactAtMs });
++  }),
++});
++
++reg("poise", "SY-C10", "cf.combat.poise", {
++  // Per-target accumulation held in ctx.state keyed by targetId; budget
++  // derives from the actor row the caller supplies (combat-impact tuning).
++  hit: op((ctx, input) => {
++    if (!input.targetId || !Number.isFinite(input.poiseDamage))
++      return bad("targetId/poiseDamage");
++    const states = stateful(ctx, "targets", () => new Map());
++    if (!states.has(input.targetId))
++      states.set(input.targetId,
++        createPoiseState(isObj(input.actor) ? input.actor : {}));
++    const state = states.get(input.targetId);
++    const res = applyPoiseHit(state,
++      { poiseDamage: input.poiseDamage, nowMs: nowOf(ctx, input),
++        offAxis: Number.isFinite(input.offAxis) ? input.offAxis : 0 });
++    return { ...res, fraction: poiseFraction(state) };
++  }),
++});
++
++reg("weapon-switch", "SY-C05", "cf.combat.weaponSwitch", {
++  // inventory = owned player_inventory rows the caller proves; the module
++  // refuses unowned/non-weapon rows. Equipped state persists in ctx.state.
++  begin: op((ctx, input) => {
++    if (typeof input.slot !== "string" || !Array.isArray(input.inventory))
++      return bad("slot/inventory");
++    const state = stateful(ctx, "switch",
++      () => createSwitchState(isObj(input.equipped) ? input.equipped : {}));
++    return beginSwitch(state, { slot: input.slot,
++      itemId: input.itemId ?? null, inventory: input.inventory,
++      nowMs: nowOf(ctx, input) });
++  }),
++  tick: op((ctx, input) => tickSwitch(
++    stateful(ctx, "switch", () => createSwitchState()), nowOf(ctx, input))),
++  cancel: op((ctx, input) => cancelSwitch(
++    stateful(ctx, "switch", () => createSwitchState()),
++    typeof input.reason === "string" ? input.reason : "interrupted")),
++});
++
++// ---- Gear + loot (B6) -----------------------------------------------------
++
++reg("cooking", "SY-G14", "cf.gear.cooking", {
++  list: op((ctx, input) => {
++    if (!Array.isArray(input.recipes)) return bad("recipes");
++    return listCookingRecipes(input.recipes);
++  }),
++  // Plan only: execution stays on the craft path (executeCraftPlan);
++  // absent authored effects = null, no buff invented (module rule).
++  plan: op((ctx, input) => {
++    if (!isObj(input.recipe)) return bad("recipe");
++    return planCook({ recipe: input.recipe,
++      inventoryRows: Array.isArray(input.inventoryRows) ? input.inventoryRows : [] });
++  }),
++});
++
++reg("equipment-slots", "SY-G03", "cf.gear.equipmentSlots", {
++  // Validation only; persistence stays loadout.js equipItem. Row is the
++  // owned inventory row the caller proves, as the legacy route does.
++  validate: op((ctx, input) => {
++    if (typeof input.slot !== "string") return bad("slot");
++    if (input.row !== null && input.row !== undefined && !isObj(input.row))
++      return bad("row");
++    return validateEquip({ slot: input.slot, row: input.row ?? null,
++      equipped: isObj(input.equipped) ? input.equipped : {} });
++  }),
++});
++
++reg("gathering-nodes", "SY-G13", "cf.gear.gatheringNodes", {
++  registry: op((ctx, input) => {
++    if (!Array.isArray(input.rows)) return bad("rows");
++    const r = createNodeRegistry(input.rows);
++    return { ok: true, nodeCount: r.nodes.size, rejected: r.rejected,
++      byLand: r.byLand, landsCovered: r.landsCovered,
++      landsMissing: r.landsMissing };
++  }),
++  // Pure gather step over a caller-supplied real node row; amount is the
++  // caller's estimateYield result — yield math is not invented here, and
++  // no row is persisted by this op (world-gathering owns the write).
++  gather: op((ctx, input) => {
++    if (!isObj(input.node)) return bad("node");
++    const nowSec = Number.isFinite(input.nowSec)
++      ? input.nowSec : Math.floor(ctx.now / 1000);
++    return gatherStep(input.node, {
++      tool: typeof input.tool === "string" ? input.tool : "hands",
++      amount: input.amount,
++      playerPos: isObj(input.playerPos) ? input.playerPos : null, nowSec });
++  }),
++  state: op((ctx, input) => {
++    if (!isObj(input.node)) return bad("node");
++    const nowSec = Number.isFinite(input.nowSec)
++      ? input.nowSec : Math.floor(ctx.now / 1000);
++    return { ok: true, ...nodeState(input.node, nowSec) };
++  }),
++});
++
++reg("inventory-sync", "SY-G06", "cf.gear.inventorySync", {
++  diff: op((ctx, input) => {
++    if (!Array.isArray(input.prevRows) || !Array.isArray(input.nextRows)
++        || !input.deltaId) return bad("prevRows/nextRows/deltaId");
++    return diffInventory(input.prevRows, input.nextRows, input.deltaId);
++  }),
++  apply: op((ctx, input) => {
++    if (!isObj(input.delta)) return bad("delta");
++    const state = stateful(ctx, "sync",
++      () => createSyncState(Array.isArray(input.rows) ? input.rows : []));
++    return applyDelta(state, input.delta);
++  }),
++  // Snapshot persistence: ctx.db + authenticated user only; a payload
++  // userId is never read. Missing db refuses honestly.
++  save: op((ctx, input) => needDb(ctx) || (Array.isArray(input.rows)
++    ? saveSnapshot(ctx.db, ctx.userId, input.rows) : bad("rows"))),
++  load: op((ctx) => needDb(ctx) || loadSnapshot(ctx.db, ctx.userId)),
++});
++
++reg("item-tooltip", "SY-G04", "cf.gear.tooltips", {
++  build: op((ctx, input) => {
++    if (!isObj(input.row)) return bad("row");
++    return buildTooltip(input.row);
++  }),
++});
++
++reg("loot-drops", "SY-C35", "cf.loot.drops", {
++  // Server roll only: clientDrops/rolledBy from the payload are never
++  // forwarded, and the seed is derived server-side from world+death so a
++  // client cannot shop seeds for a better roll. Same death re-rolls
++  // identically (auditable).
++  roll: op((ctx, input) => {
++    if (!input.speciesId || !input.deathId) return bad("speciesId/deathId");
++    return rollServerLoot({ speciesId: input.speciesId,
++      deathId: input.deathId,
++      seed: `phase1:${ctx.worldId ?? "no-world"}:${input.deathId}`,
++      rolledBy: "server" });
++  }),
++});
++
++reg("loot-identity", "SY-09", "cf.loot.identity", {
++  // Maps a creature kill to the onNpcDeath shape with the SY-C20 stable
++  // id. Dispatch into npc-legacy stays caller-side (gateway death path);
++  // this op records nothing and invents no identity. Killer = ctx.userId.
++  map: op((ctx, input) => mapCreatureKill({
++    worldId: ctx.worldId ?? input.worldId ?? null,
++    spawnKey: input.spawnKey ?? null, archetype: input.archetype ?? null,
++    hostileId: input.hostileId ?? null, killerId: ctx.userId,
++    cause: typeof input.cause === "string" ? input.cause : "combat",
++    npc: isObj(input.npc) ? input.npc : null })),
++});
++
++reg("loot-pickup", "SY-G07", "cf.loot.pickup", {
++  register: op((ctx, input) => {
++    if (!input.dropId || !input.item_id) return bad("dropId/item_id");
++    return registerDrop(stateful(ctx, "drops", () => createDropRegistry()), {
++      dropId: input.dropId, deathId: input.deathId ?? null,
++      item_id: input.item_id, quantity: input.quantity,
++      rarity: input.rarity ?? null, x: input.x, z: input.z,
++      ownerId: input.ownerId ?? null, nowMs: nowOf(ctx, input) });
++  }),
++  // Claim validates ownership window + distance + inventory space in the
++  // module before marking claimed; claimer is the authenticated user.
++  claim: op((ctx, input) => {
++    if (!input.dropId || !input.claimId) return bad("dropId/claimId");
++    if (!isObj(input.inventory) || !Array.isArray(input.inventory.rows))
++      return bad("inventory.rows");
++    // Clone rows so the module's addItem cannot mutate caller objects
++    // beyond the returned result.
++    const inventory = { rows: input.inventory.rows.map((r) => ({ ...r })),
++      maxSlots: input.inventory.maxSlots };
++    const res = claimPickup(
++      stateful(ctx, "drops", () => createDropRegistry()), {
++        dropId: input.dropId, claimId: input.claimId, userId: ctx.userId,
++        playerPos: isObj(input.playerPos) ? input.playerPos : null,
++        inventory, nowMs: nowOf(ctx, input) });
++    return res.ok ? { ...res, inventoryRows: inventory.rows } : res;
++  }),
++});
++
++reg("rest-retry", "SY-G05", "cf.net.restRetry", {
++  classify: op((ctx, input) => {
++    if (!isObj(input.result)) return bad("result");
++    return { ok: true, ...classifyRetry(input.result, {
++      attempt: Number.isInteger(input.attempt) ? input.attempt : 1,
++      method: typeof input.method === "string" ? input.method : "GET",
++      idempotencyKey: input.idempotencyKey ?? null }) };
++  }),
++  admitOffline: op((ctx, input) => ({ ok: true, ...admitOffline({
++    method: typeof input.method === "string" ? input.method : "GET",
++    path: typeof input.path === "string" ? input.path : "",
++    idempotencyKey: input.idempotencyKey ?? null }) })),
++});
++
++// ---- Quest (B6 + B7 objectives) -------------------------------------------
++
++reg("quest-authority-unify", "AD-01", "cf.quest.authority", {
++  // Dispatch already proved the flag on, so routing runs flagOn:true —
++  // legacy actions answer an explicit redirect to the authority path.
++  route: op((ctx, input) => {
++    if (typeof input.action !== "string") return bad("action");
++    return routeQuestAction(input.action, { flagOn: true });
++  }),
++  classify: op(() => {
++    const c = classifyQuestPaths();
++    return { ok: true, byClass: c.byClass, legacyCount: c.legacyCount,
++      pathCount: c.paths.length };
++  }),
++});
++
++reg("quest-givers", "AD-A04", "cf.quest.giverMarkers", {
++  markers: op((ctx, input) => {
++    if (!Array.isArray(input.quests)) return bad("quests");
++    return deriveGiverMarkers({ quests: input.quests,
++      playerStatus: isObj(input.playerStatus) ? input.playerStatus : {},
++      npcPositions: isObj(input.npcPositions) ? input.npcPositions : {} });
++  }),
++});
++
++reg("quest-journal", "AD-A02", "cf.quest.journal", {
++  // Real server quest tables via ctx.db; journal is the authenticated
++  // user's own. Missing db/world refuses — prose is never invented.
++  journal: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    const worldId = ctx.worldId ?? input.worldId ?? null;
++    if (!worldId) return { ok: false, reason: "world_required" };
++    const journal = getJournal(ctx.db, ctx.userId, worldId);
++    if (!journal.ok) return journal;
++    return { ...journal,
++      lines: journal.entries.map((e) => journalLines(e)) };
++  }),
++});
++
++reg("quest-sync", "AD-A05", "cf.quest.sync", {
++  // Idempotent quest:report over quest-report.reportObjective (server
++  // validates accepted quest + real objective + world; kill/gather/talk
++  // refused as server-recorded). Reporter is the authenticated user.
++  report: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (!input.questId || !input.type || !input.target)
++      return bad("questId/type/target");
++    const worldId = ctx.worldId ?? input.worldId ?? null;
++    if (!worldId) return { ok: false, reason: "world_required" };
++    return stateful(ctx, "sync", () => createQuestSync()).report(ctx.db, {
++      userId: ctx.userId, worldId, questId: input.questId,
++      type: input.type, target: input.target,
++      liveWorldId: input.liveWorldId ?? null,
++      reportId: input.reportId ?? null,
++      ...(Number.isFinite(input.now) ? { now: input.now } : {}) });
++  }),
++});
++
++reg("quest-tracker", "AD-A03", "cf.quest.tracker", {
++  track: op((ctx, input) => {
++    if (!isObj(input.entry)) return bad("entry");
++    const tracker = buildTracker(input.entry, {
++      positions: isObj(input.positions) ? input.positions : {},
++      playerPos: isObj(input.playerPos) ? input.playerPos : null });
++    return tracker.ok ? { ...tracker, line: trackerLine(tracker) } : tracker;
++  }),
++});
++
++reg("observe-objective", "AD-A06", "cf.quest.observeObjective", {
++  // Validates against an authored observe objective; unknown positions
++  // report position-unverified, never a claimed check. Progress itself
++  // still goes through quest-sync/reportObjective authority.
++  validate: op((ctx, input) => {
++    if (!isObj(input.quest) || !input.target) return bad("quest/target");
++    return validateObserveReport({ quest: input.quest,
++      objectiveId: input.objectiveId ?? null, target: input.target,
++      playerWorldId: ctx.worldId ?? input.playerWorldId ?? null,
++      playerPos: isObj(input.playerPos) ? input.playerPos : null,
++      targetPos: isObj(input.targetPos) ? input.targetPos : null,
++      lastReportAtMs: Number.isFinite(input.lastReportAtMs)
++        ? input.lastReportAtMs : null,
++      nowMs: nowOf(ctx, input) });
++  }),
++});
++
++reg("relic-anyof-travel", "AD-A07", "cf.quest.relicAnyOfTravel", {
++  anyOf: op((ctx, input) => {
++    if (!isObj(input.objective)) return bad("objective");
++    if (input.report !== undefined) {
++      if (!isObj(input.report)) return bad("report");
++      return validateAnyOfReport(input.objective, input.report);
++    }
++    return { ok: true, ...evaluateAnyOf(input.objective,
++      isObj(input.progress) ? input.progress : {}) };
++  }),
++  travel: op((ctx, input) => {
++    if (!isObj(input.objective)) return bad("objective");
++    // Arrival is judged on the server-known live world (ctx.worldId),
++    // never a client-claimed one.
++    return { ok: true, ...evaluateTravel(input.objective, {
++      liveWorldId: ctx.worldId ?? null,
++      positionSamples: Array.isArray(input.positionSamples)
++        ? input.positionSamples : [] }) };
++  }),
++  relic: op((ctx, input) => {
++    if (!isObj(input.quest)) return bad("quest");
++    return { ok: true, ...evaluateRelic(input.quest,
++      Array.isArray(input.inventoryRows) ? input.inventoryRows : []) };
++  }),
++});
++
++// ---- Creative + mature + death (B7) ---------------------------------------
++// Creative designs keep the module's non-physics label + licence gate;
++// firearms/spells are Creative-mode items, never engineering verdicts.
++
++reg("content-packs", "SY-01", "cf.core.contentPacks", {
++  validate: op((ctx, input) => {
++    if (!isObj(input.manifest)) return bad("manifest");
++    const existing = new Set(Array.isArray(input.existingFiles)
++      ? input.existingFiles : []);
++    return validatePackManifest(input.manifest,
++      { exists: (f) => existing.has(f) });
++  }),
++  register: op((ctx, input) => {
++    if (!isObj(input.manifest)) return bad("manifest");
++    // Registry's exists() reads the caller-declared file listing held in
++    // state; a manifest declaring absent files is refused, never loaded.
++    const listing = stateful(ctx, "listing", () => new Set());
++    listing.clear();
++    for (const f of Array.isArray(input.existingFiles) ? input.existingFiles : [])
++      listing.add(f);
++    const registry = stateful(ctx, "registry",
++      () => createPackRegistry({ exists: (f) => listing.has(f) }));
++    const res = registry.register(input.manifest);
++    return res.ok ? { ...res, registered: registry.size() } : res;
++  }),
++  modules: op((ctx, input) => {
++    if (!Array.isArray(input.dirNames)) return bad("dirNames");
++    const packs = modulePacksFromListing(input.dirNames);
++    return { ok: true, packs,
++      present: packs.filter((p) => p.present).length,
++      missing: packs.filter((p) => !p.present).map((p) => p.module) };
++  }),
++});
++
++reg("death-respawn", "SY-C17", "cf.mature.deathRespawn", {
++  // Mature-gated on top of the system flag. Death state is never
++  // invented: claim alone does not kill, confirm requires the caller's
++  // own player row (id must equal the authenticated user) + serverHp,
++  // respawn refuses until penalty was actually applied by confirmation.
++  // Sparks/CC charged stay 0 (module penalty shape; money off).
++  claim: op((ctx, input) => matureGate(ctx) || claimDeath(
++    stateful(ctx, "flow", () => createDeathFlow()),
++    { cause: input.cause ?? null, nowMs: nowOf(ctx, input) })),
++  confirm: op((ctx, input) => {
++    const gate = matureGate(ctx); if (gate) return gate;
++    if (!isObj(input.player) || !input.player.id) return bad("player");
++    if (String(input.player.id) !== String(ctx.userId))
++      return { ok: false, reason: "player_mismatch",
++        note: "death confirmation only for the authenticated player's own row" };
++    return confirmDeath(stateful(ctx, "flow", () => createDeathFlow()), {
++      player: input.player,
++      cause: typeof input.cause === "string" ? input.cause : "combat",
++      killer: isObj(input.killer) ? input.killer : null,
++      serverHp: Number.isFinite(input.serverHp) ? input.serverHp : null,
++      nowMs: nowOf(ctx, input) });
++  }),
++  respawn: op((ctx, input) => matureGate(ctx) || respawnPlayer(
++    stateful(ctx, "flow", () => createDeathFlow()),
++    { anchor: isObj(input.anchor) ? input.anchor : null })),
++  presentation: op((ctx, input) => {
++    const gate = matureGate(ctx); if (gate) return gate;
++    const viewer = isObj(input.viewer) ? input.viewer : {};
++    return { ok: true, ...deathPresentation(
++      stateful(ctx, "flow", () => createDeathFlow()), viewer) };
++  }),
++});
++
++reg("firearms", "SY-C36", "cf.combat.firearms", {
++  // Creative-mode item: design must pass CI-08 label+licence validation
++  // inside createFirearm; state held per designId in ctx.state. Output
++  // carries the Creative label; damage/stats only from the design.
++  create: op((ctx, input) => {
++    if (!isObj(input.design)) return bad("design");
++    const res = createFirearm(input.design);
++    if (!res.ok) return res;
++    stateful(ctx, "guns", () => new Map())
++      .set(res.firearm.designId, res.firearm);
++    return { ok: true, firearm: { ...res.firearm },
++      label: res.firearm.label, creative: true };
++  }),
++  loadReload: op((ctx, input) => {
++    const gun = stateful(ctx, "guns", () => new Map()).get(input.designId);
++    if (!gun) return { ok: false, reason: "unknown_firearm",
++      note: "create the Creative design first; no weapon state invented" };
++    if (Number.isInteger(input.rounds)) {
++      const loaded = loadReserve(gun, input.rounds);
++      if (!loaded.ok) return loaded;
++    }
++    const started = startReload(gun, nowOf(ctx, input));
++    if (!started.ok) return started;
++    const finished = Number.isFinite(input.finishAtMs)
++      ? finishReloadIfReady(gun, input.finishAtMs) : null;
++    return { ok: true, readyAtMs: started.readyAtMs, finished,
++      inMagazine: gun.inMagazine, reserve: gun.reserve,
++      label: gun.label, creative: true };
++  }),
++  fire: op((ctx, input) => {
++    const gun = stateful(ctx, "guns", () => new Map()).get(input.designId);
++    if (!gun) return { ok: false, reason: "unknown_firearm",
++      note: "create the Creative design first; no weapon state invented" };
++    const res = fire(gun, {
++      mode: input.mode === "projectile" ? "projectile" : "hitscan",
++      origin: input.origin, direction: input.direction,
++      muzzleVelocity: Number.isFinite(input.muzzleVelocity)
++        ? input.muzzleVelocity : null,
++      targets: Array.isArray(input.targets) ? input.targets : [],
++      nowMs: nowOf(ctx, input) });
++    // step() closure (projectile mode) is not wire data; drop it.
++    const { step, ...wire } = res;
++    return { ...wire, label: gun.label, creative: true,
++      inMagazine: gun.inMagazine, shotsFired: gun.shotsFired };
++  }),
++});
++
++reg("gunsmithing-bench", "SY-G11", "cf.creative.gunsmithingBench", {
++  panel: op((ctx, input) => ({ ok: true, creative: true,
++    ...buildBenchPanel({ parts: Array.isArray(input.parts) ? input.parts : [] }) })),
++  validate: op((ctx, input) => {
++    if (!isObj(input.selection)) return bad("selection");
++    return { ...validateRecipe(input.selection), creative: true };
++  }),
++  assemble: op((ctx, input) => {
++    if (!isObj(input.selection)) return bad("selection");
++    const res = assembleDesign(input.selection,
++      { designId: input.designId, licence: input.licence });
++    return res.ok ? { ...res, label: res.design.label, creative: true } : res;
++  }),
++});
++
++reg("ragdoll", "MA-05", "cf.mature.ragdolls", {
++  // Full mature stack: system flag (consumer) + cf.mature (here) +
++  // account eligibility + explicit gore setting (module gate). Any gate
++  // closed = death-anim fallback, gore default off.
++  gate: op((ctx, input) => {
++    const gate = matureGate(ctx); if (gate) return gate;
++    const res = ragdollGate({
++      account: isObj(input.account) ? input.account : null,
++      stored: isObj(input.stored) ? input.stored : null,
++      matureFlagOn: true, ragdollFlagOn: true });
++    const state = input.entityId
++      ? createRagdollState(input.entityId, res) : null;
++    return { ok: true, ...res, state: state?.state ?? null };
++  }),
++  impulse: op((ctx, input) => {
++    const gate = matureGate(ctx); if (gate) return gate;
++    return deriveImpulse({ impulse: input.impulse,
++      direction: input.direction,
++      massKg: Number.isFinite(input.massKg) ? input.massKg : null });
++  }),
++});
++
++reg("retire-defense-evaluator", "SY-10", "cf.combat.unifiedDefense", {
++  // Behaviour = mapping a legacy outcome onto the unified HitResolver
++  // grammar + naming the live route. There is no second evaluator.
++  map: op((ctx, input) => {
++    if (typeof input.outcome !== "string") return bad("outcome");
++    const unified = mapLegacyOutcome(input.outcome);
++    if (unified === null)
++      return { ok: false, reason: "unknown_legacy_outcome",
++        outcome: input.outcome, ...defenseRoute({ flagOn: true }) };
++    return { ok: true, legacyOutcome: input.outcome,
++      unifiedOutcome: unified, ...defenseRoute({ flagOn: true }) };
++  }),
++});
++
++reg("spellcrafting-desk", "SY-G12", "cf.creative.spellcraftingDesk", {
++  panel: op((ctx, input) => ({ ok: true, creative: true,
++    ...buildDeskPanel({
++      components: Array.isArray(input.components) ? input.components : [] }) })),
++  validate: op((ctx, input) => {
++    if (!isObj(input.selection)) return bad("selection");
++    return { ...validateSpellRecipe(input.selection), creative: true };
++  }),
++  // Cast cost only from a caller-supplied cost row; absent = castRow
++  // null + costTuningPending (module rule — no free casts minted).
++  assemble: op((ctx, input) => {
++    if (!isObj(input.selection)) return bad("selection");
++    const res = assembleSpell(input.selection, {
++      designId: input.designId, licence: input.licence,
++      costRow: isObj(input.costRow) ? input.costRow : null });
++    return res.ok ? { ...res, label: res.design.label, creative: true } : res;
++  }),
++});
++
++reg("weapon-trails", "AR-P02", "cf.combat.weaponTrails", {
++  derive: op((ctx, input) => {
++    if (!Array.isArray(input.samples)) return bad("samples");
++    return deriveTrail(input.samples, { nowMs: nowOf(ctx, input),
++      reducedMotion: input.reducedMotion === true });
++  }),
++});

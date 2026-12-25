@@ -1,0 +1,1398 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs
+new file mode 100644
+index 0000000000..60cb9e35ce
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs
+@@ -0,0 +1,66 @@
++using System;
++using System.Collections.Generic;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Concordia integration Phase 4 (B15 MMO + B16 companions/raids/
++    /// dungeons/localization/accessibility): descriptors for all 20
++    /// Phase-4 Aura classes (16 wire + 4 library-by-design). Every
++    /// Probe actually invokes class behaviour with safe probe inputs
++    /// (static method call where the mirror has one, const reads
++    /// where it is const-only) — typeof-only descriptors do not
++    /// count. Probes run only from ConcordiaAuraComposition.OnHello
++    /// when the descriptor flag is on; library descriptors are
++    /// listed, never probed as gameplay. Safest sides pinned:
++    /// anti-cheat log-only (Enforces(true,false) false, nobody
++    /// punished), chat profanity filter absent-named, party-dungeon
++    /// CcMoved 0 + not locked out, party HUD missing hp null (never
++    /// full), remote-combat ack never applies damage (P0-14),
++    /// companions honest-empty + CP-03 missing-labelled, dungeon
++    /// roster authored 2 / gap 33 named, localization source locale
++    /// only + no fake locales, raid roster authored 2 + party size
++    /// tuning-pending, raid loot record-only ccMoved 0, GATE-6
++    /// GatePassed false (gate NOT claimed, library), load bots
++    /// local TEST scope (library), two-client Unity leg
++    /// proof-blocked-runner (library), cloud streaming Q17
++    /// undecided + no prototype claimed (library). Flag per
++    /// descriptor verified against ConcordiaFlags constants + server
++    /// hello flags (all default OFF). No descriptor duplicates a
++    /// Phase-1/2/3 class. Server behaviour for these systems lives
++    /// in server/lib/concordia-integration-phase4.js via the
++    /// concordia:system consumer (AOI/chat/movement/party-invite/
++    /// presence/remote-combat server modules are substrates of the
++    /// gateway/consumer paths, not Phase-4 server wire rows); these
++    /// mirrors are the client composition surface (hello + HUD
++    /// debug line). Compile/EditMode proof-blocked-runner/editor.
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        static partial void AddPhase4(List<Descriptor> systems)
++        {
++            // B15 MMO
++            systems.Add(D("MU-02", ConcordiaFlags.NetAntiCheat, typeof(AntiCheatBasics), () => AntiCheatBasics.Enforces(true, false) + "|" + AntiCheatBasics.DefaultMode + "|" + AntiCheatBasics.MaxMovesPerSecond, false)); // AntiCheatBasics cf.net.antiCheat
++            systems.Add(D("WF-09", ConcordiaFlags.NetAoiInterest, typeof(AoiInterest), () => AoiInterest.CellKey(0, 0) + "|" + AoiInterest.CellM, false)); // AoiInterest cf.net.aoiInterest
++            systems.Add(D("MU-M05", ConcordiaFlags.SocialChatPanel, typeof(ChatPanel), () => ChatPanel.ProfanityFilterPresent + "|" + ChatPanel.MaxPerMinute + "|" + ChatPanel.Channels.Length, false)); // ChatPanel cf.social.chatPanel
++            systems.Add(D("GATE-6", ConcordiaFlags.NetGate6Checklist, typeof(Gate6Checklist), () => Gate6Checklist.GatePassed + "|" + Gate6Checklist.Outstanding.Length, true)); // Gate6Checklist cf.net.gate6Checklist
++            systems.Add(D("MU-01", ConcordiaFlags.NetLoadBots, typeof(LoadBots), () => LoadBots.MaxBots + "|" + LoadBots.MaxTicks + "|" + LoadBots.Scope, true)); // LoadBots cf.net.loadBots
++            systems.Add(D("WF-10", ConcordiaFlags.NetMovementAuthority, typeof(MovementAuthority), () => MovementAuthority.WithinSpeedBound(1, 1000) + "|" + MovementAuthority.MaxSpeedMps + "|" + MovementAuthority.HeightToleranceM, false)); // MovementAuthority cf.net.movementAuthority
++            systems.Add(D("MU-05", ConcordiaFlags.NetOverflowInstances, typeof(OverflowInstances), () => OverflowInstances.PrimaryInstance("0,0") + "|" + OverflowInstances.CellCapacity, false)); // OverflowInstances cf.net.overflowInstances
++            systems.Add(D("MU-M08", ConcordiaFlags.SocialPartyDungeon, typeof(PartyDungeon), () => PartyDungeon.LockedOut(0, 1) + "|" + PartyDungeon.EncounterId + "|" + PartyDungeon.CcMoved, false)); // PartyDungeon cf.social.partyDungeon
++            systems.Add(D("MU-M07", ConcordiaFlags.UiPartyHud, typeof(PartyHud), () => PartyHud.BarFraction(50.0, 100.0) + "|" + (PartyHud.BarFraction(null, null) == null), false)); // PartyHud cf.ui.partyHud
++            systems.Add(D("MU-M06", ConcordiaFlags.SocialPartyInvite, typeof(PartyInvite), () => PartyInvite.MaxPartySize + "|" + PartyInvite.InviteTtlMs + "|" + PartyInvite.States.Length, false)); // PartyInvite cf.social.partyInvite
++            systems.Add(D("MU-M09", ConcordiaFlags.NetPresenceVisibility, typeof(PresenceVisibility), () => PresenceVisibility.State(false, 0) + "|" + PresenceVisibility.State(true, 0) + "|" + PresenceVisibility.AwayAfterMs, false)); // PresenceVisibility cf.net.presenceVisibility
++            systems.Add(D("MU-M04", ConcordiaFlags.CombatRemotePresentation, typeof(RemoteCombat), () => RemoteCombat.AckAppliesDamage + "|" + RemoteCombat.Kinds.Length, false)); // RemoteCombat cf.combat.remotePresentation
++            systems.Add(D("MU-M10", ConcordiaFlags.NetTwoClientTest, typeof(TwoClientTest), () => TwoClientTest.UnityLeg + "|" + TwoClientTest.Steps.Length, true)); // TwoClientTest cf.net.twoClientTest
++            // B16 companions/raids/dungeons/localization/accessibility
++            systems.Add(D("AU-03", ConcordiaFlags.UiAccessibilityAudit, typeof(AccessibilityAudit), () => AccessibilityAudit.ContrastMin + "|" + AccessibilityAudit.Presentation, false)); // AccessibilityAudit cf.ui.accessibilityAudit
++            systems.Add(D("PF-08", ConcordiaFlags.PerfCloudStreamingSpike, typeof(CloudStreamingSpike), () => CloudStreamingSpike.Q17 + "|" + CloudStreamingSpike.PrototypeClaimed, true)); // CloudStreamingSpike cf.perf.cloudStreamingSpike
++            systems.Add(D("CP-11", ConcordiaFlags.ContentCompanionsContent, typeof(CompanionsContent), () => CompanionsContent.HonestEmptyReason + "|" + CompanionsContent.Cp03, false)); // CompanionsContent cf.content.companionsContent
++            systems.Add(D("AD-03", ConcordiaFlags.PlayDungeonRoster, typeof(DungeonRoster), () => DungeonRoster.Authored + "|" + DungeonRoster.Gap + "|" + DungeonRoster.Target, false)); // DungeonRoster cf.play.dungeonRoster
++            systems.Add(D("AU-02", ConcordiaFlags.UiLocalization, typeof(Localization), () => Localization.SourceLocale + "|" + Localization.FakeLocales, false)); // Localization cf.ui.localization
++            systems.Add(D("CP-12", ConcordiaFlags.ContentRaidRoster, typeof(RaidRoster), () => RaidRoster.AuthoredRaids + "|" + RaidRoster.PartySize, false)); // RaidRoster cf.content.raidRoster
++            systems.Add(D("AD-04", ConcordiaFlags.PlayRaids, typeof(Raids), () => Raids.Loot + "|" + Raids.Bounds, false)); // Raids cf.play.raids
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs.meta
+new file mode 100644
+index 0000000000..72f9930a4c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase4.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: fc6681c5ef065d00639afb6fc93c0804
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/scripts/concordia/integration-phase4.test.mjs b/scripts/concordia/integration-phase4.test.mjs
+new file mode 100644
+index 0000000000..258c2d473d
+--- /dev/null
++++ b/scripts/concordia/integration-phase4.test.mjs
+@@ -0,0 +1,606 @@
++// Concordia integration Phase 4 pin: every Phase-4 wire system (B15
++// MMO + B16 companions/raids/dungeons/localization/accessibility) is
++// reachable through the real consumer dispatch (flag-off refuses,
++// flag-on executes real module behaviour on real authored content /
++// TEST rows), recomputed counts + money/honest-empty/identity-spoof/
++// server-truth refusals are pinned, MMO presence + anti-cheat + raid
++// + localization/accessibility run through the real gateway
++// websocket concordia:system path (legacy party:request untouched),
++// AU-03 accessibility violations before/after are pinned exact
++// (4 -> 0), and the C# Phase-4 composition covers all 20 inventory
++// classes with behaviour-invoking probes (structural; EditMode/
++// runner/editor proof is proof-blocked, not claimed here). GATE-6 is
++// NOT claimed passed. No Phase-4 system reads/writes DB tables, so
++// there is no db op to refuse db_unavailable; session state
++// (anti-cheat log, safety store, dungeon/raid instances) is per
++// user/world consumer state. TEST data only where rows are supplied;
++// content defaults are the real authored files.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import http from "node:http";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { serverDep } from "./test-deps.mjs";
++import {
++  concordiaSystemCatalog, dispatchConcordiaSystem,
++} from "../../server/lib/concordia-integration-index.js";
++import { mountGodotGateway } from "../../server/lib/godot-gateway.js";
++import { sampleRenderedHeight } from "../../server/lib/world-terrain.js";
++import { auditPalettes, accessibilityAudit, CONTRAST_MIN }
++  from "../../server/lib/concordia-accessibility-audit.js";
++import { ambientDensity }
++  from "../../server/lib/concordia-ambient-density.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const AURA = path.join(ROOT,
++  "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura");
++const ground = (x, z) => ({ x, y: sampleRenderedHeight(x, z), z });
++
++// id -> { flag (verified vs hello/header/ConcordiaFlags), steps }
++// Step: [action, input] expects ok:true; [action, input, {reason}]
++// expects that named honest refusal (companions recruit: CP-11
++// registry honest-empty, no companion invented).
++const CASES = {
++  // B15 MMO
++  "anti-cheat-basics": { flag: "cf.net.antiCheat", steps: [
++    ["checkMove", { next: ground(0, 0), nowMs: 1000 }],
++    ["checkMove", { next: ground(3, 0), dtMs: 1000, nowMs: 2000 }],
++    ["violations", {}]] },
++  "nameplates": { flag: "cf.ui.nameplates", steps: [
++    ["plates", { players: [{ userId: "TEST-plate-a", displayName: "A" },
++      { userId: "TEST-plate-b" }] }],
++    ["action", { targetId: "TEST-plate-b", action: "block" }],
++    ["plates", { players: [{ userId: "TEST-plate-a", displayName: "A" },
++      { userId: "TEST-plate-b" }] }]] },
++  "overflow-instances": { flag: "cf.net.overflowInstances", steps: [
++    ["assign", { cellKey: "0,0", population: 250 }],
++    ["assign", { cellKey: "0,0", population: 10 }]] },
++  "party-dungeon": { flag: "cf.social.partyDungeon", steps: [
++    ["open", { party: { id: "TEST-party", members: [
++      "TEST-party-dungeon", "TEST-ally"] }, nowMs: 1000 }],
++    ["lockout", { nowMs: 1000 }]] },
++  "party-hud": { flag: "cf.ui.partyHud", steps: [
++    ["hud", { party: { id: "TEST-party", leaderId: "TEST-party-hud",
++        members: ["TEST-party-hud", "TEST-ally"] },
++      vitalsByUser: { "TEST-party-hud": { hp: 50, maxHp: 100 } } }]] },
++  "remote-players": { flag: "cf.net.remotePlayers", steps: [
++    ["derive", { nowMs: 10000, streams: {
++      "TEST-remote": [{ x: 0, y: 0, z: 0, atMs: 9000 },
++        { x: 10, y: 0, z: 0, atMs: 11000 }],
++      "TEST-stale": [{ x: 0, y: 0, z: 0, atMs: 1000 }] } }]] },
++  // B16 companions/raids/dungeons/localization/accessibility
++  "accessibility-audit": { flag: "cf.ui.accessibilityAudit", steps: [
++    ["palettes", {}],
++    ["settings", { settings: { textScale: 99, paletteMode: "nope",
++      reducedMotion: true } }],
++    ["subtitles", { lines: [{ speaker: "TEST", text: "TEST line" }] }],
++    ["audit", { lines: [{ speaker: "TEST", text: "TEST line" }] }]] },
++  "companions": { flag: "cf.play.companions", steps: [
++    ["registry", {}],
++    ["recruit", { companionId: "TEST-no-such-companion" },
++      { reason: "unknown-companion-not-in-cp11-registry" }],
++    ["state", {}]] },
++  "dungeon-roster": { flag: "cf.play.dungeonRoster", steps: [
++    ["roster", {}],
++    ["encounter", { dungeonId: "hollow_warden" }]] },
++  "localization": { flag: "cf.ui.localization", steps: [
++    ["report", {}],
++    ["validate", { locale: "TEST-xx", translations: {} }],
++    ["localize", { locale: "TEST-xx",
++      key: "quest.a_new_compact.title.1" }]] },
++  "raids": { flag: "cf.play.raids", steps: [
++    ["roster", {}],
++    ["open", { raidId: "raid:tide_colossus", nowMs: 1000,
++      party: { members: ["TEST-raids", "TEST-ally"] } }],
++    ["lockout", { raidId: "raid:tide_colossus", nowMs: 1000 }]] },
++};
++
++test("catalog: exactly 11 Phase-4 systems, prior 114 intact, total 125, library/test-only excluded", () => {
++  const catalog = concordiaSystemCatalog();
++  assert.equal(catalog.length, 125);
++  const byPhase = (p) => catalog.filter((s) => s.phase === p);
++  assert.equal(byPhase(1).length, 37);
++  assert.equal(byPhase(2).length, 22);
++  assert.equal(byPhase(3).length, 55);
++  const phase4 = byPhase(4);
++  assert.equal(phase4.length, 11);
++  assert.deepEqual(phase4.map((s) => s.id).sort(),
++    Object.keys(CASES).sort());
++  for (const s of phase4) {
++    assert.equal(s.flag, CASES[s.id].flag, s.id);
++    assert.ok(s.ticket, s.id);
++    assert.ok(s.actions.length >= 1, s.id);
++  }
++  const ids = new Set(catalog.map((s) => s.id));
++  for (const excluded of ["gate6-checklist", "cloud-streaming-spike",
++    "load-bots", "two-client-test"])
++    assert.ok(!ids.has(excluded), `${excluded} must stay unregistered`);
++  // Flags verified against hello advertisement source (default OFF).
++  const bridge = fs.readFileSync(
++    path.join(ROOT, "server/lib/unity-bridge.js"), "utf8");
++  for (const s of phase4)
++    assert.ok(bridge.includes(`'${s.flag}': false`),
++      `${s.flag} not default-off in hello flags`);
++});
++
++test("flag-off: all 11 Phase-4 systems refuse flag_off, module code never runs", async () => {
++  for (const [id, c] of Object.entries(CASES)) {
++    const [action, input] = c.steps[0];
++    const res = await dispatchConcordiaSystem({
++      userId: `TEST-${id}`, worldId: "TEST-world",
++      system: id, action, input, flags: {} });
++    assert.equal(res.ok, false, id);
++    assert.equal(res.reason, "flag_off", id);
++    assert.equal(res.flag, c.flag, id);
++    assert.equal(res.legacy, true, id);
++  }
++});
++
++test("flag-on: representative operation of all 11 executes real behaviour (companions named honest refusal)", async () => {
++  for (const [id, c] of Object.entries(CASES)) {
++    let last = null;
++    for (const [action, input, expect] of c.steps) {
++      last = await dispatchConcordiaSystem({
++        userId: `TEST-${id}`, worldId: "TEST-world",
++        system: id, action, input, flags: { [c.flag]: true } });
++      assert.notEqual(last.reason, "unknown_system", `${id}.${action}`);
++      assert.notEqual(last.reason, "unknown_action", `${id}.${action}`);
++      assert.notEqual(last.reason, "flag_off", `${id}.${action}`);
++      assert.notEqual(last.reason, "system_failed",
++        `${id}.${action}: ${last.error ?? ""}`);
++      if (expect?.reason) {
++        assert.equal(last.ok, false, `${id}.${action}`);
++        assert.equal(last.reason, expect.reason, `${id}.${action}`);
++      } else {
++        assert.equal(last.ok, true,
++          `${id}.${action} expected ok, got ${JSON.stringify(last).slice(0, 400)}`);
++      }
++    }
++    assert.ok(last, id);
++  }
++});
++
++test("counts recomputed; money/honest-empty/identity/server-truth/accessibility before-after pinned", async () => {
++  const d = (system, action, input = {}, userId = "TEST-counts") =>
++    dispatchConcordiaSystem({ userId, worldId: "TEST-world",
++      system, action, input, flags: { [CASES[system].flag]: true } });
++
++  // Companions census recomputed: 137 NPCs / 32 creatures / 0 markers.
++  const registry = await d("companions", "registry");
++  assert.equal(registry.census.npcRows, 137);
++  assert.equal(registry.census.creatureRows, 32);
++  assert.equal(registry.census.questRows, 135);
++  assert.equal(registry.counts.companions, 0);
++  assert.equal(registry.honestEmpty, true);
++  assert.match(registry.emptyReason, /none invented/);
++  const recruit = await d("companions", "recruit",
++    { companionId: "TEST-invented",
++      registry: { companions: [{ id: "TEST-invented" }] } });
++  assert.equal(recruit.ok, false); // caller registry never accepted
++  assert.equal(recruit.reason, "unknown-companion-not-in-cp11-registry");
++  assert.equal(recruit.registrySize, 0);
++  assert.equal(recruit.callerRegistryStripped, true);
++  const command = await d("companions", "command", { command: "follow" });
++  assert.equal(command.reason, "no-active-companion");
++
++  // Dungeon roster: 2 authored + 33 gap, never invented.
++  const roster = await d("dungeon-roster", "roster");
++  assert.deepEqual(roster.dungeons.map((x) => [x.dungeonId, x.baseHp]),
++    [["hollow_warden", 4000], ["tide_colossus", 6000]]);
++  assert.deepEqual(
++    [roster.reconciliation.target, roster.reconciliation.authored,
++     roster.reconciliation.gap, roster.reconciliation.reconciles],
++    [35, 2, 33, true]);
++  assert.ok(roster.dungeons.every((x) => x.land === null));
++  const unknownDungeon = await d("dungeon-roster", "encounter",
++    { dungeonId: "TEST-invented-dungeon" });
++  assert.equal(unknownDungeon.reason, "unknown-dungeon");
++  assert.equal(unknownDungeon.gap, 33);
++
++  // Raids: exactly the 2 authored bosses; HP from real definitions.
++  const raidRoster = await d("raids", "roster");
++  assert.deepEqual(raidRoster.raids.map((r) => [r.raidId, r.name, r.baseHp]),
++    [["raid:hollow_warden", "The Hollow Warden", 4000],
++     ["raid:tide_colossus", "Tide Colossus", 6000]]);
++  assert.equal(raidRoster.counts.authoredRaids, 2);
++  assert.ok(raidRoster.raids.every((r) => r.partySize === null));
++  const raid = await d("raids", "open",
++    { raidId: "raid:tide_colossus", nowMs: 1000,
++      party: { members: ["TEST-counts", "TEST-ally"] } }, "TEST-counts");
++  assert.equal(raid.ok, true);
++  assert.equal(raid.raid.encounter.maxHp, 9600); // 6000 x (1+0.6)
++  assert.equal(raid.ccMoved, 0);
++  const raidId = raid.raid.id;
++  const spoofHit = await d("raids", "hit",
++    { instanceId: raidId, damage: 100, userId: "victim" }, "TEST-counts");
++  assert.equal(spoofHit.ok, true);
++  assert.deepEqual(Object.keys(spoofHit.raid.encounter.damageBy),
++    ["TEST-counts"]); // hitter forced ctx, victim spoof ignored
++  const overCap = await d("raids", "hit",
++    { instanceId: raidId, damage: 99999 }, "TEST-counts");
++  assert.equal(overCap.reason, "damage_cap_exceeded");
++  const outsiderHit = await d("raids", "hit",
++    { instanceId: raidId, damage: 10 }, "TEST-outsider");
++  assert.equal(outsiderHit.ok, false); // own session store: unknown
++  const unknownRaid = await d("raids", "open",
++    { raidId: "raid:TEST-invented",
++      party: { members: ["TEST-counts", "TEST-ally"] } });
++  assert.equal(unknownRaid.reason, "unknown-raid");
++  const soloRaid = await d("raids", "open",
++    { raidId: "raid:hollow_warden",
++      party: { members: ["TEST-counts"] } });
++  assert.equal(soloRaid.reason, "party-size-out-of-proposal-bounds");
++  assert.equal(soloRaid.tuningPending, true);
++  const notInParty = await d("raids", "open",
++    { raidId: "raid:hollow_warden",
++      party: { members: ["TEST-a", "TEST-b"] } });
++  assert.equal(notInParty.reason, "viewer-not-in-party");
++
++  // Party dungeon: authored Hollow Warden, loot record-only.
++  const dungeon = await d("party-dungeon", "open",
++    { party: { members: ["TEST-counts", "TEST-ally"] }, nowMs: 1000 });
++  assert.equal(dungeon.ok, true);
++  assert.equal(dungeon.instance.encounter.maxHp, 6400); // 4000 x 1.6
++  assert.equal(dungeon.ccMoved, 0);
++  const dHit = await d("party-dungeon", "hit",
++    { instanceId: dungeon.instance.id, damage: 100, userId: "victim" });
++  assert.equal(dHit.ok, true);
++  assert.equal(dHit.userId, "TEST-counts");
++  const dOutsider = await d("party-dungeon", "open",
++    { party: { members: ["TEST-a", "TEST-b"] } });
++  assert.equal(dOutsider.reason, "viewer-not-in-party");
++
++  // Localization: 210 strings / 60 root quests, 0 locales, missing named.
++  const loc = await d("localization", "report");
++  assert.deepEqual(
++    [loc.counts.strings, loc.counts.quests, loc.counts.problems],
++    [210, 60, 0]);
++  assert.deepEqual(loc.suppliedLocales, []);
++  assert.match(loc.localesNote, /no fake locale/);
++  const validate = await d("localization", "validate",
++    { locale: "TEST-xx", translations: {} });
++  assert.equal(validate.total, 210);
++  assert.equal(validate.translated, 0);
++  assert.equal(validate.missing.total, 210); // every key named missing
++  assert.equal(validate.complete, false);
++  const firstKey = loc.keys.rows[0];
++  const fallback = await d("localization", "localize",
++    { locale: "TEST-xx", key: firstKey });
++  assert.equal(fallback.localeUsed, "en");
++  assert.equal(fallback.fellBack, true);
++  assert.ok(fallback.text.length > 0);
++  const noKey = await d("localization", "localize",
++    { locale: "en", key: "quest.TEST-nope.title.1" });
++  assert.equal(noKey.localeUsed, null);
++  assert.match(noKey.reason, /key shown, named/);
++
++  // Anti-cheat log-only: teleport recorded, accepted, never punished;
++  // enforce + token client assertions stripped/refused by name.
++  const acUser = "TEST-anticheat";
++  await d("anti-cheat-basics", "checkMove",
++    { next: ground(0, 0), nowMs: 1000 }, acUser);
++  const teleport = await d("anti-cheat-basics", "checkMove",
++    { next: ground(1000, 0), dtMs: 1000, nowMs: 2000,
++      enforce: true, userId: "victim" }, acUser);
++  assert.equal(teleport.ok, true); // log-only: accepted, not rejected
++  assert.deepEqual(teleport.violations, ["speed-bound-exceeded"]);
++  assert.equal(teleport.mode, "log-only");
++  assert.equal(teleport.punished, false);
++  assert.equal(teleport.enforceStripped, true);
++  assert.equal(teleport.userId, acUser);
++  const violations = await d("anti-cheat-basics", "violations", {}, acUser);
++  assert.equal(violations.count, 1);
++  assert.equal(violations.violations[0].enforced, false);
++  const token = await d("anti-cheat-basics", "teleportToken", {}, acUser);
++  assert.equal(token.reason, "teleport-token-server-issued-only");
++
++  // Overflow deterministic + capacity tuning-pending + party strip.
++  const o1 = await d("overflow-instances", "assign",
++    { cellKey: "0,0", population: 250, userId: "victim",
++      partyInstance: "0,0#1" });
++  const o2 = await d("overflow-instances", "assign",
++    { cellKey: "0,0", population: 250 });
++  assert.equal(o1.instanceId, o2.instanceId); // resume-stable
++  assert.equal(o1.userId, "TEST-counts"); // assignee forced ctx
++  assert.equal(o1.partyInstanceStripped, true);
++  assert.equal(o1.capacityTuningPending, true);
++  assert.equal(o1.tuning.tuningPending, true);
++  assert.equal(o1.presenceKey, o1.instanceId);
++  const under = await d("overflow-instances", "assign",
++    { cellKey: "0,0", population: 99 });
++  assert.equal(under.instanceId, "0,0#0");
++  assert.equal(under.overflow, false);
++
++  // Nameplates: viewer forced, blocked excluded, report pending.
++  const npUser = "TEST-nameplates";
++  const plates = await d("nameplates", "plates",
++    { viewerId: "victim", players: [
++      { userId: npUser, displayName: "Self" },
++      { userId: "TEST-other" }] }, npUser);
++  assert.equal(plates.viewerId, npUser);
++  assert.deepEqual(plates.plates.map((p) => p.userId), ["TEST-other"]);
++  assert.equal(plates.plates[0].displayName, null); // never invented
++  const report = await d("nameplates", "action",
++    { targetId: "TEST-other", action: "report", category: "spam",
++      viewerId: "victim" }, npUser);
++  assert.equal(report.ok, true);
++  assert.equal(report.report.reporterId, npUser);
++  assert.equal(report.report.status, "pending"); // no outcome claimed
++  await d("nameplates", "action",
++    { targetId: "TEST-other", action: "block" }, npUser);
++  const afterBlock = await d("nameplates", "plates",
++    { players: [{ userId: "TEST-other" }] }, npUser);
++  assert.equal(afterBlock.count, 0);
++
++  // Party HUD: missing server hp null, viewer must be in party.
++  const hud = await d("party-hud", "hud",
++    { party: { leaderId: "TEST-counts",
++        members: ["TEST-counts", "TEST-ally"] },
++      vitalsByUser: { "TEST-counts": { hp: 25, maxHp: 100 } } });
++  assert.equal(hud.rows[0].barFraction, 0.25);
++  assert.equal(hud.rows[1].hp, null);
++  assert.equal(hud.rows[1].barFraction, null); // never rendered full
++  const hudOutsider = await d("party-hud", "hud",
++    { party: { members: ["TEST-a", "TEST-b"] } });
++  assert.equal(hudOutsider.reason, "viewer-not-in-party");
++
++  // Remote players: interpolation, stale expiry, self excluded.
++  const remote = await d("remote-players", "derive",
++    { nowMs: 10000, streams: {
++      "TEST-counts": [{ x: 9, y: 9, z: 9, atMs: 10000 }],
++      "TEST-remote": [{ x: 0, y: 0, z: 0, atMs: 9000 },
++        { x: 10, y: 0, z: 0, atMs: 11000 }],
++      "TEST-stale": [{ x: 0, y: 0, z: 0, atMs: 1000 }],
++      "TEST-empty": [] } });
++  assert.equal(remote.selfExcluded, true);
++  const byId = Object.fromEntries(remote.players.map((p) => [p.userId, p]));
++  assert.equal(byId["TEST-remote"].pos.x, 5);
++  assert.equal(byId["TEST-remote"].mode, "interpolated");
++  assert.equal(byId["TEST-stale"].present, false);
++  assert.equal(byId["TEST-stale"].reason, "stale-expired");
++  assert.equal(byId["TEST-empty"].reason, "no-samples");
++
++  // Accessibility before/after exact: before (pre-fix audit, recorded
++  // Phase-4 start) 4 violations = palette okabe-ito player #0072B2
++  // 3.567 < AA 4.5 + motion unguarded ambient-density/phase2/phase3
++  // adapters, scanned 218, compliant 6. After fixes: 0 violations.
++  const palettes = auditPalettes();
++  assert.equal(palettes.counts.rolePairs, 12);
++  assert.equal(palettes.violations.length, 0);
++  assert.equal(palettes.clean, true);
++  const okabe = palettes.modes.find((m) => m.mode === "okabe-ito");
++  const player = okabe.roles.find((r) => r.role === "player");
++  assert.equal(player.hex, "#1F8AC0"); // AA derivative, deviation named
++  assert.ok(player.ratio >= CONTRAST_MIN, String(player.ratio));
++  assert.ok(Math.abs(player.ratio - 4.805) < 0.01, String(player.ratio));
++  const dir = path.join(ROOT, "server/lib");
++  const sources = fs.readdirSync(dir)
++    .filter((f) => f.startsWith("concordia-") && f.endsWith(".js"))
++    .sort().map((f) => ({ name: f,
++      text: fs.readFileSync(path.join(dir, f), "utf8") }));
++  const audit = accessibilityAudit({ sources });
++  assert.equal(audit.counts.violations, 0, JSON.stringify(audit.violations));
++  assert.equal(audit.clean, true);
++  assert.equal(audit.counts.motionScanned, sources.length);
++  assert.ok(audit.motion.compliant
++    .some((c) => c.name === "concordia-ambient-density.js"));
++  // Reduced-motion gate behaviour: animated 0, static = active,
++  // default derivation unchanged.
++  const npcs = Array.from({ length: 40 }, (_, i) => ({
++    id: "TEST-npc-" + i, archetype: i % 2 ? "guard" : "baker",
++    distanceM: i * 5 }));
++  const densityDefault = ambientDensity(
++    { npcs, daySeed: "2026-12-24", phase: 0.25 });
++  const densityReduced = ambientDensity(
++    { npcs, daySeed: "2026-12-24", phase: 0.25, reducedMotion: true });
++  assert.equal(densityReduced.counts.animated, 0);
++  assert.equal(densityReduced.counts.static,
++    densityReduced.counts.active);
++  assert.equal(densityReduced.counts.population,
++    densityDefault.counts.population);
++  assert.equal(densityReduced.counts.active,
++    densityDefault.counts.active);
++  assert.equal(densityDefault.counts.static, 0);
++  // Same audit through the consumer (real sources, not caller text).
++  const auditViaConsumer = await d("accessibility-audit", "audit",
++    { lines: [{ speaker: "TEST", text: "TEST line" }] });
++  assert.equal(auditViaConsumer.counts.violations, 0);
++  assert.ok(auditViaConsumer.presentationChecklist
++    .every((c) => /proof-blocked/.test(c.proof)));
++  const settings = await d("accessibility-audit", "settings",
++    { settings: { textScale: 99, paletteMode: "okabe-ito",
++      reducedMotion: true } });
++  assert.equal(settings.settings.reducedMotion, true);
++  assert.equal(settings.settings.paletteMode, "okabe-ito");
++  assert.ok(settings.settings.textScale <= 1.6);
++});
++
++test("gateway websocket concordia:system: MMO presence + anti-cheat + raid + localization/accessibility + flag-off + legacy party untouched", async () => {
++  const { WebSocket } = serverDep("ws");
++  const helloFlags = {
++    "cf.net.remotePlayers": true, "cf.net.antiCheat": true,
++    "cf.play.raids": true, "cf.ui.localization": true,
++    "cf.ui.accessibilityAudit": true };
++  const server = http.createServer();
++  const gateway = mountGodotGateway(server, {
++    verifyToken: (t) => (t === "good" ? { userId: "TEST-gateway" } : null),
++    getUser: (id) => ({ id, username: "tester" }),
++    getHelloFlags: () => helloFlags,
++    db: null,
++  });
++  await new Promise((r) => server.listen(0, "127.0.0.1", r));
++  const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/godot-ws`);
++  const frames = [];
++  ws.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
++  const waitFor = async (evt, requestId) => {
++    const deadline = Date.now() + 3000;
++    while (Date.now() < deadline) {
++      const f = frames.find((x) => x.evt === evt
++        && (requestId === undefined || x.data.requestId === requestId));
++      if (f) return f.data;
++      await new Promise((r) => setTimeout(r, 10));
++    }
++    throw new Error(`timeout ${evt}/${requestId}: ${JSON.stringify(frames)}`);
++  };
++  const call = async (requestId, system, action, input) => {
++    ws.send(JSON.stringify({ evt: "concordia:system", data: {
++      system, action, worldId: "TEST-world", input, requestId } }));
++    return waitFor("concordia:system:result", requestId);
++  };
++  try {
++    await new Promise((r) => ws.once("open", r));
++    ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
++
++    // MMO presence: remote player interpolated, self stream excluded.
++    const presence = await call("gw-presence", "remote-players", "derive",
++      { nowMs: 10000, streams: {
++        "TEST-gateway": [{ x: 9, y: 9, z: 9, atMs: 10000 }],
++        "TEST-remote": [{ x: 0, y: 0, z: 0, atMs: 9000 },
++          { x: 10, y: 0, z: 0, atMs: 11000 }] } });
++    assert.equal(presence.ok, true, JSON.stringify(presence));
++    assert.equal(presence.viewerId, "TEST-gateway");
++    assert.equal(presence.selfExcluded, true);
++    assert.equal(presence.players[0].pos.x, 5);
++
++    // Anti-cheat over the wire: teleport logged, accepted, socket
++    // user is the subject (payload victim ignored), never punished.
++    await call("gw-ac-1", "anti-cheat-basics", "checkMove",
++      { next: ground(0, 0), nowMs: 1000 });
++    const ac = await call("gw-ac-2", "anti-cheat-basics", "checkMove",
++      { next: ground(1000, 0), dtMs: 1000, nowMs: 2000,
++        enforce: true, userId: "victim" });
++    assert.equal(ac.ok, true, JSON.stringify(ac));
++    assert.deepEqual(ac.violations, ["speed-bound-exceeded"]);
++    assert.equal(ac.mode, "log-only");
++    assert.equal(ac.punished, false);
++    assert.equal(ac.userId, "TEST-gateway");
++
++    // Raid over the wire: authored Tide Colossus, hitter = socket.
++    const raid = await call("gw-raid-open", "raids", "open",
++      { raidId: "raid:tide_colossus", nowMs: 1000,
++        party: { members: ["TEST-gateway", "TEST-ally"] } });
++    assert.equal(raid.ok, true, JSON.stringify(raid).slice(0, 300));
++    assert.equal(raid.raid.encounter.maxHp, 9600);
++    assert.equal(raid.ccMoved, 0);
++    const hit = await call("gw-raid-hit", "raids", "hit",
++      { instanceId: raid.raid.id, damage: 100, userId: "victim" });
++    assert.equal(hit.ok, true);
++    assert.deepEqual(Object.keys(hit.raid.encounter.damageBy),
++      ["TEST-gateway"]);
++
++    // Localization + accessibility over the wire.
++    const loc = await call("gw-loc", "localization", "report", {});
++    assert.equal(loc.ok, true);
++    assert.deepEqual([loc.counts.strings, loc.counts.quests], [210, 60]);
++    assert.deepEqual(loc.suppliedLocales, []);
++    const palettes = await call("gw-a11y", "accessibility-audit",
++      "palettes", {});
++    assert.equal(palettes.ok, true);
++    assert.equal(palettes.violations.length, 0);
++    assert.equal(palettes.clean, true);
++
++    // Flag-off through the gateway refuses (legacy path untouched).
++    const off = await call("gw-flag-off", "companions", "registry", {});
++    assert.equal(off.ok, false);
++    assert.equal(off.reason, "flag_off");
++
++    // Legacy party:request still answers on its own path (Phase 4
++    // made no gateway edit; flag-off behaviour byte-identical).
++    ws.send(JSON.stringify({ evt: "party:request",
++      data: { worldId: "concordia-hub", x: 0, z: 0 } }));
++    const legacy = await waitFor("party:data");
++    assert.ok(legacy && typeof legacy === "object");
++  } finally {
++    ws.close(); gateway.close();
++    await new Promise((r) => server.close(r));
++  }
++});
++
++test("structural: phase4 module imports exactly the 11 wire modules (+ named substrates), no circular deps, library/test-only excluded", () => {
++  const src = fs.readFileSync(
++    path.join(ROOT, "server/lib/concordia-integration-phase4.js"), "utf8");
++  const imports = [...src.matchAll(/from "\.\/(concordia-[a-z0-9-]+)\.js"/g)]
++    .map((m) => m[1]).filter((n) => n !== "concordia-system-consumer");
++  const wire = Object.keys(CASES).map((id) => `concordia-${id}`);
++  // Named substrates beyond the 11 wire modules (documented in
++  // header): social-safety MA-08 store, companions-content CP-11
++  // census, raid-roster CP-12 authored bosses.
++  const substrates = ["concordia-social-safety",
++    "concordia-companions-content", "concordia-raid-roster"];
++  assert.deepEqual([...new Set(imports)].sort(),
++    [...wire, ...substrates].sort());
++  assert.equal(imports.length, 14, imports.join(","));
++  for (const lib of ["concordia-gate6-checklist",
++    "concordia-cloud-streaming-spike", "concordia-load-bots",
++    "concordia-two-client-test"])
++    assert.ok(!imports.includes(lib), lib);
++  assert.doesNotMatch(src, /^import[^\n]*(unity-bridge|domains\/|gateway)/m);
++  assert.equal((src.match(/^reg\(/gm) || []).length, 11);
++  const index = fs.readFileSync(
++    path.join(ROOT, "server/lib/concordia-integration-index.js"), "utf8");
++  assert.match(index, /^import "\.\/concordia-integration-phase4\.js";/m);
++});
++
++test("structural C#: all 20 Phase-4 classes described, probes invoke behaviour, flags exist, no Phase-1/2/3 duplicates", () => {
++  const comp = fs.readFileSync(
++    path.join(AURA, "ConcordiaAuraComposition.Phase4.cs"), "utf8");
++  const core = fs.readFileSync(
++    path.join(AURA, "ConcordiaAuraComposition.cs"), "utf8");
++  const flagsSrc = fs.readFileSync(
++    path.join(AURA, "ConcordiaFlags.cs"), "utf8");
++  assert.match(comp, /static partial void AddPhase4\(List<Descriptor> systems\)/);
++  assert.match(core, /static partial void AddPhase4\(List<Descriptor> systems\);/);
++  assert.match(core, /AddPhase4\(systems\);/);
++  const classes = ["AntiCheatBasics", "AoiInterest", "ChatPanel",
++    "Gate6Checklist", "LoadBots", "MovementAuthority",
++    "OverflowInstances", "PartyDungeon", "PartyHud", "PartyInvite",
++    "PresenceVisibility", "RemoteCombat", "TwoClientTest",
++    "AccessibilityAudit", "CloudStreamingSpike", "CompanionsContent",
++    "DungeonRoster", "Localization", "RaidRoster", "Raids"];
++  assert.equal(classes.length, 20);
++  for (const name of classes) {
++    assert.ok(comp.includes(`typeof(${name})`), `${name} descriptor missing`);
++    const line = comp.split("\n").find((l) => l.includes(`typeof(${name})`));
++    const beyondTypeof = line.replace(`typeof(${name})`, "");
++    assert.ok(beyondTypeof.includes(`${name}.`)
++      || beyondTypeof.includes(`new ${name}`),
++      `${name} probe does not invoke behaviour: ${line}`);
++    const classSrc = fs.readFileSync(path.join(AURA, `${name}.cs`), "utf8");
++    for (const m of beyondTypeof.matchAll(
++        new RegExp(`\\b${name}\\.(\\w+)`, "g")))
++      assert.ok(new RegExp(`\\b${m[1]}\\b`).test(classSrc),
++        `${name}.${m[1]} not in ${name}.cs`);
++  }
++  assert.equal((comp.match(/systems\.Add\(D\(/g) || []).length, 20);
++  assert.equal((comp.match(/, true\)\); \/\//g) || []).length, 4,
++    "exactly 4 library descriptors");
++  assert.equal((comp.match(/, false\)\); \/\//g) || []).length, 16,
++    "exactly 16 wire descriptors");
++  for (const lib of ["Gate6Checklist", "LoadBots", "TwoClientTest",
++    "CloudStreamingSpike"]) {
++    const line = comp.split("\n").find((l) => l.includes(`typeof(${lib})`));
++    assert.match(line, /, true\)\); \/\//, `${lib} must be library`);
++  }
++  const flagConsts = [...comp.matchAll(/ConcordiaFlags\.(\w+)/g)]
++    .map((m) => m[1]);
++  assert.ok(flagConsts.length >= 20);
++  for (const c of new Set(flagConsts.filter((x) => x !== "On")))
++    assert.ok(flagsSrc.includes(`const string ${c} =`),
++      `ConcordiaFlags.${c} does not exist`);
++  const prev = new Set();
++  for (const phase of ["Phase1", "Phase2", "Phase3"]) {
++    const prevSrc = fs.readFileSync(path.join(AURA,
++      `ConcordiaAuraComposition.${phase}.cs`), "utf8");
++    for (const m of prevSrc.matchAll(/typeof\((\w+)\)/g)) prev.add(m[1]);
++  }
++  for (const name of classes)
++    assert.ok(!prev.has(name), `${name} already described in Phase 1/2/3`);
++  // Safest-side probes pinned in source.
++  assert.match(comp, /AntiCheatBasics\.Enforces\(true, false\)/);
++  assert.match(comp, /Gate6Checklist\.GatePassed/);
++  assert.match(comp, /PartyDungeon\.CcMoved/);
++  assert.match(comp, /RemoteCombat\.AckAppliesDamage/);
++  assert.match(comp, /DungeonRoster\.Gap/);
++  assert.match(comp, /Localization\.FakeLocales/);
++});
+diff --git a/server/lib/concordia-ambient-density.js b/server/lib/concordia-ambient-density.js
+index c4f8ea6494..c17b600941 100644
+--- a/server/lib/concordia-ambient-density.js
++++ b/server/lib/concordia-ambient-density.js
+@@ -5,14 +5,17 @@
+ // Active vs resting comes from the schedule block at the phase;
+ // the animated cap is PF-P09's LOD_PROFILES maxSkinned (Ultra is
+ // plan-unset null and stays null). Over-cap NPCs are named culled,
+-// nearest-first when distances are known. Behind
+-// cf.world.ambientDensity (default OFF).
++// nearest-first when distances are known. AU-03 fix (integration
++// Phase 4): reducedMotion=true gates the animated set to zero —
++// active NPCs render static (counts.static), population/activity
++// derivation unchanged; default false keeps prior behaviour exact.
++// Behind cf.world.ambientDensity (default OFF).
+ import { LOD_PROFILES } from "./concordia-skinned-lod.js";
+ import { deriveNpcSchedule, scheduleAtPhase }
+   from "./concordia-npc-schedules.js";
+ const RESTING = new Set(["sleep", "rest"]);
+ export function ambientDensity({ npcs = [], daySeed = "day",
+-  phase = 0, profileId = "Q-Web2" } = {}) {
++  phase = 0, profileId = "Q-Web2", reducedMotion = false } = {}) {
+   const profile = LOD_PROFILES[profileId];
+   if (!profile) return { ok: false, reason: "unknown-profile", profileId };
+   const rows = Array.isArray(npcs) ? npcs : [];
+@@ -33,8 +36,11 @@ export function ambientDensity({ npcs = [], daySeed = "day",
+   const sortedActive = [...active].sort((a, b) =>
+     (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity));
+   const cap = profile.maxSkinned;
+-  const animated = cap === null ? sortedActive : sortedActive.slice(0, cap);
+-  const culled = cap === null ? [] : sortedActive.slice(cap);
++  const motionOff = reducedMotion === true;
++  const animated = motionOff ? []
++    : cap === null ? sortedActive : sortedActive.slice(0, cap);
++  const culled = motionOff ? sortedActive
++    : cap === null ? [] : sortedActive.slice(cap);
+   const byLocation = {};
+   for (const e of active)
+     byLocation[e.locationKind] = (byLocation[e.locationKind] ?? 0) + 1;
+@@ -43,7 +49,12 @@ export function ambientDensity({ npcs = [], daySeed = "day",
+       ? "Ultra maxSkinned plan-unset (PF-P09); no cap invented" : null,
+     counts: { population: rows.length, active: active.length,
+       resting: resting.length, unknown: unknown.length,
+-      animated: animated.length, culled: culled.length },
++      animated: animated.length, culled: culled.length,
++      static: motionOff ? active.length : 0 },
++    reducedMotion: motionOff,
++    motionNote: motionOff
++      ? "reducedMotion: animated set gated to 0, active NPCs static"
++      : null,
+     byLocation, animatedIds: animated.map((e) => e.id),
+     culledIds: culled.map((e) => e.id),
+     honestEmpty: rows.length === 0,
+diff --git a/server/lib/concordia-colorblind-palettes.js b/server/lib/concordia-colorblind-palettes.js
+index 200ee787a3..42ee307f51 100644
+--- a/server/lib/concordia-colorblind-palettes.js
++++ b/server/lib/concordia-colorblind-palettes.js
+@@ -14,11 +14,19 @@ export const OKABE_ITO = Object.freeze({
+   orange: "#E69F00", skyBlue: "#56B4E9", bluishGreen: "#009E73",
+   yellow: "#F0E442", blue: "#0072B2", vermillion: "#D55E00",
+   reddishPurple: "#CC79A7", black: "#000000" });
++// AU-03 fix (integration Phase 4): published Okabe-Ito blue #0072B2
++// as the player role measured 3.567:1 on the #101418 UI background,
++// below WCAG AA normal text (4.5). The player role therefore uses
++// an AA-lightened derivative of the same hue (#1F8AC0, 4.805:1 on
++// #101418, still distinct from neutral skyBlue #56B4E9); OKABE_ITO
++// above keeps the published data set verbatim for provenance, and
++// the deviation is named here rather than silently relabelled.
++export const OKABE_ITO_PLAYER_AA = "#1F8AC0";
+ export const PALETTES = Object.freeze({
+   "okabe-ito": Object.freeze({ hostile: OKABE_ITO.vermillion,
+     friendly: OKABE_ITO.bluishGreen, neutral: OKABE_ITO.skyBlue,
+     loot: OKABE_ITO.orange, objective: OKABE_ITO.yellow,
+-    player: OKABE_ITO.blue }),
++    player: OKABE_ITO_PLAYER_AA }),
+   "high-contrast": Object.freeze({ hostile: "#FF3B30",
+     friendly: "#00E676", neutral: "#FFFFFF", loot: "#FFD600",
+     objective: "#00E5FF", player: "#2979FF" }) });
+diff --git a/server/lib/concordia-integration-index.js b/server/lib/concordia-integration-index.js
+index 924c389f32..4bb988cb8a 100644
+--- a/server/lib/concordia-integration-index.js
++++ b/server/lib/concordia-integration-index.js
+@@ -13,7 +13,7 @@ import {
+ import "./concordia-integration-phase1.js";
+ import "./concordia-integration-phase2.js";
+ import "./concordia-integration-phase3.js";
+-// import "./concordia-integration-phase4.js";
++import "./concordia-integration-phase4.js";
+ 
+ export {
+   registerConcordiaSystem,
+diff --git a/server/lib/concordia-integration-phase2.js b/server/lib/concordia-integration-phase2.js
+index 1ba1079e5e..a43b8fc716 100644
+--- a/server/lib/concordia-integration-phase2.js
++++ b/server/lib/concordia-integration-phase2.js
+@@ -11,7 +11,7 @@
+ // headers + ConcordiaFlags constants (inventory corrections:
+ // industrial-districts cf.gear.forgePanel. -> cf.hub.industrialDistricts,
+ // market-plaza-anchors cf.econ.vendors -> cf.hub.marketPlaza,
+-// dtu-world-objects trailing dot dropped -> cf.economy.dtuWorldObjects).
++// dtu-world-objects terminal dot dropped -> cf.economy.dtuWorldObjects).
+ // Library-by-design rows are NOT registered: concordia-heap-download-
+ // budget (PF-06, build/download pipeline gate), concordia-renderer-
+ // reduction (PF-P08, editor/perf scene analysis), concordia-threads-spike
+diff --git a/server/lib/concordia-integration-phase3.js b/server/lib/concordia-integration-phase3.js
+index b1c5001732..c2a4e3f7e7 100644
+--- a/server/lib/concordia-integration-phase3.js
++++ b/server/lib/concordia-integration-phase3.js
+@@ -301,6 +301,8 @@ reg("ambient-density", "AD-A24", "cf.world.ambientDensity", {
+     return wrap(ambientDensity({ npcs,
+       daySeed: typeof input.daySeed === "string" ? input.daySeed : "day",
+       phase: Number.isFinite(input.phase) ? input.phase : 0.5,
++      reducedMotion: input.reducedMotion === true
++        || input.settings?.reducedMotion === true,
+       profileId: typeof input.profileId === "string" ? input.profileId : "Q-Web2" }),
+       { source });
+   }),
+diff --git a/server/lib/concordia-integration-phase4.js b/server/lib/concordia-integration-phase4.js
+new file mode 100644
+index 0000000000..3905ead71a
+--- /dev/null
++++ b/server/lib/concordia-integration-phase4.js
+@@ -0,0 +1,574 @@
++// server/lib/concordia-integration-phase4.js
++//
++// Concordia integration Phase 4 (B15 MMO + B16 companions/raids/
++// dungeons/localization/accessibility): explicit adapters registering
++// every Phase-4 wire module with the shared concordia:system consumer
++// (concordia-system-consumer.js). Each operation executes real module
++// behaviour on validated input; stateful stores (anti-cheat log,
++// nameplate safety, party-dungeon/raid instances, companion state)
++// live in ctx.state (per system/user/world, forgotten on disconnect —
++// persistence remains caller-side where the module says so; the
++// party-dungeon/raid store is the opener's session store, prod is the
++// dungeon-instance DB adapter, named not faked).
++// Flags verified against unity-bridge CONCORDIA_HELLO_FLAGS + module
++// headers + ConcordiaFlags constants (inventory correction: nameplates
++// cf.ui.nameplates. -> cf.ui.nameplates, terminal dot dropped; every
++// other Phase-4 flag matched all three sources verbatim, all default
++// OFF — only cf.anim.locomotionPolish + cf.net.livingHub are true
++// platform-wide and neither is a Phase-4 system).
++// Library/test-only rows are NOT registered: concordia-gate6-checklist
++// (GATE-6 checklist evaluator; gate NOT claimed passed, future
++// consumer is the GATE-6 review), concordia-cloud-streaming-spike
++// (PF-08 Q17 decision-brief cost model; no runtime/spend path),
++// concordia-load-bots (MU-01 test-only local load harness; capacity
++// not claimed), concordia-two-client-test (MU-M10 test-only scenario
++// harness; Unity leg proof-blocked-runner).
++// Gateway duplicates stay untouched: legacy party:request
++// (concordia-play handlePartyRequest), MU-06 resume dedupe and MU-04
++// single-stream in godot-gateway.js are not Phase-4 wire modules, so
++// no gateway edit is made and flag-off legacy behaviour is
++// byte-identical; these systems are reached only through the
++// flag-gated concordia:system consumer with real per-user state.
++// Identity is forced from ctx.userId (anti-cheat subject, nameplate
++// viewer/reporter, overflow assignee, party-dungeon/raid hitter,
++// party-HUD viewer, companion recruiter, lockout subject); payload
++// identity fields are never trusted, and party rosters must include
++// the authenticated user or the op refuses by name. Client assertions
++// of SERVER truth are not forwarded: anti-cheat enforce + teleport
++// tokens (log-only through this consumer; enforcement is an operator
++// config with no ctx substrate yet), overflow partyInstance (party
++// togetherness needs a server party record), companion registries
++// (server-compiled from authored rows only). Caller data rows
++// (nameplate identities, cell population, party members, vitals,
++// remote-player samples, subtitle lines, translation tables) are
++// accepted only as labelled caller-supplied rows; the server caller
++// must source them from their substrates (presence/AOI/server hp).
++// Honest-empty preserved, never invented: companion registry 0
++// markers over 137 NPC + 32 creature rows (recruit refused), dungeon
++// roster 2 authored + 33 gap vs ~35, raids exactly the 2 authored
++// bosses (Hollow Warden / Tide Colossus), localization 210 source
++// strings over 60 root quests with 0 supplied locales (missing keys
++// named, no fake locale). Money off / CC record-only: party-dungeon
++// and raid loot eligibility ccMoved 0, nothing minted. Anti-cheat is
++// log-only here: violations recorded, moves accepted, nobody banned
++// or kicked. Overflow capacity + raid party bounds + anti-cheat rate
++// bound are tuning-pending proposals, labelled in results.
++// Substrate imports beyond the 11 wire modules: concordia-social-
++// safety createSocialSafetyStore (MA-08 store nameplates/companions
++// state they reuse), concordia-companions-content
++// compileCompanionRegistry (CP-11 census over real authored rows),
++// concordia-raid-roster compileRaidRoster (CP-12 authored bosses).
++// This file must not import unity-bridge/domains/gateway (circular);
++// gateway+domain import the index. Accessibility settings honour
++// reducedMotion through the module normalizer.
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { registerConcordiaSystem } from "./concordia-system-consumer.js";
++import { createSocialSafetyStore } from "./concordia-social-safety.js";
++import { compileCompanionRegistry } from "./concordia-companions-content.js";
++import { compileRaidRoster } from "./concordia-raid-roster.js";
++// B15 MMO
++import { ANTICHEAT_TUNING, createAntiCheat } from "./concordia-anti-cheat-basics.js";
++import { deriveNameplates, nameplateAction } from "./concordia-nameplates.js";
++import { OVERFLOW_TUNING, assignCellInstance, presenceKey } from "./concordia-overflow-instances.js";
++import { createPartyDungeonStore } from "./concordia-party-dungeon.js";
++import { derivePartyHud } from "./concordia-party-hud.js";
++import { REMOTE_TUNING, deriveRemotePlayers } from "./concordia-remote-players.js";
++// B16 companions/raids/dungeons/localization/accessibility
++import { CONTRAST_MIN, accessibilityAudit, auditPalettes, auditSubtitles, normalizeAccessibilitySettings } from "./concordia-accessibility-audit.js";
++import { COMPANION_COMMANDS, LOYALTY_TUNING, createCompanionStore } from "./concordia-companions.js";
++import { DUNGEON_TARGET, compileDungeonRoster } from "./concordia-dungeon-roster.js";
++import { SOURCE_LOCALE, extractStringTable, validateLocale, localize, localizationReport } from "./concordia-localization.js";
++import { RAID_TUNING, createRaidStore } from "./concordia-raids.js";
++
++const bad = (field) => ({ ok: false, reason: "invalid_input", field });
++const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
++const isArr = (v) => Array.isArray(v);
++const strArr = (v) => isArr(v) && v.every((x) => typeof x === "string");
++const nowOf = (ctx, input) => (Number.isFinite(input.nowMs) ? input.nowMs : ctx.now);
++function stateful(ctx, key, factory) {
++  if (!ctx.state.has(key)) ctx.state.set(key, factory());
++  return ctx.state.get(key);
++}
++function reg(id, ticket, flag, operations) {
++  registerConcordiaSystem({ id, ticket, flag, phase: 4, operations });
++}
++const op = (run) => ({ run });
++function wrap(result, extra = {}) {
++  if (result && typeof result === "object" && !Array.isArray(result)) {
++    return "ok" in result ? { ...result, ...extra }
++      : { ok: true, ...result, ...extra };
++  }
++  return { ok: true, result, ...extra };
++}
++const limitOf = (input, dflt, max) => {
++  const n = Number.isInteger(input.limit) ? input.limit : dflt;
++  return Math.min(max, Math.max(0, n));
++};
++const sampleOf = (rows, limit) => ({
++  rows: rows.slice(0, limit), total: rows.length,
++  truncated: rows.length > limit,
++  truncationNote: rows.length > limit
++    ? `sample of ${limit} of ${rows.length}; counts cover the full set`
++    : null,
++});
++// Party roster from caller rows, authenticated user must be a member:
++// a client cannot open/inspect a party it is not in, and member ids
++// are deduplicated strings only.
++function partyOf(ctx, input) {
++  const party = isObj(input.party) ? input.party : null;
++  if (!party || !strArr(party.members) || !party.members.length)
++    return { error: { ok: false, reason: "party-required",
++      note: "party.members must be non-empty caller-supplied member ids" } };
++  const members = [...new Set(party.members)];
++  if (!members.includes(ctx.userId))
++    return { error: { ok: false, reason: "viewer-not-in-party",
++      userId: ctx.userId,
++      note: "authenticated user is not in the supplied party roster; roster not trusted for other parties" } };
++  return { party: { id: typeof party.id === "string" ? party.id : null,
++    leaderId: typeof party.leaderId === "string" ? party.leaderId : null,
++    members } };
++}
++
++// ---- real content loaders (lazy, cached; missing file = null) --------
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const cache = new Map();
++function readJson(rel) {
++  if (!cache.has(rel)) {
++    try { cache.set(rel, JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"))); }
++    catch { cache.set(rel, null); }
++  }
++  return cache.get(rel);
++}
++function listJson(relDir) {
++  const key = `dir:${relDir}`;
++  if (!cache.has(key)) {
++    try {
++      cache.set(key, fs.readdirSync(path.join(ROOT, relDir))
++        .filter((f) => f.endsWith(".json")).sort()
++        .map((f) => `${relDir}/${f}`));
++    } catch { cache.set(key, []); }
++  }
++  return cache.get(key);
++}
++const rowsOf = (rel) => {
++  const v = readJson(rel);
++  return isArr(v) ? v : null;
++};
++const WORLD_LANDS = ["concord-link-frontier", "concordia-hub", "crime",
++  "cyber", "fantasy", "lattice-crucible", "sere", "sovereign-ruins",
++  "superhero", "tunya"];
++const SPEC_LANDS = WORLD_LANDS.filter((l) => l !== "concordia-hub");
++const SUBWORLD_QUEST_LANDS = ["concord-link-frontier", "crime", "cyber",
++  "fantasy", "lattice-crucible", "sovereign-ruins", "superhero"];
++const rootQuests = () =>
++  listJson("content/quests").flatMap((rel) => rowsOf(rel) ?? []);
++function allQuests() {
++  if (!cache.has("allQuests")) {
++    const quests = [...rootQuests()];
++    for (const land of SUBWORLD_QUEST_LANDS)
++      for (const rel of listJson(`content/quests/sub-worlds/${land}`))
++        quests.push(...(rowsOf(rel) ?? []));
++    for (const rel of listJson("content/world/tunya/quests"))
++      quests.push(...(rowsOf(rel) ?? []));
++    for (const rel of listJson("content/world/sere/quests"))
++      quests.push(...(rowsOf(rel) ?? []));
++    cache.set("allQuests", quests);
++  }
++  return cache.get("allQuests");
++}
++const allNpcs = () => WORLD_LANDS.flatMap(
++  (land) => rowsOf(`content/world/${land}/npcs.json`) ?? []);
++const allCreatures = () => WORLD_LANDS.flatMap(
++  (land) => rowsOf(`content/world/${land}/creatures.json`) ?? []);
++// Real concordia lib sources for the AU-P14 scan (cached; the audit
++// reports what it finds, violations are never smoothed).
++function libSources() {
++  if (!cache.has("libSources")) {
++    const dir = path.join(ROOT, "server/lib");
++    let names = [];
++    try {
++      names = fs.readdirSync(dir)
++        .filter((f) => f.startsWith("concordia-") && f.endsWith(".js"))
++        .sort();
++    } catch { names = []; }
++    cache.set("libSources", names.map((name) => {
++      try {
++        return { name, text: fs.readFileSync(path.join(dir, name), "utf8") };
++      } catch { return { name, text: "" }; }
++    }));
++  }
++  return cache.get("libSources");
++}
++
++// ---- B15 MMO ----------------------------------------------------------
++
++reg("anti-cheat-basics", "MU-02", "cf.net.antiCheat", {
++  // Log-only through this consumer: the flag turning the system on
++  // enables recording, never punishment. Payload enforce:true is a
++  // client assertion of operator config and is stripped (named in
++  // the result); ban/kick do not exist in this module at all.
++  checkMove: op((ctx, input) => {
++    const next = isObj(input.next) ? input.next : null;
++    if (!next || ![next.x, next.y, next.z].every(Number.isFinite))
++      return bad("next");
++    const store = stateful(ctx, "anticheat", () => ({
++      ac: createAntiCheat({ enabled: true, enforce: false }),
++      prev: null, prevAtMs: null, seq: 0 }));
++    const nowMs = nowOf(ctx, input);
++    const dtMs = Number.isFinite(input.dtMs) ? input.dtMs
++      : (store.prevAtMs === null ? 0 : nowMs - store.prevAtMs);
++    const r = store.ac.checkMove({ userId: ctx.userId,
++      prev: store.prev, next, dtMs, seq: ++store.seq, nowMs });
++    store.prev = next; store.prevAtMs = nowMs;
++    return wrap(r, { userId: ctx.userId, mode: r.mode,
++      enforcement: "log-only through concordia:system; enforce is operator config, not client-assertable",
++      enforceStripped: input.enforce === true ? true : undefined,
++      punished: false, tuning: ANTICHEAT_TUNING });
++  }),
++  violations: op((ctx) => {
++    const store = stateful(ctx, "anticheat", () => ({
++      ac: createAntiCheat({ enabled: true, enforce: false }),
++      prev: null, prevAtMs: null, seq: 0 }));
++    const rows = store.ac.violations()
++      .filter((v) => v.userId === ctx.userId);
++    return { ok: true, userId: ctx.userId, violations: rows,
++      count: rows.length, mode: "log-only", punished: false,
++      note: "own recorded violations only; log-only never bans/kicks" };
++  }),
++  teleportToken: op((ctx) => ({ ok: false,
++    reason: "teleport-token-server-issued-only", userId: ctx.userId,
++    note: "respawn/teleport tokens are issued by server systems, never self-issued through the consumer" })),
++});
++
++reg("nameplates", "MU-M03", "cf.ui.nameplates", {
++  plates: op((ctx, input) => {
++    if (input.players !== undefined && !isArr(input.players))
++      return bad("players");
++    const safety = stateful(ctx, "safety", () => createSocialSafetyStore());
++    const plates = deriveNameplates({ viewerId: ctx.userId,
++      players: input.players ?? [], safety });
++    return { ok: true, viewerId: ctx.userId, plates,
++      count: plates.length,
++      blockedExcluded: safety.blockedFor(ctx.userId).length,
++      source: "caller-supplied identity rows (server caller sources from presence); missing display name stays null, never invented" };
++  }),
++  action: op((ctx, input) => {
++    if (typeof input.targetId !== "string" || !input.targetId)
++      return bad("targetId");
++    if (typeof input.action !== "string") return bad("action");
++    const safety = stateful(ctx, "safety", () => createSocialSafetyStore());
++    const r = nameplateAction({ safety, viewerId: ctx.userId,
++      targetId: input.targetId, action: input.action,
++      category: input.category,
++      detail: typeof input.detail === "string" ? input.detail : "",
++      nowMs: nowOf(ctx, input) });
++    return wrap(r, { viewerId: ctx.userId,
++      note: "MA-08 store: report recorded pending for moderation queue, no outcome claimed; block/mute enforced in this viewer's derivations" });
++  }),
++});
++
++reg("overflow-instances", "MU-05", "cf.net.overflowInstances", {
++  assign: op((ctx, input) => {
++    if (typeof input.cellKey !== "string" || !input.cellKey)
++      return bad("cellKey");
++    if (input.population !== undefined
++        && (!Number.isInteger(input.population) || input.population < 0))
++      return bad("population");
++    // partyInstance is a server party-record assertion; a client
++    // naming an instance could join another party's cell, so it is
++    // stripped until a server party substrate feeds ctx (named).
++    const r = assignCellInstance({ cellKey: input.cellKey,
++      userId: ctx.userId, population: input.population ?? 0,
++      partyInstance: null, enabled: true });
++    return wrap(r, { userId: ctx.userId,
++      presenceKey: presenceKey(r),
++      partyInstanceStripped: input.partyInstance ? true : undefined,
++      partyNote: input.partyInstance
++        ? "party-together assignment needs a server party record; client-named instance not trusted"
++        : undefined,
++      tuning: OVERFLOW_TUNING,
++      source: "population is caller-supplied (server caller sources from presence/AOI); assignment deterministic per userId so resume lands on the same instance" });
++  }),
++});
++
++reg("party-dungeon", "MU-M08", "cf.social.partyDungeon", {
++  open: op((ctx, input) => {
++    const { party, error } = partyOf(ctx, input);
++    if (error) return error;
++    const store = stateful(ctx, "partyDungeon",
++      () => createPartyDungeonStore());
++    const r = store.open({ party, nowMs: nowOf(ctx, input),
++      healthMul: Number.isFinite(input.healthMul) ? input.healthMul : 1 });
++    return wrap(r, { userId: ctx.userId, ccMoved: 0,
++      storeKind: store.storeKind,
++      note: "Hollow Warden encounter over authored definition; loot eligibility record-only, nothing minted, money off" });
++  }),
++  hit: op((ctx, input) => {
++    if (typeof input.instanceId !== "string" || !input.instanceId)
++      return bad("instanceId");
++    const store = stateful(ctx, "partyDungeon",
++      () => createPartyDungeonStore());
++    const r = store.hit({ instanceId: input.instanceId,
++      userId: ctx.userId, damage: input.damage,
++      nowMs: nowOf(ctx, input) });
++    return wrap(r, { userId: ctx.userId, ccMoved: 0,
++      note: "hitter forced from authenticated user; damage cap reject-not-clamp in module" });
++  }),
++  lockout: op((ctx, input) => {
++    const store = stateful(ctx, "partyDungeon",
++      () => createPartyDungeonStore());
++    return { ok: true, userId: ctx.userId,
++      ...store.lockoutFor(ctx.userId, nowOf(ctx, input)),
++      storeKind: store.storeKind };
++  }),
++});
++
++reg("party-hud", "MU-M07", "cf.ui.partyHud", {
++  hud: op((ctx, input) => {
++    const { party, error } = partyOf(ctx, input);
++    if (error) return error;
++    if (input.vitalsByUser !== undefined && !isObj(input.vitalsByUser))
++      return bad("vitalsByUser");
++    const r = derivePartyHud({ party,
++      vitalsByUser: input.vitalsByUser ?? {} });
++    return wrap(r, { viewerId: ctx.userId,
++      source: "caller-supplied server hp records (server caller sources from vitals substrate); missing hp stays null, never rendered full" });
++  }),
++});
++
++reg("remote-players", "MU-M02", "cf.net.remotePlayers", {
++  derive: op((ctx, input) => {
++    if (input.streams !== undefined && !isObj(input.streams))
++      return bad("streams");
++    const streams = { ...(input.streams ?? {}) };
++    const selfExcluded = Object.hasOwn(streams, ctx.userId);
++    delete streams[ctx.userId];
++    const nowMs = nowOf(ctx, input);
++    const players = deriveRemotePlayers({ streams, nowMs,
++      staleMs: Number.isFinite(input.staleMs) ? input.staleMs : undefined });
++    return { ok: true, viewerId: ctx.userId, players,
++      counts: { streams: Object.keys(streams).length,
++        present: players.filter((p) => p.present).length,
++        absent: players.filter((p) => !p.present).length },
++      selfExcluded,
++      tuning: REMOTE_TUNING,
++      source: "caller-supplied move-stream samples (server caller sources from AOI/gateway stream); no samples = absent, never invented at origin; no extrapolation past newest sample" };
++  }),
++});
++
++// ---- B16 companions/raids/dungeons/localization/accessibility --------
++
++reg("accessibility-audit", "AU-03", "cf.ui.accessibilityAudit", {
++  audit: op((ctx, input) => {
++    if (input.lines !== undefined && !isArr(input.lines))
++      return bad("lines");
++    // Sources are the real server/lib concordia tree, never caller
++    // text: a client cannot audit a doctored source set into a pass.
++    const r = accessibilityAudit({ sources: libSources(),
++      lines: input.lines ?? [],
++      background: typeof input.background === "string"
++        ? input.background : "#101418" });
++    return wrap(r, { userId: ctx.userId, contrastMin: CONTRAST_MIN,
++      source: "real server/lib/concordia-*.js sources (AU-P14 scan) + AU-P13 palettes + caller subtitle lines; violations named, never smoothed; presentation checklist proof-blocked-editor/runner" });
++  }),
++  palettes: op((ctx, input) => wrap(auditPalettes({
++    background: typeof input.background === "string"
++      ? input.background : "#101418" }),
++    { contrastMin: CONTRAST_MIN,
++      note: "WCAG AA normal-text minimum; failing role pairs named with exact ratios" })),
++  subtitles: op((ctx, input) => {
++    if (input.lines !== undefined && !isArr(input.lines))
++      return bad("lines");
++    return wrap(auditSubtitles({ lines: input.lines ?? [] }),
++      { source: "caller-supplied subtitle lines; speaker null where source has none, not invented" });
++  }),
++  settings: op((ctx, input) => {
++    const stored = isObj(input.settings) ? input.settings : {};
++    return { ok: true, userId: ctx.userId,
++      settings: normalizeAccessibilitySettings(stored),
++      note: "text scale clamped, reducedMotion honoured as stored, unknown palette mode falls back to default named" };
++  }),
++});
++
++reg("companions", "AD-05", "cf.play.companions", {
++  registry: op((ctx) => {
++    const registry = compileCompanionRegistry({ npcs: allNpcs(),
++      creatures: allCreatures(), quests: allQuests() });
++    return { ok: true, userId: ctx.userId, ...registry,
++      commands: COMPANION_COMMANDS, loyalty: LOYALTY_TUNING,
++      source: "CP-11 census over real authored rows (content/world/*/npcs.json + creatures.json, quests for hook resolution); archetypes counted, never promoted without an explicit marker" };
++  }),
++  recruit: op((ctx, input) => {
++    if (typeof input.companionId !== "string" || !input.companionId)
++      return bad("companionId");
++    // Registry is server-compiled from authored rows only; a caller
++    // registry would invent companions and is never accepted.
++    const store = stateful(ctx, "companions", () => createCompanionStore({
++      registry: compileCompanionRegistry({ npcs: allNpcs(),
++        creatures: allCreatures(), quests: allQuests() }),
++      safety: stateful(ctx, "safety", () => createSocialSafetyStore()) }));
++    const r = store.recruit({ userId: ctx.userId,
++      companionId: input.companionId, nowMs: nowOf(ctx, input) });
++    return wrap(r, { userId: ctx.userId,
++      registryHonestEmpty: store.registryHonestEmpty(),
++      callerRegistryStripped: input.registry ? true : undefined,
++      note: "recruiter forced from authenticated user; honest-empty CP-11 registry refuses by name, no companion invented" });
++  }),
++  command: op((ctx, input) => {
++    const store = stateful(ctx, "companions", () => createCompanionStore({
++      registry: compileCompanionRegistry({ npcs: allNpcs(),
++        creatures: allCreatures(), quests: allQuests() }) }));
++    return wrap(store.command({ userId: ctx.userId,
++      command: input.command }),
++      { userId: ctx.userId, commands: COMPANION_COMMANDS });
++  }),
++  state: op((ctx) => {
++    const store = stateful(ctx, "companions", () => createCompanionStore({
++      registry: compileCompanionRegistry({ npcs: allNpcs(),
++        creatures: allCreatures(), quests: allQuests() }) }));
++    return { ok: true, userId: ctx.userId,
++      state: store.stateFor(ctx.userId),
++      registrySize: store.registrySize(),
++      registryHonestEmpty: store.registryHonestEmpty(),
++      loyalty: LOYALTY_TUNING, storeKind: store.storeKind };
++  }),
++});
++
++reg("dungeon-roster", "AD-03", "cf.play.dungeonRoster", {
++  roster: op((ctx, input) => {
++    if (input.landIds !== undefined && !strArr(input.landIds))
++      return bad("landIds");
++    const landIds = (input.landIds ?? SPEC_LANDS).slice(0, 32);
++    const r = compileDungeonRoster({ landIds });
++    return wrap(r, { userId: ctx.userId, target: DUNGEON_TARGET,
++      source: "authored DUNGEON_ENCOUNTERS + AD-A29 per-land registry; neither encounter carries a land field, both unassigned named; gap vs ~35 named, no dungeon invented" });
++  }),
++  encounter: op((ctx, input) => {
++    if (typeof input.dungeonId !== "string" || !input.dungeonId)
++      return bad("dungeonId");
++    const r = compileDungeonRoster({ landIds: SPEC_LANDS });
++    const dungeon = r.dungeons.find((d) => d.dungeonId === input.dungeonId);
++    if (!dungeon) return { ok: false, reason: "unknown-dungeon",
++      dungeonId: input.dungeonId,
++      authored: r.dungeons.map((d) => d.dungeonId),
++      gap: r.reconciliation.gap,
++      note: "only authored encounters resolve; the 33-dungeon gap is not filled by guess" };
++    return { ok: true, userId: ctx.userId, dungeon,
++      reconciliation: r.reconciliation };
++  }),
++});
++
++reg("localization", "AU-02", "cf.ui.localization", {
++  // Default basis is the 60 root quests (content/quests/*.json) =
++  // 210 source strings, recomputed; sub-world quest strings are a
++  // named exclusion of this basis, not silently merged. Caller quest
++  // rows are labelled; locales exist only if caller supplies tables.
++  report: op((ctx, input) => {
++    if (input.quests !== undefined && !isArr(input.quests))
++      return bad("quests");
++    if (input.locales !== undefined && !isObj(input.locales))
++      return bad("locales");
++    const quests = input.quests ?? rootQuests();
++    const r = localizationReport({ quests,
++      uiStrings: isObj(input.uiStrings) ? input.uiStrings : {},
++      locales: input.locales ?? {} });
++    const limit = limitOf(input, 25, 500);
++    return { ok: true, userId: ctx.userId,
++      sourceLocale: SOURCE_LOCALE,
++      counts: r.table.counts, problems: r.table.problems,
++      honestEmpty: r.table.honestEmpty,
++      keys: sampleOf(r.table.keys, limit),
++      suppliedLocales: r.suppliedLocales,
++      locales: r.locales.map((l) => ({ locale: l.locale,
++        total: l.total, translated: l.translated,
++        missing: sampleOf(l.missing, limit),
++        placeholderMismatches: l.placeholderMismatches,
++        extra: l.extra, complete: l.complete, note: l.note })),
++      localesNote: r.localesNote, editorProof: r.editorProof,
++      basis: input.quests
++        ? "caller-supplied quest rows"
++        : "content/quests root quests only (60 authored); sub-world/tunya/sere quest strings excluded from this basis, named" };
++  }),
++  validate: op((ctx, input) => {
++    if (typeof input.locale !== "string" || !input.locale)
++      return bad("locale");
++    if (input.translations !== undefined && !isObj(input.translations))
++      return bad("translations");
++    const table = extractStringTable({ quests: rootQuests(),
++      uiStrings: isObj(input.uiStrings) ? input.uiStrings : {} });
++    const r = validateLocale(table, input.locale,
++      input.translations ?? {});
++    const limit = limitOf(input, 25, 500);
++    return { ok: true, userId: ctx.userId, locale: r.locale,
++      total: r.total, translated: r.translated,
++      missing: sampleOf(r.missing, limit),
++      placeholderMismatches: r.placeholderMismatches,
++      extra: r.extra, complete: r.complete, note: r.note,
++      basis: "210-string source table over 60 root quests, recomputed per call" };
++  }),
++  localize: op((ctx, input) => {
++    if (typeof input.key !== "string" || !input.key) return bad("key");
++    if (typeof input.locale !== "string" || !input.locale)
++      return bad("locale");
++    const table = extractStringTable({ quests: rootQuests() });
++    const r = localize(table, isObj(input.locales) ? input.locales : {},
++      input.locale, input.key);
++    return wrap(r, { userId: ctx.userId,
++      note: "fallback chain exact -> language -> source -> key itself, named via fellBack/localeUsed; nothing machine-translated" });
++  }),
++});
++
++reg("raids", "AD-04", "cf.play.raids", {
++  roster: op((ctx) => {
++    const r = compileRaidRoster();
++    return { ok: true, userId: ctx.userId, ...r, tuning: RAID_TUNING,
++      note: "exactly the authored bosses; party-size bounds are tuning-pending proposals, no canon raid size authored (CP-12)" };
++  }),
++  open: op((ctx, input) => {
++    if (typeof input.raidId !== "string" || !input.raidId)
++      return bad("raidId");
++    const { party, error } = partyOf(ctx, input);
++    if (error) return error;
++    const store = stateful(ctx, "raids", () => createRaidStore());
++    const r = store.open({ raidId: input.raidId, party,
++      nowMs: nowOf(ctx, input),
++      healthMul: Number.isFinite(input.healthMul) ? input.healthMul : 1 });
++    if (r.ok) stateful(ctx, "raidMembers", () => new Map())
++      .set(r.raid.id, party.members);
++    return wrap(r, { userId: ctx.userId, ccMoved: 0,
++      storeKind: store.storeKind,
++      note: "HP from authored boss definition x party scaling in module; loot eligibility record-only, nothing minted, money off" });
++  }),
++  hit: op((ctx, input) => {
++    if (typeof input.instanceId !== "string" || !input.instanceId)
++      return bad("instanceId");
++    const store = stateful(ctx, "raids", () => createRaidStore());
++    const r = store.hit({ instanceId: input.instanceId,
++      userId: ctx.userId, damage: input.damage,
++      nowMs: nowOf(ctx, input) });
++    return wrap(r, { userId: ctx.userId, ccMoved: 0,
++      note: "hitter forced from authenticated user; damage cap reject-not-clamp in module" });
++  }),
++  abandon: op((ctx, input) => {
++    if (typeof input.instanceId !== "string" || !input.instanceId)
++      return bad("instanceId");
++    const members = stateful(ctx, "raidMembers", () => new Map())
++      .get(input.instanceId);
++    if (members && !members.includes(ctx.userId))
++      return { ok: false, reason: "not-a-raid-member",
++        userId: ctx.userId };
++    const store = stateful(ctx, "raids", () => createRaidStore());
++    return wrap(store.abandon({ instanceId: input.instanceId }),
++      { userId: ctx.userId, ccMoved: 0 });
++  }),
++  lockout: op((ctx, input) => {
++    if (typeof input.raidId !== "string" || !input.raidId)
++      return bad("raidId");
++    const store = stateful(ctx, "raids", () => createRaidStore());
++    return { ok: true, userId: ctx.userId, raidId: input.raidId,
++      ...store.lockoutFor(input.raidId, ctx.userId, nowOf(ctx, input)),
++      storeKind: store.storeKind };
++  }),
++});

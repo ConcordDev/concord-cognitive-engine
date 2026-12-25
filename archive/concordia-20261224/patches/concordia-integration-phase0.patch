@@ -1,0 +1,1050 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+new file mode 100644
+index 0000000000..9822440580
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+@@ -0,0 +1,84 @@
++using System;
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Concordia Aura composition: the client consumer for integrated Aura
++    /// systems. Phase files (ConcordiaAuraComposition.PhaseN.cs) register
++    /// descriptors whose Probe actually invokes the class behaviour/constant;
++    /// this core is consumed on ConcordClient hello (OnHello) and by
++    /// ConcordiaHUD (debug line + EnsurePanels). A descriptor whose flag is
++    /// off is never probed: flag-off = legacy client behaviour unchanged.
++    /// Library-by-design classes are listed with Library=true and are only
++    /// described, never presented as gameplay.
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        public struct Descriptor
++        {
++            public string Ticket;
++            public string Flag;
++            public Type SystemType;
++            public Func<object> Probe;
++            public string Consumer;
++            public bool Library;
++        }
++
++        public static string LastSnapshotLine { get; private set; } = "";
++        public static int LastEnabledCount { get; private set; }
++        public static int LastRegisteredCount { get; private set; }
++
++        static partial void AddPhase1(List<Descriptor> systems);
++        static partial void AddPhase2(List<Descriptor> systems);
++        static partial void AddPhase3(List<Descriptor> systems);
++        static partial void AddPhase4(List<Descriptor> systems);
++
++        public static List<Descriptor> All()
++        {
++            var systems = new List<Descriptor>();
++            AddPhase1(systems);
++            AddPhase2(systems);
++            AddPhase3(systems);
++            AddPhase4(systems);
++            return systems;
++        }
++
++        /// <summary>Probe every enabled non-library system once. Returns a
++        /// HUD-safe one-line summary; per-system failures are named in the
++        /// line count, never thrown into the hello path.</summary>
++        public static string OnHello()
++        {
++            var systems = All();
++            LastRegisteredCount = systems.Count;
++            var enabled = 0;
++            var failed = 0;
++            foreach (var s in systems)
++            {
++                if (s.Library) continue;
++                if (string.IsNullOrEmpty(s.Flag) || !ConcordiaFlags.On(s.Flag)) continue;
++                enabled++;
++                try { s.Probe?.Invoke(); }
++                catch { failed++; }
++            }
++            LastEnabledCount = enabled;
++            LastSnapshotLine = "aura " + enabled + "/" + systems.Count + " systems on"
++                + (failed > 0 ? " (" + failed + " probe-failed)" : "");
++            return LastSnapshotLine;
++        }
++
++        /// <summary>Flag-gated panel wiring consumed from ConcordiaHUD.Awake:
++        /// vendor/storefront panels exist only when their flags are on.</summary>
++        public static void EnsurePanels(GameObject host)
++        {
++            if (host == null) return;
++            if (ConcordiaFlags.On(ConcordiaFlags.EconVendors)
++                && host.GetComponent<VendorPanel>() == null)
++                host.AddComponent<VendorPanel>();
++            if (ConcordiaFlags.On(ConcordiaFlags.EconStores)
++                && host.GetComponent<StorefrontPanel>() == null)
++                host.AddComponent<StorefrontPanel>();
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs.meta
+new file mode 100644
+index 0000000000..bdd4265a01
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: ea42ae364f282a625a8191671c5ae544
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
+index 72c78b3254..c47e7dd083 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordClient.cs
+@@ -50,6 +50,7 @@ namespace Concordia
+         public static string StatusJson { get; private set; } = "{\"ok\":false,\"reason\":\"no_gateway\"}";
+         public static string LastReason { get; private set; } = "no_gateway";
+         public static string HudLine { get; private set; } = "";
++        public static string AuraCompositionLine { get; private set; } = "";
+         public static string FieldBecause { get; private set; } = "";
+         public static int AbandonedCount { get; private set; }
+         public static string SnapshotJson { get; private set; } = "";
+@@ -386,6 +387,9 @@ namespace Concordia
+                 // ConcordiaFlags registry. Absent flags: nothing changes.
+                 var flagsJson = JsonObjectSpan(text, "flags");
+                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
++                // Integration composition: probe enabled Aura systems once
++                // per hello; flag-off systems are never probed.
++                AuraCompositionLine = Concordia.Aura.ConcordiaAuraComposition.OnHello();
+                 // MU-06: remember the session token + whether this hello
+                 // resumed. State re-fetch rides the P0-22/23 calls below.
+                 var sessionToken = JsonString(text, "sessionToken");
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
+index edbc083b0f..a9bfedff90 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHUD.cs
+@@ -51,6 +51,8 @@ namespace Concordia
+         void Awake()
+         {
+             if (!player) player = GetComponentInParent<ConcordiaPlayer>();
++            // Integration panels (vendor/storefront) exist only flag-on.
++            Concordia.Aura.ConcordiaAuraComposition.EnsurePanels(gameObject);
+         }
+ 
+         static void Enqueue(string title, string line, float duration, bool film)
+@@ -372,7 +374,8 @@ namespace Concordia
+                 + (string.IsNullOrEmpty(player.kitWeapon) ? "" : "  ·  " + KitBag.PrettyWeapon(player.kitWeapon))
+                 + "  ·  " + SkillLattice.HudLine(), _small);
+             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
+-                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine), _small);
++                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
++                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine), _small);
+             GUI.Label(new Rect(32, 102 + extra, 250, 16),
+                 player.LandLine, _small);
+             var field = WorldField.HudLine(player.world, player.transform.position);
+diff --git a/docs/concordia/INTEGRATION-INVENTORY.csv b/docs/concordia/INTEGRATION-INVENTORY.csv
+new file mode 100644
+index 0000000000..2d9a10021d
+--- /dev/null
++++ b/docs/concordia/INTEGRATION-INVENTORY.csv
+@@ -0,0 +1,325 @@
++kind,path,name,ticket,batch,phase,flag,classification,consumer,exports,refs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StorefrontPanel.cs,StorefrontPanel,CI-04,2,1,cf.econ.stores,wire-to-consumer,ConcordiaAuraComposition.EnsurePanels called from ConcordiaHUD.Awake (flag-gated AddComponent),,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/VendorPanel.cs,VendorPanel,CI-03,2,1,cf.econ.vendors,wire-to-consumer,ConcordiaAuraComposition.EnsurePanels called from ConcordiaHUD.Awake (flag-gated AddComponent),,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActionClipSync.cs,ActionClipSync,AN-F09,3,1,cf.anim.combat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Solve;MinSpeedProposal;MaxSpeedProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActionClipSyncTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DayNightClock.cs,DayNightClock,AR-W28,4,1,cf.world.dayNight,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Compute,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DayNightClockTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DeathPresentation.cs,DeathPresentation,AN-F16,4,1,cf.anim.combat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DeathPresentationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GuardParryPresentation.cs,GuardParryPresentation,AN-F13,4,1,cf.anim.combat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor;ParryWindowMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GuardParryPresentationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HeavyAttackPresentation.cs,HeavyAttackPresentation,AN-F11,4,1,cf.anim.combat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor;DurationScale;ShakeBase;TrailSec;ContactFraction;ComboOpenFraction,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HeavyAttackPresentationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LightBudget.cs,LightBudget,PF-P10,4,1,cf.perf.probe,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,SerializedVerdict;RuntimeVerdict,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LightBudgetTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NpcJobClips.cs,NpcJobClips,AN-F19,4,1,cf.anim.npcJobs,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NpcJobClipsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PerfBudget.cs,PerfBudget,PF-P07,4,1,cf.perf.probe,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Evaluate,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PerfBudgetTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StaggerPresentation.cs,StaggerPresentation,AN-F15,4,1,cf.anim.combat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StaggerPresentationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StaminaModel.cs,StaminaModel,SY-C06,4,1,cf.combat.stamina,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,RegenRest;DrainSprinting;DrainClimbing;DrainSwimming;RegenExhausted;ExhaustedRecoveryAt;BlockStaminaFactor;CostLightAttackProposal;CostHeavyAttackProposal;CostDodgeProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StaminaModelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SwingHitRegistry.cs,SwingHitRegistry,SY-C02,4,1,cf.combat.oneHitPerSwing,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SwingHitRegistryTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/UnifiedCombatTarget.cs,UnifiedCombatTarget,SY-C01,4,1,cf.combat.unifiedTarget,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Rejection;Score;MaxRangeMProposal;MaxAngleDegProposal;DistanceWeightProposal;AngleWeightProposal;StickyBonusProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/UnifiedCombatTargetTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WeaponClipSets.cs,WeaponClipSets,AN-08,4,1,cf.anim.weaponSets,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ClipFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WeaponClipSetsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WeatherState.cs,WeatherState,AR-W29,4,1,cf.world.weather,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,CanTransition;SeasonFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WeatherStateTests.cs
++server-module,server/lib/concordia-swing-registry.js,concordia-swing-registry,SY-C02,4,1,cf.combat.oneHitPerSwing,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),SwingHitRegistry,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AimAssist.cs,AimAssist,SY-C13,5,1,cf.combat.aimAssist,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,CorrectionDeg;ConeHalfAngleDegProposal;MaxPullFractionProposal;FullStrengthRangeMProposal;ZeroStrengthRangeMProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AimAssistTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AttackTokens.cs,AttackTokens,SY-C23,5,1,cf.combat.attackTokens,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,MaxConcurrentAttackersProposal;TokenTtlMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AttackTokensTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BlockArc.cs,BlockArc,SY-C07,5,1,cf.combat.blockArc,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,AngleDeltaDeg;InsideArc;ArcHalfAngleDegProposal;ChipFractionProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BlockArcTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CourtRefusal.cs,CourtRefusal,SY-C18,5,1,cf.combat.courtRefusal,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Refused,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CourtRefusalTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/EnemyArchetype.cs,EnemyArchetype,SY-C22,5,1,cf.combat.archetypes,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/EnemyArchetypeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/EnemyHealthBar.cs,EnemyHealthBar,SY-C14,5,1,cf.hud.enemyHealthBars,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Fraction,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/EnemyHealthBarTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitstopImpact.cs,HitstopImpact,SY-C11,5,1,cf.feel.hitstop,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,TargetHitstopMs;ShakeFactor;ReducedMotionHitstopScaleProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitstopImpactTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HostileId.cs,HostileId,SY-C20,5,1,cf.combat.stableHostileIds,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,IsHostileId;Prefix,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HostileIdTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LockOn.cs,LockOn,SY-C12,5,1,cf.combat.lockOn,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,BreakReason;BreakRangeMProposal;BreakAngleDegProposal;LosGraceMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LockOnTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MatureSettings.cs,MatureSettings,MA-01,5,1,cf.mature,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,EffectiveGore;DefaultGore,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MatureSettingsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ParryRiposte.cs,ParryRiposte,SY-C08,5,1,cf.combat.parry,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Judge;WindowOpenMsProposal;WindowCloseMsProposal;TokenTtlMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ParryRiposteTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PerilCounter.cs,PerilCounter,SY-C09,5,1,cf.combat.perilCounters,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,RequiredCounter;Negates;CounterWindowMsProposal;PerfectDodgeWindowMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PerilCounterTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PlayerVitals.cs,PlayerVitals,SY-C16,5,1,cf.hud.playerVitals,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,HpState;Fraction;LowHpFractionProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PlayerVitalsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PoiseModel.cs,PoiseModel,SY-C10,5,1,cf.combat.poise,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,BasePoise;DecayPerSecProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PoiseModelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ProjectileSim.cs,ProjectileSim,SY-C25,5,1,cf.combat.projectiles,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,SegmentPointDistance;GravityMps2;MaxRangeM,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ProjectileSimTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SocialSafety.cs,SocialSafety,MA-08,5,1,cf.social.reportBlockMute,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SocialSafetyTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WeaponSwitch.cs,WeaponSwitch,SY-C05,5,1,cf.combat.weaponSwitch,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,SwitchMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WeaponSwitchTests.cs
++server-module,server/lib/concordia-aim-assist.js,concordia-aim-assist,SY-C13,5,1,cf.combat.aimAssist,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),AIM_TUNING;aimCorrection,
++server-module,server/lib/concordia-archetypes.js,concordia-archetypes,SY-C22,5,1,cf.combat.archetypes,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),buildArchetypeRegistry;getArchetype,
++server-module,server/lib/concordia-attack-tokens.js,concordia-attack-tokens,SY-C23,5,1,cf.combat.attackTokens,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),TOKEN_TUNING;createTokenPool,
++server-module,server/lib/concordia-block-arc.js,concordia-block-arc,SY-C07,5,1,cf.combat.blockArc,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),BLOCK_TUNING;angleDeltaDeg;bearingDeg;resolveBlock,
++server-module,server/lib/concordia-combat-events.js,concordia-combat-events,SY-C21,5,1,cf.combat.eventConsumer,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),CONSUMED_EVENTS;createCombatEventConsumer,
++server-module,server/lib/concordia-damage-numbers.js,concordia-damage-numbers,SY-C15,5,1,cf.hud.damageNumbers,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),DAMAGE_NUMBER_TUNING;aggregateDamageNumbers,
++server-module,server/lib/concordia-hitstop.js,concordia-hitstop,SY-C11,5,1,cf.feel.hitstop,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),HITSTOP_TUNING;deriveHitstop,
++server-module,server/lib/concordia-lock-on.js,concordia-lock-on,SY-C12,5,1,cf.combat.lockOn,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),LOCK_TUNING;createLockState;acquireLock;tickLock;releaseLock,
++server-module,server/lib/concordia-parry.js,concordia-parry,SY-C08,5,1,cf.combat.parry,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),PARRY_TUNING;createParryState;judgeParry;consumeRiposte,
++server-module,server/lib/concordia-peril-counter.js,concordia-peril-counter,SY-C09,5,1,cf.combat.perilCounters,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),PERIL_TUNING;judgePerilCounter,
++server-module,server/lib/concordia-poise.js,concordia-poise,SY-C10,5,1,cf.combat.poise,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),POISE_TUNING;createPoiseState;applyPoiseHit;poiseFraction,
++server-module,server/lib/concordia-weapon-switch.js,concordia-weapon-switch,SY-C05,5,1,cf.combat.weaponSwitch,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),SWITCH_TUNING;SLOTS;createSwitchState;beginSwitch;tickSwitch;cancelSwitch,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Cooking.cs,Cooking,SY-G14,6,1,cf.gear.cooking,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,IsCooking;ValidEffect,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CookingTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CraftPath.cs,CraftPath,SY-G10,6,1,cf.gear.craftPath,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,PlanOk;ExecuteEndpoint,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CraftPathTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Defeat.cs,Defeat,AD-A13,6,1,cf.quest.defeat,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DefeatTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DialoguePanel.cs,DialoguePanel,AD-A21,6,1,cf.quest.dialogue,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ChoiceKnown;EmptyReason,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DialoguePanelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/EquipmentSlots.cs,EquipmentSlots,SY-G03,6,1,cf.gear.equipmentSlots,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ResolveSlot;HandAllowed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/EquipmentSlotsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GatheringNodes.cs,GatheringNodes,SY-G13,6,1,cf.gear.gatheringNodes,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ToolCompatible;GatherRange,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GatheringNodesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/InventoryModel.cs,InventoryModel,SY-G01,6,1,cf.gear.inventoryModel,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,MaxSlots,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/InventoryModelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/InventorySync.cs,InventorySync,SY-G06,6,1,cf.gear.inventorySync,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/InventorySyncTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ItemTooltip.cs,ItemTooltip,SY-G04,6,1,cf.gear.tooltips,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,FormatAffix,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ItemTooltipTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/QuestGivers.cs,QuestGivers,AD-A04,6,1,cf.quest.giverMarkers,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,MarkerFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/QuestGiversTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RestRetryPolicy.cs,RestRetryPolicy,SY-G05,6,1,cf.net.restRetry,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ShouldRetry;MaxAttemptsProposal;BaseDelayMsProposal;MaxDelayMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RestRetryPolicyTests.cs
++server-module,server/lib/concordia-cooking.js,concordia-cooking,SY-G14,6,1,cf.gear.cooking,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),FOOD_OUTPUT_TYPES;recipeEffects;isCookingRecipe;listCookingRecipes;planCook,
++server-module,server/lib/concordia-equipment-slots.js,concordia-equipment-slots,SY-G03,6,1,cf.gear.equipmentSlots,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),EQUIPMENT_SLOTS;SLOT_ALIASES;resolveSlot;validateEquip,
++server-module,server/lib/concordia-gathering-nodes.js,concordia-gathering-nodes,SY-G13,6,1,cf.gear.gatheringNodes,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),LANDS;NODE_TYPES;GATHER_RANGE;TOOL_COMPAT;validateNode;createNodeRegistry;nodeState;gatherStep,
++server-module,server/lib/concordia-inventory-sync.js,concordia-inventory-sync,SY-G06,6,1,cf.gear.inventorySync,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),canonicalRows;inventoryVersion;diffInventory;createSyncState;applyDelta;ensureSyncTable;saveSnapshot;loadSnapshot,
++server-module,server/lib/concordia-item-tooltip.js,concordia-item-tooltip,SY-G04,6,1,cf.gear.tooltips,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),validateAffix;formatAffix;buildTooltip,
++server-module,server/lib/concordia-loot-drops.js,concordia-loot-drops,SY-C35,6,1,cf.loot.drops,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),seededRng;rollServerLoot;knownSpecies,
++server-module,server/lib/concordia-loot-identity.js,concordia-loot-identity,SY-09,6,1,cf.loot.identity,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),mapCreatureKill;createKillDispatcher,
++server-module,server/lib/concordia-loot-pickup.js,concordia-loot-pickup,SY-G07,6,1,cf.loot.pickup,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),PICKUP_TUNING;createDropRegistry;registerDrop;claimPickup,
++server-module,server/lib/concordia-quest-authority-unify.js,concordia-quest-authority-unify,AD-01,6,1,cf.quest.authority,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),QUEST_PATHS;classifyQuestPaths;routeQuestAction,
++server-module,server/lib/concordia-quest-givers.js,concordia-quest-givers,AD-A04,6,1,cf.quest.giverMarkers,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),deriveGiverMarkers,
++server-module,server/lib/concordia-quest-journal.js,concordia-quest-journal,AD-A02,6,1,cf.quest.journal,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),getJournal;journalLines,
++server-module,server/lib/concordia-quest-sync.js,concordia-quest-sync,AD-A05,6,1,cf.save.autosave,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),createQuestSync;QUEST_REPORT_EVENT;QUEST_REPORT_ACK_EVENT,
++server-module,server/lib/concordia-quest-tracker.js,concordia-quest-tracker,AD-A03,6,1,cf.quest.tracker,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),trackedObjective;buildTracker;trackerLine,
++server-module,server/lib/concordia-rest-retry.js,concordia-rest-retry,SY-G05,6,1,cf.net.restRetry,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),REST_TUNING;ENDPOINT_INVENTORY;classifyRetry;admitOffline,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AnimValidation.cs,AnimValidation,AN-F24,7,1,cf.anim.validationPass,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Reconciles;Passes,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AnimValidationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ColorblindPalettes.cs,ColorblindPalettes,AU-P13,7,1,cf.ui.colorblindPalettes,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ContrastRatio;HostileOkabeIto;FriendlyOkabeIto,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ColorblindPalettesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CombatAudioMixer.cs,CombatAudioMixer,AU-P04,7,1,cf.audio.combatMixer,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,AmbienceGain;DuckDbProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CombatAudioMixerTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ContentPacks.cs,ContentPacks,SY-01,7,1,cf.core.contentPacks,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ValidManifest,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ContentPacksTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Corpses.cs,Corpses,MA-06,7,1,cf.mature.corpses,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Presentation,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CorpsesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CourtHubGoreGuard.cs,CourtHubGoreGuard,MA-10,7,1,cf.mature.courtHubGoreGuard,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Suppressed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CourtHubGoreGuardTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeBridge.cs,CreativeBridge,CI-08,7,1,cf.creative.conkayBridge,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,LicenceGatePasses;LabelOk;CreativeLabel,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeBridgeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DeathRespawn.cs,DeathRespawn,SY-C17,7,1,cf.mature.deathRespawn,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,CanRespawn;SparksCharged;CcCharged,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DeathRespawnTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GunsmithingBench.cs,GunsmithingBench,SY-G11,7,1,cf.creative.gunsmithingBench,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,PartUsable,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GunsmithingBenchTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ObserveObjective.cs,ObserveObjective,AD-A06,7,1,cf.quest.observeObjective,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,WithinRadius;RadiusMProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ObserveObjectiveTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ProgressionSlot.cs,ProgressionSlot,AD-A32,7,1,cf.play.progressionSlot,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,LevelFloat;ExpForLevel,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ProgressionSlotTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Ragdoll.cs,Ragdoll,MA-05,7,1,cf.mature,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Allowed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RagdollTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RelicAnyOfTravel.cs,RelicAnyOfTravel,AD-A07,7,1,cf.quest.relicAnyOfTravel,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,TravelComplete;RelicHeld,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RelicAnyOfTravelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SkillSheetCounts.cs,SkillSheetCounts,SY-C38,7,1,cf.combat.skillSheetCounts,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,DedupeKey,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SkillSheetCountsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SpellcraftingDesk.cs,SpellcraftingDesk,SY-G12,7,1,cf.creative.spellcraftingDesk,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,ComponentUsable,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SpellcraftingDeskTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSliceVerify.cs,TunyaSliceVerify,SY-03,7,1,cf.core.tunyaSliceVerify,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",RecipeId;RuntimeProof,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSliceVerifyTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/UnifiedDefense.cs,UnifiedDefense,SY-10,7,1,cf.combat.unifiedDefense,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Resolver;RetiredEvaluatorAvailable,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/UnifiedDefenseTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WeaponTrails.cs,WeaponTrails,AR-P02,7,1,cf.combat.weaponTrails,wire-to-consumer,ConcordiaAuraComposition Phase 1 descriptor probe consumed on ConcordClient hello + HUD debug line,Suppressed;Alpha;LifetimeMsProposal,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WeaponTrailsTests.cs
++server-module,server/lib/concordia-anim-validation.js,concordia-anim-validation,AN-F24,7,1,cf.anim.validationPass,library-by-design,"library-by-design: offline animation validation tool; future consumer CI/EditMode validation job, no runtime player path",validateAnimation;validationReport,
++server-module,server/lib/concordia-content-packs.js,concordia-content-packs,SY-01,7,1,cf.core.contentPacks,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),GAMEPLAY_CORE_MODULES;validatePackManifest;createPackRegistry;modulePacksFromListing,
++server-module,server/lib/concordia-death-respawn.js,concordia-death-respawn,SY-C17,7,1,cf.mature.deathRespawn,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),createDeathFlow;claimDeath;confirmDeath;respawnPlayer;deathPresentation,
++server-module,server/lib/concordia-firearms.js,concordia-firearms,SY-C36,7,1,cf.combat.firearms,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),createFirearm;loadReserve;startReload;finishReloadIfReady;fire,
++server-module,server/lib/concordia-gunsmithing-bench.js,concordia-gunsmithing-bench,SY-G11,7,1,cf.creative.gunsmithingBench,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),PART_SLOTS;REQUIRED_SLOTS;STAT_FIELDS;buildBenchPanel;validateRecipe;assembleDesign,
++server-module,server/lib/concordia-observe-objective.js,concordia-observe-objective,AD-A06,7,1,cf.quest.observeObjective.,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),OBSERVE_TUNING;authoredObserveObjectives;validateObserveReport,
++server-module,server/lib/concordia-ragdoll.js,concordia-ragdoll,MA-05,7,1,cf.mature,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),RAGDOLL_TUNING;ragdollGate;deriveImpulse;createRagdollState,
++server-module,server/lib/concordia-relic-anyof-travel.js,concordia-relic-anyof-travel,AD-A07,7,1,cf.quest.relicAnyOfTravel,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),evaluateAnyOf;validateAnyOfReport;evaluateTravel;evaluateRelic,
++server-module,server/lib/concordia-retire-defense-evaluator.js,concordia-retire-defense-evaluator,SY-10,7,1,cf.combat.unifiedDefense,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),RETIRED;OUTCOME_MAP;mapLegacyOutcome;defenseRoute,
++server-module,server/lib/concordia-spellcrafting-desk.js,concordia-spellcrafting-desk,SY-G12,7,1,cf.creative.spellcraftingDesk,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),COMPONENT_SLOTS;REQUIRED_SLOTS;EFFECT_FIELDS;buildDeskPanel;validateSpellRecipe;assembleSpell,
++server-module,server/lib/concordia-tunya-slice-verify.js,concordia-tunya-slice-verify,SY-03,7,1,cf.core.tunyaSliceVerify,library-by-design,library-by-design: slice verification tool; future consumer CI/runner verification job,SLICE_IDS;TUNYA_DATA_FILES;verifySlice,
++server-module,server/lib/concordia-weapon-trails.js,concordia-weapon-trails,AR-P02,7,1,cf.combat.weaponTrails,wire-to-consumer,gateway concordia:system combat/gear/quest consumer (Phase 1),TRAIL_TUNING;deriveTrail,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AcademyObservatory.cs,AcademyObservatory,CP-W04,8,2,cf.hub.academyObservatory,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,StatusFor;AcademyBuildings;ObservatoryBuildings;NotConfigured,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AcademyObservatoryTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrownRoads.cs,CrownRoads,WF-W11,8,2,cf.hub.crownRoads,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,TravelSecondsEstimate;WalkSpeedMpsProposal;SpeedTuningPending,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrownRoadsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Emotes.cs,Emotes,AN-09,8,2,cf.anim.emotes,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,MappedEmotes;NamedGaps;CooldownMsProposal;CooldownTuningPending,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/EmotesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/FamilyResolver.cs,FamilyResolver,AR-12,8,2,cf.assets.familyResolver,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,Resolvable;CatalogRows;BlockedPendingRows,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/FamilyResolverTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GateTransition.cs,GateTransition,WF-12,8,2,cf.hub.gateTransition,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,SereAllowed;StageFraction;CanonWorldCount;SereWorldId,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GateTransitionTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HeapDownloadBudget.cs,HeapDownloadBudget,PF-06,8,2,cf.perf.heapDownloadBudget,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",FitsDownload;HeapCapBytes;InitialDownloadCapBytes;HeapStatus,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HeapDownloadBudgetTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HubKitFamilies.cs,HubKitFamilies,CP-08,8,2,cf.hub.hubkitFamilies,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,StaysBlocked;CatalogHubKitRows;UnknownFamily,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HubKitFamiliesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/IndustrialDistricts.cs,IndustrialDistricts,CP-W05,8,2,cf.hub.industrialDistricts,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,IndustrialBuildings;RiversideBuildings;LandingPads;CreativeDesignClass,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/IndustrialDistrictsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MarketPlazaAnchors.cs,MarketPlazaAnchors,CP-W03,8,2,cf.hub.marketPlaza,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,FreeAnchors;MarketAnchors;PlazaAnchors;MoneyMoved,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MarketPlazaAnchorsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NpcBodies.cs,NpcBodies,AN-02,8,2,cf.anim.npcBodies,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,CharacterRows;LicenseClass;RawBytesCommitted,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NpcBodiesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OrganicPlacement.cs,OrganicPlacement,CP-06,8,2,cf.hub.organicPlacement,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,StemSeed;CensusTotal;CensusRuled;CensusReasoned,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OrganicPlacementTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RendererReduction.cs,RendererReduction,PF-P08,8,2,cf.perf.rendererReduction,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",EstimatedAfter;IsCandidate;Web2RendererCap,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RendererReductionTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SkinnedLod.cs,SkinnedLod,PF-P09,8,2,cf.perf.skinnedLod,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,TierFor;Web2L3M;Web2L2M;Web2MaxSkinned,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SkinnedLodTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ThreadsSpike.cs,ThreadsSpike,PF-05,8,2,cf.perf.threadsSpike,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",ModeFor;Coop;Coep;WiredIntoServer,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ThreadsSpikeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WebgpuSpike.cs,WebgpuSpike,PF-04,8,2,cf.perf.webgpuSpike,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,ProfileFor;FallbackProfile;WebGpuProfile;PerfStatus,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WebgpuSpikeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WorldMap.cs,WorldMap,AU-W31,8,2,cf.hub.worldMap,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,ProjectU;BearingDeg;LayoutPositions,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WorldMapTests.cs
++server-module,server/lib/concordia-emotes.js,concordia-emotes,AN-09,8,2,cf.anim.emotes,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),EMOTE_CLIPS;EMOTE_GAPS;EMOTE_TUNING;createEmoteService,
++server-module,server/lib/concordia-heap-download-budget.js,concordia-heap-download-budget,PF-06,8,2,cf.perf.heapDownloadBudget,library-by-design,library-by-design: budget calculator; future consumer build/download pipeline gate,PF02_CAPS;downloadBudget;heapBudget;growthCheck,
++server-module,server/lib/concordia-hub-towns.js,concordia-hub-towns,CP-W07,8,2,cf.hub.towns,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),TOWN_CORES;deriveTowns,
++server-module,server/lib/concordia-hub-zones.js,concordia-hub-zones,CP-W06,8,2,cf.hub.zones,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),zoneRegistry;zoneAt;combatRuleAt;districtAt,
++server-module,server/lib/concordia-industrial-districts.js,concordia-industrial-districts,CP-W05,8,2,cf.gear.forgePanel.,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),industrialAnchors,
++server-module,server/lib/concordia-market-plaza-anchors.js,concordia-market-plaza-anchors,CP-W03,8,2,cf.econ.vendors,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),ANCHOR_KINDS;districtAnchors;createAnchorRegistry,
++server-module,server/lib/concordia-renderer-reduction.js,concordia-renderer-reduction,PF-P08,8,2,cf.perf.rendererReduction,library-by-design,"library-by-design: scene-text analysis tool; future consumer editor/perf pass, no runtime mutation",analyzeSceneText;reductionPlan,
++server-module,server/lib/concordia-threads-spike.js,concordia-threads-spike,PF-05,8,2,cf.perf.threadsSpike,library-by-design,"library-by-design: COOP/COEP deploy-gate probe; future consumer deploy config decision, headers not emitted while gate undecided",COOP_COEP_HEADERS;threadHeaders;detectThreads;DEPLOY_GATE,
++server-module,server/lib/concordia-travel-book.js,concordia-travel-book,WF-W30,8,2,cf.hub.travelBook,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),createTravelBookStore,
++server-module,server/lib/concordia-webgpu-spike.js,concordia-webgpu-spike,PF-04,8,2,cf.perf.webgpuSpike,library-by-design,"library-by-design: capability probe; future consumer renderer boot diagnostics, editor/runner proof owed",detectWebGpu;probeWebGpuAdapter;spikeReport,
++server-module,server/lib/concordia-world-map.js,concordia-world-map,AU-W31,8,2,cf.hub.worldMap,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),layoutBounds;project;unproject;deriveMarkers;minimapPoint,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CaravanTradeHud.cs,CaravanTradeHud,SY-G17,9,2,cf.hud.caravanTrade,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,StateFor;TradeCurrency,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CaravanTradeHudTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DtuWorldObjects.cs,DtuWorldObjects,CI-05,9,2,cf.economy.dtuWorldObjects,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,LicencePlaceable,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DtuWorldObjectsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DualWalletHud.cs,DualWalletHud,CI-G16,9,2,cf.economy.dualWalletHud,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,SpendAllowed;SparksSpendableInWorld;ConcordCoinSpendableInWorld,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DualWalletHudTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/EvoAssetProvenance.cs,EvoAssetProvenance,CI-06,9,2,cf.economy.evoAssetProvenance,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,KnownKind;Tradeable;Minted,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/EvoAssetProvenanceTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LensDistricts.cs,LensDistricts,CI-11,9,2,cf.economy.lensDistricts,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,TransitionAllowed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LensDistrictsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ProgressionPresentation.cs,ProgressionPresentation,SY-02,9,2,cf.play.progressionPresentation,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,LevelUp,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ProgressionPresentationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ReducedMotionAudit.cs,ReducedMotionAudit,AU-P14,9,2,cf.audio.reducedMotionAudit,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,Guarded;Gate,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ReducedMotionAuditTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ReputationEffects.cs,ReputationEffects,AD-A26,9,2,cf.standing.effects,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,PriceModifier,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ReputationEffectsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ServicesSparks.cs,ServicesSparks,CI-15,9,2,cf.economy.servicesSparks,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,RewardIsSparks;CcTerritory,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ServicesSparksTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SpellbookDtu.cs,SpellbookDtu,CI-07,9,2,cf.economy.spellbookDtu,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,CanUse;SellMoneyMoved,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SpellbookDtuTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SubtitlesTextScale.cs,SubtitlesTextScale,AU-P12,9,2,cf.audio.subtitles,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,ClampTextScale;DurationMs;TextScaleMin;TextScaleMax,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SubtitlesTextScaleTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/UiSounds.cs,UiSounds,AU-P05,9,2,cf.audio.uiSounds,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,KnownCue;Gain;MissingNote,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/UiSoundsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WorldMarketScreen.cs,WorldMarketScreen,CI-G15,9,2,cf.economy.worldMarketScreen,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,Affordable;CurrencyLabel,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WorldMarketScreenTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WorldMarketSparks.cs,WorldMarketSparks,CI-02,9,2,cf.economy.worldMarketSparks,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,CcRefused;CanTrade;Currency,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WorldMarketSparksTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WoundStates.cs,WoundStates,MA-03,9,2,cf.mature.woundStates,wire-to-consumer,ConcordiaAuraComposition Phase 2 descriptor probe consumed on ConcordClient hello + HUD debug line,StateFor;GoreAllowed;CriticalBelow,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WoundStatesTests.cs
++server-module,server/lib/concordia-caravan-trade-hud.js,concordia-caravan-trade-hud,SY-G17,9,2,cf.hud.caravanTrade,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),caravanState;caravanTradeSummary;caravanHud,
++server-module,server/lib/concordia-dtu-world-objects.js,concordia-dtu-world-objects,CI-05,9,2,cf.economy.dtuWorldObjects.,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),describeWorldObject;describeWorldObjects,
++server-module,server/lib/concordia-dual-wallet-hud.js,concordia-dual-wallet-hud,CI-G16,9,2,cf.economy.dualWalletHud,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),deriveDualWallet;walletSpendDecision,
++server-module,server/lib/concordia-evo-asset-provenance.js,concordia-evo-asset-provenance,CI-06,9,2,cf.economy.evoAssetProvenance,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),provenanceRecord;provenanceRecords,
++server-module,server/lib/concordia-housing.js,concordia-housing,CI-09,9,2,cf.economy.housing,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),VISIBILITIES;housingDescriptor;housingAccess;housingSummary,
++server-module,server/lib/concordia-lens-districts.js,concordia-lens-districts,CI-11,9,2,cf.economy.lensDistricts,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),lensDistrictRegistry;validatePortalTransition,
++server-module,server/lib/concordia-progression-presentation.js,concordia-progression-presentation,SY-02,9,2,cf.play.progressionPresentation,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),progressionPresentationEvents,
++server-module,server/lib/concordia-reputation-effects.js,concordia-reputation-effects,AD-A26,9,2,cf.standing.effects,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),TIER_PRICE_MODIFIER;EFFECTS_TUNING;reputationEffects;applyReputationPrice;reputationAccessGate,
++server-module,server/lib/concordia-services-sparks.js,concordia-services-sparks,CI-15,9,2,cf.economy.servicesSparks,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),repairQuote;repairWithSparks;classifyReward;awardRewardSparks,
++server-module,server/lib/concordia-skill-sheet.js,concordia-skill-sheet,AD-A31,9,2,cf.play.skillSheet,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),buildSkillSheet,
++server-module,server/lib/concordia-spellbook-dtu.js,concordia-spellbook-dtu,CI-07,9,2,cf.economy.spellbookDtu,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),spellbookSpells;publishSpellbook;sellSpellbookIntent;useSpellbook,
++server-module,server/lib/concordia-standing-panel.js,concordia-standing-panel,AD-A25,9,2,cf.standing.panel,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),standingPanel;standingForCountry,
++server-module,server/lib/concordia-ui-sounds.js,concordia-ui-sounds,AU-P05,9,2,cf.audio.uiSounds,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),UI_CUES;resolveUiCue;uiCueInventory,
++server-module,server/lib/concordia-world-market-screen.js,concordia-world-market-screen,CI-G15,9,2,cf.economy.worldMarketScreen,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),buildMarketScreen;marketScreenSummary,
++server-module,server/lib/concordia-world-market-sparks.js,concordia-world-market-sparks,CI-02,9,2,cf.economy.worldMarketSparks,wire-to-consumer,gateway concordia:system hub/economy consumer + world snapshot descriptors (Phase 2),listWorldMarket;quoteWorldMarket;buyWithSparks;sellForSparks,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AmbientDensity.cs,AmbientDensity,AD-A24,10,3,cf.world.ambientDensity,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Animated,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AmbientDensityTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AttendEventObjective.cs,AttendEventObjective,AD-A12,10,3,cf.quest.attendEvent,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Attends,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AttendEventObjectiveTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryRuinsHub.cs,BestiaryRuinsHub,SY-C26,10,3,cf.play.bestiaryRuinsHub,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ShowsName,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryRuinsHubTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiarySunderingTunya.cs,BestiarySunderingTunya,SY-C27,10,3,cf.play.bestiarySunderingTunya,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,HonestEmpty,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiarySunderingTunyaTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BranchClueObjective.cs,BranchClueObjective,AD-A10,10,3,cf.quest.branchClue,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Decide,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BranchClueObjectiveTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CharacterCreatorModel.cs,CharacterCreatorModel,AU-04,10,3,cf.play.characterCreator,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ClampSlider;HairKnown,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CharacterCreatorModelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CraftObjectives.cs,CraftObjectives,AD-A11,10,3,cf.quest.craftObjectives,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Cap,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CraftObjectivesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreatureGore.cs,CreatureGore,MA-07,10,3,cf.mature.creatureGore,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,NoBlood,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreatureGoreTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreatureLocomotion.cs,CreatureLocomotion,AN-F20,10,3,cf.anim.creatureLocomotion,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Family,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreatureLocomotionTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreatureRigAudit.cs,CreatureRigAudit,AN-06,10,3,cf.anim.creatureRigAudit,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Retarget,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreatureRigAuditTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreaturesCompile.cs,CreaturesCompile,CP-05,10,3,cf.content.creaturesCompile,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,SortKey,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreaturesCompileTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DialogueTrees.cs,DialogueTrees,AD-A22,10,3,cf.quest.dialogueTrees,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Valid,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DialogueTreesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HeroArchetypes.cs,HeroArchetypes,CP-09,10,3,cf.content.heroArchetypes,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,IsUndead,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HeroArchetypesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HubStories.cs,HubStories,AD-A16,10,3,cf.quest.hubStories,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Attribution,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HubStoriesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/InteriorGrammar.cs,InteriorGrammar,CP-INT-01,10,3,cf.content.interiorGrammar,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Overlaps,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/InteriorGrammarTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LivingLoop.cs,LivingLoop,AD-02,10,3,cf.world.livingLoop,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Status,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LivingLoopTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MeshyPlacement.cs,MeshyPlacement,CP-07,10,3,cf.content.meshyPlacement,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Placeable;FilesFor,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MeshyPlacementTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NpcSchedules.cs,NpcSchedules,AD-A23,10,3,cf.world.npcSchedules,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,BlockForPhase,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NpcSchedulesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StealthObjective.cs,StealthObjective,AD-A08,10,3,cf.quest.stealthTraverse,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Passes,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StealthObjectiveTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TimeWindowObjective.cs,TimeWindowObjective,AD-A09,10,3,cf.quest.timeWindow,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,PhaseIn,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TimeWindowObjectiveTests.cs
++server-module,server/lib/concordia-ambient-density.js,concordia-ambient-density,AD-A24,10,3,cf.world.ambientDensity,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),ambientDensity,
++server-module,server/lib/concordia-attend-event.js,concordia-attend-event,AD-A12,10,3,cf.quest.attendEvent.,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),authoredAttendObjectives;validateAttendance,
++server-module,server/lib/concordia-bestiary-ruins-hub.js,concordia-bestiary-ruins-hub,SY-C26,10,3,cf.play.bestiaryRuinsHub,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),buildBestiary;ruinsHubBestiary,
++server-module,server/lib/concordia-bestiary-sundering-tunya.js,concordia-bestiary-sundering-tunya,SY-C27,10,3,cf.play.bestiarySunderingTunya,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),tunyaBestiary;sunderingBestiary,
++server-module,server/lib/concordia-branch-clue.js,concordia-branch-clue,AD-A10,10,3,cf.quest.branchClue,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),recordBranchDecision;authoredClues;validatePerceiveClue,
++server-module,server/lib/concordia-character-creator.js,concordia-character-creator,AU-04,10,3,cf.play.characterCreator,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),HAIR_NAMES;SLIDER_RANGES;validateCreatorState;HUD_SLOTS;composeHud,
++server-module,server/lib/concordia-craft-objectives.js,concordia-craft-objectives,AD-A11,10,3,cf.quest.craftObjectives,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),CRAFT_OBJECTIVE_TYPES;authoredCraftObjectives;progressFromEvents,
++server-module,server/lib/concordia-creature-locomotion.js,concordia-creature-locomotion,AN-F20,10,3,cf.anim.creatureLocomotion,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),gaitFamilyFor;resolveLocomotion;locomotionCoverage,
++server-module,server/lib/concordia-creature-rig-audit.js,concordia-creature-rig-audit,AN-06,10,3,cf.anim.creatureRigAudit,library-by-design,library-by-design: rig audit tool; future consumer editor retarget pass,TOPOLOGY_RIG;auditCreatureRigs;retargetRule,
++server-module,server/lib/concordia-creatures-compile.js,concordia-creatures-compile,CP-05,10,3,cf.content.creaturesCompile,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),compileCreatures;buildSpawnTables,
++server-module,server/lib/concordia-dialogue-trees.js,concordia-dialogue-trees,AD-A22,10,3,cf.quest.dialogueTrees,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),compileDialogueTrees,
++server-module,server/lib/concordia-hero-archetypes.js,concordia-hero-archetypes,CP-09,10,3,cf.content.heroArchetypes,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),classifyUndead;buildHeroArchetypes,
++server-module,server/lib/concordia-hub-stories.js,concordia-hub-stories,AD-A16,10,3,cf.quest.hubStories,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),buildStoryRegistry,
++server-module,server/lib/concordia-living-loop.js,concordia-living-loop,AD-02,10,3,cf.world.livingLoop,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),LIVING_STAGES;LIVING_BUDGETS;runLivingTick,
++server-module,server/lib/concordia-meshy-placement.js,concordia-meshy-placement,CP-07,10,3,cf.content.meshyPlacement,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),MESHY_RECONCILE;buildMeshyPlacementTable,
++server-module,server/lib/concordia-stealth-objective.js,concordia-stealth-objective,AD-A08,10,3,cf.quest.stealthTraverse,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),authoredStealthObjectives;validateStealthReport,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs,BossPresenter,SY-C31,11,3,cf.hud.bossPresenter,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,PhaseIndex;CrossLane;NoBossReason,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs,CapitalInteriors,CP-W21,11,3,cf.content.capitalInteriors,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Part1Size;AnchorRoomTrade;AnchorRoomLore;Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs,GrokQuestImport,CP-04,11,3,cf.content.grokQuestImport,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,IsAuthoredObjectiveType;Cp03,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs,HlodImpostor,WF-06,11,3,cf.world.hlodImpostor,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,IsImpostorFamily;Bake;BlockedLicence,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs,NavTiles,WF-08,11,3,cf.world.navTiles,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,TileSizeM;Baked;Bake,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs,RegionalRoads,WF-W24,11,3,cf.world.regionalRoads,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,EdgeSource;TravelBasis;Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs,RoomProps,CP-INT-02,11,3,cf.content.roomProps,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Rule;BlockedLicence;Claim,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs,RuinsSettlements,CP-W12,11,3,cf.content.ruinsSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ServiceForAnchorKind;Land;ExpectedSettlements;Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs,ScatterInstancing,WF-07,11,3,cf.world.scatterInstancing,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,StrideFloats;StrideBytes;Render;Density,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs,StreetGrid,WF-W23,11,3,cf.world.streetGrid,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,DefaultSpacingUnits;Units;Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs,SunderingSettlements,CP-W13,11,3,cf.content.sunderingSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,LandFolder;ExpectedSettlements;SunderingKeyedFauna;Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs,WaterCoasts,WF-11,11,3,cf.world.waterCoasts,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,InSwimVolume;WaterLevelBasis;EditorLook,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs,WildernessPois,CP-W26,11,3,cf.content.wildernessPois,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,IsRedacted;Gap;BlockedLicence,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs
++server-module,server/lib/concordia-activity-density.js,concordia-activity-density,CP-10,11,3,cf.content.activityDensity,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),compileActivityDensity,
++server-module,server/lib/concordia-grok-quest-import.js,concordia-grok-quest-import,CP-04,11,3,cf.content.grokQuestImport,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),AUTHORED_OBJECTIVE_TYPES;validateQuestRow;importGrokQuests;classifyAuthoredQuests,
++server-module,server/lib/concordia-hlod-impostor.js,concordia-hlod-impostor,WF-06,11,3,cf.world.hlodImpostor,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),IMPOSTOR_FAMILIES;hlodTier;buildHlodCatalog;hlodBakePlan,
++server-module,server/lib/concordia-nav-tiles.js,concordia-nav-tiles,WF-08,11,3,cf.world.navTiles,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),TILE_SIZE_M;NAV_THRESHOLDS;buildNavTileGraph;navPath,
++server-module,server/lib/concordia-room-props.js,concordia-room-props,CP-INT-02,11,3,cf.content.roomProps,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),assignRoomProps,
++server-module,server/lib/concordia-scatter-instancing.js,concordia-scatter-instancing,WF-07,11,3,cf.world.scatterInstancing,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),INSTANCE_LAYOUT;buildScatter,
++server-module,server/lib/concordia-street-grid.js,concordia-street-grid,WF-W23,11,3,cf.world.streetGrid,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),streetGrid,
++server-module,server/lib/concordia-sundering-settlements.js,concordia-sundering-settlements,CP-W13,11,3,cf.content.sunderingSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),SUNDERING_LAND_FOLDER;sunderingSettlements,
++server-module,server/lib/concordia-water-coasts.js,concordia-water-coasts,WF-11,11,3,cf.world.waterCoasts,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),deriveWater;inSwimVolume,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs,BestiaryCrimeGrid,SY-C28,12,3,cf.play.bestiaryCrimeGrid,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,CrimeWorld;GridWorld,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs,BestiaryDawnFrontier,SY-C29,12,3,cf.play.bestiaryDawnFrontier,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,DawnWorld;FrontierWorld,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs,CrimeSettlements,CP-W15,12,3,cf.content.crimeSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs,GridSettlements,CP-W16,12,3,cf.content.gridSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs,HitchedWagon,SY-W34,12,3,cf.world.hitchedWagon,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Unhitched;Hitched,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs,HollowWarden,SY-C32,12,3,cf.combat.hollowWarden,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,EncounterId;PhaseGuarded;PhaseSundered;PhaseDesperate,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs,HordeExtraction,AD-A30,12,3,cf.play.hordeExtraction,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Active;Extracted;FailedTimeout,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs,PackHorse,SY-W33,12,3,cf.world.packHorse,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Idle;Led;Following,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs,PrimReplacement,AR-14,12,3,cf.assets.primReplacement,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Placement,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs,TunyaSettlements,CP-W14,12,3,cf.content.tunyaSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs
++server-module,server/lib/concordia-bestiary-dawn-frontier.js,concordia-bestiary-dawn-frontier,SY-C29,12,3,cf.play.bestiaryDawnFrontier,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),DAWN_MISSING_SOURCES;dawnFrontierBestiary,
++server-module,server/lib/concordia-creative-throwables.js,concordia-creative-throwables,SY-04,12,3,cf.creative.throwables,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),THROWABLE_SUBKINDS;validateThrowableDesign;throwGate;throwProjectile;blastEffect,
++server-module,server/lib/concordia-crime-settlements.js,concordia-crime-settlements,CP-W15,12,3,cf.content.crimeSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),CRIME_EXPECTED;crimeSettlements,
++server-module,server/lib/concordia-grid-settlements.js,concordia-grid-settlements,CP-W16,12,3,cf.content.gridSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),GRID_EXPECTED;GRID_LAND;gridSettlements,
++server-module,server/lib/concordia-hitched-wagon.js,concordia-hitched-wagon,SY-W34,12,3,cf.world.hitchedWagon,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),createWagon;hitchEvent;wagonStep;wagonCargo;wagonRoute,
++server-module,server/lib/concordia-horde-extraction.js,concordia-horde-extraction,AD-A30,12,3,cf.play.hordeExtraction.,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),createRun;tickRun;recordWaveClear;extractRun,
++server-module,server/lib/concordia-pack-horse.js,concordia-pack-horse,SY-W33,12,3,cf.world.packHorse,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),createPackHorse;leadEvent;followStep;loadCargo;unloadCargo,
++server-module,server/lib/concordia-prim-replacement.js,concordia-prim-replacement,AR-14,12,3,cf.assets.primReplacement,library-by-design,"library-by-design: prim inventory/replacement plan; future consumer editor art pass, placement editor-bound",primInventory;replacementPlan,
++server-module,server/lib/concordia-tunya-settlements.js,concordia-tunya-settlements,CP-W14,12,3,cf.content.tunyaSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),TUNYA_EXPECTED;tunyaSettlements,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrucibleSere.cs,BestiaryCrucibleSere,SY-C30,13,3,cf.play.bestiaryCrucibleSere,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,CrucibleWorld;SereWorld,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrucibleSereTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriorsPart2.cs,CapitalInteriorsPart2,CP-W22,13,3,cf.content.capitalInteriorsPart2,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Part2Capitals;InnName,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsPart2Tests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrucibleSettlements.cs,CrucibleSettlements,CP-W19,13,3,cf.content.crucibleSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrucibleSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DawnSettlements.cs,DawnSettlements,CP-W18,13,3,cf.content.dawnSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DawnSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/FactionWarsVisible.cs,FactionWarsVisible,AD-A28,13,3,cf.play.factionWarsVisible,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,WarRelationship,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/FactionWarsVisibleTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/FrontierSettlements.cs,FrontierSettlements,CP-W17,13,3,cf.content.frontierSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/FrontierSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MainArc.cs,MainArc,AD-06,13,3,cf.quest.mainArc,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,HubArcQuests;SereArcQuests,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MainArcTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoadsB.cs,RegionalRoadsB,WF-W25,13,3,cf.world.regionalRoadsB,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,LandsCovered,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsBTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SereSettlements.cs,SereSettlements,CP-W20,13,3,cf.content.sereSettlements,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ExpectedSettlements;Land,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SereSettlementsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TideColossus.cs,TideColossus,SY-C33,13,3,cf.combat.tideColossus,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,BaseHp;HomeLand,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TideColossusTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPoisB.cs,WildernessPoisB,CP-W27,13,3,cf.content.wildernessPoisB,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,LandsCovered,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisBTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WorldBossSpawns.cs,WorldBossSpawns,SY-C34,13,3,cf.play.worldBossSpawns,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,RegistryBosses,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WorldBossSpawnsTests.cs
++server-module,server/lib/concordia-bestiary-crucible-sere.js,concordia-bestiary-crucible-sere,SY-C30,13,3,cf.play.bestiaryCrucibleSere,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),crucibleSereBestiary,
++server-module,server/lib/concordia-capital-interiors-part2.js,concordia-capital-interiors-part2,CP-W22,13,3,cf.content.capitalInteriorsPart2,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),capitalInteriorsPart2;sevenSpokesInn,
++server-module,server/lib/concordia-crucible-settlements.js,concordia-crucible-settlements,CP-W19,13,3,cf.content.crucibleSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),EXPECTED;LAND;settlements,
++server-module,server/lib/concordia-dawn-settlements.js,concordia-dawn-settlements,CP-W18,13,3,cf.content.dawnSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),DAWN_CANON;EXPECTED;LAND;settlements,
++server-module,server/lib/concordia-faction-wars-visible.js,concordia-faction-wars-visible,AD-A28,13,3,cf.play.factionWarsVisible,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),factionWarsVisible,
++server-module,server/lib/concordia-frontier-settlements.js,concordia-frontier-settlements,CP-W17,13,3,cf.content.frontierSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),EXPECTED;LAND;settlements,
++server-module,server/lib/concordia-regional-roads-b.js,concordia-regional-roads-b,WF-W25,13,3,cf.world.regionalRoadsB,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),roadComponents;regionalRoadsReport,
++server-module,server/lib/concordia-sere-settlements.js,concordia-sere-settlements,CP-W20,13,3,cf.content.sereSettlements,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),SERE_CANON;sereEntryCheck;EXPECTED;LAND;settlements,
++server-module,server/lib/concordia-tide-colossus.js,concordia-tide-colossus,SY-C33,13,3,cf.combat.tideColossus,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),TIDE_COLOSSUS;tideLandAssignment;createTideEncounter;tidePresenter;applyTideHit,
++server-module,server/lib/concordia-wilderness-pois-b.js,concordia-wilderness-pois-b,CP-W27,13,3,cf.content.wildernessPoisB,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),wildernessPoisByLand,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AmbientAudioPerLand.cs,AmbientAudioPerLand,AU-P06,14,3,cf.audio.ambientPerLand,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,AmbientBedsInTree;BedInvented,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AmbientAudioPerLandTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BlackMarketCrime.cs,BlackMarketCrime,CI-14,14,3,cf.economy.blackMarketCrime,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,CcMoved;LicenceGateEnforced,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BlackMarketCrimeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordExchange.cs,ConcordExchange,CI-16,14,3,cf.economy.concordExchange,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,MoneyMoved;RecordOnly,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ConcordExchangeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GroundVehicles.cs,GroundVehicles,SY-W35,14,3,cf.vehicle.groundVehicles,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,MaxPosDeltaM;FareChargedCc,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GroundVehiclesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GuildHalls.cs,GuildHalls,CI-10,14,3,cf.city.guildHalls,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,RentCc;MoneyOff,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GuildHallsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/JobsOccupations.cs,JobsOccupations,SY-07,14,3,cf.world.jobsOccupations,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,JobTypes;CcMoved,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/JobsOccupationsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LandChainsCrimeGrid.cs,LandChainsCrimeGrid,AD-A18,14,3,cf.quest.crimeGridChains,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,CrimeQuests;GridQuests;GrokFound,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LandChainsCrimeGridTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LandChainsCrucibleTunyaSere.cs,LandChainsCrucibleTunyaSere,AD-A20,14,3,cf.quest.crucibleTunyaSereChains,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,CrucibleQuests;TunyaQuests;SereQuests;HubSereBridgeAuthored,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LandChainsCrucibleTunyaSereTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LandChainsFrontierRuins.cs,LandChainsFrontierRuins,AD-A17,14,3,cf.quest.frontierRuinsChains,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,FrontierQuests;RuinsQuests;ChainsPerLand;GrokFound,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LandChainsFrontierRuinsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LandChainsSunderingDawn.cs,LandChainsSunderingDawn,AD-A19,14,3,cf.quest.sunderingDawnChains,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,SunderingQuests;DawnQuests;GrokFound,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LandChainsSunderingDawnTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LegacyRingRetirement.cs,LegacyRingRetirement,WF-13,14,3,cf.world.legacyRingRetirement,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Deletions;FlagOffLeavesLegacyUntouched,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LegacyRingRetirementTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MountsPerLand.cs,MountsPerLand,SY-05,14,3,cf.vehicle.mountsPerLand,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,ConfirmedMounts;SpeedInvented,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MountsPerLandTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MusicSourcing.cs,MusicSourcing,AU-01,14,3,cf.audio.musicSourcing,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Q20Decided;Downloads;FakeScore,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MusicSourcingTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RatingSelfAssessment.cs,RatingSelfAssessment,MA-09,14,3,cf.mature.ratingSelfAssessment,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",RatingClaimed;GoreDefaultOff,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RatingSelfAssessmentTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WorldLawMechanics.cs,WorldLawMechanics,SY-08,14,3,cf.world.worldLawMechanics,wire-to-consumer,ConcordiaAuraComposition Phase 3 descriptor probe consumed on ConcordClient hello + HUD debug line,Q12aDecided;MechanicsActiveByDefault,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WorldLawMechanicsTests.cs
++server-module,server/lib/concordia-ambient-audio-per-land.js,concordia-ambient-audio-per-land,AU-P06,14,3,cf.audio.ambientPerLand,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),WEATHER_TYPES;ambientForLand;ambientModulation;ambientPerLand,
++server-module,server/lib/concordia-black-market-crime.js,concordia-black-market-crime,CI-14,14,3,cf.economy.blackMarketCrime,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),blackMarketQuote,
++server-module,server/lib/concordia-city-stream-screens.js,concordia-city-stream-screens,CI-12,14,3,cf.city.streamScreens,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),streamScreenDescriptor;cityStreamScreens,
++server-module,server/lib/concordia-concord-exchange.js,concordia-concord-exchange,CI-16,14,3,cf.economy.concordExchange,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),exchangeListing;exchangeListings,
++server-module,server/lib/concordia-ground-vehicles.js,concordia-ground-vehicles,SY-W35,14,3,cf.vehicle.groundVehicles,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),groundVehicleState;validateVehicleMove,
++server-module,server/lib/concordia-guild-halls.js,concordia-guild-halls,CI-10,14,3,cf.city.guildHalls,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),guildHallRecord;guildHallAccess;guildHalls,
++server-module,server/lib/concordia-jobs-occupations.js,concordia-jobs-occupations,SY-07,14,3,cf.world.jobsOccupations,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),jobRegistry;occupationState,
++server-module,server/lib/concordia-land-chains-crime-grid.js,concordia-land-chains-crime-grid,AD-A18,14,3,cf.quest.crimeGridChains,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),crimeGridChains,
++server-module,server/lib/concordia-land-chains-crucible-tunya-sere.js,concordia-land-chains-crucible-tunya-sere,AD-A20,14,3,cf.quest.crucibleTunyaSereChains,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),crucibleTunyaSereChains,
++server-module,server/lib/concordia-land-chains-sundering-dawn.js,concordia-land-chains-sundering-dawn,AD-A19,14,3,cf.quest.sunderingDawnChains,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),sunderingDawnChains,
++server-module,server/lib/concordia-legacy-ring-retirement.js,concordia-legacy-ring-retirement,WF-13,14,3,cf.world.legacyRingRetirement,library-by-design,"library-by-design: retirement plan; future consumer editor/world migration, flag-off leaves legacy untouched, deletions 0",RETIREMENT_STAGES;legacyRingRetirementPlan,
++server-module,server/lib/concordia-minigames.js,concordia-minigames,CI-13,14,3,cf.city.minigames,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),minigameRegistry;scoreMinigame,
++server-module,server/lib/concordia-mounts-per-land.js,concordia-mounts-per-land,SY-05,14,3,cf.vehicle.mountsPerLand,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),mountsForLand;mountsPerLand,
++server-module,server/lib/concordia-music-sourcing.js,concordia-music-sourcing,AU-01,14,3,cf.audio.musicSourcing,library-by-design,"library-by-design: Q20 sourcing registry; future consumer audio import after Ramaj sourcing decision, downloads 0",MUSIC_Q20_GATE;classifyMusicRow;musicSourcingRegistry,
++server-module,server/lib/concordia-rating-self-assessment.js,concordia-rating-self-assessment,MA-09,14,3,cf.mature.ratingSelfAssessment,library-by-design,"library-by-design: rating self-assessment report; future consumer ship/rating review, no rating claimed",MATURE_SYSTEMS;ratingSelfAssessment,
++server-module,server/lib/concordia-vehicle-mesh-pipeline.js,concordia-vehicle-mesh-pipeline,SY-06,14,3,cf.vehicle.meshPipeline,library-by-design,"library-by-design: mesh manifest/pipeline plan; future consumer asset import, meshes missing honest-empty",VEHICLE_KINDS;PIPELINE_STAGES;vehicleMeshManifest,
++server-module,server/lib/concordia-worldlaw-mechanics.js,concordia-worldlaw-mechanics,SY-08,14,3,cf.world.worldLawMechanics,wire-to-consumer,gateway concordia:system adventure/world consumer + content loaders (Phase 3),WORLDLAW_Q12A_GATE;worldLawForLand;worldLawAssess,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs,AntiCheatBasics,MU-02,15,4,cf.net.antiCheat,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,Enforces;MaxMovesPerSecond;DefaultMode,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs,AoiInterest,WF-09,15,4,cf.net.aoiInterest,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,CellKey;CellM,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs,ChatPanel,MU-M05,15,4,cf.social.chatPanel,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,ProfanityFilterPresent;MaxPerMinute,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs,Gate6Checklist,GATE-6,15,4,cf.net.gate6Checklist,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",GatePassed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs,LoadBots,MU-01,15,4,cf.net.loadBots,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",MaxBots;MaxTicks;Scope,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs,MovementAuthority,WF-10,15,4,cf.net.movementAuthority,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,WithinSpeedBound;MaxSpeedMps;HeightToleranceM,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs,OverflowInstances,MU-05,15,4,cf.net.overflowInstances,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,PrimaryInstance;CellCapacity,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs,PartyDungeon,MU-M08,15,4,cf.social.partyDungeon,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,LockedOut;EncounterId;CcMoved,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs,PartyHud,MU-M07,15,4,cf.ui.partyHud,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,BarFraction,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs,PartyInvite,MU-M06,15,4,cf.social.partyInvite,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,MaxPartySize;InviteTtlMs,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs,PresenceVisibility,MU-M09,15,4,cf.net.presenceVisibility,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,State;AwayAfterMs,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs,RemoteCombat,MU-M04,15,4,cf.combat.remotePresentation,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,AckAppliesDamage,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs,TwoClientTest,MU-M10,15,4,cf.net.twoClientTest,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",UnityLeg,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs
++server-module,server/lib/concordia-anti-cheat-basics.js,concordia-anti-cheat-basics,MU-02,15,4,cf.net.antiCheat,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),ANTICHEAT_TUNING;createAntiCheat,
++server-module,server/lib/concordia-gate6-checklist.js,concordia-gate6-checklist,GATE-6,15,4,cf.net.gate6Checklist,library-by-design,"library-by-design: gate checklist evaluator; future consumer GATE-6 review, gate not claimed",GATE6_REQUIREMENTS;GATE6_OUTSTANDING;evaluateGate6,
++server-module,server/lib/concordia-load-bots.js,concordia-load-bots,MU-01,15,4,cf.net.loadBots.,test-only,"test-only: local load harness; consumer is test/perf job, capacity not claimed",LOAD_CAPS;runLoadBots,
++server-module,server/lib/concordia-nameplates.js,concordia-nameplates,MU-M03,15,4,cf.ui.nameplates.,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),deriveNameplates;nameplateAction,
++server-module,server/lib/concordia-overflow-instances.js,concordia-overflow-instances,MU-05,15,4,cf.net.overflowInstances,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),OVERFLOW_TUNING;assignCellInstance;presenceKey,
++server-module,server/lib/concordia-party-dungeon.js,concordia-party-dungeon,MU-M08,15,4,cf.social.partyDungeon,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),createPartyDungeonStore,
++server-module,server/lib/concordia-party-hud.js,concordia-party-hud,MU-M07,15,4,cf.ui.partyHud,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),derivePartyHud,
++server-module,server/lib/concordia-remote-players.js,concordia-remote-players,MU-M02,15,4,cf.net.remotePlayers,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),REMOTE_TUNING;deriveRemotePlayer;deriveRemotePlayers,
++server-module,server/lib/concordia-two-client-test.js,concordia-two-client-test,MU-M10,15,4,cf.net.twoClientTest.,test-only,"test-only: two-client scenario harness; consumer is test job, Unity leg proof-blocked-runner",TWO_CLIENT_LABELS;runTwoClientScenario,
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AccessibilityAudit.cs,AccessibilityAudit,AU-03,16,4,cf.ui.accessibilityAudit,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,ContrastMin;Presentation,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AccessibilityAuditTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CloudStreamingSpike.cs,CloudStreamingSpike,PF-08,16,4,cf.perf.cloudStreamingSpike,library-by-design,"future consumer named in server-module inventory / editor-runner review; composition snapshot lists it disabled-by-default, no gameplay claim",Q17;PrototypeClaimed,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CloudStreamingSpikeTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CompanionsContent.cs,CompanionsContent,CP-11,16,4,cf.content.companionsContent,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,HonestEmptyReason;Cp03,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CompanionsContentTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonRoster.cs,DungeonRoster,AD-03,16,4,cf.play.dungeonRoster,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,Target;Authored;Gap,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonRosterTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Localization.cs,Localization,AU-02,16,4,cf.ui.localization,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,SourceLocale;FakeLocales,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LocalizationTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RaidRoster.cs,RaidRoster,CP-12,16,4,cf.content.raidRoster,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,AuthoredRaids;PartySize,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidRosterTests.cs
++csharp-class,apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Raids.cs,Raids,AD-04,16,4,cf.play.raids,wire-to-consumer,ConcordiaAuraComposition Phase 4 descriptor probe consumed on ConcordClient hello + HUD debug line,Loot;Bounds,apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RaidsTests.cs
++server-module,server/lib/concordia-accessibility-audit.js,concordia-accessibility-audit,AU-03,16,4,cf.ui.accessibilityAudit,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),CONTRAST_MIN;auditPalettes;auditSubtitles;normalizeAccessibilitySettings;accessibilityAudit,
++server-module,server/lib/concordia-cloud-streaming-spike.js,concordia-cloud-streaming-spike,PF-08,16,4,cf.perf.cloudStreamingSpike,library-by-design,"library-by-design: Q17 decision-brief cost model; future consumer Ramaj decision, no runtime/spend path",PLAN_ESTIMATES;cloudStreamingCostModel;cloudStreamingDecisionBrief,
++server-module,server/lib/concordia-companions.js,concordia-companions,AD-05,16,4,cf.play.companions,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),COMPANION_COMMANDS;LOYALTY_TUNING;createCompanionStore,
++server-module,server/lib/concordia-dungeon-roster.js,concordia-dungeon-roster,AD-03,16,4,cf.play.dungeonRoster,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),DUNGEON_TARGET;compileDungeonRoster,
++server-module,server/lib/concordia-localization.js,concordia-localization,AU-02,16,4,cf.ui.localization,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),SOURCE_LOCALE;extractStringTable;validateLocale;localize;localizationReport,
++server-module,server/lib/concordia-raids.js,concordia-raids,AD-04,16,4,cf.play.raids,wire-to-consumer,gateway concordia:system MMO/companions/accessibility consumer (Phase 4),RAID_TUNING;createRaidStore,
+diff --git a/docs/concordia/INTEGRATION-INVENTORY.md b/docs/concordia/INTEGRATION-INVENTORY.md
+new file mode 100644
+index 0000000000..19cc53d080
+--- /dev/null
++++ b/docs/concordia/INTEGRATION-INVENTORY.md
+@@ -0,0 +1,33 @@
++# Concordia integration inventory (Phase 0, 2026-12-24)
++
++Basis: added files vs main `854033d3a8`, head `fbd1ae2b93` before this pass.
++Server orphan = added `server/lib/*.js` referenced by no other production
++server file (tests/scripts excluded). C# orphan = added Aura class referenced
++by no non-test C# outside its own file. Re-derived counts match the
++double-check: **141 server modules, 183 C# classes, 324 total**.
++
++Classification counts: {('csharp-class', 'wire-to-consumer'): 169, ('server-module', 'wire-to-consumer'): 125, ('csharp-class', 'library-by-design'): 14, ('server-module', 'library-by-design'): 14, ('server-module', 'test-only'): 2}.
++Phase counts: {(1, 'csharp-class'): 62, (1, 'server-module'): 39, (2, 'csharp-class'): 31, (2, 'server-module'): 26, (3, 'csharp-class'): 70, (3, 'server-module'): 61, (4, 'csharp-class'): 20, (4, 'server-module'): 15}.
++
++Consumer contract: server systems are dispatched only through the
++authenticated gateway/domain `concordia:system` consumer
++(`server/lib/concordia-system-consumer.js`), flag-gated default OFF,
++authenticated userId injected, worldId explicit, CC/money movement guarded.
++C# systems are probed only through `ConcordiaAuraComposition`, consumed on
++ConcordClient hello and shown on the HUD debug line; Vendor/Storefront
++panels are AddComponent-wired from ConcordiaHUD.Awake behind their flags.
++Registry/catalog listing alone is not counted as integration: each wired
++system needs an operation/probe that executes module/class behaviour and a
++consumer-path pin.
++
++Price-0 note (CI-04 defect closure): `publishArtifact` accepting price 0 is
++the standing free-listing rule, not a money path. It is pinned by
++`server/tests/concordia-storefronts.test.js` ("CI-04 price-0 free listing
++publishes and records free licence intent"); paid settlement still refuses
++price-0 and money remains off / CC record-only. Claude should see this as a
++named behaviour change in review, not a hidden flag-off change.
++
++Full row-level inventory: `INTEGRATION-INVENTORY.csv` (324 rows). Every row
++is wire-to-consumer, library-by-design with future consumer + reason, or
++test-only. Unexplained orphans at inventory time: 0 by classification;
++orphan *references* close only as phases land their consumers.
+diff --git a/scripts/concordia/ad-a02-quest-journal.test.mjs b/scripts/concordia/ad-a02-quest-journal.test.mjs
+index 24a9ea5bbd..64aa229452 100644
+--- a/scripts/concordia/ad-a02-quest-journal.test.mjs
++++ b/scripts/concordia/ad-a02-quest-journal.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { getJournal, journalLines }
+   from "../../server/lib/concordia-quest-journal.js";
+ function testDb() {
+diff --git a/scripts/concordia/ad-a05-quest-sync.test.mjs b/scripts/concordia/ad-a05-quest-sync.test.mjs
+index 144fa36970..e7ab34f688 100644
+--- a/scripts/concordia/ad-a05-quest-sync.test.mjs
++++ b/scripts/concordia/ad-a05-quest-sync.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { createQuestSync, QUEST_REPORT_EVENT }
+   from "../../server/lib/concordia-quest-sync.js";
+ import { resetQuestReportForTest } from "../../server/lib/quests/quest-report.js";
+diff --git a/scripts/concordia/ci-02-world-market-sparks.test.mjs b/scripts/concordia/ci-02-world-market-sparks.test.mjs
+index 1845f7f075..d412437234 100644
+--- a/scripts/concordia/ci-02-world-market-sparks.test.mjs
++++ b/scripts/concordia/ci-02-world-market-sparks.test.mjs
+@@ -6,7 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import Database from "../../server/node_modules/better-sqlite3/lib/index.js";
++import { Database } from "./test-deps.mjs";
+ import { listWorldMarket, quoteWorldMarket, buyWithSparks, sellForSparks }
+   from "../../server/lib/concordia-world-market-sparks.js";
+ // TEST db only — labelled test data, no live balances touched.
+diff --git a/scripts/concordia/ci-15-services-sparks.test.mjs b/scripts/concordia/ci-15-services-sparks.test.mjs
+index c34f0b849c..26bb015919 100644
+--- a/scripts/concordia/ci-15-services-sparks.test.mjs
++++ b/scripts/concordia/ci-15-services-sparks.test.mjs
+@@ -6,7 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import Database from "../../server/node_modules/better-sqlite3/lib/index.js";
++import { Database } from "./test-deps.mjs";
+ import { repairQuote, repairWithSparks, classifyReward, awardRewardSparks }
+   from "../../server/lib/concordia-services-sparks.js";
+ import { repairCostFor } from "../../server/lib/gear-durability.js";
+diff --git a/scripts/concordia/ci-g15-world-market-screen.test.mjs b/scripts/concordia/ci-g15-world-market-screen.test.mjs
+index 90f6651161..20f36d3a2e 100644
+--- a/scripts/concordia/ci-g15-world-market-screen.test.mjs
++++ b/scripts/concordia/ci-g15-world-market-screen.test.mjs
+@@ -10,7 +10,7 @@ import { buildMarketScreen, marketScreenSummary }
+   from "../../server/lib/concordia-world-market-screen.js";
+ import { listWorldMarket }
+   from "../../server/lib/concordia-world-market-sparks.js";
+-import Database from "../../server/node_modules/better-sqlite3/lib/index.js";
++import { Database } from "./test-deps.mjs";
+ describe("CI-G15 market screen", () => {
+   it("rows derive from CI-02 listings; affordability real or unknown", () => {
+     const db = new Database(":memory:");
+diff --git a/scripts/concordia/sy-g06-inventory-sync.test.mjs b/scripts/concordia/sy-g06-inventory-sync.test.mjs
+index e6a29443ea..984e647092 100644
+--- a/scripts/concordia/sy-g06-inventory-sync.test.mjs
++++ b/scripts/concordia/sy-g06-inventory-sync.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { createSyncState, diffInventory, applyDelta, inventoryVersion,
+   saveSnapshot, loadSnapshot } from "../../server/lib/concordia-inventory-sync.js";
+ const A = [{ item_id: "wood", quantity: 3, quality: 50 },
+diff --git a/scripts/concordia/sy-g08-containers.test.mjs b/scripts/concordia/sy-g08-containers.test.mjs
+index 164ef88506..964821ea0c 100644
+--- a/scripts/concordia/sy-g08-containers.test.mjs
++++ b/scripts/concordia/sy-g08-containers.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { createContainer, transfer, containerView, saveContainer, loadContainer }
+   from "../../server/lib/concordia-containers.js";
+ describe("SY-G08 containers", () => {
+diff --git a/scripts/concordia/sy-g10-craft-path.test.mjs b/scripts/concordia/sy-g10-craft-path.test.mjs
+index 018b5a44d6..540e64f026 100644
+--- a/scripts/concordia/sy-g10-craft-path.test.mjs
++++ b/scripts/concordia/sy-g10-craft-path.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { planCraft, executeCraftPlan }
+   from "../../server/lib/concordia-craft-path.js";
+ const recipe = { id: "TEST-recipe", title: "TEST Ingot",
+diff --git a/scripts/concordia/sy-g14-cooking.test.mjs b/scripts/concordia/sy-g14-cooking.test.mjs
+index 89f260d7e4..353e25771f 100644
+--- a/scripts/concordia/sy-g14-cooking.test.mjs
++++ b/scripts/concordia/sy-g14-cooking.test.mjs
+@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
+ const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
+ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
+ 
+-import { createRequire } from "node:module";
+-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
++import { Database } from "./test-deps.mjs";
+ import { listCookingRecipes, planCook, recipeEffects }
+   from "../../server/lib/concordia-cooking.js";
+ import { executeCraftPlan } from "../../server/lib/concordia-craft-path.js";
+diff --git a/scripts/concordia/test-deps.mjs b/scripts/concordia/test-deps.mjs
+new file mode 100644
+index 0000000000..29dc69d7be
+--- /dev/null
++++ b/scripts/concordia/test-deps.mjs
+@@ -0,0 +1,8 @@
++// Portable dependency resolution for Concordia script pins: resolve server
++// packages through server/package.json (createRequire), never by hardcoding
++// a node_modules path. Works in a full checkout after `cd server && npm i`;
++// in a sparse worktree without deps it fails with the package name, honestly.
++import { createRequire } from "node:module";
++const serverRequire = createRequire(new URL("../../server/package.json", import.meta.url));
++export function serverDep(name) { return serverRequire(name); }
++export const Database = serverDep("better-sqlite3");
+diff --git a/server/domains/concordia.js b/server/domains/concordia.js
+index 4135eb6e8e..91bbb7ff7e 100644
+--- a/server/domains/concordia.js
++++ b/server/domains/concordia.js
+@@ -8,11 +8,14 @@
+ import { registerCapability } from "../lib/runtime/capability-registry.js";
+ import { concordiaPresence } from "../lib/runtime/concordia-presence.js";
+ import { resolveSisterHomes } from "../lib/runtime/sister-homes.js";
++import { dispatchConcordiaSystem, concordiaSystemCatalog } from "../lib/concordia-integration-index.js";
++import { getConcordiaHelloFlags } from "../lib/unity-bridge.js";
+ 
+ const CAPABILITY_DESCRIPTORS = [
+   { capability: "concordia.status", owner: "concordia", risk: "read", description: "Presence of Three.js / Godot / Unity clients + seeded worlds.", dependencies: [] },
+   { capability: "concordia.world", owner: "concordia", risk: "read", description: "List seeded Concordia worlds from content/world.", dependencies: [] },
+   { capability: "concordia.simulation", owner: "concordia", risk: "read", description: "Honest handle for the in-repo simulation clients.", dependencies: ["concordia.status"] },
++  { capability: "concordia.system", owner: "concordia", risk: "write", description: "Flag-gated dispatch to integrated Concordia headless systems (money off, CC record-only).", dependencies: [] },
+   { capability: "concordia.asset", owner: "concordia", risk: "read", description: "Which Concordia clients (Three.js / Godot / Unity) are in tree.", dependencies: [] },
+ ];
+ for (const descriptor of CAPABILITY_DESCRIPTORS) registerCapability(descriptor);
+@@ -49,6 +52,23 @@ export default function registerConcordia(registerLensAction) {
+     };
+   });
+ 
++  registerLensAction("concordia", "systems", () => {
++    return { ok: true, systems: concordiaSystemCatalog() };
++  });
++
++  registerLensAction("concordia", "system", async (ctx, artifact, params) => {
++    const p = payloadOf(artifact, params);
++    return dispatchConcordiaSystem({
++      db: ctx?.db ?? null,
++      userId: ctx?.actor?.userId ?? ctx?.userId ?? null,
++      worldId: typeof p.worldId === "string" ? p.worldId : null,
++      system: typeof p.system === "string" ? p.system : "",
++      action: typeof p.action === "string" ? p.action : "",
++      input: p.input && typeof p.input === "object" && !Array.isArray(p.input) ? p.input : {},
++      flags: getConcordiaHelloFlags(),
++    });
++  });
++
+   registerLensAction("concordia", "asset", (ctx, artifact, params) => {
+     const snap = concordiaPresence({ homes: homesFrom(payloadOf(artifact, params)) });
+     return { ok: true, clients: snap.clients, godotGateway: snap.godotGateway };
+diff --git a/server/lib/concordia-integration-index.js b/server/lib/concordia-integration-index.js
+new file mode 100644
+index 0000000000..e2e5969c72
+--- /dev/null
++++ b/server/lib/concordia-integration-index.js
+@@ -0,0 +1,23 @@
++// server/lib/concordia-integration-index.js
++// Importing this module registers every integrated Concordia system with
++// the shared consumer. Phase registration modules are added here as each
++// integration phase lands; gateway + concordia domain import only this.
++import {
++  registerConcordiaSystem,
++  concordiaSystemCatalog,
++  dispatchConcordiaSystem,
++  forgetConcordiaSystemUser,
++} from "./concordia-system-consumer.js";
++
++// Phase registrations (appended per phase; each import registers its systems).
++// import "./concordia-integration-phase1.js";
++// import "./concordia-integration-phase2.js";
++// import "./concordia-integration-phase3.js";
++// import "./concordia-integration-phase4.js";
++
++export {
++  registerConcordiaSystem,
++  concordiaSystemCatalog,
++  dispatchConcordiaSystem,
++  forgetConcordiaSystemUser,
++};
+diff --git a/server/lib/concordia-system-consumer.js b/server/lib/concordia-system-consumer.js
+new file mode 100644
+index 0000000000..5cb3f196f2
+--- /dev/null
++++ b/server/lib/concordia-system-consumer.js
+@@ -0,0 +1,155 @@
++// server/lib/concordia-system-consumer.js
++//
++// Concordia integration consumer: the ONE authenticated dispatch path for
++// headless Concordia systems (combat/gear/quest/hub/economy/adventure/MMO).
++// Gateway (`concordia:system` on /unity-ws + /godot-ws) and the concordia
++// lens domain both call dispatch() here, so a system is "wired" only when a
++// real consumer request can reach its module behaviour through this path.
++//
++// Rules enforced here, not per-adapter:
++//  * flag-gated: a system whose cf.* flag is not advertised true is refused
++//    with flag_off and its module code never runs (legacy paths untouched).
++//  * authenticated userId is injected by the consumer; payload userId is
++//    never trusted (adapters receive ctx.userId, input is data only).
++//  * money off: any result claiming ccMoved/moneyMoved > 0 is refused as
++//    money_off_guard. Sparks (in-game) movement is the module's own pinned
++//    business; Concord Coin movement is not available in this pass.
++//  * results are JSON-sanitized (Map/Set/BigInt/Date/circular) so a module
++//    returning live objects cannot break the gateway frame.
++//  * per-(system,user,world) state Map for stateful adapters, forgotten on
++//    disconnect via forgetUser().
++
++function sanitize(value, seen = new WeakSet()) {
++  if (value === null || value === undefined) return value ?? null;
++  if (typeof value === "bigint") return value.toString();
++  if (typeof value === "function" || typeof value === "symbol") return null;
++  if (value instanceof Date) return value.toISOString();
++  if (value instanceof Map) {
++    const out = {};
++    for (const [k, v] of value) out[String(k)] = sanitize(v, seen);
++    return out;
++  }
++  if (value instanceof Set) return [...value].map((v) => sanitize(v, seen));
++  if (Array.isArray(value)) return value.map((v) => sanitize(v, seen));
++  if (typeof value === "object") {
++    if (seen.has(value)) return "[circular]";
++    seen.add(value);
++    const out = {};
++    for (const [k, v] of Object.entries(value)) {
++      if (typeof v === "function" || typeof v === "symbol" || v === undefined) continue;
++      out[k] = sanitize(v, seen);
++    }
++    seen.delete(value);
++    return out;
++  }
++  return value;
++}
++
++function moneyMovedIn(value, seen = new WeakSet()) {
++  if (!value || typeof value !== "object") return 0;
++  if (seen.has(value)) return 0;
++  seen.add(value);
++  let worst = 0;
++  for (const [k, v] of Object.entries(value)) {
++    if ((k === "ccMoved" || k === "moneyMoved") && typeof v === "number" && v > worst) worst = v;
++    else if (v && typeof v === "object") worst = Math.max(worst, moneyMovedIn(v, seen));
++  }
++  return worst;
++}
++
++export function createConcordiaSystemConsumer() {
++  const systems = new Map(); // id -> {id,ticket,flag,phase,operations}
++  const states = new Map(); // system|user|world -> Map
++
++  function register(system) {
++    if (!system?.id || typeof system.id !== "string") throw new Error("concordia-system: id required");
++    if (systems.has(system.id)) throw new Error(`concordia-system: duplicate system ${system.id}`);
++    if (!system.operations || typeof system.operations !== "object") {
++      throw new Error(`concordia-system: ${system.id} operations required`);
++    }
++    for (const [name, op] of Object.entries(system.operations)) {
++      if (typeof op?.run !== "function") {
++        throw new Error(`concordia-system: ${system.id}.${name} run() required`);
++      }
++    }
++    systems.set(system.id, Object.freeze({ ...system }));
++    return system.id;
++  }
++
++  function catalog() {
++    return [...systems.values()]
++      .sort((a, b) => a.id.localeCompare(b.id))
++      .map((s) => ({
++        id: s.id,
++        ticket: s.ticket ?? null,
++        flag: s.flag ?? null,
++        phase: s.phase ?? null,
++        actions: Object.keys(s.operations).sort(),
++      }));
++  }
++
++  function stateFor(systemId, userId, worldId) {
++    const key = `${systemId}|${userId ?? ""}|${worldId ?? ""}`;
++    let st = states.get(key);
++    if (!st) { st = new Map(); states.set(key, st); }
++    return st;
++  }
++
++  function forgetUser(userId) {
++    let removed = 0;
++    for (const key of [...states.keys()]) {
++      if (key.split("|")[1] === String(userId ?? "")) { states.delete(key); removed++; }
++    }
++    return removed;
++  }
++
++  async function dispatch({ db = null, userId = null, worldId = null, system: systemId, action, input = {}, flags = {} } = {}) {
++    const system = systems.get(systemId);
++    if (!system) return { ok: false, reason: "unknown_system", system: systemId ?? null };
++    const op = system.operations[action];
++    if (!op) {
++      return { ok: false, reason: "unknown_action", system: systemId, action: action ?? null,
++        actions: Object.keys(system.operations).sort() };
++    }
++    if (system.flag && flags?.[system.flag] !== true) {
++      return { ok: false, reason: "flag_off", system: systemId, action, flag: system.flag, legacy: true };
++    }
++    if (!userId) return { ok: false, reason: "auth_required", system: systemId, action };
++    const safeInput = input && typeof input === "object" && !Array.isArray(input) ? input : {};
++    const ctx = {
++      db,
++      userId,
++      worldId: worldId ?? safeInput.worldId ?? null,
++      flags,
++      state: stateFor(systemId, userId, worldId ?? safeInput.worldId ?? null),
++      now: Date.now(),
++    };
++    let raw;
++    try {
++      raw = await op.run(ctx, safeInput);
++    } catch (e) {
++      return { ok: false, reason: "system_failed", system: systemId, action,
++        error: String(e?.message || e) };
++    }
++    const moved = moneyMovedIn(raw);
++    if (moved > 0) {
++      return { ok: false, reason: "money_off_guard", system: systemId, action,
++        ccMoved: 0, moneyMoved: 0, refusedMoved: moved,
++        note: "money off / CC record-only in this pass; module result refused" };
++    }
++    const clean = sanitize(raw);
++    if (clean && typeof clean === "object" && !Array.isArray(clean) && "ok" in clean) {
++      return { ...clean, system: systemId, action };
++    }
++    return { ok: true, system: systemId, action, result: clean };
++  }
++
++  return { register, catalog, dispatch, forgetUser, _systems: systems };
++}
++
++const shared = createConcordiaSystemConsumer();
++export const registerConcordiaSystem = shared.register;
++export const concordiaSystemCatalog = shared.catalog;
++export const dispatchConcordiaSystem = shared.dispatch;
++export const forgetConcordiaSystemUser = shared.forgetUser;
++export { sanitize as sanitizeConcordiaResult };
+diff --git a/server/lib/godot-gateway.js b/server/lib/godot-gateway.js
+index b8a512a153..8a4da2bebd 100644
+--- a/server/lib/godot-gateway.js
++++ b/server/lib/godot-gateway.js
+@@ -53,6 +53,7 @@ import { listActiveBosses } from "./world-bosses.js";
+ import { snapshotCreatures, snapshotEcology } from "./concordia-creatures.js";
+ import { notePlayerWorld } from "./world-loader.js";
+ import { listResidentsForGateway } from "./world-npc-snapshot.js";
++import { dispatchConcordiaSystem, concordiaSystemCatalog, forgetConcordiaSystemUser } from "./concordia-integration-index.js";
+ 
+ const ROOM_RE = /^(world|user):[A-Za-z0-9_.-]{1,64}$/;
+ 
+@@ -977,6 +978,35 @@ function isBinaryMovePayload(p) {
+         relayVoice(client, "webrtc:ice", data);
+         return;
+ 
++      case "concordia:systems": {
++        // Integration catalog: which headless systems are wired through
++        // the shared consumer, with their flags/actions. Read-only.
++        send(client.ws, "concordia:systems:result", {
++          ok: true, systems: concordiaSystemCatalog(),
++          requestId: typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined,
++        });
++        return;
++      }
++
++      case "concordia:system": {
++        // Integration consumer: authenticated dispatch to a flag-gated
++        // Concordia system module. userId is the socket's, never payload.
++        const requestId = typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined;
++        let flags = {};
++        try { flags = (typeof getHelloFlags === "function" && getHelloFlags()) || {}; } catch { flags = {}; }
++        const result = await dispatchConcordiaSystem({
++          db,
++          userId: client.userId,
++          worldId: typeof data.worldId === "string" ? data.worldId : null,
++          system: typeof data.system === "string" ? data.system : "",
++          action: typeof data.action === "string" ? data.action : "",
++          input: data.input && typeof data.input === "object" && !Array.isArray(data.input) ? data.input : {},
++          flags,
++        });
++        send(client.ws, "concordia:system:result", { ...result, requestId });
++        return;
++      }
++
+       case "player:move": {
+         // MU-04: enforce one position stream per user when flagged on.
+         if (flagOn("cf.mmo.singleStream")
+@@ -1067,6 +1097,12 @@ function isBinaryMovePayload(p) {
+       leaveAllRooms(client);
+       leaveAllVoice(client);
+       clients.delete(client);
++      // Integration consumer state is per user/world; forget it only when
++      // no other live authenticated socket for this user remains (resume
++      // sockets keep their state).
++      if (client.userId && ![...clients].some((c) => c.authenticated && c.userId === client.userId)) {
++        try { forgetConcordiaSystemUser(client.userId); } catch { /* survive */ }
++      }
+     });
+   }
+ 
+diff --git a/server/tests/concordia-system-consumer.test.js b/server/tests/concordia-system-consumer.test.js
+new file mode 100644
+index 0000000000..5f8f378b46
+--- /dev/null
++++ b/server/tests/concordia-system-consumer.test.js
+@@ -0,0 +1,91 @@
++// Concordia integration consumer: flag gate, auth injection, money guard,
++// sanitization, state, and the real gateway path (concordia:system).
++import { test } from "node:test";
++import assert from "node:assert";
++import http from "node:http";
++import { WebSocket } from "ws";
++import { createConcordiaSystemConsumer } from "../lib/concordia-system-consumer.js";
++import { registerConcordiaSystem, concordiaSystemCatalog } from "../lib/concordia-integration-index.js";
++import { mountGodotGateway } from "../lib/godot-gateway.js";
++
++function fixture() {
++  const c = createConcordiaSystemConsumer();
++  c.register({
++    id: "test.echo", ticket: "TEST", flag: "cf.test.echo", phase: 0,
++    operations: {
++      echo: { run: (ctx, input) => ({ ok: true, userId: ctx.userId, worldId: ctx.worldId, got: input.value ?? null }) },
++      count: { run: (ctx) => { const n = (ctx.state.get("n") || 0) + 1; ctx.state.set("n", n); return { ok: true, n }; } },
++      money: { run: () => ({ ok: true, ccMoved: 5 }) },
++      weird: { run: () => ({ ok: true, m: new Map([["a", 1n]]), s: new Set([2]), f: () => 1 }) },
++    },
++  });
++  return c;
++}
++
++test("flag off refuses and module never runs; flag on injects auth user", async () => {
++  const c = fixture();
++  const off = await c.dispatch({ userId: "u1", worldId: "w1", system: "test.echo", action: "echo", input: { value: 7, userId: "spoof" }, flags: {} });
++  assert.equal(off.ok, false); assert.equal(off.reason, "flag_off"); assert.equal(off.legacy, true);
++  const on = await c.dispatch({ userId: "u1", worldId: "w1", system: "test.echo", action: "echo", input: { value: 7, userId: "spoof" }, flags: { "cf.test.echo": true } });
++  assert.equal(on.ok, true); assert.equal(on.userId, "u1"); assert.equal(on.got, 7);
++});
++
++test("unknown system/action, auth required, money guard, sanitize, state", async () => {
++  const c = fixture(); const flags = { "cf.test.echo": true };
++  assert.equal((await c.dispatch({ userId: "u1", system: "nope", action: "echo", flags })).reason, "unknown_system");
++  assert.equal((await c.dispatch({ userId: "u1", system: "test.echo", action: "nope", flags })).reason, "unknown_action");
++  assert.equal((await c.dispatch({ system: "test.echo", action: "echo", flags })).reason, "auth_required");
++  const money = await c.dispatch({ userId: "u1", system: "test.echo", action: "money", flags });
++  assert.equal(money.ok, false); assert.equal(money.reason, "money_off_guard"); assert.equal(money.ccMoved, 0);
++  const weird = await c.dispatch({ userId: "u1", system: "test.echo", action: "weird", flags });
++  assert.deepEqual(weird.m, { a: "1" }); assert.deepEqual(weird.s, [2]); assert.equal("f" in weird, false);
++  assert.equal((await c.dispatch({ userId: "u1", worldId: "w", system: "test.echo", action: "count", flags })).n, 1);
++  assert.equal((await c.dispatch({ userId: "u1", worldId: "w", system: "test.echo", action: "count", flags })).n, 2);
++  c.forgetUser("u1");
++  assert.equal((await c.dispatch({ userId: "u1", worldId: "w", system: "test.echo", action: "count", flags })).n, 1);
++  assert.deepEqual(c.catalog().map((s) => s.id), ["test.echo"]);
++});
++
++test("gateway concordia:system + concordia:systems consumer path", async () => {
++  registerConcordiaSystem({
++    id: "test.gateway", ticket: "TEST", flag: "cf.test.gateway", phase: 0,
++    operations: { ping: { run: (ctx, input) => ({ ok: true, pong: input.value ?? null, userId: ctx.userId }) } },
++  });
++  assert.ok(concordiaSystemCatalog().some((s) => s.id === "test.gateway"));
++  const server = http.createServer();
++  const gateway = mountGodotGateway(server, {
++    verifyToken: (t) => (t === "good" ? { userId: "u9" } : null),
++    getUser: (id) => ({ id, username: "tester" }),
++    getHelloFlags: () => ({ "cf.test.gateway": true }),
++    db: null,
++  });
++  await new Promise((r) => server.listen(0, "127.0.0.1", r));
++  const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/godot-ws`);
++  const frames = [];
++  ws.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
++  const waitFor = async (evt) => {
++    const deadline = Date.now() + 3000;
++    while (Date.now() < deadline) {
++      const f = frames.find((x) => x.evt === evt);
++      if (f) return f;
++      await new Promise((r) => setTimeout(r, 10));
++    }
++    throw new Error(`timeout waiting ${evt}: ${JSON.stringify(frames)}`);
++  };
++  try {
++    await new Promise((r) => ws.once("open", r));
++    ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
++    await waitFor("hello");
++    ws.send(JSON.stringify({ evt: "concordia:systems", data: { requestId: "r1" } }));
++    const cat = await waitFor("concordia:systems:result");
++    assert.equal(cat.data.ok, true);
++    assert.ok(cat.data.systems.some((s) => s.id === "test.gateway"));
++    ws.send(JSON.stringify({ evt: "concordia:system", data: { system: "test.gateway", action: "ping", worldId: "w1", input: { value: 42, userId: "spoof" }, requestId: "r2" } }));
++    const res = await waitFor("concordia:system:result");
++    assert.equal(res.data.ok, true); assert.equal(res.data.pong, 42);
++    assert.equal(res.data.userId, "u9"); assert.equal(res.data.requestId, "r2");
++  } finally {
++    ws.close(); gateway.close();
++    await new Promise((r) => server.close(r));
++  }
++});

@@ -1,0 +1,507 @@
+diff --git a/scripts/concordia/integration-phase5.test.mjs b/scripts/concordia/integration-phase5.test.mjs
+new file mode 100644
+index 0000000000..f3741826d5
+--- /dev/null
++++ b/scripts/concordia/integration-phase5.test.mjs
+@@ -0,0 +1,297 @@
++// Concordia integration Phase 5 pin: the five double-check not-met
++// tickets, headless proof built where possible, exact remainder
++// pinned where acceptance cannot be met headless. Substituted
++// acceptance never counts done: all five verdicts are partial.
++//   SY-01 ">=40 recipes, >=30 gun parts, >=30 spell components
++//     loaded by EditMode tests" — real loaders count 0/0/0 authored
++//     (4 craft chains are not cooking recipes; no part/component
++//     catalog in tree; Resources/GameplayCore json absent).
++//   PF-05 "gain measured vs embed breakage" — local TEST header-gate
++//     + SAB/Atomics measurement + embed-surface classification over
++//     real tree files; gate default OFF, nothing emitted; browser
++//     gain/breakage unmeasured (deploy decision owed).
++//   WF-08 "PlayMode agent walks plaza -> gate across a tile seam" —
++//     plaza district tile derived from real city-layout, tile-graph
++//     path to edge tile pinned (baked:false); no gate node authored
++//     in city-layout, PlayMode/editor bake proof-blocked.
++//   AD-04 "4 raids; 8-player party test with bots" — 8 labelled
++//     TEST players through the real raids consumer (shared store,
++//     Phase 5) defeat Hollow Warden at exact scaled HP, loot
++//     record-only ccMoved 0, abandon + outsider/over-cap refusals;
++//     authored raids remain 2 of 4.
++//   CP-12 "4 raids with bosses bound" — 2 bound exact, 2 empty
++//     slots named, none invented.
++// Plus BATCHES-status.csv sweep validation when the ledger file is
++// present beside the worktree (it lives outside the repo; guarded).
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { dispatchConcordiaSystem }
++  from "../../server/lib/concordia-integration-index.js";
++import { listCookingRecipes }
++  from "../../server/lib/concordia-cooking.js";
++import { buildBenchPanel }
++  from "../../server/lib/concordia-gunsmithing-bench.js";
++import { buildDeskPanel }
++  from "../../server/lib/concordia-spellcrafting-desk.js";
++import { modulePacksFromListing, GAMEPLAY_CORE_MODULES }
++  from "../../server/lib/concordia-content-packs.js";
++import { measureThreadsSpike }
++  from "../../server/lib/concordia-threads-measurement.js";
++import { buildNavTileGraph, navPath, TILE_SIZE_M }
++  from "../../server/lib/concordia-nav-tiles.js";
++import { sampleRenderedHeight }
++  from "../../server/lib/world-terrain.js";
++import { compileRaidRoster }
++  from "../../server/lib/concordia-raid-roster.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
++
++test("SY-01 loader counts exact: 0/40 recipes, 0/30 gun parts, 0/30 spell components", () => {
++  const chains = readJson("content/world/concordia-hub/recipes/chains.json").chains;
++  assert.equal(chains.length, 4); // authored craft chains, real
++  const cooking = listCookingRecipes(chains);
++  assert.equal(cooking.entries.length, 0); // none is a cooking recipe in its data
++  assert.equal(cooking.excluded.length, 4);
++  assert.equal(cooking.empty, true);
++  const bench = buildBenchPanel(); // no catalog in tree data
++  assert.equal(bench.partCount, 0);
++  assert.equal(bench.emptyReason, "no-parts-catalog-in-tree-honest-empty");
++  const desk = buildDeskPanel();
++  assert.equal(desk.componentCount, 0);
++  assert.equal(desk.emptyReason, "no-component-catalog-in-tree-honest-empty");
++  // Acceptance files Resources/Concordia/GameplayCore/*.json absent.
++  const resDir = path.join(ROOT, "apps/concordia-living-world/unity-client",
++    "Assets/Resources/Concordia/GameplayCore");
++  assert.equal(fs.existsSync(resDir), false);
++  // Pack registry substrate is real but is NOT the acceptance.
++  const gcDir = path.join(ROOT, "apps/concordia-living-world/unity-client",
++    "Assets/Concordia/Scripts/GameplayCore");
++  const packs = modulePacksFromListing(fs.readdirSync(gcDir));
++  assert.equal(packs.length, GAMEPLAY_CORE_MODULES.length);
++  assert.ok(packs.every((p) => p.present));
++  // Verdict arithmetic: 0>=40 false, 0>=30 false, 0>=30 false -> partial.
++  assert.ok(cooking.entries.length < 40 && bench.partCount < 30
++    && desk.componentCount < 30);
++});
++
++test("PF-05 local TEST measurement: gate OFF emits nothing, ON exact pair, SAB local, embeds classified", () => {
++  const serverJs = fs.readFileSync(path.join(ROOT, "server/server.js"), "utf8");
++  assert.match(serverJs, /Cross-Origin-Resource-Policy", "cross-origin"/);
++  assert.doesNotMatch(serverJs, /Cross-Origin-Embedder-Policy/); // not emitted
++  const unityRoute = fs.readFileSync(path.join(ROOT,
++    "concord-frontend/app/unity-client/index.html/route.ts"), "utf8");
++  assert.match(unityRoute, /Same-origin iframe/);
++  const iframeFiles = ["UnityFrame.tsx", "LensStationOverlay.tsx",
++    "NativeWorldPlayer.tsx"].map((f) => {
++    const src = fs.readFileSync(path.join(ROOT,
++      "concord-frontend/components/world", f), "utf8");
++    assert.match(src, /<iframe/, f);
++    return { id: f, kind: "iframe-dynamic-src", crossOrigin: null };
++  });
++  const m = measureThreadsSpike({ surfaces: [
++    { id: "server.js CORP header", kind: "response-header",
++      crossOrigin: true, corp: "cross-origin" },
++    { id: "unity-client route", kind: "same-origin-iframe-embed",
++      crossOrigin: false },
++    ...iframeFiles,
++  ] });
++  assert.equal(m.verdict, "partial");
++  assert.equal(m.headers.gateDefault, "off");
++  assert.equal(m.headers.emittedByDefault, 0);
++  assert.deepEqual(m.headers.offHeaders, {});
++  assert.deepEqual(m.headers.onHeaders, {
++    "Cross-Origin-Opener-Policy": "same-origin",
++    "Cross-Origin-Embedder-Policy": "require-corp",
++  });
++  assert.equal(m.headers.onIsExactPair, true);
++  assert.equal(m.headers.deployGate.wiredIntoServer, false);
++  // Local in-process SAB/Atomics actually executed (Node TEST label).
++  assert.equal(m.sharedArrayBuffer.sharedArrayBuffer, true);
++  assert.equal(m.sharedArrayBuffer.atomicsOk, true);
++  assert.equal(m.sharedArrayBuffer.counterAfter, 42);
++  assert.equal(m.sharedArrayBuffer.gainClaimed, false);
++  assert.equal(m.sharedArrayBuffer.detect.threads, false); // not isolated here
++  assert.equal(m.sharedArrayBuffer.detectIsolated.threads, true);
++  assert.deepEqual(m.embeds.counts, { surfaces: 5, survives: 1,
++    survivesWithCorp: 1, wouldBreak: 0, unknownOrigin: 3 });
++  assert.match(m.remainder, /deploy decision/);
++});
++
++test("WF-08 nav path proof: plaza tile from real layout, path to edge tile, gate node absent, baked false", async () => {
++  const layout = readJson("content/world/concordia-hub/city-layout.json");
++  const plaza = layout.buildings.filter(
++    (b) => b.district_id === "concordia-hub:plaza");
++  assert.equal(plaza.length, 9);
++  const cx = plaza.reduce((a, b) => a + b.position.x, 0) / plaza.length;
++  const cz = plaza.reduce((a, b) => a + b.position.z, 0) / plaza.length;
++  const sideM = 2000;
++  const tx = Math.floor((cx + sideM / 2) / TILE_SIZE_M);
++  const tz = Math.floor((cz + sideM / 2) / TILE_SIZE_M);
++  assert.equal(`t${tx}_${tz}`, "t1_1");
++  // No gate node authored anywhere in the layout (id/name scan).
++  const named = [...layout.buildings, ...layout.landingPads]
++    .filter((b) => /gate/i.test(`${b.id} ${b.name ?? ""}`));
++  assert.equal(named.length, 0);
++  const graph = buildNavTileGraph({ sideM, heightAt: sampleRenderedHeight });
++  assert.equal(graph.ok, true);
++  assert.deepEqual(graph.counts, { tiles: 16, walkable: 16, edges: 24 });
++  assert.equal(graph.baked, false);
++  // Plaza tile -> far edge tile (NOT a gate; none authored to walk to).
++  const p = navPath(graph, "t1_1", "t3_3");
++  assert.equal(p.ok, true);
++  assert.deepEqual(p.path, ["t1_1", "t2_1", "t3_1", "t3_2", "t3_3"]);
++  assert.equal(p.costM, 2048);
++  assert.equal(p.baked, false);
++  // Same path through the real consumer (Phase 3 nav-tiles wire).
++  const viaConsumer = await dispatchConcordiaSystem({
++    userId: "TEST-nav", worldId: "TEST-world", system: "nav-tiles",
++    action: "path", input: { fromId: "t1_1", toId: "t3_3" },
++    flags: { "cf.world.navTiles": true } });
++  assert.equal(viaConsumer.ok, true);
++  assert.deepEqual(viaConsumer.path, p.path);
++  assert.equal(viaConsumer.costM, 2048);
++  assert.equal(viaConsumer.baked, false);
++});
++
++test("AD-04 8-player TEST bot raid through consumer: exact scaled HP, defeat, loot record-only, abandon", async () => {
++  const members = Array.from({ length: 8 }, (_, i) => `TEST-bot-${i + 1}`);
++  const d = (action, input, userId) => dispatchConcordiaSystem({
++    userId, worldId: "TEST-world", system: "raids", action, input,
++    flags: { "cf.play.raids": true } });
++  const open = await d("open", { raidId: "raid:hollow_warden",
++    nowMs: 1_000_000, party: { id: "TEST-party-8", members } }, members[0]);
++  assert.equal(open.ok, true, JSON.stringify(open).slice(0, 300));
++  // 4000 authored x (1 + 7*0.6) = 4000 x 5.2 = 20800.
++  assert.equal(open.raid.encounter.maxHp, 20800);
++  assert.equal(open.raid.encounter.sizeFactor, 5.2);
++  assert.equal(open.ccMoved, 0);
++  const id = open.raid.id;
++  // Outsider + over-cap (500) refused before the fight.
++  const outsider = await d("hit", { instanceId: id, damage: 100,
++    nowMs: 1_000_100 }, "TEST-outsider");
++  assert.equal(outsider.reason, "not-a-raid-member");
++  const overCap = await d("hit", { instanceId: id, damage: 501,
++    nowMs: 1_000_100 }, members[0]);
++  assert.equal(overCap.reason, "damage_cap_exceeded");
++  assert.equal(overCap.cap, 500);
++  // All 8 bots hit through the consumer as themselves (shared store):
++  // 5 rounds x 8 x 500 = 20000, hp 800; then 500 + 300 defeats.
++  let last = null, hits = 0;
++  for (let round = 0; round < 5; round++)
++    for (const m of members) {
++      last = await d("hit", { instanceId: id, damage: 500,
++        nowMs: 1_001_000 + hits }, m);
++      assert.equal(last.ok, true, `${m} round ${round}: ${JSON.stringify(last).slice(0, 200)}`);
++      hits++;
++    }
++  assert.equal(last.raid.encounter.hp, 800);
++  last = await d("hit", { instanceId: id, damage: 500, nowMs: 1_002_000 }, members[0]);
++  assert.equal(last.raid.encounter.hp, 300);
++  last = await d("hit", { instanceId: id, damage: 300, nowMs: 1_002_100 }, members[1]);
++  hits += 2;
++  assert.equal(hits, 42);
++  assert.equal(last.raid.status, "defeated");
++  assert.equal(last.raid.encounter.hp, 0);
++  assert.equal(Object.keys(last.raid.encounter.damageBy).length, 8);
++  assert.equal(last.raid.encounter.damageBy[members[0]], 3000);
++  assert.equal(last.raid.encounter.damageBy[members[1]], 2800);
++  assert.equal(last.raid.lootEligibility.recordOnly, true);
++  assert.deepEqual(last.raid.lootEligibility.eligible, members);
++  assert.deepEqual(last.raid.lootEligibility.itemsMinted, []);
++  assert.equal(last.raid.lootEligibility.ccMoved, 0);
++  assert.equal(last.ccMoved, 0);
++  // Lockout from authored 18h applies to every member.
++  const lock = await d("lockout", { raidId: "raid:hollow_warden",
++    nowMs: 1_002_200 }, members[7]);
++  assert.equal(lock.locked, true);
++  assert.equal(lock.untilMs, 1_002_100 + 18 * 3600_000);
++  // Abandon path on the second authored raid (Tide 6000 x 5.2).
++  const open2 = await d("open", { raidId: "raid:tide_colossus",
++    nowMs: 1_003_000, party: { id: "TEST-party-8b", members } }, members[0]);
++  assert.equal(open2.ok, true);
++  assert.equal(open2.raid.encounter.maxHp, 31200);
++  const outsiderAbandon = await d("abandon",
++    { instanceId: open2.raid.id }, "TEST-outsider");
++  assert.equal(outsiderAbandon.reason, "not-a-raid-member");
++  const abandoned = await d("abandon", { instanceId: open2.raid.id }, members[3]);
++  assert.equal(abandoned.ok, true);
++  assert.equal(abandoned.raid.status, "abandoned");
++  assert.equal(abandoned.ccMoved, 0);
++  // Flag-off refuses (legacy untouched).
++  const off = await dispatchConcordiaSystem({ userId: members[0],
++    worldId: "TEST-world", system: "raids", action: "roster",
++    input: {}, flags: {} });
++  assert.equal(off.reason, "flag_off");
++});
++
++test("CP-12 boss binding exact: 2 of 4 bound, 2 empty slots named, none invented", async () => {
++  const roster = compileRaidRoster({ targetSlots: 4 });
++  assert.deepEqual(roster.raids.map((r) => [r.raidId, r.bossId, r.baseHp, r.lockoutH]),
++    [["raid:hollow_warden", "hollow_warden", 4000, 18],
++     ["raid:tide_colossus", "tide_colossus", 6000, 24]]);
++  assert.deepEqual(roster.counts, { authoredRaids: 2, targetSlots: 4,
++    emptySlots: 2, landAssigned: 0 });
++  assert.equal(roster.gap, 2);
++  assert.deepEqual(roster.emptySlots.map((s) => s.slot), [3, 4]);
++  assert.ok(roster.emptySlots.every((s) => s.raidId === null
++    && /none invented/.test(s.reason)));
++  // Unknown raid refused through consumer with known list exact.
++  const unknown = await dispatchConcordiaSystem({ userId: "TEST-cp12",
++    worldId: "TEST-world", system: "raids", action: "open",
++    input: { raidId: "raid:TEST-invented",
++      party: { members: ["TEST-cp12", "TEST-ally"] } },
++    flags: { "cf.play.raids": true } });
++  assert.equal(unknown.ok, false);
++  assert.equal(unknown.reason, "unknown-raid");
++  assert.deepEqual(unknown.knownRaids,
++    ["raid:hollow_warden", "raid:tide_colossus"]);
++});
++
++test("status sweep ledger validation (when BATCHES-status.csv present beside wt)", () => {
++  const csvPath = path.join(ROOT, "..", "BATCHES-status.csv");
++  if (!fs.existsSync(csvPath)) return; // ledger lives outside repo
++  // Minimal CSV parse honouring quoted fields + embedded newlines.
++  const text = fs.readFileSync(csvPath, "utf8");
++  const records = []; let row = [], cur = "", q = false;
++  for (let i = 0; i < text.length; i++) {
++    const c = text[i];
++    if (q && c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
++    else if (c === '"') q = !q;
++    else if (c === "," && !q) { row.push(cur); cur = ""; }
++    else if ((c === "\n" || c === "\r") && !q) {
++      if (c === "\r" && text[i + 1] === "\n") i++;
++      row.push(cur); cur = "";
++      if (row.length > 1 || row[0] !== "") records.push(row);
++      row = [];
++    } else cur += c;
++  }
++  if (cur !== "" || row.length) { row.push(cur); records.push(row); }
++  assert.equal(records.length, 271); // header + 270
++  const header = records[0];
++  const idIdx = header.indexOf("ticket_id");
++  const resIdx = header.indexOf("build_result_20261224");
++  const rows = records.slice(1);
++  assert.equal(rows.length, 270);
++  const ids = rows.map((r) => r[idIdx]);
++  assert.equal(new Set(ids).size, 270);
++  const counts = { "done-headless": 0, "partial-headless": 0,
++    "partial-blocked": 0 };
++  for (const r of rows) {
++    const cls = r[resIdx].split(" ")[0];
++    assert.ok(cls in counts, `${r[idIdx]}: ${r[resIdx]}`);
++    assert.ok(r[resIdx].length > cls.length, `${r[idIdx]} empty result detail`);
++    counts[cls]++;
++  }
++  assert.equal(counts["done-headless"] + counts["partial-headless"]
++    + counts["partial-blocked"], 270);
++  assert.deepEqual(counts, { "done-headless": 217,
++    "partial-headless": 52, "partial-blocked": 1 });
++  const byId = new Map(rows.map((r) => [r[idIdx], r[resIdx]]));
++  for (const id of ["SY-01", "PF-05", "WF-08", "AD-04", "CP-12"])
++    assert.match(byId.get(id), /^partial-headless /, id);
++  assert.match(byId.get("CP-03"), /^partial-blocked /);
++});
+diff --git a/server/lib/concordia-integration-phase4.js b/server/lib/concordia-integration-phase4.js
+index 3905ead71a..33deb66619 100644
+--- a/server/lib/concordia-integration-phase4.js
++++ b/server/lib/concordia-integration-phase4.js
+@@ -8,8 +8,12 @@
+ // nameplate safety, party-dungeon/raid instances, companion state)
+ // live in ctx.state (per system/user/world, forgotten on disconnect —
+ // persistence remains caller-side where the module says so; the
+-// party-dungeon/raid store is the opener's session store, prod is the
+-// dungeon-instance DB adapter, named not faked).
++// party-dungeon store is the opener's session store; the raid store
++// is shared across users (Phase 5, AD-04: every roster member must
++// be able to hit the same instance through the consumer — membership
++// is enforced inside the store, hitter forced from ctx). Both are
++// in-memory TEST stores; prod is the dungeon-instance DB adapter,
++// named not faked).
+ // Flags verified against unity-bridge CONCORDIA_HELLO_FLAGS + module
+ // headers + ConcordiaFlags constants (inventory correction: nameplates
+ // cf.ui.nameplates. -> cf.ui.nameplates, terminal dot dropped; every
+@@ -520,6 +524,13 @@ reg("localization", "AU-02", "cf.ui.localization", {
+   }),
+ });
+ 
++// Shared raid store (Phase 5): one instance registry for all users,
++// so an 8-player party's members hit the same raid through the
++// consumer. In-memory TEST store; prod = dungeon-instance DB.
++let sharedRaidStore = null;
++const raidStore = () => (sharedRaidStore ??= createRaidStore());
++const raidMembers = new Map(); // instanceId -> members (abandon gate)
++
+ reg("raids", "AD-04", "cf.play.raids", {
+   roster: op((ctx) => {
+     const r = compileRaidRoster();
+@@ -531,12 +542,11 @@ reg("raids", "AD-04", "cf.play.raids", {
+       return bad("raidId");
+     const { party, error } = partyOf(ctx, input);
+     if (error) return error;
+-    const store = stateful(ctx, "raids", () => createRaidStore());
++    const store = raidStore();
+     const r = store.open({ raidId: input.raidId, party,
+       nowMs: nowOf(ctx, input),
+       healthMul: Number.isFinite(input.healthMul) ? input.healthMul : 1 });
+-    if (r.ok) stateful(ctx, "raidMembers", () => new Map())
+-      .set(r.raid.id, party.members);
++    if (r.ok) raidMembers.set(r.raid.id, party.members);
+     return wrap(r, { userId: ctx.userId, ccMoved: 0,
+       storeKind: store.storeKind,
+       note: "HP from authored boss definition x party scaling in module; loot eligibility record-only, nothing minted, money off" });
+@@ -544,7 +554,7 @@ reg("raids", "AD-04", "cf.play.raids", {
+   hit: op((ctx, input) => {
+     if (typeof input.instanceId !== "string" || !input.instanceId)
+       return bad("instanceId");
+-    const store = stateful(ctx, "raids", () => createRaidStore());
++    const store = raidStore();
+     const r = store.hit({ instanceId: input.instanceId,
+       userId: ctx.userId, damage: input.damage,
+       nowMs: nowOf(ctx, input) });
+@@ -554,19 +564,18 @@ reg("raids", "AD-04", "cf.play.raids", {
+   abandon: op((ctx, input) => {
+     if (typeof input.instanceId !== "string" || !input.instanceId)
+       return bad("instanceId");
+-    const members = stateful(ctx, "raidMembers", () => new Map())
+-      .get(input.instanceId);
++    const members = raidMembers.get(input.instanceId);
+     if (members && !members.includes(ctx.userId))
+       return { ok: false, reason: "not-a-raid-member",
+         userId: ctx.userId };
+-    const store = stateful(ctx, "raids", () => createRaidStore());
++    const store = raidStore();
+     return wrap(store.abandon({ instanceId: input.instanceId }),
+       { userId: ctx.userId, ccMoved: 0 });
+   }),
+   lockout: op((ctx, input) => {
+     if (typeof input.raidId !== "string" || !input.raidId)
+       return bad("raidId");
+-    const store = stateful(ctx, "raids", () => createRaidStore());
++    const store = raidStore();
+     return { ok: true, userId: ctx.userId, raidId: input.raidId,
+       ...store.lockoutFor(input.raidId, ctx.userId, nowOf(ctx, input)),
+       storeKind: store.storeKind };
+diff --git a/server/lib/concordia-threads-measurement.js b/server/lib/concordia-threads-measurement.js
+new file mode 100644
+index 0000000000..a22fc14529
+--- /dev/null
++++ b/server/lib/concordia-threads-measurement.js
+@@ -0,0 +1,118 @@
++
++// PF-05 threads spike — headless measurement harness (Phase 5).
++// Acceptance was "gain measured vs embed breakage"; the original
++// slice shipped gated header config only, nothing measured. This
++// module measures everything measurable headless and names the rest:
++//   * header set correctness: gate OFF emits {} (legacy serving
++//     unchanged, deploy decision still owed — nothing here is wired
++//     into server.js/CDN), gate ON emits exactly the COOP/COEP pair;
++//   * local TEST SharedArrayBuffer availability + Atomics operation
++//     in THIS process (Node), labelled local/TEST — it is not a
++//     browser gain measurement and claims no Unity WebGL speedup;
++//   * embed-breakage surface classification over caller-supplied
++//     REAL route/file surfaces (the pin derives them from tree
++//     files): under COEP require-corp, cross-origin subresources
++//     without CORP/CORS break, same-origin iframe embeds survive,
++//     and a route already sending CORP cross-origin is named.
++// Browser crossOriginIsolated state, real embed breakage in a
++// browser, and any multithreaded gain remain proof-blocked-browser/
++// deploy: emitting the headers is a deploy decision, default OFF.
++// Library row: not registered in the consumer catalog (deploy-gate
++// probe, same class as concordia-threads-spike). Behind the same
++// cf.perf.threadsSpike flag conceptually; no runtime path calls it.
++import { COOP_COEP_HEADERS, threadHeaders, detectThreads, DEPLOY_GATE }
++  from "./concordia-threads-spike.js";
++
++export function measureHeaderGate() {
++  const off = threadHeaders({ enabled: false });
++  const on = threadHeaders({ enabled: true });
++  return {
++    label: "local TEST header-gate measurement; nothing emitted",
++    gateDefault: "off",
++    emittedByDefault: Object.keys(off).length,
++    offHeaders: off,
++    onHeaders: on,
++    onIsExactPair: JSON.stringify(on) === JSON.stringify(COOP_COEP_HEADERS),
++    deployGate: DEPLOY_GATE,
++    remainder: "emitting COOP/COEP from server/CDN is a deploy decision (default OFF); browser isolation + embed breakage proof-blocked-browser/deploy",
++  };
++}
++
++/** Local in-process SAB/Atomics probe. env injectable for pins. */
++export function measureSharedArrayBuffer(env = globalThis) {
++  const sab = typeof env.SharedArrayBuffer === "function";
++  let atomicsOk = false, counterAfter = null, byteLength = null;
++  if (sab && typeof env.Atomics?.add === "function") {
++    const buf = new env.SharedArrayBuffer(4);
++    const view = new Int32Array(buf);
++    env.Atomics.add(view, 0, 41);
++    counterAfter = env.Atomics.add(view, 0, 1) + 1;
++    atomicsOk = counterAfter === 42;
++    byteLength = buf.byteLength;
++  }
++  return {
++    label: "local TEST in-process measurement (Node); NOT a browser/Unity gain measurement",
++    sharedArrayBuffer: sab,
++    atomicsOk,
++    counterAfter,
++    byteLength,
++    crossOriginIsolated: env.crossOriginIsolated ?? null,
++    detect: detectThreads(env),
++    detectIsolated: detectThreads({
++      crossOriginIsolated: true,
++      SharedArrayBuffer: env.SharedArrayBuffer,
++    }),
++    gainClaimed: false,
++    remainder: "multithreaded gain in Unity WebGL under COOP/COEP is unmeasured; needs browser + deploy decision",
++  };
++}
++
++/**
++ * Classify real embed surfaces under COEP require-corp.
++ * surfaces: [{id, kind, crossOrigin, corp}] derived by the caller
++ * from actual tree files/routes; nothing is invented here.
++ */
++export function classifyEmbedSurfaces(surfaces = []) {
++  const rows = surfaces.map((s) => {
++    let verdict, reason;
++    if (s.crossOrigin === null || s.crossOrigin === undefined) {
++      verdict = "unknown-origin-needs-audit";
++      reason = "dynamic src; origin not statically known, COEP impact cannot be claimed either way";
++    } else if (!s.crossOrigin) {
++      verdict = "survives";
++      reason = "same-origin surface; COEP require-corp does not block it";
++    } else if (s.corp === "cross-origin" || s.corp === "same-site") {
++      verdict = "survives-with-corp";
++      reason = `cross-origin surface already sends CORP ${s.corp}`;
++    } else {
++      verdict = "would-break";
++      reason = "cross-origin subresource without CORP/CORS is blocked by COEP require-corp";
++    }
++    return { id: s.id, kind: s.kind ?? null, crossOrigin: s.crossOrigin ?? null,
++      corp: s.corp ?? null, verdict, reason };
++  });
++  return {
++    label: "local TEST classification over real tree surfaces; browser breakage not observed",
++    rows,
++    counts: {
++      surfaces: rows.length,
++      survives: rows.filter((r) => r.verdict === "survives").length,
++      survivesWithCorp: rows.filter((r) => r.verdict === "survives-with-corp").length,
++      wouldBreak: rows.filter((r) => r.verdict === "would-break").length,
++      unknownOrigin: rows.filter((r) => r.verdict === "unknown-origin-needs-audit").length,
++    },
++    remainder: "actual embed breakage must be observed in a browser with headers emitted (deploy decision, default OFF)",
++  };
++}
++
++export function measureThreadsSpike({ surfaces = [], env = globalThis } = {}) {
++  return {
++    ticket: "PF-05",
++    acceptance: "gain measured vs embed breakage",
++    headers: measureHeaderGate(),
++    sharedArrayBuffer: measureSharedArrayBuffer(env),
++    embeds: classifyEmbedSurfaces(surfaces),
++    verdict: "partial",
++    remainder: "browser gain + real embed breakage unmeasured; header emission is a deploy decision, gate default OFF, nothing emitted",
++  };
++}

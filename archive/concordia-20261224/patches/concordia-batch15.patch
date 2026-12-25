@@ -1,0 +1,3590 @@
+From 8891b640c4f49c87e0d99f17b4d6c9c44407c92e Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:44 +0000
+Subject: [PATCH 01/15] WF-09 server interest management (AOI): deterministic
+ cell derivation + 3x3 AOI subscription sets, enter/leave diffs sorted,
+ flag-off legacy broadcast parity (all peers), radius/cell size tuning-pending
+ proposals, no presence invented; C# mirror; cf.net.aoiInterest off
+
+---
+ .../Concordia/Scripts/Aura/AoiInterest.cs     | 14 ++++++
+ .../Scripts/Aura/AoiInterest.cs.meta          |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Tests/EditMode/AoiInterestTests.cs        | 15 +++++++
+ .../Tests/EditMode/AoiInterestTests.cs.meta   |  2 +
+ scripts/concordia/wf-09-aoi-interest.test.mjs | 35 +++++++++++++++
+ server/lib/concordia-aoi-interest.js          | 43 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 118 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs.meta
+ create mode 100644 scripts/concordia/wf-09-aoi-interest.test.mjs
+ create mode 100644 server/lib/concordia-aoi-interest.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs
+new file mode 100644
+index 0000000000..aaf3a6f902
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-09 Server interest management (AOI) mirror (server wins;
++    /// concordia-aoi-interest.js). cf.net.aoiInterest OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class AoiInterest
++    {
++        public const double CellM = 64.0; // tuning-pending proposal
++        public static string CellKey(double x, double z) =>
++            ((long)System.Math.Floor(x / CellM)) + "," +
++            ((long)System.Math.Floor(z / CellM));
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs.meta
+new file mode 100644
+index 0000000000..6ff4e3f016
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AoiInterest.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d135e7d312a6abf56020141550b2edf2
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 89ad9899e8..6488d24caf 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -644,6 +644,9 @@ namespace Concordia.Aura
+         /// <summary>cf.world.worldLawMechanics — SY-08 WorldLaw mechanics per land. Default OFF.</summary>
+         public const string WorldWorldLawMechanics = "cf.world.worldLawMechanics";
+ 
++        /// <summary>cf.net.aoiInterest — WF-09 Server interest management (AOI). Default OFF.</summary>
++        public const string NetAoiInterest = "cf.net.aoiInterest";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -852,6 +855,7 @@ namespace Concordia.Aura
+             { VehicleMountsPerLand, false },
+             { WorldJobsOccupations, false },
+             { WorldWorldLawMechanics, false },
++            { NetAoiInterest, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs
+new file mode 100644
+index 0000000000..0d26df29b5
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-09 mirror. EditMode proof-blocked-runner.</summary>
++    public class AoiInterestTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("1,-1", AoiInterest.CellKey(65, -1));
++            Assert.AreEqual(64.0, AoiInterest.CellM);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs.meta
+new file mode 100644
+index 0000000000..303e771e72
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AoiInterestTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c8cc5971c02d19375503049478935aac
+diff --git a/scripts/concordia/wf-09-aoi-interest.test.mjs b/scripts/concordia/wf-09-aoi-interest.test.mjs
+new file mode 100644
+index 0000000000..63665781c0
+--- /dev/null
++++ b/scripts/concordia/wf-09-aoi-interest.test.mjs
+@@ -0,0 +1,35 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { cellOf, aoiCells, visiblePeers, aoiDiff } from "../../server/lib/concordia-aoi-interest.js";
++const peers = [{userId:"near",x:10,z:10},{userId:"edge",x:100,z:0},
++  {userId:"far",x:5000,z:5000},{userId:"self",x:0,z:0}];
++describe("WF-09 AOI", () => {
++  it("cell + 3x3 subscription deterministic", () => {
++    assert.deepEqual(cellOf({x:65,z:-1},64), {cx:1,cz:-1});
++    assert.equal(aoiCells({x:0,z:0},64).length, 9);
++    assert.equal(cellOf(null), null);
++  });
++  it("flag off = legacy broadcast parity; on = AOI only", () => {
++    const off = visiblePeers({observerId:"self",observerPos:{x:0,z:0},peers});
++    assert.equal(off.mode, "legacy-broadcast");
++    assert.deepEqual(off.visible, ["edge","far","near"]);
++    const on = visiblePeers({observerId:"self",observerPos:{x:0,z:0},peers,enabled:true});
++    assert.deepEqual(on.visible, ["edge","near"]); // far cell excluded
++  });
++  it("enter/leave diffs sorted + deterministic", () => {
++    assert.deepEqual(aoiDiff(["a","b"],["b","c"]),
++      {entered:["c"],left:["a"],stayed:["b"]});
++    assert.deepEqual(aoiDiff([],[]), {entered:[],left:[],stayed:[]});
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetAoiInterest, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.aoiInterest': false/);
++  });
++});
+diff --git a/server/lib/concordia-aoi-interest.js b/server/lib/concordia-aoi-interest.js
+new file mode 100644
+index 0000000000..953deabda5
+--- /dev/null
++++ b/server/lib/concordia-aoi-interest.js
+@@ -0,0 +1,43 @@
++
++// WF-09 server interest management (AOI). Pure derivation over
++// caller-supplied positions (real move stream / session members);
++// no position or peer is invented here. Cell = floor(pos/cellM);
++// AOI subscription = the 3x3 cell neighbourhood of the observer.
++// Enter/leave diffs are deterministic (sorted ids). Flag OFF =
++// legacy broadcast: every other peer is visible (parity path).
++// cellM is a tuning-pending proposal, not a measured optimum.
++// Behind cf.net.aoiInterest (default OFF).
++export const AOI_TUNING = Object.freeze({ cellM: 64, tuningPending: true,
++  note: "proposal; tune from MU-01 load numbers, not asserted optimal" });
++export function cellOf(pos, cellM = AOI_TUNING.cellM) {
++  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
++      || !(cellM > 0)) return null;
++  return { cx: Math.floor(pos.x / cellM), cz: Math.floor(pos.z / cellM) };
++}
++export function aoiCells(pos, cellM = AOI_TUNING.cellM) {
++  const c = cellOf(pos, cellM); if (!c) return [];
++  const out = [];
++  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++)
++    out.push(`${c.cx + dx},${c.cz + dz}`);
++  return out.sort();
++}
++/** peers: [{userId,x,z}]. Returns sorted visible ids (excl. self). */
++export function visiblePeers({ observerId, observerPos, peers = [],
++    enabled = false, cellM = AOI_TUNING.cellM } = {}) {
++  const others = peers.filter((p) => p && p.userId && p.userId !== observerId
++    && Number.isFinite(p.x) && Number.isFinite(p.z));
++  if (!enabled) return { mode: "legacy-broadcast",
++    visible: others.map((p) => p.userId).sort() };
++  const cells = new Set(aoiCells(observerPos, cellM));
++  if (!cells.size) return { mode: "aoi", visible: [],
++    reason: "observer-position-missing" };
++  return { mode: "aoi", visible: others
++    .filter((p) => cells.has(`${Math.floor(p.x / cellM)},${Math.floor(p.z / cellM)}`))
++    .map((p) => p.userId).sort() };
++}
++export function aoiDiff(prevVisible = [], nextVisible = []) {
++  const prev = new Set(prevVisible), next = new Set(nextVisible);
++  return { entered: [...next].filter((id) => !prev.has(id)).sort(),
++           left: [...prev].filter((id) => !next.has(id)).sort(),
++           stayed: [...next].filter((id) => prev.has(id)).sort() };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 80ac12a893..908f5659dc 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -257,6 +257,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.vehicle.mountsPerLand': false, // SY-05 Mounts per land
+   'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
+   'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
++  'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -466,6 +467,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.vehicle.mountsPerLand': 'CONCORDIA_FF_VEHICLE_MOUNTS_PER_LAND',
+   'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
+   'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
++  'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 8e56691ed0..b4bd9c4f96 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -223,6 +223,7 @@ const EXPECTED_FLAGS = {
+   "cf.vehicle.mountsPerLand": false, // SY-05
+   "cf.world.jobsOccupations": false, // SY-07
+   "cf.world.worldLawMechanics": false, // SY-08
++  "cf.net.aoiInterest": false, // WF-09
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 3e15ed2dd98c2ab6ebdf6b5618e140f2486a1e48 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:45 +0000
+Subject: [PATCH 02/15] WF-10 server movement authority: speed-bound +
+ terrain-height validation vs real sampleRenderedHeight, teleports rejected
+ whole not clamped, single-stream sequence guard (stale/duplicate seq
+ refused), bounds tuning-pending, flag-off accepts legacy path labelled; C#
+ mirror; cf.net.movementAuthority off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Scripts/Aura/MovementAuthority.cs         | 14 +++++++
+ .../Scripts/Aura/MovementAuthority.cs.meta    |  2 +
+ .../Tests/EditMode/MovementAuthorityTests.cs  | 15 ++++++++
+ .../EditMode/MovementAuthorityTests.cs.meta   |  2 +
+ .../wf-10-movement-authority.test.mjs         | 35 +++++++++++++++++
+ server/lib/concordia-movement-authority.js    | 38 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 113 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs.meta
+ create mode 100644 scripts/concordia/wf-10-movement-authority.test.mjs
+ create mode 100644 server/lib/concordia-movement-authority.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 6488d24caf..f0422713f6 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -647,6 +647,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.aoiInterest — WF-09 Server interest management (AOI). Default OFF.</summary>
+         public const string NetAoiInterest = "cf.net.aoiInterest";
+ 
++        /// <summary>cf.net.movementAuthority — WF-10 Server cell/terrain movement authority. Default OFF.</summary>
++        public const string NetMovementAuthority = "cf.net.movementAuthority";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -856,6 +859,7 @@ namespace Concordia.Aura
+             { WorldJobsOccupations, false },
+             { WorldWorldLawMechanics, false },
+             { NetAoiInterest, false },
++            { NetMovementAuthority, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs
+new file mode 100644
+index 0000000000..ae363a051c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-10 Server cell/terrain movement authority mirror (server wins;
++    /// concordia-movement-authority.js). cf.net.movementAuthority OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class MovementAuthority
++    {
++        public const double MaxSpeedMps = 12.0; // tuning-pending
++        public const double HeightToleranceM = 3.0;
++        public static bool WithinSpeedBound(double distM, double dtMs) =>
++            distM <= MaxSpeedMps * (dtMs / 1000.0) + 2.0;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs.meta
+new file mode 100644
+index 0000000000..9250fef228
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/MovementAuthority.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5b715fcd18e64dae6573c37c3ab438df
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs
+new file mode 100644
+index 0000000000..589a4932a0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-10 mirror. EditMode proof-blocked-runner.</summary>
++    public class MovementAuthorityTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.IsTrue(MovementAuthority.WithinSpeedBound(10, 1000));
++            Assert.IsFalse(MovementAuthority.WithinSpeedBound(500, 100));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs.meta
+new file mode 100644
+index 0000000000..26b60db4ac
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/MovementAuthorityTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bdea0f2a4e9bf101488c056c5122b58e
+diff --git a/scripts/concordia/wf-10-movement-authority.test.mjs b/scripts/concordia/wf-10-movement-authority.test.mjs
+new file mode 100644
+index 0000000000..9226b8b2cf
+--- /dev/null
++++ b/scripts/concordia/wf-10-movement-authority.test.mjs
+@@ -0,0 +1,35 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { validateMove, MOVE_TUNING } from "../../server/lib/concordia-movement-authority.js";
++import { sampleRenderedHeight } from "../../server/lib/world-terrain.js";
++const gy = sampleRenderedHeight(0, 0);
++describe("WF-10 movement authority", () => {
++  it("legal move at terrain height accepted; flag-off legacy labelled", () => {
++    const r = validateMove({prev:{x:0,y:gy,z:0},next:{x:5,y:sampleRenderedHeight(5,0),z:0},dtMs:1000,seq:1,enabled:true});
++    assert.equal(r.ok, true); assert.equal(r.mode, "server-authoritative");
++    assert.equal(validateMove({next:{x:9999,y:0,z:0}}).mode, "legacy-unauthoritative");
++  });
++  it("teleport rejected whole, not clamped", () => {
++    const r = validateMove({prev:{x:0,y:gy,z:0},next:{x:500,y:sampleRenderedHeight(500,0),z:0},dtMs:100,seq:2,enabled:true});
++    assert.equal(r.ok, false); assert.equal(r.reason, "speed-bound-exceeded");
++    assert.equal(r.rejectedNotClamped, true); assert.equal(r.accepted, undefined);
++  });
++  it("floating claim + stale seq refused (single-stream)", () => {
++    assert.equal(validateMove({next:{x:0,y:gy+100,z:0},seq:3,enabled:true}).reason,
++      "terrain-height-mismatch");
++    assert.equal(validateMove({next:{x:0,y:gy,z:0},seq:3,lastSeq:3,enabled:true}).reason,
++      "stale-or-duplicate-seq");
++    assert.equal(MOVE_TUNING.tuningPending, true);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetMovementAuthority, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.movementAuthority': false/);
++  });
++});
+diff --git a/server/lib/concordia-movement-authority.js b/server/lib/concordia-movement-authority.js
+new file mode 100644
+index 0000000000..74fa55e4fb
+--- /dev/null
++++ b/server/lib/concordia-movement-authority.js
+@@ -0,0 +1,38 @@
++
++// WF-10 server cell/terrain movement authority. Validates a
++// client move claim against (a) speed bound over elapsed time,
++// (b) real terrain height sampleRenderedHeight (world-terrain.js,
++// the rendered-terrain formula) within tolerance, (c) single-
++// stream sequence (MU-04: one position stream per user — stale
++// or duplicate seq refused). Violations are REJECTED whole,
++// never clamped into a different position. Speed/tolerance are
++// tuning-pending proposals. Flag OFF = legacy accept, labelled
++// unauthoritative. Behind cf.net.movementAuthority (default OFF).
++import { sampleRenderedHeight } from "./world-terrain.js";
++export const MOVE_TUNING = Object.freeze({ maxSpeedMps: 12,
++  heightToleranceM: 3, slackM: 2, tuningPending: true,
++  note: "proposals; sprint/mount speeds must be ruled before enforcement" });
++export function validateMove({ prev, next, dtMs, seq, lastSeq = -1,
++    enabled = false, tuning = MOVE_TUNING, heightAt = sampleRenderedHeight } = {}) {
++  if (!next || ![next.x, next.y, next.z].every(Number.isFinite))
++    return { ok: false, reason: "invalid-position" };
++  if (!enabled) return { ok: true, mode: "legacy-unauthoritative",
++    accepted: next };
++  if (!Number.isInteger(seq) || seq <= lastSeq)
++    return { ok: false, reason: "stale-or-duplicate-seq", seq, lastSeq };
++  if (prev) {
++    if (!(dtMs > 0)) return { ok: false, reason: "invalid-dt" };
++    const dist = Math.hypot(next.x - prev.x, next.z - prev.z);
++    const bound = tuning.maxSpeedMps * (dtMs / 1000) + tuning.slackM;
++    if (dist > bound) return { ok: false, reason: "speed-bound-exceeded",
++      distM: dist, boundM: bound, rejectedNotClamped: true };
++  }
++  const groundY = heightAt(next.x, next.z);
++  if (!Number.isFinite(groundY))
++    return { ok: false, reason: "terrain-sample-unavailable" };
++  if (Math.abs(next.y - groundY) > tuning.heightToleranceM)
++    return { ok: false, reason: "terrain-height-mismatch",
++      claimedY: next.y, groundY, rejectedNotClamped: true };
++  return { ok: true, mode: "server-authoritative", accepted: next,
++    groundY, seq };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 908f5659dc..b9381b1edd 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -258,6 +258,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
+   'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
+   'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
++  'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -468,6 +469,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
+   'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
+   'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
++  'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index b4bd9c4f96..873f3df7f1 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -224,6 +224,7 @@ const EXPECTED_FLAGS = {
+   "cf.world.jobsOccupations": false, // SY-07
+   "cf.world.worldLawMechanics": false, // SY-08
+   "cf.net.aoiInterest": false, // WF-09
++  "cf.net.movementAuthority": false, // WF-10
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From aa80eae9ac88a455a4ff72f1ee37de8b1a32a04c Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:46 +0000
+Subject: [PATCH 03/15] MU-M02 remote players: state/interpolation derivation
+ from real move-stream samples only (no sample = absent, never invented),
+ linear interp between bracketing samples, extrapolation refused, stale expiry
+ tuning-pending; C# mirror; cf.net.remotePlayers off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/RemotePlayers.cs   | 13 +++++++
+ .../Scripts/Aura/RemotePlayers.cs.meta        |  2 +
+ .../Tests/EditMode/RemotePlayersTests.cs      | 15 ++++++++
+ .../Tests/EditMode/RemotePlayersTests.cs.meta |  2 +
+ .../concordia/mu-m02-remote-players.test.mjs  | 32 ++++++++++++++++
+ server/lib/concordia-remote-players.js        | 38 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 109 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m02-remote-players.test.mjs
+ create mode 100644 server/lib/concordia-remote-players.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index f0422713f6..9c52c50533 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -650,6 +650,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.movementAuthority — WF-10 Server cell/terrain movement authority. Default OFF.</summary>
+         public const string NetMovementAuthority = "cf.net.movementAuthority";
+ 
++        /// <summary>cf.net.remotePlayers — MU-M02 Remote players. Default OFF.</summary>
++        public const string NetRemotePlayers = "cf.net.remotePlayers";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -860,6 +863,7 @@ namespace Concordia.Aura
+             { WorldWorldLawMechanics, false },
+             { NetAoiInterest, false },
+             { NetMovementAuthority, false },
++            { NetRemotePlayers, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs
+new file mode 100644
+index 0000000000..5fcde3f5b0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M02 Remote players mirror (server wins;
++    /// concordia-remote-players.js). cf.net.remotePlayers OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RemotePlayers
++    {
++        public const long StaleMs = 5000; // tuning-pending
++        public static double Lerp(double a, double b, double t) =>
++            a + (b - a) * System.Math.Max(0, System.Math.Min(1, t));
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs.meta
+new file mode 100644
+index 0000000000..59c0214278
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemotePlayers.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 61b2ae2af661ca7d43db5b68946ab8c7
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs
+new file mode 100644
+index 0000000000..26afb84d74
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M02 mirror. EditMode proof-blocked-runner.</summary>
++    public class RemotePlayersTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(5.0, RemotePlayers.Lerp(0, 10, 0.5));
++            Assert.AreEqual(10.0, RemotePlayers.Lerp(0, 10, 2.0));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs.meta
+new file mode 100644
+index 0000000000..ac64fe36c1
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemotePlayersTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 36f510d25aaa05967908979f9dc416c8
+diff --git a/scripts/concordia/mu-m02-remote-players.test.mjs b/scripts/concordia/mu-m02-remote-players.test.mjs
+new file mode 100644
+index 0000000000..d24c6afad5
+--- /dev/null
++++ b/scripts/concordia/mu-m02-remote-players.test.mjs
+@@ -0,0 +1,32 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { deriveRemotePlayer, deriveRemotePlayers } from "../../server/lib/concordia-remote-players.js";
++const samples = [{x:0,y:0,z:0,atMs:0},{x:10,y:2,z:0,atMs:1000}];
++describe("MU-M02 remote players", () => {
++  it("interpolates between real samples; no extrapolation", () => {
++    const mid = deriveRemotePlayer({userId:"a",samples,nowMs:500});
++    assert.deepEqual(mid.pos, {x:5,y:1,z:0}); assert.equal(mid.mode,"interpolated");
++    const past = deriveRemotePlayer({userId:"a",samples,nowMs:1500});
++    assert.deepEqual(past.pos, {x:10,y:2,z:0});
++    assert.match(past.mode, /no-extrapolation/);
++  });
++  it("no samples = absent (never origin); stale expires", () => {
++    assert.equal(deriveRemotePlayer({userId:"ghost",samples:[],nowMs:0}).present,false);
++    assert.equal(deriveRemotePlayer({userId:"a",samples,nowMs:99999}).reason,"stale-expired");
++  });
++  it("multi-stream derivation sorted, honest absence kept", () => {
++    const r = deriveRemotePlayers({streams:{b:samples,a:[]},nowMs:500});
++    assert.deepEqual(r.map((p)=>[p.userId,p.present]), [["a",false],["b",true]]);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetRemotePlayers, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.remotePlayers': false/);
++  });
++});
+diff --git a/server/lib/concordia-remote-players.js b/server/lib/concordia-remote-players.js
+new file mode 100644
+index 0000000000..d399fe1292
+--- /dev/null
++++ b/server/lib/concordia-remote-players.js
+@@ -0,0 +1,38 @@
++
++// MU-M02 remote players. Derives render state ONLY from real
++// move-stream samples supplied by the caller (WF-09 AOI set /
++// gateway stream): a player with no samples is absent, never
++// invented at origin. Interpolation is linear between bracketing
++// samples; extrapolation past the newest sample is refused
++// (holds last sample, labelled). Samples older than staleMs
++// expire. Behind cf.net.remotePlayers (default OFF; flag-off
++// caller keeps legacy rendering, this derivation is opt-in).
++export const REMOTE_TUNING = Object.freeze({ staleMs: 5000,
++  tuningPending: true });
++export function deriveRemotePlayer({ userId, samples = [], nowMs,
++    staleMs = REMOTE_TUNING.staleMs } = {}) {
++  const s = samples.filter((m) => m && [m.x, m.y, m.z, m.atMs]
++    .every(Number.isFinite)).sort((a, b) => a.atMs - b.atMs);
++  if (!userId || !s.length) return { present: false, userId: userId ?? null,
++    reason: "no-samples" };
++  const newest = s[s.length - 1];
++  if (nowMs - newest.atMs > staleMs) return { present: false, userId,
++    reason: "stale-expired", ageMs: nowMs - newest.atMs };
++  let pos, mode;
++  if (nowMs >= newest.atMs) { pos = newest; mode = "hold-newest-no-extrapolation"; }
++  else {
++    let a = s[0], b = newest;
++    for (let i = 1; i < s.length; i++)
++      if (s[i].atMs >= nowMs) { a = s[i - 1]; b = s[i]; break; }
++    const span = b.atMs - a.atMs, t = span > 0 ? (nowMs - a.atMs) / span : 0;
++    pos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
++            z: a.z + (b.z - a.z) * t };
++    mode = "interpolated";
++  }
++  return { present: true, userId, pos: { x: pos.x, y: pos.y, z: pos.z },
++    mode, sampleCount: s.length, newestAtMs: newest.atMs };
++}
++export function deriveRemotePlayers({ streams = {}, nowMs, staleMs } = {}) {
++  return Object.keys(streams).sort().map((userId) =>
++    deriveRemotePlayer({ userId, samples: streams[userId], nowMs, staleMs }));
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index b9381b1edd..96ced27cd1 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -259,6 +259,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
+   'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
+   'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
++  'cf.net.remotePlayers': false, // MU-M02 Remote players
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -470,6 +471,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
+   'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
+   'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
++  'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 873f3df7f1..e9f2ded0e4 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -225,6 +225,7 @@ const EXPECTED_FLAGS = {
+   "cf.world.worldLawMechanics": false, // SY-08
+   "cf.net.aoiInterest": false, // WF-09
+   "cf.net.movementAuthority": false, // WF-10
++  "cf.net.remotePlayers": false, // MU-M02
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From da8b3d2752237553c7d30ebad152070c16907b43 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:48 +0000
+Subject: [PATCH 04/15] MU-M03 nameplates + report/block menu: nameplate
+ derivation from real identity rows (missing name = null, never invented),
+ menu actions wired to real MA-08 social-safety store, blocked players hidden
+ from plates; C# mirror; cf.ui.nameplates off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/Nameplates.cs      | 14 +++++++
+ .../Concordia/Scripts/Aura/Nameplates.cs.meta |  2 +
+ .../Tests/EditMode/NameplatesTests.cs         | 15 ++++++++
+ .../Tests/EditMode/NameplatesTests.cs.meta    |  2 +
+ scripts/concordia/mu-m03-nameplates.test.mjs  | 37 +++++++++++++++++++
+ server/lib/concordia-nameplates.js            | 30 +++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 107 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m03-nameplates.test.mjs
+ create mode 100644 server/lib/concordia-nameplates.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 9c52c50533..b7aaa90aa1 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -653,6 +653,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.remotePlayers — MU-M02 Remote players. Default OFF.</summary>
+         public const string NetRemotePlayers = "cf.net.remotePlayers";
+ 
++        /// <summary>cf.ui.nameplates — MU-M03 Nameplates + report/block menu. Default OFF.</summary>
++        public const string UiNameplates = "cf.ui.nameplates";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -864,6 +867,7 @@ namespace Concordia.Aura
+             { NetAoiInterest, false },
+             { NetMovementAuthority, false },
+             { NetRemotePlayers, false },
++            { UiNameplates, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs
+new file mode 100644
+index 0000000000..6e76927213
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M03 Nameplates + report/block menu mirror (server wins;
++    /// concordia-nameplates.js). cf.ui.nameplates OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class Nameplates
++    {
++        public static readonly string[] MenuActions =
++            { "report", "block", "mute" };
++        public static string PlateName(string displayName) =>
++            string.IsNullOrEmpty(displayName) ? null : displayName;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs.meta
+new file mode 100644
+index 0000000000..ef93ee3057
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Nameplates.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 499076c4e3725a68c56f5fc70b6df698
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs
+new file mode 100644
+index 0000000000..842a6febc1
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M03 mirror. EditMode proof-blocked-runner.</summary>
++    public class NameplatesTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(3, Nameplates.MenuActions.Length);
++            Assert.IsNull(Nameplates.PlateName(""));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs.meta
+new file mode 100644
+index 0000000000..948e447307
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NameplatesTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5eeb1c2a37544b7b98683f228110f6e4
+diff --git a/scripts/concordia/mu-m03-nameplates.test.mjs b/scripts/concordia/mu-m03-nameplates.test.mjs
+new file mode 100644
+index 0000000000..53d1afa236
+--- /dev/null
++++ b/scripts/concordia/mu-m03-nameplates.test.mjs
+@@ -0,0 +1,37 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { deriveNameplates, nameplateAction } from "../../server/lib/concordia-nameplates.js";
++import { createSocialSafetyStore } from "../../server/lib/concordia-social-safety.js";
++import { REPORT_CATEGORIES } from "../../server/lib/content-moderation.js";
++describe("MU-M03 nameplates", () => {
++  it("plates from real rows; missing name null; self excluded", () => {
++    const safety = createSocialSafetyStore();
++    const plates = deriveNameplates({viewerId:"me",safety,players:[
++      {userId:"me",displayName:"Me"},{userId:"b",displayName:"Bee"},
++      {userId:"a"}]});
++    assert.deepEqual(plates.map((p)=>[p.userId,p.displayName]),
++      [["a",null],["b","Bee"]]);
++    assert.deepEqual(plates[0].menu, ["report","block","mute"]);
++  });
++  it("block via menu hides plate; report records pending only", () => {
++    const safety = createSocialSafetyStore();
++    const rep = nameplateAction({safety,viewerId:"me",targetId:"b",
++      action:"report",category:REPORT_CATEGORIES[0],nowMs:1});
++    assert.equal(rep.ok,true); assert.equal(rep.report.status,"pending");
++    assert.equal(nameplateAction({safety,viewerId:"me",targetId:"b",action:"block"}).ok,true);
++    assert.deepEqual(deriveNameplates({viewerId:"me",safety,
++      players:[{userId:"b",displayName:"Bee"}]}), []);
++    assert.equal(nameplateAction({safety,viewerId:"me",targetId:"b",action:"kick"}).ok,false);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ UiNameplates, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.ui\.nameplates': false/);
++  });
++});
+diff --git a/server/lib/concordia-nameplates.js b/server/lib/concordia-nameplates.js
+new file mode 100644
+index 0000000000..b9a43497f8
+--- /dev/null
++++ b/server/lib/concordia-nameplates.js
+@@ -0,0 +1,30 @@
++
++// MU-M03 nameplates (+ report/block menu). Plate derivation from
++// caller-supplied identity rows only: a missing display name is
++// null (UI shows honest fallback), never invented. Menu actions
++// call the REAL MA-08 store (concordia-social-safety.js):
++// report records pending for the moderation queue (no outcome
++// claimed), block/mute enforce via that store. Blocked players
++// get no plate in the blocker's view. Behind cf.ui.nameplates.
++export function deriveNameplates({ viewerId, players = [],
++    safety = null } = {}) {
++  const blocked = new Set(safety ? safety.blockedFor(viewerId) : []);
++  return players.filter((p) => p && p.userId && p.userId !== viewerId)
++    .filter((p) => !blocked.has(p.userId))
++    .map((p) => ({ userId: p.userId,
++      displayName: typeof p.displayName === "string" && p.displayName
++        ? p.displayName : null,
++      title: typeof p.title === "string" && p.title ? p.title : null,
++      menu: ["report", "block", "mute"] }))
++    .sort((a, b) => a.userId.localeCompare(b.userId));
++}
++export function nameplateAction({ safety, viewerId, targetId, action,
++    category, detail = "", nowMs = 0 } = {}) {
++  if (!safety) return { ok: false, reason: "safety-store-required" };
++  if (action === "report") return safety.report(
++    { reporterId: viewerId, targetId, category, detail, nowMs });
++  if (action === "block") return safety.block({ userId: viewerId, targetId });
++  if (action === "mute") return safety.mute({ userId: viewerId, targetId });
++  if (action === "unblock") return safety.unblock({ userId: viewerId, targetId });
++  return { ok: false, reason: "unknown-action", action };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 96ced27cd1..efa2ad1db5 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -260,6 +260,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
+   'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
+   'cf.net.remotePlayers': false, // MU-M02 Remote players
++  'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -472,6 +473,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
+   'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
+   'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
++  'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index e9f2ded0e4..6506bb4c7f 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -226,6 +226,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.aoiInterest": false, // WF-09
+   "cf.net.movementAuthority": false, // WF-10
+   "cf.net.remotePlayers": false, // MU-M02
++  "cf.ui.nameplates": false, // MU-M03
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 308151197637004f3e717652eeb165f1a7385a6a Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:49 +0000
+Subject: [PATCH 05/15] MU-M04 remote combat presentation: presentation events
+ derived from server combat events only, deduped by eventId, client ack
+ recorded but NEVER applied as damage/hp (P0-14 server authority), missing
+ server hp stays null; C# mirror; cf.combat.remotePresentation off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/RemoteCombat.cs    | 13 +++++++
+ .../Scripts/Aura/RemoteCombat.cs.meta         |  2 +
+ .../Tests/EditMode/RemoteCombatTests.cs       | 15 +++++++
+ .../Tests/EditMode/RemoteCombatTests.cs.meta  |  2 +
+ .../concordia/mu-m04-remote-combat.test.mjs   | 38 ++++++++++++++++++
+ server/lib/concordia-remote-combat.js         | 39 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 116 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m04-remote-combat.test.mjs
+ create mode 100644 server/lib/concordia-remote-combat.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index b7aaa90aa1..743b0fb1a8 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -656,6 +656,9 @@ namespace Concordia.Aura
+         /// <summary>cf.ui.nameplates — MU-M03 Nameplates + report/block menu. Default OFF.</summary>
+         public const string UiNameplates = "cf.ui.nameplates";
+ 
++        /// <summary>cf.combat.remotePresentation — MU-M04 Remote combat presentation. Default OFF.</summary>
++        public const string CombatRemotePresentation = "cf.combat.remotePresentation";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -868,6 +871,7 @@ namespace Concordia.Aura
+             { NetMovementAuthority, false },
+             { NetRemotePlayers, false },
+             { UiNameplates, false },
++            { CombatRemotePresentation, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs
+new file mode 100644
+index 0000000000..94cb715286
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M04 Remote combat presentation mirror (server wins;
++    /// concordia-remote-combat.js). cf.combat.remotePresentation OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RemoteCombat
++    {
++        public static readonly string[] Kinds = { "swing", "hit", "down" };
++        // Ack is recorded client-side only; never applies damage (P0-14).
++        public const bool AckAppliesDamage = false;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs.meta
+new file mode 100644
+index 0000000000..60b3bdb628
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RemoteCombat.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 040432838ca3a42e0a42cc9f30b3ad0b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs
+new file mode 100644
+index 0000000000..7a9b3464a0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M04 mirror. EditMode proof-blocked-runner.</summary>
++    public class RemoteCombatTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.IsFalse(RemoteCombat.AckAppliesDamage);
++            Assert.AreEqual(3, RemoteCombat.Kinds.Length);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs.meta
+new file mode 100644
+index 0000000000..22db90beaa
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RemoteCombatTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8c6bdc98abb254d9b8e7de078a20c57b
+diff --git a/scripts/concordia/mu-m04-remote-combat.test.mjs b/scripts/concordia/mu-m04-remote-combat.test.mjs
+new file mode 100644
+index 0000000000..407e882bdb
+--- /dev/null
++++ b/scripts/concordia/mu-m04-remote-combat.test.mjs
+@@ -0,0 +1,38 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createRemoteCombatPresenter } from "../../server/lib/concordia-remote-combat.js";
++describe("MU-M04 remote combat", () => {
++  it("presents server event; duplicate deduped", () => {
++    const p = createRemoteCombatPresenter();
++    const ev = {eventId:"e1",actorId:"a",targetId:"b",kind:"hit",damage:42,targetHpAfter:58};
++    const r = p.present(ev);
++    assert.equal(r.presentation.serverDamage, 42);
++    assert.equal(r.presentation.targetHpAfter, 58);
++    assert.equal(p.present(ev).deduped, true);
++    assert.equal(p.seenCount(), 1);
++  });
++  it("ack recorded, never applied; missing hp null", () => {
++    const p = createRemoteCombatPresenter();
++    const r = p.present({eventId:"e2",actorId:"a",kind:"swing"});
++    assert.equal(r.presentation.targetHpAfter, null);
++    assert.equal(r.presentation.serverDamage, null);
++    const ack = p.ack({eventId:"e2",userId:"b"});
++    assert.equal(ack.applied, false); assert.equal(p.acks().length, 1);
++  });
++  it("invalid event refused, unknown kind neutralised to swing", () => {
++    const p = createRemoteCombatPresenter();
++    assert.equal(p.present({}).ok, false);
++    assert.equal(p.present({eventId:"e3",actorId:"a",kind:"gore"}).presentation.kind,"swing");
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ CombatRemotePresentation, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.combat\.remotePresentation': false/);
++  });
++});
+diff --git a/server/lib/concordia-remote-combat.js b/server/lib/concordia-remote-combat.js
+new file mode 100644
+index 0000000000..7660387ae6
+--- /dev/null
++++ b/server/lib/concordia-remote-combat.js
+@@ -0,0 +1,39 @@
++
++// MU-M04 remote combat presentation. Presentation (swing/hit
++// flash/bar update) derives ONLY from server combat events.
++// Duplicate eventIds are deduped (resume/replay safe). A client
++// ack is recorded as seen — it is NEVER applied as damage or
++// hp (P0-14: server strike authority; ApplyServerStrike remains
++// the desk/editor remainder, not claimed here). Server hp is
++// passed through exactly; absent hp stays null, never estimated.
++// Gore off: presentation kinds are neutral (swing/hit/down).
++// Behind cf.combat.remotePresentation (default OFF).
++export function createRemoteCombatPresenter() {
++  const seen = new Set(); const acks = [];
++  return {
++    present(event) {
++      if (!event || !event.eventId || !event.actorId)
++        return { ok: false, reason: "invalid-server-event" };
++      if (seen.has(event.eventId))
++        return { ok: true, deduped: true, eventId: event.eventId };
++      seen.add(event.eventId);
++      return { ok: true, deduped: false, presentation: {
++        eventId: event.eventId, actorId: event.actorId,
++        targetId: event.targetId ?? null,
++        kind: ["swing","hit","down"].includes(event.kind)
++          ? event.kind : "swing",
++        serverDamage: Number.isFinite(event.damage) ? event.damage : null,
++        targetHpAfter: Number.isFinite(event.targetHpAfter)
++          ? event.targetHpAfter : null,
++        source: "server-event" } };
++    },
++    ack({ eventId, userId } = {}) {
++      if (!eventId || !userId) return { ok: false, reason: "missing-ids" };
++      acks.push({ eventId, userId });
++      return { ok: true, recorded: true, applied: false,
++        note: "ack never applies damage/hp (P0-14 server authority)" };
++    },
++    acks: () => acks.slice(),
++    seenCount: () => seen.size,
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index efa2ad1db5..327a5af366 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -261,6 +261,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
+   'cf.net.remotePlayers': false, // MU-M02 Remote players
+   'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
++  'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -474,6 +475,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
+   'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
+   'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
++  'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 6506bb4c7f..41a6a8f166 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -227,6 +227,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.movementAuthority": false, // WF-10
+   "cf.net.remotePlayers": false, // MU-M02
+   "cf.ui.nameplates": false, // MU-M03
++  "cf.combat.remotePresentation": false, // MU-M04
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 9e7d9a2ee0a5a33ec8bdce47c70e537bc28bb9f7 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:51 +0000
+Subject: [PATCH 06/15] MU-M05 chat panel REQ-1: channel/state derivation,
+ block+mute enforcement via real MA-08 store, per-sender rate limit
+ tuning-pending, profanity filter honestly absent-named (no existing filter in
+ tree; moderation = real REPORT_CATEGORIES queue only, no fake filter); C#
+ mirror; cf.social.chatPanel off
+
+---
+ .../Concordia/Scripts/Aura/ChatPanel.cs       | 14 +++++
+ .../Concordia/Scripts/Aura/ChatPanel.cs.meta  |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Tests/EditMode/ChatPanelTests.cs          | 15 ++++++
+ .../Tests/EditMode/ChatPanelTests.cs.meta     |  2 +
+ scripts/concordia/mu-m05-chat-panel.test.mjs  | 43 ++++++++++++++++
+ server/lib/concordia-chat-panel.js            | 51 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 134 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m05-chat-panel.test.mjs
+ create mode 100644 server/lib/concordia-chat-panel.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs
+new file mode 100644
+index 0000000000..09685b7128
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M05 Chat panel (REQ-1) mirror (server wins;
++    /// concordia-chat-panel.js). cf.social.chatPanel OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class ChatPanel
++    {
++        public static readonly string[] Channels =
++            { "world", "cell", "party", "whisper" };
++        public const bool ProfanityFilterPresent = false; // named absent
++        public const int MaxPerMinute = 30; // tuning-pending
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs.meta
+new file mode 100644
+index 0000000000..3f72f96cd2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ChatPanel.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a2a0f906ac385842aaa2d35ba1158972
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 743b0fb1a8..989a3df062 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -659,6 +659,9 @@ namespace Concordia.Aura
+         /// <summary>cf.combat.remotePresentation — MU-M04 Remote combat presentation. Default OFF.</summary>
+         public const string CombatRemotePresentation = "cf.combat.remotePresentation";
+ 
++        /// <summary>cf.social.chatPanel — MU-M05 Chat panel (REQ-1). Default OFF.</summary>
++        public const string SocialChatPanel = "cf.social.chatPanel";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -872,6 +875,7 @@ namespace Concordia.Aura
+             { NetRemotePlayers, false },
+             { UiNameplates, false },
+             { CombatRemotePresentation, false },
++            { SocialChatPanel, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs
+new file mode 100644
+index 0000000000..a8caa8daac
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M05 mirror. EditMode proof-blocked-runner.</summary>
++    public class ChatPanelTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(4, ChatPanel.Channels.Length);
++            Assert.IsFalse(ChatPanel.ProfanityFilterPresent);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs.meta
+new file mode 100644
+index 0000000000..d183625507
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ChatPanelTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: b5d1ae1fa343458f0d680625fda6eeb8
+diff --git a/scripts/concordia/mu-m05-chat-panel.test.mjs b/scripts/concordia/mu-m05-chat-panel.test.mjs
+new file mode 100644
+index 0000000000..7012834e64
+--- /dev/null
++++ b/scripts/concordia/mu-m05-chat-panel.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createChatPanel, PROFANITY_FILTER } from "../../server/lib/concordia-chat-panel.js";
++import { createSocialSafetyStore } from "../../server/lib/concordia-social-safety.js";
++describe("MU-M05 chat panel", () => {
++  it("send/view channels; whisper private; unknown refused", () => {
++    const c = createChatPanel();
++    assert.equal(c.send({senderId:"a",channel:"world",text:"hi",nowMs:0}).ok,true);
++    c.send({senderId:"a",channel:"whisper",targetId:"b",text:"psst",nowMs:1});
++    assert.equal(c.view({viewerId:"c"}).length, 1);
++    assert.equal(c.view({viewerId:"b"}).length, 2);
++    assert.equal(c.send({senderId:"a",channel:"nope",text:"x"}).ok,false);
++    assert.equal(PROFANITY_FILTER.present, false);
++  });
++  it("block+mute enforcement via MA-08 store", () => {
++    const safety = createSocialSafetyStore();
++    const c = createChatPanel({safety});
++    c.send({senderId:"bad",channel:"world",text:"spam",nowMs:0});
++    c.send({senderId:"ok",channel:"world",text:"hello",nowMs:0});
++    safety.block({userId:"me",targetId:"bad"});
++    assert.deepEqual(c.view({viewerId:"me"}).map((m)=>m.senderId), ["ok"]);
++    safety.mute({userId:"me",targetId:"ok"});
++    assert.equal(c.view({viewerId:"me"}).length, 0);
++  });
++  it("rate limit enforced (tuning-pending bound)", () => {
++    const c = createChatPanel({tuning:{maxPerMinute:2,maxLength:500,tuningPending:true}});
++    assert.equal(c.send({senderId:"a",channel:"world",text:"1",nowMs:0}).ok,true);
++    assert.equal(c.send({senderId:"a",channel:"world",text:"2",nowMs:1}).ok,true);
++    assert.equal(c.send({senderId:"a",channel:"world",text:"3",nowMs:2}).reason,"rate-limited");
++    assert.equal(c.send({senderId:"a",channel:"world",text:"3",nowMs:61000}).ok,true);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ SocialChatPanel, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.social\.chatPanel': false/);
++  });
++});
+diff --git a/server/lib/concordia-chat-panel.js b/server/lib/concordia-chat-panel.js
+new file mode 100644
+index 0000000000..24ca519d5d
+--- /dev/null
++++ b/server/lib/concordia-chat-panel.js
+@@ -0,0 +1,51 @@
++
++// MU-M05 chat panel (REQ-1). Channel state + send path over the
++// REAL MA-08 safety store: blocked/muted senders are filtered
++// from the viewer's panel (store.filterChat). Per-sender rate
++// limit is a tuning-pending proposal. Profanity: NO profanity
++// filter exists in tree (content-moderation.js has report
++// categories/queue, no keyword filter) — named absent, NOT
++// faked; moderation path is report -> pending queue (MA-08).
++// Messages are caller-supplied records; none invented. Money/
++// gore n/a. Behind cf.social.chatPanel (default OFF).
++export const CHAT_CHANNELS = Object.freeze(["world","cell","party","whisper"]);
++export const CHAT_TUNING = Object.freeze({ maxPerMinute: 30,
++  maxLength: 500, tuningPending: true });
++export const PROFANITY_FILTER = Object.freeze({ present: false,
++  note: "no profanity/keyword filter in tree; moderation is MA-08 report->pending queue only" });
++export function createChatPanel({ safety = null,
++    tuning = CHAT_TUNING } = {}) {
++  const log = []; const sentAt = new Map(); let seq = 0;
++  return {
++    send({ senderId, channel, text, targetId = null, nowMs = 0 } = {}) {
++      if (!senderId) return { ok: false, reason: "missing-sender" };
++      if (!CHAT_CHANNELS.includes(channel))
++        return { ok: false, reason: "unknown-channel", channels: CHAT_CHANNELS };
++      const body = String(text ?? "").trim();
++      if (!body) return { ok: false, reason: "empty-message" };
++      if (body.length > tuning.maxLength)
++        return { ok: false, reason: "message-too-long", maxLength: tuning.maxLength };
++      if (channel === "whisper" && !targetId)
++        return { ok: false, reason: "whisper-target-required" };
++      const recent = (sentAt.get(senderId) ?? [])
++        .filter((t) => nowMs - t < 60_000);
++      if (recent.length >= tuning.maxPerMinute)
++        return { ok: false, reason: "rate-limited",
++          maxPerMinute: tuning.maxPerMinute };
++      recent.push(nowMs); sentAt.set(senderId, recent);
++      const msg = Object.freeze({ id: `chat:${++seq}`, senderId, channel,
++        targetId, text: body, atMs: nowMs,
++        profanityFiltered: false }); // honest: no filter exists
++      log.push(msg);
++      return { ok: true, message: msg };
++    },
++    view({ viewerId, channel = null } = {}) {
++      let msgs = log.filter((m) => !channel || m.channel === channel)
++        .filter((m) => m.channel !== "whisper"
++          || m.senderId === viewerId || m.targetId === viewerId);
++      if (safety) msgs = safety.filterChat(viewerId, msgs);
++      return msgs.slice();
++    },
++    channels: () => CHAT_CHANNELS.slice(),
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 327a5af366..f12ddfded4 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -262,6 +262,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.remotePlayers': false, // MU-M02 Remote players
+   'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
+   'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
++  'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -476,6 +477,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
+   'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
+   'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
++  'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 41a6a8f166..72c6d3d616 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -228,6 +228,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.remotePlayers": false, // MU-M02
+   "cf.ui.nameplates": false, // MU-M03
+   "cf.combat.remotePresentation": false, // MU-M04
++  "cf.social.chatPanel": false, // MU-M05
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 053cdc5e012a2a13be6ef96646593fcb3aacb6dd Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:52 +0000
+Subject: [PATCH 07/15] MU-M06 party invite: invite state machine
+ (pending/accepted/declined/expired/cancelled) with expiry on injected clock,
+ party formed only on accept, duplicate/self/full-party refused, TEST
+ in-memory store labelled; C# mirror; cf.social.partyInvite off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/PartyInvite.cs     | 14 ++++
+ .../Scripts/Aura/PartyInvite.cs.meta          |  2 +
+ .../Tests/EditMode/PartyInviteTests.cs        | 15 ++++
+ .../Tests/EditMode/PartyInviteTests.cs.meta   |  2 +
+ .../concordia/mu-m06-party-invite.test.mjs    | 41 ++++++++++
+ server/lib/concordia-party-invite.js          | 75 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 156 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m06-party-invite.test.mjs
+ create mode 100644 server/lib/concordia-party-invite.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 989a3df062..770490c9d9 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -662,6 +662,9 @@ namespace Concordia.Aura
+         /// <summary>cf.social.chatPanel — MU-M05 Chat panel (REQ-1). Default OFF.</summary>
+         public const string SocialChatPanel = "cf.social.chatPanel";
+ 
++        /// <summary>cf.social.partyInvite — MU-M06 Party invite. Default OFF.</summary>
++        public const string SocialPartyInvite = "cf.social.partyInvite";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -876,6 +879,7 @@ namespace Concordia.Aura
+             { UiNameplates, false },
+             { CombatRemotePresentation, false },
+             { SocialChatPanel, false },
++            { SocialPartyInvite, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs
+new file mode 100644
+index 0000000000..d6ba5fc25e
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M06 Party invite mirror (server wins;
++    /// concordia-party-invite.js). cf.social.partyInvite OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PartyInvite
++    {
++        public const int MaxPartySize = 5; // tuning-pending
++        public const long InviteTtlMs = 60000; // tuning-pending
++        public static readonly string[] States =
++            { "pending", "accepted", "declined", "expired", "cancelled" };
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs.meta
+new file mode 100644
+index 0000000000..57824dfb8f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyInvite.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 50580100e766ae1f536b4c7377ec317b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs
+new file mode 100644
+index 0000000000..387d8b9601
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M06 mirror. EditMode proof-blocked-runner.</summary>
++    public class PartyInviteTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(5, PartyInvite.States.Length);
++            Assert.AreEqual(5, PartyInvite.MaxPartySize);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs.meta
+new file mode 100644
+index 0000000000..54b56a44da
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyInviteTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 92ff050384c2e0ab4cbbfade3ea866ea
+diff --git a/scripts/concordia/mu-m06-party-invite.test.mjs b/scripts/concordia/mu-m06-party-invite.test.mjs
+new file mode 100644
+index 0000000000..420b77e0c2
+--- /dev/null
++++ b/scripts/concordia/mu-m06-party-invite.test.mjs
+@@ -0,0 +1,41 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createPartyStore } from "../../server/lib/concordia-party-invite.js";
++import { createSocialSafetyStore } from "../../server/lib/concordia-social-safety.js";
++describe("MU-M06 party invite", () => {
++  it("accept forms party; decline does not", () => {
++    const s = createPartyStore();
++    const i1 = s.invite({fromId:"a",toId:"b",nowMs:0}).invite;
++    assert.equal(s.partyOf("b"), null);
++    const r = s.respond({inviteId:i1.id,userId:"b",accept:true,nowMs:10});
++    assert.deepEqual(r.party.members, ["a","b"]);
++    const i2 = s.invite({fromId:"a",toId:"c",nowMs:0}).invite;
++    assert.equal(s.respond({inviteId:i2.id,userId:"c",accept:false,nowMs:1}).party,null);
++    assert.equal(s.partyOf("c"), null);
++  });
++  it("expiry, duplicate, self, wrong responder refused", () => {
++    const s = createPartyStore();
++    assert.equal(s.invite({fromId:"a",toId:"a"}).reason,"self-invite");
++    const i = s.invite({fromId:"a",toId:"b",nowMs:0}).invite;
++    assert.equal(s.invite({fromId:"a",toId:"b",nowMs:1}).reason,"duplicate-pending");
++    assert.equal(s.respond({inviteId:i.id,userId:"x",accept:true,nowMs:2}).reason,"not-invitee");
++    assert.equal(s.respond({inviteId:i.id,userId:"b",accept:true,nowMs:999999}).reason,"invite-expired");
++  });
++  it("blocked inviter refused via MA-08", () => {
++    const safety = createSocialSafetyStore();
++    safety.block({userId:"b",targetId:"a"});
++    const s = createPartyStore({safety});
++    assert.equal(s.invite({fromId:"a",toId:"b",nowMs:0}).reason,"blocked-by-invitee");
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ SocialPartyInvite, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.social\.partyInvite': false/);
++  });
++});
+diff --git a/server/lib/concordia-party-invite.js b/server/lib/concordia-party-invite.js
+new file mode 100644
+index 0000000000..1f83a379e6
+--- /dev/null
++++ b/server/lib/concordia-party-invite.js
+@@ -0,0 +1,75 @@
++
++// MU-M06 party invite. State machine over an in-memory TEST
++// store (labelled; persistence adapter is caller's DB):
++// pending -> accepted | declined | expired | cancelled.
++// Expiry evaluated on injected clock at read/act time. A party
++// exists only after accept; invite alone grants nothing.
++// Party size cap is tuning-pending. Blocked invitees: caller
++// passes safety store; blocked inviter cannot invite (MA-08).
++// Behind cf.social.partyInvite (default OFF).
++export const PARTY_TUNING = Object.freeze({ maxPartySize: 5,
++  inviteTtlMs: 60_000, tuningPending: true });
++export function createPartyStore({ tuning = PARTY_TUNING,
++    safety = null } = {}) {
++  const invites = new Map(); const parties = new Map(); let seq = 0;
++  const expire = (inv, nowMs) => {
++    if (inv.status === "pending" && nowMs - inv.createdAtMs > tuning.inviteTtlMs)
++      inv.status = "expired";
++    return inv;
++  };
++  return {
++    invite({ fromId, toId, nowMs = 0 } = {}) {
++      if (!fromId || !toId) return { ok: false, reason: "missing-ids" };
++      if (fromId === toId) return { ok: false, reason: "self-invite" };
++      if (safety && safety.blockedFor(toId).includes(fromId))
++        return { ok: false, reason: "blocked-by-invitee" };
++      for (const inv of invites.values()) {
++        expire(inv, nowMs);
++        if (inv.fromId === fromId && inv.toId === toId
++            && inv.status === "pending")
++          return { ok: false, reason: "duplicate-pending", inviteId: inv.id };
++      }
++      const inv = { id: `invite:${++seq}`, fromId, toId,
++        status: "pending", createdAtMs: nowMs };
++      invites.set(inv.id, inv);
++      return { ok: true, invite: { ...inv } };
++    },
++    respond({ inviteId, userId, accept, nowMs = 0 } = {}) {
++      const inv = invites.get(inviteId);
++      if (!inv) return { ok: false, reason: "unknown-invite" };
++      expire(inv, nowMs);
++      if (inv.status !== "pending")
++        return { ok: false, reason: `invite-${inv.status}` };
++      if (userId !== inv.toId) return { ok: false, reason: "not-invitee" };
++      if (!accept) { inv.status = "declined";
++        return { ok: true, invite: { ...inv }, party: null }; }
++      let party = [...parties.values()]
++        .find((p) => p.members.includes(inv.fromId));
++      if (!party) { party = { id: `party:${parties.size + 1}`,
++        leaderId: inv.fromId, members: [inv.fromId] };
++        parties.set(party.id, party); }
++      if (!party.members.includes(inv.toId)) {
++        if (party.members.length >= tuning.maxPartySize)
++          return { ok: false, reason: "party-full",
++            maxPartySize: tuning.maxPartySize };
++        party.members.push(inv.toId);
++      }
++      inv.status = "accepted";
++      return { ok: true, invite: { ...inv },
++        party: { ...party, members: party.members.slice() } };
++    },
++    cancel({ inviteId, userId } = {}) {
++      const inv = invites.get(inviteId);
++      if (!inv || inv.status !== "pending")
++        return { ok: false, reason: "not-pending" };
++      if (userId !== inv.fromId) return { ok: false, reason: "not-inviter" };
++      inv.status = "cancelled";
++      return { ok: true, invite: { ...inv } };
++    },
++    partyOf: (userId) => {
++      const p = [...parties.values()].find((x) => x.members.includes(userId));
++      return p ? { ...p, members: p.members.slice() } : null;
++    },
++    storeKind: "in-memory TEST store; persistence is caller DB",
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index f12ddfded4..56eac34d0f 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -263,6 +263,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
+   'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
+   'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
++  'cf.social.partyInvite': false, // MU-M06 Party invite
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -478,6 +479,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
+   'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
+   'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
++  'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 72c6d3d616..33cf9c9b2f 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -229,6 +229,7 @@ const EXPECTED_FLAGS = {
+   "cf.ui.nameplates": false, // MU-M03
+   "cf.combat.remotePresentation": false, // MU-M04
+   "cf.social.chatPanel": false, // MU-M05
++  "cf.social.partyInvite": false, // MU-M06
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From e3b3d7ab1b0965aab860626350076cdce90298a8 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:54 +0000
+Subject: [PATCH 08/15] MU-M07 party HUD: member vitals derivation from server
+ hp records only via real deriveVitals, missing hp = null bar (never
+ full/invented), down state from server hp<=0 only, leader marked from party
+ record; C# mirror; cf.ui.partyHud off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +++
+ .../Assets/Concordia/Scripts/Aura/PartyHud.cs | 15 +++++++++
+ .../Concordia/Scripts/Aura/PartyHud.cs.meta   |  2 ++
+ .../Concordia/Tests/EditMode/PartyHudTests.cs | 15 +++++++++
+ .../Tests/EditMode/PartyHudTests.cs.meta      |  2 ++
+ scripts/concordia/mu-m07-party-hud.test.mjs   | 33 +++++++++++++++++++
+ server/lib/concordia-party-hud.js             | 28 ++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 ++
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 102 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m07-party-hud.test.mjs
+ create mode 100644 server/lib/concordia-party-hud.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 770490c9d9..0eb2711e5d 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -665,6 +665,9 @@ namespace Concordia.Aura
+         /// <summary>cf.social.partyInvite — MU-M06 Party invite. Default OFF.</summary>
+         public const string SocialPartyInvite = "cf.social.partyInvite";
+ 
++        /// <summary>cf.ui.partyHud — MU-M07 Party HUD. Default OFF.</summary>
++        public const string UiPartyHud = "cf.ui.partyHud";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -880,6 +883,7 @@ namespace Concordia.Aura
+             { CombatRemotePresentation, false },
+             { SocialChatPanel, false },
+             { SocialPartyInvite, false },
++            { UiPartyHud, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs
+new file mode 100644
+index 0000000000..826b5f0ea8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M07 Party HUD mirror (server wins;
++    /// concordia-party-hud.js). cf.ui.partyHud OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PartyHud
++    {
++        // Missing server hp renders unknown (null), never full.
++        public static double? BarFraction(double? hp, double? maxHp) =>
++            (hp.HasValue && maxHp.HasValue && maxHp.Value > 0)
++                ? System.Math.Max(0, System.Math.Min(1, hp.Value / maxHp.Value))
++                : (double?)null;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs.meta
+new file mode 100644
+index 0000000000..8a207ce1b2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyHud.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8e7870a79c197774bca0da1c2140e4e2
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs
+new file mode 100644
+index 0000000000..5e294cf10c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M07 mirror. EditMode proof-blocked-runner.</summary>
++    public class PartyHudTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(0.5, PartyHud.BarFraction(50, 100).Value);
++            Assert.IsNull(PartyHud.BarFraction(null, 100));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs.meta
+new file mode 100644
+index 0000000000..1163b2e453
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyHudTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 68d011a24288b5dc13112e282fd1c9ca
+diff --git a/scripts/concordia/mu-m07-party-hud.test.mjs b/scripts/concordia/mu-m07-party-hud.test.mjs
+new file mode 100644
+index 0000000000..bb7c42b750
+--- /dev/null
++++ b/scripts/concordia/mu-m07-party-hud.test.mjs
+@@ -0,0 +1,33 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { derivePartyHud } from "../../server/lib/concordia-party-hud.js";
++describe("MU-M07 party HUD", () => {
++  it("rows = members; server hp bar; leader marked", () => {
++    const r = derivePartyHud({party:{id:"p1",leaderId:"a",members:["a","b"]},
++      vitalsByUser:{a:{hp:50,maxHp:100},b:{hp:0,maxHp:80}}});
++    assert.equal(r.rows[0].barFraction, 0.5);
++    assert.equal(r.rows[0].leader, true);
++    assert.equal(r.rows[1].down, true);
++  });
++  it("missing vitals = null bar, never full", () => {
++    const r = derivePartyHud({party:{leaderId:"a",members:["a","ghost"]},
++      vitalsByUser:{a:{hp:10,maxHp:10}}});
++    assert.equal(r.rows[1].hp, null);
++    assert.equal(r.rows[1].barFraction, null);
++    assert.equal(r.rows[1].down, null);
++  });
++  it("no party = honest empty", () => {
++    assert.deepEqual(derivePartyHud({}).rows, []);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ UiPartyHud, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.ui\.partyHud': false/);
++  });
++});
+diff --git a/server/lib/concordia-party-hud.js b/server/lib/concordia-party-hud.js
+new file mode 100644
+index 0000000000..0451886da3
+--- /dev/null
++++ b/server/lib/concordia-party-hud.js
+@@ -0,0 +1,28 @@
++
++// MU-M07 party HUD. Vitals derive ONLY from server hp records
++// supplied per member, through the real deriveVitals
++// (concordia-vitals.js). Missing server hp => hp/maxHp/bar all
++// null (honest unknown, never rendered full). Down derives
++// from server hp <= 0 only. No member is invented: HUD rows =
++// party.members exactly. Behind cf.ui.partyHud (default OFF).
++import { deriveVitals } from "./concordia-vitals.js";
++export function derivePartyHud({ party, vitalsByUser = {} } = {}) {
++  if (!party || !Array.isArray(party.members))
++    return { ok: false, reason: "party-required", rows: [] };
++  const rows = party.members.map((userId) => {
++    const v = vitalsByUser[userId];
++    if (!v || !Number.isFinite(v.hp) || !Number.isFinite(v.maxHp)
++        || v.maxHp <= 0)
++      return { userId, leader: userId === party.leaderId,
++        hp: null, maxHp: null, barFraction: null, down: null,
++        note: "server vitals missing; not estimated" };
++    const d = deriveVitals({ hp: v.hp, maxHp: v.maxHp,
++      stamina: v.stamina && Number.isFinite(v.stamina.value) ? v.stamina : null });
++    return { userId, leader: userId === party.leaderId,
++      hp: v.hp, maxHp: v.maxHp,
++      barFraction: Math.max(0, Math.min(1, v.hp / v.maxHp)),
++      down: v.hp <= 0, vitals: d };
++  });
++  return { ok: true, partyId: party.id ?? null, rows,
++    source: "server hp records only" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 56eac34d0f..127d08de05 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -264,6 +264,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
+   'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
+   'cf.social.partyInvite': false, // MU-M06 Party invite
++  'cf.ui.partyHud': false, // MU-M07 Party HUD
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -480,6 +481,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
+   'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
+   'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
++  'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 33cf9c9b2f..0195a944da 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -230,6 +230,7 @@ const EXPECTED_FLAGS = {
+   "cf.combat.remotePresentation": false, // MU-M04
+   "cf.social.chatPanel": false, // MU-M05
+   "cf.social.partyInvite": false, // MU-M06
++  "cf.ui.partyHud": false, // MU-M07
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 13de3f0ebb71619f5aaf3e87b6780d5c25eac16c Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:55 +0000
+Subject: [PATCH 09/15] MU-M09 visibility+presence: presence states derived
+ AOI+block (blocked absent, out-of-AOI hidden when flag on, legacy all-visible
+ off), duplicate presence deduped latest-wins, resume rejoin replaces not
+ duplicates (session integration); C# mirror; cf.net.presenceVisibility off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Scripts/Aura/PresenceVisibility.cs        | 13 ++++++
+ .../Scripts/Aura/PresenceVisibility.cs.meta   |  2 +
+ .../Tests/EditMode/PresenceVisibilityTests.cs | 15 +++++++
+ .../EditMode/PresenceVisibilityTests.cs.meta  |  2 +
+ .../mu-m09-presence-visibility.test.mjs       | 43 +++++++++++++++++++
+ server/lib/concordia-presence-visibility.js   | 40 +++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 122 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m09-presence-visibility.test.mjs
+ create mode 100644 server/lib/concordia-presence-visibility.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 0eb2711e5d..1814c44a3f 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -668,6 +668,9 @@ namespace Concordia.Aura
+         /// <summary>cf.ui.partyHud — MU-M07 Party HUD. Default OFF.</summary>
+         public const string UiPartyHud = "cf.ui.partyHud";
+ 
++        /// <summary>cf.net.presenceVisibility — MU-M09 Visibility + presence. Default OFF.</summary>
++        public const string NetPresenceVisibility = "cf.net.presenceVisibility";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -884,6 +887,7 @@ namespace Concordia.Aura
+             { SocialChatPanel, false },
+             { SocialPartyInvite, false },
+             { UiPartyHud, false },
++            { NetPresenceVisibility, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs
+new file mode 100644
+index 0000000000..6e62b0f8ef
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M09 Visibility + presence mirror (server wins;
++    /// concordia-presence-visibility.js). cf.net.presenceVisibility OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PresenceVisibility
++    {
++        public const long AwayAfterMs = 120000; // tuning-pending
++        public static string State(bool offline, long idleMs) =>
++            offline ? "offline" : (idleMs > AwayAfterMs ? "away" : "online");
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs.meta
+new file mode 100644
+index 0000000000..b8713cb124
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PresenceVisibility.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d0cf64dbd2ef92bb05c0525ba33eaf60
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs
+new file mode 100644
+index 0000000000..90865f89e6
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M09 mirror. EditMode proof-blocked-runner.</summary>
++    public class PresenceVisibilityTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("away", PresenceVisibility.State(false, 999999));
++            Assert.AreEqual("online", PresenceVisibility.State(false, 1));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs.meta
+new file mode 100644
+index 0000000000..68d233a7c4
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PresenceVisibilityTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bb5de98be11fcb508ed18e2ea99995d3
+diff --git a/scripts/concordia/mu-m09-presence-visibility.test.mjs b/scripts/concordia/mu-m09-presence-visibility.test.mjs
+new file mode 100644
+index 0000000000..13950060df
+--- /dev/null
++++ b/scripts/concordia/mu-m09-presence-visibility.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { derivePresence, dedupePresence } from "../../server/lib/concordia-presence-visibility.js";
++import { createSocialSafetyStore } from "../../server/lib/concordia-social-safety.js";
++import { joinSession, snapshotSession, resetSessionsForTest } from "../../server/lib/concordia-session.js";
++describe("MU-M09 presence", () => {
++  it("duplicate/resume dedupes latest-wins; session rejoin replaces", () => {
++    const d = dedupePresence([{userId:"a",x:1,z:1,atMs:1},
++      {userId:"a",x:9,z:9,atMs:2,resumed:true}]);
++    assert.equal(d.length,1); assert.equal(d[0].x,9);
++    resetSessionsForTest();
++    joinSession("w","a",{x:1,z:1}); joinSession("w","a",{x:9,z:9});
++    assert.equal(snapshotSession("w").count, 1);
++    resetSessionsForTest();
++  });
++  it("blocked absent; AOI hides far when on, legacy shows when off", () => {
++    const safety = createSocialSafetyStore();
++    safety.block({userId:"me",targetId:"bad"});
++    const rows = [{userId:"near",x:1,z:1,atMs:100},
++      {userId:"far",x:9000,z:9000,atMs:100},
++      {userId:"bad",x:1,z:1,atMs:100}];
++    const off = derivePresence({viewerId:"me",viewerPos:{x:0,z:0},rows,safety,nowMs:100});
++    assert.deepEqual(off.map((r)=>r.userId), ["far","near"]);
++    const on = derivePresence({viewerId:"me",viewerPos:{x:0,z:0},rows,safety,aoiEnabled:true,nowMs:100});
++    assert.deepEqual(on.map((r)=>r.userId), ["near"]);
++  });
++  it("away derives from idle age; offline only if supplied", () => {
++    const r = derivePresence({viewerId:"me",viewerPos:{x:0,z:0},nowMs:999999,
++      rows:[{userId:"a",x:0,z:0,atMs:0},{userId:"b",x:0,z:0,atMs:999999,state:"offline"}]});
++    assert.deepEqual(r.map((x)=>x.state), ["away","offline"]);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetPresenceVisibility, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.presenceVisibility': false/);
++  });
++});
+diff --git a/server/lib/concordia-presence-visibility.js b/server/lib/concordia-presence-visibility.js
+new file mode 100644
+index 0000000000..4c920d7b96
+--- /dev/null
++++ b/server/lib/concordia-presence-visibility.js
+@@ -0,0 +1,40 @@
++
++// MU-M09 visibility + presence. Presence rows derive from
++// caller-supplied session/stream records: duplicate userIds
++// dedupe latest-atMs-wins (resume/reconnect replaces, never
++// duplicates — concordia-session joinSession likewise keys by
++// userId). Blocked users are absent (MA-08 filterPresence
++// semantics). With AOI enabled (WF-09) out-of-AOI peers are
++// hidden; flag-off legacy = all unblocked visible. States:
++// online (fresh), away (idle beyond tuning-pending bound),
++// offline only when caller supplies it — never invented.
++// Behind cf.net.presenceVisibility (default OFF).
++import { visiblePeers } from "./concordia-aoi-interest.js";
++export const PRESENCE_TUNING = Object.freeze({ awayAfterMs: 120_000,
++  tuningPending: true });
++export function dedupePresence(rows = []) {
++  const byId = new Map();
++  for (const r of rows) {
++    if (!r || !r.userId) continue;
++    const prev = byId.get(r.userId);
++    if (!prev || (r.atMs ?? 0) >= (prev.atMs ?? 0)) byId.set(r.userId, r);
++  }
++  return [...byId.values()].sort((a, b) =>
++    a.userId.localeCompare(b.userId));
++}
++export function derivePresence({ viewerId, viewerPos, rows = [],
++    safety = null, aoiEnabled = false, nowMs = 0,
++    tuning = PRESENCE_TUNING } = {}) {
++  let deduped = dedupePresence(rows)
++    .filter((r) => r.userId !== viewerId);
++  if (safety) deduped = safety.filterPresence(viewerId, deduped);
++  const vis = new Set(visiblePeers({ observerId: viewerId,
++    observerPos: viewerPos, peers: deduped, enabled: aoiEnabled }).visible);
++  return deduped.filter((r) => vis.has(r.userId)).map((r) => ({
++    userId: r.userId,
++    state: r.state === "offline" ? "offline"
++      : (nowMs - (r.atMs ?? nowMs) > tuning.awayAfterMs ? "away" : "online"),
++    x: Number.isFinite(r.x) ? r.x : null,
++    z: Number.isFinite(r.z) ? r.z : null,
++    resumed: r.resumed === true }));
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 127d08de05..f5f7163c6a 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -265,6 +265,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
+   'cf.social.partyInvite': false, // MU-M06 Party invite
+   'cf.ui.partyHud': false, // MU-M07 Party HUD
++  'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -482,6 +483,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
+   'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
+   'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
++  'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 0195a944da..9c7df32ec1 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -231,6 +231,7 @@ const EXPECTED_FLAGS = {
+   "cf.social.chatPanel": false, // MU-M05
+   "cf.social.partyInvite": false, // MU-M06
+   "cf.ui.partyHud": false, // MU-M07
++  "cf.net.presenceVisibility": false, // MU-M09
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From b6d79e87f91340305ba74280f0d5b58f8b53e652 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:33:56 +0000
+Subject: [PATCH 10/15] MU-01 load bots + capacity numbers: bounded in-process
+ TEST harness ONLY (never prod/external, hard bot/tick caps), measured numbers
+ only from actual local run with machine/conditions labelled, capacity
+ explicitly NOT claimed from in-process run, report script included; C#
+ mirror; cf.net.loadBots off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Assets/Concordia/Scripts/Aura/LoadBots.cs | 14 +++++
+ .../Concordia/Scripts/Aura/LoadBots.cs.meta   |  2 +
+ .../Concordia/Tests/EditMode/LoadBotsTests.cs | 15 ++++++
+ .../Tests/EditMode/LoadBotsTests.cs.meta      |  2 +
+ scripts/concordia/mu-01-load-bots.test.mjs    | 32 +++++++++++
+ scripts/concordia/mu-01-load-report.mjs       |  7 +++
+ server/lib/concordia-load-bots.js             | 54 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 10 files changed, 133 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs.meta
+ create mode 100644 scripts/concordia/mu-01-load-bots.test.mjs
+ create mode 100644 scripts/concordia/mu-01-load-report.mjs
+ create mode 100644 server/lib/concordia-load-bots.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 1814c44a3f..f8140c1ae4 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -671,6 +671,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.presenceVisibility — MU-M09 Visibility + presence. Default OFF.</summary>
+         public const string NetPresenceVisibility = "cf.net.presenceVisibility";
+ 
++        /// <summary>cf.net.loadBots — MU-01 Load bots + capacity numbers. Default OFF.</summary>
++        public const string NetLoadBots = "cf.net.loadBots";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -888,6 +891,7 @@ namespace Concordia.Aura
+             { SocialPartyInvite, false },
+             { UiPartyHud, false },
+             { NetPresenceVisibility, false },
++            { NetLoadBots, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs
+new file mode 100644
+index 0000000000..d0dd4f33dc
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-01 Load bots + capacity numbers mirror (server wins;
++    /// concordia-load-bots.js). cf.net.loadBots OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class LoadBots
++    {
++        public const int MaxBots = 500; // local TEST harness cap
++        public const int MaxTicks = 200;
++        public const string Scope =
++            "local in-process TEST harness only; never prod/external";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs.meta
+new file mode 100644
+index 0000000000..dbddd63264
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/LoadBots.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 409f7b1548672aedef90e05c10645da4
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs
+new file mode 100644
+index 0000000000..a8adb19e5b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-01 mirror. EditMode proof-blocked-runner.</summary>
++    public class LoadBotsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(500, LoadBots.MaxBots);
++            Assert.IsTrue(LoadBots.Scope.Contains("never prod"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs.meta
+new file mode 100644
+index 0000000000..f1088de4ae
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/LoadBotsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a207a7457e73f444a8d5ebc9a27fd6b7
+diff --git a/scripts/concordia/mu-01-load-bots.test.mjs b/scripts/concordia/mu-01-load-bots.test.mjs
+new file mode 100644
+index 0000000000..d3fb8a27ff
+--- /dev/null
++++ b/scripts/concordia/mu-01-load-bots.test.mjs
+@@ -0,0 +1,32 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { runLoadBots, LOAD_CAPS } from "../../server/lib/concordia-load-bots.js";
++describe("MU-01 load bots (local TEST harness)", () => {
++  it("bounded: over-cap bots/ticks refused", () => {
++    assert.equal(runLoadBots({bots:LOAD_CAPS.maxBots+1}).ok,false);
++    assert.equal(runLoadBots({ticks:LOAD_CAPS.maxTicks+1}).ok,false);
++    assert.match(LOAD_CAPS.scope, /never prod/);
++  });
++  it("actual local run: measured counts deterministic, capacity unclaimed", () => {
++    const r = runLoadBots({bots:20,ticks:5,seed:7});
++    assert.equal(r.ok,true); assert.equal(r.testData,true);
++    assert.equal(r.measured.aoiChecks, 100);
++    assert.equal(r.measured.movesAccepted + r.measured.movesRejected, 100);
++    assert.ok(r.measured.elapsedMs >= 0);
++    assert.equal(r.capacityClaim, null);
++    const r2 = runLoadBots({bots:20,ticks:5,seed:7});
++    assert.equal(r2.measured.visibleTotal, r.measured.visibleTotal);
++    console.log("MU-01 measured", JSON.stringify(r.measured), JSON.stringify(r.conditions));
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetLoadBots, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.loadBots': false/);
++  });
++});
+diff --git a/scripts/concordia/mu-01-load-report.mjs b/scripts/concordia/mu-01-load-report.mjs
+new file mode 100644
+index 0000000000..fff499963c
+--- /dev/null
++++ b/scripts/concordia/mu-01-load-report.mjs
+@@ -0,0 +1,7 @@
++// MU-01 load report: LOCAL in-process TEST harness only.
++// Never prod/external. Prints measured numbers + conditions;
++// capacity is NOT claimed from this run.
++import { runLoadBots } from "../../server/lib/concordia-load-bots.js";
++const bots = Math.min(500, Number(process.argv[2] ?? 100));
++const ticks = Math.min(200, Number(process.argv[3] ?? 20));
++console.log(JSON.stringify(runLoadBots({ bots, ticks, seed: 1 }), null, 2));
+diff --git a/server/lib/concordia-load-bots.js b/server/lib/concordia-load-bots.js
+new file mode 100644
+index 0000000000..5b875212c7
+--- /dev/null
++++ b/server/lib/concordia-load-bots.js
+@@ -0,0 +1,54 @@
++
++// MU-01 load bots + capacity numbers. LOCAL in-process TEST
++// harness ONLY: bots are simulated peers in this process
++// exercising WF-09 AOI + WF-10 validation derivations. Never
++// prod, never external, hard caps on bots/ticks (rate bounded).
++// Numbers returned are MEASURED from the actual run (elapsed,
++// ops) with conditions labelled; capacity is explicitly NOT
++// claimed — single-Node in-process numbers do not establish
++// production capacity (plan risk #10). Report script:
++// scripts/concordia/mu-01-load-report.mjs. Behind cf.net.loadBots.
++import { visiblePeers } from "./concordia-aoi-interest.js";
++import { validateMove } from "./concordia-movement-authority.js";
++import { sampleRenderedHeight } from "./world-terrain.js";
++export const LOAD_CAPS = Object.freeze({ maxBots: 500, maxTicks: 200,
++  scope: "local in-process TEST harness only; never prod/external" });
++export function runLoadBots({ bots = 50, ticks = 20, seed = 1 } = {}) {
++  if (!Number.isInteger(bots) || bots < 1 || bots > LOAD_CAPS.maxBots)
++    return { ok: false, reason: "bots-out-of-bounds", caps: LOAD_CAPS };
++  if (!Number.isInteger(ticks) || ticks < 1 || ticks > LOAD_CAPS.maxTicks)
++    return { ok: false, reason: "ticks-out-of-bounds", caps: LOAD_CAPS };
++  // Deterministic LCG placement (TEST data, labelled) in 512m box.
++  let s = seed >>> 0;
++  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
++  const peers = Array.from({ length: bots }, (_, i) => ({
++    userId: `test-bot:${i}`, x: rnd() * 512 - 256, z: rnd() * 512 - 256 }));
++  const t0 = performance.now();
++  let aoiChecks = 0, visibleTotal = 0, movesAccepted = 0, movesRejected = 0;
++  for (let tick = 0; tick < ticks; tick++) {
++    for (const p of peers) {
++      const v = visiblePeers({ observerId: p.userId,
++        observerPos: p, peers, enabled: true });
++      aoiChecks++; visibleTotal += v.visible.length;
++      const next = { x: p.x + 1, y: sampleRenderedHeight(p.x + 1, p.z),
++        z: p.z };
++      const r = validateMove({ prev: { ...p, y: next.y }, next,
++        dtMs: 1000, seq: tick + 1, lastSeq: tick, enabled: true });
++      if (r.ok) { movesAccepted++; p.x = next.x; } else movesRejected++;
++    }
++  }
++  const elapsedMs = performance.now() - t0;
++  return { ok: true, scope: LOAD_CAPS.scope, testData: true,
++    conditions: { bots, ticks, seed, boxM: 512, aoiCellM: 64,
++      runtime: `node ${process.version}`, platform: process.platform,
++      arch: process.arch },
++    measured: { elapsedMs: Math.round(elapsedMs * 100) / 100,
++      aoiChecks, visibleTotal,
++      avgVisiblePerCheck: visibleTotal / aoiChecks,
++      movesAccepted, movesRejected,
++      opsPerSec: Math.round((aoiChecks + movesAccepted + movesRejected)
++        / (elapsedMs / 1000)) },
++    capacityClaim: null,
++    capacityNote: "NOT claimed: in-process derivation cost only; " +
++      "production capacity needs a real gateway load test (Ramaj/runner)" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index f5f7163c6a..d524f6feb8 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -266,6 +266,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.social.partyInvite': false, // MU-M06 Party invite
+   'cf.ui.partyHud': false, // MU-M07 Party HUD
+   'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
++  'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -484,6 +485,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
+   'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
+   'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
++  'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 9c7df32ec1..cbab1f2b07 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -232,6 +232,7 @@ const EXPECTED_FLAGS = {
+   "cf.social.partyInvite": false, // MU-M06
+   "cf.ui.partyHud": false, // MU-M07
+   "cf.net.presenceVisibility": false, // MU-M09
++  "cf.net.loadBots": false, // MU-01
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From aea48d96aa441c201ca48ab517b74b6be37ec07e Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:34:02 +0000
+Subject: [PATCH 11/15] MU-02 anti-cheat basics: server speed/teleport/rate
+ validation over WF-10, log-only default (enforcement only when flag+enforce
+ both on), false-positive guards (first sample, respawn/teleport token, lag
+ slack, clock skew), violations logged never silently punished; C# mirror;
+ cf.net.antiCheat off
+
+---
+ .../Concordia/Scripts/Aura/AntiCheatBasics.cs | 14 +++++
+ .../Scripts/Aura/AntiCheatBasics.cs.meta      |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Tests/EditMode/AntiCheatBasicsTests.cs    | 15 ++++++
+ .../EditMode/AntiCheatBasicsTests.cs.meta     |  2 +
+ .../mu-02-anti-cheat-basics.test.mjs          | 45 ++++++++++++++++
+ server/lib/concordia-anti-cheat-basics.js     | 53 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 138 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs.meta
+ create mode 100644 scripts/concordia/mu-02-anti-cheat-basics.test.mjs
+ create mode 100644 server/lib/concordia-anti-cheat-basics.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs
+new file mode 100644
+index 0000000000..6e455f87fd
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-02 Anti-cheat basics mirror (server wins;
++    /// concordia-anti-cheat-basics.js). cf.net.antiCheat OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class AntiCheatBasics
++    {
++        public const int MaxMovesPerSecond = 30; // tuning-pending
++        public const string DefaultMode = "log-only";
++        public static bool Enforces(bool enabled, bool enforce) =>
++            enabled && enforce;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs.meta
+new file mode 100644
+index 0000000000..264d704bb8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/AntiCheatBasics.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8f18256e89134e890df4228740ca4431
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index f8140c1ae4..0c3f621166 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -674,6 +674,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.loadBots — MU-01 Load bots + capacity numbers. Default OFF.</summary>
+         public const string NetLoadBots = "cf.net.loadBots";
+ 
++        /// <summary>cf.net.antiCheat — MU-02 Anti-cheat basics. Default OFF.</summary>
++        public const string NetAntiCheat = "cf.net.antiCheat";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -892,6 +895,7 @@ namespace Concordia.Aura
+             { UiPartyHud, false },
+             { NetPresenceVisibility, false },
+             { NetLoadBots, false },
++            { NetAntiCheat, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs
+new file mode 100644
+index 0000000000..4311c6f78d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-02 mirror. EditMode proof-blocked-runner.</summary>
++    public class AntiCheatBasicsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("log-only", AntiCheatBasics.DefaultMode);
++            Assert.IsFalse(AntiCheatBasics.Enforces(true, false));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs.meta
+new file mode 100644
+index 0000000000..decdf45cf8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/AntiCheatBasicsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 1a8502bf2e375353a84d1eb379faa05b
+diff --git a/scripts/concordia/mu-02-anti-cheat-basics.test.mjs b/scripts/concordia/mu-02-anti-cheat-basics.test.mjs
+new file mode 100644
+index 0000000000..9adf202b65
+--- /dev/null
++++ b/scripts/concordia/mu-02-anti-cheat-basics.test.mjs
+@@ -0,0 +1,45 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createAntiCheat } from "../../server/lib/concordia-anti-cheat-basics.js";
++import { sampleRenderedHeight } from "../../server/lib/world-terrain.js";
++const gy = sampleRenderedHeight(0,0);
++const teleport = {userId:"a",prev:{x:0,y:gy,z:0},
++  next:{x:900,y:sampleRenderedHeight(900,0),z:0},dtMs:100,seq:1,nowMs:0};
++describe("MU-02 anti-cheat", () => {
++  it("log-only default: teleport logged, accepted, not punished", () => {
++    const ac = createAntiCheat({enabled:true});
++    assert.equal(ac.mode,"log-only");
++    const r = ac.checkMove(teleport);
++    assert.equal(r.ok,true); assert.deepEqual(r.violations,["speed-bound-exceeded"]);
++    assert.equal(ac.violations().length,1);
++    assert.equal(ac.violations()[0].enforced,false);
++  });
++  it("enforce only when enabled+enforce; off accepts all", () => {
++    assert.equal(createAntiCheat({enabled:true,enforce:true}).checkMove(teleport).ok,false);
++    assert.equal(createAntiCheat().checkMove(teleport).mode,"off");
++  });
++  it("false-positive guards: first sample, token, clock skew", () => {
++    const ac = createAntiCheat({enabled:true,enforce:true});
++    assert.equal(ac.checkMove({userId:"n",next:{x:900,y:0,z:0},seq:1}).mode,"first-sample-guard");
++    ac.issueTeleportToken("a");
++    assert.equal(ac.checkMove(teleport).mode,"teleport-token");
++    assert.equal(ac.checkMove({...teleport,dtMs:0,seq:9}).mode,"clock-skew-guard");
++    assert.equal(ac.violations().length,0);
++  });
++  it("rate bound logged", () => {
++    const ac = createAntiCheat({enabled:true,tuning:{maxMovesPerSecond:2,tuningPending:true}});
++    for (let i=0;i<3;i++) ac.checkMove({userId:"r",next:{x:0,y:gy,z:0},seq:i,nowMs:i});
++    assert.ok(ac.violations().some((v)=>v.violations.includes("move-rate-exceeded")));
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetAntiCheat, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.antiCheat': false/);
++  });
++});
+diff --git a/server/lib/concordia-anti-cheat-basics.js b/server/lib/concordia-anti-cheat-basics.js
+new file mode 100644
+index 0000000000..50b68991f2
+--- /dev/null
++++ b/server/lib/concordia-anti-cheat-basics.js
+@@ -0,0 +1,53 @@
++
++// MU-02 anti-cheat basics. Server-side speed/teleport/rate
++// checks layered on WF-10 validateMove. DEFAULT LOG-ONLY:
++// violations are recorded, moves still accepted, nobody is
++// punished by this module. Enforcement (reject) requires BOTH
++// enabled and enforce true (flag-gated; cf.net.antiCheat OFF).
++// False-positive guards: first sample has no prev (no speed
++// check), server-issued respawn/teleport token skips speed
++// check once, lag slack in WF-10 bound, non-positive dt is a
++// clock-skew note not a violation. Rate bound tuning-pending.
++import { validateMove } from "./concordia-movement-authority.js";
++export const ANTICHEAT_TUNING = Object.freeze({
++  maxMovesPerSecond: 30, tuningPending: true });
++export function createAntiCheat({ enabled = false, enforce = false,
++    tuning = ANTICHEAT_TUNING } = {}) {
++  const log = []; const lastSeq = new Map(); const moveTimes = new Map();
++  const tokens = new Set();
++  return {
++    mode: !enabled ? "off" : enforce ? "enforcing" : "log-only",
++    issueTeleportToken(userId) { tokens.add(userId);
++      return { ok: true, userId, note: "server-issued; skips one speed check" }; },
++    checkMove({ userId, prev, next, dtMs, seq, nowMs = 0 } = {}) {
++      if (!enabled) return { ok: true, mode: "off", accepted: next };
++      const violations = [];
++      const times = (moveTimes.get(userId) ?? [])
++        .filter((t) => nowMs - t < 1000);
++      if (times.length >= tuning.maxMovesPerSecond)
++        violations.push("move-rate-exceeded");
++      times.push(nowMs); moveTimes.set(userId, times);
++      let r;
++      if (tokens.has(userId)) { tokens.delete(userId);
++        r = { ok: true, mode: "teleport-token", accepted: next }; }
++      else if (!prev) r = { ok: true, mode: "first-sample-guard",
++        accepted: next };
++      else if (!(dtMs > 0)) r = { ok: true, mode: "clock-skew-guard",
++        accepted: next, note: "non-positive dt not counted as violation" };
++      else r = validateMove({ prev, next, dtMs, seq,
++        lastSeq: lastSeq.get(userId) ?? -1, enabled: true });
++      if (!r.ok) violations.push(r.reason);
++      if (Number.isInteger(seq)) lastSeq.set(userId, seq);
++      if (violations.length) log.push(Object.freeze({ userId,
++        violations, atMs: nowMs, enforced: enforce }));
++      if (violations.length && enforce)
++        return { ok: false, mode: "enforcing", violations,
++          reason: violations[0] };
++      return { ok: true, mode: r.mode && r.mode !== "server-authoritative"
++          ? r.mode : (enforce ? "enforcing" : "log-only"),
++        accepted: next, violations,
++        note: violations.length ? "logged only; not punished" : undefined };
++    },
++    violations: () => log.slice(),
++  };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index d524f6feb8..f3ef13653c 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -267,6 +267,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.ui.partyHud': false, // MU-M07 Party HUD
+   'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
+   'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
++  'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -486,6 +487,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
+   'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
+   'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
++  'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index cbab1f2b07..f9dc3d93f8 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -233,6 +233,7 @@ const EXPECTED_FLAGS = {
+   "cf.ui.partyHud": false, // MU-M07
+   "cf.net.presenceVisibility": false, // MU-M09
+   "cf.net.loadBots": false, // MU-01
++  "cf.net.antiCheat": false, // MU-02
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 21e79ab1e3984ab35875be29adbd1c89630463b7 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:34:03 +0000
+Subject: [PATCH 12/15] MU-M08 party dungeon: party instance state over real
+ Hollow Warden C32 encounter (createWardenEncounter/applyWardenHit),
+ per-player lockout from authored lockoutH in TEST store labelled, loot
+ eligibility G08 named with no items/CC invented (ccMoved 0, money off); C#
+ mirror; cf.social.partyDungeon off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/PartyDungeon.cs    | 14 +++++
+ .../Scripts/Aura/PartyDungeon.cs.meta         |  2 +
+ .../Tests/EditMode/PartyDungeonTests.cs       | 15 +++++
+ .../Tests/EditMode/PartyDungeonTests.cs.meta  |  2 +
+ .../concordia/mu-m08-party-dungeon.test.mjs   | 41 ++++++++++++
+ server/lib/concordia-party-dungeon.js         | 62 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 143 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m08-party-dungeon.test.mjs
+ create mode 100644 server/lib/concordia-party-dungeon.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 0c3f621166..ce7db6372e 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -677,6 +677,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.antiCheat — MU-02 Anti-cheat basics. Default OFF.</summary>
+         public const string NetAntiCheat = "cf.net.antiCheat";
+ 
++        /// <summary>cf.social.partyDungeon — MU-M08 Party dungeon. Default OFF.</summary>
++        public const string SocialPartyDungeon = "cf.social.partyDungeon";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -896,6 +899,7 @@ namespace Concordia.Aura
+             { NetPresenceVisibility, false },
+             { NetLoadBots, false },
+             { NetAntiCheat, false },
++            { SocialPartyDungeon, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs
+new file mode 100644
+index 0000000000..1c8d672191
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M08 Party dungeon mirror (server wins;
++    /// concordia-party-dungeon.js). cf.social.partyDungeon OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PartyDungeon
++    {
++        public const string EncounterId = "hollow_warden"; // SY-C32
++        public const int CcMoved = 0; // money off; loot not minted here
++        public static bool LockedOut(long untilMs, long nowMs) =>
++            untilMs > nowMs;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs.meta
+new file mode 100644
+index 0000000000..2050ccd933
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PartyDungeon.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6fa4c136d89790571dcabbdd572551b7
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs
+new file mode 100644
+index 0000000000..2c068a9278
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M08 mirror. EditMode proof-blocked-runner.</summary>
++    public class PartyDungeonTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("hollow_warden", PartyDungeon.EncounterId);
++            Assert.IsTrue(PartyDungeon.LockedOut(10, 5));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs.meta
+new file mode 100644
+index 0000000000..f2662f22d7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PartyDungeonTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 54509a43f4ef19c142d2892fd6d0dfbe
+diff --git a/scripts/concordia/mu-m08-party-dungeon.test.mjs b/scripts/concordia/mu-m08-party-dungeon.test.mjs
+new file mode 100644
+index 0000000000..663de31dd0
+--- /dev/null
++++ b/scripts/concordia/mu-m08-party-dungeon.test.mjs
+@@ -0,0 +1,41 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createPartyDungeonStore } from "../../server/lib/concordia-party-dungeon.js";
++import { HOLLOW_WARDEN } from "../../server/lib/concordia-hollow-warden.js";
++describe("MU-M08 party dungeon", () => {
++  it("opens Hollow Warden scaled for party; non-member refused", () => {
++    const s = createPartyDungeonStore();
++    const r = s.open({party:{id:"p1",members:["a","b"]},nowMs:0});
++    assert.equal(r.ok,true);
++    assert.equal(r.instance.encounter.maxHp,
++      Math.round(HOLLOW_WARDEN.baseHp * 1.6));
++    assert.equal(s.hit({instanceId:r.instance.id,userId:"outsider",damage:10}).reason,
++      "not-a-party-member");
++    assert.equal(r.instance.ccMoved, 0);
++  });
++  it("defeat sets per-player lockout + loot eligibility, mints nothing", () => {
++    const s = createPartyDungeonStore();
++    const inst = s.open({party:{id:"p1",members:["a"]},nowMs:0}).instance;
++    let r, guard = 0;
++    do { r = s.hit({instanceId:inst.id,userId:"a",damage:400,nowMs:1000}); }
++    while (r.ok && r.instance.status === "active" && ++guard < 50);
++    assert.notEqual(r.instance.status, "active");
++    assert.equal(s.lockoutFor("a",2000).locked, true);
++    assert.equal(s.lockoutFor("a",2000).lockoutH, HOLLOW_WARDEN.lockoutH);
++    assert.deepEqual(r.instance.lootEligibility.itemsMinted, []);
++    assert.equal(r.instance.lootEligibility.ccMoved, 0);
++    assert.equal(s.open({party:{id:"p2",members:["a"]},nowMs:2000}).reason,
++      "member-locked-out");
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ SocialPartyDungeon, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.social\.partyDungeon': false/);
++  });
++});
+diff --git a/server/lib/concordia-party-dungeon.js b/server/lib/concordia-party-dungeon.js
+new file mode 100644
+index 0000000000..ecaffe9bf0
+--- /dev/null
++++ b/server/lib/concordia-party-dungeon.js
+@@ -0,0 +1,62 @@
++
++// MU-M08 party dungeon. Instance state wraps the REAL Hollow
++// Warden encounter (SY-C32 concordia-hollow-warden.js over
++// authored DUNGEON_ENCOUNTERS.hollow_warden): party size scales
++// hp via that module, hits go through applyWardenHit (server
++// damage cap, reject-not-clamp). Lockout per player from the
++// authored lockoutH, recorded in an in-memory TEST store
++// (labelled; prod adapter is dungeon-instance.js DB tables).
++// Loot (SY-G08): eligibility = party members present at defeat;
++// NO items are minted here and ccMoved is 0 (money off) —
++// actual drops belong to the loot system, named not faked.
++// Behind cf.social.partyDungeon (default OFF).
++import { createWardenEncounter, applyWardenHit, HOLLOW_WARDEN }
++  from "./concordia-hollow-warden.js";
++export function createPartyDungeonStore() {
++  const lockouts = new Map(); const instances = new Map(); let seq = 0;
++  return {
++    open({ party, nowMs = 0, healthMul = 1 } = {}) {
++      if (!party || !Array.isArray(party.members) || !party.members.length)
++        return { ok: false, reason: "party-required" };
++      const locked = party.members.filter((m) =>
++        (lockouts.get(m) ?? 0) > nowMs);
++      if (locked.length) return { ok: false, reason: "member-locked-out",
++        locked, lockoutH: HOLLOW_WARDEN.lockoutH };
++      const created = createWardenEncounter(
++        { partySize: party.members.length, healthMul });
++      if (!created.ok) return created;
++      const inst = { id: `party-dungeon:${++seq}`, partyId: party.id ?? null,
++        members: party.members.slice(), encounter: created.encounter,
++        status: "active", openedAtMs: nowMs, ccMoved: 0 };
++      instances.set(inst.id, inst);
++      return { ok: true, instance: snapshot(inst) };
++    },
++    hit({ instanceId, userId, damage, nowMs = 0 } = {}) {
++      const inst = instances.get(instanceId);
++      if (!inst) return { ok: false, reason: "unknown-instance" };
++      if (!inst.members.includes(userId))
++        return { ok: false, reason: "not-a-party-member" };
++      const r = applyWardenHit(inst.encounter, { userId, damage });
++      if (!r.ok) return r;
++      if (inst.encounter.status !== "active" && inst.status === "active") {
++        inst.status = inst.encounter.status;
++        const until = nowMs + HOLLOW_WARDEN.lockoutH * 3600_000;
++        for (const m of inst.members) lockouts.set(m, until);
++        inst.lockoutUntilMs = until;
++        inst.lootEligibility = { system: "SY-G08 loot (not minted here)",
++          eligible: inst.members.slice(), itemsMinted: [],
++          ccMoved: 0, moneyOff: true };
++      }
++      return { ok: true, hit: r, instance: snapshot(inst) };
++    },
++    lockoutFor: (userId, nowMs = 0) => ({
++      locked: (lockouts.get(userId) ?? 0) > nowMs,
++      untilMs: lockouts.get(userId) ?? null,
++      lockoutH: HOLLOW_WARDEN.lockoutH }),
++    storeKind: "in-memory TEST store; prod = dungeon-instance DB",
++  };
++  function snapshot(inst) {
++    return { ...inst, members: inst.members.slice(),
++      encounter: { ...inst.encounter } };
++  }
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index f3ef13653c..522f121ca7 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -268,6 +268,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
+   'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
+   'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
++  'cf.social.partyDungeon': false, // MU-M08 Party dungeon
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -488,6 +489,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
+   'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
+   'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
++  'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index f9dc3d93f8..93c03cf007 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -234,6 +234,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.presenceVisibility": false, // MU-M09
+   "cf.net.loadBots": false, // MU-01
+   "cf.net.antiCheat": false, // MU-02
++  "cf.social.partyDungeon": false, // MU-M08
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 1a23acbe84f89790c1d2d639f567f8fbcdcd49a4 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:34:07 +0000
+Subject: [PATCH 13/15] MU-M10 two-client automated REQ-4: two TEST clients vs
+ local in-process gateway harness (session join/AOI
+ move/chat/party/combat-ack/resume dedupe) real server-side proof;
+ Unity-client leg proof-blocked-runner labelled, never claimed; C# mirror;
+ cf.net.twoClientTest off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/TwoClientTest.cs   | 15 ++++
+ .../Scripts/Aura/TwoClientTest.cs.meta        |  2 +
+ .../Tests/EditMode/TwoClientTestTests.cs      | 15 ++++
+ .../Tests/EditMode/TwoClientTestTests.cs.meta |  2 +
+ .../concordia/mu-m10-two-client-test.test.mjs | 27 +++++++
+ server/lib/concordia-two-client-test.js       | 70 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 138 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs.meta
+ create mode 100644 scripts/concordia/mu-m10-two-client-test.test.mjs
+ create mode 100644 server/lib/concordia-two-client-test.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index ce7db6372e..d753f29aa1 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -680,6 +680,9 @@ namespace Concordia.Aura
+         /// <summary>cf.social.partyDungeon — MU-M08 Party dungeon. Default OFF.</summary>
+         public const string SocialPartyDungeon = "cf.social.partyDungeon";
+ 
++        /// <summary>cf.net.twoClientTest — MU-M10 Two-client test, automated (REQ-4). Default OFF.</summary>
++        public const string NetTwoClientTest = "cf.net.twoClientTest";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -900,6 +903,7 @@ namespace Concordia.Aura
+             { NetLoadBots, false },
+             { NetAntiCheat, false },
+             { SocialPartyDungeon, false },
++            { NetTwoClientTest, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs
+new file mode 100644
+index 0000000000..389f051738
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-M10 Two-client test, automated (REQ-4) mirror (server wins;
++    /// concordia-two-client-test.js). cf.net.twoClientTest OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class TwoClientTest
++    {
++        public const string UnityLeg =
++            "proof-blocked-runner (two Unity clients not run)";
++        public static readonly string[] Steps =
++            { "join", "aoi-presence", "chat", "party",
++              "combat-ack", "resume" };
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs.meta
+new file mode 100644
+index 0000000000..d7ce5dc41a
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TwoClientTest.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bce89870fae94f999ce393bd3f57564b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs
+new file mode 100644
+index 0000000000..251e3a2e19
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-M10 mirror. EditMode proof-blocked-runner.</summary>
++    public class TwoClientTestTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(6, TwoClientTest.Steps.Length);
++            Assert.IsTrue(TwoClientTest.UnityLeg.Contains("proof-blocked"));
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs.meta
+new file mode 100644
+index 0000000000..2cf3e38f48
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TwoClientTestTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 54a2b3dc0989f3060709aab375839cd3
+diff --git a/scripts/concordia/mu-m10-two-client-test.test.mjs b/scripts/concordia/mu-m10-two-client-test.test.mjs
+new file mode 100644
+index 0000000000..28640d89da
+--- /dev/null
++++ b/scripts/concordia/mu-m10-two-client-test.test.mjs
+@@ -0,0 +1,27 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { runTwoClientScenario, TWO_CLIENT_LABELS } from "../../server/lib/concordia-two-client-test.js";
++describe("MU-M10 two-client (local TEST harness)", () => {
++  it("join/move-AOI/chat/party/combat-ack/resume all pass", () => {
++    const r = runTwoClientScenario();
++    console.log("MU-M10 steps", JSON.stringify(r.steps));
++    assert.equal(r.ok, true);
++    assert.equal(r.steps.length, 9);
++    assert.ok(r.steps.every((s)=>s.pass));
++  });
++  it("Unity leg labelled proof-blocked-runner, scope local only", () => {
++    assert.match(TWO_CLIENT_LABELS.unityClientLeg, /proof-blocked-runner/);
++    assert.match(TWO_CLIENT_LABELS.scope, /never prod/);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetTwoClientTest, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.twoClientTest': false/);
++  });
++});
+diff --git a/server/lib/concordia-two-client-test.js b/server/lib/concordia-two-client-test.js
+new file mode 100644
+index 0000000000..5f10f7acbb
+--- /dev/null
++++ b/server/lib/concordia-two-client-test.js
+@@ -0,0 +1,70 @@
++
++// MU-M10 two-client test, automated (REQ-4). Two TEST clients
++// drive a LOCAL in-process gateway harness composed of the real
++// B15 modules + concordia-session: join, AOI-visible move,
++// chat (block enforcement), party invite/accept, remote-combat
++// presentation + ack-not-applied, resume dedupe. This is real
++// server-side two-client proof. The Unity-client leg (two real
++// clients rendering) is proof-blocked-runner, labelled, NOT
++// claimed. No prod/external contact. Behind cf.net.twoClientTest.
++import { joinSession, snapshotSession, resetSessionsForTest }
++  from "./concordia-session.js";
++import { derivePresence } from "./concordia-presence-visibility.js";
++import { createChatPanel } from "./concordia-chat-panel.js";
++import { createPartyStore } from "./concordia-party-invite.js";
++import { createRemoteCombatPresenter } from "./concordia-remote-combat.js";
++import { createSocialSafetyStore } from "./concordia-social-safety.js";
++export const TWO_CLIENT_LABELS = Object.freeze({
++  scope: "local in-process TEST harness; two TEST clients; never prod/external",
++  unityClientLeg: "proof-blocked-runner (two Unity clients rendering not run)",
++});
++export function runTwoClientScenario() {
++  resetSessionsForTest();
++  const steps = [];
++  const check = (name, cond) => steps.push({ name, pass: !!cond });
++  const safety = createSocialSafetyStore();
++  const chat = createChatPanel({ safety });
++  const parties = createPartyStore({ safety });
++  const combat = createRemoteCombatPresenter();
++  // join (both TEST clients, same world)
++  joinSession("test-world", "test-client:a", { x: 0, z: 0 });
++  joinSession("test-world", "test-client:b", { x: 5, z: 5 });
++  check("join-both", snapshotSession("test-world").count === 2);
++  // move + AOI presence: b visible to a; far peer hidden with AOI on
++  const presence = derivePresence({ viewerId: "test-client:a",
++    viewerPos: { x: 0, z: 0 }, aoiEnabled: true, nowMs: 100, rows: [
++      { userId: "test-client:b", x: 5, z: 5, atMs: 100 },
++      { userId: "test-client:far", x: 9000, z: 9000, atMs: 100 }] });
++  check("aoi-presence", presence.length === 1
++    && presence[0].userId === "test-client:b");
++  // chat both ways + block enforcement
++  chat.send({ senderId: "test-client:a", channel: "world",
++    text: "hello from A (TEST)", nowMs: 1 });
++  chat.send({ senderId: "test-client:b", channel: "world",
++    text: "hello from B (TEST)", nowMs: 2 });
++  check("chat-both", chat.view({ viewerId: "test-client:a" }).length === 2);
++  safety.block({ userId: "test-client:a", targetId: "test-client:b" });
++  check("chat-block-enforced",
++    chat.view({ viewerId: "test-client:a" }).length === 1);
++  safety.unblock({ userId: "test-client:a", targetId: "test-client:b" });
++  // party invite/accept
++  const inv = parties.invite({ fromId: "test-client:a",
++    toId: "test-client:b", nowMs: 10 }).invite;
++  const acc = parties.respond({ inviteId: inv.id,
++    userId: "test-client:b", accept: true, nowMs: 11 });
++  check("party-accept", acc.ok && acc.party.members.length === 2);
++  // combat presentation + ack not applied + dedupe on replay
++  const ev = { eventId: "test-ev:1", actorId: "test-client:a",
++    targetId: "test-client:b", kind: "hit", damage: 10,
++    targetHpAfter: 90 };
++  check("combat-present", combat.present(ev).presentation.targetHpAfter === 90);
++  check("combat-replay-deduped", combat.present(ev).deduped === true);
++  check("combat-ack-not-applied",
++    combat.ack({ eventId: ev.eventId, userId: "test-client:b" }).applied === false);
++  // resume: b rejoins, still one member, presence deduped
++  joinSession("test-world", "test-client:b", { x: 6, z: 6 });
++  check("resume-no-duplicate", snapshotSession("test-world").count === 2);
++  resetSessionsForTest();
++  return { ok: steps.every((s) => s.pass), steps,
++    labels: TWO_CLIENT_LABELS };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 522f121ca7..d914f83d24 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -269,6 +269,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
+   'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
+   'cf.social.partyDungeon': false, // MU-M08 Party dungeon
++  'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -490,6 +491,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
+   'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
+   'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
++  'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 93c03cf007..9f88a30b3e 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -235,6 +235,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.loadBots": false, // MU-01
+   "cf.net.antiCheat": false, // MU-02
+   "cf.social.partyDungeon": false, // MU-M08
++  "cf.net.twoClientTest": false, // MU-M10
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From d6a606c0fd60f0f556b2f38827428784c67d7d23 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:34:08 +0000
+Subject: [PATCH 14/15] MU-05 overflow instances per cell: deterministic
+ cell-instance assignment (stable hash, party kept together), capacity
+ tuning-pending proposal not measured, presence continuity across overflow
+ (same cell key, instance suffix), under-capacity stays primary; C# mirror;
+ cf.net.overflowInstances off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +++
+ .../Scripts/Aura/OverflowInstances.cs         | 13 +++++++
+ .../Scripts/Aura/OverflowInstances.cs.meta    |  2 ++
+ .../Tests/EditMode/OverflowInstancesTests.cs  | 15 ++++++++
+ .../EditMode/OverflowInstancesTests.cs.meta   |  2 ++
+ .../mu-05-overflow-instances.test.mjs         | 34 ++++++++++++++++++
+ server/lib/concordia-overflow-instances.js    | 36 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 ++
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 109 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs.meta
+ create mode 100644 scripts/concordia/mu-05-overflow-instances.test.mjs
+ create mode 100644 server/lib/concordia-overflow-instances.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index d753f29aa1..1666981827 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -683,6 +683,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.twoClientTest — MU-M10 Two-client test, automated (REQ-4). Default OFF.</summary>
+         public const string NetTwoClientTest = "cf.net.twoClientTest";
+ 
++        /// <summary>cf.net.overflowInstances — MU-05 Overflow instances per cell. Default OFF.</summary>
++        public const string NetOverflowInstances = "cf.net.overflowInstances";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -904,6 +907,7 @@ namespace Concordia.Aura
+             { NetAntiCheat, false },
+             { SocialPartyDungeon, false },
+             { NetTwoClientTest, false },
++            { NetOverflowInstances, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs
+new file mode 100644
+index 0000000000..daaeb98cdd
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>MU-05 Overflow instances per cell mirror (server wins;
++    /// concordia-overflow-instances.js). cf.net.overflowInstances OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class OverflowInstances
++    {
++        public const int CellCapacity = 100; // tuning-pending proposal
++        public static string PrimaryInstance(string cellKey) =>
++            cellKey + "#0";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs.meta
+new file mode 100644
+index 0000000000..b0c73dd216
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/OverflowInstances.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 323c945e2527aeef150d66d8be56c9fc
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs
+new file mode 100644
+index 0000000000..131e572b90
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>MU-05 mirror. EditMode proof-blocked-runner.</summary>
++    public class OverflowInstancesTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("1,2#0", OverflowInstances.PrimaryInstance("1,2"));
++            Assert.AreEqual(100, OverflowInstances.CellCapacity);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs.meta
+new file mode 100644
+index 0000000000..c2338074e9
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/OverflowInstancesTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 42f254be73184f6087f48a3dfba5b352
+diff --git a/scripts/concordia/mu-05-overflow-instances.test.mjs b/scripts/concordia/mu-05-overflow-instances.test.mjs
+new file mode 100644
+index 0000000000..7a255a7340
+--- /dev/null
++++ b/scripts/concordia/mu-05-overflow-instances.test.mjs
+@@ -0,0 +1,34 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { assignCellInstance, presenceKey, OVERFLOW_TUNING } from "../../server/lib/concordia-overflow-instances.js";
++describe("MU-05 overflow instances", () => {
++  it("flag off / under capacity = primary legacy", () => {
++    assert.equal(assignCellInstance({cellKey:"1,2",userId:"a",population:9999}).instanceId,"1,2#0");
++    assert.equal(assignCellInstance({cellKey:"1,2",userId:"a",population:5,enabled:true}).overflow,false);
++  });
++  it("overflow deterministic: same user, same instance on resume", () => {
++    const a = assignCellInstance({cellKey:"1,2",userId:"user-42",population:350,enabled:true});
++    const b = assignCellInstance({cellKey:"1,2",userId:"user-42",population:350,enabled:true});
++    assert.equal(a.instanceId, b.instanceId);
++    assert.equal(a.overflow, true);
++    assert.match(a.instanceId, /^1,2#[123]$/);
++    assert.equal(presenceKey(a), a.instanceId);
++    assert.equal(OVERFLOW_TUNING.tuningPending, true);
++  });
++  it("party kept together on leader instance", () => {
++    const r = assignCellInstance({cellKey:"1,2",userId:"member",
++      population:999,enabled:true,partyInstance:"1,2#2"});
++    assert.equal(r.instanceId,"1,2#2"); assert.equal(r.mode,"party-together");
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetOverflowInstances, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.overflowInstances': false/);
++  });
++});
+diff --git a/server/lib/concordia-overflow-instances.js b/server/lib/concordia-overflow-instances.js
+new file mode 100644
+index 0000000000..259367b237
+--- /dev/null
++++ b/server/lib/concordia-overflow-instances.js
+@@ -0,0 +1,36 @@
++
++// MU-05 overflow instances per cell. When a cell's population
++// exceeds capacity, newcomers assign to overflow instances
++// deterministically: stable hash of userId picks among open
++// overflow slots, so resume lands on the same instance.
++// Party members assign with the leader's instance (kept
++// together) when partyInstance supplied. Capacity is a
++// tuning-pending proposal — MU-01 in-process numbers do NOT
++// establish it. Presence continuity: cell key unchanged,
++// instance id suffixes it, so AOI/presence derivation carries
++// over per instance. Behind cf.net.overflowInstances (OFF =
++// everyone primary, legacy).
++export const OVERFLOW_TUNING = Object.freeze({
++  cellCapacity: 100, tuningPending: true,
++  note: "proposal only; real capacity needs gateway load test" });
++function hashId(s) { let h = 2166136261;
++  for (const c of String(s)) { h ^= c.codePointAt(0);
++    h = Math.imul(h, 16777619); } return h >>> 0; }
++export function assignCellInstance({ cellKey, userId, population = 0,
++    partyInstance = null, enabled = false,
++    tuning = OVERFLOW_TUNING } = {}) {
++  if (!cellKey || !userId) return { ok: false, reason: "missing-ids" };
++  if (!enabled || population < tuning.cellCapacity)
++    return { ok: true, cellKey, instanceId: `${cellKey}#0`,
++      overflow: false, mode: enabled ? "under-capacity" : "legacy-primary" };
++  if (partyInstance) return { ok: true, cellKey,
++    instanceId: partyInstance, overflow: true, mode: "party-together" };
++  const overflowCount = Math.floor(population / tuning.cellCapacity);
++  const slot = 1 + (hashId(userId) % overflowCount);
++  return { ok: true, cellKey, instanceId: `${cellKey}#${slot}`,
++    overflow: true, mode: "deterministic-hash", overflowCount,
++    capacityTuningPending: true };
++}
++export function presenceKey(assignment) {
++  return assignment && assignment.ok ? assignment.instanceId : null;
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index d914f83d24..9ed5ae724c 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -270,6 +270,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
+   'cf.social.partyDungeon': false, // MU-M08 Party dungeon
+   'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
++  'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -492,6 +493,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
+   'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
+   'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
++  'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 9f88a30b3e..330010ae5b 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -236,6 +236,7 @@ const EXPECTED_FLAGS = {
+   "cf.net.antiCheat": false, // MU-02
+   "cf.social.partyDungeon": false, // MU-M08
+   "cf.net.twoClientTest": false, // MU-M10
++  "cf.net.overflowInstances": false, // MU-05
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From f363475d4d6d944ca968debd1bbd52d5a02775b9 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:34:09 +0000
+Subject: [PATCH 15/15] GATE-6 M6 gate headless half: checklist tool evaluating
+ MU-*/WF-* evidence records supplied from actual B15 runs,
+ reconnect+two-client+load entries assembled only from supplied records, gate
+ NOT claimed passed (editor/runner/Ramaj judgement labelled missing), honest
+ fail/missing list; C# mirror; cf.net.gate6Checklist off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/Gate6Checklist.cs  | 14 +++++
+ .../Scripts/Aura/Gate6Checklist.cs.meta       |  2 +
+ .../Tests/EditMode/Gate6ChecklistTests.cs     | 15 ++++++
+ .../EditMode/Gate6ChecklistTests.cs.meta      |  2 +
+ .../concordia/gate-6-gate6-checklist.test.mjs | 52 +++++++++++++++++++
+ server/lib/concordia-gate6-checklist.js       | 50 ++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 142 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs.meta
+ create mode 100644 scripts/concordia/gate-6-gate6-checklist.test.mjs
+ create mode 100644 server/lib/concordia-gate6-checklist.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 1666981827..a9a51b21ec 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -686,6 +686,9 @@ namespace Concordia.Aura
+         /// <summary>cf.net.overflowInstances — MU-05 Overflow instances per cell. Default OFF.</summary>
+         public const string NetOverflowInstances = "cf.net.overflowInstances";
+ 
++        /// <summary>cf.net.gate6Checklist — GATE-6 M6 gate (QA-6) headless half. Default OFF.</summary>
++        public const string NetGate6Checklist = "cf.net.gate6Checklist";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -908,6 +911,7 @@ namespace Concordia.Aura
+             { SocialPartyDungeon, false },
+             { NetTwoClientTest, false },
+             { NetOverflowInstances, false },
++            { NetGate6Checklist, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs
+new file mode 100644
+index 0000000000..4d1f5d4e7a
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>GATE-6 M6 gate (QA-6) headless half mirror (server wins;
++    /// concordia-gate6-checklist.js). cf.net.gate6Checklist OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class Gate6Checklist
++    {
++        public const bool GatePassed = false; // headless half only
++        public static readonly string[] Outstanding =
++            { "unity-runner", "editmode-runner",
++              "production-capacity", "ramaj-judgement" };
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs.meta
+new file mode 100644
+index 0000000000..79677f3d94
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/Gate6Checklist.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: e09852ae27f6cc1255ecdfab8c696daf
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs
+new file mode 100644
+index 0000000000..cd63a6e4bf
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs
+@@ -0,0 +1,15 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>GATE-6 mirror. EditMode proof-blocked-runner.</summary>
++    public class Gate6ChecklistTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.IsFalse(Gate6Checklist.GatePassed);
++            Assert.AreEqual(4, Gate6Checklist.Outstanding.Length);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs.meta
+new file mode 100644
+index 0000000000..16347d116b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/Gate6ChecklistTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: ebffc8ef995b75d43627a8205ac2507d
+diff --git a/scripts/concordia/gate-6-gate6-checklist.test.mjs b/scripts/concordia/gate-6-gate6-checklist.test.mjs
+new file mode 100644
+index 0000000000..23d244cb6e
+--- /dev/null
++++ b/scripts/concordia/gate-6-gate6-checklist.test.mjs
+@@ -0,0 +1,52 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { evaluateGate6, GATE6_REQUIREMENTS } from "../../server/lib/concordia-gate6-checklist.js";
++import { runTwoClientScenario } from "../../server/lib/concordia-two-client-test.js";
++import { runLoadBots } from "../../server/lib/concordia-load-bots.js";
++describe("GATE-6 headless half", () => {
++  it("no evidence = honest missing list, gate not passed", () => {
++    const r = evaluateGate6();
++    assert.equal(r.headlessComplete,false);
++    assert.equal(r.gatePassed,false);
++    assert.equal(r.missingOrFailing.length, GATE6_REQUIREMENTS.length);
++  });
++  it("assembles reconnect/two-client/load from actual runs only", () => {
++    const two = runTwoClientScenario();
++    const load = runLoadBots({bots:10,ticks:2,seed:3});
++    const evidence = {
++      "MU-M10": {pass: two.ok, source:"runTwoClientScenario local TEST",
++        detail: two.steps.map((s)=>s.name+":"+(s.pass?"pass":"FAIL")).join(",")},
++      "RECONNECT": {pass: two.steps.find((s)=>s.name==="resume-no-duplicate").pass,
++        source:"MU-M10 resume step"},
++      "MU-01": {pass: load.ok && load.capacityClaim === null,
++        source:"runLoadBots local in-process",
++        detail: JSON.stringify(load.measured)},
++    };
++    const r = evaluateGate6({evidence});
++    assert.deepEqual(r.rows.filter((x)=>x.status==="pass-headless").map((x)=>x.id),
++      ["MU-01","MU-M10","RECONNECT"].sort((a,b)=>
++        GATE6_REQUIREMENTS.findIndex((q)=>q.id===a)-GATE6_REQUIREMENTS.findIndex((q)=>q.id===b)));
++    assert.equal(r.gatePassed,false);
++    assert.match(r.gateNote, /NOT claimed passed/);
++    console.log("GATE-6 assembled", JSON.stringify(evidence));
++  });
++  it("full headless evidence still does not claim gate passed", () => {
++    const evidence = Object.fromEntries(GATE6_REQUIREMENTS.map((q)=>
++      [q.id,{pass:true,source:"TEST record"}]));
++    const r = evaluateGate6({evidence});
++    assert.equal(r.headlessComplete,true);
++    assert.equal(r.gatePassed,false);
++    assert.ok(r.outstanding.length >= 4);
++  });
++  
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ NetGate6Checklist, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.net\.gate6Checklist': false/);
++  });
++});
+diff --git a/server/lib/concordia-gate6-checklist.js b/server/lib/concordia-gate6-checklist.js
+new file mode 100644
+index 0000000000..70ed8f12b1
+--- /dev/null
++++ b/server/lib/concordia-gate6-checklist.js
+@@ -0,0 +1,50 @@
++
++// GATE-6 M6 gate (QA-6) — HEADLESS HALF ONLY. Evaluates
++// evidence records supplied by the caller (from actual B15
++// test/load/two-client runs); it invents no evidence and a
++// missing record is a named FAIL, never a pass. Even with all
++// headless evidence green the gate is NOT claimed passed:
++// editor session, Unity runner legs, and Ramaj judgement are
++// labelled outstanding. Behind cf.net.gate6Checklist (OFF).
++export const GATE6_REQUIREMENTS = Object.freeze([
++  { id: "WF-09", label: "AOI interest management tests" },
++  { id: "WF-10", label: "movement authority tests" },
++  { id: "MU-M02", label: "remote players tests" },
++  { id: "MU-M03", label: "nameplates + report/block tests" },
++  { id: "MU-M04", label: "remote combat presentation tests" },
++  { id: "MU-M05", label: "chat panel tests" },
++  { id: "MU-M06", label: "party invite tests" },
++  { id: "MU-M07", label: "party HUD tests" },
++  { id: "MU-M09", label: "visibility + presence tests" },
++  { id: "MU-01", label: "load bots measured local run (capacity unclaimed)" },
++  { id: "MU-02", label: "anti-cheat basics tests" },
++  { id: "MU-M08", label: "party dungeon tests" },
++  { id: "MU-M10", label: "two-client automated server proof" },
++  { id: "MU-05", label: "overflow instances tests" },
++  { id: "RECONNECT", label: "reconnect/resume evidence (MU-M09+MU-M10)" },
++]);
++export const GATE6_OUTSTANDING = Object.freeze([
++  "Unity two-client rendering leg: proof-blocked-runner",
++  "EditMode C# mirrors: proof-blocked-runner",
++  "production capacity: not established by in-process MU-01 run",
++  "Ramaj gate judgement: not recorded",
++  "editor session (56 editor tickets are Ramaj seat): not claimed",
++]);
++export function evaluateGate6({ evidence = {} } = {}) {
++  const rows = GATE6_REQUIREMENTS.map((req) => {
++    const ev = evidence[req.id];
++    if (!ev) return { ...req, status: "missing",
++      detail: "no evidence record supplied" };
++    if (ev.pass !== true) return { ...req, status: "fail",
++      detail: ev.detail ?? "evidence record not passing" };
++    return { ...req, status: "pass-headless",
++      detail: ev.detail ?? null, source: ev.source ?? null };
++  });
++  const missing = rows.filter((r) => r.status !== "pass-headless");
++  return { gate: "GATE-6", headlessComplete: missing.length === 0,
++    gatePassed: false,
++    gateNote: "NOT claimed passed: headless half only; " +
++      GATE6_OUTSTANDING.join("; "),
++    rows, missingOrFailing: missing.map((r) => r.id),
++    outstanding: GATE6_OUTSTANDING.slice() };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 9ed5ae724c..68bad33b99 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -271,6 +271,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.social.partyDungeon': false, // MU-M08 Party dungeon
+   'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
+   'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
++  'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -494,6 +495,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
+   'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
+   'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
++  'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 330010ae5b..7edf4e7909 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -237,6 +237,7 @@ const EXPECTED_FLAGS = {
+   "cf.social.partyDungeon": false, // MU-M08
+   "cf.net.twoClientTest": false, // MU-M10
+   "cf.net.overflowInstances": false, // MU-05
++  "cf.net.gate6Checklist": false, // GATE-6
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+

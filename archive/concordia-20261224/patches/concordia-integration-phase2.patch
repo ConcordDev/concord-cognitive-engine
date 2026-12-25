@@ -1,0 +1,1482 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs
+new file mode 100644
+index 0000000000..17aecf9897
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs
+@@ -0,0 +1,97 @@
++using System;
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Concordia.Aura
++{
++    /// <summary>
++    /// Concordia integration Phase 2 (B8 hub/world + B9 economy/housing/
++    /// lens portals): descriptors for all 31 Phase-2 Aura classes (28 wire
++    /// + 3 library-by-design). Every Probe actually invokes class
++    /// behaviour with safe probe inputs (static method call or const/
++    /// property read) — typeof-only descriptors do not count. Probes run
++    /// only from ConcordiaAuraComposition.OnHello when the descriptor
++    /// flag is on; library descriptors are listed, never probed as
++    /// gameplay. Economy probes are predicates/labels only: no probe
++    /// trades, spends, or moves Concord Coin (money off, CC record-only;
++    /// Sparks settlement is server-side). Licence probes pin the refused
++    /// side (blocked_pending never placeable/tradeable). WoundStates
++    /// probe uses safest inputs (full hp, hub zone, gore off) so a probe
++    /// can never present gore. Flag per descriptor verified against
++    /// ConcordiaFlags constants + server hello flags.
++    /// Vendor/Storefront panels keep their Phase-1 descriptors (Enabled
++    /// gate) and EnsurePanels wiring — not duplicated here. Their route
++    /// wiring (VendorPanel GET /api/npc-shop/catalog + Sparks buy route;
++    /// StorefrontPanel creative-marketplace routes, record-only status)
++    /// is pinned structurally in integration-phase2.test.mjs, and
++    /// RefreshPanelsOnHello below is their flag-gated refresh trigger.
++    /// </summary>
++    public static partial class ConcordiaAuraComposition
++    {
++        /// <summary>Flag-gated vendor/storefront refresh, called from
++        /// OnHello after the server-advertised flags are applied (hello
++        /// arrives post-auth, so this never fires a pre-auth request).
++        /// EnsurePanels first covers flags that only turned on at hello
++        /// (HUD Awake ran while defaults were still off). Each panel's
++        /// Refresh re-checks its own flag and reports an honest status
++        /// on failure; storefront browse is all-creators (null) until a
++        /// UI picks a creator, and its status stays record-only while
++        /// money is off. No panel exists and nothing is fetched while
++        /// both flags are off.</summary>
++        static partial void RefreshPanelsOnHello()
++        {
++            var vendors = ConcordiaFlags.On(ConcordiaFlags.EconVendors);
++            var stores = ConcordiaFlags.On(ConcordiaFlags.EconStores);
++            if (!vendors && !stores) return;
++            var hud = UnityEngine.Object.FindObjectOfType<ConcordiaHUD>();
++            if (hud != null) EnsurePanels(hud.gameObject);
++            if (vendors)
++            {
++                var panel = UnityEngine.Object.FindObjectOfType<VendorPanel>();
++                if (panel != null) _ = panel.Refresh();
++            }
++            if (stores)
++            {
++                var panel = UnityEngine.Object.FindObjectOfType<StorefrontPanel>();
++                if (panel != null) _ = panel.Refresh(null);
++            }
++        }
++
++        static partial void AddPhase2(List<Descriptor> systems)
++        {
++            // B8 hub / world
++            systems.Add(D("CP-W04", ConcordiaFlags.HubAcademyObservatory, typeof(AcademyObservatory), () => AcademyObservatory.StatusFor("lens_portal", "research") + "|" + AcademyObservatory.AcademyBuildings + "|" + AcademyObservatory.ObservatoryBuildings, false)); // AcademyObservatory cf.hub.academyObservatory
++            systems.Add(D("WF-W11", ConcordiaFlags.HubCrownRoads, typeof(CrownRoads), () => CrownRoads.TravelSecondsEstimate(100) + "|" + CrownRoads.SpeedTuningPending, false)); // CrownRoads cf.hub.crownRoads
++            systems.Add(D("AN-09", ConcordiaFlags.AnimEmotes, typeof(Emotes), () => Emotes.MappedEmotes + "/" + Emotes.NamedGaps + "|" + Emotes.CooldownMsProposal + "|" + Emotes.CooldownTuningPending, false)); // Emotes cf.anim.emotes
++            systems.Add(D("AR-12", ConcordiaFlags.AssetsFamilyResolver, typeof(FamilyResolver), () => FamilyResolver.Resolvable("tradeable") + "|" + FamilyResolver.Resolvable("blocked_pending") + "|" + FamilyResolver.CatalogRows, false)); // FamilyResolver cf.assets.familyResolver
++            systems.Add(D("WF-12", ConcordiaFlags.HubGateTransition, typeof(GateTransition), () => GateTransition.SereAllowed(false) + "|" + GateTransition.StageFraction(2, 4) + "|" + GateTransition.CanonWorldCount + "|" + GateTransition.SereWorldId, false)); // GateTransition cf.hub.gateTransition
++            systems.Add(D("PF-06", ConcordiaFlags.PerfHeapDownloadBudget, typeof(HeapDownloadBudget), () => HeapDownloadBudget.FitsDownload(0) + "|" + HeapDownloadBudget.HeapCapBytes + "|" + HeapDownloadBudget.HeapStatus, true)); // HeapDownloadBudget cf.perf.heapDownloadBudget
++            systems.Add(D("CP-08", ConcordiaFlags.HubHubkitFamilies, typeof(HubKitFamilies), () => HubKitFamilies.StaysBlocked("blocked_pending") + "|" + HubKitFamilies.CatalogHubKitRows + "|" + HubKitFamilies.UnknownFamily, false)); // HubKitFamilies cf.hub.hubkitFamilies
++            systems.Add(D("CP-W05", ConcordiaFlags.HubIndustrialDistricts, typeof(IndustrialDistricts), () => IndustrialDistricts.IndustrialBuildings + "|" + IndustrialDistricts.RiversideBuildings + "|" + IndustrialDistricts.LandingPads + "|" + IndustrialDistricts.CreativeDesignClass, false)); // IndustrialDistricts cf.hub.industrialDistricts
++            systems.Add(D("CP-W03", ConcordiaFlags.HubMarketPlaza, typeof(MarketPlazaAnchors), () => MarketPlazaAnchors.FreeAnchors(0) + "|" + MarketPlazaAnchors.MarketAnchors + "|" + MarketPlazaAnchors.PlazaAnchors + "|" + MarketPlazaAnchors.MoneyMoved, false)); // MarketPlazaAnchors cf.hub.marketPlaza
++            systems.Add(D("AN-02", ConcordiaFlags.AnimNpcBodies, typeof(NpcBodies), () => NpcBodies.CharacterRows + "|" + NpcBodies.LicenseClass + "|" + NpcBodies.RawBytesCommitted, false)); // NpcBodies cf.anim.npcBodies
++            systems.Add(D("CP-06", ConcordiaFlags.HubOrganicPlacement, typeof(OrganicPlacement), () => OrganicPlacement.StemSeed("flora_hub_rose") + "|" + OrganicPlacement.CensusTotal + "|" + OrganicPlacement.CensusRuled, false)); // OrganicPlacement cf.hub.organicPlacement
++            systems.Add(D("PF-P08", ConcordiaFlags.PerfRendererReduction, typeof(RendererReduction), () => RendererReduction.EstimatedAfter(10, 2) + "|" + RendererReduction.IsCandidate(1) + "|" + RendererReduction.Web2RendererCap, true)); // RendererReduction cf.perf.rendererReduction
++            systems.Add(D("PF-P09", ConcordiaFlags.PerfSkinnedLod, typeof(SkinnedLod), () => SkinnedLod.TierFor(60, SkinnedLod.Web2L3M, SkinnedLod.Web2L2M) + "|" + SkinnedLod.Web2MaxSkinned, false)); // SkinnedLod cf.perf.skinnedLod
++            systems.Add(D("PF-05", ConcordiaFlags.PerfThreadsSpike, typeof(ThreadsSpike), () => ThreadsSpike.ModeFor(false, false) + "|" + ThreadsSpike.WiredIntoServer + "|" + ThreadsSpike.Coop, true)); // ThreadsSpike cf.perf.threadsSpike
++            systems.Add(D("PF-04", ConcordiaFlags.PerfWebgpuSpike, typeof(WebgpuSpike), () => WebgpuSpike.ProfileFor(false) + "|" + WebgpuSpike.FallbackProfile + "|" + WebgpuSpike.PerfStatus, false)); // WebgpuSpike cf.perf.webgpuSpike
++            systems.Add(D("AU-W31", ConcordiaFlags.HubWorldMap, typeof(WorldMap), () => WorldMap.ProjectU(0, -100, 100) + "|" + WorldMap.BearingDeg(0, 5) + "|" + WorldMap.LayoutPositions, false)); // WorldMap cf.hub.worldMap
++            // B9 economy / housing / lens portals
++            systems.Add(D("SY-G17", ConcordiaFlags.HudCaravanTrade, typeof(CaravanTradeHud), () => CaravanTradeHud.StateFor(0.5) + "|" + CaravanTradeHud.TradeCurrency, false)); // CaravanTradeHud cf.hud.caravanTrade
++            systems.Add(D("CI-05", ConcordiaFlags.EconomyDtuWorldObjects, typeof(DtuWorldObjects), () => DtuWorldObjects.LicencePlaceable("tradeable", false) + "|" + DtuWorldObjects.LicencePlaceable("blocked_pending", false) + "|" + DtuWorldObjects.LicencePlaceable("in_game_only", true), false)); // DtuWorldObjects cf.economy.dtuWorldObjects
++            systems.Add(D("CI-G16", ConcordiaFlags.EconomyDualWalletHud, typeof(DualWalletHud), () => DualWalletHud.SpendAllowed("sparks") + "|" + DualWalletHud.SpendAllowed("concord_coin") + "|" + DualWalletHud.ConcordCoinSpendableInWorld, false)); // DualWalletHud cf.economy.dualWalletHud
++            systems.Add(D("CI-06", ConcordiaFlags.EconomyEvoAssetProvenance, typeof(EvoAssetProvenance), () => EvoAssetProvenance.KnownKind("craft") + "|" + EvoAssetProvenance.Tradeable("blocked_pending") + "|" + EvoAssetProvenance.Minted, false)); // EvoAssetProvenance cf.economy.evoAssetProvenance
++            systems.Add(D("CI-11", ConcordiaFlags.EconomyLensDistricts, typeof(LensDistricts), () => LensDistricts.TransitionAllowed(true, 5, 5) + "|" + LensDistricts.TransitionAllowed(false, 99, 0), false)); // LensDistricts cf.economy.lensDistricts
++            systems.Add(D("SY-02", ConcordiaFlags.PlayProgressionPresentation, typeof(ProgressionPresentation), () => ProgressionPresentation.LevelUp(2, 3, "server") + "|" + ProgressionPresentation.LevelUp(2, 99, "client"), false)); // ProgressionPresentation cf.play.progressionPresentation
++            systems.Add(D("AU-P14", ConcordiaFlags.AudioReducedMotionAudit, typeof(ReducedMotionAudit), () => ReducedMotionAudit.Gate(true, "anim", "static") + "|" + ReducedMotionAudit.Guarded("reducedMotion ? 0 : 1"), false)); // ReducedMotionAudit cf.audio.reducedMotionAudit
++            systems.Add(D("AD-A26", ConcordiaFlags.StandingEffects, typeof(ReputationEffects), () => ReputationEffects.PriceModifier("neutral") + "|" + ReputationEffects.PriceModifier("hated"), false)); // ReputationEffects cf.standing.effects
++            systems.Add(D("CI-15", ConcordiaFlags.EconomyServicesSparks, typeof(ServicesSparks), () => ServicesSparks.RewardIsSparks("quest_reward") + "|" + ServicesSparks.CcTerritory("creator_storefront"), false)); // ServicesSparks cf.economy.servicesSparks
++            systems.Add(D("CI-07", ConcordiaFlags.EconomySpellbookDtu, typeof(SpellbookDtu), () => SpellbookDtu.CanUse("a", "a", true) + "|" + SpellbookDtu.CanUse("a", "b", true) + "|" + SpellbookDtu.SellMoneyMoved, false)); // SpellbookDtu cf.economy.spellbookDtu
++            systems.Add(D("AU-P12", ConcordiaFlags.AudioSubtitles, typeof(SubtitlesTextScale), () => SubtitlesTextScale.ClampTextScale(3) + "|" + SubtitlesTextScale.DurationMs(500) + "|" + SubtitlesTextScale.TextScaleMax, false)); // SubtitlesTextScale cf.audio.subtitles
++            systems.Add(D("AU-P05", ConcordiaFlags.AudioUiSounds, typeof(UiSounds), () => UiSounds.KnownCue("ui:click") + "|" + UiSounds.Gain(false, false, 1, 1) + "|" + UiSounds.MissingNote, false)); // UiSounds cf.audio.uiSounds
++            systems.Add(D("CI-G15", ConcordiaFlags.EconomyWorldMarketScreen, typeof(WorldMarketScreen), () => WorldMarketScreen.CurrencyLabel + "|" + WorldMarketScreen.Affordable(null, 10), false)); // WorldMarketScreen cf.economy.worldMarketScreen
++            systems.Add(D("CI-02", ConcordiaFlags.EconomyWorldMarketSparks, typeof(WorldMarketSparks), () => WorldMarketSparks.CanTrade(true, true, "sparks") + "|" + WorldMarketSparks.CcRefused("concord_coin") + "|" + WorldMarketSparks.Currency, false)); // WorldMarketSparks cf.economy.worldMarketSparks
++            systems.Add(D("MA-03", ConcordiaFlags.MatureWoundStates, typeof(WoundStates), () => WoundStates.StateFor(100, 100) + "|" + WoundStates.GoreAllowed("concordia-hub", false, false, "off") + "|" + WoundStates.CriticalBelow, false)); // WoundStates cf.mature.woundStates
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs.meta
+new file mode 100644
+index 0000000000..31dbe96853
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.Phase2.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: ae2b8beec87ae9df78f2d01387820937
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+index 9822440580..a3b1cd249a 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaAuraComposition.cs
+@@ -34,6 +34,9 @@ namespace Concordia.Aura
+         static partial void AddPhase2(List<Descriptor> systems);
+         static partial void AddPhase3(List<Descriptor> systems);
+         static partial void AddPhase4(List<Descriptor> systems);
++        // Phase 2: flag-gated vendor/storefront refresh after hello flags
++        // are applied (post-auth); elided if the Phase 2 file is absent.
++        static partial void RefreshPanelsOnHello();
+ 
+         public static List<Descriptor> All()
+         {
+@@ -65,6 +68,7 @@ namespace Concordia.Aura
+             LastEnabledCount = enabled;
+             LastSnapshotLine = "aura " + enabled + "/" + systems.Count + " systems on"
+                 + (failed > 0 ? " (" + failed + " probe-failed)" : "");
++            RefreshPanelsOnHello();
+             return LastSnapshotLine;
+         }
+ 
+diff --git a/scripts/concordia/integration-phase1.test.mjs b/scripts/concordia/integration-phase1.test.mjs
+index 1408edad32..a9446e886b 100644
+--- a/scripts/concordia/integration-phase1.test.mjs
++++ b/scripts/concordia/integration-phase1.test.mjs
+@@ -208,7 +208,8 @@ const CASES = {
+ };
+ 
+ test("catalog covers exactly the 37 Phase-1 wire systems with verified flags", () => {
+-  const catalog = concordiaSystemCatalog();
++  // Later phases register alongside Phase 1; scope to the phase subset.
++  const catalog = concordiaSystemCatalog().filter((s) => s.phase === 1);
+   assert.equal(catalog.length, 37);
+   assert.deepEqual(catalog.map((s) => s.id).sort(),
+     Object.keys(CASES).sort());
+@@ -221,7 +222,7 @@ test("catalog covers exactly the 37 Phase-1 wire systems with verified flags", (
+ });
+ 
+ test("every system flag-off dispatch refuses flag_off", async () => {
+-  for (const s of concordiaSystemCatalog()) {
++  for (const s of concordiaSystemCatalog().filter((x) => x.phase === 1)) {
+     const res = await dispatchConcordiaSystem({
+       userId: "TEST-flag-off", worldId: "TEST-world",
+       system: s.id, action: s.actions[0], input: {}, flags: {} });
+diff --git a/scripts/concordia/integration-phase2.test.mjs b/scripts/concordia/integration-phase2.test.mjs
+new file mode 100644
+index 0000000000..ff8a026b50
+--- /dev/null
++++ b/scripts/concordia/integration-phase2.test.mjs
+@@ -0,0 +1,558 @@
++// Concordia integration Phase 2 pin: every Phase-2 wire system (B8
++// hub/world + B9 economy/housing/lens portals) is reachable through the
++// real consumer dispatch (flag-off refuses, flag-on executes real module
++// behaviour on TEST input derived from the per-ticket pins / real hub
++// content), money/licence/housing-null/identity-spoof refusals are
++// pinned, hub+economy+housing/lens run through the real gateway
++// websocket concordia:system path, and the C# Phase-2 composition
++// covers all 31 inventory classes with behaviour-invoking probes plus
++// the vendor/storefront panel route wiring (structural; EditMode/
++// runner/editor proof is proof-blocked, not claimed here).
++// TEST data only: in-memory db, TEST users/listings; no live balances.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import http from "node:http";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { Database, serverDep } from "./test-deps.mjs";
++import {
++  concordiaSystemCatalog, dispatchConcordiaSystem,
++} from "../../server/lib/concordia-integration-index.js";
++import { mountGodotGateway } from "../../server/lib/godot-gateway.js";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const AURA = path.join(ROOT,
++  "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura");
++
++// TEST db, CI-02/CI-15 pin shapes (users/sparks_ledger/world_market/
++// player_inventory). concordia_credits 777 must never move.
++function testDb() {
++  const db = new Database(":memory:");
++  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, sparks INTEGER,
++      concordia_credits INTEGER);
++    CREATE TABLE sparks_ledger (id TEXT, user_id TEXT, delta INTEGER,
++      reason TEXT, world_id TEXT);
++    CREATE TABLE world_market (world_id TEXT, resource_id TEXT,
++      base_price INTEGER, supply_count INTEGER, demand_count INTEGER);
++    CREATE TABLE player_inventory (id TEXT, user_id TEXT, item_type TEXT,
++      item_id TEXT, item_name TEXT, quantity INTEGER, quality INTEGER);
++    INSERT INTO users VALUES ('TEST-u', 1000, 777);
++    INSERT INTO users VALUES ('TEST-gateway', 1000, 777);
++    INSERT INTO world_market VALUES ('TEST-world','iron',10,200,10);`);
++  return db;
++}
++const ccOf = (db, id = "TEST-u") => db.prepare(
++  "SELECT concordia_credits c FROM users WHERE id = ?").get(id).c;
++const sparksOf = (db, id = "TEST-u") => db.prepare(
++  "SELECT sparks s FROM users WHERE id = ?").get(id).s;
++
++const gear = { id: "TEST-sword", current_durability: 20,
++  max_durability: 100, item_level: 5 };
++const book = { id: "book-1", ownerId: "TEST-spellbook-dtu",
++  meta: { license_class: "tradeable" },
++  data: { spells: [{ id: "dtu_lattice_arc_v1", resource_bar: "mana",
++    bar_cost: 18, range_m: 14 }] } };
++
++// id -> { flag (verified vs hello/header/ConcordiaFlags), user?, steps }
++const CASES = {
++  "emotes": { flag: "cf.anim.emotes", steps: [
++    ["perform", { emote: "wave", nowMs: 0 }],
++    ["deliver", { recipientIds: ["a", "b"],
++      safety: { b: { blocked: ["TEST-emotes"] } } }]] },
++  "hub-towns": { flag: "cf.hub.towns", steps: [["derive", {}]] },
++  "hub-zones": { flag: "cf.hub.zones", steps: [
++    ["registry", {}], ["combat", { x: 60, z: 40 }],
++    ["district", { x: 104, z: -56 }]] },
++  "industrial-districts": { flag: "cf.hub.industrialDistricts", steps: [
++    ["anchors", {}]] },
++  "market-plaza-anchors": { flag: "cf.hub.marketPlaza", steps: [
++    ["anchors", {}],
++    ["assign", { anchorId: "anchor:service-market",
++      occupantId: "merchant_01", kind: "stall" }],
++    ["capacity", {}], ["release", { anchorId: "anchor:service-market" }]] },
++  "travel-book": { flag: "cf.hub.travelBook", steps: [
++    ["discover", { worldId: "tunya", nowMs: 1000 }], ["book", {}],
++    ["isDiscovered", { worldId: "tunya" }]] },
++  "world-map": { flag: "cf.hub.worldMap", steps: [
++    ["bounds", {}], ["project", { x: 0, z: 0 }],
++    ["markers", { discoveredGates: [{ worldId: "tunya" }],
++      gatePositions: { tunya: { x: 10, z: 20 } },
++      questMarkers: [{ id: "q1", position: { x: 1, z: 2 } }] }],
++    ["minimap", { player: { x: 0, z: 0 }, target: { x: 30, z: 40 },
++      radiusM: 10 }]] },
++  "caravan-trade-hud": { flag: "cf.hud.caravanTrade", steps: [
++    ["hud", { fromId: "concordia-hub:plaza", toId: "concordia-hub:market",
++      progress: 0.5,
++      cargo: [{ itemId: "iron", quantity: 3, priceSparks: 10 }] }],
++    ["summary", { cargo: [{ itemId: "iron", quantity: 3, priceSparks: 10 },
++      { itemId: "mystery", quantity: 1 }] }]] },
++  "dtu-world-objects": { flag: "cf.economy.dtuWorldObjects", steps: [
++    ["describe", { dtu: { id: "dtu-1", title: "Chair",
++        meta: { license_class: "tradeable", kind: "furniture" } },
++      anchorId: "anchor:stall-1", anchorIds: ["anchor:stall-1"] }],
++    ["describeMany", { dtus: [{ id: "dtu-1",
++      meta: { license_class: "tradeable" } }] }]] },
++  "dual-wallet-hud": { flag: "cf.economy.dualWalletHud", steps: [
++    ["derive", { sparks: 100, concordCoinRecord: 50 }],
++    ["spendDecision", { currency: "sparks", amount: 40, sparks: 100 }]] },
++  "evo-asset-provenance": { flag: "cf.economy.evoAssetProvenance", steps: [
++    ["record", { event: { kind: "craft", itemId: "sword-1",
++      recipeId: "recipe-iron-sword", meta: { license_class: "tradeable" } } }],
++    ["records", { events: [{ kind: "loot", itemId: "fang-1",
++      speciesId: "wolf", meta: { license_class: "tradeable" } }] }]] },
++  "housing": { flag: "cf.economy.housing", steps: [
++    ["descriptor", { house: { id: "ph_1", user_id: "TEST-housing",
++      world_id: "concordia-hub", name: "TEST House",
++      visibility: "friends", district_id: "concordia-hub:plaza" } }],
++    ["access", { house: { id: "ph_1", user_id: "TEST-housing",
++      visibility: "private", district_id: "concordia-hub:plaza" } }],
++    ["summary", { houses: [{ id: "ph_1", user_id: "TEST-housing",
++      visibility: "public", district_id: "concordia-hub:plaza" }] }]] },
++  "lens-districts": { flag: "cf.economy.lensDistricts", steps: [
++    ["registry", {}],
++    ["transition", { lensId: "studio", skillLevel: 0 }]] },
++  "progression-presentation": { flag: "cf.play.progressionPresentation",
++    steps: [["events", {
++      before: [{ skillId: "blade", totalExp: 0, source: "server" }],
++      after: [{ skillId: "blade", totalExp: 1000, source: "server" }] }]] },
++  "reputation-effects": { flag: "cf.standing.effects", steps: [
++    ["effects", { tier: "honored" }],
++    ["price", { priceSparks: 100, tier: "honored" }],
++    ["gate", { tier: "honored", requiredTier: "neutral" }]] },
++  "services-sparks": { flag: "cf.economy.servicesSparks", user: "TEST-u",
++    steps: [
++      ["quote", { item: gear }],
++      ["repair", { item: gear }],
++      ["classify", { origin: "quest_reward" }],
++      ["award", { origin: "quest_reward", amount: 10 }]] },
++  "skill-sheet": { flag: "cf.play.skillSheet", steps: [
++    ["sheet", { skillRows: [{ id: "blade", name: "Blade" }],
++      expBySkill: { blade: 1000 },
++      combatEvents: [{ kind: "combat:hit", payload: { eventId: "e1",
++        attackerId: "TEST-skill-sheet", victimId: "npc", damage: 12,
++        skillId: "blade" } }] }]] },
++  "spellbook-dtu": { flag: "cf.economy.spellbookDtu", steps: [
++    ["publish", { dtu: book }],
++    ["sell", { dtu: book, price: 0 }],
++    ["use", { dtu: book, spellId: "dtu_lattice_arc_v1" }]] },
++  "standing-panel": { flag: "cf.standing.panel", steps: [
++    ["panel", {}], ["country", { countryId: "TEST-no-such-country" }]] },
++  "ui-sounds": { flag: "cf.audio.uiSounds", steps: [
++    ["resolve", { eventKind: "ui:click" }], ["inventory", {}]] },
++  "world-market-screen": { flag: "cf.economy.worldMarketScreen", steps: [
++    ["screen", { sparksBalance: 100 }], ["summary", { sparksBalance: 100 }]] },
++  "world-market-sparks": { flag: "cf.economy.worldMarketSparks",
++    user: "TEST-u", steps: [
++      ["list", {}], ["quote", { resourceId: "iron", quantity: 2 }],
++      ["buy", { resourceId: "iron", quantity: 1 }],
++      ["sell", { resourceId: "iron", quantity: 1 }]] },
++};
++
++test("catalog: exactly 22 Phase-2 systems with verified flags (Phase 1 still 37)", () => {
++  const catalog = concordiaSystemCatalog();
++  const phase2 = catalog.filter((s) => s.phase === 2);
++  assert.equal(phase2.length, 22);
++  assert.deepEqual(phase2.map((s) => s.id).sort(), Object.keys(CASES).sort());
++  assert.equal(catalog.filter((s) => s.phase === 1).length, 37);
++  for (const s of phase2) {
++    assert.equal(s.flag, CASES[s.id].flag, `${s.id} flag`);
++    assert.ok(s.ticket, s.id);
++    assert.ok(s.actions.length >= 1, s.id);
++  }
++  // Library rows never registered.
++  for (const id of ["heap-download-budget", "renderer-reduction",
++    "threads-spike", "webgpu-spike"])
++    assert.ok(!catalog.some((s) => s.id === id), id);
++});
++
++test("every Phase-2 system flag-off dispatch refuses flag_off", async () => {
++  for (const s of concordiaSystemCatalog().filter((x) => x.phase === 2)) {
++    const res = await dispatchConcordiaSystem({
++      userId: "TEST-flag-off", worldId: "TEST-world",
++      system: s.id, action: s.actions[0], input: {}, flags: {} });
++    assert.equal(res.ok, false, s.id);
++    assert.equal(res.reason, "flag_off", s.id);
++    assert.equal(res.flag, s.flag, s.id);
++  }
++});
++
++test("every Phase-2 system flag-on representative operation executes real behaviour", async () => {
++  const db = testDb();
++  try {
++    for (const [id, c] of Object.entries(CASES)) {
++      let last = null;
++      for (const [action, input] of c.steps) {
++        last = await dispatchConcordiaSystem({
++          db, userId: c.user ?? `TEST-${id}`, worldId: "TEST-world",
++          system: id, action, input, flags: { [c.flag]: true } });
++        assert.notEqual(last.reason, "unknown_system", `${id}.${action}`);
++        assert.notEqual(last.reason, "unknown_action", `${id}.${action}`);
++        assert.notEqual(last.reason, "flag_off", `${id}.${action}`);
++        assert.notEqual(last.reason, "system_failed",
++          `${id}.${action}: ${last.error ?? ""}`);
++        assert.equal(last.ok, true,
++          `${id}.${action} expected ok, got ${JSON.stringify(last)}`);
++      }
++      assert.ok(last, id);
++    }
++    // Sparks settled on TEST rows only; CC column never moved.
++    assert.equal(ccOf(db), 777);
++  } finally { db.close(); }
++});
++
++test("money/licence/housing-null/identity-spoof refusals pinned", async () => {
++  const db = testDb();
++  const d = (system, action, input = {}, userId = "TEST-u", useDb = db) =>
++    dispatchConcordiaSystem({ db: useDb, userId, worldId: "TEST-world",
++      system, action, input, flags: { [CASES[system].flag]: true } });
++  try {
++    // CC refused everywhere, ccMoved 0, legacy CC balance untouched.
++    for (const currency of ["cc", "concord_coin", "concordia_credits"]) {
++      const r = await d("world-market-sparks", "buy",
++        { resourceId: "iron", currency });
++      assert.equal(r.ok, false, currency); assert.equal(r.ccMoved, 0);
++    }
++    assert.equal((await d("dual-wallet-hud", "spendDecision",
++      { currency: "concord_coin", amount: 5, sparks: 100,
++        concordCoinRecord: 999 })).reason, "cc-never-spendable-in-world");
++    assert.equal((await d("reputation-effects", "price",
++      { priceSparks: 100, tier: "honored", currency: "concord_coin" }))
++      .reason, "cc-price-refused-sparks-only");
++    const caravan = await d("caravan-trade-hud", "summary", { cargo: [
++      { itemId: "gem", quantity: 1, priceSparks: 5,
++        currency: "concord_coin" }] });
++    assert.equal(caravan.refused.length, 1); assert.equal(caravan.ccMoved, 0);
++    assert.equal(caravan.empty, true); // honest empty, no invented cargo
++    const sale = await d("services-sparks", "classify",
++      { origin: "user_dtu_sale" });
++    assert.equal(sale.ok, false); assert.equal(sale.recordOnly, true);
++    const before = sparksOf(db);
++    assert.equal((await d("services-sparks", "award",
++      { origin: "creator_storefront", amount: 50 })).ok, false);
++    assert.equal(sparksOf(db), before); // CC-territory award moved nothing
++    assert.equal(ccOf(db), 777);
++
++    // Unlisted/unpriced never gets a fallback price.
++    assert.equal((await d("world-market-sparks", "buy",
++      { resourceId: "unobtainium" })).reason,
++      "not-listed-here-no-fallback-price");
++    assert.equal((await d("world-market-screen", "screen",
++      { market: { listings: [{ resourceId: "iron" }] } })).reason,
++      "invalid_listing_row");
++    const emptyScreen = await d("world-market-screen", "screen", {},
++      "TEST-u", null);
++    assert.equal(emptyScreen.ok, true); assert.equal(emptyScreen.empty, true);
++    assert.equal(emptyScreen.source, "none-honest-empty");
++
++    // Licence gate: blocked_pending / raw Mixamo in_game_only / unknown
++    // never tradeable or placeable, on every exchange-adjacent path.
++    const raw = { id: "raw", meta: { source: "mixamo", file: "x.fbx" },
++      data: book.data };
++    assert.equal((await d("spellbook-dtu", "sell",
++      { dtu: raw, price: 10 })).reason, "LICENSE_IN_GAME_ONLY");
++    const blockedPub = await d("spellbook-dtu", "publish",
++      { dtu: { id: "b", meta: { license_class: "blocked_pending" },
++        data: book.data } });
++    assert.equal(blockedPub.ok, false);
++    assert.equal(blockedPub.reason, "licence-blocked_pending-not-tradeable");
++    assert.equal((await d("spellbook-dtu", "sell",
++      { dtu: { id: "b", meta: { license_class: "blocked_pending" },
++        data: book.data }, price: 10 })).reason,
++      "licence-blocked_pending-not-tradeable");
++    assert.equal((await d("spellbook-dtu", "sell",
++      { dtu: { id: "u", meta: {}, data: book.data }, price: 10 })).ok,
++      false); // unknown licence never sells either
++    assert.match((await d("dtu-world-objects", "describe",
++      { dtu: { id: "m", meta: { source: "mixamo", file: "hero.fbx" } } }))
++      .reason, /mixamo/);
++    assert.match((await d("dtu-world-objects", "describe",
++      { dtu: { id: "b", meta: { license_class: "blocked_pending" } } }))
++      .reason, /blocked/);
++    assert.match((await d("dtu-world-objects", "describe",
++      { dtu: { id: "u", meta: {} } })).reason, /unknown/);
++    const evo = await d("evo-asset-provenance", "record", { event:
++      { kind: "loot", itemId: "x", deathId: "d1", actorId: "spoof",
++        meta: { license_class: "blocked_pending" } } });
++    assert.equal(evo.record.tradeable, false);
++    assert.equal(evo.record.actorId, "TEST-u"); // actor forced from ctx
++    assert.equal(evo.record.minted, false);
++
++    // Identity spoofing: payload buyer/visitor/sender never trusted.
++    const sell = await d("spellbook-dtu", "sell",
++      { dtu: { ...book, ownerId: "someone" }, buyerId: "victim", price: 50 });
++    assert.equal(sell.buyerId, "TEST-u");
++    assert.equal(sell.status, "recorded_money_off");
++    assert.equal(sell.ccMoved, 0); assert.equal(sell.moneyMoved, 0);
++    const free = await d("spellbook-dtu", "sell",
++      { dtu: book, price: 0 }, "TEST-spellbook-dtu");
++    assert.equal(free.status, "recorded_free"); // price-0 stays valid
++    const denied = await d("housing", "access", { visitorId: "owner-1",
++      house: { id: "h1", user_id: "owner-1", visibility: "private",
++        district_id: "concordia-hub:plaza" } });
++    assert.equal(denied.ok, false); assert.equal(denied.access, "denied");
++    const buy = await d("world-market-sparks", "buy",
++      { resourceId: "iron", quantity: 1, userId: "victim" });
++    assert.equal(buy.ok, true);
++    assert.equal(db.prepare(
++      "SELECT COUNT(*) n FROM player_inventory WHERE user_id='victim'")
++      .get().n, 0);
++    assert.equal(ccOf(db), 777);
++
++    // Housing rent/upkeep stay null honest (no substrate system).
++    const desc = await d("housing", "descriptor", { house:
++      { id: "h1", user_id: "owner-1", visibility: "friends",
++        district_id: "concordia-hub:plaza" } });
++    assert.equal(desc.house.rent, null);
++    assert.equal(desc.house.upkeepSparks, null);
++    assert.match(desc.house.rentReason, /none-invented/);
++    assert.equal(desc.house.townAnchored, true);
++    const summary = await d("housing", "summary", { houses: [] });
++    assert.equal(summary.empty, true); assert.equal(summary.rentTotal, null);
++
++    // Lens portal: unknown lens refused; skill gate from portal row.
++    assert.equal((await d("lens-districts", "transition",
++      { lensId: "not-a-real-lens-xyz", skillLevel: 99 })).reason,
++      "lens-not-in-registry");
++    const registry = await d("lens-districts", "registry");
++    const gated = registry.portals.find((p) => p.requiredSkillLevel > 0);
++    assert.ok(gated, "a skill-gated portal row exists");
++    assert.equal((await d("lens-districts", "transition",
++      { lensId: gated.lensId, skillLevel: 0 })).reason,
++      "skill-level-too-low");
++    assert.equal((await d("lens-districts", "transition",
++      { lensId: gated.lensId,
++        skillLevel: gated.requiredSkillLevel })).ok, true);
++
++    // Reputation: missing tier = neutral-labelled, modifier exactly the
++    // module's; hated refuses the vendor outright.
++    const neutral = await d("reputation-effects", "price",
++      { priceSparks: 100 });
++    assert.equal(neutral.tier, "neutral");
++    assert.equal(neutral.modifierApplied, 1);
++    assert.equal(neutral.priceSparks, 100);
++    assert.equal((await d("reputation-effects", "price",
++      { priceSparks: 100, tier: "hated" })).reason,
++      "vendor-refuses-hated-standing");
++
++    // DB systems refuse honestly with no db; standing no-record is
++    // score-null neutral-labelled, never invented.
++    for (const [system, action, input] of [
++      ["world-market-sparks", "list", {}],
++      ["services-sparks", "award", { origin: "quest_reward", amount: 5 }],
++      ["services-sparks", "repair", { item: gear }],
++    ]) {
++      const r = await d(system, action, input, "TEST-u", null);
++      assert.equal(r.ok, false, system);
++      assert.equal(r.reason, "db_unavailable", system);
++    }
++    const panel = await d("standing-panel", "panel");
++    assert.ok(panel.count > 0);
++    assert.equal(panel.recorded, 0);
++    assert.equal(panel.rows[0].score, null);
++    assert.equal(panel.rows[0].label, "no-record-neutral-labelled");
++    assert.equal(panel.rows[0].invented, false);
++
++    // Hub honest states: emote gap named, cooldown enforced, unknown
++    // travel world refused, empty markers honest, sanctuary combat
++    // refused with gore suppressed.
++    assert.equal((await d("emotes", "perform",
++      { emote: "hug", nowMs: 0 }, "TEST-emote-gap")).reason,
++      "emote-gap-no-clip");
++    await d("emotes", "perform", { emote: "wave", nowMs: 0 }, "TEST-cd");
++    assert.equal((await d("emotes", "perform",
++      { emote: "wave", nowMs: 10 }, "TEST-cd")).reason, "emote-cooldown");
++    assert.equal((await d("travel-book", "discover",
++      { worldId: "nope-world" })).reason, "unknown-world");
++    const markers = await d("world-map", "markers");
++    assert.equal(markers.empty, true); assert.equal(markers.count, 0);
++    // Hub zones are concordia-hub zones: gore suppression is scoped to
++    // that world, so dispatch there (TEST-world would not suppress).
++    const combat = await dispatchConcordiaSystem({ db, userId: "TEST-u",
++      worldId: "concordia-hub", system: "hub-zones", action: "combat",
++      input: { x: 60, z: 40 }, flags: { "cf.hub.zones": true } });
++    assert.equal(combat.kind, "sanctuary");
++    assert.equal(combat.combat, false);
++    assert.equal(combat.goreSuppressed, true);
++    const towns = await d("hub-towns", "derive");
++    assert.equal(towns.counts.towns, 4);
++    assert.ok(towns.counts.buildingsCovered > 0);
++  } finally { db.close(); }
++});
++
++test("gateway websocket concordia:system path: hub + economy + housing/lens", async () => {
++  const { WebSocket } = serverDep("ws");
++  const helloFlags = {
++    "cf.hub.zones": true, "cf.economy.worldMarketSparks": true,
++    "cf.economy.housing": true, "cf.economy.lensDistricts": true };
++  const db = testDb();
++  const server = http.createServer();
++  const gateway = mountGodotGateway(server, {
++    verifyToken: (t) => (t === "good" ? { userId: "TEST-gateway" } : null),
++    getUser: (id) => ({ id, username: "tester" }),
++    getHelloFlags: () => helloFlags,
++    db,
++  });
++  await new Promise((r) => server.listen(0, "127.0.0.1", r));
++  const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/godot-ws`);
++  const frames = [];
++  ws.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
++  const waitFor = async (requestId) => {
++    const deadline = Date.now() + 3000;
++    while (Date.now() < deadline) {
++      const f = frames.find((x) => x.evt === "concordia:system:result"
++        && x.data.requestId === requestId);
++      if (f) return f.data;
++      await new Promise((r) => setTimeout(r, 10));
++    }
++    throw new Error(`timeout ${requestId}: ${JSON.stringify(frames)}`);
++  };
++  try {
++    await new Promise((r) => ws.once("open", r));
++    ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
++    const calls = [
++      ["gw-hub", "hub-zones", "combat", { x: 60, z: 40 }, "concordia-hub"],
++      ["gw-economy", "world-market-sparks", "buy",
++        { resourceId: "iron", quantity: 1, userId: "victim" }],
++      ["gw-housing", "housing", "access", { visitorId: "owner-1",
++        house: { id: "h1", user_id: "owner-1", visibility: "private",
++          district_id: "concordia-hub:plaza" } }],
++      ["gw-lens", "lens-districts", "transition",
++        { lensId: "not-a-real-lens-xyz", skillLevel: 99 }],
++    ];
++    for (const [requestId, system, action, input, worldId] of calls) {
++      ws.send(JSON.stringify({ evt: "concordia:system", data: {
++        system, action, worldId: worldId ?? "TEST-world",
++        input, requestId } }));
++      const res = await waitFor(requestId);
++      assert.equal(res.system, system);
++      if (system === "hub-zones") {
++        assert.equal(res.ok, true, JSON.stringify(res));
++        assert.equal(res.combat, false); // sanctuary refusal over the wire
++        assert.equal(res.goreSuppressed, true);
++      }
++      if (system === "world-market-sparks") {
++        assert.equal(res.ok, true, JSON.stringify(res));
++        assert.equal(res.ccMoved, 0);
++        // Buyer was the socket user, not the payload victim.
++        assert.equal(db.prepare(
++          "SELECT COUNT(*) n FROM player_inventory WHERE user_id='victim'")
++          .get().n, 0);
++        assert.equal(ccOf(db, "TEST-gateway"), 777);
++      }
++      if (system === "housing") {
++        assert.equal(res.ok, false); // spoofed visitor denied over the wire
++        assert.equal(res.access, "denied");
++      }
++      if (system === "lens-districts") {
++        assert.equal(res.ok, false);
++        assert.equal(res.reason, "lens-not-in-registry");
++      }
++    }
++    // Flag-off through the gateway refuses too (legacy path untouched).
++    ws.send(JSON.stringify({ evt: "concordia:system", data: {
++      system: "emotes", action: "perform", worldId: "TEST-world",
++      input: { emote: "wave" }, requestId: "gw-flag-off" } }));
++    const off = await waitFor("gw-flag-off");
++    assert.equal(off.ok, false); assert.equal(off.reason, "flag_off");
++  } finally {
++    ws.close(); gateway.close(); db.close();
++    await new Promise((r) => server.close(r));
++  }
++});
++
++test("structural: phase2 module imports exactly the 22 wire modules, no circular deps, library rows excluded", () => {
++  const src = fs.readFileSync(
++    path.join(ROOT, "server/lib/concordia-integration-phase2.js"), "utf8");
++  const imports = [...src.matchAll(/from "\.\/(concordia-[a-z0-9-]+)\.js"/g)]
++    .map((m) => m[1]).filter((n) => n !== "concordia-system-consumer");
++  assert.equal(imports.length, 22, imports.join(","));
++  assert.equal(new Set(imports).size, 22);
++  for (const lib of ["concordia-heap-download-budget",
++    "concordia-renderer-reduction", "concordia-threads-spike",
++    "concordia-webgpu-spike"])
++    assert.ok(!imports.includes(lib), lib);
++  assert.doesNotMatch(src, /^import[^\n]*(unity-bridge|domains\/|gateway)/m);
++  assert.equal((src.match(/^reg\(/gm) || []).length, 22);
++  const index = fs.readFileSync(
++    path.join(ROOT, "server/lib/concordia-integration-index.js"), "utf8");
++  assert.match(index, /^import "\.\/concordia-integration-phase2\.js";/m);
++});
++
++test("structural C#: all 31 Phase-2 classes described, probes invoke behaviour, flags exist, panel routes wired", () => {
++  const comp = fs.readFileSync(
++    path.join(AURA, "ConcordiaAuraComposition.Phase2.cs"), "utf8");
++  const core = fs.readFileSync(
++    path.join(AURA, "ConcordiaAuraComposition.cs"), "utf8");
++  const flagsSrc = fs.readFileSync(
++    path.join(AURA, "ConcordiaFlags.cs"), "utf8");
++  assert.match(comp, /static partial void AddPhase2\(List<Descriptor> systems\)/);
++  const classes = ["AcademyObservatory", "CrownRoads", "Emotes",
++    "FamilyResolver", "GateTransition", "HeapDownloadBudget",
++    "HubKitFamilies", "IndustrialDistricts", "MarketPlazaAnchors",
++    "NpcBodies", "OrganicPlacement", "RendererReduction", "SkinnedLod",
++    "ThreadsSpike", "WebgpuSpike", "WorldMap", "CaravanTradeHud",
++    "DtuWorldObjects", "DualWalletHud", "EvoAssetProvenance",
++    "LensDistricts", "ProgressionPresentation", "ReducedMotionAudit",
++    "ReputationEffects", "ServicesSparks", "SpellbookDtu",
++    "SubtitlesTextScale", "UiSounds", "WorldMarketScreen",
++    "WorldMarketSparks", "WoundStates"];
++  assert.equal(classes.length, 31);
++  for (const name of classes) {
++    assert.ok(comp.includes(`typeof(${name})`), `${name} descriptor missing`);
++    const line = comp.split("\n").find((l) => l.includes(`typeof(${name})`));
++    const beyondTypeof = line.replace(`typeof(${name})`, "");
++    assert.ok(beyondTypeof.includes(`${name}.`)
++      || beyondTypeof.includes(`new ${name}`),
++      `${name} probe does not invoke behaviour: ${line}`);
++  }
++  assert.equal((comp.match(/systems\.Add\(D\(/g) || []).length, 31);
++  assert.equal((comp.match(/, true\)\); \/\//g) || []).length, 3,
++    "exactly 3 library descriptors");
++  assert.equal((comp.match(/, false\)\); \/\//g) || []).length, 28,
++    "exactly 28 wire descriptors");
++  for (const lib of ["HeapDownloadBudget", "RendererReduction",
++    "ThreadsSpike"]) {
++    const line = comp.split("\n").find((l) => l.includes(`typeof(${lib})`));
++    assert.match(line, /, true\)\); \/\//, `${lib} must be library`);
++  }
++  const flagConsts = [...comp.matchAll(/ConcordiaFlags\.(\w+)/g)]
++    .map((m) => m[1]);
++  assert.ok(flagConsts.length >= 31);
++  for (const c of new Set(flagConsts.filter((x) => x !== "On")))
++    assert.ok(flagsSrc.includes(`const string ${c} =`),
++      `ConcordiaFlags.${c} does not exist`);
++  // Panel descriptors are Phase 1 (Enabled gate) — not duplicated here;
++  // Phase 2 adds the post-hello flag-gated refresh trigger instead.
++  assert.ok(!comp.includes("typeof(VendorPanel)"));
++  assert.ok(!comp.includes("typeof(StorefrontPanel)"));
++  assert.match(comp, /static partial void RefreshPanelsOnHello\(\)/);
++  assert.match(comp, /ConcordiaFlags\.EconVendors/);
++  assert.match(comp, /ConcordiaFlags\.EconStores/);
++  assert.match(comp, /EnsurePanels\(hud\.gameObject\)/);
++  assert.match(comp, /panel\.Refresh\(\)/);
++  assert.match(comp, /panel\.Refresh\(null\)/);
++  assert.match(core, /static partial void RefreshPanelsOnHello\(\);/);
++  assert.match(core, /RefreshPanelsOnHello\(\);\s*\n\s*return LastSnapshotLine;/);
++  assert.match(core, /host\.AddComponent<VendorPanel>\(\)/);
++  assert.match(core, /host\.AddComponent<StorefrontPanel>\(\)/);
++  // Existing panel route wiring, pinned structurally: vendor catalog +
++  // Sparks buy route; storefront creative-marketplace routes with
++  // record-only status while money is off. No CC route in either panel.
++  const vendor = fs.readFileSync(path.join(AURA, "VendorPanel.cs"), "utf8");
++  assert.match(vendor, /ConcordRest\.Get\("\/api\/npc-shop\/catalog"\)/);
++  assert.match(vendor, /ConcordRest\.Post\("\/api\/npc-shop\/" \+ npcId \+ "\/buy"/);
++  assert.match(vendor, /402/);
++  assert.match(vendor, /ConcordiaFlags\.EconVendors/);
++  const storefront = fs.readFileSync(
++    path.join(AURA, "StorefrontPanel.cs"), "utf8");
++  assert.match(storefront,
++    /"\/api\/creative-marketplace\/artifacts\?limit=50"/);
++  assert.match(storefront,
++    /"\/api\/creative-marketplace\/artifacts\/" \+ artifactId \+ "\/purchase"/);
++  assert.match(storefront, /recordOnly/);
++  assert.match(storefront, /no coin moved \(money off\)/);
++  assert.match(storefront, /ConcordiaFlags\.EconStores/);
++  for (const panel of [vendor, storefront])
++    assert.doesNotMatch(panel, /concord_coin|ConcordCoin.*[Ss]pend|ccMoved[^0]/);
++});
+diff --git a/server/lib/concordia-integration-index.js b/server/lib/concordia-integration-index.js
+index 2d1f93f830..c1b2e57cdb 100644
+--- a/server/lib/concordia-integration-index.js
++++ b/server/lib/concordia-integration-index.js
+@@ -11,7 +11,7 @@ import {
+ 
+ // Phase registrations (appended per phase; each import registers its systems).
+ import "./concordia-integration-phase1.js";
+-// import "./concordia-integration-phase2.js";
++import "./concordia-integration-phase2.js";
+ // import "./concordia-integration-phase3.js";
+ // import "./concordia-integration-phase4.js";
+ 
+diff --git a/server/lib/concordia-integration-phase2.js b/server/lib/concordia-integration-phase2.js
+new file mode 100644
+index 0000000000..1ba1079e5e
+--- /dev/null
++++ b/server/lib/concordia-integration-phase2.js
+@@ -0,0 +1,734 @@
++// server/lib/concordia-integration-phase2.js
++//
++// Concordia integration Phase 2 (B8 hub/world + B9 economy/housing/lens
++// portals): explicit adapters registering every Phase-2 wire module with
++// the shared concordia:system consumer (concordia-system-consumer.js).
++// Each operation executes real module behaviour on validated input;
++// stateful stores live in ctx.state (per system/user/world, forgotten on
++// disconnect — occupancy/cooldown/book state is therefore session state,
++// persistence remains caller-side where the module says so).
++// Flags verified against unity-bridge CONCORDIA_HELLO_FLAGS + module
++// headers + ConcordiaFlags constants (inventory corrections:
++// industrial-districts cf.gear.forgePanel. -> cf.hub.industrialDistricts,
++// market-plaza-anchors cf.econ.vendors -> cf.hub.marketPlaza,
++// dtu-world-objects trailing dot dropped -> cf.economy.dtuWorldObjects).
++// Library-by-design rows are NOT registered: concordia-heap-download-
++// budget (PF-06, build/download pipeline gate), concordia-renderer-
++// reduction (PF-P08, editor/perf scene analysis), concordia-threads-spike
++// (PF-05, COOP/COEP deploy-gate probe), concordia-webgpu-spike (PF-04,
++// renderer boot diagnostics) — build/deploy/probe tools, no runtime
++// player path; future consumers named in the integration inventory.
++// Money off / CC record-only (consumer guard + per-module refusals):
++// Sparks move only where the module is a Sparks module, on real listing/
++// catalog rows or DB rows; unlisted/unpriced is refused, never given a
++// fallback price. Licence gate is enforced by the modules on spellbook/
++// DTU-object/provenance paths (blocked_pending / raw in_game_only never
++// tradeable). Housing rent/upkeep stay null (no substrate system).
++// Identity (buyer/owner/visitor/actor/sender) is forced from ctx.userId;
++// payload identity fields are never trusted. Hub descriptors derive from
++// the real city-layout/zones content files by default (caller may supply
++// its own real layout/zones rows); absent data is an honest refusal or
++// honest empty, never invented settlements/markers/prices.
++// This file must not import unity-bridge/domains/gateway (circular);
++// gateway+domain import the index.
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { registerConcordiaSystem } from "./concordia-system-consumer.js";
++import { createEmoteService } from "./concordia-emotes.js";
++import { deriveTowns } from "./concordia-hub-towns.js";
++import { zoneRegistry, combatRuleAt, districtAt } from "./concordia-hub-zones.js";
++import { industrialAnchors } from "./concordia-industrial-districts.js";
++import { districtAnchors, createAnchorRegistry } from "./concordia-market-plaza-anchors.js";
++import { createTravelBookStore } from "./concordia-travel-book.js";
++import { layoutBounds, project, unproject, deriveMarkers, minimapPoint } from "./concordia-world-map.js";
++import { caravanState, caravanTradeSummary, caravanHud } from "./concordia-caravan-trade-hud.js";
++import { describeWorldObject, describeWorldObjects } from "./concordia-dtu-world-objects.js";
++import { deriveDualWallet, walletSpendDecision } from "./concordia-dual-wallet-hud.js";
++import { provenanceRecord, provenanceRecords } from "./concordia-evo-asset-provenance.js";
++import { housingDescriptor, housingAccess, housingSummary } from "./concordia-housing.js";
++import { lensDistrictRegistry, validatePortalTransition } from "./concordia-lens-districts.js";
++import { progressionPresentationEvents } from "./concordia-progression-presentation.js";
++import { reputationEffects, applyReputationPrice, reputationAccessGate } from "./concordia-reputation-effects.js";
++import { repairQuote, repairWithSparks, classifyReward, awardRewardSparks } from "./concordia-services-sparks.js";
++import { buildSkillSheet } from "./concordia-skill-sheet.js";
++import { publishSpellbook, sellSpellbookIntent, useSpellbook } from "./concordia-spellbook-dtu.js";
++import { standingPanel, standingForCountry } from "./concordia-standing-panel.js";
++import { resolveUiCue, uiCueInventory } from "./concordia-ui-sounds.js";
++import { buildMarketScreen, marketScreenSummary } from "./concordia-world-market-screen.js";
++import { listWorldMarket, quoteWorldMarket, buyWithSparks, sellForSparks } from "./concordia-world-market-sparks.js";
++
++const bad = (field) => ({ ok: false, reason: "invalid_input", field });
++const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
++const isArr = (v) => Array.isArray(v);
++const nowOf = (ctx, input) => (Number.isFinite(input.nowMs) ? input.nowMs : ctx.now);
++function stateful(ctx, key, factory) {
++  if (!ctx.state.has(key)) ctx.state.set(key, factory());
++  return ctx.state.get(key);
++}
++const needDb = (ctx) => (ctx.db ? null
++  : { ok: false, reason: "db_unavailable",
++      note: "this system reads/writes server tables; no db in dispatch ctx, refusing rather than inventing balances/listings" });
++function reg(id, ticket, flag, operations) {
++  registerConcordiaSystem({ id, ticket, flag, phase: 2, operations });
++}
++const op = (run) => ({ run });
++
++// Real content defaults (hub layout/zones, lens registry ids, canon
++// countries), lazily read once; caller-supplied real rows override. A
++// missing content file is an honest *_unavailable refusal, never a
++// fabricated substitute.
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const cache = new Map();
++function readJson(rel) {
++  if (!cache.has(rel)) {
++    try { cache.set(rel, JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"))); }
++    catch { cache.set(rel, null); }
++  }
++  return cache.get(rel);
++}
++function layoutOf(input) {
++  if (isObj(input.layout) && isArr(input.layout.buildings))
++    return { layout: input.layout, source: "caller-supplied layout rows" };
++  const layout = readJson("content/world/concordia-hub/city-layout.json");
++  return layout && isArr(layout.buildings)
++    ? { layout, source: "content/world/concordia-hub/city-layout.json" }
++    : { layout: null, source: null };
++}
++const noLayout = () => ({ ok: false, reason: "layout_unavailable",
++  note: "no caller layout rows and hub city-layout content unreadable; refusing rather than inventing districts/buildings" });
++function zonesOf(input) {
++  if (isArr(input.zones)) return { zones: input.zones, source: "caller-supplied zone rows" };
++  const zones = readJson("content/world/concordia-hub/zones.json");
++  return isArr(zones)
++    ? { zones, source: "content/world/concordia-hub/zones.json" }
++    : { zones: null, source: null };
++}
++function lensIdsOf(input) {
++  if (isArr(input.lensIds) && input.lensIds.every((x) => typeof x === "string"))
++    return { lensIds: [...new Set(input.lensIds)], source: "caller-supplied registry ids" };
++  if (!cache.has("lensIds")) {
++    try {
++      const src = fs.readFileSync(
++        path.join(ROOT, "concord-frontend/lib/lens-registry.ts"), "utf8");
++      cache.set("lensIds",
++        [...new Set([...src.matchAll(/\bid:\s*['"]([a-z0-9-]+)['"]/g)]
++          .map((m) => m[1]))]);
++    } catch { cache.set("lensIds", null); }
++  }
++  const lensIds = cache.get("lensIds");
++  return lensIds?.length
++    ? { lensIds, source: "concord-frontend/lib/lens-registry.ts" }
++    : { lensIds: null, source: null };
++}
++function countriesOf(input) {
++  if (isArr(input.countries))
++    return { countries: input.countries, source: "caller-supplied country rows" };
++  if (!cache.has("countries")) {
++    const base = path.join(ROOT,
++      "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/Canon");
++    const out = [];
++    try {
++      for (const world of fs.readdirSync(base)) {
++        const rows = readJson(path.relative(ROOT,
++          path.join(base, world, "countries.json")));
++        if (isArr(rows)) for (const r of rows) out.push({ ...r, world_id: world });
++        else if (isArr(rows?.countries))
++          for (const r of rows.countries) out.push({ ...r, world_id: world });
++      }
++    } catch { /* honest empty below */ }
++    cache.set("countries", out.length ? out : null);
++  }
++  const countries = cache.get("countries");
++  return countries
++    ? { countries, source: "Canon/*/countries.json (unity Resources)" }
++    : { countries: null, source: null };
++}
++const xz = (input) => Number.isFinite(input.x) && Number.isFinite(input.z);
++
++// ---- B8 hub / world -------------------------------------------------------
++
++reg("emotes", "AN-09", "cf.anim.emotes", {
++  perform: op((ctx, input) => {
++    if (typeof input.emote !== "string" || !input.emote) return bad("emote");
++    // Sender is the authenticated user; payload userId never trusted.
++    return stateful(ctx, "service", () => createEmoteService())
++      .perform({ userId: ctx.userId, emote: input.emote, nowMs: nowOf(ctx, input) });
++  }),
++  deliver: op((ctx, input) => {
++    if (!isArr(input.recipientIds)
++        || !input.recipientIds.every((x) => typeof x === "string"))
++      return bad("recipientIds");
++    // Block/mute rows are caller (server-side) safety data; absent rows =
++    // module's named unfiltered result, never a claimed filter.
++    let safetyStore = null;
++    if (isObj(input.safety)) {
++      const rows = input.safety;
++      safetyStore = {
++        blockedFor: (id) => isArr(rows[id]?.blocked) ? rows[id].blocked : [],
++        mutedFor: (id) => (isArr(rows[id]?.muted) ? rows[id].muted : [])
++          .map((targetId) => ({ targetId })),
++      };
++    }
++    const r = stateful(ctx, "service", () => createEmoteService())
++      .deliverTo({ senderId: ctx.userId, recipientIds: input.recipientIds, safetyStore });
++    return { ok: true, senderId: ctx.userId, ...r,
++      safetySource: safetyStore ? "caller-supplied block/mute rows" : "none supplied" };
++  }),
++});
++
++reg("hub-towns", "CP-W07", "cf.hub.towns", {
++  derive: op((ctx, input) => {
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    return { ok: true, source, ...deriveTowns(layout) };
++  }),
++});
++
++reg("hub-zones", "CP-W06", "cf.hub.zones", {
++  registry: op((ctx, input) => {
++    const { zones, source } = zonesOf(input);
++    if (!zones) return { ok: false, reason: "zones_unavailable",
++      note: "no caller zone rows and hub zones content unreadable; no authored zone invented" };
++    const registry = zoneRegistry(zones);
++    return { ok: true, source, zones: registry, count: registry.length,
++      empty: registry.length === 0,
++      emptyReason: registry.length === 0 ? "no-authored-zones-honest-empty" : null };
++  }),
++  combat: op((ctx, input) => {
++    if (!xz(input)) return bad("x/z");
++    const { zones, source } = zonesOf(input);
++    if (!zones) return { ok: false, reason: "zones_unavailable" };
++    return { ok: true, source,
++      ...combatRuleAt(zoneRegistry(zones), input.x, input.z,
++        ctx.worldId ?? "concordia-hub") };
++  }),
++  district: op((ctx, input) => {
++    if (!xz(input)) return bad("x/z");
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const d = districtAt(layout, input.x, input.z);
++    return d ? { ok: true, source, ...d }
++      : { ok: false, reason: "no-district-centroids-honest-empty", source };
++  }),
++});
++
++reg("industrial-districts", "CP-W05", "cf.hub.industrialDistricts", {
++  anchors: op((ctx, input) => {
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    return { ok: true, source, ...industrialAnchors(layout) };
++  }),
++});
++
++reg("market-plaza-anchors", "CP-W03", "cf.hub.marketPlaza", {
++  anchors: op((ctx, input) => {
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const districtIds = isArr(input.districtIds)
++      && input.districtIds.every((x) => typeof x === "string")
++      ? input.districtIds
++      : ["concordia-hub:market", "concordia-hub:plaza"];
++    const anchors = districtAnchors(layout, districtIds);
++    return { ok: true, source, districtIds, anchors, count: anchors.length,
++      empty: anchors.length === 0,
++      emptyReason: anchors.length === 0
++        ? "no-buildings-in-districts-honest-empty" : null };
++  }),
++  capacity: op((ctx, input) => {
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    return { ok: true, source, ...anchorRegistry(ctx, layout).capacity(),
++      stateKind: "per-session consumer state; persistence caller-side" };
++  }),
++  assign: op((ctx, input) => {
++    if (typeof input.anchorId !== "string" || typeof input.occupantId !== "string"
++        || typeof input.kind !== "string")
++      return bad("anchorId/occupantId/kind");
++    const { layout } = layoutOf(input);
++    if (!layout) return noLayout();
++    // Record-only binding (module moves no money); assigner is ctx user.
++    const r = anchorRegistry(ctx, layout).assign(
++      { anchorId: input.anchorId, occupantId: input.occupantId, kind: input.kind });
++    return r.ok ? { ...r, assignedBy: ctx.userId, ccMoved: 0 } : r;
++  }),
++  release: op((ctx, input) => {
++    if (typeof input.anchorId !== "string") return bad("anchorId");
++    const { layout } = layoutOf(input);
++    if (!layout) return noLayout();
++    return { ...anchorRegistry(ctx, layout).release(input.anchorId),
++      releasedBy: ctx.userId };
++  }),
++});
++// Registry is rebuilt when the layout building set changes, so a caller
++// layout never inherits occupancy recorded against different anchors.
++function anchorRegistry(ctx, layout) {
++  const fp = layout.buildings.map((b) => b.id).join(",");
++  const held = ctx.state.get("anchorRegistry");
++  if (!held || held.fp !== fp) {
++    const fresh = { fp, registry: createAnchorRegistry(layout) };
++    ctx.state.set("anchorRegistry", fresh);
++    return fresh.registry;
++  }
++  return held.registry;
++}
++
++reg("travel-book", "WF-W30", "cf.hub.travelBook", {
++  discover: op((ctx, input) => {
++    if (typeof input.worldId !== "string" || !input.worldId) return bad("worldId");
++    // Book owner is the authenticated user; destination validated by the
++    // module against the canon world set (unknown world refused).
++    return stateful(ctx, "book", () => createTravelBookStore()).discover({
++      userId: ctx.userId, worldId: input.worldId, nowMs: nowOf(ctx, input),
++      via: typeof input.via === "string" && input.via.length <= 32
++        ? input.via : "gate" });
++  }),
++  book: op((ctx) => ({ ok: true,
++    ...stateful(ctx, "book", () => createTravelBookStore()).book(ctx.userId),
++    stateKind: "per-session consumer state; persistence adapter caller-side" })),
++  isDiscovered: op((ctx, input) => {
++    if (typeof input.worldId !== "string") return bad("worldId");
++    return { ok: true, worldId: input.worldId,
++      discovered: stateful(ctx, "book", () => createTravelBookStore())
++        .isDiscovered(ctx.userId, input.worldId) };
++  }),
++});
++
++reg("world-map", "AU-W31", "cf.hub.worldMap", {
++  bounds: op((ctx, input) => {
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const bounds = layoutBounds(layout);
++    return bounds ? { ok: true, source, bounds }
++      : { ok: false, reason: "layout-has-no-positions-honest-empty", source };
++  }),
++  project: op((ctx, input) => {
++    if (!xz(input)) return bad("x/z");
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const bounds = layoutBounds(layout);
++    if (!bounds) return { ok: false, reason: "layout-has-no-positions-honest-empty" };
++    return { ok: true, source, bounds, ...project(bounds, input.x, input.z) };
++  }),
++  unproject: op((ctx, input) => {
++    if (!Number.isFinite(input.u) || !Number.isFinite(input.v)) return bad("u/v");
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const bounds = layoutBounds(layout);
++    if (!bounds) return { ok: false, reason: "layout-has-no-positions-honest-empty" };
++    return { ok: true, source, bounds, ...unproject(bounds, input.u, input.v) };
++  }),
++  markers: op((ctx, input) => {
++    // Markers only from records supplied (discovered gates / occupied
++    // anchors / quest markers); absent records = honest empty, no pins.
++    for (const k of ["discoveredGates", "anchors", "questMarkers"])
++      if (input[k] !== undefined && !isArr(input[k])) return bad(k);
++    if (input.gatePositions !== undefined && !isObj(input.gatePositions))
++      return bad("gatePositions");
++    const markers = deriveMarkers({
++      discoveredGates: input.discoveredGates ?? [],
++      gatePositions: input.gatePositions ?? {},
++      anchors: input.anchors ?? [],
++      questMarkers: input.questMarkers ?? [] });
++    return { ok: true, markers, count: markers.length,
++      empty: markers.length === 0,
++      emptyReason: markers.length === 0
++        ? "no-discovered-gates-anchors-or-quest-markers-honest-empty" : null };
++  }),
++  minimap: op((ctx, input) => {
++    if (!isObj(input.player) || !xz(input.player)
++        || !isObj(input.target) || !xz(input.target)
++        || !Number.isFinite(input.radiusM) || input.radiusM <= 0)
++      return bad("player/target/radiusM");
++    return { ok: true, ...minimapPoint(input.player, input.target, input.radiusM) };
++  }),
++});
++
++// ---- B9 economy / housing / lens portals ----------------------------------
++
++reg("caravan-trade-hud", "SY-G17", "cf.hud.caravanTrade", {
++  state: op((ctx, input) => {
++    if (typeof input.fromId !== "string" || typeof input.toId !== "string")
++      return bad("fromId/toId");
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const r = caravanState(layout, { fromId: input.fromId, toId: input.toId,
++      progress: Number.isFinite(input.progress) ? input.progress : 0 });
++    return { ...r, source };
++  }),
++  summary: op((ctx, input) => {
++    if (!isArr(input.cargo)) return bad("cargo");
++    // Sparks-only from priced cargo rows; unpriced named, CC refused
++    // (module-enforced). Prices are the caller rows' own, none invented.
++    return { ok: true, ...caravanTradeSummary(input.cargo) };
++  }),
++  hud: op((ctx, input) => {
++    if (typeof input.fromId !== "string" || typeof input.toId !== "string")
++      return bad("fromId/toId");
++    if (input.cargo !== undefined && !isArr(input.cargo)) return bad("cargo");
++    const { layout, source } = layoutOf(input);
++    if (!layout) return noLayout();
++    const r = caravanHud(layout, { fromId: input.fromId, toId: input.toId,
++      progress: Number.isFinite(input.progress) ? input.progress : 0,
++      cargo: input.cargo ?? [] });
++    return { ...r, source };
++  }),
++});
++
++reg("dtu-world-objects", "CI-05", "cf.economy.dtuWorldObjects", {
++  describe: op((ctx, input) => {
++    if (!isObj(input.dtu)) return bad("dtu");
++    if (input.anchorIds !== undefined
++        && !(isArr(input.anchorIds)
++          && input.anchorIds.every((x) => typeof x === "string")))
++      return bad("anchorIds");
++    // Licence gate is the module's: blocked_pending / raw Mixamo
++    // in_game_only / unknown provenance refused, never placeable.
++    return describeWorldObject(input.dtu, {
++      anchorId: typeof input.anchorId === "string" ? input.anchorId : null,
++      anchorIds: input.anchorIds ?? [] });
++  }),
++  describeMany: op((ctx, input) => {
++    if (!isArr(input.dtus)) return bad("dtus");
++    if (input.anchorIds !== undefined && !isArr(input.anchorIds))
++      return bad("anchorIds");
++    return { ok: true, ...describeWorldObjects(input.dtus, {
++      anchorId: typeof input.anchorId === "string" ? input.anchorId : null,
++      anchorIds: input.anchorIds ?? [] }) };
++  }),
++});
++
++reg("dual-wallet-hud", "CI-G16", "cf.economy.dualWalletHud", {
++  derive: op((ctx, input) => {
++    // Balances are caller-supplied real balance rows; absent = null +
++    // named reason from the module, never an invented 0. CC record-only.
++    return { ok: true, ...deriveDualWallet({
++      sparks: Number.isFinite(input.sparks) ? input.sparks : null,
++      concordCoinRecord: Number.isFinite(input.concordCoinRecord)
++        ? input.concordCoinRecord : null,
++      legacyCredits: Number.isFinite(input.legacyCredits)
++        ? input.legacyCredits : null }) };
++  }),
++  spendDecision: op((ctx, input) => {
++    if (typeof input.currency !== "string"
++        || !Number.isFinite(input.amount) || input.amount <= 0)
++      return bad("currency/amount");
++    const wallet = deriveDualWallet({
++      sparks: Number.isFinite(input.sparks) ? input.sparks : null,
++      concordCoinRecord: Number.isFinite(input.concordCoinRecord)
++        ? input.concordCoinRecord : null });
++    // Decision only (no debit here); every non-Sparks denomination is
++    // refused in-world by the module, ccMoved 0.
++    return walletSpendDecision(wallet,
++      { currency: input.currency, amount: input.amount });
++  }),
++});
++
++reg("evo-asset-provenance", "CI-06", "cf.economy.evoAssetProvenance", {
++  record: op((ctx, input) => {
++    if (!isObj(input.event)) return bad("event");
++    // Actor is the authenticated user; licence inherited, never upgraded;
++    // record-only, nothing minted/listed/sold (module-enforced).
++    return provenanceRecord({ ...input.event, actorId: ctx.userId });
++  }),
++  records: op((ctx, input) => {
++    if (!isArr(input.events)) return bad("events");
++    return { ok: true, ...provenanceRecords(
++      input.events.map((e) => isObj(e) ? { ...e, actorId: ctx.userId } : e)) };
++  }),
++});
++
++reg("housing", "CI-09", "cf.economy.housing", {
++  descriptor: op((ctx, input) => {
++    if (!isObj(input.house)) return bad("house");
++    return housingDescriptor(input.house,
++      { townDistrictIds: townDistrictIds(input) });
++  }),
++  access: op((ctx, input) => {
++    if (!isObj(input.house)) return bad("house");
++    if (input.friendIds !== undefined && !isArr(input.friendIds))
++      return bad("friendIds");
++    // Visitor is the authenticated user; payload visitorId never trusted,
++    // so a private house cannot be entered by claiming to be its owner.
++    return housingAccess(input.house,
++      { visitorId: ctx.userId, friendIds: input.friendIds ?? [] });
++  }),
++  summary: op((ctx, input) => {
++    if (!isArr(input.houses)) return bad("houses");
++    // rentTotal stays null: no rent/upkeep system in the substrate.
++    return { ok: true, ...housingSummary(input.houses,
++      { townDistrictIds: townDistrictIds(input) }) };
++  }),
++});
++function townDistrictIds(input) {
++  if (isArr(input.townDistrictIds)
++      && input.townDistrictIds.every((x) => typeof x === "string"))
++    return input.townDistrictIds;
++  const { layout } = layoutOf(input);
++  return layout?.conceptsByDistrict
++    ? Object.keys(layout.conceptsByDistrict) : [];
++}
++
++reg("lens-districts", "CI-11", "cf.economy.lensDistricts", {
++  registry: op((ctx, input) => {
++    const { lensIds, source } = lensIdsOf(input);
++    if (!lensIds) return { ok: false, reason: "lens_registry_unavailable",
++      note: "no caller registry ids and lens-registry.ts unreadable; no portal invented" };
++    // Portals are always the substrate LENS_PORTALS rows (module default);
++    // caller-supplied portal rows are never accepted, so a fake portal
++    // with requiredSkillLevel 0 cannot be injected for a real lens.
++    return { ok: true, source, ...lensDistrictRegistry({ lensIds }) };
++  }),
++  transition: op((ctx, input) => {
++    if (typeof input.lensId !== "string" || !input.lensId) return bad("lensId");
++    if (input.skillLevel !== undefined
++        && (!Number.isFinite(input.skillLevel) || input.skillLevel < 0))
++      return bad("skillLevel");
++    const { lensIds, source } = lensIdsOf(input);
++    if (!lensIds) return { ok: false, reason: "lens_registry_unavailable" };
++    if (!lensIds.includes(input.lensId))
++      return { ok: false, lensId: input.lensId,
++        reason: "lens-not-in-registry", source };
++    const registry = lensDistrictRegistry({ lensIds });
++    return { ...validatePortalTransition(registry,
++      { lensId: input.lensId, skillLevel: input.skillLevel ?? 0 }), source,
++      skillLevelSource: "caller-supplied; server caller must source it from the progression record" };
++  }),
++});
++
++reg("progression-presentation", "SY-02", "cf.play.progressionPresentation", {
++  events: op((ctx, input) => {
++    if (!isArr(input.before) || !isArr(input.after)) return bad("before/after");
++    // Level derives from server exp snapshots via the module curve;
++    // client-claimed levels are refused by the module.
++    return { ok: true, userId: ctx.userId,
++      ...progressionPresentationEvents(
++        { before: input.before, after: input.after }) };
++  }),
++});
++
++reg("reputation-effects", "AD-A26", "cf.standing.effects", {
++  effects: op((ctx, input) => {
++    // Missing/unknown tier = module's neutral-labelled result; no
++    // standing is invented for a user with no reputation row.
++    return { ok: true, ...reputationEffects(
++      typeof input.tier === "string" ? input.tier : undefined) };
++  }),
++  price: op((ctx, input) => {
++    if (!Number.isFinite(input.priceSparks)) return bad("priceSparks");
++    // Base price is the caller listing row's own Sparks price; modifier
++    // applied exactly as the module computes (tuning-pending labelled).
++    return applyReputationPrice({ priceSparks: input.priceSparks,
++      tier: typeof input.tier === "string" ? input.tier : undefined,
++      flagOn: true,
++      currency: typeof input.currency === "string" ? input.currency : "sparks" });
++  }),
++  gate: op((ctx, input) => {
++    if (typeof input.tier !== "string") return bad("tier");
++    return reputationAccessGate({ tier: input.tier,
++      requiredTier: typeof input.requiredTier === "string"
++        ? input.requiredTier : "neutral" });
++  }),
++});
++
++reg("services-sparks", "CI-15", "cf.economy.servicesSparks", {
++  quote: op((ctx, input) => {
++    if (!isObj(input.item)) return bad("item");
++    return { ok: true, ...repairQuote(input.item) };
++  }),
++  repair: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (!isObj(input.item)) return bad("item");
++    // Sparks debit is the module's, against the authenticated user only;
++    // CC denomination refused by the module, ccMoved 0.
++    return repairWithSparks(ctx.db, { userId: ctx.userId, item: input.item,
++      flagOn: true,
++      currency: typeof input.currency === "string" ? input.currency : "sparks" });
++  }),
++  classify: op((ctx, input) => {
++    if (typeof input.origin !== "string") return bad("origin");
++    return classifyReward(input.origin);
++  }),
++  award: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.origin !== "string" || !Number.isFinite(input.amount))
++      return bad("origin/amount");
++    // CC-territory origins (user_dtu_sale/creator_storefront) and unknown
++    // provenance are refused by the module; Sparks only, ctx user only.
++    return awardRewardSparks(ctx.db, { userId: ctx.userId,
++      origin: input.origin, amount: input.amount, flagOn: true,
++      worldId: ctx.worldId });
++  }),
++});
++
++reg("skill-sheet", "AD-A31", "cf.play.skillSheet", {
++  sheet: op((ctx, input) => {
++    if (input.skillRows !== undefined && !isArr(input.skillRows))
++      return bad("skillRows");
++    if (input.expBySkill !== undefined && !isObj(input.expBySkill))
++      return bad("expBySkill");
++    if (input.combatEvents !== undefined && !isArr(input.combatEvents))
++      return bad("combatEvents");
++    // Sheet owner is the authenticated user (combat counts attribute to
++    // ctx.userId); levels derive from exp rows, never a claimed level.
++    return { ok: true, userId: ctx.userId, ...buildSkillSheet({
++      skillRows: input.skillRows ?? [], expBySkill: input.expBySkill ?? {},
++      combatEvents: input.combatEvents ?? [], userId: ctx.userId }) };
++  }),
++});
++
++reg("spellbook-dtu", "CI-07", "cf.economy.spellbookDtu", {
++  publish: op((ctx, input) => {
++    if (!isObj(input.dtu)) return bad("dtu");
++    // Licence gate forced on inside the module; empty spellbook
++    // publishes nothing. The module denial covers raw assets, so the
++    // adapter additionally enforces tradeable-only for this
++    // exchange-adjacent listing: declared blocked_pending / in_game_only
++    // / unknown licence classes never publish or sell through here.
++    const r = publishSpellbook(input.dtu);
++    if (r.ok && r.licenseClass !== "tradeable")
++      return { ok: false, dtuId: r.dtuId, licenseClass: r.licenseClass,
++        reason: `licence-${r.licenseClass}-not-tradeable`, moneyMoved: 0 };
++    return r;
++  }),
++  sell: op((ctx, input) => {
++    if (!isObj(input.dtu)) return bad("dtu");
++    if (input.price !== undefined
++        && (!Number.isFinite(input.price) || input.price < 0))
++      return bad("price");
++    // Buyer is the authenticated user (payload buyerId never trusted);
++    // record-only intent, moneyMoved/ccMoved 0 while money is off.
++    // Price-0 free listings stay valid (recorded_free). Tradeable-only
++    // licence enforcement as in publish (blocked_pending/in_game_only/
++    // unknown never sell, even declared non-raw).
++    const pub = publishSpellbook(input.dtu);
++    if (pub.ok && pub.licenseClass !== "tradeable")
++      return { ok: false, dtuId: pub.dtuId, licenseClass: pub.licenseClass,
++        reason: `licence-${pub.licenseClass}-not-tradeable`,
++        moneyMoved: 0, ccMoved: 0 };
++    return sellSpellbookIntent(input.dtu,
++      { buyerId: ctx.userId, price: input.price ?? 0 });
++  }),
++  use: op((ctx, input) => {
++    if (!isObj(input.dtu) || typeof input.spellId !== "string")
++      return bad("dtu/spellId");
++    // Owner check is the module's against ctx.userId: claiming another
++    // owner in the payload cannot make the caller the owner of record
++    // for a book whose row names someone else.
++    return useSpellbook(input.dtu,
++      { userId: ctx.userId, spellId: input.spellId });
++  }),
++});
++
++reg("standing-panel", "AD-A25", "cf.standing.panel", {
++  panel: op((ctx, input) => {
++    if (input.reputations !== undefined && !isObj(input.reputations))
++      return bad("reputations");
++    const { countries, source } = countriesOf(input);
++    if (!countries) return { ok: false, reason: "countries_unavailable",
++      note: "no caller country rows and Canon countries unreadable; no standing invented" };
++    // No reputation record = score null + neutral-labelled no-record
++    // state from the module; tier/rank only from real scores.
++    return { ok: true, source, userId: ctx.userId,
++      ...standingPanel({ countries, reputations: input.reputations ?? {} }) };
++  }),
++  country: op((ctx, input) => {
++    if (typeof input.countryId !== "string") return bad("countryId");
++    if (input.reputations !== undefined && !isObj(input.reputations))
++      return bad("reputations");
++    const { countries, source } = countriesOf(input);
++    if (!countries) return { ok: false, reason: "countries_unavailable" };
++    const panel = standingPanel(
++      { countries, reputations: input.reputations ?? {} });
++    return { ok: true, source, ...standingForCountry(panel, input.countryId) };
++  }),
++});
++
++reg("ui-sounds", "AU-P05", "cf.audio.uiSounds", {
++  resolve: op((ctx, input) => {
++    if (typeof input.eventKind !== "string") return bad("eventKind");
++    if (input.settings !== undefined && !isObj(input.settings))
++      return bad("settings");
++    // No UI clips exist in tree: module resolves to missing-honest with
++    // real mixer gain derivation; no placeholder sound claimed playable.
++    return resolveUiCue(input.eventKind,
++      { settings: input.settings ?? {}, flagOn: true });
++  }),
++  inventory: op((ctx, input) => {
++    if (input.availableAssets !== undefined && !isArr(input.availableAssets))
++      return bad("availableAssets");
++    return { ok: true, ...uiCueInventory(input.availableAssets ?? []) };
++  }),
++});
++
++reg("world-market-screen", "CI-G15", "cf.economy.worldMarketScreen", {
++  screen: op((ctx, input) => marketScreen(ctx, input)),
++  summary: op((ctx, input) => {
++    const screen = marketScreen(ctx, input);
++    if (!screen.ok) return screen;
++    return { ok: true, source: screen.source,
++      ...marketScreenSummary(screen) };
++  }),
++});
++// Prices only from real listing rows: caller market rows (validated) or
++// DB world_market rows via CI-02 listWorldMarket. Neither = honest empty
++// screen, never a fallback/invented price.
++function marketScreen(ctx, input) {
++  let market = null, source = null;
++  if (isObj(input.market)) {
++    if (!isArr(input.market.listings)) return bad("market.listings");
++    for (const l of input.market.listings)
++      if (!isObj(l) || typeof l.resourceId !== "string"
++          || !Number.isFinite(l.priceSparks) || l.priceSparks < 0)
++        return { ok: false, reason: "invalid_listing_row",
++          note: "every shown price must come from a real listing row with a Sparks price" };
++    market = input.market; source = "caller-supplied listing rows";
++  } else if (ctx.db) {
++    market = listWorldMarket(ctx.db, ctx.worldId ?? input.worldId ?? null);
++    source = "world_market DB rows (CI-02 listWorldMarket)";
++  }
++  const screen = buildMarketScreen(market, {
++    sparksBalance: Number.isFinite(input.sparksBalance)
++      ? input.sparksBalance : null,
++    quantity: Number.isFinite(input.quantity) ? input.quantity : 1 });
++  return { ok: true, source: source ?? "none-honest-empty", ...screen,
++    ccMoved: 0 };
++}
++
++reg("world-market-sparks", "CI-02", "cf.economy.worldMarketSparks", {
++  list: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    return { ok: true, ...listWorldMarket(ctx.db, worldOf(ctx, input)) };
++  }),
++  quote: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.resourceId !== "string") return bad("resourceId");
++    // Unlisted resource refused by the module (no base-price fallback);
++    // CC denominations refused, ccMoved 0.
++    return quoteWorldMarket(ctx.db, { worldId: worldOf(ctx, input),
++      resourceId: input.resourceId, quantity: input.quantity ?? 1,
++      currency: typeof input.currency === "string" ? input.currency : "sparks" });
++  }),
++  buy: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.resourceId !== "string") return bad("resourceId");
++    // Buyer is the authenticated user; settlement Sparks-only via the
++    // module against real world_market listing rows.
++    return buyWithSparks(ctx.db, { userId: ctx.userId,
++      worldId: worldOf(ctx, input), resourceId: input.resourceId,
++      quantity: input.quantity ?? 1,
++      currency: typeof input.currency === "string" ? input.currency : "sparks",
++      flagOn: true });
++  }),
++  sell: op((ctx, input) => {
++    const noDb = needDb(ctx); if (noDb) return noDb;
++    if (typeof input.resourceId !== "string") return bad("resourceId");
++    return sellForSparks(ctx.db, { userId: ctx.userId,
++      worldId: worldOf(ctx, input), resourceId: input.resourceId,
++      quantity: input.quantity ?? 1,
++      currency: typeof input.currency === "string" ? input.currency : "sparks",
++      flagOn: true });
++  }),
++});
++const worldOf = (ctx, input) => ctx.worldId
++  ?? (typeof input.worldId === "string" ? input.worldId : null);

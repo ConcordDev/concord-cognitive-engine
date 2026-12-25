@@ -1,0 +1,762 @@
+{
+ "package": "archive/concordia-20261224",
+ "prepared": "2026-12-24",
+ "stack_head": "7a7e7313e1",
+ "stack_base": "854033d3a8",
+ "main_at_prep": "98227cb7df",
+ "intended_branch": "concordia/all-headless-archive-20261224",
+ "status": "95 done-headless / 174 partial-headless / 1 partial-blocked (CP-03) = 270; 56 editor-bound untouched",
+ "missing_files_named": [
+  "INTEGRATION-PHASE0-HANDOFF.md",
+  "INTEGRATION-PHASE6-HANDOFF.md",
+  "PASS2-LOG.md"
+ ],
+ "cp08_amendment": "Archive copies of records/BATCHES-status.csv and records/CONVENTION-SWEEP-PASS3.csv carry a labelled in-row CP-08 basis amendment (966 = 796 + 170, RE-AUDIT-6). Stack/source files unchanged. All other package files byte-identical to source.",
+ "files": [
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch1.patch",
+   "bytes": 203776,
+   "sha256": "58c46387b937e4573c54ceff579774035ed47028348daf106e027d3c9e74dcdb",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch1.patch",
+   "base": "db4f5c9921",
+   "head": "0386508b8b",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep); pre-rebase patch applied onto current-ancestry base reproduces current-ancestry head tree exactly (write-tree identical)",
+   "note": "patch header hashes pre-rebase; current-ancestry range 854033d3a8..26bb7eb92d; apply patch directly or cherry-pick current range \u2014 re-cut not required, verify tree after apply"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch2.patch",
+   "bytes": 222072,
+   "sha256": "727b3967dbcf2a6d49f9bcf680cf954288076364daba6f847d3a671105a02e4b",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch2.patch",
+   "base": "0386508b8b",
+   "head": "83fc065c71",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep); pre-rebase patch applied onto current-ancestry base reproduces current-ancestry head tree exactly (write-tree identical)",
+   "note": "patch header hashes pre-rebase; current-ancestry range 26bb7eb92d..e2a06a4c3e; apply patch directly or cherry-pick current range \u2014 re-cut not required, verify tree after apply"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch3.patch",
+   "bytes": 514629,
+   "sha256": "4d5ff023deaf82380911f7c0a83aa004f8e4f45fdecc50db7c3acdb82d0086a7",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch3.patch",
+   "base": "83fc065c71",
+   "head": "0244b60479",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep); pre-rebase patch applied onto current-ancestry base reproduces current-ancestry head tree exactly (write-tree identical)",
+   "note": "patch header hashes pre-rebase; current-ancestry range e2a06a4c3e..972f5e1ecb; apply patch directly or cherry-pick current range \u2014 re-cut not required, verify tree after apply"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch4.patch",
+   "bytes": 263449,
+   "sha256": "4509e36b02f1710e7086ddac732efb9a086c1a79ab0d63a74aa8b1718bb2eda2",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch4.patch",
+   "base": "0151df8c05",
+   "head": "b000be5307",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep); pre-rebase patch applied onto current-ancestry base reproduces current-ancestry head tree exactly (write-tree identical)",
+   "note": "patch header hashes pre-rebase; current-ancestry range 972f5e1ecb..1ac03cba3f; apply patch directly or cherry-pick current range \u2014 re-cut not required, verify tree after apply"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch5.patch",
+   "bytes": 264466,
+   "sha256": "78f382e02273b9294dd6787984ecbba9cfcad7c7b05a9b00e53f063325219335",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch5.patch",
+   "base": "b000be5307",
+   "head": "e416cce532",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep); pre-rebase patch applied onto current-ancestry base reproduces current-ancestry head tree exactly (write-tree identical)",
+   "note": "patch header hashes pre-rebase; current-ancestry range 1ac03cba3f..fba1a61463; apply patch directly or cherry-pick current range \u2014 re-cut not required, verify tree after apply"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch6.patch",
+   "bytes": 291747,
+   "sha256": "343b4ccfbdcf8a4bdf2da0bb0cca8b05ba1f1714f51b35544d73da58193fd2b2",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch6.patch",
+   "base": "fba1a61463",
+   "head": "12eeca72e0",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch7.patch",
+   "bytes": 273652,
+   "sha256": "3f238be3f06cb7d17f065ca959cb45a2ab68c41fd7108c7812e21aac0f2e3505",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch7.patch",
+   "base": "12eeca72e0",
+   "head": "444ee7706d",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch8.patch",
+   "bytes": 259679,
+   "sha256": "3d8da84cec6ec73a9a75d04e5d67bedd49ac4d1113ae8ab575a94cbb3f9e5945",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch8.patch",
+   "base": "444ee7706d",
+   "head": "9fc084780d",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch9.patch",
+   "bytes": 242182,
+   "sha256": "c97fe74cc2aad4f1c720917aafbd8c54493a69bfb3255a69f5abcd3d8a8ac1a7",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch9.patch",
+   "base": "9fc084780d",
+   "head": "1abe6bcbe9",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch10.patch",
+   "bytes": 254372,
+   "sha256": "da6a30d109c0e3e728780166641d35ec48f15083d14acd976ae6bd605bec7580",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch10.patch",
+   "base": "1abe6bcbe9",
+   "head": "bcccb5f376",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch11.patch",
+   "bytes": 138713,
+   "sha256": "4f17f7072849a2262d75a1318f71cf87cda69f747f2da628b00706ed3d143b8f",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch11.patch",
+   "base": "bcccb5f376",
+   "head": "14dfe71d35",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch12.patch",
+   "bytes": 153665,
+   "sha256": "afe8566ecc01befafb6528ae1ded6f771c1310b6a56547066ee8e9c6346b23da",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch12.patch",
+   "base": "14dfe71d35",
+   "head": "e2573bfc75",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch13.patch",
+   "bytes": 172643,
+   "sha256": "5aa43f4dfce24d51bafc45270734add2d54dab38b6f54b9e485f3dab327b7936",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch13.patch",
+   "base": "e2573bfc75",
+   "head": "59d30c0bde",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch14.patch",
+   "bytes": 218813,
+   "sha256": "4729a54ce975ab1a103037618d38c2a55ecdc9b76ea96ff5b0f5fe12480444fe",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch14.patch",
+   "base": "59d30c0bde",
+   "head": "9a571e55a3",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch15.patch",
+   "bytes": 178038,
+   "sha256": "28dce09764011f6a4371f43f2acaa67efefefa35066a73c3baa98e400591d711",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch15.patch",
+   "base": "9a571e55a3",
+   "head": "f363475d4d",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-batch16.patch",
+   "bytes": 111370,
+   "sha256": "dbcb6bbd210c051e3c59939f71760aa645f9d7a6bb8e7c8206fa8140013fbf5c",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-batch16.patch",
+   "base": "f363475d4d",
+   "head": "fbd1ae2b93",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase0.patch",
+   "bytes": 146867,
+   "sha256": "fb15fd166be35ebca1a119beb84a961cbbc6140df52c7970507cd5876eeb5a9b",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase0.patch",
+   "base": "fbd1ae2b93",
+   "head": "8d2ec7924d",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase1.patch",
+   "bytes": 76449,
+   "sha256": "0247a2bdaefdaa412286c33777ac670ee3a39d0f0b03a0bf30d4709f468d9fc5",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase1.patch",
+   "base": "8d2ec7924d",
+   "head": "9e143e9d70",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase2.patch",
+   "bytes": 80786,
+   "sha256": "de88a70c7b5a06f49deeb694dba677b901b51245c1eb8a6bdf700dc9219e5ab8",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase2.patch",
+   "base": "9e143e9d70",
+   "head": "1d84097541",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase3.patch",
+   "bytes": 145346,
+   "sha256": "6a873151b92df26067388fa5d6938ed4345ae8eec147abf3ed0d575ce9b64cd4",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase3.patch",
+   "base": "1d84097541",
+   "head": "46b9ca0b56",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase4.patch",
+   "bytes": 74541,
+   "sha256": "172148fb990099239c78f9af8b19fd4e8d83ad2d01f1721c15f2f2f690aee2fd",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase4.patch",
+   "base": "46b9ca0b56",
+   "head": "5fc5dcfed8",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase5.patch",
+   "bytes": 25564,
+   "sha256": "856ef27c4119af6239b830acb041b25a82431a6eacc5ca5dc08efdca5f1f5802",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase5.patch",
+   "base": "5fc5dcfed8",
+   "head": "1a539c1226",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-integration-phase6.patch",
+   "bytes": 15675,
+   "sha256": "762b992f53d89e1cfa2cb7671c119f00a2825589de1c230b100adf95544828e1",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-integration-phase6.patch",
+   "base": "1a539c1226",
+   "head": "6b6eccecf4",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-pass2.patch",
+   "bytes": 164105,
+   "sha256": "c656088bdb0c4719e6b8f987974778b9f13d4f6b716dfed58d63fba9b38dff82",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-pass2.patch",
+   "base": "6b6eccecf4",
+   "head": "0a826537be",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-pass3.patch",
+   "bytes": 94116,
+   "sha256": "ea29a13d4c663ba795f357496972ad6357d069fbd3b548cb2241b1918bd48417",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-pass3.patch",
+   "base": "0a826537be",
+   "head": "de92491595",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-pass4.patch",
+   "bytes": 133111,
+   "sha256": "5807d853fd1c3d5d52d5f396fb42765ab09e0dcd7da334a1509a63641623f28e",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-pass4.patch",
+   "base": "de92491595",
+   "head": "ff960d87f6",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-pass5.patch",
+   "bytes": 120583,
+   "sha256": "3a3702ac68f8db333bd908f27f345db8e496c41f9ce3ae285766f022508ba230",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-pass5.patch",
+   "base": "ff960d87f6",
+   "head": "fa03828fa4",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/patches/concordia-pass6.patch",
+   "bytes": 72193,
+   "sha256": "0672872157850245ea351999bae5f6bd4456eff5728d63e8f93cf7848ef69204",
+   "kind": "patch",
+   "source": "~/workspace/concordia-b1/concordia-pass6.patch",
+   "base": "fa03828fa4",
+   "head": "7a7e7313e1",
+   "verify": "forward apply-check OK at recorded base; reverse apply-check OK at recorded head (scratch index, 2026-12-24 prep)"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH1-HANDOFF.md",
+   "bytes": 8570,
+   "sha256": "428ef4607affb5352d703a5ca711b16b96b1d60da1f37041caa5840b9128bff5",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH1-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH1-LOG.md",
+   "bytes": 4513,
+   "sha256": "3fef34e7a47cff3d27446f3d0752c85e845d91e618f9f4c062842c85e6754357",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH1-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH2-HANDOFF.md",
+   "bytes": 4557,
+   "sha256": "5ecd42926b06bcf72e505f27bd0ebcb7040f9a765776983dc311ca643a0af61d",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH2-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH2-LOG.md",
+   "bytes": 6032,
+   "sha256": "a210210fa8ba86978bd567f90461c4a1c41258a3ffb1365423eee4522bfddc5e",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH2-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH3-HANDOFF.md",
+   "bytes": 2887,
+   "sha256": "922157fd3b29dd719ac02a4194531103a62be85a1b857ba005fb18fe95db3ad6",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH3-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH3-LOG.md",
+   "bytes": 7316,
+   "sha256": "de22ad42dc1df51469e73c748bc21bda606c279357c369d4e09d52d15b34ec0f",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH3-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH4-HANDOFF.md",
+   "bytes": 3377,
+   "sha256": "a06c260b27be8fd39b09251e19f9c8a9a05d974abb80309b2f940f6ae0df40bb",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH4-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH4-LOG.md",
+   "bytes": 7319,
+   "sha256": "9de15e32dd0b012a80f4b4d9ddb7a2d1a7655c692033d9f5b48cfd98e5970c0b",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH4-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH5-HANDOFF.md",
+   "bytes": 2818,
+   "sha256": "e9ac053cac4f53332d8d9fdc4c9484be92b2f52fc2f381e91d04a4822fbf2130",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH5-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH5-LOG.md",
+   "bytes": 7318,
+   "sha256": "7e8f6f8f36d32d6e92382d5c64a4f9dd093afb62fb33dda6c8ef445d723a694e",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH5-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH6-HANDOFF.md",
+   "bytes": 3697,
+   "sha256": "ca0bfb0a9fa8e60161295d6f8a34cf67762cb543d29f7342762f6f8c9b42b977",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH6-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH6-LOG.md",
+   "bytes": 7217,
+   "sha256": "31aa376bd326a50f55babadd4eea8f0cb296d5892a6124d0a32c45a581136848",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH6-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH7-HANDOFF.md",
+   "bytes": 3894,
+   "sha256": "9f47f57aacfdb700ea54f6c3bf5361d7a08a67f6e8c11f62fb88cba9798c5992",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH7-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH7-LOG.md",
+   "bytes": 7092,
+   "sha256": "740e7f49d24dcb65080fd8e1f6ecea365475c5aef6da0978929f8e4a2701f3a0",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH7-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH8-HANDOFF.md",
+   "bytes": 3105,
+   "sha256": "2321779d9a5d02670f2da250eeb01c39f46bce9f215cf4e1f4b048041d4580fe",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH8-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH8-LOG.md",
+   "bytes": 6475,
+   "sha256": "409dd1ea155f288ca886209181c0b8463aa777e068e77afca0a47ec320e0d4e0",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH8-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH9-HANDOFF.md",
+   "bytes": 3006,
+   "sha256": "941b947fba2e2378ba396ae0065295d8a58d32324e4feeb4c0906934be2819da",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH9-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH9-LOG.md",
+   "bytes": 6272,
+   "sha256": "b02b67773ded9e5e00c18fa2b3496a9720cc08ea0b763ae01d90a7a48abb66b4",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH9-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH10-HANDOFF.md",
+   "bytes": 3228,
+   "sha256": "2e3a8b9adbeabae013cbb083435feb8e896c186262123327c9795d51d6706b56",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH10-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH10-LOG.md",
+   "bytes": 6253,
+   "sha256": "3dee5c8b7cf13425ed8518ba0f27b524754ae6b419606492fc0f4c14c45c5c3f",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH10-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH11-HANDOFF.md",
+   "bytes": 3135,
+   "sha256": "963bbac669c269dd68879e873d1dd0cef4b153f41be6b250a18fc0f52f8c384b",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH11-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH11-LOG.md",
+   "bytes": 4775,
+   "sha256": "b4272530ca85ace34941de328e4e6bc8fa1ba9fc5c018892da19c2abd24476b4",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH11-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH12-HANDOFF.md",
+   "bytes": 3028,
+   "sha256": "1a5ff03b8d4d2ad7a94dc925e714e6aae2fc74e6f6b4b937e4c08ec68c8d50c5",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH12-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH12-LOG.md",
+   "bytes": 4639,
+   "sha256": "e2478dbde766d2831048b2a79613f04b7bb55feb97b6c421545be56bdf70b57e",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH12-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH13-HANDOFF.md",
+   "bytes": 3033,
+   "sha256": "2904094ad46d18f62ab6a86148f7f4c8264c24a057d2195d94469caa52d039bf",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH13-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH13-LOG.md",
+   "bytes": 5427,
+   "sha256": "af7f822580e545a932c207236d523d70ef69e6d28424bbc60e5e8726b7fa9348",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH13-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH14-HANDOFF.md",
+   "bytes": 2749,
+   "sha256": "e5bbf8a91201192901e6658a2fb48b1480f8d67afab1f0293fc25d99b064e6ef",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH14-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH14-LOG.md",
+   "bytes": 4656,
+   "sha256": "fd382b4e5e4f385c61606180a3d91eb1ca3e1c91b9fbdfd813c364ae68ce7048",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH14-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH15-HANDOFF.md",
+   "bytes": 2963,
+   "sha256": "9d9d0f060b87fa37daede3157ab5a7e274ec3ea22a0403f90bf73d9e3e7aa915",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH15-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH15-LOG.md",
+   "bytes": 5539,
+   "sha256": "b25691ced6121eb16079bfcaa2011d539e1cacca96d4b8dbad7731abd105bf71",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH15-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH16-HANDOFF.md",
+   "bytes": 5286,
+   "sha256": "d53001b02edaf4e67dffaba33ad410fd87e7a1c89263ea8b8b02c45b377d6b41",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/BATCH16-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/BATCH16-LOG.md",
+   "bytes": 3981,
+   "sha256": "af83df24e522eb54941455436e64d06137713666a765b2f49468b48c2ae0e19a",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/BATCH16-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-FINAL-HANDOFF.md",
+   "bytes": 17515,
+   "sha256": "91415e4bb472bf9a0d27fa15b01a4a41e1ff2c825cebfbcc0d25835002986c23",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-FINAL-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-LOG.md",
+   "bytes": 35493,
+   "sha256": "6296eab34a85ec5c30cf3f85c42d39a8e85afd787f22f7da53cf9ea489703b84",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-PHASE1-HANDOFF.md",
+   "bytes": 4744,
+   "sha256": "c3fd84a413459e94bfb966d65fcd95b1452a733dfe2cb03c070de49ada076a14",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-PHASE1-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-PHASE2-HANDOFF.md",
+   "bytes": 6392,
+   "sha256": "982e7b65b967a2ab9256d204791f16f34815627bccf1413fb7dcf424ae014d7d",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-PHASE2-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-PHASE3-HANDOFF.md",
+   "bytes": 9613,
+   "sha256": "ff15627ae94d5eb5ffcc6ef1e41c008b0364232670835eb7f9653c928cb4d86d",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-PHASE3-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-PHASE4-HANDOFF.md",
+   "bytes": 10589,
+   "sha256": "ed31b1d17a1ff796572ce0bcd432a8d0ed3a68fa371956844916ed525c3590d9",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-PHASE4-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/INTEGRATION-PHASE5-HANDOFF.md",
+   "bytes": 8111,
+   "sha256": "2307da807abe79db1139d4ca349b0a214eb5341aa495fea2d26903cccad60292",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/INTEGRATION-PHASE5-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS2-HANDOFF.md",
+   "bytes": 10015,
+   "sha256": "2b9610c2b71cf07baf8b2f2c5943206000848068010253f65456fbe8326ec75d",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/PASS2-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS3-HANDOFF.md",
+   "bytes": 5910,
+   "sha256": "496b60f87884b9aa481e331ca8d4d6f469dbd3676ce0b27e8a131aee9981bc4a",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/PASS3-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS3-LOG.md",
+   "bytes": 1147,
+   "sha256": "642e5e01ca2842b9cc4af15ecc953d7c48a2b4fea090b47926f72822fa9fcdec",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/PASS3-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS4-HANDOFF.md",
+   "bytes": 6905,
+   "sha256": "3368ee4aa66808b3076c7266f25f31b7134d544af9222d03c858771a3b71a340",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/PASS4-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS4-LOG.md",
+   "bytes": 829,
+   "sha256": "aeca05d8501479d8f917ee7ffea69e364d66fc820184ff2706df815f5ba065f9",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/PASS4-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS5-HANDOFF.md",
+   "bytes": 6275,
+   "sha256": "e2db27ef4d8864f22090721f72640c9bee45f7c869814859132a34ce58244d4a",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/PASS5-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS5-LOG.md",
+   "bytes": 1023,
+   "sha256": "81bb15c0b0cfe90603291609f1daa4836d63fa562ce68d109be383c54fc100aa",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/PASS5-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS6-HANDOFF.md",
+   "bytes": 7353,
+   "sha256": "efee6d3782c4f39c2fb37f2dac32e99cfb18cb89923144d9430dba11a6713f73",
+   "kind": "handoff",
+   "source": "~/workspace/concordia-b1/PASS6-HANDOFF.md"
+  },
+  {
+   "path": "archive/concordia-20261224/handoffs/PASS6-LOG.md",
+   "bytes": 977,
+   "sha256": "0fd4178cd0567cd541d8d075d8c61714c87f55fac90f8371cbc7973ea8a1f406",
+   "kind": "log",
+   "source": "~/workspace/concordia-b1/PASS6-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/DOUBLE-CHECK.md",
+   "bytes": 16708,
+   "sha256": "e97b0c911cab3a8b80f1538ad882c776270eb087507a8f429e299b35c7c864e7",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/DOUBLE-CHECK.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT.md",
+   "bytes": 12596,
+   "sha256": "a97d5ab0e7c03568b3c6973ec5fbd08cb85ebd68f50dfb17d8315e359145d335",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT-2.md",
+   "bytes": 13160,
+   "sha256": "7346bc587e17772cc623ac0d30b163091a4c75b4169316857cee9d6bff7aa0b0",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT-2.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT-3.md",
+   "bytes": 13398,
+   "sha256": "72caaf40a19e2c13f0e103050d4ed74dd2771a8677e15e38419569d59cc1fe3b",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT-3.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT-4.md",
+   "bytes": 10741,
+   "sha256": "1c0302e2d813c334e7682b1af446e9837deb0196c698017b759426f201b7d800",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT-4.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT-5.md",
+   "bytes": 11962,
+   "sha256": "ca51ca84bfc5bc4ab91875e534ea2616528460a77619738d4e33bcc7d04a60b1",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT-5.md"
+  },
+  {
+   "path": "archive/concordia-20261224/audits/RE-AUDIT-6.md",
+   "bytes": 11296,
+   "sha256": "70e89eebf60675b04a7dbf9ab2defe6b38633db76e4ae1b2188f7fa07b5b2cdc",
+   "kind": "audit",
+   "source": "~/workspace/concordia-b1/RE-AUDIT-6.md"
+  },
+  {
+   "path": "archive/concordia-20261224/records/QUEUE-LOG.md",
+   "bytes": 25242,
+   "sha256": "03102d4f0c316496faa956312fbe7d7834b296ed93e2eddcc4c080e92e556e70",
+   "kind": "record",
+   "source": "~/workspace/concordia-b1/QUEUE-LOG.md"
+  },
+  {
+   "path": "archive/concordia-20261224/records/BATCHES-status.csv",
+   "bytes": 80801,
+   "sha256": "87453717c9043edb0e5fad460fff0d7abf8596e5c4e73c51c05408bcd70fafe7",
+   "kind": "record",
+   "source": "~/workspace/concordia-b1/BATCHES-status.csv",
+   "note": "ARCHIVE COPY AMENDED: CP-08 row basis amendment appended (labelled in-row); all other rows byte-identical to source"
+  },
+  {
+   "path": "archive/concordia-20261224/records/CONVENTION-SWEEP-PASS3.csv",
+   "bytes": 65326,
+   "sha256": "da5005cb89da5ed1c86a1b7dd5b7b0b0f2567aa01e97c7cae0c819bd46c6f75f",
+   "kind": "record",
+   "source": "~/workspace/concordia-b1/wt/docs/concordia/CONVENTION-SWEEP-PASS3.csv",
+   "note": "ARCHIVE COPY AMENDED: CP-08 row basis amendment appended (labelled in-row); all other rows byte-identical to source"
+  },
+  {
+   "path": "archive/concordia-20261224/records/CONVENTION-SWEEP-PASS3.md",
+   "bytes": 6722,
+   "sha256": "3402fdbab12c0e4e8f9cdc7a30c73a2d5c71d4d73d8a627919c9043bf1e7ab99",
+   "kind": "record",
+   "source": "~/workspace/concordia-b1/wt/docs/concordia/CONVENTION-SWEEP-PASS3.md"
+  },
+  {
+   "path": "archive/concordia-20261224/records/CLIENT-ADOPTION-INVENTORY.csv",
+   "bytes": 47262,
+   "sha256": "9c46073d7a74b3508a0ffa3a8591cd7950a934eccaa330ef771d7cd9fbdee89f",
+   "kind": "record",
+   "source": "~/workspace/concordia-b1/wt/docs/concordia/CLIENT-ADOPTION-INVENTORY.csv"
+  },
+  {
+   "path": "archive/concordia-20261224/split-archive.sh",
+   "bytes": 3524,
+   "sha256": "7703cf7bd17e5de1afc93ef557c58991d7f164b348370c116ad1a972ca290eca",
+   "kind": "script",
+   "source": "generated in archive prep 2026-12-24",
+   "note": "dry-run list only; no push/merge commands"
+  },
+  {
+   "path": "archive/concordia-20261224/README.md",
+   "bytes": 8039,
+   "sha256": "5570e23b97053e25eb9dad926d7dc7b9e6053e6885b5adfc8384f3ca30b04f09",
+   "kind": "readme",
+   "source": "generated in archive prep 2026-12-24"
+  },
+  {
+   "path": "archive/concordia-20261224/CLAUDE-HANDOFF-DRAFT.md",
+   "bytes": 4795,
+   "sha256": "9cf953247899b527669a460616e9d5f90b76f48fbe57a262b407b88048a6c800",
+   "kind": "handoff-draft",
+   "source": "generated in archive prep 2026-12-24"
+  },
+  {
+   "path": "archive/concordia-20261224/TABLE.json",
+   "bytes": 32050,
+   "sha256": null,
+   "kind": "table",
+   "source": "generated in archive prep 2026-12-24",
+   "note": "self-referential: bytes filled after write; sha256 intentionally null (a file cannot contain its own hash) \u2014 verify other files against this table, verify this file by byte count + chunk manifest"
+  },
+  {
+   "path": "archive/concordia-20261224/TABLE.md",
+   "bytes": 9013,
+   "sha256": null,
+   "kind": "table",
+   "source": "generated in archive prep 2026-12-24",
+   "note": "self-referential: bytes filled after write; sha256 intentionally null (a file cannot contain its own hash) \u2014 verify other files against this table, verify this file by byte count + chunk manifest"
+  }
+ ]
+}
