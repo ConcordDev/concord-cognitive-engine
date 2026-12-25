@@ -449,6 +449,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.characterCreator — AU-04 Character creator + HUD unification. Default OFF.</summary>
         public const string PlayCharacterCreator = "cf.play.characterCreator";
 
+        /// <summary>cf.anim.creatureRigAudit — AN-06 Creature rig audit + retarget. Default OFF.</summary>
+        public const string AnimCreatureRigAudit = "cf.anim.creatureRigAudit";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -592,6 +595,7 @@ namespace Concordia.Aura
             { WorldLivingLoop, false },
             { ContentHeroArchetypes, false },
             { PlayCharacterCreator, false },
+            { AnimCreatureRigAudit, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
