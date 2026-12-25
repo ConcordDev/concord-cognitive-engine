@@ -241,6 +241,22 @@ namespace Concordia
             if (player.skillOpen) SkillSheet(w, h);
             if (_mode == HudMode.Scheme && !(_liveFilm && _announceT > 0f)) PlotBar(w, h);
             Hints(w, h);
+            AutosaveIndicator(w, h);
+        }
+
+        // P0-25: autosave indicator. Static text under reduced
+        // motion; gentle alpha pulse only while saving otherwise.
+        void AutosaveIndicator(float w, float h)
+        {
+            string text = Autosave.IndicatorText;
+            if (string.IsNullOrEmpty(text)) return;
+            float alpha = Autosave.ShouldPulse
+                ? 0.55f + 0.45f * Mathf.Sin(Time.realtimeSinceStartup * 4f)
+                : 1f;
+            var prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(new Rect(w - 150f, h - 34f, 140f, 24f), text);
+            GUI.color = prev;
         }
 
         void Hints(float w, float h)
