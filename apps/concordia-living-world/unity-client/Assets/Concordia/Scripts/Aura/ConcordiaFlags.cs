@@ -437,6 +437,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.npcSchedules — AD-A23 NPC schedules S11. Default OFF.</summary>
         public const string WorldNpcSchedules = "cf.world.npcSchedules";
 
+        /// <summary>cf.world.ambientDensity — AD-A24 Ambient life density. Default OFF.</summary>
+        public const string WorldAmbientDensity = "cf.world.ambientDensity";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -576,6 +579,7 @@ namespace Concordia.Aura
             { QuestHubStories, false },
             { QuestDialogueTrees, false },
             { WorldNpcSchedules, false },
+            { WorldAmbientDensity, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

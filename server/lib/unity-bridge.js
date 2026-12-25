@@ -188,6 +188,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.hubStories': false, // AD-A16 Hub stories
   'cf.quest.dialogueTrees': false, // AD-A22 Authored dialogue trees + S24
   'cf.world.npcSchedules': false, // AD-A23 NPC schedules S11
+  'cf.world.ambientDensity': false, // AD-A24 Ambient life density
 });
 
 const FLAG_ENV = Object.freeze({
@@ -328,6 +329,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.hubStories': 'CONCORDIA_FF_QUEST_HUB_STORIES',
   'cf.quest.dialogueTrees': 'CONCORDIA_FF_QUEST_DIALOGUE_TREES',
   'cf.world.npcSchedules': 'CONCORDIA_FF_WORLD_NPC_SCHEDULES',
+  'cf.world.ambientDensity': 'CONCORDIA_FF_WORLD_AMBIENT_DENSITY',
 });
 
 /**
