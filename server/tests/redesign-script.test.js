@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsOf, gist, isTreeTest, looksOf, wiring } from "../../scripts/redesign.mjs";
+import { actionsOf, borrowed, gist, isTreeTest, looksOf, wiring } from "../../scripts/redesign.mjs";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/redesign.mjs");
 const FE = "concord-frontend";
@@ -54,6 +54,18 @@ test("actions, tree-wide tests, looks and failures are read correctly", () => {
   assert.deepEqual(looksOf(DONE["docs/IDENTITY_REGISTRY.md"]), ["shed: The Shed: a tidy shed | pine and iron | Rubik (all)"]);
   assert.match(gist("a.ts(1,2): error TS2322: no\nchatter"), /^a\.ts\(1,2\): error TS2322: no$/);
   assert.match(gist("something broke in its own way"), /its own way/);
+});
+
+test("a frontend test that leans on a server-only package is caught, however deep", () => {
+  const files = {
+    "concord-frontend/tests/a.test.tsx": "import x from '../../server/domains/shed.js';\nimport { it } from 'vitest';",
+    "server/domains/shed.js": "import fs from \"node:fs\";\nimport { a } from \"../lib/a.js\";",
+    "server/lib/a.js": "import path from \"path\";\nexport {\n  b,\n} from \"./b.js\";", "server/lib/b.js": "import tz from \"tz-lookup\";",
+  };
+  const T = "concord-frontend/tests/a.test.tsx", get = (extra = {}) => (f) => ({ ...files, ...extra })[f] ?? "";
+  assert.deepEqual(borrowed(T, get()), ["tz-lookup (from server/lib/b.js)"]);
+  assert.deepEqual(borrowed(T, get({ "server/lib/b.js": "" })), []);
+  assert.deepEqual(borrowed(T, get({ [T]: "vi.mock('../../server/lib/b.js', () => ({}));\nconst r = createRequire(import.meta.url)('../../server/domains/shed.js');" })), []);
 });
 
 test("brief and start work on a real tree, and start never overwrites", () => {

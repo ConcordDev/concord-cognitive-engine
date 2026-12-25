@@ -79,6 +79,8 @@ These fail CI, and `check` finds them first:
 | The app's one sentence | 84 characters or fewer, and true |
 | Images | `webp`; new `png`, `jpg`, `glb`, `ogg` and `zip` files go to storage that is full |
 | Public pages and their data | on the public list, rate limited, and in `docs/audits/GUEST_READ_AUDIT.md` |
+| Frontend tests that load server code | nothing they load may import an npm package; the frontend job doesn't have the server's |
+| Files people bring in | read them as data; never through `DOMParser`, `innerHTML` or a built page |
 | Changed components | at least 60% covered by tests |
 
 ## 6. Walk it in a real browser

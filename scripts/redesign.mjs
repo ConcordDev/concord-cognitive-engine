@@ -14,6 +14,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -159,6 +160,25 @@ ${actions.length} actions when this began; no screen named ${hidden.length} of t
   console.log(`\nNext: the app's lines in the shared files. \`check ${lens} --quick\` lists the ones still missing.`);
 }
 
+/**
+ * Server packages a frontend test would pull in. CI's frontend job installs only the
+ * frontend's own, so such a test passes on a full checkout and fails there.
+ */
+export function borrowed(test, get) {
+  const seen = new Set(), found = new Set(), text = get(test);
+  const stood = new Set([...text.matchAll(/vi\.mock\(\s*['"]([^'"]+)['"]/g)].map((m) => path.posix.join(path.posix.dirname(test), m[1])));
+  const visit = (f) => {
+    if (seen.has(f) || stood.has(f)) return;
+    seen.add(f);
+    for (const [, from] of get(f).matchAll(/^\s*(?:import|export)\s(?:[^;'"]*?\sfrom\s*)?["']([^"']+)["']/gm)) {
+      if (from.startsWith(".")) visit(path.posix.join(path.posix.dirname(f), from));
+      else if (!from.startsWith("node:") && !builtinModules.includes(from.split("/")[0])) found.add(`${from} (from ${f})`);
+    }
+  };
+  for (const [, from] of text.matchAll(/(?:\bfrom|\bimport\(?|\)\(|\brequire\()\s*['"]((?:\.\.\/)+server\/[^'"]+\.m?js)['"]/g)) if (!new RegExp(`vi\\.mock\\(\\s*['"]${esc(from)}`).test(text)) visit(path.posix.join(path.posix.dirname(test), from));
+  return [...found];
+}
+
 const run = (name, cwd, cmd, args, env = {}) => new Promise((done) => {
   const t0 = Date.now();
   const p = spawn(cmd, args, { cwd, env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", ...env } });
@@ -197,10 +217,12 @@ async function check(root, lens, { quick, base }) {
 
   console.log(`\n${changed.length} changed files; ${feTests.length} frontend and ${srvTests.length} server test files apply`);
   const results = [];
+  const needs = feTests.flatMap((f) => borrowed(`${FE}/${f}`, (x) => read(root, x)).map((why) => `  ${f} needs ${why}`));
+  if (needs.length) { results.push({ ok: false }); console.log(`FAIL frontend tests that need a package only the server has\n${needs.join("\n")}`); }
   const step = async (...jobs) => { for (const r of await Promise.all(jobs.filter(Boolean))) { results.push(r); console.log(`${r.ok ? "ok  " : "FAIL"} ${r.name} (${r.s}s)${r.ok ? "" : `\n${gist(r.out)}`}`); } };
   // Light work first. Types take minutes on one core, so the tests run beside them, one set after the other.
   await step(
-    feCode.length && run("frontend lint", fe, "npx", ["eslint", "--max-warnings=0", "--no-warn-ignored", ...feCode]),
+    feCode.length && run("frontend lint", fe, "npx", ["eslint", "--quiet", "--no-warn-ignored", ...feCode]),
     srvCode.length && run("server lint", srv, "npx", ["eslint", "--max-warnings=0", "--no-warn-ignored", ...srvCode]),
     run("counted facts in docs", root, "node", ["scripts/check-doc-claims-all.mjs", "--ci"]),
   );
