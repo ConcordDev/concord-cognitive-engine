@@ -160,6 +160,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.perf.heapDownloadBudget': false, // PF-06 Heap + download budget
   'cf.perf.webgpuSpike': false, // PF-04 WebGPU spike
   'cf.perf.threadsSpike': false, // PF-05 Threads spike (COOP/COEP)
+  'cf.perf.rendererReduction': false, // PF-P08 Renderer reduction
 });
 
 const FLAG_ENV = Object.freeze({
@@ -272,6 +273,7 @@ const FLAG_ENV = Object.freeze({
   'cf.perf.heapDownloadBudget': 'CONCORDIA_FF_PERF_HEAP_DOWNLOAD_BUDGET',
   'cf.perf.webgpuSpike': 'CONCORDIA_FF_PERF_WEBGPU_SPIKE',
   'cf.perf.threadsSpike': 'CONCORDIA_FF_PERF_THREADS_SPIKE',
+  'cf.perf.rendererReduction': 'CONCORDIA_FF_PERF_RENDERER_REDUCTION',
 });
 
 /**

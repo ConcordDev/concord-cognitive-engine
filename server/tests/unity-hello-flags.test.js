@@ -126,6 +126,7 @@ const EXPECTED_FLAGS = {
   "cf.perf.heapDownloadBudget": false, // PF-06
   "cf.perf.webgpuSpike": false, // PF-04
   "cf.perf.threadsSpike": false, // PF-05
+  "cf.perf.rendererReduction": false, // PF-P08
 };
 
 const stubDeps = {

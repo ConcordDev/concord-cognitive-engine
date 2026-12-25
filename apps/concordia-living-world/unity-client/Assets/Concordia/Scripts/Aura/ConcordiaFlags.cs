@@ -353,6 +353,9 @@ namespace Concordia.Aura
         /// <summary>cf.perf.threadsSpike — PF-05 Threads spike (COOP/COEP). Default OFF.</summary>
         public const string PerfThreadsSpike = "cf.perf.threadsSpike";
 
+        /// <summary>cf.perf.rendererReduction — PF-P08 Renderer reduction. Default OFF.</summary>
+        public const string PerfRendererReduction = "cf.perf.rendererReduction";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -464,6 +467,7 @@ namespace Concordia.Aura
             { PerfHeapDownloadBudget, false },
             { PerfWebgpuSpike, false },
             { PerfThreadsSpike, false },
+            { PerfRendererReduction, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
