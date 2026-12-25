@@ -255,6 +255,113 @@ namespace Concordia.GameplayCore.Persistence
             RestoreConsequences(envelope.payload);
         }
 
+        /// <summary>
+        /// P0-24 staged restore (A-37): the same restore Restore()
+        /// performs, split into one subsystem per step so a caller can
+        /// run exactly one step per frame instead of hitching on the
+        /// whole payload at boot. Under cf.save.serverFirst only local
+        /// sections are staged (server sections re-fetch, P0-22);
+        /// flag off stages the legacy full set. Each step's duration
+        /// is recorded; the acceptance budget is no step over 2x the
+        /// median step, reported by <see cref="StagedRestore.OverBudgetSteps"/>
+        /// rather than asserted silently — a slow subsystem is named.
+        /// </summary>
+        public sealed class StagedRestore
+        {
+            readonly Queue<(string name, Action run)> _steps = new Queue<(string, Action)>();
+            readonly List<double> _durationsMs = new List<double>();
+            public int TotalSteps { get; private set; }
+            public int CompletedSteps => _durationsMs.Count;
+            public bool IsComplete => _steps.Count == 0;
+            public string LastStep { get; private set; }
+            public double LastStepMs => _durationsMs.Count == 0 ? 0 : _durationsMs[_durationsMs.Count - 1];
+            public IReadOnlyList<double> StepDurationsMs => _durationsMs;
+
+            internal StagedRestore(PersistenceEnvelope envelope, bool serverFirst)
+            {
+                var payload = envelope.payload;
+                void Step(string name, Action run) => _steps.Enqueue((name, run));
+                Step("world", () => RestoreWorldState(payload.world));
+                Step("player", () => RestorePlayer(payload.player, restoreKit: !serverFirst));
+                if (!serverFirst)
+                {
+                    Step("quests", () => RestoreQuestState(payload.quests));
+                    Step("skills", () => RestoreSkillState(payload.skills));
+                    Step("npcs", () => RestoreNpcState(payload.npcs));
+                }
+                Step("worldSystems", () => RestoreWorldSystems(WorldSystemsHost.Active, payload.worldSystems));
+                Step("worldSimulation", () => RestoreWorldSimulation(WorldSimulationHost.Active, payload.worldSimulation));
+                Step("economy", () => RestoreEconomy(GameplayCoreBridge.Live == null ? null : GameplayCoreBridge.Live.Economy, payload.economy));
+                Step("worldFabric", () => RestoreWorldFabric(WorldFabricRuntime.Active, payload.worldFabric));
+                Step("fabrication", () => RestoreFabrication(payload.fabrication));
+                Step("gunsmithing", () => RestoreGunsmithing(payload.gunsmithing));
+                Step("spellcrafting", () => RestoreSpellcrafting(payload.spellcrafting));
+                Step("containers", () => RestoreContainers(payload.containers));
+                Step("vehicles", () => RestoreVehicleState(payload.vehicles));
+                Step("consequences", () => RestoreConsequences(payload));
+                TotalSteps = _steps.Count;
+            }
+
+            public string[] RemainingStepNames()
+            {
+                var names = new string[_steps.Count];
+                int i = 0;
+                foreach (var (name, _) in _steps) names[i++] = name;
+                return names;
+            }
+
+            /// <summary>Run exactly one subsystem. Returns its name, or
+            /// null when the restore is already complete. Call once
+            /// per frame.</summary>
+            public string RestoreNextStep()
+            {
+                if (_steps.Count == 0) return null;
+                var (name, run) = _steps.Dequeue();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                run();
+                watch.Stop();
+                _durationsMs.Add(watch.Elapsed.TotalMilliseconds);
+                LastStep = name;
+                return name;
+            }
+
+            public double MedianStepMs
+            {
+                get
+                {
+                    if (_durationsMs.Count == 0) return 0;
+                    var sorted = new List<double>(_durationsMs);
+                    sorted.Sort();
+                    int mid = sorted.Count / 2;
+                    return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2.0;
+                }
+            }
+
+            /// <summary>Steps that took over 2x the median step — the
+            /// A-37 frame budget, as a count a caller can log/assert.</summary>
+            public int OverBudgetSteps
+            {
+                get
+                {
+                    double median = MedianStepMs;
+                    if (median <= 0) return 0;
+                    int over = 0;
+                    foreach (var ms in _durationsMs) if (ms > 2.0 * median) over++;
+                    return over;
+                }
+            }
+        }
+
+        /// <summary>Begin a staged restore of an envelope (P0-24).
+        /// Null envelope/payload yields a completed empty session.</summary>
+        public static StagedRestore BeginStagedRestore(PersistenceEnvelope envelope)
+        {
+            if (envelope == null) envelope = new PersistenceEnvelope();
+            Normalize(envelope);
+            LastLoadedEnvelope = envelope;
+            return new StagedRestore(envelope, ServerFirstEnabled);
+        }
+
         public static bool LoadAndRestore()
         {
             var envelope = Load();

@@ -334,6 +334,46 @@ namespace Concordia.Tests
             }
             finally { ConcordiaFlags.ResetForTests(); }
         }
+
+        [Test]
+        public void StagedRestore_OneSubsystemPerStep_LocalOnlyUnderServerFirst()
+        {
+            ConcordiaFlags.ResetForTests();
+            try
+            {
+                ConcordiaFlags.SetLocal(ConcordiaFlags.SaveServerFirst, true);
+                var session = ConcordiaPersistenceService.BeginStagedRestore(new PersistenceEnvelope());
+                var names = session.RemainingStepNames();
+                Assert.AreEqual(session.TotalSteps, names.Length);
+                Assert.IsFalse(System.Array.Exists(names, n => n == "quests" || n == "skills" || n == "npcs"),
+                    "server-owned sections are not staged under server-first");
+                int steps = 0;
+                string step;
+                while ((step = session.RestoreNextStep()) != null)
+                {
+                    steps++;
+                    Assert.AreEqual(step, session.LastStep);
+                    Assert.AreEqual(steps, session.CompletedSteps);
+                }
+                Assert.AreEqual(session.TotalSteps, steps);
+                Assert.IsTrue(session.IsComplete);
+                Assert.IsNull(session.RestoreNextStep(), "complete session stays complete");
+                Assert.AreEqual(session.TotalSteps, session.StepDurationsMs.Count);
+                Assert.GreaterOrEqual(session.MedianStepMs, 0);
+            }
+            finally { ConcordiaFlags.ResetForTests(); }
+        }
+
+        [Test]
+        public void StagedRestore_FlagOffStagesLegacyFullSet()
+        {
+            ConcordiaFlags.ResetForTests();
+            var session = ConcordiaPersistenceService.BeginStagedRestore(new PersistenceEnvelope());
+            var names = session.RemainingStepNames();
+            Assert.IsTrue(System.Array.Exists(names, n => n == "quests"));
+            Assert.IsTrue(System.Array.Exists(names, n => n == "skills"));
+            Assert.IsTrue(System.Array.Exists(names, n => n == "npcs"));
+        }
     }
 }
 }
