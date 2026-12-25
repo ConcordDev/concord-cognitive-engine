@@ -5,6 +5,8 @@
 // learning + audit survive a restart (a cold cache falls back to the DB row).
 // Isolated + guarded so it never breaks the in-memory path on a minimal build.
 
+import crypto from "node:crypto";
+
 function tableExists(db, name) {
   try { return !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name); }
   catch { return false; }
@@ -76,7 +78,41 @@ export function loadRepairEntry(db, key) {
       successes,
       failures,
       successRate,
-      deprecated: successRate < 0.3 && occurrences > 3,
+      deprecated: !!fix?.deprecated || (successRate < 0.3 && occurrences > 3),
     };
   } catch { return null; }
+}
+
+/**
+ * Write one repair attempt to `repair_history` (mig 030). `success` stays 0 until
+ * the error is seen to have stopped; `verified` says whether that was settled.
+ * Returns the row id, or null.
+ */
+export function recordRepairAttempt(db, { pattern, signature = null, executor, method, result, verified = false } = {}) {
+  if (!db || !tableExists(db, "repair_history")) return null;
+  const id = `ra_${crypto.randomBytes(8).toString("hex")}`;
+  const changed = result?.success === true;
+  try {
+    db.prepare(`
+      INSERT INTO repair_history (id, issue_type, symptoms, diagnosis, repair_option_used, fix_applied, success, verified, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, "repair_attempt", JSON.stringify([String(pattern || "").slice(0, 500)]),
+      JSON.stringify({ signature, method, changedSomething: changed, reason: result?.reason ?? null }),
+      executor || "none", JSON.stringify(result ?? null).slice(0, 1000),
+      changed && verified ? 1 : 0,
+      // Nothing changed is an answer in itself: there is nothing to wait for.
+      changed && !verified ? 0 : 1,
+      new Date().toISOString(),
+    );
+    return id;
+  } catch { return null; }
+}
+
+/** Settle an attempt once the error came back (false) or stayed away (true). */
+export function settleRepairAttempt(db, id, worked, tookMs = null) {
+  if (!db || !id) return false;
+  try {
+    return db.prepare("UPDATE repair_history SET success = ?, verified = 1, repair_time_ms = ? WHERE id = ?").run(worked ? 1 : 0, tookMs, id).changes === 1;
+  } catch { return false; }
 }

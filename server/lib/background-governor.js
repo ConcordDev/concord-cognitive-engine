@@ -252,6 +252,19 @@ function _setBreaker(state, reason) {
   S.log(state === "open" ? "warn" : "info", "bg_governor_breaker", { from: prev, to: state, reason });
 }
 
+/** Whether a pause would do anything: the governor is enforcing and isn't paused already. */
+export function canSlowBackground() { return governorMode() === "enforce" && S.breaker.state !== "open"; }
+
+/**
+ * Something outside saw the host overloaded (the repair cortex, on a run of 503s).
+ * Opens the breaker for its usual cool-down; evaluate() closes it again.
+ */
+export function slowBackground(reason) {
+  if (!canSlowBackground()) return { success: false, reason: governorMode() === "enforce" ? "background_already_slowed" : "governor_not_enforcing" };
+  _setBreaker("open", reason);
+  return { success: true, reason, coolDownMs: governorConfig().cooldownMs };
+}
+
 /** One evaluation pass: refresh signals and drive the breaker state machine. */
 export async function evaluate() {
   const cfg = governorConfig();
