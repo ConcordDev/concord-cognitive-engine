@@ -138,7 +138,7 @@ describe("electrical lens — NecCodeCalc { artifact: { data } } wrapper is peel
 describe("electrical lens — loadCalculation (PanelLoadCalc cards)", () => {
   it("amps = W/V, breaker/wire sized at 125%, totals + NEC 80% + utilization", () => {
     // 1800W @ 120V = 15A. design = 15×1.25 = 18.75 → breaker 20A (first ≥18.75),
-    // wire 14 AWG (ampacity 20 ≥ 18.75). panel ≤100A → 100A.
+    // wire 12 AWG: NEC 240.4(D) limits 14 AWG to a 15 A breaker. panel ≤100A → 100A.
     // util = round(15/100×100)=15 ; safetyMargin = round((1−15/80)×100)=81 ; NEC PASS.
     const r = callViaCodeCalc("loadCalculation", ctxA, {
       circuits: [{ name: "Kitchen", watts: 1800, voltage: 120 }],
@@ -147,7 +147,7 @@ describe("electrical lens — loadCalculation (PanelLoadCalc cards)", () => {
     const c = r.result.circuits[0];
     assert.equal(c.amps, 15);
     assert.equal(c.breakerSize, 20);
-    assert.equal(c.wireGauge, "14 AWG");
+    assert.equal(c.wireGauge, "12 AWG");
     assert.equal(r.result.totalWatts, 1800);
     assert.equal(r.result.totalAmps, 15);
     assert.equal(r.result.panelSizeRecommended, "100A");

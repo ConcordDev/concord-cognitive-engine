@@ -213,4 +213,15 @@ describe('My Health remaining day actions', () => {
     fireEvent.change(screen.getByLabelText('Import a FHIR file'), { target: { files: [file] } });
     expect(await screen.findByText(/Added Imported/)).toBeTruthy();
   });
+
+  it("a child's aspirin warning stays on the page with the label's own words", async () => {
+    people = [{ id: 'p1', kind: 'dependent', displayName: 'Ada', dob: '2019-06-01' }];
+    medsOverride = [{ id: 'm1', name: 'Aspirin', quantity: 0, refillsRemaining: 0, childWarning: { sentence: "Reye's syndrome: do not use.", source: 'FDA label rule', advice: 'Ask a doctor or pharmacist.' } }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    if (!screen.queryByText(/Reye's syndrome/)) {
+      const pick = screen.queryByText('Ada'); if (pick) fireEvent.click(pick);
+    }
+    expect(await screen.findByText(/Reye's syndrome: do not use/)).toBeTruthy();
+    medsOverride = null;
+  });
 });

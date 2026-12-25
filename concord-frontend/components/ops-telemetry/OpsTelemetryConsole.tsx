@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AdminRequiredState } from '@/components/common/EmptyState';
 import { AiAllowancePanel } from '@/components/ops-telemetry/AiAllowancePanel';
+import { ProposalsPanel } from '@/components/ops-telemetry/ProposalsPanel';
 import { LivenessPanel } from '@/components/admin/LivenessPanel';
 import { RuntimeConstellationPanel } from '@/components/runtime/RuntimeConstellationPanel';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -777,6 +778,7 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
         </header>
 
         <section className="mx-auto grid max-w-screen-2xl gap-4 px-3 py-4 sm:px-6 sm:py-5">
+          {view === 'overview' && <ProposalsPanel />}
           {view === 'overview' && (
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3">
             <LivenessPanel refreshToken={livenessTick} />

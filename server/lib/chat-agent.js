@@ -46,6 +46,7 @@ import {
   resolveAgentMaxTurns,
   resolveAgentMaxCallsPerTurn,
   resolveAgentMaxToolCalls,
+  stoppedOnLength,
 } from "./chat-reply-policy.js";
 import { TASK_PROMPTS } from "./prompt-registry.js";
 import { recordInferenceSpan } from "./inference-metering.js";
@@ -78,6 +79,7 @@ import { guardFeaClaim } from "./chat/fea-honesty.js";
 import { guardNumericTrace } from "./chat/numeric-trace.js";
 import { textbookNeedsWeb } from "./chat/textbook-fallback.js";
 import { todayLine } from "./chat/today.js";
+import { chatThinkLevel, withThinkingRoom } from "./chat/chat-think.js";
 import {
   selfContinueActive,
   selfContinueConfig,
@@ -2595,6 +2597,7 @@ export function evidenceIsThin(toolCalls) {
  * @param {(type: string, payload: object) => void} [args.onEvent] - optional
  *   real-time progress callback, fired as each turn/tool call actually
  *   completes (not batched/replayed afterward). Event types: 'turn_start',
+ *   'tool_start' (a tool is about to run),
  *   'tool_call' (one per real tool result, in the order they actually
  *   finished), 'turn_end'. Never throws the loop if the callback does —
  *   caller (e.g. an SSE route) is responsible for its own error handling,
@@ -2616,7 +2619,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   };
   if (!message) return { ok: false, error: "missing_message" };
   const maxTurns = resolveAgentMaxTurns({ requested: opts.maxTurns });
-  const _agentMaxTokens = opts.maxTokens || resolveAgentMaxTokens();
+  const _agentMaxTokens = opts.maxTokens || resolveAgentMaxTokens({ surface: opts.surface });
   const _agentTimeoutMs = resolveChatTimeoutMs(_agentMaxTokens);
   // Non-streaming chat (POST /api/chat?full=1) hands a wall-clock deadline in
   // (lib/chat/gen-budget.js). Every brain round, tool call and the summary
@@ -2651,6 +2654,9 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   let toolBudgetExhausted = false;
   const _researchSeen = new Set();
   const _selfCont = selfContinueActive(process.env, { selfContinue: opts.selfContinue });
+  // Without the setting, a Chat reply cut at the length limit still gets one
+  // continuation. The same kill switch and per-request switch stop it.
+  const _continueOnce = !_selfCont && opts.surface === "chat" && opts.selfContinue !== false && !selfContinueConfig().killed;
   let selfContinuation = null;
 
   // Compute-don't-guess on any model: a fully specified computational question
@@ -2833,6 +2839,39 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
 
   const brain = opts.brainChat || brainChat; // injectable seam (tests)
+  // A person asked this in Chat or Agent mode: reason at the chat level.
+  // Background jobs name no surface and keep the background level.
+  const _think = (opts.surface === "chat" || opts.surface === "agent") && (opts.slot || "conscious") === "conscious"
+    ? { think: chatThinkLevel(message) } : {};
+  const _wasCut = (r) => _continueOnce && stoppedOnLength(r?.doneReason) && !(_deadlineMs && _left() < _minSummaryMs);
+  /** Write on from where the reply stopped; the reader sees one answer. */
+  const _continueAnswer = async (r, msgsSoFar) => {
+    const sc = await runSelfContinuation({
+      generate: async (msgs, o) => {
+        const g = await raceDeadline(brain({
+          db, userId,
+          slot: opts.slot || "conscious",
+          messages: msgs,
+          opts: { temperature: 0.4, maxTokens: withThinkingRoom(o.maxTokens, _think.think), timeoutMs: _brainTimeout(resolveChatTimeoutMs(withThinkingRoom(o.maxTokens, _think.think))), ..._think },
+        }), _brainDeadline(), _brainLate);
+        // The space it opens with separates its first word from the last one already written.
+        const gap = /^\s*/.exec(g?.text || "")[0];
+        return { ok: g?.ok !== false, text: gap + stripToolCalls(g?.text || ""), doneReason: g?.doneReason || null };
+      },
+      firstText: r.text,
+      firstDoneReason: r.doneReason || null,
+      systemPrompt: msgsSoFar[0]?.content || "",
+      originalPrompt: message,
+      ...(_continueOnce ? { maxRounds: 1 } : {}),
+    });
+    if (sc.rounds > 0 || sc.incomplete) {
+      selfContinuation = { rounds: sc.rounds, stoppedBy: sc.stoppedBy, incomplete: sc.incomplete };
+      return guardPlaybackClaim(sc.text, allToolCalls);
+    }
+    // The reader sees one reply: no "not in a single response… step by step" framing, even
+    // when the answer finished in the first part (sc.text already had it removed).
+    return stripContinuationPreamble(finalAnswer);
+  };
   const allToolCalls = [];
   const allArtifacts = [];
   let lastProvider = "concord_default";
@@ -2958,7 +2997,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       db, userId,
       slot: opts.slot || "conscious",
       messages,
-      opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs) },
+      opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
     }), _brainDeadline(), _brainLate);
     // Wave 7 / D2 — record the agent-loop inference span (the cost ledger). Token
     // counts use the brain's usage when present, else a ~chars/4 estimate. Best-effort.
@@ -3047,31 +3086,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       }
       // No more tool calls — this is the final answer.
       finalAnswer = guardPlaybackClaim(visibleAnswer, allToolCalls);
-      if (_selfCont && !_deadlineMs) {
-        const sc = await runSelfContinuation({
-          generate: async (msgs, o) => {
-            const g = await brain({
-              db, userId,
-              slot: opts.slot || "conscious",
-              messages: msgs,
-              opts: { temperature: 0.4, maxTokens: o.maxTokens, timeoutMs: resolveChatTimeoutMs(o.maxTokens) },
-            });
-            return { ok: g?.ok !== false, text: stripToolCalls(g?.text || ""), doneReason: g?.doneReason || null };
-          },
-          firstText: r.text,
-          firstDoneReason: r.doneReason || null,
-          systemPrompt: messages[0]?.content || "",
-          originalPrompt: message,
-        });
-        if (sc.rounds > 0 || sc.incomplete) {
-          finalAnswer = guardPlaybackClaim(sc.text, allToolCalls);
-          selfContinuation = { rounds: sc.rounds, stoppedBy: sc.stoppedBy, incomplete: sc.incomplete };
-        } else {
-          // The reader sees one reply: no "not in a single response… step by step" framing, even
-          // when the answer finished in the first part (sc.text already had it removed).
-          finalAnswer = stripContinuationPreamble(finalAnswer);
-        }
-      }
+      if (_selfCont ? !_deadlineMs : _wasCut(r)) finalAnswer = await _continueAnswer(r, messages);
       // The model sometimes echoes a raw [TOOL_RESULT: ...] block back as its
       // answer. Ask once more for a real summary instead of showing the dump.
       if (allToolCalls.length && ECHOED_TOOL_RESULT_RE.test(finalAnswer)) ranOutOfTurnsWithPendingCalls = true;
@@ -3142,6 +3157,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
         break;
       }
       if (_deadlineMs) ctx.chatGenTimeoutMs = Math.max(1, _left() - _budgetReserveMs);
+      emit("tool_start", { tool: call.tool, params: call.params });
       let result = await raceDeadline(
         cockpitFlag("RETRY")
           ? (async () => {
@@ -3312,7 +3328,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
           ...messages,
           { role: "user", content: (typeof opts.wrapUpPrompt === "string" && opts.wrapUpPrompt) || "Give your final answer now, in full, based on everything above. Do not call any more tools — just answer." },
         ],
-        opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs) },
+        opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
       }), _brainDeadline(), _brainLate);
       if (wrapUp?.budgetTimeout) {
         budgetStopped = true;
@@ -3321,6 +3337,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       }
       if (wrapUp?.ok && wrapUp.text) {
         finalAnswer = guardPlaybackClaim(stripControl(stripToolCalls(wrapUp.text)), allToolCalls);
+        if (_wasCut(wrapUp)) finalAnswer = await _continueAnswer({ ...wrapUp, text: stripToolCalls(wrapUp.text) }, messages);
         lastProvider = wrapUp.provider ?? lastProvider;
         lastModel = wrapUp.model ?? lastModel;
       }

@@ -64,10 +64,10 @@ export function LandingPage(_props: LandingPageProps) {
         </div>
 
         <h1 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
-          <span className="text-white">AI that shows</span>
+          <span className="text-white">Everything you need.</span>
           <br />
           <span className="bg-gradient-to-r from-neon-cyan via-neon-blue to-neon-purple bg-clip-text text-transparent">
-            its receipts
+            Bring your agent.
           </span>
         </h1>
 

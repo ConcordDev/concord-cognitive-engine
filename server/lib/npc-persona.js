@@ -11,6 +11,7 @@
 // NPC-creator path on `mintForgeAppAsDtu` (mentor royalty cascade).
 
 import crypto from "node:crypto";
+import { DETERMINISTIC, recordMaker } from "./dtu-write-guard.js";
 
 export function serialiseNPC(db, npcId) {
   if (!db || !npcId) return { ok: false, reason: "missing_inputs" };
@@ -68,6 +69,7 @@ export function mintPersonaDtu(db, { authorUserId, npcId, summary }) {
       authorUserId,
       JSON.stringify({ ...meta, summary: summary || `Packaged NPC ${ser.package.npc.name || npcId}` }),
     );
+    recordMaker(db, dtuId, DETERMINISTIC, summary || `Packaged NPC ${ser.package.npc.name || npcId}`);
     db.prepare(`
       INSERT INTO npc_persona_packages (origin_npc_id, author_user_id, dtu_id, package_sha256,
         includes_grudges, includes_schemes, includes_schedule)

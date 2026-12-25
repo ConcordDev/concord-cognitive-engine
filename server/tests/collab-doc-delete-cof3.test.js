@@ -51,6 +51,7 @@ describe("CO-F3 — documents have a delete path", () => {
 
   it("a non-owner is refused by name and the document survives", () => {
     const docId = createDoc();
+    call("collab.setPermission", OWNER, { docId, userId: OTHER.actor.userId, tier: "edit" });
     const r = call("collab.docDelete", OTHER, { docId });
     assert.equal(r.ok, false);
     assert.match(r.error, /only the owner/);

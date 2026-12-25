@@ -23,9 +23,9 @@ import { quoteForDate } from '@/lib/splash/daily-quotes';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Concord — A system for the people',
+  title: 'Concord — Everything you need. Bring your agent.',
   description:
-    'Concord is a system for the people: one shared engine for knowledge, building and community, free for all services, with no ads and no data extraction.',
+    'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
   alternates: {
     canonical: '/',
   },

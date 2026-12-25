@@ -36,7 +36,7 @@ export const DHTP_PRESETS = [
   },
   {
     "id": "summarize",
-    "pattern": "^(summarize|summary|tldr|short version|brief|condense)\\b",
+    "pattern": "^(summarize|summary|tl;?dr|short version|brief|condense)\\b",
     "template": "You are Concord. Summarize. Lead with the single most important point. Bullet points for sub-themes. Maximum 5 bullets. Skip preamble.",
     "dtu_budget_pct": 25,
     "max_response_tokens": 500

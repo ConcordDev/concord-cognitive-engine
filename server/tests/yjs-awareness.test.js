@@ -104,7 +104,7 @@ describe("attachYjsSync — awareness relay", () => {
 
   it("late-joiner yjs:awareness-request returns an empty-but-valid state when nobody is present", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const bob = makeFakeSocket("bob", io);
     io._connect(bob);
 
@@ -128,7 +128,7 @@ describe("attachYjsSync — awareness relay", () => {
 
   it("relays a real client's awareness-update to other room members and applies it server-side", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     const bob = makeFakeSocket("bob", io);
     io._connect(alice);
@@ -173,7 +173,7 @@ describe("attachYjsSync — awareness relay", () => {
 
   it("a late joiner's yjs:awareness-request now includes the already-announced collaborator", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     const bob = makeFakeSocket("bob", io);
     io._connect(alice);
@@ -198,7 +198,7 @@ describe("attachYjsSync — awareness relay", () => {
 
   it("disconnect retracts the disconnecting socket's announced presence and broadcasts the removal", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     io._connect(alice);
 
@@ -226,7 +226,7 @@ describe("attachYjsSync — awareness relay", () => {
 
   it("never fabricates a collaborator for a malformed or missing payload", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     io._connect(alice);
 

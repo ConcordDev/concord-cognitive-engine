@@ -20,6 +20,7 @@
  * literally isn't available here — `entry-detail` returns "[encrypted]").
  */
 
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useCallback, useEffect, useState } from 'react';
 import {
   X, Loader2, Save, Sparkles, MessageCircleQuestion, Lock, MapPin,
@@ -94,16 +95,19 @@ export function RfEntryDetailModal({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const [risk, setRisk] = useState(false);
+
   async function save() {
     if (!entry) return;
     setSaving(true);
     const tags = tagsInput.split(',').map((t) => t.trim()).filter(Boolean);
-    const r = await rf<{ entry: RfEntryFull }>('entry-update', {
+    const r = await rf<{ entry: RfEntryFull; riskFlag?: boolean }>('entry-update', {
       id: entry.id, title: title.trim(), text, mood: mood || null, tags,
     });
     setSaving(false);
     if (r?.ok && r.result) {
       setEntry(r.result.entry);
+      if (r.result.riskFlag) setRisk(true);
       setDirty(false);
       onChange();
     } else {
@@ -158,6 +162,7 @@ export function RfEntryDetailModal({
         </header>
 
         <div className="max-h-[75vh] space-y-4 overflow-y-auto p-4">
+          {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
           {loading ? (
             <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : !entry ? (

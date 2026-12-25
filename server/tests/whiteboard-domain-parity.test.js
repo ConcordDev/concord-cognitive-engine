@@ -399,6 +399,7 @@ describe("whiteboard — board-duplicate", () => {
 
 describe("whiteboard — meeting timer", () => {
   it("start / get / stop lifecycle, board-scoped", () => {
+    call("share-board", ctxA, { sharedId: "b1", title: "B1", userIds: ["v"] });
     assert.equal(call("timer-get", ctxA, { boardId: "b1" }).result.active, false);
     const started = call("timer-start", ctxA, { boardId: "b1", minutes: 5, label: "Standup" });
     assert.equal(started.ok, true);
@@ -413,6 +414,7 @@ describe("whiteboard — meeting timer", () => {
 
   it("clamps the duration and requires a boardId", () => {
     assert.equal(call("timer-start", ctxA, { minutes: 5 }).ok, false);
+    call("share-board", ctxA, { sharedId: "b2", title: "B2" });
     const clamped = call("timer-start", ctxA, { boardId: "b2", minutes: 999 });
     assert.equal(clamped.result.timer.durationSec, 7200); // 120 min cap
   });
@@ -610,7 +612,8 @@ describe("whiteboard — reactions / live cursors", () => {
   it("presence-ping records a named cursor that presence-list returns", () => {
     captureEmits();
     const id = newBoard();
-    const ping = call("presence-ping", ctxA, { boardId: id, x: 12, y: 34, name: "Ada" });
+    const ada = { ...ctxA, actor: { ...ctxA.actor, displayName: "Ada" } };
+    const ping = call("presence-ping", ada, { boardId: id, x: 12, y: 34, name: "Somebody else" });
     assert.equal(ping.ok, true);
     const list = call("presence-list", ctxA, { boardId: id });
     assert.equal(list.result.participants.length, 1);

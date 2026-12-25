@@ -65,6 +65,8 @@ globalThis.fetch = async (url, init = {}) => {
 describe("ctx.llm.chat streams Concord's own brain", () => {
   let chat;
   before(async () => {
+    // These calls carry no signed-in caller; by default such work waits (lib/background-ai.js).
+    process.env.CONCORD_AI_INTENSITY = "normal";
     const t = await load();
     await sleep(4500); // the brains are probed at T+3s
     const ctx = t.makeCtx({ user: { id: "stream-probe", role: "member", brainMode: "private" }, headers: {}, get() { return ""; } });

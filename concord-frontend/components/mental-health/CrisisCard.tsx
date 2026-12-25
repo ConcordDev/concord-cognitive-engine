@@ -3,8 +3,8 @@
 /**
  * CrisisCard — a calm card shown when a save result carries `riskFlag: true`.
  * The save itself has already succeeded; this only offers support. Phone and
- * text lines come from the server's `crisis-hotlines` action (no numbers are
- * hand-typed here) and the person's own safety plan, if they have one, comes
+ * text lines come from the server's `crisis-hotlines` action, with the first
+ * line per country built in so it is there straight away, and the person's own safety plan, if they have one, comes
  * from `safety-plan-get`. Not a diagnosis and not therapy.
  */
 
@@ -19,6 +19,17 @@ interface SectionDef { key: string; label: string }
 const COUNTRIES = ['US', 'UK', 'CA', 'AU'] as const;
 type Country = (typeof COUNTRIES)[number];
 
+/**
+ * Shown at once, before the server answers and if it never does. The server's
+ * `crisis-hotlines` list is the source; a test keeps these equal to it.
+ */
+export const FIRST_LINES: Record<Country, Hotline> = {
+  US: { name: '988 Suicide and Crisis Lifeline', phone: '988', text: '988', chat: 'https://988lifeline.org/chat/', availability: '24/7' },
+  UK: { name: 'Samaritans', phone: '116 123', availability: '24/7' },
+  CA: { name: '9-8-8 Suicide Crisis Helpline', phone: '988', text: '988', availability: '24/7' },
+  AU: { name: 'Lifeline Australia', phone: '13 11 14', chat: 'https://www.lifeline.org.au/crisis-chat/' },
+};
+
 /** Keep digits and a leading plus only, so the href is a valid dial string. */
 export function dialString(phone: string): string {
   return phone.replace(/[^0-9+]/g, '');
@@ -26,7 +37,7 @@ export function dialString(phone: string): string {
 
 export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: { onDismiss: () => void; initialCountry?: Country; /** The person pressed Get help now themselves (no risk words were detected). */ asked?: boolean }) {
   const [country, setCountry] = useState<Country>(initialCountry);
-  const [line, setLine] = useState<Hotline | null>(null);
+  const [line, setLine] = useState<Hotline>(FIRST_LINES[initialCountry]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [sections, setSections] = useState<SectionDef[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -35,15 +46,17 @@ export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: 
 
   useEffect(() => {
     let live = true;
+    setLine(FIRST_LINES[country]);
     void (async () => {
+      // Either one failing must not hide the other.
       const [h, p] = await Promise.all([
-        lensRun('mental-health', 'crisis-hotlines', { country }),
-        lensRun('mental-health', 'safety-plan-get', {}),
+        lensRun('mental-health', 'crisis-hotlines', { country }).catch(() => null),
+        lensRun('mental-health', 'safety-plan-get', {}).catch(() => null),
       ]);
       if (!live) return;
-      const hot = (h.data?.result as { hotlines?: { primary?: Hotline } } | undefined)?.hotlines?.primary;
-      setLine(hot || null);
-      const pr = p.data?.result as { plan?: Plan | null; sections?: SectionDef[] } | undefined;
+      const hot = (h?.data?.result as { hotlines?: { primary?: Hotline } } | undefined)?.hotlines?.primary;
+      if (hot) setLine({ ...FIRST_LINES[country], ...hot });
+      const pr = p?.data?.result as { plan?: Plan | null; sections?: SectionDef[] } | undefined;
       setPlan(pr?.plan || null);
       setSections(pr?.sections || []);
     })();
@@ -75,9 +88,19 @@ export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: 
         </button>
       </div>
       <p id="mh-crisis-card-body" className="mt-2 text-emerald-100/90">
-        {asked ? "You don't have to be in a crisis to call. These lines are free and open now." : "You don't have to go through this alone. What you wrote is saved. If you can, reach out to someone now."}
+        {asked ? `You don't have to be in a crisis to call. This line is free${line.availability === '24/7' ? ' and open now' : ''}.` : "You don't have to go through this alone. What you wrote is saved. If you can, reach out to someone now."}
       </p>
 
+      {planRows.length > 0 && (
+        <div className="mt-3" data-testid="crisis-card-plan">
+          <div className="text-xs font-medium text-emerald-100">Your safety plan</div>
+          <ul className="mt-1 space-y-1 text-xs text-emerald-100/90">
+            {planRows.map(([k, v]) => (
+              <li key={k}><span className="text-emerald-200/70">{labelFor(k)}: </span>{v.join('; ')}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Country for crisis lines">
         {COUNTRIES.map((c) => (
           <button key={c} type="button" onClick={() => setCountry(c)} aria-pressed={country === c}
@@ -103,16 +126,6 @@ export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: 
         </div>
       )}
 
-      {planRows.length > 0 && (
-        <div className="mt-3" data-testid="crisis-card-plan">
-          <div className="text-xs font-medium text-emerald-100">Your safety plan</div>
-          <ul className="mt-1 space-y-1 text-xs text-emerald-100/90">
-            {planRows.map(([k, v]) => (
-              <li key={k}><span className="text-emerald-200/70">{labelFor(k)}: </span>{v.join('; ')}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       <p className="mt-3 text-[11px] text-emerald-200/60">
         This is a prompt to reach out, not a diagnosis or treatment. In immediate danger, call your local emergency number.
       </p>

@@ -1,5 +1,6 @@
 'use client';
 
+import { CATEGORY_WORDS, NOT_A_BRIEFING, recordFlightCategory } from '@/lib/aviation/flight-category';
 import {
   Plane, Navigation, MapPin, Calendar, Clock, CloudRain, UserCheck, Award,
   AlertTriangle, FileText, Wrench, DollarSign, Package, Weight, CheckCircle,
@@ -292,9 +293,10 @@ export function WeightBalanceCard({ item, onOpen }: CardProps) {
 // -----------------------------------------------------------------------
 export function WeatherOpsCard({ item, onOpen }: CardProps) {
   const d = item.data as unknown as WeatherData;
-  const cat = d.flightCategory || 'VFR';
-  const catColor = cat === 'VFR' ? 'text-green-400' : cat === 'MVFR' ? 'text-blue-400' : cat === 'IFR' ? 'text-red-400' : 'text-purple-400';
-  const catBg = cat === 'VFR' ? 'border-l-green-500' : cat === 'MVFR' ? 'border-l-blue-500' : cat === 'IFR' ? 'border-l-red-500' : 'border-l-purple-500';
+  // Worked out from the numbers every time, so an old record saved with the wrong label reads right.
+  const cat = recordFlightCategory(d);
+  const catColor = cat === 'VFR' ? 'text-green-400' : cat === 'MVFR' ? 'text-blue-400' : cat === 'IFR' ? 'text-red-400' : cat === 'LIFR' ? 'text-purple-400' : 'text-gray-300';
+  const catBg = cat === 'VFR' ? 'border-l-green-500' : cat === 'MVFR' ? 'border-l-blue-500' : cat === 'IFR' ? 'border-l-red-500' : cat === 'LIFR' ? 'border-l-purple-500' : 'border-l-gray-500';
   return (
     <div key={item.id} className={cn(ds.panelHover, 'border-l-4', catBg)} onClick={() => onOpen(item)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
       <div className="flex items-start justify-between mb-2">
@@ -302,8 +304,9 @@ export function WeatherOpsCard({ item, onOpen }: CardProps) {
           <CloudRain className="w-5 h-5 text-cyan-400" />
           <span className="font-mono text-white font-bold text-sm">{d.stationId || item.title}</span>
         </div>
-        <span className={cn('text-sm font-bold', catColor)}>{cat}</span>
+        <span className={cn('text-sm font-bold', catColor)}>{CATEGORY_WORDS[cat]}</span>
       </div>
+      <p className="mb-2 text-[11px] text-gray-400">{NOT_A_BRIEFING}</p>
       {d.rawMetar && (
         <div className="bg-lattice-elevated rounded p-2 mb-2">
           <p className="font-mono text-xs text-cyan-300 break-all">{d.rawMetar}</p>
@@ -313,9 +316,9 @@ export function WeatherOpsCard({ item, onOpen }: CardProps) {
         <span className="text-gray-400 flex items-center gap-1"><Wind className="w-3 h-3" />Wind:</span>
         <span className="text-white">{d.windDirection || '--'}° @ {d.windSpeed || '--'}kt{d.windGust ? ` G${d.windGust}` : ''}</span>
         <span className="text-gray-400 flex items-center gap-1"><Eye className="w-3 h-3" />Vis:</span>
-        <span className="text-white">{d.visibility || '--'} SM</span>
+        <span className="text-white">{d.visibility ?? '--'} SM</span>
         <span className="text-gray-400 flex items-center gap-1"><CloudRain className="w-3 h-3" />Ceiling:</span>
-        <span className={cn('text-white', (d.ceiling || 99999) < 1000 ? 'text-red-400 font-bold' : '')}>{d.ceiling ? `${d.ceiling} ft` : 'CLR'}</span>
+        <span className={cn('text-white', (d.ceiling ?? 99999) < 1000 ? 'text-red-400 font-bold' : '')}>{d.ceiling != null ? `${d.ceiling} ft` : '--'}</span>
         <span className="text-gray-400 flex items-center gap-1"><Thermometer className="w-3 h-3" />Temp:</span>
         <span className="text-white">{d.temperature !== undefined ? `${d.temperature}°C` : '--'} / {d.dewpoint !== undefined ? `${d.dewpoint}°C` : '--'}</span>
         <span className="text-gray-400">Altimeter:</span>

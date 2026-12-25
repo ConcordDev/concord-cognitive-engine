@@ -31,6 +31,7 @@ import logger from "../../logger.js";
 import { appraiseExperience, peakEnd, classifyFragment } from "../felt-per.js";
 import { qualeOf } from "../qualia-space.js";
 import { governedBackgroundChat } from "../inference/background-chat.js";
+import { DETERMINISTIC, modelMaker, recordMaker } from "../dtu-write-guard.js";
 
 export const WINDOW_HOURS = Number(process.env.CONCORD_DREAM_WINDOW_HOURS) || 12;
 export const MIN_FRAGMENTS = Number(process.env.CONCORD_DREAM_MIN_FRAGMENTS) || 5;
@@ -302,12 +303,12 @@ export async function tryComposeForUser(db, userId, opts = {}) {
   if (composer === 'subconscious_llm') {
     try {
       const enhanced = await _composeWithSubconsciousBrain({ fragments, summary, userId });
-      if (enhanced) dreamData = { ...dreamData, ...enhanced, machine: { ...(dreamData?.machine || {}), composer: 'subconscious_llm' } };
+      if (enhanced) dreamData = { ...dreamData, human: enhanced.human, machine: { ...(dreamData?.machine || {}), composer: 'subconscious_llm', model: enhanced.model } };
     } catch (err) {
       try { logger.warn('dream-engine', 'llm_compose_failed', { userId, error: err?.message }); } catch { /* ignore */ }
     }
   }
-  if (!dreamData) return { ok: false, reason: 'compose_returned_null' };
+  if (!String(dreamData?.human || '').trim()) return { ok: false, reason: 'compose_returned_null' };
 
   // Insert DTU + dreams row in a single transaction.
   // Canonical readers (MCP dtu_get / dtu_search) select content + body_json,
@@ -407,6 +408,7 @@ export async function tryComposeForUser(db, userId, opts = {}) {
           .run(dtuId, userId, 'dream', bodyJson, now);
       }
     }
+    recordMaker(db, dtuId, dreamData.machine?.composer === 'subconscious_llm' ? modelMaker(dreamData.machine.model) : DETERMINISTIC);
     db.prepare(`
       INSERT INTO dreams
         (id, user_id, world_id, dream_dtu_id, fragment_count, signature, composer, composed_at)
@@ -482,7 +484,7 @@ async function _composeWithSubconsciousBrain({ fragments, summary, userId: _user
       { role: "user", content: user },
     ], { timeoutMs: 8000 });
     if (!r?.ok) return null;
-    return { text: r.text };
+    return { text: r.text, model: r.model };
   };
 
   const sys = `You compose dream-fragments. The user has experienced the events listed. Write 2-4 sentences in second person, evocative but grounded — never invent events outside the list. No headers, no lists. Plain prose.`;
@@ -499,5 +501,5 @@ async function _composeWithSubconsciousBrain({ fragments, summary, userId: _user
   const text = typeof result === 'string' ? result
              : result?.content || result?.text || result?.message?.content;
   if (typeof text !== 'string' || text.length < 20) return null;
-  return { human: text.trim().slice(0, 1000) };
+  return { human: text.trim().slice(0, 1000), model: result?.model || null };
 }

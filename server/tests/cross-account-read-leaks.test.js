@@ -213,6 +213,7 @@ describe("shared payloads omit another account's raw id", () => {
   it("collab, fitness, food, mentorship, music, and timeline", async () => {
     const collab = harness(registerCollab);
     const doc = collab("collab.docCreate", A, { title: "Shared" }).result;
+    collab("collab.setPermission", A, { docId: doc.id, userId: "user_b", tier: "view" });
     const listed = collab("collab.docList", B).result.documents.find((d) => d.id === doc.id);
     assert.equal(listed.isOwner, false);
     assert.equal(Object.hasOwn(listed, "ownerId"), false);

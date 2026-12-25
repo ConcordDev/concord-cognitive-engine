@@ -18,9 +18,9 @@
 // half-opens after a cooldown.
 //
 // Modes (CONCORD_BG_GOVERNOR):
-//   shadow  (default) - every decision is computed and counted but work is
+//   enforce (default) - denials are real.
+//   shadow            - every decision is computed and counted but work is
 //                       still allowed (wouldAllow carries the verdict).
-//   enforce           - denials are real.
 //   0 / off / kill    - KILL SWITCH: all background creation + execution is
 //                       refused. The kill file (CONCORD_BG_KILL_FILE, default
 //                       ~/concord/bg-governor.KILL) does the same without a
@@ -138,7 +138,7 @@ function _bump(obj, key, n = 1) { obj[key] = (obj[key] || 0) + n; }
 
 export function governorMode() {
   if (S.modeOverride) return S.modeOverride;
-  const v = String(process.env.CONCORD_BG_GOVERNOR ?? "shadow").toLowerCase().trim();
+  const v = String(process.env.CONCORD_BG_GOVERNOR ?? "enforce").toLowerCase().trim();
   if (["0", "off", "false", "kill", "killed", "stop"].includes(v)) return "killed";
   if (["enforce", "on", "1", "true"].includes(v)) return "enforce";
   return "shadow";

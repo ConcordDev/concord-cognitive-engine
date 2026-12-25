@@ -23,6 +23,7 @@
 // human layer — but it is never piped into any brain prompt.
 
 import crypto from "node:crypto";
+import { DETERMINISTIC, recordMaker } from "../dtu-write-guard.js";
 
 // T3.4 balance dial — NPC→player opinion (−100..100) that reads as
 // "befriended" and fires a befriend weaponise-trigger. Lower → easier to
@@ -204,6 +205,7 @@ export function fireTrigger(db, triggerRow, { userId = null, io = null } = {}) {
             firedBy: userId,
           }),
         );
+        recordMaker(db, dtuId, DETERMINISTIC, human);
         revelationDtuId = dtuId;
       }
       db.prepare(`

@@ -436,7 +436,11 @@ export function trimPartialTail(text) {
     const t = l.trim();
     return !t || /[.!?…:;)\]"'”’*`]$/.test(t) || /\|$/.test(t) || /^```/.test(t) || /^-{3,}$/.test(t);
   };
-  if (lines.length && !clean(lines[lines.length - 1])) lines.pop();
+  if (lines.length && !clean(lines[lines.length - 1])) {
+    // Keep the paragraph's finished sentences; a line with none, or a cut table row, goes entirely.
+    const kept = /^(?!\s*\|)[\s\S]*[^\s\d][.!?…]["'”’)\]]*(?=\s)/.exec(lines.pop());
+    if (kept) lines.push(kept[0]);
+  }
   while (lines.length && (/^#{1,6}\s/.test(lines[lines.length - 1].trim()) || !lines[lines.length - 1].trim())) lines.pop();
   return lines.join("\n").replace(/\s+$/, "");
 }
@@ -547,11 +551,13 @@ export async function runSelfContinuation({
   now = Date.now,
   budgetChars = 60000,
   onRound = null,
+  maxRounds = null, // a caller's own, lower limit
 } = {}) {
   if (typeof generate !== "function") {
     throw new TypeError("runSelfContinuation requires a generate function");
   }
   const cfg = selfContinueConfig(env);
+  if (maxRounds) cfg.maxRounds = Math.min(cfg.maxRounds, maxRounds);
   const start = now();
   let p = parseCheckpoint(firstText);
   let text = p.visible;

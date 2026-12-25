@@ -468,9 +468,10 @@ describe("whiteboard top-up — shared boards + ops CRDT round-trips", () => {
   });
 
   it("presence-ping records a named cursor; presence-list returns it as active", async () => {
-    await lensRun("whiteboard", "presence-ping", { params: { boardId: sharedId, name: "Ada", x: 7, y: 8 } }, ctx);
+    await lensRun("whiteboard", "presence-ping", { params: { boardId: sharedId, name: "Somebody else", x: 7, y: 8 } }, ctx);
     const list = await lensRun("whiteboard", "presence-list", { params: { boardId: sharedId } }, ctx);
-    assert.ok(list.result.participants.some((p) => p.name === "Ada" && p.x === 7 && p.y === 8));
+    const ownName = ctx.actor.displayName || ctx.actor.name || ctx.actor.userId;
+    assert.ok(list.result.participants.some((p) => p.name === ownName && p.x === 7 && p.y === 8));
   });
 });
 

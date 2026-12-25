@@ -29,7 +29,7 @@
 // explicitly with registerTier.
 
 import { getSolver, listSolvers, envelope } from "./physics/registry.js";
-import { getEngine, listEngines, resolveEngineBinary } from "./engines/index.js";
+import { getEngine, listEngines, remoteEngines, resolveEngineBinary, runEngine } from "./engines/index.js";
 
 const TIERS = new Map(); // solverId -> Map(tier -> entry)
 
@@ -75,6 +75,21 @@ export function engineAvailability(env = process.env) {
       ? `0/${engines.length} manifest engine binaries present on this host: every engine tier is NOT_COMPUTED engine_unavailable:<id>; route around it with the in-process/screening tier or a chain check, and label the engine result not computed — never claim it.`
       : `${present.length}/${engines.length} manifest engine binaries present (${present.map((e) => e.id).join(", ")}); absent engines' tiers are NOT_COMPUTED engine_unavailable:<id> — route around them, never claim their results.`,
   };
+}
+
+/** Of these engines, the ones that could run now: installed here, or on the compute machine set up for them. */
+export async function reachableEngines(ids, { env = process.env, remote = remoteEngines } = {}) {
+  const here = (id) => { const e = getEngine(id); return Boolean(e && resolveEngineBinary(e, env)); };
+  const away = ids.every(here) ? new Set() : (await remote(env)).engines;
+  return ids.filter((id) => here(id) || away.has(id));
+}
+
+/** Does this engine pass its own reference case right now, wherever it runs? */
+export async function engineIsWell(id, { run = runEngine, env = process.env } = {}) {
+  const e = getEngine(id);
+  if (!e) return { ok: false, reason: `engine_unavailable:${id}` };
+  const r = await run(id, e.healthOp, {}, { env });
+  return r.status === "PASS" ? { ok: true } : { ok: false, reason: r.reason || `engine_failed:${id}` };
 }
 
 /** All tiers known for a solver: explicit tiers + its registry entry. */

@@ -128,7 +128,7 @@ describe("wiring", () => {
     assert.ok(!/results\.fixes \|\| 0/.test(block));
   });
   it("the admin ?run=true route no longer blocks the loop; the startup check is unchanged and synchronous", () => {
-    assert.match(src, /results = await runIntegrityCheckAsync\(STATE, log, \{ fix: true, verbose: true \}\);/);
-    assert.match(src, /const integrityResults = runIntegrityCheck\(STATE, log, \{ fix: true, verbose: true \}\);/);
+    assert.match(src, /results = await runIntegrityCheckAsync\(STATE, log, \{ fix: true, verbose: true, lensDomainsOf: dtuLensSyncDomains \}\);/);
+    assert.match(src, /const integrityResults = runIntegrityCheck\(STATE, log, \{ fix: true, verbose: true, lensDomainsOf: [^}]*\}\);/);
   });
 });

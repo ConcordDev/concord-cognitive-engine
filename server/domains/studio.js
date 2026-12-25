@@ -13,7 +13,7 @@ import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
 import { stemService } from "../lib/studio-stems.js";
-import { MAX_WAITING, browseSounds, readAddition } from "../lib/studio-sounds.js";
+import { MAX_WAITING, browseSounds, findSound, readAddition } from "../lib/studio-sounds.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -664,6 +664,46 @@ export default function registerStudioActions(registerLensAction) {
     };
   }
 
+  const DRUM_NOTES = { kick: 36, snare: 38, hat: 42 };
+  const SONG_PARTS = ["chords", "bass", "melody", "drums"];
+
+  /**
+   * A song in sections. Each section is its own composeSong, so sections that
+   * share a seed share their tune, and a section can leave parts out.
+   * `sounds` names Studio library sounds per part; drums need a kit to be heard.
+   */
+  function composeSections(params) {
+    const list = Array.isArray(params.sections) ? params.sections.slice(0, 12) : [];
+    if (!list.length) return { error: "sections is a list of 1 to 12 parts of the song." };
+    const sounds = {};
+    for (const part of SONG_PARTS) {
+      const id = params.sounds?.[part];
+      if (id === undefined) continue;
+      const sound = findSound(id);
+      if (sound?.kind !== (part === "drums" ? "kit" : "instrument")) return { error: `sounds.${part} is not in the library. Use sounds-browse and pass one of its ids.` };
+      sounds[part] = id;
+    }
+    let song = null, at = 0;
+    const drumNotes = [], sections = [];
+    for (const [i, sec] of list.entries()) {
+      const one = composeSong({ ...params, bars: sec?.bars, seed: sec?.seed ?? params.seed });
+      const plays = Array.isArray(sec?.parts) ? SONG_PARTS.filter((p) => sec.parts.includes(p)) : SONG_PARTS;
+      const beats = one.bars * 4;
+      const move = (t) => (plays.includes(t.role) ? t.notes.map((n) => ({ ...n, id: `s${i}_${n.id}`, startBeat: n.startBeat + at })) : []);
+      if (!song) song = { ...one, bars: 0, tracks: one.tracks.map((t) => ({ ...t, preset: sounds[t.role] || t.preset, notes: [] })) };
+      one.tracks.forEach((t, k) => song.tracks[k].notes.push(...move(t)));
+      if (plays.includes("drums")) {
+        for (let bar = 0; bar < one.bars; bar++) {for (const lane of one.drums.lanes) {for (const step of lane.hits) {
+          drumNotes.push({ id: `s${i}_d${drumNotes.length}`, pitch: DRUM_NOTES[lane.pad], velocity: lane.pad === "hat" ? (step % 4 ? 62 : 80) : step % 8 ? 96 : 108, startBeat: at + bar * 4 + step * 0.25, lengthBeats: 0.25, channel: 10 });
+        }}}
+      }
+      sections.push({ name: String(sec?.name || `Part ${i + 1}`).slice(0, 40), startBar: at / 4, bars: one.bars, parts: plays });
+      at += beats; song.bars += one.bars;
+    }
+    if (sounds.drums && drumNotes.length) song.tracks.push({ name: "Drums", role: "drums", preset: sounds.drums, notes: drumNotes });
+    return { song: { ...song, durationSec: (song.bars * 4 * 60) / song.bpm, sections, sounds } };
+  }
+
   function buildDawSnapshot(song) {
     const now = Date.now();
     const trackColors = ["#7c3aed", "#10b981", "#f59e0b", "#ef4444"];
@@ -791,13 +831,18 @@ export default function registerStudioActions(registerLensAction) {
     let bars = Number(params.bars) || 8;
     bars = Math.max(4, Math.min(16, bars));
 
-    const song = composeSong({
+    const want = {
       genre, title, key, scale, bpm, bars, seed: params.seed,
       drums: params.drums, kit: params.kit, presets: params.presets,
       melodyOctave: params.melodyOctave, melodyRange: params.melodyRange,
       mixer: params.mixer, prompt: params.prompt,
-    });
+    };
+    const inParts = params.sections === undefined ? null : composeSections({ ...want, sections: params.sections, sounds: params.sounds });
+    if (inParts?.error) return { ok: false, error: inParts.error };
+    const song = inParts?.song || composeSong(want);
     const daw = buildDawSnapshot(song);
+    // Written but not kept: the caller can listen first, then use project-create.
+    if (params.save === false) return { ok: true, result: { song, daw } };
     const created = studioProjectCreateHandler(ctx, null, {
       name: song.title,
       title: song.title,
