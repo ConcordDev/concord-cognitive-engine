@@ -282,7 +282,23 @@ describe('E2E — /api/public-share/:kind/:id', { timeout: 120000 }, function ()
   it('event: published page resolves by slug without auth', async function () {
     const r = await getJSON(base, '/api/public-share/event/' + eventSlug);
     assert.equal(r.status, 200, JSON.stringify(r));
-    assert.equal(r.body.result.event.name, 'Launch Party');
+    assert.equal(r.body.result.event.name, 'Launch Party'); assert.equal(r.body.result.ticket, null);
+  });
+
+  it('event: a guest is remembered by a cookie only that page gets, and a stranger sees no ticket', async function () {
+    const page = '/api/public-share/event/' + eventSlug, sent = await fetch(base + page + '/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Sam Field', email: 'sam@example.com', reply: 'yes', size: 1 }) }), body = await sent.json();
+    assert.equal(sent.status, 200, JSON.stringify(body));
+    const cookie = sent.headers.get('set-cookie') || '';
+    assert.match(cookie, /^event_place=/); assert.match(cookie, /HttpOnly/i); assert.match(cookie, /SameSite=Lax/i); assert.ok(cookie.includes('Path=' + page), cookie);
+    const back = await (await fetch(base + page, { headers: { cookie: cookie.split(';')[0] } })).json();
+    assert.equal(back.result.ticket.name, 'Sam Field'); assert.equal(back.result.r, body.result.r);
+    const wrong = await fetch(base + page, { headers: { cookie: 'event_place=not-a-real-key' } }), seen = (await wrong.json()).result;
+    assert.equal(seen.ticket, null); assert.equal(seen.r, undefined); assert.match(wrong.headers.get('set-cookie') || '', /event_place=;/);
+  });
+
+  it('event: a room full of guests on one address can all open their page', async function () {
+    const seen = await Promise.all(Array.from({ length: 60 }, () => fetch(base + '/api/public-share/event/' + eventSlug).then((r) => r.status)));
+    assert.deepEqual([...new Set(seen)], [200]);
   });
 
   it('event: unpublished page and unknown slug 404', async function () {

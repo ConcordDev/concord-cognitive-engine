@@ -311,7 +311,7 @@ export function registerBoxOffice(registerLensAction, { getEventsState, saveEven
     if (!Array.isArray(p.rows)) return bad("Send the guests as a list."); const out = []; let added = 0, updated = 0;
     p.rows.slice(0, 2000).forEach((row, i) => {
       const given = row && typeof row === "object" ? row : {}, email = clean(given.email, 200).toLowerCase(), was = e.registrations.find((r) => (email ? r.email === email : clean(given.name, 120) && r.name.toLowerCase() === clean(given.name, 120).toLowerCase()));
-      const word = clean(given.reply, 20).toLowerCase(), reply = /^(y|yes|coming|attending|accepted|going|confirmed)/.test(word) ? "yes" : /^(n|no|declin|not )/.test(word) ? "no" : /^maybe|tentative/.test(word) ? "maybe" : was ? replyOf(was) : "waiting";
+      const word = clean(given.reply, 20).toLowerCase(), reply = /^(y|yes|coming|attending|accepted|going|confirmed)/.test(word) ? "yes" : /^(n|no|declin|not )/.test(word) ? "no" : /^(maybe|tentative)/.test(word) ? "maybe" : was ? replyOf(was) : "waiting";
       const meal = clean(given.meal, 80), know = b.draft.meals.find((m) => m.toLowerCase() === meal.toLowerCase());
       const read = readReply(e, b.draft, { name: given.name, email, reply, size: given.size || was?.quantity || 1, people: [{ meal: know || (b.draft.meals.length ? null : meal) }, ...(was?.people || []).slice(1)], note: [clean(given.note, 300), meal && !know && b.draft.meals.length ? `Asked for: ${meal}` : ""].filter(Boolean).join(" ") }, was, true);
       if (!read.ok) return out.push({ row: i + 1, reason: read.error }); const t = take(e, was, read, was?.source || "import", { host: true }); if (!t.ok) return out.push({ row: i + 1, reason: t.error }); if (was) updated++; else added++;
