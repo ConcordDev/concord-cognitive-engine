@@ -132,6 +132,7 @@ export class EmergentMinorAgent {
         emergentId: this.emergentId,
         taskId: task.id,
         db: this.db,
+        artifactIds: task.task_data?.sourceDTUs,
       });
       if (assessment.status === "rejected") {
         const completedAt = Date.now();

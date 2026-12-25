@@ -2,9 +2,9 @@
 // Per-creation quality gate for background (emergent) output. Fast sync checks
 // plus optional lightweight critique sampling.
 
-import crypto from "node:crypto";
 import { runDeterministicGates } from "./deterministic-gates.js";
-import { recordQualityOutcome } from "./track.js";
+import { recordQualityOutcome, approvalSampleRate } from "./track.js";
+import { fingerprint, compareWithEarlier, rememberCreation, _forgetLocalForTest, shingleSet, jaccardSimilarity } from "./creation-memory.js";
 import { registerQualityStatsProvider } from "../../background-governor.js";
 import { infer } from "../../inference/index.js";
 
@@ -19,17 +19,7 @@ const counters = {
   critiques: { sampled: 0, ok: 0, failed: 0, avgScore: 0 },
 };
 
-// Map of normalized-creation hash → timestamp, capped at 20k entries.
-const recentCreations = new Map();
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function normalize(text) {
-  return String(text || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
 
 function isCommunicationKind(kind) {
   return kind === "communication" || kind === "idle-communicate";
@@ -54,81 +44,20 @@ function kindToTaskType(kind) {
   }
 }
 
-function evictOldestIfNeeded() {
-  if (recentCreations.size <= 20000) return;
-  let oldestKey = null;
-  let oldestTs = Infinity;
-  for (const [k, v] of recentCreations) {
-    if (v.ts < oldestTs) {
-      oldestTs = v.ts;
-      oldestKey = k;
-    }
-  }
-  if (oldestKey) recentCreations.delete(oldestKey);
-}
-
-const REFUSAL_RE = /^(as an ai|i (can't|cannot) (help|assist)|i'm sorry,? but)/i;
-
 // ── IDLE-03 (GB-1540): real near-duplicate detection ─────────────────────────
-// The exact-hash check below only catches byte-identical repeats. The
-// novelty gate compares word 3-shingle sets (Jaccard) against recent
-// creations recorded in emergent_quality_history — the citizen's own and
-// a fleet window — so paraphrases and cross-citizen copies are caught.
-// Each assessment stores its own shingle signature in stages_json; rows
-// written before this gate have none and are skipped (the check
-// strengthens as new rows accumulate). Deterministic — no model call:
-// the gate must not spend what IDLE-01 budgets.
+// Word 3-shingle sets (Jaccard) against what any citizen had accepted lately,
+// so paraphrases and cross-citizen copies are caught. The fingerprints live in
+// the database (creation-memory.js). Deterministic — no model call: the gate
+// must not spend what IDLE-01 budgets.
 export const NEAR_DUP_THRESHOLD = 0.8;
+export { shingleSet, jaccardSimilarity };
 
-export function shingleSet(text) {
-  const words = normalize(text).split(" ").filter(Boolean);
-  const out = new Set();
-  if (words.length < 3) {
-    if (words.length) out.add(words.join(" "));
-    return out;
-  }
-  for (let i = 0; i + 3 <= words.length; i++) out.add(words.slice(i, i + 3).join(" "));
-  return out;
-}
-
-export function jaccardSimilarity(a, b) {
-  if (!a.size || !b.size) return 0;
-  let inter = 0;
-  for (const s of a) if (b.has(s)) inter++;
-  return inter / (a.size + b.size - inter);
-}
-
-function shingleSignature(shingles) {
-  return [...shingles]
-    .map((s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 12))
-    .sort()
-    .join(",");
-}
-
-function maxRecentSimilarity(db, emergentId, shingles, now) {
-  if (!db || !shingles.size) return 0;
+/** Do any of these DTUs exist? False when they can't be looked up. */
+function citesRealDtu(db, ids) {
   try {
-    const rows = db.prepare(`
-      SELECT stages_json FROM emergent_quality_history
-      WHERE created_at > ?
-      ORDER BY created_at DESC
-      LIMIT 300
-    `).all(now - 24 * 3600 * 1000);
-    let max = 0;
-    const mine = new Set(shingleSignature(shingles).split(","));
-    for (const row of rows) {
-      try {
-        const sig = JSON.parse(row.stages_json || "{}")?.shingleSig;
-        if (!sig) continue;
-        const prior = new Set(sig.split(","));
-        // Signatures store shingle HASHES; compare in hash space.
-        const sim = jaccardSimilarity(mine, prior);
-        if (sim > max) max = sim;
-        if (max >= 1) break;
-      } catch { /* skip malformed rows */ }
-    }
-    return max;
-  } catch { return 0; }
+    const q = db.prepare("SELECT 1 FROM dtus WHERE id = ?");
+    return ids.some((id) => q.get(id));
+  } catch { return false; }
 }
 
 // ── Main assessment ─────────────────────────────────────────────────────────
@@ -139,14 +68,18 @@ function maxRecentSimilarity(db, emergentId, shingles, now) {
  * their source DTU ids in artifactIds — the link is recorded in
  * artifact_id, and without it the creation is rejected before
  * persistence. `promotable` is a positive proof (accepted AND carrying
- * a DTU link), not the old 1.0-by-default: the score stays a violation
- * counter, but approval alone no longer promotes.
+ * a DTU link): approval alone doesn't promote.
+ *
+ * score: what a pass earned. 0.5 for passing, 0.25 for citing a DTU that
+ * exists, up to 0.25 for being unlike earlier work. Each failure takes 0.25
+ * off, and a rejection never scores above 0.4.
  * @returns {{ status: "accepted"|"rejected", reasons: string[], score: number, gates: object[], historyId: string|null, promotable: boolean }}
  */
-export function assessCreation({ kind, text, emergentId, taskId = null, db = null, title = null, artifactIds = null, requireDtuLink = false }) {
+export function assessCreation({ kind, text, emergentId, taskId = null, db = null, title = null, artifactIds = null, requireDtuLink = false, random = Math.random }) {
   const body = String(text || "").trim();
   const len = body.length;
   const taskType = kindToTaskType(kind);
+  const linkIds = Array.isArray(artifactIds) ? artifactIds.filter(Boolean) : [];
 
   // Run deterministic gates; the communication kind gets its own length window.
   const gateResult = runDeterministicGates({
@@ -154,6 +87,7 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
     task_type: taskType,
     title,
     emergent_id: emergentId,
+    lineage: linkIds,
   }, db);
 
   const reasons = [];
@@ -177,42 +111,23 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
   const words = body.split(/\s+/).filter(Boolean);
   if (words.length >= 12) {
     const unique = new Set(words.map((w) => w.toLowerCase()));
-    if (unique.size / words.length < 0.3) reasons.push("repetitive");
+    if (unique.size / words.length < 0.3 && !reasons.includes("repetitive")) reasons.push("repetitive");
   }
 
-  if (body) {
-    const norm = normalize(body);
-    if (norm) {
-      const hash = crypto.createHash("sha256").update(`${emergentId}:${norm}`).digest("hex");
-      evictOldestIfNeeded();
-      const now = Date.now();
-      const seen = recentCreations.get(hash);
-      if (seen && seen.emergentId === emergentId && now - seen.ts < 24 * 3600 * 1000) {
-        reasons.push("near_duplicate");
-      }
-      recentCreations.set(hash, { ts: now, emergentId });
-    }
-  }
-
-  // IDLE-03: similarity near-duplicate against recent recorded creations
-  // (own + fleet window). The exact hash above is only the cheap first
-  // pass; a paraphrase or a cross-citizen copy is caught here.
-  const shingles = body ? shingleSet(body) : new Set();
-  if (body && db && !reasons.includes("near_duplicate")) {
-    const sim = maxRecentSimilarity(db, emergentId, shingles, Date.now());
-    if (sim >= NEAR_DUP_THRESHOLD) reasons.push("near_duplicate");
-  }
+  // The same text, a paraphrase, or one more use of a stock opening.
+  const print = fingerprint(body);
+  const earlier = body ? compareWithEarlier(db, print) : { similarity: 0 };
+  if (earlier.similarity >= NEAR_DUP_THRESHOLD) reasons.push("near_duplicate");
+  if (earlier.template) reasons.push("template_phrase");
 
   // IDLE-03: a substrate-derived creation must carry its DTU link.
-  const linkIds = Array.isArray(artifactIds) ? artifactIds.filter(Boolean) : [];
   if (requireDtuLink && linkIds.length === 0) reasons.push("missing_dtu_link");
 
-  if (REFUSAL_RE.test(body) || body.includes("[no response generated]")) {
-    reasons.push("refusal_or_meta");
-  }
-
   const status = reasons.length > 0 ? "rejected" : "accepted";
-  const score = 1 - Math.min(1, reasons.length * 0.25);
+  const grounded = linkIds.length > 0 && citesRealDtu(db, linkIds);
+  const earned = 0.5 + (grounded ? 0.25 : 0) + 0.25 * (1 - earlier.similarity);
+  const score = Math.round(100 * (status === "accepted" ? earned : Math.max(0, Math.min(0.4, earned - reasons.length * 0.25)))) / 100;
+  if (status === "accepted") rememberCreation(db, print);
   // IDLE-03: promotion is a positive proof — accepted AND DTU-linked.
   // Kinds with no substrate link by design (dreams, messages) persist on
   // acceptance but are never promotable.
@@ -226,7 +141,7 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
   counters.byKind[kind] = counters.byKind[kind] || { accepted: 0, rejected: 0 };
   counters.byKind[kind][status]++;
 
-  // Record every assessment.
+  // Every rejection is recorded, and a sample of the approvals.
   const stages = {
     kind,
     reasons,
@@ -234,7 +149,7 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
     len,
     artifactIds: linkIds,
     promotable,
-    shingleSig: shingleSignature(shingles),
+    similarity: Math.round(earlier.similarity * 100) / 100,
   };
   const historyId = recordQualityOutcome({
     emergentId,
@@ -243,7 +158,7 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
     decision: status === "accepted" ? "approve" : "reject",
     stages,
     qualityScore: score,
-  }, db);
+  }, db, { sample: status === "accepted" ? approvalSampleRate() : 1, random });
 
   return { status, reasons, score, gates, historyId, promotable };
 }
@@ -251,7 +166,8 @@ export function assessCreation({ kind, text, emergentId, taskId = null, db = nul
 // ── Optional lightweight critique ───────────────────────────────────────────
 
 /**
- * Sample accepted creations for a lightweight LLM critique.
+ * Sample accepted creations for a lightweight LLM critique. Only an approval
+ * whose history row was kept has somewhere to store one.
  * Never throws.
  */
 export async function maybeCritique({
@@ -342,7 +258,7 @@ export function _resetForTest() {
   counters.reasons = {};
   counters.byKind = {};
   counters.critiques = { sampled: 0, ok: 0, failed: 0, avgScore: 0 };
-  recentCreations.clear();
+  _forgetLocalForTest();
 }
 
 // Wire stats into the governor status payload without a static import cycle.

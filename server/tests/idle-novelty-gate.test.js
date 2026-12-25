@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { assessCreation, shingleSet, jaccardSimilarity, _resetForTest } from "../lib/emergents/quality/creation-gate.js";
 
+process.env.CONCORD_QUALITY_APPROVAL_SAMPLE = "1"; // these read the row of each approval
+
 function freshDb() {
   const db = new DatabaseSync(":memory:");
   db.prepare(`
