@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { hasWebGL2 } from '@/lib/maplibre/webgl';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { explodedShift, sectionPlane, toThree, explodeAmountFor, EXPLODE_SUBSYSTEMS, type ExplodePart } from '@/lib/conkay/assembly-view';
@@ -495,6 +496,9 @@ export function AssemblyViewer({ assembly, viewOnly = false, glbUrl = null, hdri
   onStartEditing?: () => void;
   startingEdit?: boolean;
 }) {
+  // Checked after mount: without WebGL the Canvas throws and takes the page down.
+  const [noWebGL, setNoWebGL] = useState<boolean | null>(null);
+  useEffect(() => { setNoWebGL(!hasWebGL2()); }, []);
   const narrow = useNarrow();
   const locked = viewOnly || narrow;
   const [mode, setMode] = useState<'studio' | 'engineering'>('studio');
@@ -794,6 +798,9 @@ export function AssemblyViewer({ assembly, viewOnly = false, glbUrl = null, hdri
                 : 'Studio · styling preview — engineering geometry is authoritative'}
             </div>
           )}
+          {noWebGL === null ? null : noWebGL ? (
+            <p role="status" data-testid="no-webgl" className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-800">The 3D model needs WebGL, which this browser has turned off. The design's numbers and checks are still on this page.</p>
+          ) : (
           <Canvas
             gl={{ antialias: true, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1.05, localClippingEnabled: true }}
             camera={{ position: [viewNose - 1.8, 0.92, 2.6], fov: 28 }}
@@ -802,6 +809,7 @@ export function AssemblyViewer({ assembly, viewOnly = false, glbUrl = null, hdri
             <color attach="background" args={[mode === 'studio' ? '#d8d9db' : '#ececec']} />
             <CarScene assembly={shown} mode={mode} paintId={paintId} hdriUrl={hdriUrl} showOverlays={showOverlays} explodeFor={explodeFor} cameraPreset={cameraPreset} section={section} opacity={opacity} hidden={hidden} isolated={isolated} onSelect={setSelected} marks={displayMarks} checkColors={checkColors} />
           </Canvas>
+          )}
         </div>
         {!locked && (
           <aside className="max-h-[520px] overflow-auto rounded-lg border border-white/10 p-2 text-[11px] leading-relaxed" data-testid="inspector">
