@@ -22,6 +22,7 @@ import {
   createListing, getListing, purchaseListing, delistListing, updateListingPrice,
 } from "../economy/marketplace-service.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaProbes } from "../lib/qa-probe-names.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
 import { getBalance } from "../economy/balances.js";
 import { calculateFee, FEES, UNIVERSAL_FEE_RATE } from "../economy/fees.js";
@@ -293,7 +294,11 @@ export function registerMarketHouse(registerLensAction) {
     const max = params.priceMax === "" || params.priceMax == null ? null : Number(params.priceMax);
     if ((min != null && !Number.isFinite(min)) || (max != null && !Number.isFinite(max))) return { ok: false, error: "invalid_price_range" };
 
-    const all = cardsFor(db, activeListings(db));
+    // Test runs left probe lots on the public floor ("PR3MKT-PROBE-1201",
+    // "CB1451 walker lot", …). Only their seller still sees them; nothing is
+    // deleted, and `hiddenTestLots` says how many were left out.
+    const me = actorOf(ctx);
+    const { rows: all, hidden: hiddenTestLots } = hideQaProbes(cardsFor(db, activeListings(db)), (c) => c?.title, (c) => !!me && c?.seller?.id === me);
     const test = {
       q: (c) => !q || [c.title, c.excerpt, c.seller.name || "", c.artist || "", ...c.tags].join(" ").toLowerCase().includes(q),
       kind: (c) => !params.kind || c.kind === params.kind,
@@ -329,7 +334,7 @@ export function registerMarketHouse(registerLensAction) {
     }[sort];
     matched.sort(by);
     const start = (page - 1) * pageSize;
-    return { ok: true, result: { lots: matched.slice(start, start + pageSize), total: matched.length, page, pageSize, sort, facets, inHouse: all.length } };
+    return { ok: true, result: { lots: matched.slice(start, start + pageSize), total: matched.length, page, pageSize, sort, facets, inHouse: all.length, hiddenTestLots } };
   });
 
   /** One lot: the card, the seller, its sales record, royalty lineage, and the content when the caller owns it. */
@@ -546,7 +551,8 @@ export function registerMarketHouse(registerLensAction) {
     const sales = salesSince(db, since);
     const ids = [...sales.keys()];
     const listings = ids.map((id) => getListing(db, id)).filter((l) => l && (l.status === "active" || l.status === "sold"));
-    const cards = cardsFor(db, listings).map((c) => ({ ...c, windowSales: sales.get(c.id)?.n || 0, windowRevenue: sales.get(c.id)?.revenue || 0, lastSaleAt: sales.get(c.id)?.last || null }));
+    const me = actorOf(ctx);
+    const cards = hideQaProbes(cardsFor(db, listings), (c) => c?.title, (c) => !!me && c?.seller?.id === me).rows.map((c) => ({ ...c, windowSales: sales.get(c.id)?.n || 0, windowRevenue: sales.get(c.id)?.revenue || 0, lastSaleAt: sales.get(c.id)?.last || null }));
     cards.sort((a, b) => b.windowSales - a.windowSales || b.windowRevenue - a.windowRevenue || String(b.lastSaleAt).localeCompare(String(a.lastSaleAt)));
     const total = cards.reduce((s, c) => ({ sales: s.sales + c.windowSales, revenue: round2(s.revenue + c.windowRevenue) }), { sales: 0, revenue: 0 });
     return { ok: true, result: { window, lots: cards.slice(0, Math.min(50, Number(params.limit) || 20)), total } };
