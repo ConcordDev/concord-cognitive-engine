@@ -35,7 +35,7 @@ export const APP_LINES: Readonly<Record<string, string>> = {
   productivity: 'Type a task the way you’d say it, and see what today holds.',
   docs: 'Write together, with a history you can go back through.',
   daily: 'A few lines a day, and a way to look back on them.',
-  fitness: 'Plan your training, log each set and watch yourself get stronger.',
+  fitness: 'Log every set even with no signal, bring in your runs, and train to a plan.',
   travel: 'Paste your booking emails and get the whole trip, day by day.',
   atlas: 'Save places, plan routes and look up what’s around them.',
   whiteboard: 'An endless board to sketch, map and think on.',
@@ -96,7 +96,7 @@ export const APP_LINES: Readonly<Record<string, string>> = {
 /** Apps photographed in use (scripts/capture-app-screens.mjs, public/app-screens). */
 export const APP_PHOTOS: ReadonlySet<string> = new Set([
   'accounting', 'board', 'bounties', 'calendar', 'carbon', 'chat', 'conkay', 'engineering',
-  'environment', 'events', 'finance', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
+  'environment', 'events', 'finance', 'fitness', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
   'realestate', 'research', 'restaurant', 'retail', 'studio', 'trades',
   'travel',
 ]);

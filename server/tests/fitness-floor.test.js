@@ -132,3 +132,19 @@ test("signed out: the list and the sample, nothing else", async () => {
   assert.equal((await ok({ actor: null }, "floor-exercises")).exercises.length, 897); const s = await ok({ actor: null }, "floor-sample"); assert.equal(s.board.live.lifts[0].sets.length, 3); assert.equal(s.board.plan.days.filter((d) => d.state === "today").length, 1); assert.ok(s.board.records.runs.times.length >= 4);
   const l = s.board.live.lifts[0], t = await ok({ actor: null }, "floor-sample", { steps: [{ action: "floor-set-save", input: { liftId: l.id, weight: 102.5, reps: 5 } }] }); assert.match(t.result.record.text, /Heaviest/); await no({ actor: null }, "floor-sample", { steps: [{ action: "floor-group-save", input: { name: "x" } }] }, /free account/); assert.equal(globalThis._concordSTATE.fitnessLens?.workouts?.has("sample") || false, false);
 });
+
+test("older records come when asked for, and one old record by its id", async () => {
+  await ok(ANA, "floor-settings-save", { unit: "kg", dist: "km" }); const ids = [];
+  for (let i = 0; i < 90; i++) ids.push((await ok(ANA, "floor-activity-save", { kind: "run", day: ago(i), distance: 5, secs: 1500 })).activity.id);
+  const b = await ok(ANA, "floor-board"); assert.equal(b.activityCount, 90); assert.ok(b.activities.length < 90);
+  assert.equal((await ok(ANA, "floor-board", { show: { activities: 90 } })).activities.length, 90);
+  const last = ids.at(-1); assert.ok(!b.activities.some((a) => a.id === last)); assert.ok((await ok(ANA, "floor-board", { show: { id: last } })).activities.some((a) => a.id === last));
+});
+test("a watch's own distance wins when it is close to the track's, and not when it isn't", async () => {
+  const points = Array.from({ length: 200 }, (_, i) => ({ lat: 51 + i * 0.0001, lon: -1, t: 1_770_000_000_000 + i * 4000 })), save = async (deviceKm) => { const r = await ok(ANA, "floor-activity-save", { kind: "run", points, deviceKm }); await ok(ANA, "floor-activity-delete", { id: r.activity.id }); return r; };
+  const own = (await save()).activity.km; assert.equal((await save(own * 1.04)).activity.km, Math.round(own * 1.04 * 100) / 100); assert.equal((await save(own * 2)).activity.km, own);
+});
+test("a photo that can't be read is refused, not kept in pieces", async () => {
+  const { activity } = await ok(ANA, "floor-activity-save", { kind: "run", distance: 5, secs: 1500 }); const add = (dataUrl) => actions.get("activity-photo-add")(ANA, null, { id: activity.id, dataUrl });
+  assert.match(add("data:image/jpeg;base64,/9j/4AAQ....").error, /could not be read/); assert.match(add("data:image/svg+xml;base64,PHN2Zz4=").error, /could not be read/); assert.match(add(`data:image/jpeg;base64,${"A".repeat(2_500_001)}`).error, /too big/); assert.equal(add("data:image/jpeg;base64,AAAA").ok, true);
+});

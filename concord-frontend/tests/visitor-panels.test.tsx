@@ -3,7 +3,7 @@
  * "failed" for a real failure, and show the reading when there is one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const mock = vi.hoisted(() => ({ post: vi.fn(), lensRun: vi.fn(), aqi: vi.fn() }));
@@ -12,7 +12,6 @@ vi.mock('@/hooks/useAqiData', () => ({ useAqiData: mock.aqi }));
 
 import { AQIPanel } from '@/components/eco/AQIPanel';
 import { WeatherRadar } from '@/components/eco/WeatherRadar';
-import { StravaDashboardPanel } from '@/components/fitness/StravaDashboardPanel';
 import { GUEST_BLOCKED_MESSAGE } from '@/lib/guest-bridge';
 import { GuestProvider } from '@/lib/guest';
 
@@ -67,29 +66,5 @@ describe('weather', () => {
     expect(screen.getByText('Wind advisory')).toBeInTheDocument();
     expect(screen.getByText('80%')).toBeInTheDocument();
     expect(mock.post).toHaveBeenCalledWith('/api/lens/run', { domain: 'eco', action: 'weather-forecast', input: at });
-  });
-});
-
-describe('fitness at a glance', () => {
-  const week = { week: { activities: 3, distanceKm: 21.5, durationSec: 5400, elevationGainM: 310, relativeEffort: 88 }, trainingLoad: { fitness: 40, fatigue: 52, form: -12 }, goals: { total: 4, completed: 1 }, gear: { tracked: 2, needReplacement: 1 }, totals: { activities: 60, distanceKm: 512 } };
-  it('offers a visitor an account instead of a Retry that cannot work', async () => {
-    mock.lensRun.mockResolvedValue({ data: { ok: false, error: GUEST_BLOCKED_MESSAGE } });
-    visit(<StravaDashboardPanel />);
-    expect(await screen.findByRole('link', { name: 'Create a free account' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-  });
-  it('lets a member retry a real failure, then shows the week', async () => {
-    mock.lensRun.mockResolvedValueOnce({ data: { ok: false, error: 'store busy' } }).mockResolvedValueOnce({ data: { ok: true, result: week } });
-    render(<StravaDashboardPanel />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('store busy');
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('21.5 km')).toBeInTheDocument();
-    expect(screen.getByText('1h 30m')).toBeInTheDocument();
-    expect(screen.getByText('2 tracked · 1 need replacing')).toBeInTheDocument();
-  });
-  it('says so when nothing is logged yet', async () => {
-    mock.lensRun.mockResolvedValue({ data: { ok: true, result: { ...week, totals: { activities: 0, distanceKm: 0 } } } });
-    render(<StravaDashboardPanel />);
-    await waitFor(() => expect(screen.getByText(/No activities logged yet/)).toBeInTheDocument());
   });
 });

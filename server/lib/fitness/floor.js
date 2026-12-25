@@ -96,7 +96,9 @@ export function registerFloor(registerLensAction, { getState, save, uid, body, c
     return v;
   }
   const bodyRows = (c) => body.list(c.ctx, c.userId);
-  async function board(c) {
+  // The newest are sent first; `show` asks for more of them, or for one old record by its id.
+  const shown = (list, n, first, id) => { const l = list.slice(0, Math.min(5000, Math.max(first, Number(n) || 0))), one = id && !l.some((x) => x.id === id) && list.find((x) => x.id === id); return one ? [...l, one] : l; };
+  async function board(c, show = {}) {
     const { s, userId, set, today } = c, all = views(c), over = finished(all), past = histories(over), records = liftRecords(over), monday = weekOf(today);
     const acts = listOf(s.activities, userId).map((a) => actView(a, s.gpsTracks.has(a.id))).sort((a, b) => String(b.start || b.day).localeCompare(String(a.start || a.day)));
     const inWeek = (from) => (x) => x.day >= from && x.day < plusDays(from, 7), sum = (l, f) => l.reduce((n, x) => n + f(x), 0);
@@ -106,10 +108,10 @@ export function registerFloor(registerLensAction, { getState, save, uid, body, c
     const routines = (s.routines.get(userId) || []).map((r) => ({ ...r, last: over.find((x) => x.routineId === r.id)?.day || null }));
     const now = liveView(c, past), next = days.find((d) => d.state === "today") || days.find((d) => d.state === "ahead") || null, seen = new Map(); for (const v of over) for (const l of v.lifts) seen.set(l.key, (seen.get(l.key) || 0) + 1);
     return {
-      today, settings: set, live: now, sessions: over.slice(0, 60), sessionCount: over.length, routines, starters: STARTERS, often: [...seen].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([key]) => { const r = records.get(key); return { key, ex: r.ex, name: r.name, mode: r.mode }; }),
+      me: userId, today, settings: set, live: now, sessions: shown(over, show?.sessions, 60, show?.id), sessionCount: over.length, routines, starters: STARTERS, often: [...seen].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([key]) => { const r = records.get(key); return { key, ex: r.ex, name: r.name, mode: r.mode }; }),
       records: { lifts: [...records.values()].sort((a, b) => (b.heavy?.kg || 0) - (a.heavy?.kg || 0) || b.times - a.times), runs: runRecords(c, acts) },
       week: weeks[11], weeks, muscles: muscleSets(over.filter((x) => x.day > plusDays(today, -7) && x.day <= today)),
-      activities: acts.slice(0, 80).map((a, i) => ({ ...a, line: a.track && i < 24 ? sketch(unpack(s.gpsTracks.get(a.id), a.kind)) : null, photos: a.photos.length })), activityCount: acts.length,
+      activities: shown(acts, show?.activities, 80, show?.id).map((a, i) => ({ ...a, line: a.track && (i < 24 || a.id === show?.id) ? sketch(unpack(s.gpsTracks.get(a.id), a.kind)) : null, photos: a.photos.length })), activityCount: acts.length,
       gear: (s.gear.get(userId) || []).map((g) => ({ id: g.id, name: g.name, kind: g.kind, km: r2(g.distanceKm), until: g.retireAtKm || null, retired: !!g.retired })), routes: (s.routes.get(userId) || []).map((r) => ({ id: r.id, name: r.name, km: r.distanceKm, climbM: r.elevationGainM || 0, kind: r.activityType || "run" })), stretches: stretchTimes(c),
       zones, plan: { days, missed: missed.length, plans: (s.trainingPlans.get(userId) || []).map((p) => ({ id: p.id, name: p.name, days: p.sessions?.length || 0, notes: p.about || [] })), aims: Object.fromEntries(Object.entries(AIMS).map(([k, a]) => [k, a.name])) },
       body: { rows: weigh.slice(-400), trend, measures: (s.measures.get(userId) || []).slice(-200), tape: TAPE }, goals: goalsFor(c, over, acts), next: whatNext({ c, now, next, over, acts, missed, set }), ...people(c),
@@ -150,7 +152,7 @@ export function registerFloor(registerLensAction, { getState, save, uid, body, c
     return [...own, ...old];
   }
 
-  on("floor-board", async (c) => ({ ok: true, result: await board(c) }));
+  on("floor-board", async (c, p) => ({ ok: true, result: await board(c, p.show) }));
   on("floor-exercises", () => ({ ok: true, result: { exercises: LIST } }), { guestRead: true });
   on("floor-exercise", (c, p) => {
     const x = exercise(p.ex) || named(p.name), key = keyOf({ ex: x?.id || null, name: p.name || x?.name }); if (!x && !p.name) return bad("Which exercise?");
@@ -258,7 +260,9 @@ export function registerFloor(registerLensAction, { getState, save, uid, body, c
     let track = null, got = {}, name = clean(p.name ?? was?.name, 120), start = null, dropped = 0;
     if (!was && (p.points || p.gpx)) {
       const file = p.gpx ? readGpx(p.gpx) : { points: p.points }, first = file.points?.find?.((x) => x?.t != null)?.t; name ||= file.name || "";
-      const t = cleanTrack(file.points, kind); dropped = t.dropped; if (t.points.length < 2 || t.points[t.points.length - 1].d < 20) return bad("There's no route in that. It needs at least two places a few steps apart."); got = measure(t.points); track = t.points;
+      const t = cleanTrack(file.points, kind); dropped = t.dropped; if (t.points.length < 2 || t.points[t.points.length - 1].d < 20) return bad("There's no route in that. It needs at least two places a few steps apart."); // A watch's own distance (a wheel, a footpod, more fixes than its file keeps) wins when it's close to what the route adds up to.
+      const own = Number(p.deviceKm) * 1000, end = t.points[t.points.length - 1].d; if (own / end > 0.9 && own / end < 1.1) for (const x of t.points) x.d *= own / end;
+      got = measure(t.points); track = t.points;
       const when = typeof first === "string" ? Date.parse(first) : typeof first === "number" && first > 1e11 ? first : Date.parse(p.start); if (Number.isFinite(when)) start = new Date(when).toISOString();
     } else if (p.start !== undefined && Number.isFinite(Date.parse(p.start))) start = new Date(p.start).toISOString();
     const dist = p.distance === undefined ? undefined : between(p.distance, 0, 2000), km = dist === undefined ? (p.distance === undefined ? got.km ?? was?.distanceKm ?? 0 : undefined) : dist === null ? got.km ?? 0 : (p.dist || c.set.dist) === "mi" ? dist * KM_MILE : dist; if (km === undefined) return bad("That distance doesn't look right.");

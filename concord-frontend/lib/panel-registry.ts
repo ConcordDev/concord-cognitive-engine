@@ -104,10 +104,10 @@ export const PANEL_REGISTRY: Record<string, PanelEntry> = {
     load: lazyNamed(() => import('@/components/wellness/CBTPanel'), 'CBTPanel'),
   },
   'fitness.training': {
-    id: 'fitness.training', label: 'Training Load', scope: 'global',
-    keywords: ['fitness', 'training', 'strava', 'load', 'workout'],
-    description: 'Training load and readiness',
-    load: lazyNamed(() => import('@/components/fitness/StravaTrainingPanel'), 'StravaTrainingPanel'),
+    id: 'fitness.training', label: 'Training week', scope: 'global',
+    keywords: ['fitness', 'training', 'week', 'gym', 'run', 'workout'],
+    description: 'This week’s sessions, distance and what’s next',
+    load: lazyNamed(() => import('@/components/fitness/TrainingWeek'), 'TrainingWeek'),
   },
   'pharmacy.adherence': {
     id: 'pharmacy.adherence', label: 'Rx Adherence', scope: 'global',

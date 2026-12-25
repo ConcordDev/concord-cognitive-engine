@@ -45,149 +45,6 @@ export default function registerFitnessActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  registerLensAction("fitness", "classUtilization", (ctx, artifact, params) => {
-    const capacity = fclampN(artifact.data?.capacity, 0, 1000000, 0);
-    const enrolled = fclampN(artifact.data?.enrolled, 0, 1000000, 0);
-    const attendanceLog = Array.isArray(artifact.data?.attendanceLog) ? artifact.data.attendanceLog : [];
-    const period = fclampN(params?.period, 1, 3650, 30);
-    const recentAttendance = attendanceLog.filter(a => {
-      const d = new Date(a?.date);
-      if (isNaN(d.getTime())) return false;
-      const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - period);
-      return d >= cutoff;
-    });
-    const avgAttendance = recentAttendance.length > 0
-      ? Math.round(recentAttendance.reduce((s, a) => s + fclampN(a?.count, 0, 1000000, 0), 0) / recentAttendance.length)
-      : enrolled;
-    const utilization = capacity > 0 ? Math.round((avgAttendance / capacity) * 100) : 0;
-    return { ok: true, result: { className: artifact.title, capacity, enrolled, avgAttendance, utilization, period, sessions: recentAttendance.length } };
-  });
-
-  registerLensAction("fitness", "bodyCompReport", (ctx, artifact, _params) => {
-  try {
-    const data = artifact.data || {};
-    // Fail-CLOSED + clamped to physiological domains. parseFloat("1e999") is
-    // Infinity and `Infinity || 0` is Infinity, so the old `parseFloat||0` was
-    // fail-OPEN and would emit Infinity BMI / body-fat. ffnum + clamp closes it.
-    const weight = fclampN(data.weight, 0, 2000, 0); // lbs or kg
-    const height = fclampN(data.height, 0, 300, 0);   // inches or cm
-    const unit = data.unit === "metric" ? "metric" : "imperial";
-    const age = fclampN(data.age, 1, 120, 30);
-    const sex = String(data.sex || data.gender || "male").toLowerCase() === "female" ? "female" : "male";
-    const waist = fclampN(data.waist, 0, 500, 0);
-    const neck = fclampN(data.neck, 0, 500, 0);
-    const hip = fclampN(data.hip, 0, 500, 0);
-
-    // Convert to metric for BMI
-    let weightKg, heightCm;
-    if (unit === "imperial") {
-      weightKg = weight * 0.453592;
-      heightCm = height * 2.54;
-    } else {
-      weightKg = weight;
-      heightCm = height;
-    }
-    const heightM = heightCm / 100;
-    const bmi = heightM > 0 ? Math.round((weightKg / (heightM * heightM)) * 10) / 10 : 0;
-
-    let bmiCategory;
-    if (bmi < 18.5) bmiCategory = "underweight";
-    else if (bmi < 25) bmiCategory = "normal";
-    else if (bmi < 30) bmiCategory = "overweight";
-    else bmiCategory = "obese";
-
-    // Body fat % estimate (US Navy method if measurements available)
-    let bodyFatPct = null;
-    if (waist > 0 && neck > 0 && height > 0) {
-      let waistCm, neckCm, hipCm;
-      if (unit === "imperial") {
-        waistCm = waist * 2.54;
-        neckCm = neck * 2.54;
-        hipCm = hip * 2.54;
-      } else {
-        waistCm = waist;
-        neckCm = neck;
-        hipCm = hip;
-      }
-      // The Navy formula takes log10 of (waist−neck) / (waist+hip−neck); when
-      // waist ≤ neck (or the sum ≤ neck) that argument is ≤0 → NaN. Guard the
-      // circumference difference so a nonsensical measurement set degrades to
-      // "no estimate" rather than leaking NaN.
-      if (sex === "male") {
-        const wn = waistCm - neckCm;
-        if (wn > 0 && heightCm > 0) {
-          bodyFatPct = 495 / (1.0324 - 0.19077 * Math.log10(wn) + 0.15456 * Math.log10(heightCm)) - 450;
-        }
-      } else if (hipCm > 0) {
-        const whn = waistCm + hipCm - neckCm;
-        if (whn > 0 && heightCm > 0) {
-          bodyFatPct = 495 / (1.29579 - 0.35004 * Math.log10(whn) + 0.22100 * Math.log10(heightCm)) - 450;
-        }
-      }
-      // Clamp to a finite physiological band; drop a non-finite/absurd result.
-      if (bodyFatPct != null) {
-        bodyFatPct = Number.isFinite(bodyFatPct) ? Math.round(fclampN(bodyFatPct, 1, 75, 1) * 10) / 10 : null;
-      }
-    }
-
-    const fatMass = bodyFatPct != null ? Math.round(weightKg * (bodyFatPct / 100) * 10) / 10 : null;
-    const leanMass = bodyFatPct != null ? Math.round((weightKg - fatMass) * 10) / 10 : null;
-
-    return {
-      ok: true,
-      result: {
-        name: artifact.title,
-        weight, height, unit,
-        bmi, bmiCategory,
-        bodyFatPct,
-        fatMass: fatMass != null ? { kg: fatMass, lbs: Math.round(fatMass / 0.453592 * 10) / 10 } : null,
-        leanMass: leanMass != null ? { kg: leanMass, lbs: Math.round(leanMass / 0.453592 * 10) / 10 } : null,
-        age, sex,
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "attendanceReport", (ctx, artifact, _params) => {
-    const log = artifact.data?.attendanceLog || [];
-    if (log.length === 0) {
-      return { ok: true, result: { totalSessions: 0, attended: 0, attendanceRate: 0, message: "No attendance data." } };
-    }
-
-    let attended = 0;
-    let currentStreak = 0;
-    let longestStreak = 0;
-
-    const sorted = log.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
-    for (const entry of sorted) {
-      const present = entry.attended !== false && entry.status !== "absent";
-      if (present) {
-        attended++;
-        currentStreak++;
-        longestStreak = Math.max(longestStreak, currentStreak);
-      } else {
-        currentStreak = 0;
-      }
-    }
-
-    const attendanceRate = Math.round((attended / sorted.length) * 10000) / 100;
-
-    return {
-      ok: true,
-      result: {
-        className: artifact.title,
-        totalSessions: sorted.length,
-        attended,
-        missed: sorted.length - attended,
-        attendanceRate,
-        currentStreak,
-        longestStreak,
-        firstDate: sorted[0].date,
-        lastDate: sorted[sorted.length - 1].date,
-      },
-    };
-  });
-
   registerLensAction("fitness", "periodization", (ctx, artifact, params) => {
   try {
     // Clamp weeks to a finite, sane macrocycle length so a poisoned "1e999"
@@ -209,21 +66,6 @@ export default function registerFitnessActions(registerLensAction) {
     return { ok: true, result: { program: artifact.title, goal, totalWeeks: weeks, phases } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
-
-  registerLensAction("fitness", "recruitProfile", (ctx, artifact, _params) => {
-    const profile = {
-      name: artifact.title,
-      sport: artifact.data?.sport || 'Unknown',
-      position: artifact.data?.position || '',
-      stats: artifact.data?.stats || {},
-      academic: artifact.data?.academicInfo || {},
-      highlights: artifact.data?.highlights || [],
-      contact: artifact.data?.contacts || {},
-      recruitingStatus: artifact.data?.recruitingStatus || 'prospect',
-      compiledAt: new Date().toISOString(),
-    };
-    return { ok: true, result: { profile } };
-  });
 
   // ─── Parity-sprint macros: Strava/Whoop/Apple Fitness+/Hevy ──────────
 
@@ -737,14 +579,11 @@ Generate the plan.`;
   }
 
   // ─── Strava + Garmin Connect 2026 parity ────────────────────────────
-  // Activities, segments, routes, training-load (CTL/ATL/TSB),
-  // Garmin physiology (readiness/body-battery/HRV/VO2max/race-predictor),
-  // goals, PRs, gear, clubs, challenges. All STATE-backed, real
-  // sports-science math. No fabricated data. Scoping is split, and
-  // the split is the design (Strava parity, FIX-fitness-003):
-  // activities, goals, PRs and gear are per-user; segments, clubs
-  // and challenges are SHARED platform-wide — created by a member,
-  // visible to every member. The create flows say so in the UI.
+  // Activities, routes, training load, HRV, race guess, goals, records and
+  // gear: the plain actions an agent or a pipeline can call. They share the
+  // stores the Platform reads (lib/fitness/floor.js), so nothing is kept twice.
+  // All of it is per person. Two things reach other people, both in
+  // lib/fitness/people.js: An open club can be found by anyone; a coach sees only what a member has switched on.
 
   const fid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const fnow = () => new Date().toISOString();
@@ -953,127 +792,6 @@ Generate the plan.`;
     return { ok: true, result: { deleted: removed.id } };
   });
 
-  registerLensAction("fitness", "activity-kudos", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const ownerId = String(params.ownerUserId || userId);
-    const act = (s.activities.get(ownerId) || []).find((a) => a.id === params.id);
-    if (!act) return { ok: false, error: "activity not found" };
-    if (!Array.isArray(act.kudos)) act.kudos = [];
-    const had = act.kudos.includes(userId);
-    if (params.comment) {
-      if (!Array.isArray(act.comments)) act.comments = [];
-      act.comments.push({ userId, text: String(params.comment).slice(0, 500), at: fnow() });
-    } else {
-      if (had) act.kudos = act.kudos.filter((u) => u !== userId);
-      else act.kudos.push(userId);
-    }
-    saveStateIfAvailable();
-    return { ok: true, result: { kudosCount: act.kudos.length, commentCount: act.comments.length, kudoed: !had && !params.comment } };
-  });
-
-  // ── Segments + leaderboards ─────────────────────────────────────────
-  registerLensAction("fitness", "segment-create", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = String(params.name || "").trim();
-    if (!name) return { ok: false, error: "name required" };
-    const distanceKm = fnum(params.distanceKm);
-    if (distanceKm <= 0) return { ok: false, error: "distanceKm must be > 0" };
-    const seg = {
-      id: fid("seg"),
-      ownerUserId: faid(ctx),
-      name,
-      activityType: ACTIVITY_TYPES.includes(String(params.activityType).toLowerCase())
-        ? String(params.activityType).toLowerCase() : "run",
-      distanceKm: Math.round(distanceKm * 1000) / 1000,
-      elevationGainM: Math.max(0, Math.round(fnum(params.elevationGainM))),
-      gradePct: Math.round(fnum(params.gradePct) * 10) / 10,
-      location: String(params.location || "").trim() || null,
-      lat: Number.isFinite(Number(params.lat)) ? Number(params.lat) : null,
-      lon: Number.isFinite(Number(params.lon)) ? Number(params.lon) : null,
-      createdAt: fnow(),
-    };
-    s.segments.set(seg.id, seg);
-    s.segmentEfforts.set(seg.id, []);
-    saveStateIfAvailable();
-    return { ok: true, result: { segment: seg } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "segment-list", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let segs = [...s.segments.values()];
-    if (params.mine) segs = segs.filter((x) => x.ownerUserId === faid(ctx));
-    if (params.activityType) segs = segs.filter((x) => x.activityType === String(params.activityType).toLowerCase());
-    segs = segs.map((seg) => {
-      const efforts = s.segmentEfforts.get(seg.id) || [];
-      const mine = efforts.filter((e) => e.userId === faid(ctx));
-      const best = efforts.length ? Math.min(...efforts.map((e) => e.timeSeconds)) : null;
-      return presentOwnedId(ctx, faid(ctx), {
-        ...seg,
-        isOwner: seg.ownerUserId === faid(ctx),
-        effortCount: efforts.length,
-        myBestSeconds: mine.length ? Math.min(...mine.map((e) => e.timeSeconds)) : null,
-        courseRecordSeconds: best,
-      }, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" });
-    });
-    return { ok: true, result: { segments: segs, count: segs.length } };
-  });
-
-  registerLensAction("fitness", "segment-effort", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const seg = s.segments.get(String(params.segmentId));
-    if (!seg) return { ok: false, error: "segment not found" };
-    const timeSeconds = fnum(params.timeSeconds);
-    if (timeSeconds <= 0) return { ok: false, error: "timeSeconds must be > 0" };
-    const userId = faid(ctx);
-    const efforts = flistB(s.segmentEfforts, seg.id);
-    const priorMine = efforts.filter((e) => e.userId === userId).map((e) => e.timeSeconds);
-    const isPR = !priorMine.length || timeSeconds < Math.min(...priorMine);
-    const priorCR = efforts.length ? Math.min(...efforts.map((e) => e.timeSeconds)) : Infinity;
-    const isCourseRecord = timeSeconds < priorCR;
-    const effort = {
-      id: fid("eff"), segmentId: seg.id, userId, timeSeconds,
-      avgHr: Math.max(0, Math.round(fnum(params.avgHr))),
-      date: fday(params.date) || fday(fnow()), createdAt: fnow(),
-    };
-    efforts.push(effort);
-    saveStateIfAvailable();
-    return { ok: true, result: { effort, isPR, isCourseRecord, segmentName: seg.name } };
-  });
-
-  registerLensAction("fitness", "segment-leaderboard", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const seg = s.segments.get(String(params.segmentId));
-    if (!seg) return { ok: false, error: "segment not found" };
-    const efforts = s.segmentEfforts.get(seg.id) || [];
-    // best effort per user → ranked ascending
-    const bestByUser = new Map();
-    for (const e of efforts) {
-      const cur = bestByUser.get(e.userId);
-      if (!cur || e.timeSeconds < cur.timeSeconds) bestByUser.set(e.userId, e);
-    }
-    const viewer = faid(ctx);
-    const board = [...bestByUser.values()]
-      .sort((a, b) => a.timeSeconds - b.timeSeconds)
-      .map((e, i) => {
-        const card = publicActor(ctx, viewer, e.userId, "Athlete");
-        return {
-          rank: i + 1,
-          ...(card.isMine ? { userId: e.userId } : {}),
-          displayName: card.displayName,
-          timeSeconds: e.timeSeconds, time: durStr(e.timeSeconds),
-          avgHr: e.avgHr, date: e.date,
-          title: i === 0 ? "CR" : null,
-          isMe: card.isMine,
-        };
-      });
-    return { ok: true, result: { segment: presentOwnedId(ctx, viewer, seg, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" }), leaderboard: board, athletes: board.length } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
   // ── Routes ──────────────────────────────────────────────────────────
   registerLensAction("fitness", "route-create", (ctx, _a, params = {}) => {
   try {
@@ -1145,46 +863,6 @@ Generate the plan.`;
       result: {
         fitness: tl.ctl, fatigue: tl.atl, form: tl.tsb,
         status, trackedDays: tl.days, daily: tl.daily,
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "vo2max-estimate", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let distanceMeters = fnum(params.distanceKm) * 1000;
-    let timeMinutes = fnum(params.durationSec) / 60;
-    let source = "supplied effort";
-    if (distanceMeters <= 0 || timeMinutes <= 0) {
-      // fall back to the best recent run in the athlete's log
-      const runs = (s.activities.get(faid(ctx)) || [])
-        .filter((a) => a.type === "run" && a.distanceKm >= 1.5 && a.durationSec > 0);
-      if (!runs.length) {
-        return { ok: true, result: { empty: true, vo2max: null, reason: "Log a run of at least 1.5 km to estimate VO2max." } };
-      }
-      const best = runs.reduce((m, a) => (vdotFromEffort(a.distanceKm * 1000, a.durationSec / 60)
-        > vdotFromEffort(m.distanceKm * 1000, m.durationSec / 60) ? a : m));
-      distanceMeters = best.distanceKm * 1000;
-      timeMinutes = best.durationSec / 60;
-      source = `best logged run (${best.name})`;
-    }
-    const vo2max = vdotFromEffort(distanceMeters, timeMinutes);
-    if (!Number.isFinite(vo2max) || vo2max <= 0) return { ok: false, error: "could not estimate" };
-    const rounded = Math.round(vo2max * 10) / 10;
-    let fitnessAge = null;
-    const age = fnum(params.age);
-    if (age > 0) {
-      // ~0.4 ml/kg/min decline per year past 25 from a 48 baseline
-      fitnessAge = Math.round(fclamp(25 + (48 - rounded) / 0.4, 18, 90));
-    }
-    return {
-      ok: true,
-      result: {
-        vo2max: rounded,
-        rating: rounded >= 56 ? "superior" : rounded >= 48 ? "excellent"
-              : rounded >= 42 ? "good" : rounded >= 35 ? "fair" : "poor",
-        fitnessAge, source,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -1279,78 +957,6 @@ Generate the plan.`;
     const [removed] = list.splice(idx, 1);
     saveStateIfAvailable();
     return { ok: true, result: { deleted: removed.id } };
-  });
-
-  registerLensAction("fitness", "training-readiness", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const factors = [];
-    let score = 65;
-    // sleep
-    const sleepHours = fnum(params.sleepHours);
-    if (sleepHours > 0) {
-      let sf = sleepHours >= 7.5 ? 15 : sleepHours >= 6.5 ? 5 : sleepHours >= 5.5 ? -5 : -20;
-      score += sf; factors.push({ factor: "sleep", hours: sleepHours, contribution: sf });
-    }
-    // HRV vs baseline
-    const samples = [...(s.hrvSamples.get(userId) || [])].sort((a, b) => a.date.localeCompare(b.date));
-    if (samples.length >= 3) {
-      const recent = samples.slice(-7);
-      const recentAvg = recent.reduce((a, x) => a + x.rmssd, 0) / recent.length;
-      const baseline = samples.reduce((a, x) => a + x.rmssd, 0) / samples.length;
-      const ratio = baseline > 0 ? recentAvg / baseline : 1;
-      let hf = ratio >= 1.05 ? 15 : ratio >= 0.95 ? 10 : ratio >= 0.85 ? -5 : -20;
-      score += hf; factors.push({ factor: "hrv", ratio: Math.round(ratio * 100) / 100, contribution: hf });
-    }
-    // training load (form/TSB)
-    const tl = trainingLoadSeries(s.activities.get(userId) || []);
-    if (tl.days > 0) {
-      let lf = tl.tsb < -25 ? -20 : tl.tsb < -10 ? -8 : tl.tsb < 10 ? 0 : 5;
-      score += lf; factors.push({ factor: "training_load", form: tl.tsb, contribution: lf });
-    }
-    score = Math.round(fclamp(score, 1, 100));
-    let label;
-    if (score >= 80) label = "prime";
-    else if (score >= 60) label = "ready";
-    else if (score >= 40) label = "moderate";
-    else if (score >= 20) label = "low";
-    else label = "poor";
-    return {
-      ok: true,
-      result: {
-        score, label, factors,
-        recommendation: score >= 60 ? "Good day for a hard or long session."
-          : score >= 40 ? "Moderate effort recommended; keep it controlled."
-          : "Prioritise recovery — easy movement or rest.",
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "body-battery", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const acts = s.activities.get(userId) || [];
-    const today = fday(fnow());
-    const todayDrain = acts.filter((a) => a.date === today)
-      .reduce((sum, a) => sum + fnum(a.relativeEffort), 0);
-    const yesterday = fday(new Date(Date.now() - 86400000).toISOString());
-    const yesterdayDrain = acts.filter((a) => a.date === yesterday)
-      .reduce((sum, a) => sum + fnum(a.relativeEffort), 0);
-    const sleepHours = fnum(params.sleepHours, 7);
-    // base recharge from sleep, drain from today's load, partial carry-over from yesterday
-    let battery = 25 + Math.min(60, sleepHours * 8) - todayDrain * 0.45 - yesterdayDrain * 0.12;
-    battery = Math.round(fclamp(battery, 5, 100));
-    return {
-      ok: true,
-      result: {
-        battery,
-        state: battery >= 70 ? "charged" : battery >= 40 ? "moderate" : battery >= 20 ? "low" : "drained",
-        todayDrain: Math.round(todayDrain),
-        sleepHours,
-      },
-    };
   });
 
   // ── Goals ───────────────────────────────────────────────────────────
@@ -1506,126 +1112,6 @@ Generate the plan.`;
     return { ok: true, result: { gear: g } };
   });
 
-  // ── Clubs ───────────────────────────────────────────────────────────
-  registerLensAction("fitness", "club-create", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = String(params.name || "").trim();
-    if (!name) return { ok: false, error: "name required" };
-    const userId = faid(ctx);
-    const club = {
-      id: fid("club"), name, ownerUserId: userId,
-      sport: ACTIVITY_TYPES.includes(String(params.sport).toLowerCase())
-        ? String(params.sport).toLowerCase() : "run",
-      description: String(params.description || "").trim().slice(0, 500) || null,
-      members: [userId], createdAt: fnow(),
-    };
-    s.clubs.set(club.id, club);
-    saveStateIfAvailable();
-    return { ok: true, result: { club } };
-  });
-
-  registerLensAction("fitness", "club-list", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    let clubs = [...s.clubs.values()];
-    if (params.mine) clubs = clubs.filter((c) => c.members.includes(userId));
-    clubs = clubs.map((c) => {
-      const { members, ...rest } = c;
-      return presentOwnedId(ctx, userId, {
-        ...rest,
-        memberCount: members.length,
-        joined: members.includes(userId),
-        isOwner: c.ownerUserId === userId,
-      }, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" });
-    });
-    return { ok: true, result: { clubs, count: clubs.length } };
-  });
-
-  registerLensAction("fitness", "club-join", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const club = s.clubs.get(String(params.id));
-    if (!club) return { ok: false, error: "club not found" };
-    const userId = faid(ctx);
-    const leaving = params.leave === true;
-    if (leaving) {
-      club.members = club.members.filter((m) => m !== userId);
-      if (club.members.length === 0) {
-        s.clubs.delete(club.id);
-        saveStateIfAvailable();
-        return { ok: true, result: { joined: false, memberCount: 0, deleted: true } };
-      }
-    }
-    else if (!club.members.includes(userId)) club.members.push(userId);
-    saveStateIfAvailable();
-    return { ok: true, result: { joined: !leaving, memberCount: club.members.length } };
-  });
-
-  registerLensAction("fitness", "club-delete", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const club = s.clubs.get(String(params.id || ""));
-    if (!club) return { ok: false, error: "club not found" };
-    if (club.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this club" };
-    s.clubs.delete(club.id);
-    saveStateIfAvailable();
-    return { ok: true, result: { deleted: club.id } };
-  });
-
-  registerLensAction("fitness", "segment-delete", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const seg = s.segments.get(String(params.id || ""));
-    if (!seg) return { ok: false, error: "segment not found" };
-    if (seg.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this segment" };
-    s.segments.delete(seg.id);
-    s.segmentEfforts.delete(seg.id);
-    saveStateIfAvailable();
-    return { ok: true, result: { deleted: seg.id } };
-  });
-
-  registerLensAction("fitness", "challenge-delete", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const ch = s.challenges.get(String(params.id || ""));
-    if (!ch) return { ok: false, error: "challenge not found" };
-    if (ch.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this challenge" };
-    s.challenges.delete(ch.id);
-    saveStateIfAvailable();
-    return { ok: true, result: { deleted: ch.id } };
-  });
-
-  registerLensAction("fitness", "workout-delete", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const list = s.workouts.get(userId) || [];
-    const idx = list.findIndex((w) => w.id === String(params.id || ""));
-    if (idx < 0) return { ok: false, error: "workout not found" };
-    const [removed] = list.splice(idx, 1);
-    saveStateIfAvailable();
-    return { ok: true, result: { deleted: removed.id } };
-  });
-
-  // ── Challenges ──────────────────────────────────────────────────────
-  registerLensAction("fitness", "challenge-create", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = String(params.name || "").trim();
-    if (!name) return { ok: false, error: "name required" };
-    const metric = ["distance", "elevation", "activity_count", "duration"].includes(params.metric)
-      ? params.metric : null;
-    if (!metric) return { ok: false, error: "metric required (distance/elevation/activity_count/duration)" };
-    const target = fnum(params.target);
-    if (target <= 0) return { ok: false, error: "target must be > 0" };
-    const userId = faid(ctx);
-    const ch = {
-      id: fid("chal"), name, metric, target, ownerUserId: userId,
-      startDate: fday(params.startDate) || fday(fnow()),
-      endDate: fday(params.endDate) || fday(new Date(Date.now() + 30 * 86400000).toISOString()),
-      activityType: ACTIVITY_TYPES.includes(String(params.activityType).toLowerCase())
-        ? String(params.activityType).toLowerCase() : null,
-      participants: [userId], createdAt: fnow(),
-    };
-    s.challenges.set(ch.id, ch);
-    saveStateIfAvailable();
-    return { ok: true, result: { challenge: ch } };
-  });
-
   function challengeProgress(ch, acts) {
     let inWindow = acts.filter((a) => {
       const d = a.date || "";
@@ -1641,63 +1127,6 @@ Generate the plan.`;
     }
     return Math.round(value * 100) / 100;
   }
-
-  registerLensAction("fitness", "challenge-list", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    let challenges = [...s.challenges.values()];
-    if (params.mine) challenges = challenges.filter((c) => c.participants.includes(userId));
-    const today = fday(fnow());
-    challenges = challenges.map((ch) => {
-      const joined = ch.participants.includes(userId);
-      const myActs = s.activities.get(userId) || [];
-      const myValue = joined ? challengeProgress(ch, myActs) : 0;
-      // Other people's private activity totals are visible only to someone
-      // who joined this challenge. A listing by a stranger used to read
-      // every participant's activity Map.
-      const board = joined
-        ? ch.participants.map((p) => ({
-          userId: p,
-          value: challengeProgress(ch, s.activities.get(p) || []),
-        })).sort((a, b) => b.value - a.value)
-          .map((x, i) => {
-            const card = publicActor(ctx, userId, x.userId, "Athlete");
-            return {
-              rank: i + 1,
-              value: x.value,
-              isMe: card.isMine,
-              displayName: card.displayName,
-              ...(card.isMine ? { userId: x.userId } : {}),
-            };
-          })
-        : [];
-      const { participants, ...rest } = ch;
-      return {
-        ...presentOwnedId(ctx, userId, rest, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" }),
-        isOwner: ch.ownerUserId === userId,
-        joined,
-        active: today >= ch.startDate && today <= ch.endDate,
-        participantCount: participants.length,
-        myProgress: { value: myValue, pct: Math.round(fclamp(myValue / ch.target, 0, 1) * 100), complete: myValue >= ch.target },
-        leaderboard: board,
-      };
-    });
-    return { ok: true, result: { challenges, count: challenges.length } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "challenge-join", (ctx, _a, params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const ch = s.challenges.get(String(params.id));
-    if (!ch) return { ok: false, error: "challenge not found" };
-    const userId = faid(ctx);
-    const leaving = params.leave === true;
-    if (leaving) ch.participants = ch.participants.filter((p) => p !== userId);
-    else if (!ch.participants.includes(userId)) ch.participants.push(userId);
-    saveStateIfAvailable();
-    return { ok: true, result: { joined: !leaving, participantCount: ch.participants.length } };
-  });
 
   // ── Dashboard ───────────────────────────────────────────────────────
   registerLensAction("fitness", "fitness-dashboard", (ctx, _a, _params = {}) => {
@@ -1950,119 +1379,6 @@ Generate the plan.`;
   // ── Wearable sync (Apple Health / Garmin / Fitbit) ──────────────────
   const WEARABLE_PROVIDERS = ["apple_health", "garmin", "fitbit", "whoop"];
 
-  registerLensAction("fitness", "wearable-link", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const provider = String(params.provider || "").toLowerCase();
-    if (!WEARABLE_PROVIDERS.includes(provider)) {
-      return { ok: false, error: `provider required (${WEARABLE_PROVIDERS.join("/")})` };
-    }
-    const userId = faid(ctx);
-    const links = flistB(s.wearableLinks, userId);
-    if (params.unlink === true) {
-      const i = links.findIndex((l) => l.provider === provider);
-      if (i < 0) return { ok: false, error: "provider not linked" };
-      links.splice(i, 1);
-      saveStateIfAvailable();
-      return { ok: true, result: { unlinked: provider } };
-    }
-    let link = links.find((l) => l.provider === provider);
-    if (!link) {
-      link = { provider, linkedAt: fnow(), lastSyncAt: null, deviceName: null };
-      links.push(link);
-    }
-    if (params.deviceName) link.deviceName = String(params.deviceName).slice(0, 80);
-    saveStateIfAvailable();
-    return { ok: true, result: { link } };
-  });
-
-  registerLensAction("fitness", "wearable-status", (ctx, _a, _params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const links = s.wearableLinks.get(faid(ctx)) || [];
-    return { ok: true, result: { links, count: links.length } };
-  });
-
-  /**
-   * wearable-sync — ingest a batch of HR / sleep / steps samples pushed
-   * from a linked device bridge. Routes recovery + activity metrics into
-   * the same STATE Maps the existing recovery/activity macros read. No
-   * synthetic data — the bridge supplies real device readings.
-   */
-  registerLensAction("fitness", "wearable-sync", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const provider = String(params.provider || "").toLowerCase();
-    if (!WEARABLE_PROVIDERS.includes(provider)) {
-      return { ok: false, error: `provider required (${WEARABLE_PROVIDERS.join("/")})` };
-    }
-    const userId = faid(ctx);
-    const link = (s.wearableLinks.get(userId) || []).find((l) => l.provider === provider);
-    if (!link) return { ok: false, error: "link the provider first via wearable-link" };
-
-    const samples = Array.isArray(params.samples) ? params.samples : [];
-    if (!samples.length) return { ok: false, error: "samples[] required" };
-
-    if (!(s.recoveryEntries instanceof Map)) s.recoveryEntries = new Map();
-    if (!(s.activityEntries instanceof Map)) s.activityEntries = new Map();
-    const recov = flistB(s.recoveryEntries, userId);
-    const activ = flistB(s.activityEntries, userId);
-    const hrvArr = flistB(s.hrvSamples, userId);
-
-    let recoveryAdded = 0, activityAdded = 0, hrvAdded = 0;
-    for (const sm of samples) {
-      const date = fday(sm.date);
-      if (!date) continue;
-      const restingHr = Math.max(0, Math.round(fnum(sm.restingHr)));
-      const hrv = Math.round(fnum(sm.hrv) * 10) / 10;
-      const sleepHours = Math.round(fnum(sm.sleepHours) * 100) / 100;
-      const recoveryScore = Math.max(0, Math.round(fnum(sm.recoveryScore)));
-      const steps = Math.max(0, Math.round(fnum(sm.steps)));
-      const activeCalories = Math.max(0, Math.round(fnum(sm.activeCalories)));
-      const exerciseMinutes = Math.max(0, Math.round(fnum(sm.exerciseMinutes)));
-
-      // recovery row if any recovery-grade metric present
-      if (restingHr > 0 || hrv > 0 || sleepHours > 0 || recoveryScore > 0) {
-        const ex = recov.find((r) => r.date === date);
-        const row = ex || { date };
-        if (restingHr > 0) row.restingHr = restingHr;
-        if (hrv > 0) row.hrv = hrv;
-        if (sleepHours > 0) row.sleepHours = sleepHours;
-        if (recoveryScore > 0) row.recoveryScore = recoveryScore;
-        row.source = provider;
-        if (!ex) { recov.push(row); recoveryAdded++; }
-      }
-      // activity-ring row if any activity-grade metric present
-      if (steps > 0 || activeCalories > 0 || exerciseMinutes > 0) {
-        const ex = activ.find((r) => r.date === date);
-        const row = ex || { date };
-        if (steps > 0) row.steps = steps;
-        if (activeCalories > 0) row.activeCalories = activeCalories;
-        if (exerciseMinutes > 0) row.exerciseMinutes = exerciseMinutes;
-        row.source = provider;
-        if (!ex) { activ.push(row); activityAdded++; }
-      }
-      // HRV nightly sample so hrv-status / readiness pick it up
-      if (hrv > 0) {
-        if (!hrvArr.some((h) => h.date === date && h.source === provider)) {
-          hrvArr.push({
-            id: fid("hrv"), rmssd: hrv, restingHr,
-            date, source: provider, createdAt: fnow(),
-          });
-          hrvAdded++;
-        }
-      }
-    }
-    link.lastSyncAt = fnow();
-    saveStateIfAvailable();
-    return {
-      ok: true,
-      result: {
-        provider, recoveryAdded, activityAdded, hrvAdded,
-        synced: recoveryAdded + activityAdded + hrvAdded,
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
   // ── Map heatmap + segment explore ───────────────────────────────────
   /**
    * activity-heatmap — aggregates every GPS track's points into a
@@ -2110,40 +1426,6 @@ Generate the plan.`;
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  /**
-   * segment-explore — segments visible on the map. Optionally bounded
-   * by a bbox {minLat,maxLat,minLon,maxLon}; segments carry an explicit
-   * lat/lon location from segment-create's `location` is a string only,
-   * so we surface those that have geo coords set on `lat`/`lon`.
-   */
-  registerLensAction("fitness", "segment-explore", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const bbox = params.bbox && typeof params.bbox === "object" ? params.bbox : null;
-    const segs = [...s.segments.values()]
-      .filter((seg) => seg.lat != null && seg.lon != null
-        && Number.isFinite(Number(seg.lat)) && Number.isFinite(Number(seg.lon)))
-      .filter((seg) => {
-        if (!bbox) return true;
-        const lat = Number(seg.lat), lon = Number(seg.lon);
-        return lat >= fnum(bbox.minLat, -90) && lat <= fnum(bbox.maxLat, 90)
-            && lon >= fnum(bbox.minLon, -180) && lon <= fnum(bbox.maxLon, 180);
-      })
-      .map((seg) => {
-        const efforts = s.segmentEfforts.get(seg.id) || [];
-        const mine = efforts.filter((e) => e.userId === userId);
-        return {
-          id: seg.id, name: seg.name, lat: Number(seg.lat), lon: Number(seg.lon),
-          activityType: seg.activityType, distanceKm: seg.distanceKm,
-          elevationGainM: seg.elevationGainM, gradePct: seg.gradePct,
-          location: seg.location, effortCount: efforts.length,
-          courseRecordSeconds: efforts.length ? Math.min(...efforts.map((e) => e.timeSeconds)) : null,
-          myBestSeconds: mine.length ? Math.min(...mine.map((e) => e.timeSeconds)) : null,
-        };
-      });
-    return { ok: true, result: { segments: segs, count: segs.length } };
-  });
-
   // ── Photo attachments + comments thread ─────────────────────────────
   registerLensAction("fitness", "activity-photo-add", (ctx, _a, params = {}) => {
     const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2153,11 +1435,12 @@ Generate the plan.`;
     const url = String(params.url || "").trim();
     const dataUrl = String(params.dataUrl || "").trim();
     if (!url && !dataUrl) return { ok: false, error: "url or dataUrl required" };
+    if (dataUrl && (dataUrl.length > 2_500_000 || !/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(dataUrl))) return { ok: false, error: dataUrl.length > 2_500_000 ? "That photo is too big. Try a smaller one." : "That photo could not be read. Try a JPEG or PNG." };
     if (!Array.isArray(act.photos)) act.photos = [];
     const photo = {
       id: fid("photo"),
       url: url || null,
-      dataUrl: dataUrl ? dataUrl.slice(0, 2_500_000) : null,
+      dataUrl: dataUrl || null,
       caption: String(params.caption || "").slice(0, 200) || null,
       addedAt: fnow(),
     };
@@ -2177,165 +1460,6 @@ Generate the plan.`;
     act.photos.splice(i, 1);
     saveStateIfAvailable();
     return { ok: true, result: { photoCount: act.photos.length } };
-  });
-
-  registerLensAction("fitness", "activity-comments", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const ownerId = String(params.ownerUserId || userId);
-    const act = (s.activities.get(ownerId) || []).find((a) => a.id === params.id);
-    if (!act) return { ok: false, error: "activity not found" };
-    if (!Array.isArray(act.comments)) act.comments = [];
-    if (!Array.isArray(act.photos)) act.photos = [];
-    return {
-      ok: true,
-      result: {
-        comments: act.comments,
-        photos: act.photos,
-        kudosCount: (act.kudos || []).length,
-      },
-    };
-  });
-
-  registerLensAction("fitness", "activity-comment-delete", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const ownerId = String(params.ownerUserId || userId);
-    const act = (s.activities.get(ownerId) || []).find((a) => a.id === params.id);
-    if (!act) return { ok: false, error: "activity not found" };
-    if (!Array.isArray(act.comments)) act.comments = [];
-    const idx = fnum(params.index, -1);
-    if (idx < 0 || idx >= act.comments.length) return { ok: false, error: "comment index out of range" };
-    // only the comment author or the activity owner may delete
-    const c = act.comments[idx];
-    if (c.userId !== userId && ownerId !== userId) {
-      return { ok: false, error: "not authorised to delete this comment" };
-    }
-    act.comments.splice(idx, 1);
-    saveStateIfAvailable();
-    return { ok: true, result: { commentCount: act.comments.length } };
-  });
-
-  // ── Live activity sharing — "Beacon" ────────────────────────────────
-  /**
-   * beacon-start — begin a live-sharing session. Returns a share token
-   * trusted followers use to read live position via beacon-status.
-   */
-  registerLensAction("fitness", "beacon-start", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const type = ACTIVITY_TYPES.includes(String(params.type || "").toLowerCase())
-      ? String(params.type).toLowerCase() : "run";
-    const beacon = {
-      id: fid("beacon"),
-      shareToken: `bcn_${randomBytes(24).toString("base64url")}`,
-      userId, type,
-      status: "live",
-      startedAt: fnow(),
-      endedAt: null,
-      lastUpdate: fnow(),
-      position: null,
-      distanceKm: 0,
-      durationSec: 0,
-      followers: Array.isArray(params.followers)
-        ? params.followers.slice(0, 50).map((f) => String(f)) : [],
-      pings: [],
-    };
-    s.beacons.set(beacon.id, beacon);
-    saveStateIfAvailable();
-    return { ok: true, result: { beacon } };
-  });
-
-  registerLensAction("fitness", "beacon-ping", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const beacon = s.beacons.get(String(params.id));
-    if (!beacon) return { ok: false, error: "beacon not found" };
-    if (beacon.userId !== faid(ctx)) return { ok: false, error: "not your beacon" };
-    if (beacon.status !== "live") return { ok: false, error: "beacon is not live" };
-    const lat = Number(params.lat), lon = Number(params.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      return { ok: false, error: "lat and lon required" };
-    }
-    const ping = { lat, lon, at: fnow() };
-    beacon.pings.push(ping);
-    if (beacon.pings.length > 500) beacon.pings = beacon.pings.slice(-500);
-    beacon.position = ping;
-    beacon.lastUpdate = ping.at;
-    beacon.distanceKm = Math.max(0, Math.round(fnum(params.distanceKm, beacon.distanceKm) * 1000) / 1000);
-    beacon.durationSec = Math.max(0, Math.round(fnum(params.durationSec, beacon.durationSec)));
-    saveStateIfAvailable();
-    return { ok: true, result: { position: ping, pingCount: beacon.pings.length } };
-  });
-
-  registerLensAction("fitness", "beacon-status", (ctx, _a, params = {}) => {
-  try {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    // resolve by share token (follower view) or id (owner view)
-    let beacon = null;
-    if (params.shareToken) {
-      beacon = [...s.beacons.values()].find((b) => b.shareToken === String(params.shareToken));
-    } else if (params.id) {
-      beacon = s.beacons.get(String(params.id));
-    }
-    if (!beacon) return { ok: false, error: "beacon not found" };
-    const isOwner = beacon.userId === userId;
-    const isFollower = beacon.followers.includes(userId);
-    const holdsToken = params.shareToken && beacon.shareToken === String(params.shareToken);
-    if (!isOwner && !isFollower && !holdsToken) {
-      return { ok: false, error: "not authorised to view this beacon" };
-    }
-    const revealGps = isOwner || isFollower;
-    return {
-      ok: true,
-      result: {
-        beacon: {
-          id: isOwner ? beacon.id : undefined,
-          status: beacon.status,
-          type: beacon.type,
-          startedAt: beacon.startedAt,
-          endedAt: beacon.endedAt,
-          lastUpdate: beacon.lastUpdate,
-          position: revealGps ? beacon.position : null,
-          distanceKm: revealGps ? beacon.distanceKm : null,
-          durationSec: revealGps ? beacon.durationSec : null,
-          followerCount: beacon.followers.length,
-          track: revealGps ? beacon.pings.map((p) => ({ lat: p.lat, lon: p.lon })) : [],
-        },
-        isOwner,
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  registerLensAction("fitness", "beacon-stop", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const beacon = s.beacons.get(String(params.id));
-    if (!beacon) return { ok: false, error: "beacon not found" };
-    if (beacon.userId !== faid(ctx)) return { ok: false, error: "not your beacon" };
-    beacon.status = "ended";
-    beacon.endedAt = fnow();
-    saveStateIfAvailable();
-    return { ok: true, result: { beacon: { id: beacon.id, status: beacon.status, endedAt: beacon.endedAt } } };
-  });
-
-  registerLensAction("fitness", "beacon-list", (ctx, _a, _params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = faid(ctx);
-    const mine = [];
-    const following = [];
-    for (const b of s.beacons.values()) {
-      const summary = {
-        id: b.userId === userId ? b.id : undefined,
-        shareToken: b.userId === userId ? b.shareToken : undefined,
-        userId: b.userId, type: b.type, status: b.status,
-        startedAt: b.startedAt, lastUpdate: b.lastUpdate,
-        distanceKm: b.distanceKm,
-      };
-      if (b.userId === userId) mine.push(summary);
-      else if (b.followers.includes(userId)) following.push(summary);
-    }
-    return { ok: true, result: { mine, following } };
   });
 
   // ── Training plan calendar + adaptive rescheduling ──────────────────
@@ -2444,20 +1568,6 @@ Generate the plan.`;
     arr.splice(i, 1);
     saveStateIfAvailable();
     return { ok: true, result: { deleted: params.id } };
-  });
-
-  registerLensAction("fitness", "plan-session-move", (ctx, _a, params = {}) => {
-    const s = getFitState2(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const plan = (s.trainingPlans.get(faid(ctx)) || []).find((p) => p.id === params.planId);
-    if (!plan) return { ok: false, error: "plan not found" };
-    const sess = plan.sessions.find((x) => x.id === params.sessionId);
-    if (!sess) return { ok: false, error: "session not found" };
-    const newDate = fday(params.date);
-    if (!newDate) return { ok: false, error: "valid date required" };
-    sess.date = newDate;
-    plan.sessions.sort((a, b) => a.date.localeCompare(b.date));
-    saveStateIfAvailable();
-    return { ok: true, result: { sessionId: sess.id, date: sess.date } };
   });
 
   /**
@@ -2786,26 +1896,6 @@ Generate the plan.`;
     } catch (e) {
       return { ok: false, error: `wger unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
-  });
-
-  // feed-library — the stored wger batch listing (names + full DTU
-  // ids), read from domain state: no fetch, no ingest. This is what
-  // the lens's feed panel renders on mount, so the listing persists
-  // across reload exactly as stored.
-  registerLensAction("fitness", "feed-library", async (ctx, _a, _params = {}) => {
-    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    if (!(s.feedLibrary instanceof Map)) s.feedLibrary = new Map();
-    // Reconcile on read: any entry still missing its DTU id adopts it
-    // from the corpus index (deterministic scan — see feedCorpusIndex),
-    // then from the store-level index (which also sees archived rows —
-    // see feedStoreIndex), so the stored listing carries ids even
-    // before the next pull.
-    if ([...s.feedLibrary.values()].some((e) => !e.dtuId)) {
-      let healed = adoptFeedIdsFromCorpus(s);
-      if ([...s.feedLibrary.values()].some((e) => !e.dtuId)) healed += adoptFeedIdsFromStore(s, ctx);
-      if (healed > 0) saveStateIfAvailable();
-    }
-    return { ok: true, result: { source: "wger-exercises", items: feedLibraryList(s) } };
   });
 
   // ── The Platform (lib/fitness): what the Fitness app runs on ─────────

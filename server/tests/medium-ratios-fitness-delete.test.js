@@ -44,19 +44,3 @@ describe("accounting ratios use the P&L year", () => {
     assert.equal(ratios.result.period.start, `${year}-01-01`);
   });
 });
-
-describe("fitness owner delete", () => {
-  it("drops an empty club when its creator leaves, and lets the owner delete a segment", () => {
-    const club = call("fitness.club-create", "user_a", { name: "Dawn runners" });
-    const id = club.result.club.id;
-    const left = call("fitness.club-join", "user_a", { id, leave: true });
-    assert.equal(left.result.deleted, true);
-    assert.equal(call("fitness.club-list", "user_a", {}).result.clubs.length, 0);
-
-    const seg = call("fitness.segment-create", "user_a", { name: "Hill", distanceKm: 1 });
-    const segId = seg.result.segment.id;
-    assert.equal(call("fitness.segment-delete", "user_b", { id: segId }).ok, false);
-    assert.equal(call("fitness.segment-delete", "user_a", { id: segId }).ok, true);
-    assert.equal(call("fitness.segment-list", "user_a", {}).result.count, 0);
-  });
-});

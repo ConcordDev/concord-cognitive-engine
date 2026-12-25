@@ -362,6 +362,8 @@ const PUBLIC_PREFIXES = [
   // these prefixes an anonymous recipient is 307'd to /login.
   '/proof/',
   '/e/',
+  // A workout somebody shared from Fitness.
+  '/w/',
   '/shared/docs/',
   '/share/clip/',
   '/share/reel/',

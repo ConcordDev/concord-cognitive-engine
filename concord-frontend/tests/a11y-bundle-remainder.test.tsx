@@ -74,7 +74,6 @@ import { DailyRecommendationPanel } from '@/components/wellness/DailyRecommendat
 import { SelfFieldsPanel } from '@/components/wellness/SelfFieldsPanel';
 import { CBTPanel } from '@/components/wellness/CBTPanel';
 import { SessionsPanel } from '@/components/wellness/SessionsPanel';
-import { WearableImportPanel } from '@/components/wellness/WearableImportPanel';
 import WorldObservatoryPage from '@/app/lenses/world-observatory/page';
 import { DxWorkbench } from '@/components/dx-platform/DxWorkbench';
 import CognitionPage from '@/app/lenses/cognition/page';
@@ -231,7 +230,6 @@ describe('FIX-wellness-008 — select names + panel heading order', () => {
       [SelfFieldsPanel, 'Self-composed fields'],
       [CBTPanel, 'Guided CBT thought records'],
       [SessionsPanel, 'Meditation & breathing'],
-      [WearableImportPanel, 'Wearable data import'],
     ];
     for (const [Panel, name] of panels) {
       const { unmount } = render(<Panel />);

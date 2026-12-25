@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 const ALL = JSON.parse(readFileSync(new URL("./exercises.json", import.meta.url), "utf8"));
 const BY_ID = new Map(ALL.map((x) => [x.id, x])), plain = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const BY_NAME = new Map(ALL.map((x) => [plain(x.name), x]));
+// Under its id too, so a name the list used to carry still finds it.
+const BY_NAME = new Map([...ALL.map((x) => [plain(x.id.replace(/_/g, " ")), x]), ...ALL.map((x) => [plain(x.name), x])]);
 // What people call them, for old records and files from other apps.
 const SAME = { squat: "Barbell_Squat", "back squat": "Barbell_Squat", "squat barbell": "Barbell_Squat", "bench": "Barbell_Bench_Press_-_Medium_Grip", "bench press": "Barbell_Bench_Press_-_Medium_Grip", "bench press barbell": "Barbell_Bench_Press_-_Medium_Grip", "barbell bench press": "Barbell_Bench_Press_-_Medium_Grip", deadlift: "Barbell_Deadlift", "deadlift barbell": "Barbell_Deadlift", "overhead press": "Standing_Military_Press", "overhead press barbell": "Standing_Military_Press", ohp: "Standing_Military_Press", "barbell row": "Bent_Over_Barbell_Row", "bent over row": "Bent_Over_Barbell_Row", "bent over row barbell": "Bent_Over_Barbell_Row", "pull up": "Pullups", "pull ups": "Pullups", "chin up": "Chin-Up", "push up": "Pushups", "push ups": "Pushups", "lat pulldown": "Wide-Grip_Lat_Pulldown", "lat pulldown cable": "Wide-Grip_Lat_Pulldown", "front squat": "Front_Barbell_Squat", "hip thrust": "Barbell_Hip_Thrust", "leg extension": "Leg_Extensions", "leg curl": "Lying_Leg_Curls", "bicep curl": "Dumbbell_Bicep_Curl", "lateral raise": "Side_Lateral_Raise", "lateral raise dumbbell": "Side_Lateral_Raise" };
 

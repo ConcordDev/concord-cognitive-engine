@@ -4,8 +4,6 @@
  * Pins:
  *  - FIX-creative-008: bench action descriptions are human text, not raw
  *    macro keys.
- *  - FIX-fitness-012: empty states name the tab's contents in human words,
- *    never the lowercased tab id ('hrzones', 'aiplan', 'finish').
  *  - FIX-dreams-008: the personal scope option says what the set is
  *    ('Mine — unpublished'), not 'Personal'.
  *  - FIX-healthcare-012 (label leg): the codes tab is labelled for the
@@ -26,16 +24,6 @@ describe('CB-0458 labels-that-lie genus', () => {
     expect(src).not.toContain("desc: 'assetOrganize'");
     expect(src).not.toContain("desc: 'budgetTrack'");
     expect(src).not.toContain("desc: 'distributionChecklist'");
-  });
-
-  it('FIX-fitness-012: empty states use human tab labels in both fitness files', () => {
-    for (const rel of ['components/fitness/FitnessApp.tsx', 'components/fitness/FitnessCoachWorkspace.tsx']) {
-      const src = read(rel);
-      expect(src).toContain("'HR zones'");
-      expect(src).toContain("'AI plans'");
-      expect(src).not.toContain('No {activeTab.toLowerCase()} found');
-    }
-    expect(read('components/fitness/FitnessApp.tsx')).toContain("'finished workouts'");
   });
 
   it('FIX-dreams-008: scope option names the set honestly', () => {

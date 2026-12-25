@@ -1,6 +1,6 @@
 // CB-0492 Part A — unconfirmed-destructive genus (RCA-missing-delete-confirm),
 // panel leg: FIX-goddess-007 (alert unsubscribe) · FIX-expert-mode-003
-// (document source + Space deletes) · FIX-fitness-018 (challenge leave) ·
+// (document source + Space deletes) ·
 // FIX-offline-004 (local doc delete). Nothing destructive fires until the
 // two-step confirm is pressed.
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -27,16 +27,6 @@ vi.mock('@/lib/api/client', () => ({
       return ok({ uploads: [{ id: 'u1', name: 'Field Notes', kind: 'text', chars: 1200, createdAt: 1 }] });
     }
     if (domain === 'offline') return Promise.resolve({ ok: true, data: { ok: true, result: null } });
-    if (domain === 'fitness' && action === 'club-list') return ok({ clubs: [] });
-    if (domain === 'fitness' && action === 'challenge-list') {
-      return ok({
-        challenges: [{
-          id: 'c1', name: 'Morning Miles', metric: 'distance', target: 10,
-          startDate: '2026-11-01', endDate: '2026-12-01', active: true, joined: true,
-          participantCount: 3, myProgress: { value: 2, pct: 20, complete: false }, leaderboard: [],
-        }],
-      });
-    }
     return ok({});
   },
 }));
@@ -59,7 +49,6 @@ vi.mock('@/components/offline/local-store', () => ({
 import { ToneSubscriptions } from '@/components/goddess/ToneSubscriptions';
 import { SpacesPanel } from '@/components/expert-mode/SpacesPanel';
 import { UploadSourcePanel } from '@/components/expert-mode/UploadSourcePanel';
-import { StravaClubsPanel } from '@/components/fitness/StravaClubsPanel';
 import { ReplicationPanel } from '@/components/offline/ReplicationPanel';
 
 afterEach(() => { cleanup(); h.calls.length = 0; h.deletedDocs.length = 0; });
@@ -98,19 +87,6 @@ describe('FIX-expert-mode-003 space + source delete confirms', () => {
     expect(called('upload_delete')).toBe(false);
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete Field Notes' }));
     await waitFor(() => expect(called('upload_delete')).toBe(true));
-  });
-});
-
-describe('FIX-fitness-018 challenge leave confirm', () => {
-  it('leaving a challenge fires only from the confirm step', async () => {
-    wrap(<StravaClubsPanel />);
-    const arm = await screen.findByRole('button', { name: 'Leave challenge Morning Miles' });
-    fireEvent.click(arm);
-    expect(called('challenge-join')).toBe(false);
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm leave challenge Morning Miles' }));
-    await waitFor(() => expect(called('challenge-join')).toBe(true));
-    const join = h.calls.find((c) => c.action === 'challenge-join');
-    expect((join?.input as { leave?: boolean })?.leave).toBe(true);
   });
 });
 

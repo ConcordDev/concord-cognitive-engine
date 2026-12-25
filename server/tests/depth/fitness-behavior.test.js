@@ -16,36 +16,6 @@ import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./_harness.js";
 
 describe("fitness — calc contracts (exact computed values)", () => {
-  it("bodyCompReport: metric BMI is computed exactly and categorised normal", async () => {
-    // 70 kg, 1.75 m → 70 / (1.75^2 = 3.0625) = 22.857 → round to 22.9 → normal.
-    const r = await lensRun("fitness", "bodyCompReport", {
-      data: { weight: 70, height: 175, unit: "metric", age: 30, sex: "male" },
-    });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.bmi, 22.9);
-    assert.equal(r.result.bmiCategory, "normal");
-    // No waist/neck supplied → body-fat estimate is null.
-    assert.equal(r.result.bodyFatPct, null);
-  });
-
-  it("bodyCompReport: an obese BMI is categorised obese (exact)", async () => {
-    // 120 kg, 1.70 m → 120 / 2.89 = 41.52 → 41.5 → obese.
-    const r = await lensRun("fitness", "bodyCompReport", {
-      data: { weight: 120, height: 170, unit: "metric" },
-    });
-    assert.equal(r.result.bmi, 41.5);
-    assert.equal(r.result.bmiCategory, "obese");
-  });
-
-  it("bodyCompReport: imperial input converts to metric for BMI", async () => {
-    // 154 lb → 69.85 kg; 69 in → 175.26 cm = 1.7526 m → 69.85/3.0716 = 22.74 → 22.7.
-    const r = await lensRun("fitness", "bodyCompReport", {
-      data: { weight: 154, height: 69, unit: "imperial" },
-    });
-    assert.equal(r.result.bmi, 22.7);
-    assert.equal(r.result.bmiCategory, "normal");
-  });
-
   it("progressionCalc: a low-RPE set recommends adding weight (exact +5%)", async () => {
     const r = await lensRun("fitness", "progressionCalc", {
       data: { exercises: [
@@ -97,46 +67,6 @@ describe("fitness — calc contracts (exact computed values)", () => {
     assert.deepEqual(names, ["Hypertrophy", "Strength", "Peaking", "Deload"]);
     // ceil(12×.33)=4, 4, ceil(12×.25)=3, deload = max(1, 12−11)=1.
     assert.deepEqual(r.result.phases.map((p) => p.weeks), [4, 4, 3, 1]);
-  });
-
-  it("recruitProfile: compiles a profile with defaults for absent fields", async () => {
-    const r = await lensRun("fitness", "recruitProfile", {
-      data: { sport: "Soccer", position: "Forward", stats: { goals: 12 } },
-    });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.profile.sport, "Soccer");
-    assert.equal(r.result.profile.position, "Forward");
-    assert.equal(r.result.profile.stats.goals, 12);
-    assert.equal(r.result.profile.recruitingStatus, "prospect"); // default
-  });
-
-  it("classUtilization: utilization = avgAttendance / capacity (exact, no recent log → enrolled)", async () => {
-    // No attendance log entries within the window → avgAttendance falls back to enrolled (40).
-    const r = await lensRun("fitness", "classUtilization", {
-      data: { capacity: 50, enrolled: 40, attendanceLog: [] },
-      params: { period: 30 },
-    });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.avgAttendance, 40);
-    assert.equal(r.result.utilization, 80); // 40/50 → 80%
-  });
-
-  it("attendanceReport: streaks + rate are exact over a sorted log", async () => {
-    const r = await lensRun("fitness", "attendanceReport", {
-      data: { attendanceLog: [
-        { date: "2026-01-01", attended: true },
-        { date: "2026-01-02", attended: true },
-        { date: "2026-01-03", status: "absent" },
-        { date: "2026-01-04", attended: true },
-      ] },
-    });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.totalSessions, 4);
-    assert.equal(r.result.attended, 3);
-    assert.equal(r.result.missed, 1);
-    assert.equal(r.result.attendanceRate, 75); // 3/4 → 75.00
-    assert.equal(r.result.longestStreak, 2);   // Jan 1–2
-    assert.equal(r.result.currentStreak, 1);   // Jan 4 (after the absence)
   });
 
   it("workout-plan-generate: deterministic split scales exercise count by experience", async () => {
@@ -209,16 +139,6 @@ describe("fitness — activity CRUD + derived metrics (shared ctx)", () => {
     assert.match(bad.result.message, /durationSec must be a number of seconds from 1 to 86400/);
   });
 
-  it("activity-kudos toggles a kudos then a second call removes it", async () => {
-    const c = await lensRun("fitness", "activity-create", { params: { type: "walk", durationSec: 600 } }, ctx);
-    const id = c.result.activity.id;
-    const k1 = await lensRun("fitness", "activity-kudos", { params: { id } }, ctx);
-    assert.equal(k1.result.kudosCount, 1);
-    assert.equal(k1.result.kudoed, true);
-    const k2 = await lensRun("fitness", "activity-kudos", { params: { id } }, ctx);
-    assert.equal(k2.result.kudosCount, 0); // toggled off
-  });
-
   it("activity-delete removes the activity from the list", async () => {
     const c = await lensRun("fitness", "activity-create", { params: { type: "swim", durationSec: 1800 } }, ctx);
     const id = c.result.activity.id;
@@ -247,24 +167,6 @@ describe("fitness — training-load + physiology (shared ctx)", () => {
     // form == fitness − fatigue (rounded), the TSB identity.
     assert.equal(r.result.form, Math.round((r.result.fitness - r.result.fatigue) * 10) / 10);
     assert.ok(r.result.trackedDays > 0);
-  });
-
-  it("vo2max-estimate: a supplied 5K effort yields a finite VDOT with a rating band", async () => {
-    // 5 km in 1200 s (20:00) is a real recreational effort → VDOT ~40s.
-    const r = await lensRun("fitness", "vo2max-estimate", { params: { distanceKm: 5, durationSec: 1200 } });
-    assert.equal(r.ok, true);
-    assert.ok(r.result.vo2max > 20 && r.result.vo2max < 90);
-    assert.ok(["superior", "excellent", "good", "fair", "poor"].includes(r.result.rating));
-    assert.equal(r.result.source, "supplied effort");
-  });
-
-  it("vo2max-estimate: no effort and no logged run is an honest empty result, not a failed read", async () => {
-    const fresh = await depthCtx("fitness-vo2-empty");
-    const empty = await lensRun("fitness", "vo2max-estimate", {}, fresh);
-    assert.equal(empty.ok, true);
-    assert.equal(empty.result.empty, true);
-    assert.equal(empty.result.vo2max, null);
-    assert.match(empty.result.reason, /Log a run of at least 1\.5 km/);
   });
 
   it("race-predictor: predicted times increase monotonically with distance", async () => {
@@ -299,58 +201,11 @@ describe("fitness — training-load + physiology (shared ctx)", () => {
     assert.match(bad.result.error, /rmssd/);
   });
 
-  it("training-readiness: sleep + load factors compose into a clamped score with a label", async () => {
-    const r = await lensRun("fitness", "training-readiness", { params: { sleepHours: 8 } }, ctx);
-    assert.equal(r.ok, true);
-    assert.ok(r.result.score >= 1 && r.result.score <= 100);
-    assert.ok(["prime", "ready", "moderate", "low", "poor"].includes(r.result.label));
-    // Good sleep (≥7.5h) contributes +15.
-    const sleep = r.result.factors.find((f) => f.factor === "sleep");
-    assert.equal(sleep.contribution, 15);
-  });
-
-  it("body-battery: high load drains the battery below a no-load baseline", async () => {
-    const bbCtx = await depthCtx("fitness-battery");
-    const baseline = await lensRun("fitness", "body-battery", { params: { sleepHours: 8 } }, bbCtx);
-    // Log a very hard activity today → today's drain reduces the battery.
-    await lensRun("fitness", "activity-create", {
-      params: { type: "run", distanceKm: 30, durationSec: 14400, date: new Date().toISOString().slice(0, 10) },
-    }, bbCtx);
-    const drained = await lensRun("fitness", "body-battery", { params: { sleepHours: 8 } }, bbCtx);
-    assert.ok(drained.result.todayDrain > 0);
-    assert.ok(drained.result.battery <= baseline.result.battery);
-  });
 });
 
 describe("fitness — segments, routes, goals, gear, social (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("fitness-social"); });
-
-  it("segment-create → segment-effort: a first effort is both PR and course record", async () => {
-    const seg = await lensRun("fitness", "segment-create", { params: { name: "Bridge Climb", distanceKm: 2.5, activityType: "run" } }, ctx);
-    const segmentId = seg.result.segment.id;
-    const e1 = await lensRun("fitness", "segment-effort", { params: { segmentId, timeSeconds: 600 } }, ctx);
-    assert.equal(e1.result.isPR, true);
-    assert.equal(e1.result.isCourseRecord, true);
-    // A slower second effort by the same user is neither.
-    const e2 = await lensRun("fitness", "segment-effort", { params: { segmentId, timeSeconds: 700 } }, ctx);
-    assert.equal(e2.result.isPR, false);
-    assert.equal(e2.result.isCourseRecord, false);
-    // Faster effort beats the CR.
-    const e3 = await lensRun("fitness", "segment-effort", { params: { segmentId, timeSeconds: 550 } }, ctx);
-    assert.equal(e3.result.isPR, true);
-    assert.equal(e3.result.isCourseRecord, true);
-    const board = await lensRun("fitness", "segment-leaderboard", { params: { segmentId } }, ctx);
-    assert.equal(board.result.leaderboard[0].timeSeconds, 550); // best ascending
-    assert.equal(board.result.leaderboard[0].title, "CR");
-  });
-
-  it("segment-effort: a non-positive time is rejected", async () => {
-    const seg = await lensRun("fitness", "segment-create", { params: { name: "S", distanceKm: 1 } }, ctx);
-    const bad = await lensRun("fitness", "segment-effort", { params: { segmentId: seg.result.segment.id, timeSeconds: 0 } }, ctx);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /timeSeconds must be > 0/);
-  });
 
   it("route-create computes climb difficulty from elevation per km", async () => {
     // 100 m gain over 2 km → 50 m/km → "extreme".
@@ -421,43 +276,6 @@ describe("fitness — clubs, challenges, gear validation (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("fitness-clubs"); });
 
-  it("club-create → club-join leave round-trips member count", async () => {
-    const club = await lensRun("fitness", "club-create", { params: { name: "Dawn Patrol", sport: "run" } }, ctx);
-    const id = club.result.club.id;
-    assert.equal(club.result.club.members.length, 1); // creator auto-joined
-    // A different user joins.
-    const other = await lensRun("fitness", "club-join", { params: { id } }, await depthCtx("fitness-club-joiner"));
-    assert.equal(other.result.joined, true);
-    assert.equal(other.result.memberCount, 2);
-  });
-
-  it("club-join: a missing club is rejected", async () => {
-    const bad = await lensRun("fitness", "club-join", { params: { id: "nope_club" } }, ctx);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /club not found/);
-  });
-
-  it("challenge-create → challenge-list: my progress accumulates in-window distance", async () => {
-    const chCtx = await depthCtx("fitness-chal");
-    const today = new Date().toISOString().slice(0, 10);
-    const start = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10);
-    const end = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
-    const ch = await lensRun("fitness", "challenge-create", { params: { name: "100km month", metric: "distance", target: 100, startDate: start, endDate: end } }, chCtx);
-    const id = ch.result.challenge.id;
-    await lensRun("fitness", "activity-create", { params: { type: "run", distanceKm: 25, durationSec: 7200, date: today } }, chCtx);
-    const list = await lensRun("fitness", "challenge-list", { params: { mine: true } }, chCtx);
-    const c = list.result.challenges.find((x) => x.id === id);
-    assert.equal(c.myProgress.value, 25);
-    assert.equal(c.myProgress.pct, 25); // 25/100
-    assert.equal(c.active, true);
-  });
-
-  it("challenge-create: a missing metric is rejected", async () => {
-    const bad = await lensRun("fitness", "challenge-create", { params: { name: "X", target: 10 } }, ctx);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /metric required/);
-  });
-
   it("gear-add: missing name is rejected", async () => {
     const bad = await lensRun("fitness", "gear-add", { params: { kind: "shoes" } }, ctx);
     assert.equal(bad.result.ok, false);
@@ -502,52 +320,6 @@ describe("fitness — GPS, wearables, beacon, plans (shared ctx)", () => {
     assert.equal(r.result.imported, true);
     assert.equal(r.result.activity.source, "gpx_import");
     assert.equal(r.result.summary.movingSec, 300);
-  });
-
-  it("wearable-link → wearable-sync ingests samples into recovery + HRV; status reads back", async () => {
-    const wCtx = await depthCtx("fitness-wear");
-    const link = await lensRun("fitness", "wearable-link", { params: { provider: "whoop", deviceName: "Whoop 4.0" } }, wCtx);
-    assert.equal(link.result.link.provider, "whoop");
-    const sync = await lensRun("fitness", "wearable-sync", {
-      params: { provider: "whoop", samples: [
-        { date: "2026-06-01", restingHr: 52, hrv: 70, sleepHours: 7.5, recoveryScore: 80, steps: 9000, activeCalories: 500, exerciseMinutes: 45 },
-      ] },
-    }, wCtx);
-    assert.equal(sync.result.recoveryAdded, 1);
-    assert.equal(sync.result.activityAdded, 1);
-    assert.equal(sync.result.hrvAdded, 1);
-    const status = await lensRun("fitness", "wearable-status", {}, wCtx);
-    assert.ok(status.result.links.some((l) => l.provider === "whoop" && l.lastSyncAt));
-  });
-
-  it("wearable-sync: syncing an unlinked provider is rejected", async () => {
-    const fresh = await depthCtx("fitness-wear-unlinked");
-    const bad = await lensRun("fitness", "wearable-sync", { params: { provider: "garmin", samples: [{ date: "2026-06-01", hrv: 60 }] } }, fresh);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /link the provider first/);
-  });
-
-  it("beacon-start → beacon-ping → beacon-status reflects live position; beacon-stop ends it", async () => {
-    const bCtx = await depthCtx("fitness-beacon");
-    const start = await lensRun("fitness", "beacon-start", { params: { type: "ride" } }, bCtx);
-    const id = start.result.beacon.id;
-    assert.equal(start.result.beacon.status, "live");
-    const ping = await lensRun("fitness", "beacon-ping", { params: { id, lat: 37.7, lon: -122.4, distanceKm: 5, durationSec: 900 } }, bCtx);
-    assert.equal(ping.result.pingCount, 1);
-    const status = await lensRun("fitness", "beacon-status", { params: { id } }, bCtx);
-    assert.equal(status.result.isOwner, true);
-    assert.equal(status.result.beacon.position.lat, 37.7);
-    assert.equal(status.result.beacon.distanceKm, 5);
-    const stop = await lensRun("fitness", "beacon-stop", { params: { id } }, bCtx);
-    assert.equal(stop.result.beacon.status, "ended");
-  });
-
-  it("beacon-ping: pinging without coordinates is rejected", async () => {
-    const bCtx = await depthCtx("fitness-beacon2");
-    const start = await lensRun("fitness", "beacon-start", { params: { type: "run" } }, bCtx);
-    const bad = await lensRun("fitness", "beacon-ping", { params: { id: start.result.beacon.id } }, bCtx);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /lat and lon required/);
   });
 
   it("plan-create → plan-list marks a same-day completed session and computes adherence", async () => {

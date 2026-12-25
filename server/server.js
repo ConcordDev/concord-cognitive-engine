@@ -3306,6 +3306,10 @@ function detectWashTrading(buyerId, sellerId, req) {
   return { suspicious: reasons.length > 0, reasons };
 }
 
+// A photo or a file arrives as base64. Cutting it to a length never makes it safer, only broken:
+// it saves, reports success and can't be opened again. The body limit still bounds its size.
+const isFileData = (s) => /^(?:data:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,)?[A-Za-z0-9+/]+={0,2}$/.test(s);
+
 function sanitizeString(str, options = {}) {
   if (typeof str !== "string") return str;
   let result = str;
@@ -3318,7 +3322,7 @@ function sanitizeString(str, options = {}) {
 
   // Limit length
   const maxLength = options.maxLength || 10000;
-  if (result.length > maxLength) {
+  if (result.length > maxLength && !(options.keepFiles && isFileData(result))) {
     result = result.slice(0, maxLength);
   }
 
@@ -3429,7 +3433,7 @@ function sanitizationMiddleware(req, res, next) {
       && (req.body.action || req.body.name) === "record-run") {
       maxLength = 5_000_000;
     }
-    req.body = sanitizeObject(req.body, maxLength ? { maxLength } : {});
+    req.body = sanitizeObject(req.body, { ...(maxLength ? { maxLength } : {}), keepFiles: reqPath === "/api/lens/run" });
   }
 
   // Sanitize query params
@@ -9056,7 +9060,7 @@ function authMiddleware(req, res, next) {
   // maps to one hardcoded read handler (see _runPublicShare), so this can't be
   // widened to any other action. The single anonymous write is a proof-link
   // reviewer comment, itself token-scoped and body-capped.
-  if (req.method === "GET" && /^\/api\/public-share\/(proof|event|docs|experience|carpentry|give)\/[^/]+$/.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/public-share\/(proof|event|workout|docs|experience|carpentry|give)\/[^/]+$/.test(req.path)) return next();
   if (req.method === "GET" && /^\/api\/public-share\/event\/[a-z0-9-]{3,80}\/photo$/.test(req.path)) return next();
   if (req.method === "POST" && (PUBLIC_PROOF_COMMENT_RE.test(req.path) || PUBLIC_EVENT_RE.test(req.path))) return next();
 
@@ -10428,7 +10432,7 @@ const _HEALTH_PROBE_RE = /^\/(health|ready|metrics)(\b|\/)|^\/api\/(health|statu
 // Stripe signature against STRIPE_WEBHOOK_SECRET before doing anything and
 // is idempotent on event id, so unauthenticated junk hitting these paths
 // costs one signature check and is rejected.
-const _EVENT_SHARE_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}(\/(photo|reply))?|event-door)$/;
+const _EVENT_SHARE_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}(\/(photo|reply))?|event-door|workout\/[a-z0-9-]{3,80})$/;
 const _STRIPE_WEBHOOK_RE = /^\/api\/(stripe|economy|economic)\/webhook$/;
 // CI-only escape hatch. HARD-DISABLED in production (audit 2026-07-27):
 // a single env var that switches off every rate limiter is too much power
@@ -10584,7 +10588,7 @@ if (rateLimit) {
     // real-browser registration test 429'd on POST /api/auth/register (and
     // /api/auth/refresh) under this cap before this exemption was added.
     //
-    // Published event pages, replies and the door (_EVENT_SHARE_RE): each has a limit of
+    // Published event pages, replies, the door and shared workouts (_EVENT_SHARE_RE): each has a limit of
     // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
     // would lock most of them out of their own tickets at the door.
     skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
@@ -64944,6 +64948,7 @@ function _runPublicShare(kind, id, action, extra) {
 }
 
 app.get(["/api/public-share/event/:slug", "/api/public-share/event/:slug/photo"], perEndpointRateLimit("read.event-page"));
+app.get("/api/public-share/workout/:slug", perEndpointRateLimit("read.workout-page"));
 app.get("/api/public-share/:kind/:id", async (req, res) => {
   try {
     if (!Object.prototype.hasOwnProperty.call(_PUBLIC_SHARE_KINDS, req.params.kind)) return res.status(404).json({ ok: false, error: "share_unavailable" });
