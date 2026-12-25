@@ -52,11 +52,14 @@ test("gateway concordia:system + concordia:systems consumer path", async () => {
     operations: { ping: { run: (ctx, input) => ({ ok: true, pong: input.value ?? null, userId: ctx.userId }) } },
   });
   assert.ok(concordiaSystemCatalog().some((s) => s.id === "test.gateway"));
+  let helloFlags = { "cf.test.gateway": true };
   const server = http.createServer();
   const gateway = mountGodotGateway(server, {
     verifyToken: (t) => (t === "good" ? { userId: "u9" } : null),
     getUser: (id) => ({ id, username: "tester" }),
-    getHelloFlags: () => ({ "cf.test.gateway": true }),
+    // Pass 3: master gate starts OFF (per-system on) to prove
+    // server-side enforcement, then flips on for the success path.
+    getHelloFlags: () => helloFlags,
     db: null,
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -76,6 +79,20 @@ test("gateway concordia:system + concordia:systems consumer path", async () => {
     await new Promise((r) => ws.once("open", r));
     ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
     await waitFor("hello");
+    // Master off: catalog + dispatch refuse flag_off naming master,
+    // even though the per-system flag is on (modified-client case).
+    ws.send(JSON.stringify({ evt: "concordia:systems", data: { requestId: "r0" } }));
+    const catOff = await waitFor("concordia:systems:result");
+    assert.equal(catOff.data.ok, false);
+    assert.equal(catOff.data.reason, "flag_off");
+    assert.equal(catOff.data.flag, "cf.net.systemClient");
+    assert.deepEqual(catOff.data.systems, []);
+    ws.send(JSON.stringify({ evt: "concordia:system", data: { system: "test.gateway", action: "ping", worldId: "w1", input: { value: 1 }, requestId: "r0b" } }));
+    const sysOff = await waitFor("concordia:system:result");
+    assert.equal(sysOff.data.ok, false);
+    assert.equal(sysOff.data.flag, "cf.net.systemClient");
+    helloFlags = { "cf.test.gateway": true, "cf.net.systemClient": true };
+    frames.length = 0;
     ws.send(JSON.stringify({ evt: "concordia:systems", data: { requestId: "r1" } }));
     const cat = await waitFor("concordia:systems:result");
     assert.equal(cat.data.ok, true);

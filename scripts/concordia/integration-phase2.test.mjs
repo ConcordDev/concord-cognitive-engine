@@ -383,6 +383,7 @@ test("money/licence/housing-null/identity-spoof refusals pinned", async () => {
 test("gateway websocket concordia:system path: hub + economy + housing/lens", async () => {
   const { WebSocket } = serverDep("ws");
   const helloFlags = {
+    "cf.net.systemClient": true, // Pass 3 master gate (gateway-enforced)
     "cf.hub.zones": true, "cf.economy.worldMarketSparks": true,
     "cf.economy.housing": true, "cf.economy.lensDistricts": true };
   const db = testDb();

@@ -555,6 +555,7 @@ test("content counts recomputed through real loaders; money/licence/honest-empty
 test("gateway websocket concordia:system path: adventure + land + guild + vehicle", async () => {
   const { WebSocket } = serverDep("ws");
   const helloFlags = {
+    "cf.net.systemClient": true, // Pass 3 master gate (gateway-enforced)
     "cf.quest.branchClue": true, "cf.world.regionalRoadsB": true,
     "cf.city.guildHalls": true, "cf.vehicle.groundVehicles": true };
   const server = http.createServer();

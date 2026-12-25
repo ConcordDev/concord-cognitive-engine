@@ -313,6 +313,7 @@ test("honest refusals: mature gate, missing db, duplicate hit, unconfirmed respa
 test("gateway websocket concordia:system path: combat + gear/quest + creative/mature", async () => {
   const { WebSocket } = serverDep("ws");
   const helloFlags = {
+    "cf.net.systemClient": true, // Pass 3 master gate (gateway-enforced)
     "cf.combat.parry": true, "cf.gear.equipmentSlots": true,
     "cf.creative.gunsmithingBench": true,
     "cf.mature.ragdolls": true, "cf.mature": true };

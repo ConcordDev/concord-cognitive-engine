@@ -419,6 +419,7 @@ test("counts recomputed; money/honest-empty/identity/server-truth/accessibility 
 test("gateway websocket concordia:system: MMO presence + anti-cheat + raid + localization/accessibility + flag-off + legacy party untouched", async () => {
   const { WebSocket } = serverDep("ws");
   const helloFlags = {
+    "cf.net.systemClient": true, // Pass 3 master gate (gateway-enforced)
     "cf.net.remotePlayers": true, "cf.net.antiCheat": true,
     "cf.play.raids": true, "cf.ui.localization": true,
     "cf.ui.accessibilityAudit": true };
