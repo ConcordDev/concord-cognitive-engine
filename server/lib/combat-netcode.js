@@ -112,7 +112,7 @@ export function recordAttackSwing(attackerId, { cooldownMs = MIN_ATTACK_COOLDOWN
  * @param {boolean} args.isCrit
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = false }) {
+export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = false, swing = null }) {
   if (!attacker?.id || !victim?.id) return { ok: false, reason: "missing_ids" };
   if (attacker.id === victim.id)     return { ok: false, reason: "self_target" };
   if (attacker.cityId !== victim.cityId) return { ok: false, reason: "cross_city" };
@@ -130,6 +130,17 @@ export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = fa
     const dz = attacker.position.z - victim.position.z;
     const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (dist > reach + 0.5) return { ok: false, reason: "out_of_reach", dist, reach };
+  }
+
+  // SY-C02 one hit per target per swing (opt-in): only when the caller
+  // passes { swing: { registry, swingId } } (cf.combat.oneHitPerSwing,
+  // default OFF). No swing arg = legacy validation exactly. Checked
+  // last so a hit rejected above never consumes the swing's slot.
+  if (swing?.registry && swing?.swingId) {
+    const reg = swing.registry.registerHit(swing.swingId, victim.id, Date.now());
+    if (!reg.accepted)
+      return { ok: false, reason: reg.reason === "duplicate-hit"
+        ? "duplicate_hit_per_swing" : `swing_${reg.reason}` };
   }
 
   return { ok: true };
