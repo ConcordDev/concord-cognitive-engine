@@ -1,0 +1,3096 @@
+From da1f8b8cc8b6cf558afa7c1cdbcdc3103c38995b Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:17 +0000
+Subject: [PATCH 01/12] SY-C32 Hollow Warden: encounter state machine over the
+ REAL authored dungeon-instance boss (baseHp/phases/lockout from
+ DUNGEON_ENCOUNTERS, none invented), party/tier hp scaling mirrors
+ openInstance derivation, damage-cap reject-not-clamp, phase from server table
+ only, SY-C31 presenter integration; creature boss-flag registry still
+ honest-empty named; runner proof-blocked-runner; C# mirror;
+ cf.combat.hollowWarden off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/HollowWarden.cs    | 14 ++++
+ .../Scripts/Aura/HollowWarden.cs.meta         |  2 +
+ .../Tests/EditMode/HollowWardenTests.cs       | 14 ++++
+ .../Tests/EditMode/HollowWardenTests.cs.meta  |  2 +
+ .../concordia/sy-c32-hollow-warden.test.mjs   | 55 +++++++++++++
+ server/lib/concordia-hollow-warden.js         | 79 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 173 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs.meta
+ create mode 100644 scripts/concordia/sy-c32-hollow-warden.test.mjs
+ create mode 100644 server/lib/concordia-hollow-warden.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 5e90d080a0..b7525d67ca 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -515,6 +515,9 @@ namespace Concordia.Aura
+         /// <summary>cf.hud.bossPresenter — SY-C31 Boss presenter + bar. Default OFF.</summary>
+         public const string HudBossPresenter = "cf.hud.bossPresenter";
+ 
++        /// <summary>cf.combat.hollowWarden — SY-C32 The Hollow Warden. Default OFF.</summary>
++        public const string CombatHollowWarden = "cf.combat.hollowWarden";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -680,6 +683,7 @@ namespace Concordia.Aura
+             { ContentActivityDensity, false },
+             { ContentWildernessPois, false },
+             { HudBossPresenter, false },
++            { CombatHollowWarden, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs
+new file mode 100644
+index 0000000000..4652dc11e8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-C32 The Hollow Warden mirror (server wins;
++    /// concordia-hollow-warden.js). cf.combat.hollowWarden OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class HollowWarden
++    {
++        public const string EncounterId = "hollow_warden";
++        public const string PhaseGuarded = "guarded";
++        public const string PhaseSundered = "sundered";
++        public const string PhaseDesperate = "desperate";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs.meta
+new file mode 100644
+index 0000000000..bc470f3174
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HollowWarden.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 51047c89e5667b37cf590455367fc4de
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs
+new file mode 100644
+index 0000000000..a9583c0fd1
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-C32 mirror. EditMode proof-blocked-runner.</summary>
++    public class HollowWardenTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("hollow_warden", HollowWarden.EncounterId);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs.meta
+new file mode 100644
+index 0000000000..d8ca21c97c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HollowWardenTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5deea9a6e9cefe45053ed08913300ef9
+diff --git a/scripts/concordia/sy-c32-hollow-warden.test.mjs b/scripts/concordia/sy-c32-hollow-warden.test.mjs
+new file mode 100644
+index 0000000000..c1bd4a5118
+--- /dev/null
++++ b/scripts/concordia/sy-c32-hollow-warden.test.mjs
+@@ -0,0 +1,55 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { HOLLOW_WARDEN, bossRegistry, createWardenEncounter,
++  applyWardenHit, wardenPresenter }
++  from "../../server/lib/concordia-hollow-warden.js";
++import { DUNGEON_ENCOUNTERS } from "../../server/lib/dungeon-instance.js";
++import { resolvedDamageCap } from "../../server/lib/combat-limits.js";
++describe("SY-C32 Hollow Warden", () => {
++  it("boss stats are the authored encounter verbatim; registry honest", () => {
++    assert.equal(HOLLOW_WARDEN, DUNGEON_ENCOUNTERS.hollow_warden);
++    assert.equal(HOLLOW_WARDEN.baseHp, 4000);
++    assert.deepEqual(HOLLOW_WARDEN.phases.map((p) => p.name),
++      ["guarded", "sundered", "desperate"]);
++    const reg = bossRegistry();
++    assert.deepEqual(reg.authoredEncounters.sort(),
++      ["hollow_warden", "tide_colossus"]);
++    assert.deepEqual(reg.creatureBossFlags, []);
++    assert.match(reg.note, /licence-blocked/);
++  });
++  it("hp scaling derivation + cap reject + phases + presenter + defeat", () => {
++    const solo = createWardenEncounter({}).encounter;
++    assert.equal(solo.maxHp, 4000); assert.equal(solo.phaseName, "guarded");
++    assert.equal(createWardenEncounter({ partySize: 2 }).encounter.maxHp, 6400);
++    assert.equal(createWardenEncounter({ partySize: 0 }).ok, false);
++    const cap = resolvedDamageCap();
++    const over = applyWardenHit(solo, { userId: "TEST_u", damage: cap + 1 });
++    assert.equal(over.ok, false); assert.equal(solo.hp, 4000);
++    let sawSundered = false, last;
++    while (solo.status === "active") {
++      last = applyWardenHit(solo, { userId: "TEST_u", damage: cap });
++      assert.equal(last.ok, true);
++      if (last.phaseName === "sundered") sawSundered = true;
++      if (last.presenter.visible)
++        assert.equal(last.presenter.phase.label,
++          last.phaseIndex === 0 ? null : last.phaseName);
++    }
++    assert.equal(sawSundered, true);
++    assert.equal(solo.status, "defeated"); assert.equal(solo.hp, 0);
++    assert.equal(last.presenter.state, "defeated");
++    assert.equal(applyWardenHit(solo, { userId: "TEST_u", damage: 1 }).reason,
++      "encounter-not-active");
++    assert.equal(wardenPresenter(createWardenEncounter({}).encounter).fraction, 1);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ CombatHollowWarden, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.combat\.hollowWarden': false/);
++  });
++});
+diff --git a/server/lib/concordia-hollow-warden.js b/server/lib/concordia-hollow-warden.js
+new file mode 100644
+index 0000000000..95b21e0322
+--- /dev/null
++++ b/server/lib/concordia-hollow-warden.js
+@@ -0,0 +1,79 @@
++
++// SY-C32 The Hollow Warden. Boss of record is the authored
++// DUNGEON_ENCOUNTERS.hollow_warden (server/lib/dungeon-instance.js):
++// baseHp, phase table (guarded/sundered/desperate thresholds +
++// mechanics) and lockout are read from there, never re-invented.
++// HP scaling mirrors openInstance exactly (tier healthMul caller-
++// supplied from run-difficulty; +60% per extra party member).
++// Hits are server-validated: over the shared damage cap = rejected
++// whole (not clamped), hits after defeat refused. Phase derives
++// ONLY from the authored server table; the SY-C31 presenter bar is
++// fed the same table (thresholds after the opening phase).
++// Creature-row boss flags remain honest-empty (CP-05) and Meshy
++// bosses licence-blocked — named, not filled. Render/anim is
++// runner work (proof-blocked-runner). Behind cf.combat.hollowWarden.
++import { DUNGEON_ENCOUNTERS } from "./dungeon-instance.js";
++import { deriveBossBar } from "./concordia-boss-presenter.js";
++import { resolvedDamageCap } from "./combat-limits.js";
++export const HOLLOW_WARDEN = DUNGEON_ENCOUNTERS.hollow_warden;
++export function bossRegistry() {
++  return { authoredEncounters: Object.keys(DUNGEON_ENCOUNTERS),
++    creatureBossFlags: [],
++    note: "no authored creature row carries a boss flag (CP-05); Meshy bosses licence-blocked; encounter bosses above are the only authored bosses" };
++}
++export function createWardenEncounter({ partySize = 1,
++    healthMul = 1 } = {}) {
++  if (!Number.isInteger(partySize) || partySize < 1)
++    return { ok: false, reason: "invalid-party-size" };
++  if (!Number.isFinite(healthMul) || healthMul <= 0)
++    return { ok: false, reason: "invalid-health-mul",
++      note: "tier multiplier comes from run-difficulty; not defaulted here beyond caller 1" };
++  const sizeFactor = 1 + (partySize - 1) * 0.6;
++  const maxHp = Math.round(HOLLOW_WARDEN.baseHp * healthMul * sizeFactor);
++  return { ok: true, encounter: { id: HOLLOW_WARDEN.id,
++    name: HOLLOW_WARDEN.name, status: "active", hp: maxHp, maxHp,
++    partySize, healthMul, sizeFactor,
++    phaseIndex: 0, phaseName: HOLLOW_WARDEN.phases[0].name,
++    mechanic: HOLLOW_WARDEN.phases[0].mechanic,
++    lockoutH: HOLLOW_WARDEN.lockoutH, hits: 0, damageBy: {},
++    derivation: "baseHp x healthMul x (1+(party-1)*0.6), mirrors dungeon-instance openInstance" } };
++}
++function phaseFor(hp, maxHp) {
++  const pct = maxHp > 0 ? hp / maxHp : 0;
++  let idx = 0;
++  HOLLOW_WARDEN.phases.forEach((p, i) => {
++    if (pct <= p.atHpPct) idx = i; });
++  return idx;
++}
++export function wardenPresenter(enc, previousHp = null) {
++  return deriveBossBar({ previousHp, boss: { id: enc.id,
++    name: enc.name, hp: enc.hp, maxHp: enc.maxHp,
++    phases: HOLLOW_WARDEN.phases.slice(1)
++      .map((p) => ({ atFraction: p.atHpPct, label: p.name })) } });
++}
++export function applyWardenHit(enc, { userId, damage } = {}) {
++  if (!enc || enc.status !== "active")
++    return { ok: false, reason: "encounter-not-active",
++      status: enc?.status ?? null };
++  if (!userId) return { ok: false, reason: "missing-user" };
++  const requested = Number(damage);
++  if (!Number.isFinite(requested) || requested <= 0)
++    return { ok: false, reason: "invalid-damage" };
++  const cap = resolvedDamageCap();
++  if (requested > cap)
++    return { ok: false, reason: "damage_cap_exceeded", cap,
++      requested, hp: enc.hp, note: "rejected whole, never clamped" };
++  const previousHp = enc.hp, prevPhase = enc.phaseIndex;
++  enc.hp = Math.max(0, enc.hp - requested);
++  enc.hits++; enc.damageBy[userId] =
++    (enc.damageBy[userId] ?? 0) + requested;
++  enc.phaseIndex = phaseFor(enc.hp, enc.maxHp);
++  enc.phaseName = HOLLOW_WARDEN.phases[enc.phaseIndex].name;
++  enc.mechanic = HOLLOW_WARDEN.phases[enc.phaseIndex].mechanic;
++  if (enc.hp === 0) enc.status = "defeated";
++  return { ok: true, hp: enc.hp, maxHp: enc.maxHp,
++    fraction: enc.maxHp ? enc.hp / enc.maxHp : 0,
++    phaseIndex: enc.phaseIndex, phaseName: enc.phaseName,
++    mechanic: enc.mechanic, phaseChanged: enc.phaseIndex !== prevPhase,
++    status: enc.status, presenter: wardenPresenter(enc, previousHp) };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 97ddf7441b..3de9f28024 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -214,6 +214,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.activityDensity': false, // CP-10 Activity density compiler
+   'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
+   'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
++  'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -380,6 +381,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.activityDensity': 'CONCORDIA_FF_CONTENT_ACTIVITY_DENSITY',
+   'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
+   'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
++  'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 14a501f92a..ed606de7b9 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -180,6 +180,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.activityDensity": false, // CP-10
+   "cf.content.wildernessPois": false, // CP-W26
+   "cf.hud.bossPresenter": false, // SY-C31
++  "cf.combat.hollowWarden": false, // SY-C32
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From e7d2033f4f42fc50b6c93a521483a0152aa84dc9 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:19 +0000
+Subject: [PATCH 02/12] AD-A29 dungeon hold flow per land: per-land dungeon
+ registry honest-empty (authored encounters carry no land field; unassigned
+ named, none placed), hold/wave/complete/failed server state machine with
+ caller-supplied wave count (none invented), loot via SY-G08 containers
+ claimable only on complete; C# mirror; cf.play.dungeonHold off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/DungeonHold.cs     | 14 ++++
+ .../Scripts/Aura/DungeonHold.cs.meta          |  2 +
+ .../Tests/EditMode/DungeonHoldTests.cs        | 14 ++++
+ .../Tests/EditMode/DungeonHoldTests.cs.meta   |  2 +
+ .../concordia/ad-a29-dungeon-hold.test.mjs    | 50 +++++++++++++++
+ server/lib/concordia-dungeon-hold.js          | 64 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 153 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs.meta
+ create mode 100644 scripts/concordia/ad-a29-dungeon-hold.test.mjs
+ create mode 100644 server/lib/concordia-dungeon-hold.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index b7525d67ca..937025a4ee 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -518,6 +518,9 @@ namespace Concordia.Aura
+         /// <summary>cf.combat.hollowWarden — SY-C32 The Hollow Warden. Default OFF.</summary>
+         public const string CombatHollowWarden = "cf.combat.hollowWarden";
+ 
++        /// <summary>cf.play.dungeonHold — AD-A29 Dungeon hold flow. Default OFF.</summary>
++        public const string PlayDungeonHold = "cf.play.dungeonHold";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -684,6 +687,7 @@ namespace Concordia.Aura
+             { ContentWildernessPois, false },
+             { HudBossPresenter, false },
+             { CombatHollowWarden, false },
++            { PlayDungeonHold, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs
+new file mode 100644
+index 0000000000..6cc5a9785d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs
+@@ -0,0 +1,14 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AD-A29 Dungeon hold flow mirror (server wins;
++    /// concordia-dungeon-hold.js). cf.play.dungeonHold OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class DungeonHold
++    {
++        public const string Idle = "idle";
++        public const string Holding = "holding";
++        public const string Complete = "complete";
++        public const string Failed = "failed";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs.meta
+new file mode 100644
+index 0000000000..1ad08f030d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/DungeonHold.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d1db0e04a62bab7936f4a62575812c71
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs
+new file mode 100644
+index 0000000000..dd592ae0af
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AD-A29 mirror. EditMode proof-blocked-runner.</summary>
++    public class DungeonHoldTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("holding", DungeonHold.Holding);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs.meta
+new file mode 100644
+index 0000000000..ed68529d2f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/DungeonHoldTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: cde9bc45ab07143a23841aa9dd2cb5b7
+diff --git a/scripts/concordia/ad-a29-dungeon-hold.test.mjs b/scripts/concordia/ad-a29-dungeon-hold.test.mjs
+new file mode 100644
+index 0000000000..a5631c5334
+--- /dev/null
++++ b/scripts/concordia/ad-a29-dungeon-hold.test.mjs
+@@ -0,0 +1,50 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { landDungeonRegistry, createHold, holdEvent, claimHoldLoot }
++  from "../../server/lib/concordia-dungeon-hold.js";
++import { createContainer } from "../../server/lib/concordia-containers.js";
++describe("AD-A29 dungeon hold flow", () => {
++  it("per-land registry honest-empty; encounters unassigned named", () => {
++    const reg = landDungeonRegistry(["tunya", "crime", "cyber"]);
++    assert.equal(reg.counts.landsWithDungeons, 0);
++    assert.ok(reg.lands.every((l) => l.honestEmpty && l.missing));
++    assert.deepEqual(reg.unassignedEncounters.sort(),
++      ["hollow_warden", "tide_colossus"]);
++    const withLand = landDungeonRegistry(["tunya"],
++      { TEST_d: { id: "TEST_d", land: "tunya" } });
++    assert.deepEqual(withLand.lands[0].dungeons, ["TEST_d"]);
++  });
++  it("hold/wave/complete machine; loot locked until complete (G08)", () => {
++    assert.equal(createHold({ dungeonId: "TEST_d" }).reason, "waves-required");
++    const { hold } = createHold({ dungeonId: "TEST_d", waves: 2,
++      lootCapacity: 4, lootRows: [{ item_id: "wood", quantity: 3 }] });
++    const bag = createContainer({ id: "TEST_bag", capacity: 4 }).container;
++    assert.equal(claimHoldLoot(hold, bag, { itemId: "wood" }).reason,
++      "loot-locked-until-complete");
++    assert.equal(holdEvent(hold, "waveCleared").ok, false);
++    assert.equal(holdEvent(hold, "start").status, "holding");
++    assert.equal(holdEvent(hold, "waveCleared").status, "holding");
++    assert.equal(holdEvent(hold, "waveCleared").status, "complete");
++    assert.equal(holdEvent(hold, "start").ok, false);
++    const claim = claimHoldLoot(hold, bag, { itemId: "wood", quantity: 2 });
++    assert.equal(claim.ok, true);
++    assert.equal(bag.rows[0].quantity, 2);
++    assert.equal(claim.loot.rows[0].quantity, 1);
++    const wiped = createHold({ dungeonId: "TEST_d2", waves: 1,
++      lootCapacity: 1 }).hold;
++    holdEvent(wiped, "start");
++    assert.equal(holdEvent(wiped, "partyWipe").status, "failed");
++    assert.equal(claimHoldLoot(wiped, bag, { itemId: "wood" }).ok, false);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayDungeonHold, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.dungeonHold': false/);
++  });
++});
+diff --git a/server/lib/concordia-dungeon-hold.js b/server/lib/concordia-dungeon-hold.js
+new file mode 100644
+index 0000000000..07da958e66
+--- /dev/null
++++ b/server/lib/concordia-dungeon-hold.js
+@@ -0,0 +1,64 @@
++
++// AD-A29 dungeon hold flow (per land). Registry reality: the two
++// authored encounters (dungeon-instance DUNGEON_ENCOUNTERS) carry
++// NO land field, so every land's dungeon list is honest-empty and
++// the encounters are named unassigned — none is placed in a land
++// by guess. The hold flow itself is a pure server state machine:
++// idle -> holding -> (wave cleared)* -> complete | failed. Wave
++// count is caller/authored-supplied and required (no canon wave
++// count in tree; none invented). Loot lives in a SY-G08 container
++// (caller capacity) and is claimable only after complete, via the
++// atomic G08 transfer. Behind cf.play.dungeonHold (default OFF).
++import { DUNGEON_ENCOUNTERS } from "./dungeon-instance.js";
++import { createContainer, transfer, containerView }
++  from "./concordia-containers.js";
++export function landDungeonRegistry(landIds = [],
++    encounters = DUNGEON_ENCOUNTERS) {
++  const all = Object.values(encounters ?? {});
++  const lands = (landIds ?? []).map((land) => {
++    const dungeons = all.filter((e) => e.land === land)
++      .map((e) => e.id);
++    return { land, dungeons, honestEmpty: dungeons.length === 0,
++      missing: dungeons.length ? null
++        : "no authored dungeon carries this land; none assigned by guess" };
++  });
++  return { lands,
++    unassignedEncounters: all.filter((e) => !e.land).map((e) => e.id),
++    counts: { lands: lands.length,
++      landsWithDungeons: lands.filter((l) => l.dungeons.length).length,
++      authoredEncounters: all.length } };
++}
++export function createHold({ dungeonId, waves, lootCapacity,
++    lootRows = [] } = {}) {
++  if (!dungeonId) return { ok: false, reason: "missing-dungeon-id" };
++  if (!Number.isInteger(waves) || waves <= 0)
++    return { ok: false, reason: "waves-required",
++      note: "no canon wave count in tree; caller/authored supplies it" };
++  const loot = createContainer({ id: `${dungeonId}:loot`,
++    capacity: lootCapacity, rows: lootRows });
++  if (!loot.ok) return loot;
++  return { ok: true, hold: { dungeonId, status: "idle",
++    wavesTotal: waves, wavesCleared: 0, loot: loot.container } };
++}
++export function holdEvent(hold, event) {
++  if (!hold) return { ok: false, reason: "no-hold" };
++  const from = hold.status;
++  if (event === "start" && from === "idle") hold.status = "holding";
++  else if (event === "waveCleared" && from === "holding") {
++    hold.wavesCleared++;
++    if (hold.wavesCleared >= hold.wavesTotal) hold.status = "complete";
++  } else if (event === "partyWipe" &&
++      (from === "holding" || from === "idle")) hold.status = "failed";
++  else return { ok: false, reason: `illegal ${from} + ${event}`,
++    status: from };
++  return { ok: true, status: hold.status,
++    wavesCleared: hold.wavesCleared, wavesTotal: hold.wavesTotal };
++}
++export function claimHoldLoot(hold, playerContainer,
++    { itemId, quantity = 1 } = {}) {
++  if (!hold || hold.status !== "complete")
++    return { ok: false, reason: "loot-locked-until-complete",
++      status: hold?.status ?? null };
++  const r = transfer(hold.loot, playerContainer, { itemId, quantity });
++  return r.ok ? { ...r, loot: containerView(hold.loot) } : r;
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 3de9f28024..a64ef937bd 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -215,6 +215,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
+   'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
+   'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
++  'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -382,6 +383,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
+   'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
+   'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
++  'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index ed606de7b9..cab1a61df0 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -181,6 +181,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.wildernessPois": false, // CP-W26
+   "cf.hud.bossPresenter": false, // SY-C31
+   "cf.combat.hollowWarden": false, // SY-C32
++  "cf.play.dungeonHold": false, // AD-A29
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 074eb056affa9640532e6a9bce1a1058567f3229 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:20 +0000
+Subject: [PATCH 03/12] AD-A30 horde/extraction runs: server run state/timer
+ (caller duration, none invented), wave clears accepted only as server events,
+ extraction validated by derived distance to caller zone before deadline,
+ reward is a Sparks intent via CI-01 provenance + CI-15 settle path only
+ (ccMoved 0, nothing moved here, amount tuning-pending caller); C# mirror;
+ cf.play.hordeExtraction off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/HordeExtraction.cs | 13 +++
+ .../Scripts/Aura/HordeExtraction.cs.meta      |  2 +
+ .../Tests/EditMode/HordeExtractionTests.cs    | 14 ++++
+ .../EditMode/HordeExtractionTests.cs.meta     |  2 +
+ .../ad-a30-horde-extraction.test.mjs          | 50 ++++++++++++
+ server/lib/concordia-horde-extraction.js      | 81 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 169 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs.meta
+ create mode 100644 scripts/concordia/ad-a30-horde-extraction.test.mjs
+ create mode 100644 server/lib/concordia-horde-extraction.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 937025a4ee..6436145925 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -521,6 +521,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.dungeonHold — AD-A29 Dungeon hold flow. Default OFF.</summary>
+         public const string PlayDungeonHold = "cf.play.dungeonHold";
+ 
++        /// <summary>cf.play.hordeExtraction — AD-A30 Horde / extraction runs. Default OFF.</summary>
++        public const string PlayHordeExtraction = "cf.play.hordeExtraction";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -688,6 +691,7 @@ namespace Concordia.Aura
+             { HudBossPresenter, false },
+             { CombatHollowWarden, false },
+             { PlayDungeonHold, false },
++            { PlayHordeExtraction, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs
+new file mode 100644
+index 0000000000..3472c13949
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AD-A30 Horde / extraction runs mirror (server wins;
++    /// concordia-horde-extraction.js). cf.play.hordeExtraction OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class HordeExtraction
++    {
++        public const string Active = "active";
++        public const string Extracted = "extracted";
++        public const string FailedTimeout = "failed-timeout";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs.meta
+new file mode 100644
+index 0000000000..69a67020e8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HordeExtraction.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a38def27789b41efe78dc37690cc7267
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs
+new file mode 100644
+index 0000000000..53134b5379
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AD-A30 mirror. EditMode proof-blocked-runner.</summary>
++    public class HordeExtractionTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("extracted", HordeExtraction.Extracted);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs.meta
+new file mode 100644
+index 0000000000..5eb34305c2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HordeExtractionTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bed01719e6bd610d698a6f01da555064
+diff --git a/scripts/concordia/ad-a30-horde-extraction.test.mjs b/scripts/concordia/ad-a30-horde-extraction.test.mjs
+new file mode 100644
+index 0000000000..d10a618ff0
+--- /dev/null
++++ b/scripts/concordia/ad-a30-horde-extraction.test.mjs
+@@ -0,0 +1,50 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createRun, tickRun, recordWaveClear, extractRun }
++  from "../../server/lib/concordia-horde-extraction.js";
++describe("AD-A30 horde/extraction runs", () => {
++  const mk = () => createRun({ durationMs: 60000, nowMs: 1000,
++    extractionZone: { x: 10, z: 0, radiusM: 5 } }).run;
++  it("caller duration/zone required; timer expiry fails the run", () => {
++    assert.equal(createRun({}).reason, "duration-required");
++    assert.equal(createRun({ durationMs: 1000 }).reason,
++      "extraction-zone-required");
++    const run = mk();
++    assert.equal(tickRun(run, 31000).remainingMs, 30000);
++    assert.equal(tickRun(run, 61001).status, "failed-timeout");
++    assert.equal(extractRun(run, { position: { x: 10, z: 0 },
++      nowMs: 2000 }).ok, false);
++  });
++  it("waves server-only; extraction distance/deadline; Sparks intent only", () => {
++    const run = mk();
++    assert.equal(recordWaveClear(run, {}).reason, "client-claim-refused");
++    assert.equal(recordWaveClear(run, { serverEvent: true }).wavesCleared, 1);
++    const outside = extractRun(run, { position: { x: 30, z: 0 }, nowMs: 2000 });
++    assert.equal(outside.reason, "outside-extraction-zone");
++    assert.equal(outside.distanceM, 20);
++    assert.equal(extractRun(run, { position: { x: 10, z: 0 }, nowMs: 2000,
++      rewardOrigin: "user_dtu_sale" }).ccMoved, 0);
++    assert.equal(run.status, "active");
++    const ok = extractRun(run, { position: { x: 13, z: 4 }, nowMs: 2000,
++      rewardSparks: 25 });
++    assert.equal(ok.ok, true); assert.equal(ok.distanceM, 5);
++    assert.equal(ok.rewardIntent.currency, "sparks");
++    assert.equal(ok.rewardIntent.sparksMoved, 0);
++    assert.equal(ok.rewardIntent.ccMoved, 0);
++    assert.match(ok.rewardIntent.settleVia, /awardRewardSparks/);
++    const late = mk();
++    assert.equal(extractRun(late, { position: { x: 10, z: 0 },
++      nowMs: 999999 }).reason, "deadline-passed");
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayHordeExtraction, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.hordeExtraction': false/);
++  });
++});
+diff --git a/server/lib/concordia-horde-extraction.js b/server/lib/concordia-horde-extraction.js
+new file mode 100644
+index 0000000000..3e09dad1fd
+--- /dev/null
++++ b/server/lib/concordia-horde-extraction.js
+@@ -0,0 +1,81 @@
++
++// AD-A30 horde / extraction runs. Pure server run state: caller
++// supplies duration + extraction zone (no canon run length/zone in
++// tree; none invented). Wave clears count ONLY as server events —
++// a client claim is refused by name. Extraction validates derived
++// distance to the zone centre and the deadline; late or outside
++// is refused with the measured distance. Rewards never move here:
++// a successful extract returns a Sparks INTENT classified through
++// CI-01 currencyForProvenance, settleable only via the existing
++// CI-15 awardRewardSparks path (flag-gated); Concord Coin
++// provenance is refused record-only, ccMoved always 0, amount is
++// caller-supplied tuning-pending. Behind cf.play.hordeExtraction.
++import { currencyForProvenance } from "./currency-map.js";
++const finite = (v) => Number.isFinite(v);
++export function createRun({ durationMs, extractionZone,
++    nowMs = 0 } = {}) {
++  if (!finite(durationMs) || durationMs <= 0)
++    return { ok: false, reason: "duration-required",
++      note: "no canon run duration in tree; caller supplies it" };
++  const z = extractionZone;
++  if (!z || !finite(z.x) || !finite(z.z) ||
++      !finite(z.radiusM) || z.radiusM <= 0)
++    return { ok: false, reason: "extraction-zone-required" };
++  if (!finite(nowMs)) return { ok: false, reason: "invalid-clock" };
++  return { ok: true, run: { status: "active", startedAtMs: nowMs,
++    deadlineMs: nowMs + durationMs, durationMs,
++    extractionZone: { x: z.x, z: z.z, radiusM: z.radiusM },
++    wavesCleared: 0 } };
++}
++export function tickRun(run, nowMs) {
++  if (!run || run.status !== "active")
++    return { ok: false, reason: "run-not-active",
++      status: run?.status ?? null };
++  if (!finite(nowMs)) return { ok: false, reason: "invalid-clock" };
++  if (nowMs > run.deadlineMs) run.status = "failed-timeout";
++  return { ok: true, status: run.status,
++    remainingMs: Math.max(0, run.deadlineMs - nowMs) };
++}
++export function recordWaveClear(run, { serverEvent = false } = {}) {
++  if (!run || run.status !== "active")
++    return { ok: false, reason: "run-not-active" };
++  if (serverEvent !== true)
++    return { ok: false, reason: "client-claim-refused",
++      note: "wave clears are server events only" };
++  run.wavesCleared++;
++  return { ok: true, wavesCleared: run.wavesCleared };
++}
++export function extractRun(run, { position, nowMs,
++    rewardOrigin = "gameplay", rewardSparks = null } = {}) {
++  if (!run || run.status !== "active")
++    return { ok: false, reason: "run-not-active",
++      status: run?.status ?? null };
++  if (!position || !finite(position.x) || !finite(position.z) ||
++      !finite(nowMs))
++    return { ok: false, reason: "invalid-position-or-clock" };
++  if (nowMs > run.deadlineMs) {
++    run.status = "failed-timeout";
++    return { ok: false, reason: "deadline-passed",
++      status: run.status, deadlineMs: run.deadlineMs };
++  }
++  const distanceM = Math.hypot(position.x - run.extractionZone.x,
++    position.z - run.extractionZone.z);
++  if (distanceM > run.extractionZone.radiusM)
++    return { ok: false, reason: "outside-extraction-zone",
++      distanceM, radiusM: run.extractionZone.radiusM };
++  const currency = currencyForProvenance(rewardOrigin);
++  if (currency !== "sparks")
++    return { ok: false, reason: currency
++        ? "concord-coin-territory-record-only-money-off"
++        : "unknown-provenance-never-guessed",
++      currency, ccMoved: 0, status: run.status };
++  run.status = "extracted";
++  return { ok: true, status: run.status, distanceM,
++    wavesCleared: run.wavesCleared,
++    rewardIntent: { currency: "sparks", origin: rewardOrigin,
++      amountSparks: Number.isInteger(rewardSparks) && rewardSparks > 0
++        ? rewardSparks : null,
++      amountBasis: "caller-supplied, tuning-pending; null = no amount authored",
++      settleVia: "CI-15 awardRewardSparks (flag-gated) only",
++      sparksMoved: 0, ccMoved: 0 } };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index a64ef937bd..43b015e00d 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -216,6 +216,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
+   'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
+   'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
++  'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -384,6 +385,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
+   'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
+   'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
++  'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index cab1a61df0..ba572dc9bc 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -182,6 +182,7 @@ const EXPECTED_FLAGS = {
+   "cf.hud.bossPresenter": false, // SY-C31
+   "cf.combat.hollowWarden": false, // SY-C32
+   "cf.play.dungeonHold": false, // AD-A29
++  "cf.play.hordeExtraction": false, // AD-A30
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From f8b67993e3c9c9b9ac99491ba7e582b9812f15e8 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:21 +0000
+Subject: [PATCH 04/12] SY-W33 pack horse lead: lead/follow state machine +
+ follow-target derivation (caller lead distance/speed, tuning-pending, none
+ invented), cargo via SY-G08 containers, SY-W32 mount editor dep
+ absent-in-server-tree labelled proof-blocked-editor/runner; C# mirror;
+ cf.world.packHorse off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/PackHorse.cs       | 13 +++
+ .../Concordia/Scripts/Aura/PackHorse.cs.meta  |  2 +
+ .../Tests/EditMode/PackHorseTests.cs          | 14 ++++
+ .../Tests/EditMode/PackHorseTests.cs.meta     |  2 +
+ scripts/concordia/sy-w33-pack-horse.test.mjs  | 54 +++++++++++++
+ server/lib/concordia-pack-horse.js            | 79 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 171 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs.meta
+ create mode 100644 scripts/concordia/sy-w33-pack-horse.test.mjs
+ create mode 100644 server/lib/concordia-pack-horse.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 6436145925..bb7620de3f 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -524,6 +524,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.hordeExtraction — AD-A30 Horde / extraction runs. Default OFF.</summary>
+         public const string PlayHordeExtraction = "cf.play.hordeExtraction";
+ 
++        /// <summary>cf.world.packHorse — SY-W33 Pack horse (lead). Default OFF.</summary>
++        public const string WorldPackHorse = "cf.world.packHorse";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -692,6 +695,7 @@ namespace Concordia.Aura
+             { CombatHollowWarden, false },
+             { PlayDungeonHold, false },
+             { PlayHordeExtraction, false },
++            { WorldPackHorse, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs
+new file mode 100644
+index 0000000000..5932689589
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs
+@@ -0,0 +1,13 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-W33 Pack horse (lead) mirror (server wins;
++    /// concordia-pack-horse.js). cf.world.packHorse OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PackHorse
++    {
++        public const string Idle = "idle";
++        public const string Led = "led";
++        public const string Following = "following";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs.meta
+new file mode 100644
+index 0000000000..59bcb3d8e7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PackHorse.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d8f03781744c16bef8e7cf3fb3280495
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs
+new file mode 100644
+index 0000000000..9c2efdc774
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-W33 mirror. EditMode proof-blocked-runner.</summary>
++    public class PackHorseTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("following", PackHorse.Following);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs.meta
+new file mode 100644
+index 0000000000..47eb2eca61
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PackHorseTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 2c3562229f8f35f6a60ee16a1eb6ed5d
+diff --git a/scripts/concordia/sy-w33-pack-horse.test.mjs b/scripts/concordia/sy-w33-pack-horse.test.mjs
+new file mode 100644
+index 0000000000..747371626a
+--- /dev/null
++++ b/scripts/concordia/sy-w33-pack-horse.test.mjs
+@@ -0,0 +1,54 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createPackHorse, leadEvent, followStep, loadCargo, unloadCargo }
++  from "../../server/lib/concordia-pack-horse.js";
++import { createContainer } from "../../server/lib/concordia-containers.js";
++describe("SY-W33 pack horse (lead)", () => {
++  it("lead state machine; SY-W32 dep labelled; cargo capacity required", () => {
++    assert.equal(createPackHorse({ id: "TEST_h",
++      position: { x: 0, z: 0 } }).reason, "capacity-required");
++    const { horse } = createPackHorse({ id: "TEST_h",
++      position: { x: 0, z: 0 }, cargoCapacity: 4 });
++    assert.match(horse.mountDep, /proof-blocked-editor/);
++    assert.equal(leadEvent(horse, "follow").ok, false);
++    assert.equal(leadEvent(horse, "lead").ok, false);
++    assert.equal(leadEvent(horse, "lead", { leaderId: "TEST_u" }).status, "led");
++    assert.equal(leadEvent(horse, "follow").status, "following");
++    assert.equal(leadEvent(horse, "release").status, "idle");
++    assert.equal(horse.leaderId, null);
++  });
++  it("follow derivation capped by caller speed; cargo G08 round-trip", () => {
++    const { horse } = createPackHorse({ id: "TEST_h",
++      position: { x: 0, z: 0 }, cargoCapacity: 4 });
++    leadEvent(horse, "lead", { leaderId: "TEST_u" });
++    assert.equal(followStep(horse, { leaderPosition: { x: 10, z: 0 },
++      heading: { x: 1, z: 0 }, leadDistanceM: 2, speedMps: 3,
++      dtMs: 1000 }).reason, "not-following");
++    leadEvent(horse, "follow");
++    assert.equal(followStep(horse, { leaderPosition: { x: 10, z: 0 },
++      heading: { x: 1, z: 0 }, dtMs: 1000 }).reason,
++      "lead-distance-and-speed-required");
++    const step = followStep(horse, { leaderPosition: { x: 10, z: 0 },
++      heading: { x: 1, z: 0 }, leadDistanceM: 2, speedMps: 3, dtMs: 1000 });
++    assert.deepEqual(step.target, { x: 8, z: 0 });
++    assert.deepEqual(step.position, { x: 3, z: 0 });
++    assert.equal(step.arrived, false);
++    const bag = createContainer({ id: "TEST_bag", capacity: 4,
++      rows: [{ item_id: "wood", quantity: 5 }] }).container;
++    assert.equal(loadCargo(horse, bag, { itemId: "wood", quantity: 3 }).ok, true);
++    assert.equal(unloadCargo(horse, bag, { itemId: "wood", quantity: 99 }).ok, false);
++    assert.equal(unloadCargo(horse, bag, { itemId: "wood", quantity: 3 }).ok, true);
++    assert.equal(bag.rows[0].quantity, 5);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldPackHorse, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.packHorse': false/);
++  });
++});
+diff --git a/server/lib/concordia-pack-horse.js b/server/lib/concordia-pack-horse.js
+new file mode 100644
+index 0000000000..039c6835ab
+--- /dev/null
++++ b/server/lib/concordia-pack-horse.js
+@@ -0,0 +1,79 @@
++
++// SY-W33 pack horse (lead). SY-W32 (mount ride) has no server
++// substrate in tree — it is an editor/runner dep, labelled
++// proof-blocked-editor; nothing here claims a rideable mount.
++// This module is the server lead model: states idle/led/following
++// (following only while led), follow target derived behind the
++// leader heading at a CALLER lead distance, movement capped at a
++// CALLER speed (no canon horse speed/distance in tree — required,
++// tuning-pending, never defaulted). Cargo is a SY-G08 container
++// (caller capacity) loaded/unloaded by atomic transfer.
++// Behind cf.world.packHorse (default OFF).
++import { createContainer, transfer, containerView }
++  from "./concordia-containers.js";
++const finitePos = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
++export function createPackHorse({ id, position, cargoCapacity,
++    cargoRows = [] } = {}) {
++  if (!id) return { ok: false, reason: "missing-horse-id" };
++  if (!finitePos(position)) return { ok: false, reason: "invalid-position" };
++  const cargo = createContainer({ id: `${id}:cargo`,
++    capacity: cargoCapacity, rows: cargoRows });
++  if (!cargo.ok) return cargo;
++  return { ok: true, horse: { id, status: "idle",
++    position: { x: position.x, z: position.z }, leaderId: null,
++    cargo: cargo.container,
++    mountDep: "SY-W32 editor/runner; no server mount substrate in tree (proof-blocked-editor)" } };
++}
++export function leadEvent(horse, event, { leaderId = null } = {}) {
++  if (!horse) return { ok: false, reason: "no-horse" };
++  const from = horse.status;
++  if (event === "lead" && from === "idle" && leaderId) {
++    horse.status = "led"; horse.leaderId = leaderId;
++  } else if (event === "follow" && from === "led")
++    horse.status = "following";
++  else if (event === "halt" && from === "following")
++    horse.status = "led";
++  else if (event === "release" && (from === "led" || from === "following")) {
++    horse.status = "idle"; horse.leaderId = null;
++  } else return { ok: false, reason: `illegal ${from} + ${event}` +
++    (event === "lead" && !leaderId ? " (leaderId required)" : ""),
++    status: from };
++  return { ok: true, status: horse.status, leaderId: horse.leaderId };
++}
++export function followStep(horse, { leaderPosition, heading,
++    leadDistanceM, speedMps, dtMs } = {}) {
++  if (!horse || horse.status !== "following")
++    return { ok: false, reason: "not-following",
++      status: horse?.status ?? null };
++  if (!finitePos(leaderPosition) || !finitePos(heading))
++    return { ok: false, reason: "invalid-leader-transform" };
++  if (!Number.isFinite(leadDistanceM) || leadDistanceM < 0 ||
++      !Number.isFinite(speedMps) || speedMps <= 0 ||
++      !Number.isFinite(dtMs) || dtMs <= 0)
++    return { ok: false, reason: "lead-distance-and-speed-required",
++      note: "no canon horse speed/lead distance in tree; caller supplies, tuning-pending" };
++  const hLen = Math.hypot(heading.x, heading.z);
++  if (hLen === 0) return { ok: false, reason: "zero-heading" };
++  const target = { x: leaderPosition.x - heading.x / hLen * leadDistanceM,
++    z: leaderPosition.z - heading.z / hLen * leadDistanceM };
++  const dx = target.x - horse.position.x, dz = target.z - horse.position.z;
++  const dist = Math.hypot(dx, dz);
++  const maxStep = speedMps * dtMs / 1000;
++  const step = Math.min(dist, maxStep);
++  if (dist > 0) horse.position = {
++    x: horse.position.x + dx / dist * step,
++    z: horse.position.z + dz / dist * step };
++  return { ok: true, position: { ...horse.position }, target,
++    distanceToTargetM: dist - step, arrived: dist <= maxStep,
++    basis: "derived follow target; speed/lead caller tuning-pending" };
++}
++export function loadCargo(horse, fromContainer, { itemId, quantity = 1 } = {}) {
++  if (!horse) return { ok: false, reason: "no-horse" };
++  const r = transfer(fromContainer, horse.cargo, { itemId, quantity });
++  return r.ok ? { ...r, cargo: containerView(horse.cargo) } : r;
++}
++export function unloadCargo(horse, toContainer, { itemId, quantity = 1 } = {}) {
++  if (!horse) return { ok: false, reason: "no-horse" };
++  const r = transfer(horse.cargo, toContainer, { itemId, quantity });
++  return r.ok ? { ...r, cargo: containerView(horse.cargo) } : r;
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 43b015e00d..65847a8430 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -217,6 +217,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
+   'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
+   'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
++  'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -386,6 +387,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
+   'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
+   'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
++  'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index ba572dc9bc..c6a2778e07 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -183,6 +183,7 @@ const EXPECTED_FLAGS = {
+   "cf.combat.hollowWarden": false, // SY-C32
+   "cf.play.dungeonHold": false, // AD-A29
+   "cf.play.hordeExtraction": false, // AD-A30
++  "cf.world.packHorse": false, // SY-W33
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 0c65552ee82363998fea33b91cc503b6e37fbae9 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:22 +0000
+Subject: [PATCH 05/12] SY-W34 hitched wagon: hitch state machine (requires
+ led/following horse), wagon position/heading derivation behind horse at
+ caller hitch length (tuning-pending), cargo SY-G08, route check over B11
+ regional-road graph with disconnected pairs honest-unreachable (no invented
+ roads); runner proof-blocked-runner; C# mirror; cf.world.hitchedWagon off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Concordia/Scripts/Aura/HitchedWagon.cs    | 12 +++
+ .../Scripts/Aura/HitchedWagon.cs.meta         |  2 +
+ .../Tests/EditMode/HitchedWagonTests.cs       | 14 +++
+ .../Tests/EditMode/HitchedWagonTests.cs.meta  |  2 +
+ .../concordia/sy-w34-hitched-wagon.test.mjs   | 65 ++++++++++++++
+ server/lib/concordia-hitched-wagon.js         | 85 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 187 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs.meta
+ create mode 100644 scripts/concordia/sy-w34-hitched-wagon.test.mjs
+ create mode 100644 server/lib/concordia-hitched-wagon.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index bb7620de3f..e0d391eee1 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -527,6 +527,9 @@ namespace Concordia.Aura
+         /// <summary>cf.world.packHorse — SY-W33 Pack horse (lead). Default OFF.</summary>
+         public const string WorldPackHorse = "cf.world.packHorse";
+ 
++        /// <summary>cf.world.hitchedWagon — SY-W34 Hitched wagon. Default OFF.</summary>
++        public const string WorldHitchedWagon = "cf.world.hitchedWagon";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -696,6 +699,7 @@ namespace Concordia.Aura
+             { PlayDungeonHold, false },
+             { PlayHordeExtraction, false },
+             { WorldPackHorse, false },
++            { WorldHitchedWagon, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs
+new file mode 100644
+index 0000000000..a2212ffec3
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-W34 Hitched wagon mirror (server wins;
++    /// concordia-hitched-wagon.js). cf.world.hitchedWagon OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class HitchedWagon
++    {
++        public const string Unhitched = "unhitched";
++        public const string Hitched = "hitched";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs.meta
+new file mode 100644
+index 0000000000..9a67cbd6da
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HitchedWagon.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a4e30977cad4b58e490a5fd7c9cf333b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs
+new file mode 100644
+index 0000000000..e579d6690b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-W34 mirror. EditMode proof-blocked-runner.</summary>
++    public class HitchedWagonTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("hitched", HitchedWagon.Hitched);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs.meta
+new file mode 100644
+index 0000000000..b0ab444fa6
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HitchedWagonTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: e4d4c6ac5e41881fd702a639ef908744
+diff --git a/scripts/concordia/sy-w34-hitched-wagon.test.mjs b/scripts/concordia/sy-w34-hitched-wagon.test.mjs
+new file mode 100644
+index 0000000000..68fdf8dbd9
+--- /dev/null
++++ b/scripts/concordia/sy-w34-hitched-wagon.test.mjs
+@@ -0,0 +1,65 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { createWagon, hitchEvent, wagonStep, wagonCargo, wagonRoute }
++  from "../../server/lib/concordia-hitched-wagon.js";
++import { createContainer } from "../../server/lib/concordia-containers.js";
++const spec = (id, x, z, roads = []) => ({ countryId: id,
++  capital: { name: id, x, z },
++  neighbourRoads: roads.map((to) => ({ to, source: "disputed_border" })) });
++describe("SY-W34 hitched wagon", () => {
++  it("hitch requires led horse; position/heading derivation", () => {
++    const { wagon } = createWagon({ id: "TEST_w",
++      position: { x: 0, z: 0 }, cargoCapacity: 4 });
++    assert.equal(hitchEvent(wagon, "hitch",
++      { horse: { id: "TEST_h", status: "idle" } }).reason, "horse-not-led");
++    assert.equal(hitchEvent(wagon, "hitch",
++      { horse: { id: "TEST_h", status: "following" } }).status, "hitched");
++    assert.equal(wagonStep(wagon, { horseFrom: { x: 5, z: 0 },
++      horseTo: { x: 5, z: 0 }, hitchLengthM: 3 }).reason, "no-heading-yet");
++    const step = wagonStep(wagon, { horseFrom: { x: 5, z: 0 },
++      horseTo: { x: 8, z: 0 }, hitchLengthM: 3 });
++    assert.deepEqual(step.position, { x: 5, z: 0 });
++    assert.deepEqual(step.heading, { x: 1, z: 0 });
++    const still = wagonStep(wagon, { horseFrom: { x: 8, z: 0 },
++      horseTo: { x: 8, z: 0 }, hitchLengthM: 3 });
++    assert.match(still.headingBasis, /last heading kept/);
++    assert.equal(wagonStep(wagon, { horseFrom: { x: 8, z: 0 },
++      horseTo: { x: 9, z: 0 } }).reason, "hitch-length-required");
++    const bag = createContainer({ id: "TEST_bag", capacity: 4,
++      rows: [{ item_id: "wood", quantity: 2 }] }).container;
++    assert.equal(wagonCargo(wagon, bag, { itemId: "wood" }).ok, true);
++    assert.equal(hitchEvent(wagon, "unhitch").status, "unhitched");
++  });
++  it("route over declared roads; disconnected honest (real Ruins specs)", () => {
++    const specs = JSON.parse(read(
++      "apps/concordia-living-world/unity-client/Assets/Concordia/" +
++      "Resources/Concordia/World/sovereign-ruins/settlements.json")).settlements;
++    const ids = specs.map((s) => s.countryId);
++    let unreachable = null, reachable = null;
++    for (const a of ids) for (const b of ids) {
++      if (a >= b) continue;
++      const r = wagonRoute(specs, a, b);
++      if (!r.ok && !unreachable) unreachable = r;
++      if (r.ok && !reachable) reachable = r;
++    }
++    assert.ok(unreachable, "B11: Ruins declared roads are disconnected");
++    assert.match(unreachable.note, /no road invented/);
++    assert.ok(unreachable.unreachablePairCount > 0);
++    const t = wagonRoute([spec("TEST_a", 0, 0, ["TEST_b"]),
++      spec("TEST_b", 3, 4)], "TEST_a", "TEST_b",
++      { speedUnitsPerHour: 5 });
++    assert.equal(t.ok, true); assert.equal(t.distanceUnits, 5);
++    assert.equal(t.travelEstimate.hours, 1);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldHitchedWagon, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.hitchedWagon': false/);
++  });
++});
+diff --git a/server/lib/concordia-hitched-wagon.js b/server/lib/concordia-hitched-wagon.js
+new file mode 100644
+index 0000000000..deb81627e5
+--- /dev/null
++++ b/server/lib/concordia-hitched-wagon.js
+@@ -0,0 +1,85 @@
++
++// SY-W34 hitched wagon. Server hitch model only — wagon render/
++// physics-body is runner work (proof-blocked-runner). Hitching
++// requires a led/following pack horse (SY-W33 state read, not
++// assumed). Wagon position derives behind the horse heading at a
++// CALLER hitch length (no canon wagon geometry in tree; required,
++// tuning-pending); heading derives from horse movement, and a
++// stationary horse keeps the last heading honestly (named).
++// Cargo is a SY-G08 container. Route checks reuse the B11
++// regional-road graph: declared roads only, disconnected pairs
++// return honest unreachable — no road is invented for a wagon.
++// Behind cf.world.hitchedWagon (default OFF).
++import { createContainer, transfer, containerView }
++  from "./concordia-containers.js";
++import { regionalRoadGraph, roadPath, unreachablePairs }
++  from "./concordia-regional-roads.js";
++const finitePos = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
++export function createWagon({ id, position, cargoCapacity,
++    cargoRows = [] } = {}) {
++  if (!id) return { ok: false, reason: "missing-wagon-id" };
++  if (!finitePos(position)) return { ok: false, reason: "invalid-position" };
++  const cargo = createContainer({ id: `${id}:cargo`,
++    capacity: cargoCapacity, rows: cargoRows });
++  if (!cargo.ok) return cargo;
++  return { ok: true, wagon: { id, status: "unhitched",
++    position: { x: position.x, z: position.z }, heading: null,
++    horseId: null, cargo: cargo.container,
++    render: "proof-blocked-runner" } };
++}
++export function hitchEvent(wagon, event, { horse = null } = {}) {
++  if (!wagon) return { ok: false, reason: "no-wagon" };
++  if (event === "hitch" && wagon.status === "unhitched") {
++    if (!horse || !["led", "following"].includes(horse.status))
++      return { ok: false, reason: "horse-not-led",
++        horseStatus: horse?.status ?? null,
++        note: "hitch requires SY-W33 led/following horse" };
++    wagon.status = "hitched"; wagon.horseId = horse.id;
++  } else if (event === "unhitch" && wagon.status === "hitched") {
++    wagon.status = "unhitched"; wagon.horseId = null;
++  } else return { ok: false,
++    reason: `illegal ${wagon.status} + ${event}`, status: wagon.status };
++  return { ok: true, status: wagon.status, horseId: wagon.horseId };
++}
++export function wagonStep(wagon, { horseFrom, horseTo,
++    hitchLengthM } = {}) {
++  if (!wagon || wagon.status !== "hitched")
++    return { ok: false, reason: "not-hitched",
++      status: wagon?.status ?? null };
++  if (!finitePos(horseFrom) || !finitePos(horseTo))
++    return { ok: false, reason: "invalid-horse-transform" };
++  if (!Number.isFinite(hitchLengthM) || hitchLengthM <= 0)
++    return { ok: false, reason: "hitch-length-required",
++      note: "no canon wagon geometry in tree; caller supplies, tuning-pending" };
++  const mx = horseTo.x - horseFrom.x, mz = horseTo.z - horseFrom.z;
++  const moveLen = Math.hypot(mx, mz);
++  let headingBasis;
++  if (moveLen > 0) {
++    wagon.heading = { x: mx / moveLen, z: mz / moveLen };
++    headingBasis = "derived from horse movement vector";
++  } else if (wagon.heading) headingBasis =
++    "horse stationary; last heading kept";
++  else return { ok: false, reason: "no-heading-yet",
++    note: "stationary horse and no prior heading; none invented" };
++  wagon.position = { x: horseTo.x - wagon.heading.x * hitchLengthM,
++    z: horseTo.z - wagon.heading.z * hitchLengthM };
++  return { ok: true, position: { ...wagon.position },
++    heading: { ...wagon.heading }, headingBasis,
++    derivation: "wagon = horse - heading x caller hitchLengthM (tuning-pending)" };
++}
++export function wagonCargo(wagon, other, { itemId, quantity = 1,
++    direction = "load" } = {}) {
++  if (!wagon) return { ok: false, reason: "no-wagon" };
++  const [from, to] = direction === "load"
++    ? [other, wagon.cargo] : [wagon.cargo, other];
++  const r = transfer(from, to, { itemId, quantity });
++  return r.ok ? { ...r, cargo: containerView(wagon.cargo) } : r;
++}
++export function wagonRoute(specs, fromId, toId, opts = {}) {
++  const graph = regionalRoadGraph(specs);
++  const path = roadPath(graph, fromId, toId, opts);
++  return { ...path, graphCounts: graph.counts,
++    unreachablePairCount: unreachablePairs(graph).length,
++    note: path.ok ? "declared roads only (B11 WF-W24)"
++      : "disconnected in declared-road graph; no road invented for wagon" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 65847a8430..9a7f765a08 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -218,6 +218,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
+   'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
+   'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
++  'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -388,6 +389,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
+   'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
+   'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
++  'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index c6a2778e07..9411b2dd95 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -184,6 +184,7 @@ const EXPECTED_FLAGS = {
+   "cf.play.dungeonHold": false, // AD-A29
+   "cf.play.hordeExtraction": false, // AD-A30
+   "cf.world.packHorse": false, // SY-W33
++  "cf.world.hitchedWagon": false, // SY-W34
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 8a601b1103d1d13ace2a6b7b3abdf76c0821a158 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:42 +0000
+Subject: [PATCH 06/12] SY-04 explosives/throwables Creative: CI-08
+ label+licence gate enforced (non-physics design, no engineering verdict),
+ throw via SY-C25 projectile sim, blast falloff derivation from caller
+ radius/max (tuning-pending, abstract game numbers only), Court flower-law +
+ Hub safe-zone + non-Creative refusal, gore off; C# mirror;
+ cf.creative.throwables off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 +
+ .../Scripts/Aura/CreativeThrowables.cs        | 12 +++
+ .../Scripts/Aura/CreativeThrowables.cs.meta   |  2 +
+ .../Tests/EditMode/CreativeThrowablesTests.cs | 14 ++++
+ .../EditMode/CreativeThrowablesTests.cs.meta  |  2 +
+ .../sy-04-creative-throwables.test.mjs        | 61 +++++++++++++++
+ server/lib/concordia-creative-throwables.js   | 78 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 176 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs.meta
+ create mode 100644 scripts/concordia/sy-04-creative-throwables.test.mjs
+ create mode 100644 server/lib/concordia-creative-throwables.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index e0d391eee1..72c86f5e52 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -530,6 +530,9 @@ namespace Concordia.Aura
+         /// <summary>cf.world.hitchedWagon — SY-W34 Hitched wagon. Default OFF.</summary>
+         public const string WorldHitchedWagon = "cf.world.hitchedWagon";
+ 
++        /// <summary>cf.creative.throwables — SY-04 Explosives/throwables (Creative). Default OFF.</summary>
++        public const string CreativeThrowables = "cf.creative.throwables";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -700,6 +703,7 @@ namespace Concordia.Aura
+             { PlayHordeExtraction, false },
+             { WorldPackHorse, false },
+             { WorldHitchedWagon, false },
++            { CreativeThrowables, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs
+new file mode 100644
+index 0000000000..e835a61717
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-04 Explosives/throwables (Creative) mirror (server wins;
++    /// concordia-creative-throwables.js). cf.creative.throwables OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class CreativeThrowables
++    {
++        public const string Label = "non-physics Concordia design";
++        public const bool Gore = false;
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs.meta
+new file mode 100644
+index 0000000000..ca8f822f03
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CreativeThrowables.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d864282ac059884ba00377e8f8b67037
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs
+new file mode 100644
+index 0000000000..f9a09323ad
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-04 mirror. EditMode proof-blocked-runner.</summary>
++    public class CreativeThrowablesTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(false, CreativeThrowables.Gore);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs.meta
+new file mode 100644
+index 0000000000..1c456f88f8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CreativeThrowablesTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6a7dd279c6b36ee30b35063df0fbac19
+diff --git a/scripts/concordia/sy-04-creative-throwables.test.mjs b/scripts/concordia/sy-04-creative-throwables.test.mjs
+new file mode 100644
+index 0000000000..0eccd926b5
+--- /dev/null
++++ b/scripts/concordia/sy-04-creative-throwables.test.mjs
+@@ -0,0 +1,61 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { validateThrowableDesign, throwGate, throwProjectile,
++  stepProjectile, blastEffect }
++  from "../../server/lib/concordia-creative-throwables.js";
++import { CREATIVE_LABEL } from "../../server/lib/concordia-creative-bridge.js";
++const design = { designId: "TEST_throw", subkind: "throwable",
++  label: CREATIVE_LABEL, licence: "TEST-licence" };
++describe("SY-04 explosives/throwables (Creative)", () => {
++  it("CI-08 label+licence gate; no engineering verdict claim", () => {
++    assert.equal(validateThrowableDesign(design).ok, true);
++    assert.match(validateThrowableDesign({ ...design, licence: "none" })
++      .errors.join(), /licence-gate/);
++    assert.match(validateThrowableDesign({ ...design, label: "x" })
++      .errors.join(), /missing-non-physics-label/);
++    assert.match(validateThrowableDesign({ ...design, verdict: "PASS" })
++      .errors.join(), /claims-engineering-verdict/);
++    assert.match(validateThrowableDesign({ ...design, subkind: "gun" })
++      .errors.join(), /unknown-throwable-subkind/);
++  });
++  it("Creative-only + Court/Hub refusal; throw via SY-C25; blast falloff", () => {
++    assert.equal(throwGate({ design, mode: "survival" }).reason,
++      "creative-mode-only");
++    assert.equal(throwGate({ design, mode: "creative",
++      flowerLaw: true }).reason, "court-flower-law");
++    assert.equal(throwGate({ design, mode: "creative", flowerLaw: true,
++      inArena: true }).ok, true);
++    assert.equal(throwGate({ design, mode: "creative",
++      inHubSafeZone: true }).reason, "hub-safe-zone");
++    const gate = throwGate({ design, mode: "creative" });
++    assert.equal(gate.gore, false);
++    const thrown = throwProjectile(gate, { origin: { x: 0, y: 1, z: 0 },
++      velocity: { x: 10, y: 0, z: 0 }, shooterId: "TEST_u", nowMs: 0 });
++    assert.equal(thrown.ok, true);
++    const step = stepProjectile(thrown.projectile,
++      { dtMs: 100, nowMs: 100, targets: [] });
++    assert.equal(step.outcome, "flying");
++    assert.equal(throwProjectile({ ok: false, reason: "x" }, {}).ok, false);
++    const blast = blastEffect({ centre: { x: 0, z: 0 }, radiusM: 10,
++      maxEffect: 100, targets: [
++        { id: "TEST_centre", position: { x: 0, z: 0 } },
++        { id: "TEST_half", position: { x: 5, z: 0 } },
++        { id: "TEST_out", position: { x: 11, z: 0 } }] });
++    assert.deepEqual(blast.effects.map((e) => [e.targetId, e.effect]),
++      [["TEST_centre", 100], ["TEST_half", 50]]);
++    assert.equal(blast.gore, false);
++    assert.equal(blastEffect({ centre: { x: 0, z: 0 } }).reason,
++      "radius-and-max-required");
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ CreativeThrowables, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.creative\.throwables': false/);
++  });
++});
+diff --git a/server/lib/concordia-creative-throwables.js b/server/lib/concordia-creative-throwables.js
+new file mode 100644
+index 0000000000..0524e35cfc
+--- /dev/null
++++ b/server/lib/concordia-creative-throwables.js
+@@ -0,0 +1,78 @@
++
++// SY-04 explosives/throwables (Creative mode ONLY). Abstract game
++// systems only — no real-world construction/usage content exists
++// or is derived here; a throwable is a labelled Creative design
++// record plus projectile/blast game math. CI-08 gate: the design
++// must carry CREATIVE_LABEL ("non-physics Concordia design") and
++// a licence, and must not claim an engineering verdict/physics
++// verification (validateCreativeDesign reused, kind mapped to
++// creative-item with the throwable subkind kept separate). Throw
++// reuses the SY-C25 server projectile sim. Blast is a linear
++// falloff derivation from CALLER radius/maxEffect (tuning-pending;
++// no canon blast numbers in tree). Refusals: non-Creative mode,
++// Court flower-law (SY-C18 courtRefusal), caller-asserted Hub
++// safe zone. Gore is always off in the effect record.
++// Behind cf.creative.throwables (default OFF).
++import { CREATIVE_LABEL, validateCreativeDesign }
++  from "./concordia-creative-bridge.js";
++import { createProjectile, stepProjectile }
++  from "./concordia-projectile.js";
++import { courtRefusal } from "./concordia-court-refusal.js";
++export const THROWABLE_SUBKINDS = Object.freeze(["throwable", "explosive"]);
++export function validateThrowableDesign(design = {}) {
++  const errors = [];
++  if (!THROWABLE_SUBKINDS.includes(design.subkind))
++    errors.push("unknown-throwable-subkind");
++  const bridge = validateCreativeDesign({ ...design,
++    kind: "creative-item" });
++  errors.push(...bridge.errors);
++  return { ok: errors.length === 0, errors, label: CREATIVE_LABEL,
++    licence: design.licence ?? null, subkind: design.subkind ?? null };
++}
++export function throwGate({ design, mode, field = null,
++    flowerLaw = null, inArena = false, inHubSafeZone = false } = {}) {
++  const v = validateThrowableDesign(design ?? {});
++  if (!v.ok) return { ok: false, reason: v.errors[0], errors: v.errors };
++  if (mode !== "creative")
++    return { ok: false, reason: "creative-mode-only",
++      note: "throwables exist only as Creative designs (SY-04)" };
++  const court = courtRefusal({ field, flowerLaw, inArena });
++  if (court.refused) return { ok: false, reason: court.reason,
++    law: court.law };
++  if (inHubSafeZone)
++    return { ok: false, reason: "hub-safe-zone",
++      note: "caller-asserted Hub safe zone; geometry not guessed here" };
++  return { ok: true, label: CREATIVE_LABEL, licence: v.licence,
++    subkind: v.subkind, gore: false };
++}
++export function throwProjectile(gate, launch) {
++  if (!gate?.ok) return { ok: false,
++    reason: gate?.reason ?? "gate-not-passed" };
++  const made = createProjectile(launch);
++  return made.ok ? { ok: true, projectile: made.projectile,
++    label: CREATIVE_LABEL, gore: false } : made;
++}
++export { stepProjectile };
++export function blastEffect({ centre, radiusM, maxEffect,
++    targets = [] } = {}) {
++  if (!centre || !Number.isFinite(centre.x) ||
++      !Number.isFinite(centre.z))
++    return { ok: false, reason: "invalid-centre" };
++  if (!Number.isFinite(radiusM) || radiusM <= 0 ||
++      !Number.isFinite(maxEffect) || maxEffect < 0)
++    return { ok: false, reason: "radius-and-max-required",
++      note: "no canon blast numbers in tree; caller supplies, tuning-pending" };
++  const effects = [];
++  for (const t of targets ?? []) {
++    if (!t?.id || !Number.isFinite(t.position?.x) ||
++        !Number.isFinite(t.position?.z)) continue;
++    const distanceM = Math.hypot(t.position.x - centre.x,
++      t.position.z - centre.z);
++    if (distanceM > radiusM) continue;
++    effects.push({ targetId: t.id, distanceM,
++      effect: maxEffect * (1 - distanceM / radiusM) });
++  }
++  effects.sort((a, b) => b.effect - a.effect);
++  return { ok: true, effects, gore: false, label: CREATIVE_LABEL,
++    derivation: "linear falloff maxEffect x (1 - distance/radiusM); caller numbers tuning-pending; abstract game effect only" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 9a7f765a08..09a1cbc1a2 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -219,6 +219,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
+   'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
+   'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
++  'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -390,6 +391,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
+   'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
+   'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
++  'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 9411b2dd95..32ac9fd1ea 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -185,6 +185,7 @@ const EXPECTED_FLAGS = {
+   "cf.play.hordeExtraction": false, // AD-A30
+   "cf.world.packHorse": false, // SY-W33
+   "cf.world.hitchedWagon": false, // SY-W34
++  "cf.creative.throwables": false, // SY-04
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 3125d0c3e0b591724265d92f6aae38801aea986a Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:45 +0000
+Subject: [PATCH 07/12] CP-W14 Tunya 12: settlement specs derived from real
+ CP-01 tunya settlements.json (12 reconciles), districts/services only from
+ real npcAnchors, authored NPC faction counts, AR-02 culture-kit editor
+ placement labelled proof-blocked-editor, spec data not placed scene; C#
+ mirror; cf.content.tunyaSettlements off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Scripts/Aura/TunyaSettlements.cs          | 12 ++++++
+ .../Scripts/Aura/TunyaSettlements.cs.meta     |  2 +
+ .../Tests/EditMode/TunyaSettlementsTests.cs   | 14 ++++++
+ .../EditMode/TunyaSettlementsTests.cs.meta    |  2 +
+ .../cp-w14-tunya-settlements.test.mjs         | 43 +++++++++++++++++++
+ server/lib/concordia-tunya-settlements.js     | 19 ++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 99 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs.meta
+ create mode 100644 scripts/concordia/cp-w14-tunya-settlements.test.mjs
+ create mode 100644 server/lib/concordia-tunya-settlements.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 72c86f5e52..897fde5dd7 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -533,6 +533,9 @@ namespace Concordia.Aura
+         /// <summary>cf.creative.throwables — SY-04 Explosives/throwables (Creative). Default OFF.</summary>
+         public const string CreativeThrowables = "cf.creative.throwables";
+ 
++        /// <summary>cf.content.tunyaSettlements — CP-W14 Tunya: 12. Default OFF.</summary>
++        public const string ContentTunyaSettlements = "cf.content.tunyaSettlements";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -704,6 +707,7 @@ namespace Concordia.Aura
+             { WorldPackHorse, false },
+             { WorldHitchedWagon, false },
+             { CreativeThrowables, false },
++            { ContentTunyaSettlements, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs
+new file mode 100644
+index 0000000000..fb6c9699a3
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W14 Tunya: 12 mirror (server wins;
++    /// concordia-tunya-settlements.js). cf.content.tunyaSettlements OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class TunyaSettlements
++    {
++        public const int ExpectedSettlements = 12;
++        public const string Land = "tunya";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs.meta
+new file mode 100644
+index 0000000000..462495c052
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/TunyaSettlements.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 18ad973ce2529c66a37acd5448b77734
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs
+new file mode 100644
+index 0000000000..54a8abacd3
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W14 mirror. EditMode proof-blocked-runner.</summary>
++    public class TunyaSettlementsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(12, TunyaSettlements.ExpectedSettlements);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs.meta
+new file mode 100644
+index 0000000000..4ecf225016
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/TunyaSettlementsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 58bb33d0f5fabc4cbba59275d9a71fbe
+diff --git a/scripts/concordia/cp-w14-tunya-settlements.test.mjs b/scripts/concordia/cp-w14-tunya-settlements.test.mjs
+new file mode 100644
+index 0000000000..e0db0e84e0
+--- /dev/null
++++ b/scripts/concordia/cp-w14-tunya-settlements.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { tunyaSettlements }
++  from "../../server/lib/concordia-tunya-settlements.js";
++const W = "apps/concordia-living-world/unity-client/Assets/Concordia/" +
++  "Resources/Concordia/World/tunya/settlements.json";
++describe("CP-W14 Tunya: 12", () => {
++  it("real CP-01 specs reconcile to 12; districts/services from anchors", () => {
++    const file = JSON.parse(read(W));
++    const npcs = JSON.parse(read("content/world/tunya/npcs.json"));
++    const out = tunyaSettlements(file.settlements, npcs);
++    assert.equal(file.count, 12);
++    assert.equal(out.counts.settlements, 12);
++    assert.equal(out.counts.countReconciles, true);
++    assert.equal(out.ok, true);
++    assert.ok(out.counts.districts >= 12);
++    for (const s of out.settlements) {
++      assert.ok(s.capital && s.gate, s.countryId);
++      for (const svc of s.services)
++        assert.ok(["trade", "lore"].includes(svc));
++    }
++    assert.match(out.editorDep, /AR-02.*proof-blocked-editor/);
++    assert.match(out.claim, /not a placed scene/);
++  });
++  it("short spec list names the gap; none invented", () => {
++    const file = JSON.parse(read(W));
++    const out = tunyaSettlements(file.settlements.slice(0, 2), []);
++    assert.equal(out.counts.countReconciles, false);
++    assert.match(out.missing[0], /expected 12.*carries 2/);
++    assert.equal(out.settlements.length, 2);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentTunyaSettlements, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.tunyaSettlements': false/);
++  });
++});
+diff --git a/server/lib/concordia-tunya-settlements.js b/server/lib/concordia-tunya-settlements.js
+new file mode 100644
+index 0000000000..c37373fa2b
+--- /dev/null
++++ b/server/lib/concordia-tunya-settlements.js
+@@ -0,0 +1,19 @@
++
++// CP-W14 Tunya: 12 settlement specs. Input of record: CP-01 compiled
++// specs (Resources/Concordia/World/tunya/settlements.json) via
++// the B11 buildLandSettlements derivation — districts from real
++// npcAnchors, services only from anchor kinds actually present,
++// authored NPC counts by faction_id. Expected count 12
++// reconciles against the spec file or the gap is named; nothing
++// is invented to reach the number. Tunya NPC rows carry faction_id for population counts. Output is SPEC
++// data, not a placed scene: AR-02 culture-kit + placement is
++// editor work (proof-blocked-editor). Behind cf.content.tunyaSettlements (OFF).
++import { buildLandSettlements }
++  from "./concordia-ruins-settlements.js";
++export const TUNYA_EXPECTED = 12;
++export function tunyaSettlements(specs, npcs = []) {
++  const out = buildLandSettlements(specs,
++    { land: "tunya", expectedCount: 12, npcs });
++  return { ...out, editorDep: "AR-02 culture-kit + placement proof-blocked-editor",
++    claim: "settlement spec data; not a placed scene" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 09a1cbc1a2..1df036f352 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -220,6 +220,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
+   'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
+   'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
++  'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -392,6 +393,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
+   'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
+   'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
++  'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 32ac9fd1ea..1413d49b47 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -186,6 +186,7 @@ const EXPECTED_FLAGS = {
+   "cf.world.packHorse": false, // SY-W33
+   "cf.world.hitchedWagon": false, // SY-W34
+   "cf.creative.throwables": false, // SY-04
++  "cf.content.tunyaSettlements": false, // CP-W14
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 943c7f044913a7146c35c3106bbbb5e52931b365 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:46 +0000
+Subject: [PATCH 08/12] CP-W15 Crime World 7: settlement specs from real CP-01
+ crime settlements.json (7 reconciles), districts/services only from real
+ anchors, NPC faction counts, AR-05 editor placement labelled, game-systems
+ spec data only (no real-world instructions); C# mirror;
+ cf.content.crimeSettlements off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Scripts/Aura/CrimeSettlements.cs          | 12 ++++++
+ .../Scripts/Aura/CrimeSettlements.cs.meta     |  2 +
+ .../Tests/EditMode/CrimeSettlementsTests.cs   | 14 ++++++
+ .../EditMode/CrimeSettlementsTests.cs.meta    |  2 +
+ .../cp-w15-crime-settlements.test.mjs         | 43 +++++++++++++++++++
+ server/lib/concordia-crime-settlements.js     | 19 ++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 99 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs.meta
+ create mode 100644 scripts/concordia/cp-w15-crime-settlements.test.mjs
+ create mode 100644 server/lib/concordia-crime-settlements.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 897fde5dd7..c270ca109b 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -536,6 +536,9 @@ namespace Concordia.Aura
+         /// <summary>cf.content.tunyaSettlements — CP-W14 Tunya: 12. Default OFF.</summary>
+         public const string ContentTunyaSettlements = "cf.content.tunyaSettlements";
+ 
++        /// <summary>cf.content.crimeSettlements — CP-W15 Crime World: 7. Default OFF.</summary>
++        public const string ContentCrimeSettlements = "cf.content.crimeSettlements";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -708,6 +711,7 @@ namespace Concordia.Aura
+             { WorldHitchedWagon, false },
+             { CreativeThrowables, false },
+             { ContentTunyaSettlements, false },
++            { ContentCrimeSettlements, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs
+new file mode 100644
+index 0000000000..e5cf1bb3ce
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W15 Crime World: 7 mirror (server wins;
++    /// concordia-crime-settlements.js). cf.content.crimeSettlements OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class CrimeSettlements
++    {
++        public const int ExpectedSettlements = 7;
++        public const string Land = "crime";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs.meta
+new file mode 100644
+index 0000000000..8b71ece43a
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CrimeSettlements.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4d686ed8d97bd7d0117f8fb73b13ed0f
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs
+new file mode 100644
+index 0000000000..21ded7553c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W15 mirror. EditMode proof-blocked-runner.</summary>
++    public class CrimeSettlementsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(7, CrimeSettlements.ExpectedSettlements);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs.meta
+new file mode 100644
+index 0000000000..7a85140815
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CrimeSettlementsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7c16600f12a47a794cc47c04ea3687c5
+diff --git a/scripts/concordia/cp-w15-crime-settlements.test.mjs b/scripts/concordia/cp-w15-crime-settlements.test.mjs
+new file mode 100644
+index 0000000000..887de604f8
+--- /dev/null
++++ b/scripts/concordia/cp-w15-crime-settlements.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { crimeSettlements }
++  from "../../server/lib/concordia-crime-settlements.js";
++const W = "apps/concordia-living-world/unity-client/Assets/Concordia/" +
++  "Resources/Concordia/World/crime/settlements.json";
++describe("CP-W15 Crime World: 7", () => {
++  it("real CP-01 specs reconcile to 7; districts/services from anchors", () => {
++    const file = JSON.parse(read(W));
++    const npcs = JSON.parse(read("content/world/crime/npcs.json"));
++    const out = crimeSettlements(file.settlements, npcs);
++    assert.equal(file.count, 7);
++    assert.equal(out.counts.settlements, 7);
++    assert.equal(out.counts.countReconciles, true);
++    assert.equal(out.ok, true);
++    assert.ok(out.counts.districts >= 7);
++    for (const s of out.settlements) {
++      assert.ok(s.capital && s.gate, s.countryId);
++      for (const svc of s.services)
++        assert.ok(["trade", "lore"].includes(svc));
++    }
++    assert.match(out.editorDep, /AR-05.*proof-blocked-editor/);
++    assert.match(out.claim, /not a placed scene/);
++  });
++  it("short spec list names the gap; none invented", () => {
++    const file = JSON.parse(read(W));
++    const out = crimeSettlements(file.settlements.slice(0, 2), []);
++    assert.equal(out.counts.countReconciles, false);
++    assert.match(out.missing[0], /expected 7.*carries 2/);
++    assert.equal(out.settlements.length, 2);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentCrimeSettlements, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.crimeSettlements': false/);
++  });
++});
+diff --git a/server/lib/concordia-crime-settlements.js b/server/lib/concordia-crime-settlements.js
+new file mode 100644
+index 0000000000..a4563cf8fe
+--- /dev/null
++++ b/server/lib/concordia-crime-settlements.js
+@@ -0,0 +1,19 @@
++
++// CP-W15 Crime World: 7 settlement specs. Input of record: CP-01 compiled
++// specs (Resources/Concordia/World/crime/settlements.json) via
++// the B11 buildLandSettlements derivation — districts from real
++// npcAnchors, services only from anchor kinds actually present,
++// authored NPC counts by faction_id. Expected count 7
++// reconciles against the spec file or the gap is named; nothing
++// is invented to reach the number. crime content is game systems/spec data only; no real-world instructions anywhere in this module. Output is SPEC
++// data, not a placed scene: AR-05 culture-kit + placement is
++// editor work (proof-blocked-editor). Behind cf.content.crimeSettlements (OFF).
++import { buildLandSettlements }
++  from "./concordia-ruins-settlements.js";
++export const CRIME_EXPECTED = 7;
++export function crimeSettlements(specs, npcs = []) {
++  const out = buildLandSettlements(specs,
++    { land: "crime", expectedCount: 7, npcs });
++  return { ...out, editorDep: "AR-05 culture-kit + placement proof-blocked-editor",
++    claim: "settlement spec data; not a placed scene" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 1df036f352..858f55d376 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -221,6 +221,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
+   'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
+   'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
++  'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -394,6 +395,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
+   'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
+   'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
++  'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 1413d49b47..f55ff49496 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -187,6 +187,7 @@ const EXPECTED_FLAGS = {
+   "cf.world.hitchedWagon": false, // SY-W34
+   "cf.creative.throwables": false, // SY-04
+   "cf.content.tunyaSettlements": false, // CP-W14
++  "cf.content.crimeSettlements": false, // CP-W15
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From 4e7690b46260b1ff1564881acf081937916c1fa5 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:48 +0000
+Subject: [PATCH 09/12] CP-W16 The Grid 7: settlement specs from real CP-01
+ cyber settlements.json (7 reconciles; cyber = The Grid per meta.json),
+ districts/services only from real anchors, NPC faction counts, AR-06 editor
+ placement labelled, spec data not placed scene; C# mirror;
+ cf.content.gridSettlements off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/GridSettlements.cs | 12 ++++++
+ .../Scripts/Aura/GridSettlements.cs.meta      |  2 +
+ .../Tests/EditMode/GridSettlementsTests.cs    | 14 ++++++
+ .../EditMode/GridSettlementsTests.cs.meta     |  2 +
+ .../cp-w16-grid-settlements.test.mjs          | 43 +++++++++++++++++++
+ server/lib/concordia-grid-settlements.js      | 21 +++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 101 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs.meta
+ create mode 100644 scripts/concordia/cp-w16-grid-settlements.test.mjs
+ create mode 100644 server/lib/concordia-grid-settlements.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index c270ca109b..9135f7c3fc 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -539,6 +539,9 @@ namespace Concordia.Aura
+         /// <summary>cf.content.crimeSettlements — CP-W15 Crime World: 7. Default OFF.</summary>
+         public const string ContentCrimeSettlements = "cf.content.crimeSettlements";
+ 
++        /// <summary>cf.content.gridSettlements — CP-W16 The Grid: 7. Default OFF.</summary>
++        public const string ContentGridSettlements = "cf.content.gridSettlements";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -712,6 +715,7 @@ namespace Concordia.Aura
+             { CreativeThrowables, false },
+             { ContentTunyaSettlements, false },
+             { ContentCrimeSettlements, false },
++            { ContentGridSettlements, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs
+new file mode 100644
+index 0000000000..3ac7415c95
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W16 The Grid: 7 mirror (server wins;
++    /// concordia-grid-settlements.js). cf.content.gridSettlements OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class GridSettlements
++    {
++        public const int ExpectedSettlements = 7;
++        public const string Land = "cyber";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs.meta
+new file mode 100644
+index 0000000000..b5d3624317
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GridSettlements.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 231d8e23f62fb2cc14cf753af2d2778e
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs
+new file mode 100644
+index 0000000000..2553481765
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W16 mirror. EditMode proof-blocked-runner.</summary>
++    public class GridSettlementsTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual(7, GridSettlements.ExpectedSettlements);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs.meta
+new file mode 100644
+index 0000000000..0359c3ebda
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GridSettlementsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 978de3f97939482f74f30b8ec9840100
+diff --git a/scripts/concordia/cp-w16-grid-settlements.test.mjs b/scripts/concordia/cp-w16-grid-settlements.test.mjs
+new file mode 100644
+index 0000000000..f48a0899f1
+--- /dev/null
++++ b/scripts/concordia/cp-w16-grid-settlements.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { gridSettlements, GRID_LAND }
++  from "../../server/lib/concordia-grid-settlements.js";
++const W = "apps/concordia-living-world/unity-client/Assets/Concordia/" +
++  "Resources/Concordia/World/cyber/settlements.json";
++describe("CP-W16 The Grid: 7", () => {
++  it("cyber is The Grid; real CP-01 specs reconcile to 7", () => {
++    const meta = JSON.parse(read("content/world/cyber/meta.json"));
++    assert.equal(meta.world_name, "The Grid");
++    assert.equal(GRID_LAND, "cyber");
++    const file = JSON.parse(read(W));
++    const npcs = JSON.parse(read("content/world/cyber/npcs.json"));
++    const out = gridSettlements(file.settlements, npcs);
++    assert.equal(file.count, 7);
++    assert.equal(out.counts.settlements, 7);
++    assert.equal(out.counts.countReconciles, true);
++    assert.equal(out.ok, true);
++    for (const s of out.settlements) {
++      assert.ok(s.capital && s.gate, s.countryId);
++      for (const svc of s.services)
++        assert.ok(["trade", "lore"].includes(svc));
++    }
++    assert.match(out.editorDep, /AR-06.*proof-blocked-editor/);
++  });
++  it("short spec list names the gap; none invented", () => {
++    const file = JSON.parse(read(W));
++    const out = gridSettlements(file.settlements.slice(0, 3), []);
++    assert.equal(out.counts.countReconciles, false);
++    assert.match(out.missing[0], /expected 7.*carries 3/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentGridSettlements, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.gridSettlements': false/);
++  });
++});
+diff --git a/server/lib/concordia-grid-settlements.js b/server/lib/concordia-grid-settlements.js
+new file mode 100644
+index 0000000000..833b6560b4
+--- /dev/null
++++ b/server/lib/concordia-grid-settlements.js
+@@ -0,0 +1,21 @@
++
++// CP-W16 The Grid: 7 settlement specs. The Grid is the cyber
++// land (content/world/cyber/meta.json world_name "The Grid").
++// Input of record: CP-01 specs (Resources/Concordia/World/cyber/
++// settlements.json) via the B11 buildLandSettlements derivation —
++// districts from real npcAnchors, services only from anchor kinds
++// present, NPC counts by faction_id. Expected 7 reconciles or
++// the gap is named; none invented. SPEC data, not a placed
++// scene: AR-06 culture-kit + placement proof-blocked-editor.
++// Behind cf.content.gridSettlements (default OFF).
++import { buildLandSettlements }
++  from "./concordia-ruins-settlements.js";
++export const GRID_EXPECTED = 7;
++export const GRID_LAND = "cyber";
++export function gridSettlements(specs, npcs = []) {
++  const out = buildLandSettlements(specs,
++    { land: GRID_LAND, expectedCount: GRID_EXPECTED, npcs });
++  return { ...out, displayName: "The Grid",
++    editorDep: "AR-06 culture-kit + placement proof-blocked-editor",
++    claim: "settlement spec data; not a placed scene" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 858f55d376..825422403f 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -222,6 +222,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
+   'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
+   'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
++  'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -396,6 +397,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
+   'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
+   'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
++  'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index f55ff49496..3606e29236 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -188,6 +188,7 @@ const EXPECTED_FLAGS = {
+   "cf.creative.throwables": false, // SY-04
+   "cf.content.tunyaSettlements": false, // CP-W14
+   "cf.content.crimeSettlements": false, // CP-W15
++  "cf.content.gridSettlements": false, // CP-W16
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From bdf55e043b08472fcf0166ec046dab3614e948e7 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:49 +0000
+Subject: [PATCH 10/12] SY-C28 Crime+Grid bestiary: derivation from real
+ crime/cyber creatures.json + cyber bestiary registry, archetype/topology
+ preserved, discovered-only redaction, counts reconcile per land, honest-empty
+ lands named; game content only; C# mirror; cf.play.bestiaryCrimeGrid off
+
+---
+ .../Scripts/Aura/BestiaryCrimeGrid.cs         | 12 ++++
+ .../Scripts/Aura/BestiaryCrimeGrid.cs.meta    |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Tests/EditMode/BestiaryCrimeGridTests.cs  | 14 ++++
+ .../EditMode/BestiaryCrimeGridTests.cs.meta   |  2 +
+ .../sy-c28-bestiary-crime-grid.test.mjs       | 43 ++++++++++++
+ server/lib/concordia-bestiary-crime-grid.js   | 65 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 145 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs.meta
+ create mode 100644 scripts/concordia/sy-c28-bestiary-crime-grid.test.mjs
+ create mode 100644 server/lib/concordia-bestiary-crime-grid.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs
+new file mode 100644
+index 0000000000..b9055db4ae
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-C28 Crime + Grid bestiary mirror (server wins;
++    /// concordia-bestiary-crime-grid.js). cf.play.bestiaryCrimeGrid OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class BestiaryCrimeGrid
++    {
++        public const string CrimeWorld = "crime";
++        public const string GridWorld = "cyber";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs.meta
+new file mode 100644
+index 0000000000..ac50417eca
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryCrimeGrid.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d8dd4235d09a577c2c0d037f0a3eca82
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 9135f7c3fc..816b30044c 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -542,6 +542,9 @@ namespace Concordia.Aura
+         /// <summary>cf.content.gridSettlements — CP-W16 The Grid: 7. Default OFF.</summary>
+         public const string ContentGridSettlements = "cf.content.gridSettlements";
+ 
++        /// <summary>cf.play.bestiaryCrimeGrid — SY-C28 Crime + Grid bestiary. Default OFF.</summary>
++        public const string PlayBestiaryCrimeGrid = "cf.play.bestiaryCrimeGrid";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -716,6 +719,7 @@ namespace Concordia.Aura
+             { ContentTunyaSettlements, false },
+             { ContentCrimeSettlements, false },
+             { ContentGridSettlements, false },
++            { PlayBestiaryCrimeGrid, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs
+new file mode 100644
+index 0000000000..b8aca4eb28
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-C28 mirror. EditMode proof-blocked-runner.</summary>
++    public class BestiaryCrimeGridTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("cyber", BestiaryCrimeGrid.GridWorld);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs.meta
+new file mode 100644
+index 0000000000..268ef96496
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryCrimeGridTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5b26186c4640965fdacb07a5740b878a
+diff --git a/scripts/concordia/sy-c28-bestiary-crime-grid.test.mjs b/scripts/concordia/sy-c28-bestiary-crime-grid.test.mjs
+new file mode 100644
+index 0000000000..0508058eb1
+--- /dev/null
++++ b/scripts/concordia/sy-c28-bestiary-crime-grid.test.mjs
+@@ -0,0 +1,43 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { crimeGridBestiary }
++  from "../../server/lib/concordia-bestiary-crime-grid.js";
++describe("SY-C28 Crime + Grid bestiary", () => {
++  it("real rows reconcile; discovered-only redaction", () => {
++    const crime = JSON.parse(read("content/world/crime/creatures.json"));
++    const cyber = JSON.parse(read("content/world/cyber/creatures.json"));
++    const registry = JSON.parse(read(
++      "content/world/cyber/bestiary.json")).creatures;
++    const out = crimeGridBestiary({ crimeRows: crime, cyberRows: cyber,
++      cyberRegistry: registry, discoveredIds: [crime[0].id] });
++    const [c, g] = out.lands;
++    assert.equal(c.counts.total, crime.length);
++    const cyberIds = new Set([...cyber, ...registry].map((r) => r.id));
++    assert.equal(g.counts.total, cyberIds.size);
++    assert.equal(out.counts.total, crime.length + cyberIds.size);
++    const known = c.entries.find((e) => e.id === crime[0].id);
++    assert.equal(known.discovered, true);
++    assert.equal(known.name, crime[0].name);
++    const hidden = c.entries.find((e) => e.id !== crime[0].id);
++    assert.equal(hidden.name, null);
++    assert.match(hidden.redacted, /withheld/);
++    assert.equal(out.counts.discovered, 1);
++  });
++  it("empty input is honest-empty per land, sources named", () => {
++    const out = crimeGridBestiary({});
++    assert.ok(out.lands.every((l) => l.honestEmpty &&
++      l.missingSources.length));
++    assert.equal(out.counts.total, 0);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayBestiaryCrimeGrid, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.bestiaryCrimeGrid': false/);
++  });
++});
+diff --git a/server/lib/concordia-bestiary-crime-grid.js b/server/lib/concordia-bestiary-crime-grid.js
+new file mode 100644
+index 0000000000..79cfaf2ee2
+--- /dev/null
++++ b/server/lib/concordia-bestiary-crime-grid.js
+@@ -0,0 +1,65 @@
++
++// SY-C28 Crime + Grid bestiary. Entries derive ONLY from real
++// rows: content/world/crime/creatures.json,
++// content/world/cyber/creatures.json (The Grid), and the cyber
++// bestiary.json registry (kind/habitats/power_tier preserved).
++// Archetype/topology/size come from the rows verbatim; no stats
++// are derived or invented. Discovered-only honesty (SY-C26
++// pattern): undiscovered entries withhold name/description.
++// A land with no rows is honest-empty with missing sources named
++// by the caller. Game content only. Runner render
++// proof-blocked-runner. Behind cf.play.bestiaryCrimeGrid (OFF).
++export function buildLandBestiary({ lands = [],
++    discoveredIds = [] } = {}) {
++  const discovered = new Set(discoveredIds);
++  const perLand = lands.map((land) => {
++    const entries = new Map();
++    for (const row of land.creatureRows ?? []) {
++      if (!row?.id) continue;
++      entries.set(row.id, { id: row.id, name: row.name ?? null,
++        description: row.description ?? null,
++        worldId: row.world_id ?? land.world,
++        topology: row.topology_hint ?? null,
++        sizeBand: row.size_band ?? null,
++        archetype: row.archetype ?? row.starting_behavior ?? null,
++        source: "creatures.json" });
++    }
++    for (const row of land.registryRows ?? []) {
++      if (!row?.id || entries.has(row.id)) continue;
++      entries.set(row.id, { id: row.id, name: row.name ?? null,
++        description: row.lore ?? null, worldId: land.world,
++        kind: row.kind ?? null, habitats: row.habitats ?? null,
++        powerTier: row.power_tier ?? null,
++        source: "bestiary.json-registry" });
++    }
++    const list = [...entries.values()]
++      .sort((a, b) => (a.id < b.id ? -1 : 1))
++      .map((e) => discovered.has(e.id)
++        ? { ...e, discovered: true }
++        : { id: e.id, discovered: false, name: null,
++            description: null, worldId: e.worldId, source: e.source,
++            redacted: "undiscovered: name/description withheld" });
++    return { world: land.world, entries: list,
++      honestEmpty: list.length === 0,
++      missingSources: list.length ? []
++        : (land.missingSources ?? ["no authored creature rows supplied"]),
++      counts: { total: list.length,
++        discovered: list.filter((e) => e.discovered).length,
++        creatureRows: (land.creatureRows ?? []).length,
++        registryRows: (land.registryRows ?? []).length } };
++  });
++  return { lands: perLand,
++    counts: { total: perLand.reduce((n, l) => n + l.counts.total, 0),
++      discovered: perLand.reduce((n, l) => n + l.counts.discovered, 0) },
++    runnerRender: "proof-blocked-runner" };
++}
++export function crimeGridBestiary({ crimeRows = [], cyberRows = [],
++    cyberRegistry = [], discoveredIds = [] } = {}) {
++  return buildLandBestiary({ discoveredIds, lands: [
++    { world: "crime", creatureRows: crimeRows,
++      missingSources: ["content/world/crime/creatures.json (not supplied)"] },
++    { world: "cyber", creatureRows: cyberRows,
++      registryRows: cyberRegistry,
++      missingSources: ["content/world/cyber/creatures.json + bestiary.json (not supplied)"] },
++  ] });
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 825422403f..da77a51c31 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -223,6 +223,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
+   'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
+   'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
++  'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -398,6 +399,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
+   'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
+   'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
++  'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 3606e29236..6bbcb873b9 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -189,6 +189,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.tunyaSettlements": false, // CP-W14
+   "cf.content.crimeSettlements": false, // CP-W15
+   "cf.content.gridSettlements": false, // CP-W16
++  "cf.play.bestiaryCrimeGrid": false, // SY-C28
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From c6f62460735c8b8dc7eea5d07416ddb1ecaab9c3 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:54 +0000
+Subject: [PATCH 11/12] SY-C29 Dawn+Frontier bestiary: Frontier derives from
+ real concord-link-frontier creatures.json discovered-only; Dawn has no land
+ directory/meta/creatures in tree so honest-empty with missing sources named,
+ none invented; C# mirror; cf.play.bestiaryDawnFrontier off
+
+---
+ .../Scripts/Aura/BestiaryDawnFrontier.cs      | 12 ++++++
+ .../Scripts/Aura/BestiaryDawnFrontier.cs.meta |  2 +
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../EditMode/BestiaryDawnFrontierTests.cs     | 14 +++++++
+ .../BestiaryDawnFrontierTests.cs.meta         |  2 +
+ .../sy-c29-bestiary-dawn-frontier.test.mjs    | 40 +++++++++++++++++++
+ .../lib/concordia-bestiary-dawn-frontier.js   | 26 ++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 103 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs.meta
+ create mode 100644 scripts/concordia/sy-c29-bestiary-dawn-frontier.test.mjs
+ create mode 100644 server/lib/concordia-bestiary-dawn-frontier.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs
+new file mode 100644
+index 0000000000..0e5ba391b9
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs
+@@ -0,0 +1,12 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-C29 Dawn + Frontier bestiary mirror (server wins;
++    /// concordia-bestiary-dawn-frontier.js). cf.play.bestiaryDawnFrontier OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class BestiaryDawnFrontier
++    {
++        public const string DawnWorld = "dawn";
++        public const string FrontierWorld = "concord-link-frontier";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs.meta
+new file mode 100644
+index 0000000000..f88b17ce6c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BestiaryDawnFrontier.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 283aab552d46a221daf04eb5cea8f49c
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 816b30044c..8a46d963ca 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -545,6 +545,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.bestiaryCrimeGrid — SY-C28 Crime + Grid bestiary. Default OFF.</summary>
+         public const string PlayBestiaryCrimeGrid = "cf.play.bestiaryCrimeGrid";
+ 
++        /// <summary>cf.play.bestiaryDawnFrontier — SY-C29 Dawn + Frontier bestiary. Default OFF.</summary>
++        public const string PlayBestiaryDawnFrontier = "cf.play.bestiaryDawnFrontier";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -720,6 +723,7 @@ namespace Concordia.Aura
+             { ContentCrimeSettlements, false },
+             { ContentGridSettlements, false },
+             { PlayBestiaryCrimeGrid, false },
++            { PlayBestiaryDawnFrontier, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs
+new file mode 100644
+index 0000000000..a2d7d754c2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-C29 mirror. EditMode proof-blocked-runner.</summary>
++    public class BestiaryDawnFrontierTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("dawn", BestiaryDawnFrontier.DawnWorld);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs.meta
+new file mode 100644
+index 0000000000..e002a732fb
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BestiaryDawnFrontierTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8bf388abdf9d1ce99f544ccc89b1ee06
+diff --git a/scripts/concordia/sy-c29-bestiary-dawn-frontier.test.mjs b/scripts/concordia/sy-c29-bestiary-dawn-frontier.test.mjs
+new file mode 100644
+index 0000000000..31668e917e
+--- /dev/null
++++ b/scripts/concordia/sy-c29-bestiary-dawn-frontier.test.mjs
+@@ -0,0 +1,40 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { dawnFrontierBestiary, DAWN_MISSING_SOURCES }
++  from "../../server/lib/concordia-bestiary-dawn-frontier.js";
++import fs2 from "node:fs";
++describe("SY-C29 Dawn + Frontier bestiary", () => {
++  it("Frontier real rows; Dawn honest-empty, absence verified in tree", () => {
++    assert.equal(fs2.existsSync(path.join(ROOT, "content/world/dawn")),
++      false);
++    const frontier = JSON.parse(read(
++      "content/world/concord-link-frontier/creatures.json"));
++    const out = dawnFrontierBestiary({ frontierRows: frontier,
++      discoveredIds: [frontier[0].id] });
++    const [dawn, front] = out.lands;
++    assert.equal(dawn.honestEmpty, true);
++    assert.deepEqual(dawn.missingSources, [...DAWN_MISSING_SOURCES]);
++    assert.equal(front.counts.total, frontier.length);
++    assert.equal(front.entries.find((e) => e.discovered).name,
++      frontier[0].name);
++    assert.ok(front.entries.filter((e) => !e.discovered)
++      .every((e) => e.name === null && e.description === null));
++    assert.equal(out.counts.total, frontier.length);
++  });
++  it("no rows supplied: both honest-empty, nothing invented", () => {
++    const out = dawnFrontierBestiary({});
++    assert.ok(out.lands.every((l) => l.honestEmpty));
++    assert.equal(out.counts.total, 0);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ PlayBestiaryDawnFrontier, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.play\.bestiaryDawnFrontier': false/);
++  });
++});
+diff --git a/server/lib/concordia-bestiary-dawn-frontier.js b/server/lib/concordia-bestiary-dawn-frontier.js
+new file mode 100644
+index 0000000000..46758045f2
+--- /dev/null
++++ b/server/lib/concordia-bestiary-dawn-frontier.js
+@@ -0,0 +1,26 @@
++
++// SY-C29 Dawn + Frontier bestiary. Frontier derives from the
++// real content/world/concord-link-frontier/creatures.json rows
++// (archetype/topology verbatim, discovered-only redaction via
++// the SY-C28 builder). Dawn: no content/world/dawn directory,
++// no dawn meta.json and no dawn creatures/bestiary source exists
++// in tree — its bestiary is honest-empty with the missing
++// sources named; no Dawn fauna is invented to fill the pair.
++// Runner render proof-blocked-runner.
++// Behind cf.play.bestiaryDawnFrontier (default OFF).
++import { buildLandBestiary }
++  from "./concordia-bestiary-crime-grid.js";
++export const DAWN_MISSING_SOURCES = Object.freeze([
++  "content/world/dawn/ (absent in tree)",
++  "dawn meta.json / creatures.json / bestiary.json (absent)",
++  "no dawn land in CP-01 settlement specs",
++]);
++export function dawnFrontierBestiary({ frontierRows = [],
++    dawnRows = [], discoveredIds = [] } = {}) {
++  return buildLandBestiary({ discoveredIds, lands: [
++    { world: "dawn", creatureRows: dawnRows,
++      missingSources: [...DAWN_MISSING_SOURCES] },
++    { world: "concord-link-frontier", creatureRows: frontierRows,
++      missingSources: ["content/world/concord-link-frontier/creatures.json (not supplied)"] },
++  ] });
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index da77a51c31..bbcaeaecf8 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -224,6 +224,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
+   'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
+   'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
++  'cf.play.bestiaryDawnFrontier': false, // SY-C29 Dawn + Frontier bestiary
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -400,6 +401,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
+   'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
+   'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
++  'cf.play.bestiaryDawnFrontier': 'CONCORDIA_FF_PLAY_BESTIARY_DAWN_FRONTIER',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 6bbcb873b9..d266d2d9f1 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -190,6 +190,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.crimeSettlements": false, // CP-W15
+   "cf.content.gridSettlements": false, // CP-W16
+   "cf.play.bestiaryCrimeGrid": false, // SY-C28
++  "cf.play.bestiaryDawnFrontier": false, // SY-C29
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+
+
+From e2573bfc7594bf94aa2dea1c039973000883c551 Mon Sep 17 00:00:00 2001
+From: Zuko Dila <zuko@concord.local>
+Date: Fri, 25 Dec 2026 02:22:55 +0000
+Subject: [PATCH 12/12] AR-14 replace continent prim Presents S6: prim-site
+ inventory parsed from real continent C# text (CreatePrimitive/HubLook.Prim by
+ PrimitiveType, file/line), replacement mapping caller-supplied validated
+ through AR-12 family resolver (blocked_pending excluded/refused,
+ missing/unmapped named), no scene edits, editor placement
+ proof-blocked-editor; C# mirror; cf.assets.primReplacement off
+
+---
+ .../Concordia/Scripts/Aura/ConcordiaFlags.cs  |  4 ++
+ .../Concordia/Scripts/Aura/PrimReplacement.cs | 11 ++++
+ .../Scripts/Aura/PrimReplacement.cs.meta      |  2 +
+ .../Tests/EditMode/PrimReplacementTests.cs    | 14 +++++
+ .../EditMode/PrimReplacementTests.cs.meta     |  2 +
+ .../concordia/ar-14-prim-replacement.test.mjs | 53 ++++++++++++++++
+ server/lib/concordia-prim-replacement.js      | 61 +++++++++++++++++++
+ server/lib/unity-bridge.js                    |  2 +
+ server/tests/unity-hello-flags.test.js        |  1 +
+ 9 files changed, 150 insertions(+)
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs.meta
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs
+ create mode 100644 apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs.meta
+ create mode 100644 scripts/concordia/ar-14-prim-replacement.test.mjs
+ create mode 100644 server/lib/concordia-prim-replacement.js
+
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 8a46d963ca..c327410ef6 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -548,6 +548,9 @@ namespace Concordia.Aura
+         /// <summary>cf.play.bestiaryDawnFrontier — SY-C29 Dawn + Frontier bestiary. Default OFF.</summary>
+         public const string PlayBestiaryDawnFrontier = "cf.play.bestiaryDawnFrontier";
+ 
++        /// <summary>cf.assets.primReplacement — AR-14 Replace continent prim Presents (S6). Default OFF.</summary>
++        public const string AssetsPrimReplacement = "cf.assets.primReplacement";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -724,6 +727,7 @@ namespace Concordia.Aura
+             { ContentGridSettlements, false },
+             { PlayBestiaryCrimeGrid, false },
+             { PlayBestiaryDawnFrontier, false },
++            { AssetsPrimReplacement, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs
+new file mode 100644
+index 0000000000..f236697761
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs
+@@ -0,0 +1,11 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>AR-14 Replace continent prim Presents (S6) mirror (server wins;
++    /// concordia-prim-replacement.js). cf.assets.primReplacement OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class PrimReplacement
++    {
++        public const string Placement = "proof-blocked-editor";
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs.meta
+new file mode 100644
+index 0000000000..9217a2e251
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/PrimReplacement.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7a8d2401d887773da5343431b860683a
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs
+new file mode 100644
+index 0000000000..0a7cdfe63d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs
+@@ -0,0 +1,14 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>AR-14 mirror. EditMode proof-blocked-runner.</summary>
++    public class PrimReplacementTests
++    {
++        [Test] public void Mirror()
++        {
++            Assert.AreEqual("proof-blocked-editor", PrimReplacement.Placement);
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs.meta
+new file mode 100644
+index 0000000000..d9dbd02981
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/PrimReplacementTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7358629c0c5fdfb90bf696551706cf28
+diff --git a/scripts/concordia/ar-14-prim-replacement.test.mjs b/scripts/concordia/ar-14-prim-replacement.test.mjs
+new file mode 100644
+index 0000000000..a42cd2b02b
+--- /dev/null
++++ b/scripts/concordia/ar-14-prim-replacement.test.mjs
+@@ -0,0 +1,53 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { primInventory, replacementPlan }
++  from "../../server/lib/concordia-prim-replacement.js";
++const S = "apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/";
++describe("AR-14 replace continent prim Presents (S6)", () => {
++  it("inventory from real continent C# text reconciles by type", () => {
++    const files = ["ContinentStream.cs", "GeographyRuntime.cs"];
++    const inv = primInventory(files.map((f) => ({ file: f,
++      text: read(S + f) })));
++    assert.ok(inv.counts.literalSites > 0);
++    assert.equal(Object.values(inv.byType).reduce((a, b) => a + b, 0),
++      inv.counts.literalSites);
++    assert.ok(inv.sites.every((s) => s.line >= 1 && s.primitiveType));
++    assert.ok(inv.dynamicSites >= 1, "hill prim dynamic site counted");
++    assert.equal(inv.placement, "proof-blocked-editor");
++  });
++  it("plan via AR-12 resolver: blocked excluded, missing/unmapped named", () => {
++    const inv = primInventory([{ file: "TEST.cs", text: [
++      "var a = GameObject.CreatePrimitive(PrimitiveType.Cube);",
++      "HubLook.Prim(h, PrimitiveType.Sphere, p, s, m, n);",
++      "var b = GameObject.CreatePrimitive(PrimitiveType.Plane);",
++    ].join("\n") }]);
++    assert.deepEqual(inv.byType, { Cube: 1, Sphere: 1, Plane: 1 });
++    const rows = [
++      { path: "TEST/rock.prefab", family: "models/organic",
++        license_class: "cc0", source: "TEST" },
++      { path: "TEST/meshy.prefab", family: "models/meshy",
++        license_class: "blocked_pending", source: "TEST" }];
++    const out = replacementPlan(inv,
++      { Cube: "TEST/rock.prefab", Sphere: "TEST/meshy.prefab",
++        Plane: "TEST/absent.prefab" }, rows);
++    assert.equal(out.plan.length, 1);
++    assert.equal(out.plan[0].primitiveType, "Cube");
++    assert.deepEqual(out.refused.map((r) => r.reason).sort(),
++      ["blocked_pending", "missing"]);
++    const unmapped = replacementPlan(inv, {}, rows);
++    assert.equal(unmapped.unmapped.length, 3);
++    assert.equal(unmapped.counts.plannedSites, 0);
++    assert.match(out.sceneEdits, /plan only/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ AssetsPrimReplacement, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.assets\.primReplacement': false/);
++  });
++});
+diff --git a/server/lib/concordia-prim-replacement.js b/server/lib/concordia-prim-replacement.js
+new file mode 100644
+index 0000000000..372cde5137
+--- /dev/null
++++ b/server/lib/concordia-prim-replacement.js
+@@ -0,0 +1,61 @@
++
++// AR-14 replace continent prim Presents (S6), headless half:
++// inventory + replacement PLAN only. Prim sites are parsed from
++// real continent C# source text (CreatePrimitive / HubLook.Prim
++// with a literal PrimitiveType; dynamic-type sites are counted
++// separately, never guessed). Replacement mapping is caller-
++// supplied {PrimitiveType: manifestPath} and every candidate is
++// validated through the AR-12 family resolver: blocked_pending
++// is excluded/refused, missing assets and unmapped types are
++// named, no fallback asset is substituted. This module edits no
++// scene/prefab/C# — applying the plan is editor placement
++// (proof-blocked-editor). Behind cf.assets.primReplacement (OFF).
++import { resolveByPath } from "./concordia-family-resolver.js";
++const PRIM_RE = /(?:CreatePrimitive|HubLook\.Prim)\s*\([^)]*?PrimitiveType\.(\w+)/g;
++const DYNAMIC_RE = /HubLook\.Prim\s*\(\s*[^,]+,\s*prim\b/g;
++export function primInventory(sources = []) {
++  const sites = [];
++  let dynamicSites = 0;
++  for (const { file, text } of sources ?? []) {
++    const lines = String(text ?? "").split("\n");
++    lines.forEach((line, i) => {
++      for (const m of line.matchAll(PRIM_RE))
++        sites.push({ file, line: i + 1, primitiveType: m[1] });
++      dynamicSites += [...line.matchAll(DYNAMIC_RE)].length;
++    });
++  }
++  const byType = {};
++  for (const s of sites) byType[s.primitiveType] =
++    (byType[s.primitiveType] ?? 0) + 1;
++  return { sites, byType, dynamicSites,
++    counts: { literalSites: sites.length, dynamicSites,
++      files: (sources ?? []).length },
++    note: "dynamic PrimitiveType sites counted, type never guessed",
++    placement: "proof-blocked-editor" };
++}
++export function replacementPlan(inventory, mapping = {},
++    manifestRows = []) {
++  const plan = [], refused = [], unmapped = [];
++  for (const [primitiveType, count] of
++      Object.entries(inventory?.byType ?? {})) {
++    const assetPath = mapping?.[primitiveType];
++    if (!assetPath) { unmapped.push({ primitiveType, sites: count,
++      reason: "no caller mapping; prim stays, none substituted" });
++      continue; }
++    const resolved = resolveByPath(manifestRows, assetPath);
++    if (!resolved.ok) { refused.push({ primitiveType, sites: count,
++      assetPath, reason: resolved.reason,
++      note: resolved.note ?? "resolver refused; excluded from plan" });
++      continue; }
++    plan.push({ primitiveType, sites: count, assetPath,
++      family: resolved.family, license_class: resolved.license_class,
++      action: "editor placement replaces prim sites (proof-blocked-editor)" });
++  }
++  return { plan, refused, unmapped,
++    counts: { plannedTypes: plan.length,
++      plannedSites: plan.reduce((n, p) => n + p.sites, 0),
++      refusedTypes: refused.length, unmappedTypes: unmapped.length,
++      literalSites: inventory?.counts?.literalSites ?? 0,
++      dynamicSites: inventory?.counts?.dynamicSites ?? 0 },
++    sceneEdits: "none; plan only, no scene/prefab/C# modified" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index bbcaeaecf8..fbb715aa7b 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -225,6 +225,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
+   'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
+   'cf.play.bestiaryDawnFrontier': false, // SY-C29 Dawn + Frontier bestiary
++  'cf.assets.primReplacement': false, // AR-14 Replace continent prim Presents (S6)
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -402,6 +403,7 @@ const FLAG_ENV = Object.freeze({
+   'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
+   'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
+   'cf.play.bestiaryDawnFrontier': 'CONCORDIA_FF_PLAY_BESTIARY_DAWN_FRONTIER',
++  'cf.assets.primReplacement': 'CONCORDIA_FF_ASSETS_PRIM_REPLACEMENT',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index d266d2d9f1..2894fcd312 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -191,6 +191,7 @@ const EXPECTED_FLAGS = {
+   "cf.content.gridSettlements": false, // CP-W16
+   "cf.play.bestiaryCrimeGrid": false, // SY-C28
+   "cf.play.bestiaryDawnFrontier": false, // SY-C29
++  "cf.assets.primReplacement": false, // AR-14
+ };
+ 
+ const stubDeps = {
+-- 
+2.43.0
+

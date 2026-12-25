@@ -1,0 +1,2866 @@
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs
+new file mode 100644
+index 0000000000..775d26043a
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-10 Activity density compiler mirror (server wins;
++    /// concordia-activity-density.js). cf.content.activityDensity OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class ActivityDensity
++    {
++
++        public const string TargetsBasis =
++            "caller-supplied labelled estimates; no plan 4.11 target table in tree";
++        public static double PerSettlement(double count, double settlements) =>
++            settlements > 0 ? count / settlements : 0;
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs.meta
+new file mode 100644
+index 0000000000..860c886ce6
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ActivityDensity.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 1c422606a4d9691b24c21ef8d534f1e9
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs
+new file mode 100644
+index 0000000000..7c5c197f91
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs
+@@ -0,0 +1,23 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>SY-C31 Boss presenter + bar mirror (server wins;
++    /// concordia-boss-presenter.js). cf.hud.bossPresenter OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class BossPresenter
++    {
++
++        public const string CrossLane = "SY-C24 editor; runner proof-blocked-runner";
++        public const string NoBossReason =
++            "no authored boss flag (CP-05); none invented";
++        public static int PhaseIndex(double fraction, double[] thresholdsDescending)
++        {
++            int idx = 0;
++            if (thresholdsDescending != null)
++                foreach (var t in thresholdsDescending)
++                    if (fraction <= t) idx++;
++            return idx;
++        }
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs.meta
+new file mode 100644
+index 0000000000..7c1057166e
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/BossPresenter.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 848463c0a4708c71545a7b1b9943d4c8
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs
+new file mode 100644
+index 0000000000..0e9b123c46
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W21 Interiors, capitals part 1 (S8) mirror (server wins;
++    /// concordia-capital-interiors.js). cf.content.capitalInteriors OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class CapitalInteriors
++    {
++
++        public const int Part1Size = 8;
++        public const string AnchorRoomTrade = "market_stall";
++        public const string AnchorRoomLore = "library";
++        public const string Placement = "proof-blocked-editor";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs.meta
+new file mode 100644
+index 0000000000..ee3529c561
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/CapitalInteriors.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 776bfd7ed1aaa9d73fda20ffe5698dc5
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+index 94a9845c7f..5e90d080a0 100644
+--- a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ConcordiaFlags.cs
+@@ -473,6 +473,48 @@ namespace Concordia.Aura
+         /// <summary>cf.content.interiorGrammar — CP-INT-01 Interior room grammar S9. Default OFF.</summary>
+         public const string ContentInteriorGrammar = "cf.content.interiorGrammar";
+ 
++        /// <summary>cf.content.ruinsSettlements — CP-W12 Sovereign Ruins 6 settlements. Default OFF.</summary>
++        public const string ContentRuinsSettlements = "cf.content.ruinsSettlements";
++
++        /// <summary>cf.content.sunderingSettlements — CP-W13 The Sundering 8 settlements. Default OFF.</summary>
++        public const string ContentSunderingSettlements = "cf.content.sunderingSettlements";
++
++        /// <summary>cf.content.roomProps — CP-INT-02 Room props dressing (S10). Default OFF.</summary>
++        public const string ContentRoomProps = "cf.content.roomProps";
++
++        /// <summary>cf.content.capitalInteriors — CP-W21 Interiors, capitals part 1 (S8). Default OFF.</summary>
++        public const string ContentCapitalInteriors = "cf.content.capitalInteriors";
++
++        /// <summary>cf.world.hlodImpostor — WF-06 HLOD + impostor bake. Default OFF.</summary>
++        public const string WorldHlodImpostor = "cf.world.hlodImpostor";
++
++        /// <summary>cf.world.scatterInstancing — WF-07 GPU-instanced vegetation/scatter. Default OFF.</summary>
++        public const string WorldScatterInstancing = "cf.world.scatterInstancing";
++
++        /// <summary>cf.world.navTiles — WF-08 Per-tile NavMesh. Default OFF.</summary>
++        public const string WorldNavTiles = "cf.world.navTiles";
++
++        /// <summary>cf.world.waterCoasts — WF-11 Water, rivers, coasts. Default OFF.</summary>
++        public const string WorldWaterCoasts = "cf.world.waterCoasts";
++
++        /// <summary>cf.world.streetGrid — WF-W23 Street-grid generator. Default OFF.</summary>
++        public const string WorldStreetGrid = "cf.world.streetGrid";
++
++        /// <summary>cf.world.regionalRoads — WF-W24 Regional roads (a). Default OFF.</summary>
++        public const string WorldRegionalRoads = "cf.world.regionalRoads";
++
++        /// <summary>cf.content.grokQuestImport — CP-04 Grok side quests to quest content. Default OFF.</summary>
++        public const string ContentGrokQuestImport = "cf.content.grokQuestImport";
++
++        /// <summary>cf.content.activityDensity — CP-10 Activity density compiler. Default OFF.</summary>
++        public const string ContentActivityDensity = "cf.content.activityDensity";
++
++        /// <summary>cf.content.wildernessPois — CP-W26 Wilderness POIs (a). Default OFF.</summary>
++        public const string ContentWildernessPois = "cf.content.wildernessPois";
++
++        /// <summary>cf.hud.bossPresenter — SY-C31 Boss presenter + bar. Default OFF.</summary>
++        public const string HudBossPresenter = "cf.hud.bossPresenter";
++
+         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+         {
+             { LocomotionPolish, true },
+@@ -624,6 +666,20 @@ namespace Concordia.Aura
+             { PlayBestiaryRuinsHub, false },
+             { PlayBestiarySunderingTunya, false },
+             { ContentInteriorGrammar, false },
++            { ContentRuinsSettlements, false },
++            { ContentSunderingSettlements, false },
++            { ContentRoomProps, false },
++            { ContentCapitalInteriors, false },
++            { WorldHlodImpostor, false },
++            { WorldScatterInstancing, false },
++            { WorldNavTiles, false },
++            { WorldWaterCoasts, false },
++            { WorldStreetGrid, false },
++            { WorldRegionalRoads, false },
++            { ContentGrokQuestImport, false },
++            { ContentActivityDensity, false },
++            { ContentWildernessPois, false },
++            { HudBossPresenter, false },
+         };
+ 
+         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs
+new file mode 100644
+index 0000000000..c1de75630d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs
+@@ -0,0 +1,17 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-04 Grok side quests to quest content mirror (server wins;
++    /// concordia-grok-quest-import.js). cf.content.grokQuestImport OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class GrokQuestImport
++    {
++
++        public const string Cp03 = "NOT FOUND in tree; import honest-empty";
++        public static bool IsAuthoredObjectiveType(string t) =>
++            t == "talk_to" || t == "reach_location" || t == "interact"
++            || t == "deliver" || t == "observe" || t == "gather";
++        // Full 19-type list lives in concordia-grok-quest-import.js.
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs.meta
+new file mode 100644
+index 0000000000..bbd4084cc2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/GrokQuestImport.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: d4c0d432f72f9a950bde5c8ca7401f9b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs
+new file mode 100644
+index 0000000000..183f22413b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-06 HLOD + impostor bake mirror (server wins;
++    /// concordia-hlod-impostor.js). cf.world.hlodImpostor OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class HlodImpostor
++    {
++
++        public const string Bake = "proof-blocked-editor";
++        public static bool IsImpostorFamily(string family) =>
++            family == "freepacks/nature" || family == "models/organic";
++        public const string BlockedLicence = "blocked_pending"; // excluded from bake jobs
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs.meta
+new file mode 100644
+index 0000000000..ef66cbc021
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/HlodImpostor.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 11a4f99a2e2c49b15ddbf7e2c9623dc2
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs
+new file mode 100644
+index 0000000000..a503008127
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-08 Per-tile NavMesh mirror (server wins;
++    /// concordia-nav-tiles.js). cf.world.navTiles OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class NavTiles
++    {
++
++        public const int TileSizeM = 512; // WF-03 mirror
++        public const bool Baked = false; // graph only; never claim a NavMesh here
++        public const string Bake = "proof-blocked-editor";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs.meta
+new file mode 100644
+index 0000000000..b107beab13
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/NavTiles.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 98253f1a5d3c391e6b704fbca23230b0
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs
+new file mode 100644
+index 0000000000..b38065b61b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-W24 Regional roads (a) mirror (server wins;
++    /// concordia-regional-roads.js). cf.world.regionalRoads OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RegionalRoads
++    {
++
++        public const string EdgeSource = "disputed_border"; // CP-01 neighbourRoads only
++        public const string TravelBasis = "estimate at caller speed; no canon speed";
++        public const string Placement = "proof-blocked-runner";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs.meta
+new file mode 100644
+index 0000000000..f490e470eb
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RegionalRoads.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: e88447dca5a3189a47d4097716c34e70
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs
+new file mode 100644
+index 0000000000..ef7efc200b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-INT-02 Room props dressing (S10) mirror (server wins;
++    /// concordia-room-props.js). cf.content.roomProps OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RoomProps
++    {
++
++        public const string Rule = "furniture token == stem token, furniture/props family, sorted-stem first match";
++        public const string BlockedLicence = "blocked_pending"; // excluded, never assigned
++        public const string Claim = "assignment data; not a placed scene";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs.meta
+new file mode 100644
+index 0000000000..4616d30507
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RoomProps.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 221779037133db845a205b259b2016ad
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs
+new file mode 100644
+index 0000000000..a007f5d545
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs
+@@ -0,0 +1,18 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W12 Sovereign Ruins 6 settlements mirror (server wins;
++    /// concordia-ruins-settlements.js). cf.content.ruinsSettlements OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class RuinsSettlements
++    {
++
++        public const string Land = "sovereign-ruins";
++        public const int ExpectedSettlements = 6;
++        public static string ServiceForAnchorKind(string kind) =>
++            kind == "trade_zone" ? "trade" :
++            kind == "lore_anchor" ? "lore" : null;
++        public const string Placement = "proof-blocked-runner";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs.meta
+new file mode 100644
+index 0000000000..4e3686e29a
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/RuinsSettlements.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6d904276ede1c653d1007d2f7f972ed1
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs
+new file mode 100644
+index 0000000000..dd087e3eec
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-07 GPU-instanced vegetation/scatter mirror (server wins;
++    /// concordia-scatter-instancing.js). cf.world.scatterInstancing OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class ScatterInstancing
++    {
++
++        public const int StrideFloats = 8;
++        public const int StrideBytes = 32;
++        public const string Render = "proof-blocked-editor";
++        public const string Density = "instancesPerFloraRow tuning-pending estimate";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs.meta
+new file mode 100644
+index 0000000000..4480d07f2f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/ScatterInstancing.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4aea21a72942e3afddf9913367efa226
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs
+new file mode 100644
+index 0000000000..6125f7e948
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs
+@@ -0,0 +1,15 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-W23 Street-grid generator mirror (server wins;
++    /// concordia-street-grid.js). cf.world.streetGrid OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class StreetGrid
++    {
++
++        public const double DefaultSpacingUnits = 5; // tuning-pending estimate
++        public const string Units = "authored units; metres not claimed";
++        public const string Placement = "proof-blocked-editor";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs.meta
+new file mode 100644
+index 0000000000..cfbde8b9fe
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/StreetGrid.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: ab9f320419c6179e83ec799176e66b7c
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs
+new file mode 100644
+index 0000000000..7c43700abf
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W13 The Sundering 8 settlements mirror (server wins;
++    /// concordia-sundering-settlements.js). cf.content.sunderingSettlements OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class SunderingSettlements
++    {
++
++        public const string LandFolder = "fantasy"; // Sundering canon folder
++        public const int ExpectedSettlements = 8;
++        public const string SunderingKeyedFauna = "honest-empty: no sundering dir / BIOME_SPECIES entry";
++        public const string Placement = "proof-blocked-runner";
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs.meta
+new file mode 100644
+index 0000000000..b2aa0dd52f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/SunderingSettlements.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4f5df80580103d148aab0f5e4dbd1beb
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs
+new file mode 100644
+index 0000000000..7e8d6a6eb7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs
+@@ -0,0 +1,19 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>WF-11 Water, rivers, coasts mirror (server wins;
++    /// concordia-water-coasts.js). cf.world.waterCoasts OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class WaterCoasts
++    {
++
++        public const string WaterLevelBasis = "caller-supplied estimate; no canon level in height source";
++        public const string EditorLook = "proof-blocked-editor";
++        public static bool InSwimVolume(double x, double y, double z,
++            double minX, double maxX, double minZ, double maxZ,
++            double surfaceY, double maxDepth) =>
++            x >= minX && x <= maxX && z >= minZ && z <= maxZ
++            && y <= surfaceY && y >= surfaceY - maxDepth;
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs.meta
+new file mode 100644
+index 0000000000..5a30c73ba7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WaterCoasts.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 0bb20399156c74f82cfd26c5196ff23d
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs
+new file mode 100644
+index 0000000000..21f410213e
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs
+@@ -0,0 +1,16 @@
++
++namespace Concordia.Aura
++{
++    /// <summary>CP-W26 Wilderness POIs (a) mirror (server wins;
++    /// concordia-wilderness-pois.js). cf.content.wildernessPois OFF. Editor/runner proof
++    /// labelled in server lib; no scene/prefab/baked claim.</summary>
++    public static class WildernessPois
++    {
++
++        public const string Gap =
++            "no authored wilderness POI table; midpoints derived candidates";
++        public static bool IsRedacted(bool discovered) => !discovered;
++        public const string BlockedLicence = "blocked_pending"; // never dressing asset
++
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs.meta
+new file mode 100644
+index 0000000000..37c842bbba
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/Aura/WildernessPois.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6dcc060eafd13a4779e25c9f8f21af2d
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs
+new file mode 100644
+index 0000000000..6887d0e40d
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs
+@@ -0,0 +1,16 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-10 mirror. EditMode proof-blocked-runner.</summary>
++    public class ActivityDensityTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(2.0, ActivityDensity.PerSettlement(10, 5), 1e-9);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs.meta
+new file mode 100644
+index 0000000000..6712abc3e9
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ActivityDensityTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8e8eec1ee0e59d479d0ca954846f1c85
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs
+new file mode 100644
+index 0000000000..f2ad342b98
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs
+@@ -0,0 +1,18 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>SY-C31 mirror. EditMode proof-blocked-runner.</summary>
++    public class BossPresenterTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(2, BossPresenter.PhaseIndex(0.25, new[] { 0.66, 0.33 }));
++            Assert.AreEqual(0, BossPresenter.PhaseIndex(0.9, new[] { 0.66, 0.33 }));
++            Assert.AreEqual(0, BossPresenter.PhaseIndex(0.5, null));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs.meta
+new file mode 100644
+index 0000000000..3d5c40c9eb
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/BossPresenterTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c7b7b72961fdeaf71d3f7f3841517356
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs
+new file mode 100644
+index 0000000000..ba068752a4
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W21 mirror. EditMode proof-blocked-runner.</summary>
++    public class CapitalInteriorsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(8, CapitalInteriors.Part1Size);
++            Assert.AreEqual("proof-blocked-editor", CapitalInteriors.Placement);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs.meta
+new file mode 100644
+index 0000000000..cd5e20c657
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/CapitalInteriorsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8d1acd075f120a7acc3523f754ceb782
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs
+new file mode 100644
+index 0000000000..0fadfc205f
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-04 mirror. EditMode proof-blocked-runner.</summary>
++    public class GrokQuestImportTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.IsTrue(GrokQuestImport.IsAuthoredObjectiveType("talk_to"));
++            Assert.IsFalse(GrokQuestImport.IsAuthoredObjectiveType("bogus"));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs.meta
+new file mode 100644
+index 0000000000..c68836c379
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/GrokQuestImportTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: ee594a4ddd1f441069e914e66346f896
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs
+new file mode 100644
+index 0000000000..403686bdbd
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-06 mirror. EditMode proof-blocked-runner.</summary>
++    public class HlodImpostorTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.IsTrue(HlodImpostor.IsImpostorFamily("freepacks/nature"));
++            Assert.IsFalse(HlodImpostor.IsImpostorFamily("hubkit"));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs.meta
+new file mode 100644
+index 0000000000..8690909728
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/HlodImpostorTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 30d7d0bef0285914821ee4aee4d6408b
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs
+new file mode 100644
+index 0000000000..b7a0abc0ee
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-08 mirror. EditMode proof-blocked-runner.</summary>
++    public class NavTilesTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(512, NavTiles.TileSizeM);
++            Assert.IsFalse(NavTiles.Baked);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs.meta
+new file mode 100644
+index 0000000000..d46b68b4e8
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/NavTilesTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: becd43ff66277e21804fd6247b6f5f09
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs
+new file mode 100644
+index 0000000000..5ef51f71b6
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs
+@@ -0,0 +1,16 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-W24 mirror. EditMode proof-blocked-runner.</summary>
++    public class RegionalRoadsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual("disputed_border", RegionalRoads.EdgeSource);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs.meta
+new file mode 100644
+index 0000000000..3d49532a8b
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RegionalRoadsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5c9d649bbf174126e4e485187706a149
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs
+new file mode 100644
+index 0000000000..027038d099
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs
+@@ -0,0 +1,16 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-INT-02 mirror. EditMode proof-blocked-runner.</summary>
++    public class RoomPropsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual("blocked_pending", RoomProps.BlockedLicence);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs.meta
+new file mode 100644
+index 0000000000..4d1ee0447c
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RoomPropsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 3fd8565852d9019cfb04a4cf8a21c906
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs
+new file mode 100644
+index 0000000000..53e88e8d64
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs
+@@ -0,0 +1,18 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W12 mirror. EditMode proof-blocked-runner.</summary>
++    public class RuinsSettlementsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(6, RuinsSettlements.ExpectedSettlements);
++            Assert.AreEqual("trade", RuinsSettlements.ServiceForAnchorKind("trade_zone"));
++            Assert.IsNull(RuinsSettlements.ServiceForAnchorKind("unknown"));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs.meta
+new file mode 100644
+index 0000000000..d7a4a553ed
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/RuinsSettlementsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 53cad3c842ff66af1f17f2d8f8982231
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs
+new file mode 100644
+index 0000000000..955765c0a2
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-07 mirror. EditMode proof-blocked-runner.</summary>
++    public class ScatterInstancingTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(32, ScatterInstancing.StrideBytes);
++            Assert.AreEqual(8, ScatterInstancing.StrideFloats);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs.meta
+new file mode 100644
+index 0000000000..234dfde410
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/ScatterInstancingTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 927aee0f1e6ca86d64c8839fa9d61935
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs
+new file mode 100644
+index 0000000000..b5bb69504e
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs
+@@ -0,0 +1,16 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-W23 mirror. EditMode proof-blocked-runner.</summary>
++    public class StreetGridTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(5, StreetGrid.DefaultSpacingUnits);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs.meta
+new file mode 100644
+index 0000000000..cf2ec2d018
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/StreetGridTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: da832e675f501f39bec23118dec07f26
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs
+new file mode 100644
+index 0000000000..2a3bf004bc
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W13 mirror. EditMode proof-blocked-runner.</summary>
++    public class SunderingSettlementsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.AreEqual(8, SunderingSettlements.ExpectedSettlements);
++            Assert.AreEqual("fantasy", SunderingSettlements.LandFolder);
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs.meta
+new file mode 100644
+index 0000000000..57a1df9bcc
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/SunderingSettlementsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4c8e50c2ee9512b9749c9df7b97e4bc1
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs
+new file mode 100644
+index 0000000000..ef09f55710
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>WF-11 mirror. EditMode proof-blocked-runner.</summary>
++    public class WaterCoastsTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.IsTrue(WaterCoasts.InSwimVolume(0, 4.9, 0, -10, 10, -10, 10, 5, 2));
++            Assert.IsFalse(WaterCoasts.InSwimVolume(0, 500, 0, -10, 10, -10, 10, 5, 2));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs.meta
+new file mode 100644
+index 0000000000..192d384dd7
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WaterCoastsTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 29e0198a3c67052b7d8adf26d009e281
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs
+new file mode 100644
+index 0000000000..668b0d4bd0
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs
+@@ -0,0 +1,17 @@
++
++using Concordia.Aura;
++using NUnit.Framework;
++namespace Concordia.Tests
++{
++    /// <summary>CP-W26 mirror. EditMode proof-blocked-runner.</summary>
++    public class WildernessPoisTests
++    {
++        [Test] public void Mirror()
++        {
++
++            Assert.IsTrue(WildernessPois.IsRedacted(false));
++            Assert.IsFalse(WildernessPois.IsRedacted(true));
++
++        }
++    }
++}
+diff --git a/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs.meta b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs.meta
+new file mode 100644
+index 0000000000..391d862185
+--- /dev/null
++++ b/apps/concordia-living-world/unity-client/Assets/Concordia/Tests/EditMode/WildernessPoisTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4228708ba1094474f870f804aa581a2a
+diff --git a/scripts/concordia/cp-04-grok-quest-import.test.mjs b/scripts/concordia/cp-04-grok-quest-import.test.mjs
+new file mode 100644
+index 0000000000..be3f44964e
+--- /dev/null
++++ b/scripts/concordia/cp-04-grok-quest-import.test.mjs
+@@ -0,0 +1,60 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { importGrokQuests, classifyAuthoredQuests, validateQuestRow }
++  from "../../server/lib/concordia-grok-quest-import.js";
++import { readdirSync } from "node:fs";
++function questFiles(dir, prefix = "content/quests") {
++  const out = [];
++  for (const e of readdirSync(path.join(ROOT, dir),
++      { withFileTypes: true })) {
++    const rel = `${prefix}/${e.name}`;
++    if (e.isDirectory()) out.push(...questFiles(rel, rel));
++    else if (e.name.endsWith(".json"))
++      out.push({ path: rel, quests: JSON.parse(read(rel)) });
++  }
++  return out;
++}
++describe("CP-04 Grok side quests -> quest content", () => {
++  it("authored tree classified: 36 files / 123 quests, all valid, no dup ids", () => {
++    const files = questFiles("content/quests");
++    const out = classifyAuthoredQuests(files);
++    assert.equal(out.counts.files, 36);
++    assert.equal(out.counts.quests, 123);
++    assert.equal(out.counts.invalid, 0,
++      "every authored quest passes the importer schema");
++    assert.deepEqual(out.duplicates, []);
++    assert.equal(Object.values(out.bySource)
++      .reduce((a, b) => a + b, 0), 123);
++    assert.ok(out.bySource["sub-world:sovereign-ruins"] > 0);
++    assert.ok(out.bySource["sub-world:fantasy"] > 0);
++  });
++  it("CP-03 absent: import honest-empty; validator rejects bad TEST rows, accepts good", () => {
++    const empty = importGrokQuests(null);
++    assert.equal(empty.honestEmpty, true);
++    assert.match(empty.note, /NOT FOUND/);
++    assert.equal(importGrokQuests([]).counts.imported, 0);
++    const good = { id: "TEST_q1", title: "TEST",
++      objectives: [{ id: "o1", type: "talk_to" }] };
++    assert.equal(validateQuestRow(good).ok, true);
++    const out = importGrokQuests([good, good,
++      { id: "TEST_q2", title: "TEST",
++        objectives: [{ id: "o", type: "TEST_bogus" }] },
++      { title: "no id", objectives: [] }],
++      { sourceLabel: "TEST" });
++    assert.equal(out.counts.imported, 1);
++    assert.equal(out.counts.rejected, 3);
++    assert.match(out.rejected[0].problems.join(" "), /duplicate/);
++    assert.match(out.rejected[1].problems.join(" "), /unknown objective/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentGrokQuestImport, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.grokQuestImport': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-10-activity-density.test.mjs b/scripts/concordia/cp-10-activity-density.test.mjs
+new file mode 100644
+index 0000000000..c8f976ff1b
+--- /dev/null
++++ b/scripts/concordia/cp-10-activity-density.test.mjs
+@@ -0,0 +1,74 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { compileActivityDensity }
++  from "../../server/lib/concordia-activity-density.js";
++import { existsSync, readdirSync } from "node:fs";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const LANDS = ["concord-link-frontier", "crime", "cyber", "fantasy",
++  "lattice-crucible", "sere", "sovereign-ruins", "superhero", "tunya"];
++function landInput(land) {
++  const doc = JSON.parse(read(`${RES}/${land}/settlements.json`));
++  const missing = [];
++  const countFile = (rel, label) => {
++    if (!existsSync(path.join(ROOT, rel))) {
++      missing.push(`${label} absent (${rel})`); return null; }
++    return JSON.parse(read(rel)).length;
++  };
++  const questDir = `content/quests/sub-worlds/${land}`;
++  let quests = null;
++  if (existsSync(path.join(ROOT, questDir)))
++    quests = readdirSync(path.join(ROOT, questDir))
++      .filter((f) => f.endsWith(".json"))
++      .reduce((n, f) => n + JSON.parse(read(`${questDir}/${f}`)).length, 0);
++  else missing.push(`sub-world quests absent (${questDir})`);
++  return { land, settlements: doc.count,
++    territoryRadii: doc.settlements.map((s) => s.territoryRadius),
++    anchors: doc.settlements.reduce((n, s) => n + s.npcAnchors.length, 0),
++    npcs: countFile(`content/world/${land}/npcs.json`, "npcs"),
++    creatures: countFile(`content/world/${land}/creatures.json`, "creatures"),
++    quests, missingSources: missing };
++}
++describe("CP-10 activity density compiler", () => {
++  it("9 lands compile from real tree counts; 70 settlements reconcile", () => {
++    const out = compileActivityDensity(LANDS.map(landInput));
++    assert.equal(out.lands.length, 9);
++    assert.equal(out.totals.settlements, 70);
++    const ruins = out.lands.find((l) => l.land === "sovereign-ruins");
++    assert.equal(ruins.counts.settlements, 6);
++    assert.equal(ruins.counts.creatures, 3);
++    assert.ok(ruins.densities.npcs.perSettlement > 0);
++    assert.ok(ruins.territoryAreaUnits2 > 0);
++    // tunya/sere have no creatures.json: null + named, never zero-filled
++    for (const land of ["tunya", "sere"]) {
++      const row = out.lands.find((l) => l.land === land);
++      if (row.counts.creatures === null) {
++        assert.equal(row.densities.creatures, null);
++        assert.ok(row.missingSources.some((m) => /creatures/.test(m)));
++      }
++    }
++    assert.match(out.targetsBasis, /no plan 4\.11/);
++    for (const l of out.lands) assert.deepEqual(l.gaps, []);
++  });
++  it("caller targets labelled estimates; shortfalls and missing named", () => {
++    const out = compileActivityDensity(
++      [{ land: "TEST", settlements: 2, npcs: 3, quests: null,
++         missingSources: ["quests absent (TEST)"] }],
++      { targets: { npcs: 10, quests: 5 } });
++    assert.match(out.targetsBasis, /labelled estimates/);
++    assert.deepEqual(out.lands[0].gaps.map((g) => g.key),
++      ["npcs", "quests"]);
++    assert.equal(out.lands[0].gaps[0].shortfall, 7);
++    assert.match(out.lands[0].gaps[1].note, /not zero-filled/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentActivityDensity, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.activityDensity': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-int-02-room-props.test.mjs b/scripts/concordia/cp-int-02-room-props.test.mjs
+new file mode 100644
+index 0000000000..513c68ba24
+--- /dev/null
++++ b/scripts/concordia/cp-int-02-room-props.test.mjs
+@@ -0,0 +1,47 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { assignRoomProps } from "../../server/lib/concordia-room-props.js";
++import { generateInterior } from "../../server/lib/concordia-interior-grammar.js";
++const manifest = JSON.parse(read(
++  "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json"));
++const hubkit = manifest.rows.filter((r) => r.family === "hubkit");
++describe("CP-INT-02 room props dressing", () => {
++  it("real HubKit rows: assignments licence-preserved, counts reconcile, deterministic", () => {
++    const layout = generateInterior({ seed: 7,
++      roomKinds: ["bedroom", "tavern", "library", "forge"] }).layout;
++    const out = assignRoomProps(layout, hubkit);
++    assert.equal(out.counts.manifestRows, 796);
++    assert.equal(out.counts.reconciles, true);
++    assert.ok(out.counts.assigned > 0);
++    for (const a of out.assignments) {
++      assert.notEqual(a.license_class, "blocked_pending");
++      assert.ok(["furniture", "props"].includes(a.family));
++    }
++    assert.deepEqual(assignRoomProps(layout, hubkit), out);
++    for (const g of out.gaps) assert.match(g.reason, /no non-blocked/);
++  });
++  it("blocked_pending TEST row excluded even when it is the only match", () => {
++    const layout = { rooms: [{ roomId: "room-0", kind: "bedroom",
++      furniture: ["bed"] }] };
++    const out = assignRoomProps(layout, [
++      { path: "HubKit/wooden_bed.glb", license_class: "blocked_pending",
++        source: "TEST" }]);
++    assert.equal(out.counts.blockedExcluded, 1);
++    assert.equal(out.counts.assigned, 0); assert.equal(out.counts.gaps, 1);
++    const ok = assignRoomProps(layout, [
++      { path: "HubKit/wooden_bed.glb", license_class: "in_game_only",
++        source: "TEST" }]);
++    assert.equal(ok.assignments[0].license_class, "in_game_only");
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentRoomProps, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.roomProps': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-w12-ruins-settlements.test.mjs b/scripts/concordia/cp-w12-ruins-settlements.test.mjs
+new file mode 100644
+index 0000000000..e48eaa509f
+--- /dev/null
++++ b/scripts/concordia/cp-w12-ruins-settlements.test.mjs
+@@ -0,0 +1,46 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { buildLandSettlements, ruinsSettlements }
++  from "../../server/lib/concordia-ruins-settlements.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const doc = JSON.parse(read(`${RES}/sovereign-ruins/settlements.json`));
++const npcs = JSON.parse(read("content/world/sovereign-ruins/npcs.json"));
++describe("CP-W12 Sovereign Ruins 6 settlements", () => {
++  it("count 6 reconciles with CP-01 spec file; districts/services derive from anchors", () => {
++    const out = ruinsSettlements(doc.settlements, npcs);
++    assert.equal(out.ok, true, JSON.stringify(out.problems));
++    assert.equal(out.counts.settlements, 6);
++    assert.equal(out.counts.countReconciles, true);
++    assert.equal(out.counts.districts, 12); // 6 trade_zone + 6 lore_anchor
++    for (const s of out.settlements) {
++      assert.deepEqual(s.services, ["lore", "trade"], s.countryId);
++      assert.ok(s.capital && s.gate, s.countryId);
++      assert.equal(s.claim, "settlement spec data; not a placed scene");
++    }
++    // authored NPCs matched by faction (13 rows, 1 without faction_id)
++    assert.equal(out.counts.authoredNpcsMatched,
++      npcs.filter((n) => n.faction_id).length);
++    assert.equal(out.placement, "proof-blocked-runner");
++  });
++  it("short spec list is named missing, never padded; unknown anchor kind unmapped", () => {
++    const short = ruinsSettlements(doc.settlements.slice(0, 5), []);
++    assert.equal(short.ok, false); assert.match(short.missing[0], /expected 6/);
++    const odd = buildLandSettlements([{ countryId: "TEST_x", name: "TEST",
++      capital: { name: "T", x: 0, z: 0 }, gate: { id: "g" },
++      npcAnchors: [{ id: "a", name: "A", x: 1, z: 1, kind: "TEST_kind" }] }],
++      { expectedCount: 1 });
++    assert.deepEqual(odd.settlements[0].services, []);
++    assert.deepEqual(odd.settlements[0].unmappedAnchorKinds, ["TEST_kind"]);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentRuinsSettlements, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.ruinsSettlements': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-w13-sundering-settlements.test.mjs b/scripts/concordia/cp-w13-sundering-settlements.test.mjs
+new file mode 100644
+index 0000000000..64ad1c362d
+--- /dev/null
++++ b/scripts/concordia/cp-w13-sundering-settlements.test.mjs
+@@ -0,0 +1,44 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { sunderingSettlements, SUNDERING_LAND_FOLDER }
++  from "../../server/lib/concordia-sundering-settlements.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const doc = JSON.parse(read(`${RES}/fantasy/settlements.json`));
++const npcs = JSON.parse(read("content/world/fantasy/npcs.json"));
++const creatures = JSON.parse(read("content/world/fantasy/creatures.json"));
++describe("CP-W13 The Sundering 8 settlements", () => {
++  it("count 8 reconciles; canon folder is fantasy; services from anchors", () => {
++    assert.equal(SUNDERING_LAND_FOLDER, "fantasy");
++    const out = sunderingSettlements(doc.settlements, npcs, creatures);
++    assert.equal(out.ok, true, JSON.stringify(out.problems));
++    assert.equal(out.counts.settlements, 8);
++    assert.equal(out.counts.districts, 16);
++    assert.equal(out.counts.authoredNpcsMatched,
++      npcs.filter((n) => n.faction_id).length);
++    for (const s of out.settlements)
++      assert.deepEqual(s.services, ["lore", "trade"], s.countryId);
++  });
++  it("fauna scoped honestly: 5 authored fantasy rows, sundering-keyed sources named absent", () => {
++    const out = sunderingSettlements(doc.settlements, npcs, creatures);
++    assert.equal(out.fauna.authoredCount, creatures.length);
++    assert.equal(out.fauna.authoredCount, 5);
++    assert.deepEqual(out.fauna.sunderingKeyedSources, []);
++    assert.equal(out.fauna.missingSources.length, 3);
++    assert.ok(out.fauna.authoredFantasyCreatures
++      .every((c) => c.worldId === "fantasy"));
++    const empty = sunderingSettlements([], [], []);
++    assert.equal(empty.ok, false); assert.match(empty.missing[0], /expected 8/);
++    assert.equal(empty.fauna.authoredCount, 0);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentSunderingSettlements, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.sunderingSettlements': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-w21-capital-interiors.test.mjs b/scripts/concordia/cp-w21-capital-interiors.test.mjs
+new file mode 100644
+index 0000000000..f0da7b7b86
+--- /dev/null
++++ b/scripts/concordia/cp-w21-capital-interiors.test.mjs
+@@ -0,0 +1,44 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { capitalInteriorsPart1 }
++  from "../../server/lib/concordia-capital-interiors.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const ruins = JSON.parse(read(`${RES}/sovereign-ruins/settlements.json`));
++const fantasy = JSON.parse(read(`${RES}/fantasy/settlements.json`));
++describe("CP-W21 interiors capitals part 1 (S8)", () => {
++  it("first 8 of 14 real capitals get valid layout data; 6 named in part-2 queue", () => {
++    const out = capitalInteriorsPart1([ruins, fantasy]);
++    assert.deepEqual(out.counts,
++      { capitals: 14, part1: 8, part2Queued: 6, valid: 8 });
++    assert.equal(out.part2Queue.length, 6);
++    const ids = new Set([...out.interiors, ...out.part2Queue]
++      .map((i) => i.countryId));
++    assert.equal(ids.size, 14); // none dropped or duplicated
++    for (const i of out.interiors) {
++      assert.ok(i.capitalName, i.countryId);
++      assert.deepEqual(i.programme.districtRooms,
++        ["library", "market_stall"], i.countryId);
++      assert.equal(i.layout.label,
++        "generated-layout-data-not-placed-scene");
++      assert.ok(i.layout.rooms.length >= 4);
++    }
++    assert.equal(out.placement, "proof-blocked-editor");
++    assert.deepEqual(capitalInteriorsPart1([ruins, fantasy]), out);
++  });
++  it("empty input is honest empty, no capitals invented", () => {
++    const out = capitalInteriorsPart1([]);
++    assert.deepEqual(out.counts,
++      { capitals: 0, part1: 0, part2Queued: 0, valid: 0 });
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentCapitalInteriors, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.capitalInteriors': false/);
++  });
++});
+diff --git a/scripts/concordia/cp-w26-wilderness-pois.test.mjs b/scripts/concordia/cp-w26-wilderness-pois.test.mjs
+new file mode 100644
+index 0000000000..36404fc0a4
+--- /dev/null
++++ b/scripts/concordia/cp-w26-wilderness-pois.test.mjs
+@@ -0,0 +1,56 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { deriveWildernessPois }
++  from "../../server/lib/concordia-wilderness-pois.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const ruins = JSON.parse(read(`${RES}/sovereign-ruins/settlements.json`));
++const manifest = JSON.parse(read(
++  "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json"));
++const hubkit = manifest.rows.filter((r) => r.family === "hubkit");
++describe("CP-W26 wilderness POIs (a)", () => {
++  it("derives from real Ruins specs; undiscovered redacted; deterministic", () => {
++    const out = deriveWildernessPois(ruins.settlements,
++      { assetRows: hubkit });
++    assert.ok(out.counts.districtAnchors > 0);
++    assert.ok(out.counts.roadMidpointCandidates > 0);
++    assert.equal(out.counts.total, out.counts.districtAnchors
++      + out.counts.roadMidpointCandidates);
++    assert.equal(out.counts.discovered, 0);
++    for (const p of out.pois) {
++      assert.equal(p.discovered, false);
++      assert.equal(p.name, undefined); assert.equal(p.x, undefined);
++    }
++    assert.match(out.gaps[0], /no authored wilderness POI table/);
++    assert.deepEqual(deriveWildernessPois(ruins.settlements,
++      { assetRows: hubkit }), out);
++  });
++  it("discovered POI reveals authored anchor + licence-safe asset; blocked never assigned", () => {
++    const first = deriveWildernessPois(ruins.settlements).pois[0];
++    const out = deriveWildernessPois(ruins.settlements,
++      { discoveredIds: [first.poiId], assetRows: [
++        { path: "HubKit/TEST_rock.glb", license_class: "blocked_pending" },
++        ...hubkit] });
++    const shown = out.pois.find((p) => p.poiId === first.poiId);
++    assert.equal(shown.discovered, true);
++    assert.ok(Number.isFinite(shown.x));
++    if (shown.dressingAsset)
++      assert.notEqual(shown.dressingAsset.license_class, "blocked_pending");
++    const mid = deriveWildernessPois(ruins.settlements,
++      { discoveredIds: deriveWildernessPois(ruins.settlements).pois
++          .map((p) => p.poiId) }).pois
++      .find((p) => p.kind === "road-midpoint-candidate");
++    assert.equal(mid.name, null);
++    assert.match(mid.provenance, /unverified candidate/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ ContentWildernessPois, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.content\.wildernessPois': false/);
++  });
++});
+diff --git a/scripts/concordia/sy-c31-boss-presenter.test.mjs b/scripts/concordia/sy-c31-boss-presenter.test.mjs
+new file mode 100644
+index 0000000000..b9ea4211fc
+--- /dev/null
++++ b/scripts/concordia/sy-c31-boss-presenter.test.mjs
+@@ -0,0 +1,63 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { deriveBossBar, bossPhase, presenterTransition }
++  from "../../server/lib/concordia-boss-presenter.js";
++import { compileCreatures }
++  from "../../server/lib/concordia-creatures-compile.js";
++import { readdirSync } from "node:fs";
++describe("SY-C31 boss presenter + bar", () => {
++  it("boss registry honest-empty from real creature rows; null boss hidden named", () => {
++    const rows = [];
++    for (const land of readdirSync(path.join(ROOT, "content/world"),
++        { withFileTypes: true })) {
++      if (!land.isDirectory()) continue;
++      try { rows.push(...JSON.parse(read(
++        `content/world/${land.name}/creatures.json`))); } catch {}
++    }
++    const compiled = compileCreatures(rows);
++    assert.deepEqual(compiled.bosses, []);
++    const out = deriveBossBar({ boss: null });
++    assert.equal(out.visible, false);
++    assert.match(out.reason, /no authored boss flag/);
++  });
++  it("TEST boss: bar from server hp, phases only from supplied table", () => {
++    const boss = { id: "TEST_boss", name: "TEST Boss", hp: 250,
++      maxHp: 1000,
++      phases: [{ atFraction: 0.66, label: "TEST phase 2" },
++               { atFraction: 0.33, label: "TEST phase 3" }] };
++    const out = deriveBossBar({ boss, previousHp: 400 });
++    assert.equal(out.visible, true); assert.equal(out.fraction, 0.25);
++    assert.equal(out.ghostFraction, 0.4);
++    assert.equal(out.phase.phaseIndex, 2);
++    assert.equal(out.phase.label, "TEST phase 3");
++    const noPhases = deriveBossBar({ boss: { ...boss, phases: null } });
++    assert.equal(noPhases.phase.phaseIndex, 0);
++    assert.match(noPhases.phase.note, /none invented/);
++    assert.equal(bossPhase(boss.phases, 0.9).phaseIndex, 0);
++    assert.equal(deriveBossBar({ boss: { ...boss, hp: 0 } }).state,
++      "defeated");
++    assert.equal(deriveBossBar({ boss: { id: "TEST_x" } }).reason
++      .startsWith("no-server-hp"), true);
++  });
++  it("presenter state machine legal/illegal transitions", () => {
++    assert.deepEqual(presenterTransition("hidden", "show"),
++      { ok: true, state: "intro" });
++    assert.equal(presenterTransition("intro", "introDone").state, "active");
++    assert.equal(presenterTransition("active", "phaseCrossed").state,
++      "phase-change");
++    assert.equal(presenterTransition("active", "hpZero").state, "defeated");
++    assert.equal(presenterTransition("defeated", "show").ok, false);
++    assert.equal(presenterTransition("hidden", "hpZero").ok, false);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ HudBossPresenter, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.hud\.bossPresenter': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-06-hlod-bake.mjs b/scripts/concordia/wf-06-hlod-bake.mjs
+new file mode 100644
+index 0000000000..bc489b9bd0
+--- /dev/null
++++ b/scripts/concordia/wf-06-hlod-bake.mjs
+@@ -0,0 +1,21 @@
++
++// WF-06 HLOD/impostor bake — DRY-RUN ONLY. Prints the bake plan
++// derived from the real asset manifest; refuses to execute a bake.
++// The actual Unity batchmode/editor bake is proof-blocked-editor
++// (Ramaj's editor seat); no baked asset is produced or claimed here.
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { buildHlodCatalog, hlodBakePlan }
++  from "../../server/lib/concordia-hlod-impostor.js";
++if (process.argv.includes("--execute")) {
++  console.error("REFUSED: bake execution is proof-blocked-editor; dry-run only.");
++  process.exit(2);
++}
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const manifest = JSON.parse(fs.readFileSync(path.join(root,
++  "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json"), "utf8"));
++const rows = manifest.rows.filter((r) =>
++  ["hubkit", "models/organic", "freepacks/nature"].includes(r.family));
++const catalog = buildHlodCatalog(rows);
++console.log(JSON.stringify({ counts: catalog.counts, byTier: catalog.byTier,
++  plan: hlodBakePlan(catalog, { land: process.argv[2] ?? null }) }, null, 2));
+diff --git a/scripts/concordia/wf-06-hlod-impostor.test.mjs b/scripts/concordia/wf-06-hlod-impostor.test.mjs
+new file mode 100644
+index 0000000000..97e990c52f
+--- /dev/null
++++ b/scripts/concordia/wf-06-hlod-impostor.test.mjs
+@@ -0,0 +1,48 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { buildHlodCatalog, hlodBakePlan, hlodTier }
++  from "../../server/lib/concordia-hlod-impostor.js";
++const manifest = JSON.parse(read(
++  "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json"));
++const rows = manifest.rows.filter((r) =>
++  ["hubkit", "models/organic", "freepacks/nature"].includes(r.family));
++describe("WF-06 HLOD + impostor bake (headless)", () => {
++  it("catalog over real rows reconciles; blocked excluded; impostor rule scoped", () => {
++    const out = buildHlodCatalog(rows);
++    assert.equal(out.counts.reconciles, true);
++    assert.equal(out.counts.rows, rows.length);
++    assert.ok(out.counts.impostorCandidates > 0);
++    for (const c of out.catalog) {
++      assert.notEqual(c.license_class, "blocked_pending");
++      if (c.impostorCandidate)
++        assert.ok(["freepacks/nature", "models/organic"].includes(c.family));
++      assert.match(c.claim, /not a baked/);
++    }
++    const plan = hlodBakePlan(out, { land: "sovereign-ruins" });
++    assert.equal(plan.dryRun, true);
++    assert.ok(plan.jobs.every((j) => j.executes === false));
++    assert.equal(plan.jobs.reduce((n, j) => n + j.assets, 0),
++      out.counts.catalogued);
++  });
++  it("tier basis honest: lod_tier verbatim, byte bands labelled estimate, blocked TEST excluded", () => {
++    assert.deepEqual(hlodTier({ lod_tier: "lods", bytes: 10 }),
++      { tier: "lods", basis: "manifest lod_tier" });
++    assert.match(hlodTier({ bytes: 10 }).basis, /tuning-pending/);
++    const out = buildHlodCatalog([{ path: "x/TEST_tree.glb",
++      family: "freepacks/nature", license_class: "blocked_pending",
++      bytes: 10 }]);
++    assert.equal(out.counts.catalogued, 0);
++    assert.equal(out.counts.excludedBlocked, 1);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldHlodImpostor, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.hlodImpostor': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-07-scatter-instancing.test.mjs b/scripts/concordia/wf-07-scatter-instancing.test.mjs
+new file mode 100644
+index 0000000000..1a18c283a1
+--- /dev/null
++++ b/scripts/concordia/wf-07-scatter-instancing.test.mjs
+@@ -0,0 +1,44 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { buildScatter, INSTANCE_LAYOUT }
++  from "../../server/lib/concordia-scatter-instancing.js";
++const manifest = JSON.parse(read(
++  "apps/concordia-living-world/unity-client/ASSET_MANIFEST.json"));
++const organic = manifest.rows.filter((r) => r.family === "models/organic");
++describe("WF-07 GPU-instanced scatter (headless)", () => {
++  it("flora-only scatter from CP-06 table; buffer layout packs exactly; deterministic", () => {
++    const out = buildScatter(organic);
++    assert.equal(out.counts.organicRows, 125);
++    assert.equal(out.counts.ruled + out.counts.reasonedOut, 125);
++    assert.ok(out.counts.floraRows > 0);
++    assert.equal(out.counts.instances, out.counts.floraRows * 16);
++    assert.equal(out.buffer.length,
++      out.counts.instances * INSTANCE_LAYOUT.strideFloats);
++    assert.equal(out.counts.bufferBytes,
++      out.counts.instances * INSTANCE_LAYOUT.strideBytes);
++    for (const inst of out.instances) {
++      assert.ok(out.species.includes(inst.stem));
++      assert.notEqual(inst.license_class, "blocked_pending");
++      assert.ok(!/^(mon|faun)_/.test(inst.stem));
++    }
++    const again = buildScatter(organic);
++    assert.deepEqual([...again.buffer], [...out.buffer]);
++    assert.match(out.densityNote, /tuning-pending/);
++    assert.equal(out.render, "proof-blocked-editor");
++  });
++  it("empty input honest empty buffer", () => {
++    const out = buildScatter([]);
++    assert.equal(out.counts.instances, 0); assert.equal(out.buffer.length, 0);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldScatterInstancing, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.scatterInstancing': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-08-nav-bake.mjs b/scripts/concordia/wf-08-nav-bake.mjs
+new file mode 100644
+index 0000000000..86628e0068
+--- /dev/null
++++ b/scripts/concordia/wf-08-nav-bake.mjs
+@@ -0,0 +1,15 @@
++
++// WF-08 per-tile NavMesh bake — DRY-RUN ONLY. Prints the nav tile
++// graph derived from real server height samples; refuses to bake.
++// Editor NavMesh bake is proof-blocked-editor; no navmesh produced.
++import { buildNavTileGraph } from "../../server/lib/concordia-nav-tiles.js";
++import { sampleRenderedHeight } from "../../server/lib/world-terrain.js";
++if (process.argv.includes("--execute")) {
++  console.error("REFUSED: NavMesh bake is proof-blocked-editor; dry-run only.");
++  process.exit(2);
++}
++const g = buildNavTileGraph({ heightAt: sampleRenderedHeight });
++console.log(JSON.stringify({ counts: g.counts, baked: g.baked,
++  claim: g.claim, tiles: g.tiles.map((t) => ({ id: t.id,
++    walkable: t.walkable,
++    walkableFraction: Number(t.walkableFraction.toFixed(3)) })) }, null, 2));
+diff --git a/scripts/concordia/wf-08-nav-tiles.test.mjs b/scripts/concordia/wf-08-nav-tiles.test.mjs
+new file mode 100644
+index 0000000000..e3185a53c1
+--- /dev/null
++++ b/scripts/concordia/wf-08-nav-tiles.test.mjs
+@@ -0,0 +1,45 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { buildNavTileGraph, navPath }
++  from "../../server/lib/concordia-nav-tiles.js";
++import { sampleRenderedHeight }
++  from "../../server/lib/world-terrain.js";
++describe("WF-08 per-tile NavMesh (headless graph)", () => {
++  it("real server height samples: 16 tiles, fractions in [0,1], baked false", () => {
++    const g = buildNavTileGraph({ heightAt: sampleRenderedHeight });
++    assert.equal(g.ok, true); assert.equal(g.counts.tiles, 16);
++    assert.equal(g.baked, false); assert.match(g.claim, /NOT a baked/);
++    for (const t of g.tiles) {
++      assert.ok(t.walkableFraction >= 0 && t.walkableFraction <= 1);
++      assert.ok(t.heightMax >= t.heightMin);
++    }
++    assert.match(g.thresholds.note, /tuning-pending/);
++    const p = navPath(g, "t0_0", "t3_3");
++    if (p.ok) { assert.equal(p.path[0], "t0_0");
++      assert.equal(p.path[p.path.length - 1], "t3_3");
++      assert.equal(p.costM, (p.path.length - 1) * 512); }
++    else assert.match(p.reason, /unreachable/); // honest either way
++  });
++  it("TEST flat land fully connected; TEST cliff wall disconnects honestly", () => {
++    const flat = buildNavTileGraph({ heightAt: () => 10 });
++    assert.equal(flat.counts.walkable, 16);
++    const p = navPath(flat, "t0_0", "t3_3");
++    assert.equal(p.ok, true); assert.equal(p.costM, 6 * 512);
++    // TEST: steep ramp across middle tiles (slope 2 > 0.6 threshold)
++    const cliff = buildNavTileGraph({
++      heightAt: (x) => (x > -512 && x < 512 ? 500 + (x + 512) * 2 : 10) });
++    assert.ok(cliff.counts.walkable < 16);
++    assert.equal(buildNavTileGraph({}).ok, false);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldNavTiles, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.navTiles': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-11-water-coasts.test.mjs b/scripts/concordia/wf-11-water-coasts.test.mjs
+new file mode 100644
+index 0000000000..ffcbae6376
+--- /dev/null
++++ b/scripts/concordia/wf-11-water-coasts.test.mjs
+@@ -0,0 +1,44 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { deriveWater, inSwimVolume }
++  from "../../server/lib/concordia-water-coasts.js";
++import { sampleRenderedHeight }
++  from "../../server/lib/world-terrain.js";
++describe("WF-11 water/rivers/coasts (headless)", () => {
++  it("real height samples at labelled TEST level: counts reconcile, coast+flow derive", () => {
++    // TEST water level 5m: estimate for derivation proof, not canon.
++    const out = deriveWater({ heightAt: sampleRenderedHeight,
++      waterLevelM: 5 });
++    assert.equal(out.ok, true);
++    assert.equal(out.counts.reconciles, true);
++    assert.ok(out.counts.waterCells > 0, "river-low samples exist");
++    assert.ok(out.counts.coastCells > 0);
++    assert.ok(out.swimVolumes.length >= 1);
++    for (const f of out.flow) assert.ok(f.toHeightM < f.fromHeightM);
++    for (const c of out.coast) assert.ok(c.heightM >= 5);
++    assert.match(out.waterLevelBasis, /estimate/);
++    assert.equal(out.editorLook, "proof-blocked-editor");
++    const v = out.swimVolumes[0];
++    assert.equal(inSwimVolume(out.swimVolumes,
++      (v.minX + v.maxX) / 2, v.surfaceY - 0.1, (v.minZ + v.maxZ) / 2), true);
++    assert.equal(inSwimVolume(out.swimVolumes, 0, 500, 0), false);
++  });
++  it("no level / no samples = refused, nothing invented; TEST dry land honest empty", () => {
++    assert.equal(deriveWater({ heightAt: sampleRenderedHeight }).ok, false);
++    assert.equal(deriveWater({ waterLevelM: 5 }).ok, false);
++    const dry = deriveWater({ heightAt: () => 100, waterLevelM: 5 });
++    assert.equal(dry.counts.waterCells, 0);
++    assert.deepEqual(dry.swimVolumes, []);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldWaterCoasts, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.waterCoasts': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-w23-street-grid.test.mjs b/scripts/concordia/wf-w23-street-grid.test.mjs
+new file mode 100644
+index 0000000000..808cbe8548
+--- /dev/null
++++ b/scripts/concordia/wf-w23-street-grid.test.mjs
+@@ -0,0 +1,40 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { streetGrid } from "../../server/lib/concordia-street-grid.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const ruins = JSON.parse(read(`${RES}/sovereign-ruins/settlements.json`));
++const fantasy = JSON.parse(read(`${RES}/fantasy/settlements.json`));
++describe("WF-W23 street-grid generator", () => {
++  it("all 14 real settlements: connected grid inside territory, anchors snapped", () => {
++    for (const spec of [...ruins.settlements, ...fantasy.settlements]) {
++      const g = streetGrid(spec);
++      assert.equal(g.ok, true, spec.countryId);
++      assert.equal(g.connectivity.connected, true, spec.countryId);
++      assert.ok(g.counts.nodes > 10, spec.countryId);
++      for (const n of g.nodes)
++        assert.ok(Math.hypot(n.x - spec.capital.x, n.z - spec.capital.z)
++          <= spec.territoryRadius + 1e-9, spec.countryId);
++      assert.equal(g.anchors.length, spec.npcAnchors.length);
++      assert.ok(g.gateSnap.nodeId);
++      assert.deepEqual(streetGrid(spec), g); // deterministic
++    }
++  });
++  it("missing spec fields refused; spacing labelled estimate", () => {
++    assert.equal(streetGrid({}).ok, false);
++    assert.equal(streetGrid(ruins.settlements[0],
++      { spacingUnits: 0 }).ok, false);
++    assert.match(streetGrid(ruins.settlements[0]).spacingBasis,
++      /tuning-pending/);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldStreetGrid, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.streetGrid': false/);
++  });
++});
+diff --git a/scripts/concordia/wf-w24-regional-roads.test.mjs b/scripts/concordia/wf-w24-regional-roads.test.mjs
+new file mode 100644
+index 0000000000..c8fe4ae299
+--- /dev/null
++++ b/scripts/concordia/wf-w24-regional-roads.test.mjs
+@@ -0,0 +1,60 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs"; import path from "node:path";
++import { fileURLToPath } from "node:url";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
++const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
++const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
++
++import { regionalRoadGraph, roadPath, unreachablePairs }
++  from "../../server/lib/concordia-regional-roads.js";
++const RES = "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/World";
++const ruins = JSON.parse(read(`${RES}/sovereign-ruins/settlements.json`));
++const fantasy = JSON.parse(read(`${RES}/fantasy/settlements.json`));
++describe("WF-W24 regional roads (a)", () => {
++  it("edges only from declared neighbourRoads; Dijkstra path cost = edge sum", () => {
++    for (const doc of [ruins, fantasy]) {
++      const g = regionalRoadGraph(doc.settlements);
++      const declared = doc.settlements.reduce(
++        (n, s) => n + s.neighbourRoads.length, 0);
++      assert.equal(g.counts.declaredEdges, declared, doc.land);
++      assert.equal(g.counts.unknownTargets, 0, doc.land);
++      const ids = doc.settlements.map((s) => s.countryId);
++      const p = roadPath(g, ids[0], ids[ids.length - 1],
++        { speedUnitsPerHour: 10 });
++      if (p.ok) {
++        let sum = 0;
++        for (let i = 0; i + 1 < p.path.length; i++) {
++          const e = g.edges.find((x) =>
++            (x.from === p.path[i] && x.to === p.path[i + 1])
++            || (x.to === p.path[i] && x.from === p.path[i + 1]));
++          assert.ok(e, `${p.path[i]}->${p.path[i + 1]} declared`);
++          sum += e.distanceUnits;
++        }
++        assert.ok(Math.abs(sum - p.distanceUnits) < 1e-9);
++        assert.match(p.travelEstimate.basis, /estimate/);
++      } else assert.match(p.reason, /unreachable|no declared/);
++      // unreachable list consistent with roadPath verdicts
++      for (const [a, b] of unreachablePairs(g))
++        assert.equal(roadPath(g, a, b).ok, false);
++    }
++  });
++  it("TEST isolated settlement: unreachable named, no road invented", () => {
++    const g = regionalRoadGraph([
++      { countryId: "TEST_a", capital: { name: "A", x: 0, z: 0 },
++        neighbourRoads: [{ to: "TEST_b", source: "disputed_border" }] },
++      { countryId: "TEST_b", capital: { name: "B", x: 3, z: 4 },
++        neighbourRoads: [] },
++      { countryId: "TEST_c", capital: { name: "C", x: 9, z: 9 },
++        neighbourRoads: [] }]);
++    assert.deepEqual(g.asymmetric, [{ from: "TEST_a", to: "TEST_b" }]);
++    assert.equal(roadPath(g, "TEST_a", "TEST_b").distanceUnits, 5);
++    assert.equal(roadPath(g, "TEST_a", "TEST_c").ok, false);
++    assert.equal(roadPath(g, "TEST_a", "TEST_b").travelEstimate, null);
++  });
++
++  it("flag off pinned in C# defaults + hello advertisement", () => {
++    assert.match(read(path.join(U, "Scripts/Aura/ConcordiaFlags.cs")), /\{ WorldRegionalRoads, false \}/);
++    assert.match(read("server/lib/unity-bridge.js"), /'cf\.world\.regionalRoads': false/);
++  });
++});
+diff --git a/server/lib/concordia-activity-density.js b/server/lib/concordia-activity-density.js
+new file mode 100644
+index 0000000000..02508d45ec
+--- /dev/null
++++ b/server/lib/concordia-activity-density.js
+@@ -0,0 +1,56 @@
++
++// CP-10 activity density compiler. Compiles REAL per-land counts
++// handed in from tree sources (CP-01 settlements, authored NPC /
++// quest / creature files) into densities: per settlement and per
++// authored territory area (sum of pi*r^2 over spec territoryRadius,
++// authored units). Density TARGETS: no plan section 4.11 target
++// table exists in tree (searched), so targets are caller-supplied
++// labelled estimates only — with none supplied, no gap verdict is
++// fabricated. Missing sources per land are named by the caller and
++// carried through, never zero-filled silently: a null count stays
++// null with its missing-source note. Behind
++// cf.content.activityDensity (default OFF).
++export function compileActivityDensity(lands = [],
++    { targets = null } = {}) {
++  const rows = (Array.isArray(lands) ? lands : []).map((land) => {
++    const settlements = land.settlements ?? null;
++    const area = Array.isArray(land.territoryRadii)
++      ? land.territoryRadii.reduce((sum, r) =>
++          sum + Math.PI * r * r, 0) : null;
++    const density = (count) => count === null || count === undefined
++      ? null : {
++          perSettlement: settlements ? count / settlements : null,
++          per1000AreaUnits: area ? count / area * 1000 : null };
++    const counts = { settlements,
++      npcs: land.npcs ?? null, quests: land.quests ?? null,
++      creatures: land.creatures ?? null, anchors: land.anchors ?? null };
++    const gaps = [];
++    if (targets) for (const [key, target] of Object.entries(targets)) {
++      const actual = counts[key];
++      if (actual === null || actual === undefined)
++        gaps.push({ key, target, actual: null,
++          note: "source missing; gap not computable, not zero-filled" });
++      else if (actual < target)
++        gaps.push({ key, target, actual, shortfall: target - actual });
++    }
++    return { land: land.land, counts,
++      territoryAreaUnits2: area,
++      densities: { npcs: density(counts.npcs),
++        quests: density(counts.quests),
++        creatures: density(counts.creatures),
++        anchors: density(counts.anchors) },
++      missingSources: land.missingSources ?? [], gaps };
++  }).sort((a, b) => String(a.land).localeCompare(String(b.land)));
++  const sum = (key) => rows.reduce((n, r) =>
++    n + (r.counts[key] ?? 0), 0);
++  return { lands: rows,
++    totals: { settlements: sum("settlements"), npcs: sum("npcs"),
++      quests: sum("quests"), creatures: sum("creatures"),
++      anchors: sum("anchors"),
++      landsWithMissingSources: rows
++        .filter((r) => r.missingSources.length).length },
++    targetsBasis: targets
++      ? "caller-supplied labelled estimates (no plan 4.11 target table in tree)"
++      : "no targets supplied; no gap verdict fabricated (no plan 4.11 target table in tree)",
++    provenance: "compiled from tree counts handed in; null stays null with missing-source note" };
++}
+diff --git a/server/lib/concordia-boss-presenter.js b/server/lib/concordia-boss-presenter.js
+new file mode 100644
+index 0000000000..7a3127ad36
+--- /dev/null
++++ b/server/lib/concordia-boss-presenter.js
+@@ -0,0 +1,62 @@
++
++// SY-C31 boss presenter + bar. The bar derives ONLY from
++// server-supplied hp/maxHp via the SY-C14 health-bar derivation;
++// phases come ONLY from a server-supplied phase table
++// ([{atFraction, label}] descending thresholds) — with no table the
++// encounter is honestly single-phase, no phase boundaries invented.
++// Boss registry reality (B10 CP-05): no authored creature row
++// carries a boss flag and Meshy bosses are licence-blocked, so a
++// null boss presents hidden with that named reason. Presenter is a
++// pure state machine (hidden/intro/active/phase-change/defeated);
++// rendering is runner work and SY-C24 is the cross-lane editor dep
++// (proof-blocked-runner). Behind cf.hud.bossPresenter (default OFF).
++import { deriveHealthBar } from "./concordia-health-bar.js";
++export function bossPhase(phases, fraction) {
++  if (!Array.isArray(phases) || !phases.length)
++    return { phaseIndex: 0, label: null,
++      note: "no server phase table; single-phase, none invented" };
++  const sorted = [...phases]
++    .filter((p) => Number.isFinite(p?.atFraction))
++    .sort((a, b) => b.atFraction - a.atFraction);
++  let idx = 0;
++  for (const p of sorted) if (fraction <= p.atFraction) idx++;
++  return { phaseIndex: idx,
++    label: idx > 0 ? sorted[idx - 1].label ?? null : null,
++    phaseCount: sorted.length + 1 };
++}
++export function deriveBossBar({ boss = null, previousHp = null } = {}) {
++  if (!boss)
++    return { visible: false, state: "hidden",
++      reason: "no-boss: no authored boss flag in creature rows (CP-05); Meshy bosses licence-blocked; none invented" };
++  const bar = deriveHealthBar({ hp: boss.hp, maxHp: boss.maxHp,
++    previousHp, showAtFull: true });
++  if (!bar.visible && bar.reason === "no-server-hp")
++    return { visible: false, state: "hidden",
++      reason: "no-server-hp: boss hp never estimated client-side",
++      bossId: boss.id ?? null };
++  if (bar.fraction === 0)
++    return { visible: false, state: "defeated", fraction: 0,
++      bossId: boss.id ?? null, name: boss.name ?? null };
++  const phase = bossPhase(boss.phases, bar.fraction);
++  return { visible: true, state: "active", bossId: boss.id ?? null,
++    name: boss.name ?? null, fraction: bar.fraction,
++    ghostFraction: bar.ghostFraction, label: bar.label, phase,
++    crossLane: "SY-C24 editor presentation; runner render proof-blocked-runner" };
++}
++const TRANSITIONS = Object.freeze({
++  hidden: ["intro", "hidden"],
++  intro: ["active", "hidden"],
++  active: ["active", "phase-change", "defeated", "hidden"],
++  "phase-change": ["active", "defeated", "hidden"],
++  defeated: ["hidden"] });
++export function presenterTransition(state, event) {
++  const next = { show: state === "hidden" ? "intro" : state,
++    introDone: "active", phaseCrossed: "phase-change",
++    phaseDone: "active", hpZero: "defeated", hide: "hidden",
++    tick: state }[event];
++  if (next === undefined)
++    return { ok: false, reason: `unknown event ${event}`, state };
++  if (!(TRANSITIONS[state] ?? []).includes(next))
++    return { ok: false, reason: `illegal ${state} -> ${next}`, state };
++  return { ok: true, state: next };
++}
+diff --git a/server/lib/concordia-capital-interiors.js b/server/lib/concordia-capital-interiors.js
+new file mode 100644
+index 0000000000..fffaf22097
+--- /dev/null
++++ b/server/lib/concordia-capital-interiors.js
+@@ -0,0 +1,64 @@
++
++// CP-W21 interiors, capitals part 1 (S8). Capitals are the real
++// CP-01 settlement specs of Sovereign Ruins + The Sundering
++// (fantasy), ordered by land then preferredVisitOrder; part 1 is
++// the first 8, the rest are named as the part-2 queue (not dropped).
++// Room programme derivation rule (stated, generated — not authored):
++// city_hall blueprint room types (building-interiors.js) form the
++// civic core; each district anchor kind adds its room kind
++// (trade_zone -> market_stall, lore_anchor -> library). Layouts come
++// from the CP-INT-01 grammar (template dimensions/furniture only).
++// Layout DATA only; editor placement is proof-blocked-editor.
++// Behind cf.content.capitalInteriors (default OFF).
++import { generateInterior, validateInterior }
++  from "./concordia-interior-grammar.js";
++import { BUILDING_ROOM_BLUEPRINTS } from "./building-interiors.js";
++export const ANCHOR_ROOM = Object.freeze({
++  trade_zone: "market_stall", lore_anchor: "library" });
++function seedFor(id) {
++  let h = 0x811c9dc5;
++  for (const ch of String(id)) { h ^= ch.charCodeAt(0);
++    h = Math.imul(h, 0x01000193) >>> 0; }
++  return h >>> 0;
++}
++export function capitalInteriorsPart1(landDocs = [], partSize = 8) {
++  const capitals = [];
++  for (const doc of landDocs)
++    for (const s of doc?.settlements ?? [])
++      capitals.push({ land: doc.land ?? s.land, spec: s });
++  capitals.sort((a, b) => String(a.land).localeCompare(String(b.land))
++    || (a.spec.preferredVisitOrder ?? 999)
++       - (b.spec.preferredVisitOrder ?? 999)
++    || String(a.spec.countryId).localeCompare(String(b.spec.countryId)));
++  const part1 = capitals.slice(0, partSize);
++  const queue = capitals.slice(partSize);
++  const interiors = part1.map(({ land, spec }) => {
++    const civic = (BUILDING_ROOM_BLUEPRINTS.city_hall ?? [])
++      .map((r) => r.room_type);
++    const districtRooms = [...new Set((spec.npcAnchors ?? [])
++      .map((a) => ANCHOR_ROOM[a.kind]).filter(Boolean))].sort();
++    const unmapped = [...new Set((spec.npcAnchors ?? [])
++      .map((a) => a.kind).filter((k) => !ANCHOR_ROOM[k]))];
++    const roomKinds = [...civic, ...districtRooms];
++    const gen = generateInterior(
++      { seed: seedFor(spec.countryId), roomKinds });
++    return { countryId: spec.countryId, land,
++      capitalName: spec.capital?.name ?? null,
++      programme: { civicCore: civic, districtRooms,
++        unmappedAnchorKinds: unmapped,
++        rule: "city_hall blueprint + anchor-kind rooms; generated programme, not authored" },
++      layout: gen.ok ? gen.layout : null,
++      validation: gen.ok ? (() => { const v = validateInterior(gen.layout);
++          return { ok: v.valid, problems: v.problems, counts: v.counts }; })()
++        : { ok: false, problems: [gen.reason] },
++      claim: "interior layout data; not placed in editor" };
++  });
++  return { interiors,
++    part2Queue: queue.map(({ land, spec }) =>
++      ({ countryId: spec.countryId, land,
++         capitalName: spec.capital?.name ?? null })),
++    counts: { capitals: capitals.length, part1: interiors.length,
++      part2Queued: queue.length,
++      valid: interiors.filter((i) => i.validation.ok).length },
++    placement: "proof-blocked-editor" };
++}
+diff --git a/server/lib/concordia-grok-quest-import.js b/server/lib/concordia-grok-quest-import.js
+new file mode 100644
+index 0000000000..53d79f6227
+--- /dev/null
++++ b/server/lib/concordia-grok-quest-import.js
+@@ -0,0 +1,74 @@
++
++// CP-04 Grok side quests -> quest content. CP-03 Grok slices are
++// NOT FOUND in tree (B3 finding, carried), so this ships the
++// importer/validator ready to receive them plus a classification of
++// the authored quests already in tree — and an honest-empty import.
++// NO quest content is invented here. Validation schema derives from
++// the authored corpus: required id/title/objectives, objective
++// types observed in real quest files (unknown types named, rows
++// rejected, never silently coerced). Behind
++// cf.content.grokQuestImport (default OFF).
++export const AUTHORED_OBJECTIVE_TYPES = Object.freeze([
++  "talk_to", "reach_location", "interact", "deliver", "observe",
++  "any_of", "gather", "talk_to_npc", "travel", "macro",
++  "stealth_traverse", "rsvp_event", "attend_event", "craft", "cook",
++  "consume", "defeat", "tame", "time_window"]);
++export function validateQuestRow(row) {
++  const problems = [];
++  if (!row?.id) problems.push("missing id");
++  if (!row?.title) problems.push("missing title");
++  if (!Array.isArray(row?.objectives) || !row.objectives.length)
++    problems.push("missing objectives");
++  else for (const o of row.objectives) {
++    if (!o?.id) problems.push("objective missing id");
++    if (!AUTHORED_OBJECTIVE_TYPES.includes(o?.type))
++      problems.push(`unknown objective type: ${o?.type ?? "(none)"}`);
++  }
++  return { ok: problems.length === 0, problems };
++}
++export function importGrokQuests(rows, { sourceLabel = null } = {}) {
++  if (!Array.isArray(rows) || rows.length === 0)
++    return { imported: [], rejected: [], honestEmpty: true,
++      source: sourceLabel,
++      note: "CP-03 Grok slices NOT FOUND in tree; import honest-empty, no quest content invented",
++      counts: { received: 0, imported: 0, rejected: 0 } };
++  const seen = new Set(), imported = [], rejected = [];
++  for (const row of rows) {
++    const v = validateQuestRow(row);
++    if (row?.id && seen.has(row.id))
++      v.problems.push(`duplicate id: ${row.id}`), v.ok = false;
++    if (row?.id) seen.add(row.id);
++    if (v.ok) imported.push({ id: row.id, title: row.title,
++      objectives: row.objectives.length,
++      provenance: sourceLabel ?? "grok-import" });
++    else rejected.push({ id: row?.id ?? null, problems: v.problems });
++  }
++  return { imported, rejected, honestEmpty: false, source: sourceLabel,
++    counts: { received: rows.length, imported: imported.length,
++      rejected: rejected.length } };
++}
++/** Classify authored quest files already in tree by source path. */
++export function classifyAuthoredQuests(files = []) {
++  // files: [{ path, quests: [...] }] read by caller from content/quests
++  const bySource = {}, objectiveTypes = {}, ids = new Set();
++  const duplicates = []; let total = 0, invalid = 0;
++  for (const f of files) {
++    const source = f.path.includes("/sub-worlds/")
++      ? `sub-world:${f.path.split("/sub-worlds/")[1].split("/")[0]}`
++      : "root";
++    const quests = Array.isArray(f.quests) ? f.quests : [];
++    bySource[source] = (bySource[source] ?? 0) + quests.length;
++    for (const q of quests) {
++      total++;
++      if (q?.id && ids.has(q.id)) duplicates.push(q.id);
++      if (q?.id) ids.add(q.id);
++      if (!validateQuestRow(q).ok) invalid++;
++      for (const o of q?.objectives ?? [])
++        objectiveTypes[o.type] = (objectiveTypes[o.type] ?? 0) + 1;
++    }
++  }
++  return { bySource, objectiveTypes, duplicates,
++    counts: { files: files.length, quests: total, invalid,
++      sources: Object.keys(bySource).length },
++    provenance: "authored content/quests files only; classification, no new content" };
++}
+diff --git a/server/lib/concordia-hlod-impostor.js b/server/lib/concordia-hlod-impostor.js
+new file mode 100644
+index 0000000000..101f11946a
+--- /dev/null
++++ b/server/lib/concordia-hlod-impostor.js
+@@ -0,0 +1,62 @@
++
++// WF-06 HLOD + impostor bake (headless half). Catalog derivation
++// over real ASSET_MANIFEST rows handed in: tier from the row's own
++// lod_tier (rows carrying "_lods" companions are tier "lods-present"),
++// otherwise a byte-size band labelled tuning-pending. Impostor
++// candidates: nature/organic-flora families by stated rule (distant
++// vegetation impostors), never characters/creatures. blocked_pending
++// rows are excluded from bake jobs and counted — classification
++// never upgrades licence. The bake PLAN is data + a dry-run script
++// (scripts/concordia/wf-06-hlod-bake.mjs); running the bake in the
++// Unity editor/batchmode is proof-blocked-editor. No baked asset is
++// claimed. Behind cf.world.hlodImpostor (default OFF).
++export const IMPOSTOR_FAMILIES = Object.freeze(
++  ["freepacks/nature", "models/organic"]);
++export function hlodTier(row) {
++  if (row?.lod_tier) return { tier: row.lod_tier, basis: "manifest lod_tier" };
++  const bytes = Number.isFinite(row?.bytes) ? row.bytes : null;
++  if (bytes === null) return { tier: "unknown-size", basis: "no bytes in row" };
++  // Bands are tuning-pending estimates, labelled as such.
++  const tier = bytes >= 4_000_000 ? "hlod-large"
++    : bytes >= 500_000 ? "hlod-medium" : "hlod-small";
++  return { tier, basis: "byte band (tuning-pending estimate)" };
++}
++export function buildHlodCatalog(rows = []) {
++  const list = Array.isArray(rows) ? rows : [];
++  const catalog = [], excluded = [];
++  for (const row of list) {
++    const stem = String(row?.path ?? "").split("/").pop()
++      .replace(/\\.[a-z0-9]+$/i, "");
++    if (row?.license_class === "blocked_pending") {
++      excluded.push({ stem, reason: "blocked_pending licence — never baked/placed" });
++      continue;
++    }
++    const { tier, basis } = hlodTier(row);
++    catalog.push({ stem, family: row?.family ?? null,
++      license_class: row?.license_class ?? null,
++      bytes: row?.bytes ?? null, tier, tierBasis: basis,
++      impostorCandidate: IMPOSTOR_FAMILIES.includes(row?.family)
++        && !/^(mon|faun)_/.test(stem),
++      claim: "catalog row only; not a baked HLOD/impostor" });
++  }
++  catalog.sort((a, b) => a.stem.localeCompare(b.stem));
++  const byTier = {};
++  for (const c of catalog) byTier[c.tier] = (byTier[c.tier] ?? 0) + 1;
++  return { catalog, excluded, byTier,
++    counts: { rows: list.length, catalogued: catalog.length,
++      excludedBlocked: excluded.length,
++      impostorCandidates: catalog.filter((c) => c.impostorCandidate).length,
++      reconciles: catalog.length + excluded.length === list.length },
++    bake: "proof-blocked-editor" };
++}
++/** Dry-run bake plan: one job per (tier) group; executes nothing. */
++export function hlodBakePlan(catalogResult, { land = null } = {}) {
++  const jobs = Object.entries(catalogResult?.byTier ?? {})
++    .sort(([a], [b]) => a.localeCompare(b))
++    .map(([tier, count]) => ({ tier, assets: count,
++      command: `Unity -batchmode -executeMethod Concordia.Editor.HlodBake.Run -land ${land ?? "<land>"} -tier ${tier}`,
++      executes: false }));
++  return { dryRun: true, land, jobs,
++    impostorJobs: catalogResult?.counts?.impostorCandidates ?? 0,
++    note: "plan only; editor/batchmode bake proof-blocked-editor; no baked output claimed" };
++}
+diff --git a/server/lib/concordia-nav-tiles.js b/server/lib/concordia-nav-tiles.js
+new file mode 100644
+index 0000000000..04765a27ac
+--- /dev/null
++++ b/server/lib/concordia-nav-tiles.js
+@@ -0,0 +1,93 @@
++
++// WF-08 per-tile NavMesh (headless half). Builds a nav TILE GRAPH
++// over the WF-03 terrain tiles (512 m tiles, 2x2 km land = 16
++// tiles; constants mirror scripts/concordia/terrain-tiles.mjs).
++// Walkability derives from injected height samples: per-tile
++// walkable fraction = sample cells whose slope is under a
++// tuning-pending threshold (labelled). Edges join 4-neighbour tiles
++// that are both walkable enough; path validation is Dijkstra over
++// that graph. This is NOT a NavMesh: baked is always false here and
++// the editor bake is proof-blocked-editor (dry-run script refuses
++// --execute). Behind cf.world.navTiles (default OFF).
++export const TILE_SIZE_M = 512; // WF-03 mirror
++export const NAV_THRESHOLDS = Object.freeze({
++  maxSlope: 0.6, minWalkableFraction: 0.25,
++  note: "tuning-pending estimates; editor bake decides final walkability" });
++export function buildNavTileGraph({ sideM = 2000, heightAt,
++    samplesPerTileSide = 9, thresholds = NAV_THRESHOLDS } = {}) {
++  if (typeof heightAt !== "function")
++    return { ok: false, reason: "heightAt sample function required; no heights invented" };
++  const perSide = Math.ceil(sideM / TILE_SIZE_M);
++  const tiles = [];
++  for (let tz = 0; tz < perSide; tz++) for (let tx = 0; tx < perSide; tx++) {
++    const minX = -sideM / 2 + tx * TILE_SIZE_M;
++    const minZ = -sideM / 2 + tz * TILE_SIZE_M;
++    const maxX = Math.min(minX + TILE_SIZE_M, sideM / 2);
++    const maxZ = Math.min(minZ + TILE_SIZE_M, sideM / 2);
++    let walkableCells = 0, cells = 0, hMin = Infinity, hMax = -Infinity;
++    const stepX = (maxX - minX) / (samplesPerTileSide - 1);
++    const stepZ = (maxZ - minZ) / (samplesPerTileSide - 1);
++    for (let iz = 0; iz < samplesPerTileSide - 1; iz++)
++      for (let ix = 0; ix < samplesPerTileSide - 1; ix++) {
++        const x = minX + ix * stepX, z = minZ + iz * stepZ;
++        const h = heightAt(x, z);
++        hMin = Math.min(hMin, h); hMax = Math.max(hMax, h);
++        const slope = Math.max(
++          Math.abs(heightAt(x + stepX, z) - h) / stepX,
++          Math.abs(heightAt(x, z + stepZ) - h) / stepZ);
++        cells++; if (slope <= thresholds.maxSlope) walkableCells++;
++      }
++    const walkableFraction = cells ? walkableCells / cells : 0;
++    tiles.push({ id: `t${tx}_${tz}`, tx, tz, minX, minZ, maxX, maxZ,
++      heightMin: hMin, heightMax: hMax, walkableFraction,
++      walkable: walkableFraction >= thresholds.minWalkableFraction });
++  }
++  const byId = new Map(tiles.map((t) => [t.id, t]));
++  const edges = [];
++  for (const t of tiles) {
++    if (!t.walkable) continue;
++    for (const [dx, dz] of [[1, 0], [0, 1]]) {
++      const n = byId.get(`t${t.tx + dx}_${t.tz + dz}`);
++      if (n?.walkable) edges.push({ from: t.id, to: n.id,
++        cost: TILE_SIZE_M });
++    }
++  }
++  return { ok: true, sideM, tileSizeM: TILE_SIZE_M, perSide, tiles,
++    edges, thresholds, baked: false,
++    claim: "nav tile graph from height samples; NOT a baked NavMesh",
++    bake: "proof-blocked-editor",
++    counts: { tiles: tiles.length,
++      walkable: tiles.filter((t) => t.walkable).length,
++      edges: edges.length } };
++}
++export function navPath(graph, fromId, toId) {
++  if (!graph?.ok) return { ok: false, reason: "no graph" };
++  const adj = new Map();
++  for (const e of graph.edges) {
++    if (!adj.has(e.from)) adj.set(e.from, []);
++    if (!adj.has(e.to)) adj.set(e.to, []);
++    adj.get(e.from).push([e.to, e.cost]);
++    adj.get(e.to).push([e.from, e.cost]);
++  }
++  const dist = new Map([[fromId, 0]]), prev = new Map();
++  const queue = [[0, fromId]];
++  while (queue.length) {
++    queue.sort((a, b) => a[0] - b[0]);
++    const [d, id] = queue.shift();
++    if (d > (dist.get(id) ?? Infinity)) continue;
++    if (id === toId) break;
++    for (const [next, cost] of adj.get(id) ?? []) {
++      const nd = d + cost;
++      if (nd < (dist.get(next) ?? Infinity)) {
++        dist.set(next, nd); prev.set(next, id); queue.push([nd, next]);
++      }
++    }
++  }
++  if (!dist.has(toId))
++    return { ok: false, reason: "unreachable in tile graph",
++      from: fromId, to: toId, baked: false };
++  const path = [toId];
++  while (path[0] !== fromId) path.unshift(prev.get(path[0]));
++  return { ok: true, path, costM: dist.get(toId), baked: false,
++    note: "tile-graph path validation only; agent steering needs editor-baked NavMesh" };
++}
+diff --git a/server/lib/concordia-regional-roads.js b/server/lib/concordia-regional-roads.js
+new file mode 100644
+index 0000000000..7f2f102511
+--- /dev/null
++++ b/server/lib/concordia-regional-roads.js
+@@ -0,0 +1,88 @@
++
++// WF-W24 regional roads (a). Graph nodes are the real CP-01
++// settlement specs of one land; edges exist ONLY where the spec's
++// neighbourRoads (disputed_border derivation) declares them —
++// one-way declarations are kept as declared and named asymmetric,
++// never silently mirrored or dropped. Dijkstra gives capital-to-
++// capital paths; distance is Euclidean in authored units and travel
++// time is a labelled estimate at a caller-supplied speed (no canon
++// speed exists in the data). Unreachable pairs are named.
++// Behind cf.world.regionalRoads (default OFF).
++export function regionalRoadGraph(specs = []) {
++  const list = Array.isArray(specs) ? specs : [];
++  const byId = new Map(list.map((s) => [s.countryId, s]));
++  const edges = [], asymmetric = [], unknownTargets = [];
++  for (const s of list)
++    for (const r of s.neighbourRoads ?? []) {
++      const target = byId.get(r.to);
++      if (!target) { unknownTargets.push(
++        { from: s.countryId, to: r.to }); continue; }
++      const distanceUnits = Math.hypot(
++        target.capital.x - s.capital.x,
++        target.capital.z - s.capital.z);
++      edges.push({ from: s.countryId, to: r.to, distanceUnits,
++        source: r.source ?? "disputed_border" });
++      const back = (target.neighbourRoads ?? [])
++        .some((x) => x.to === s.countryId);
++      if (!back) asymmetric.push({ from: s.countryId, to: r.to });
++    }
++  edges.sort((a, b) => a.from.localeCompare(b.from)
++    || a.to.localeCompare(b.to));
++  return { nodes: list.map((s) => ({ countryId: s.countryId,
++      capitalName: s.capital?.name ?? null,
++      x: s.capital?.x ?? null, z: s.capital?.z ?? null })),
++    edges, asymmetric, unknownTargets,
++    counts: { settlements: list.length, declaredEdges: edges.length,
++      asymmetric: asymmetric.length,
++      unknownTargets: unknownTargets.length },
++    provenance: "CP-01 neighbourRoads (disputed_border) only; no roads invented",
++    placement: "proof-blocked-runner" };
++}
++export function roadPath(graph, fromId, toId,
++    { speedUnitsPerHour = null } = {}) {
++  const adj = new Map();
++  for (const e of graph?.edges ?? []) {
++    // Roads are traversable both ways once declared; asymmetry is a
++    // data-quality note on the graph, recorded there, not a one-way.
++    if (!adj.has(e.from)) adj.set(e.from, []);
++    if (!adj.has(e.to)) adj.set(e.to, []);
++    adj.get(e.from).push([e.to, e.distanceUnits]);
++    adj.get(e.to).push([e.from, e.distanceUnits]);
++  }
++  if (!adj.has(fromId) && fromId !== toId)
++    return { ok: false, reason: "origin has no declared roads",
++      from: fromId, to: toId };
++  const dist = new Map([[fromId, 0]]), prev = new Map();
++  const queue = [[0, fromId]];
++  while (queue.length) {
++    queue.sort((a, b) => a[0] - b[0]);
++    const [d, id] = queue.shift();
++    if (d > (dist.get(id) ?? Infinity)) continue;
++    for (const [next, w] of adj.get(id) ?? []) {
++      const nd = d + w;
++      if (nd < (dist.get(next) ?? Infinity)) {
++        dist.set(next, nd); prev.set(next, id); queue.push([nd, next]);
++      }
++    }
++  }
++  if (!dist.has(toId))
++    return { ok: false, reason: "unreachable via declared roads",
++      from: fromId, to: toId };
++  const path = [toId];
++  while (path[0] !== fromId) path.unshift(prev.get(path[0]));
++  const distanceUnits = dist.get(toId);
++  return { ok: true, path, distanceUnits,
++    travelEstimate: Number.isFinite(speedUnitsPerHour)
++        && speedUnitsPerHour > 0
++      ? { hours: distanceUnits / speedUnitsPerHour,
++          speedUnitsPerHour,
++          basis: "estimate at caller-supplied speed; no canon speed in data" }
++      : null };
++}
++export function unreachablePairs(graph) {
++  const ids = (graph?.nodes ?? []).map((n) => n.countryId);
++  const out = [];
++  for (const a of ids) for (const b of ids)
++    if (a < b && !roadPath(graph, a, b).ok) out.push([a, b]);
++  return out;
++}
+diff --git a/server/lib/concordia-room-props.js b/server/lib/concordia-room-props.js
+new file mode 100644
+index 0000000000..596570fb58
+--- /dev/null
++++ b/server/lib/concordia-room-props.js
+@@ -0,0 +1,52 @@
++
++// CP-INT-02 room props dressing (S10). Assigns real HubKit manifest
++// rows to the furniture slots of a CP-INT-01 layout. Matching rule
++// (deterministic, stated): a furniture name matches a row when a
++// furniture token equals a stem token of a furniture/props-family
++// row (CP-08 classifyHubKitRow); first match in sorted-stem order
++// wins. Licence is carried verbatim; blocked_pending rows are
++// excluded and counted, never assigned. Unmatched furniture is a
++// named gap, not substituted. Output is assignment DATA (slot
++// indices), not a placed scene. Behind cf.content.roomProps (OFF).
++import { classifyHubKitRow } from "./concordia-hubkit-families.js";
++const PROP_FAMILIES = new Set(["furniture", "props"]);
++function tokens(s) {
++  return String(s ?? "").toLowerCase().split(/[_\\-\\s]+/)
++    .map((t) => t.replace(/\\d+$/, "")).filter(Boolean);
++}
++export function assignRoomProps(layout, manifestRows = []) {
++  const rows = Array.isArray(manifestRows) ? manifestRows : [];
++  let blockedExcluded = 0;
++  const candidates = [];
++  for (const row of rows) {
++    const c = classifyHubKitRow(row);
++    if (c.blocked) { blockedExcluded++; continue; }
++    if (!PROP_FAMILIES.has(c.family)) continue;
++    candidates.push({ stem: c.stem, family: c.family,
++      license_class: c.license_class, source: c.source,
++      stemTokens: tokens(c.stem) });
++  }
++  candidates.sort((a, b) => a.stem.localeCompare(b.stem));
++  const rooms = layout?.rooms ?? [];
++  const assignments = [], gaps = [];
++  for (const room of rooms) {
++    (room.furniture ?? []).forEach((furniture, slot) => {
++      const ft = tokens(furniture);
++      const hit = candidates.find((c) =>
++        ft.some((t) => c.stemTokens.includes(t)));
++      if (hit) assignments.push({ roomId: room.roomId, slot, furniture,
++        stem: hit.stem, family: hit.family,
++        license_class: hit.license_class, source: hit.source,
++        claim: "prop assignment data; not placed in a scene" });
++      else gaps.push({ roomId: room.roomId, slot, furniture,
++        reason: "no non-blocked HubKit furniture/props stem token match" });
++    });
++  }
++  const slots = rooms.reduce((n, r) => n + (r.furniture ?? []).length, 0);
++  return { assignments, gaps,
++    counts: { manifestRows: rows.length, candidates: candidates.length,
++      blockedExcluded, rooms: rooms.length, slots,
++      assigned: assignments.length, gaps: gaps.length,
++      reconciles: assignments.length + gaps.length === slots },
++    provenance: "HubKit manifest rows via CP-08 classification; licence verbatim" };
++}
+diff --git a/server/lib/concordia-ruins-settlements.js b/server/lib/concordia-ruins-settlements.js
+new file mode 100644
+index 0000000000..d7ac26be62
+--- /dev/null
++++ b/server/lib/concordia-ruins-settlements.js
+@@ -0,0 +1,67 @@
++
++// CP-W12 Sovereign Ruins: 6 full settlements (spec derivation).
++// Input of record: CP-01 compiled specs (Resources/Concordia/World/
++// sovereign-ruins/settlements.json, from Canon countries.json) plus
++// authored NPC rows for faction population counts. Districts derive
++// from npcAnchors, services ONLY from anchor kinds actually present
++// (trade_zone -> trade, lore_anchor -> lore; any other kind is named
++// unmapped, never assigned a service it does not declare). Output is
++// settlement SPEC data — explicitly not a placed scene; in-world
++// placement is runner/editor work (proof-blocked-runner).
++// Behind cf.content.ruinsSettlements (default OFF).
++export const ANCHOR_SERVICE = Object.freeze({
++  trade_zone: "trade", lore_anchor: "lore" });
++export function buildLandSettlements(specs = [], opts = {}) {
++  const { land = null, expectedCount = null, npcs = [] } = opts;
++  const list = Array.isArray(specs) ? specs : [];
++  const npcByFaction = {};
++  for (const n of Array.isArray(npcs) ? npcs : [])
++    if (n?.faction_id) npcByFaction[n.faction_id] =
++      (npcByFaction[n.faction_id] ?? 0) + 1;
++  const seen = new Set(), duplicates = [], problems = [];
++  const settlements = list.map((s) => {
++    if (!s?.countryId) problems.push("spec without countryId");
++    if (s?.countryId && seen.has(s.countryId)) duplicates.push(s.countryId);
++    if (s?.countryId) seen.add(s.countryId);
++    if (!s?.capital) problems.push(`${s?.countryId}: no capital in spec`);
++    if (!s?.gate) problems.push(`${s?.countryId}: no gate/entry anchor in spec`);
++    const anchors = Array.isArray(s?.npcAnchors) ? s.npcAnchors : [];
++    const districts = anchors.map((a) => ({ anchorId: a.id, name: a.name,
++      kind: a.kind ?? null, x: a.x, z: a.z,
++      service: ANCHOR_SERVICE[a.kind] ?? null }));
++    const unmappedKinds = [...new Set(districts
++      .filter((d) => !d.service).map((d) => d.kind))];
++    const services = [...new Set(districts.map((d) => d.service)
++      .filter(Boolean))].sort();
++    return { countryId: s?.countryId ?? null, name: s?.name ?? null,
++      land: s?.land ?? land, grammar: s?.grammar ?? null,
++      capital: s?.capital ?? null, gate: s?.gate ?? null,
++      territoryRadius: s?.territoryRadius ?? null,
++      preferredVisitOrder: s?.preferredVisitOrder ?? null,
++      districts, services, unmappedAnchorKinds: unmappedKinds,
++      neighbourRoads: Array.isArray(s?.neighbourRoads)
++        ? s.neighbourRoads.map((r) => r.to) : [],
++      unknownNeighbours: s?.unknownNeighbours ?? [],
++      authoredNpcCount: npcByFaction[s?.factionId ?? s?.countryId] ?? 0,
++      claim: "settlement spec data; not a placed scene" };
++  }).sort((a, b) => String(a.countryId).localeCompare(String(b.countryId)));
++  const countOk = expectedCount === null
++    ? null : settlements.length === expectedCount;
++  return { ok: problems.length === 0 && duplicates.length === 0
++      && countOk !== false,
++    land, settlements, duplicates, problems,
++    counts: { settlements: settlements.length, expected: expectedCount,
++      countReconciles: countOk,
++      districts: settlements.reduce((n, s) => n + s.districts.length, 0),
++      authoredNpcsMatched: settlements.reduce(
++        (n, s) => n + s.authoredNpcCount, 0),
++      roads: settlements.reduce((n, s) => n + s.neighbourRoads.length, 0) },
++    missing: countOk === false
++      ? [`expected ${expectedCount} settlements, spec file carries ${settlements.length}; none invented`] : [],
++    provenance: "CP-01 settlements.json specs + authored NPC faction_id counts only",
++    placement: "proof-blocked-runner" };
++}
++export function ruinsSettlements(specs, npcs) {
++  return buildLandSettlements(specs,
++    { land: "sovereign-ruins", expectedCount: 6, npcs });
++}
+diff --git a/server/lib/concordia-scatter-instancing.js b/server/lib/concordia-scatter-instancing.js
+new file mode 100644
+index 0000000000..8cb49b4694
+--- /dev/null
++++ b/server/lib/concordia-scatter-instancing.js
+@@ -0,0 +1,67 @@
++
++// WF-07 GPU-instanced vegetation/scatter (headless half). Scatter
++// derives ONLY from the CP-06 placement table (organic placement
++// rows): flora-role rows expand into deterministic instances seeded
++// from the row stem (same FNV seed family as CP-06); creature and
++// blocked rows never reach here (CP-06 reasons them out, counted).
++// Instances-per-row is a tuning-pending density estimate, labelled.
++// The instancing buffer layout (stride/offsets) and a packed
++// Float32Array are produced and validated headless; GPU upload and
++// rendering are editor/runner work (proof-blocked-editor).
++// Behind cf.world.scatterInstancing (default OFF).
++import { buildPlacementTable, stemSeed }
++  from "./concordia-organic-placement.js";
++export const INSTANCE_LAYOUT = Object.freeze({
++  strideFloats: 8, strideBytes: 32,
++  attributes: Object.freeze([
++    { name: "position", offsetFloats: 0, components: 3 },
++    { name: "rotationY", offsetFloats: 3, components: 1 },
++    { name: "scale", offsetFloats: 4, components: 1 },
++    { name: "speciesIndex", offsetFloats: 5, components: 1 },
++    { name: "seed", offsetFloats: 6, components: 1 },
++    { name: "reserved", offsetFloats: 7, components: 1 }]) });
++function mulberry32(seed) {
++  let a = seed >>> 0;
++  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0;
++    let t = Math.imul(a ^ (a >>> 15), 1 | a);
++    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
++}
++export function buildScatter(organicRows = [],
++    { instancesPerFloraRow = 16 } = {}) {
++  const table = buildPlacementTable(organicRows);
++  const flora = table.ruled.filter((r) => r.role === "flora");
++  const species = flora.map((r) => r.stem);
++  const instances = [];
++  flora.forEach((row, speciesIndex) => {
++    const rand = mulberry32(stemSeed(row.stem));
++    for (let i = 0; i < instancesPerFloraRow; i++) {
++      const angle = (row.angleDeg + rand() * 360) * Math.PI / 180;
++      const radius = row.radiusM * (0.5 + rand());
++      instances.push({ stem: row.stem, speciesIndex,
++        x: Math.cos(angle) * radius, y: 0, z: Math.sin(angle) * radius,
++        rotationY: rand() * Math.PI * 2,
++        scale: 0.8 + rand() * 0.4, // tuning-pending estimate band
++        seed: stemSeed(`${row.stem}:${i}`),
++        license_class: row.license_class,
++        claim: "scatter instance data; not rendered/placed" });
++    }
++  });
++  const buffer = new Float32Array(
++    instances.length * INSTANCE_LAYOUT.strideFloats);
++  instances.forEach((inst, i) => {
++    const o = i * INSTANCE_LAYOUT.strideFloats;
++    buffer[o] = inst.x; buffer[o + 1] = inst.y; buffer[o + 2] = inst.z;
++    buffer[o + 3] = inst.rotationY; buffer[o + 4] = inst.scale;
++    buffer[o + 5] = inst.speciesIndex; buffer[o + 6] = inst.seed % 1e6;
++    buffer[o + 7] = 0;
++  });
++  return { species, instances, buffer, layout: INSTANCE_LAYOUT,
++    densityNote: `instancesPerFloraRow=${instancesPerFloraRow} tuning-pending estimate; y=0 until terrain height bind (editor)`,
++    counts: { organicRows: organicRows.length,
++      ruled: table.ruled.length, reasonedOut: table.reasoned.length,
++      floraRows: flora.length, instances: instances.length,
++      bufferFloats: buffer.length,
++      bufferBytes: buffer.byteLength },
++    render: "proof-blocked-editor" };
++}
+diff --git a/server/lib/concordia-street-grid.js b/server/lib/concordia-street-grid.js
+new file mode 100644
+index 0000000000..294e004eaf
+--- /dev/null
++++ b/server/lib/concordia-street-grid.js
+@@ -0,0 +1,67 @@
++
++// WF-W23 street-grid generator. Deterministic orthogonal grid graph
++// centred on a settlement spec's capital, clipped to its authored
++// territoryRadius (authored units — the spec does not name metres,
++// so none are claimed). Spacing is a tuning-pending estimate,
++// labelled. Gate and district anchors snap to their nearest grid
++// node (snap distance recorded). Connectivity is BFS-validated;
++// a disconnected grid reports its components honestly. Graph DATA
++// only; street placement/meshes are proof-blocked-editor.
++// Behind cf.world.streetGrid (default OFF).
++export function streetGrid(spec, { spacingUnits = 5 } = {}) {
++  if (!spec?.capital || !Number.isFinite(spec?.territoryRadius))
++    return { ok: false, reason: "spec needs capital + territoryRadius from CP-01 data" };
++  if (!(spacingUnits > 0))
++    return { ok: false, reason: "spacingUnits must be positive" };
++  const { x: cx, z: cz } = spec.capital, r = spec.territoryRadius;
++  const steps = Math.floor(r / spacingUnits);
++  const nodes = [], index = new Map();
++  for (let iz = -steps; iz <= steps; iz++)
++    for (let ix = -steps; ix <= steps; ix++) {
++      const x = cx + ix * spacingUnits, z = cz + iz * spacingUnits;
++      if (Math.hypot(x - cx, z - cz) > r) continue;
++      const id = `n${ix}_${iz}`;
++      index.set(id, nodes.length);
++      nodes.push({ id, ix, iz, x, z });
++    }
++  const edges = [];
++  for (const n of nodes)
++    for (const [dx, dz] of [[1, 0], [0, 1]]) {
++      const m = `n${n.ix + dx}_${n.iz + dz}`;
++      if (index.has(m)) edges.push({ from: n.id, to: m,
++        lengthUnits: spacingUnits });
++    }
++  // BFS connectivity from the capital node.
++  const adj = new Map(nodes.map((n) => [n.id, []]));
++  for (const e of edges) { adj.get(e.from).push(e.to);
++    adj.get(e.to).push(e.from); }
++  const seen = new Set(["n0_0"]), queue = ["n0_0"];
++  while (queue.length) {
++    const id = queue.shift();
++    for (const next of adj.get(id) ?? [])
++      if (!seen.has(next)) { seen.add(next); queue.push(next); }
++  }
++  const snap = (point) => {
++    let best = null;
++    for (const n of nodes) {
++      const d = Math.hypot(n.x - point.x, n.z - point.z);
++      if (!best || d < best.snapDistanceUnits)
++        best = { nodeId: n.id, snapDistanceUnits: d };
++    }
++    return best;
++  };
++  const anchors = (spec.npcAnchors ?? []).map((a) => ({
++    anchorId: a.id, kind: a.kind ?? null, ...snap(a) }));
++  return { ok: true, countryId: spec.countryId ?? null,
++    centre: { x: cx, z: cz }, territoryRadius: r,
++    spacingUnits, spacingBasis: "tuning-pending estimate; authored units, metres not claimed",
++    nodes, edges, anchors,
++    gateSnap: spec.gate ? { gateId: spec.gate.id, ...snap(spec.gate) }
++      : null,
++    connectivity: { connected: seen.size === nodes.length,
++      reachableNodes: seen.size, totalNodes: nodes.length },
++    counts: { nodes: nodes.length, edges: edges.length,
++      anchors: anchors.length },
++    claim: "street grid graph data; not placed streets",
++    placement: "proof-blocked-editor" };
++}
+diff --git a/server/lib/concordia-sundering-settlements.js b/server/lib/concordia-sundering-settlements.js
+new file mode 100644
+index 0000000000..b453c19db7
+--- /dev/null
++++ b/server/lib/concordia-sundering-settlements.js
+@@ -0,0 +1,30 @@
++
++// CP-W13 The Sundering: 8 settlements. Canon mapping (kingdom
++// snapshot): The Sundering is the fantasy land folder. Specs are the
++// CP-01 compiled fantasy settlements.json (count 8). Fauna scope is
++// stated exactly: authored fantasy creatures.json rows exist and are
++// counted from input; there is NO content/world/sundering directory
++// and NO BIOME_SPECIES "sundering" entry (B10 SY-C27), so sundering-
++// keyed spawn/bestiary content is honest-empty and named — no fauna
++// invented to fill it. Spec DATA only, not a placed scene.
++// Behind cf.content.sunderingSettlements (default OFF).
++import { buildLandSettlements } from "./concordia-ruins-settlements.js";
++export const SUNDERING_LAND_FOLDER = "fantasy";
++export function sunderingSettlements(specs, npcs, creatures = []) {
++  const base = buildLandSettlements(specs,
++    { land: SUNDERING_LAND_FOLDER, expectedCount: 8, npcs });
++  const fauna = (Array.isArray(creatures) ? creatures : [])
++    .filter((c) => c?.id)
++    .map((c) => ({ id: c.id, worldId: c.world_id ?? null,
++      topology: c.topology_hint ?? null }))
++    .sort((a, b) => a.id.localeCompare(b.id));
++  return { ...base, title: "The Sundering",
++    fauna: { authoredFantasyCreatures: fauna,
++      authoredCount: fauna.length,
++      sunderingKeyedSources: [],
++      missingSources: ["content/world/sundering/ (absent)",
++        "BIOME_SPECIES sundering entry (absent)",
++        "sundering creatures.json (absent)"],
++      note: "fantasy-keyed fauna counted as authored; sundering-keyed spawn/bestiary honest-empty, none invented" },
++    placement: "proof-blocked-runner" };
++}
+diff --git a/server/lib/concordia-water-coasts.js b/server/lib/concordia-water-coasts.js
+new file mode 100644
+index 0000000000..29b5dd8d3c
+--- /dev/null
++++ b/server/lib/concordia-water-coasts.js
+@@ -0,0 +1,83 @@
++
++// WF-11 water, rivers, coasts (headless half). Derives water cells,
++// coast cells and steepest-descent flow from injected terrain height
++// samples (production: world-terrain sampleRenderedHeight, metres
++// above river level). The water LEVEL is caller-supplied and
++// labelled an estimate — no authored sea/river level exists in the
++// height source, so none is invented as canon. Swim volumes are
++// connected water components (bbox + max depth from samples) giving
++// AN-F07 a real inSwimVolume test instead of its honest hardcoded
++// false. Editor water look/material is proof-blocked-editor.
++// Behind cf.world.waterCoasts (default OFF).
++export function deriveWater({ heightAt, sideM = 2000, stepM = 50,
++    waterLevelM } = {}) {
++  if (typeof heightAt !== "function")
++    return { ok: false, reason: "heightAt sample function required" };
++  if (!Number.isFinite(waterLevelM))
++    return { ok: false, reason: "waterLevelM required (labelled estimate; no canon level in height source)" };
++  const n = Math.floor(sideM / stepM) + 1;
++  const heights = [], water = [];
++  for (let iz = 0; iz < n; iz++) { heights.push([]); water.push([]);
++    for (let ix = 0; ix < n; ix++) {
++      const h = heightAt(-sideM / 2 + ix * stepM,
++        -sideM / 2 + iz * stepM);
++      heights[iz].push(h); water[iz].push(h < waterLevelM);
++    } }
++  const coast = [], flow = [];
++  let waterCells = 0;
++  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
++  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
++    if (water[iz][ix]) { waterCells++; continue; }
++    if (dirs.some(([dx, dz]) => water[iz + dz]?.[ix + dx]))
++      coast.push({ ix, iz, x: -sideM / 2 + ix * stepM,
++        z: -sideM / 2 + iz * stepM, heightM: heights[iz][ix] });
++    let best = null;
++    for (const [dx, dz] of dirs) {
++      const h = heights[iz + dz]?.[ix + dx];
++      if (h !== undefined && h < heights[iz][ix]
++          && (!best || h < best.toHeightM))
++        best = { ix, iz, dx, dz, fromHeightM: heights[iz][ix],
++          toHeightM: h };
++    }
++    if (best) flow.push(best);
++  }
++  // Connected water components -> swim volume descriptors.
++  const seen = new Set(), volumes = [];
++  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
++    const key = `${ix},${iz}`;
++    if (!water[iz][ix] || seen.has(key)) continue;
++    const stack = [[ix, iz]]; seen.add(key);
++    let cells = 0, maxDepth = 0, minIx = ix, maxIx = ix,
++      minIz = iz, maxIz = iz;
++    while (stack.length) {
++      const [cx, cz] = stack.pop(); cells++;
++      maxDepth = Math.max(maxDepth, waterLevelM - heights[cz][cx]);
++      minIx = Math.min(minIx, cx); maxIx = Math.max(maxIx, cx);
++      minIz = Math.min(minIz, cz); maxIz = Math.max(maxIz, cz);
++      for (const [dx, dz] of dirs) {
++        const nx = cx + dx, nz = cz + dz, k = `${nx},${nz}`;
++        if (water[nz]?.[nx] && !seen.has(k)) {
++          seen.add(k); stack.push([nx, nz]); }
++      }
++    }
++    volumes.push({ volumeId: `swim-${volumes.length}`, cells,
++      minX: -sideM / 2 + minIx * stepM, maxX: -sideM / 2 + maxIx * stepM,
++      minZ: -sideM / 2 + minIz * stepM, maxZ: -sideM / 2 + maxIz * stepM,
++      surfaceY: waterLevelM, maxDepthM: maxDepth,
++      claim: "swim volume descriptor from height samples; not rendered water" });
++  }
++  const total = n * n;
++  return { ok: true, sideM, stepM, waterLevelM,
++    waterLevelBasis: "caller-supplied estimate (tuning-pending); heights are metres above river level",
++    coast, flow, swimVolumes: volumes,
++    counts: { sampleCells: total, waterCells,
++      landCells: total - waterCells, coastCells: coast.length,
++      flowCells: flow.length, swimVolumes: volumes.length,
++      reconciles: waterCells + (total - waterCells) === total },
++    editorLook: "proof-blocked-editor" };
++}
++export function inSwimVolume(volumes = [], x, y, z) {
++  return volumes.some((v) => x >= v.minX && x <= v.maxX
++    && z >= v.minZ && z <= v.maxZ
++    && y <= v.surfaceY && y >= v.surfaceY - v.maxDepthM);
++}
+diff --git a/server/lib/concordia-wilderness-pois.js b/server/lib/concordia-wilderness-pois.js
+new file mode 100644
+index 0000000000..1dcd72750e
+--- /dev/null
++++ b/server/lib/concordia-wilderness-pois.js
+@@ -0,0 +1,64 @@
++
++// CP-W26 wilderness POIs (a). No authored wilderness POI table
++// exists in tree (searched) — named as the gap. Candidates derive
++// deterministically from real land data: district anchors from
++// CP-01 specs (authored points) plus midpoints of declared
++// neighbour roads (derived-unverified candidates, name null, never
++// presented as authored places). Discovered-only presentation:
++// undiscovered POIs redact name/coords. Dressing asset assignment
++// is licence-safe (blocked_pending excluded, licence verbatim).
++// Candidate DATA only; authoring/placement is editor work.
++// Behind cf.content.wildernessPois (default OFF).
++import { classifyHubKitRow } from "./concordia-hubkit-families.js";
++export function deriveWildernessPois(specs = [],
++    { discoveredIds = [], assetRows = [] } = {}) {
++  const list = Array.isArray(specs) ? specs : [];
++  const byId = new Map(list.map((s) => [s.countryId, s]));
++  const pois = [];
++  for (const s of list)
++    for (const a of s.npcAnchors ?? []) {
++      if (a.kind === "lore_anchor" && a.id === s.gate?.id) continue;
++      pois.push({ poiId: `poi:anchor:${a.id}`, kind: "district-anchor",
++        land: s.land ?? null, countryId: s.countryId,
++        name: a.name, x: a.x, z: a.z, anchorKind: a.kind ?? null,
++        provenance: "authored CP-01 npcAnchor" });
++    }
++  const seenEdges = new Set();
++  for (const s of list)
++    for (const r of s.neighbourRoads ?? []) {
++      const key = [s.countryId, r.to].sort().join("|");
++      const target = byId.get(r.to);
++      if (!target || seenEdges.has(key)) continue;
++      seenEdges.add(key);
++      pois.push({ poiId: `poi:road-midpoint:${key}`,
++        kind: "road-midpoint-candidate", land: s.land ?? null,
++        countryId: s.countryId, name: null,
++        x: (s.capital.x + target.capital.x) / 2,
++        z: (s.capital.z + target.capital.z) / 2,
++        between: [s.countryId, r.to],
++        provenance: "derived midpoint of declared road; unverified candidate, not an authored place" });
++    }
++  pois.sort((a, b) => a.poiId.localeCompare(b.poiId));
++  // Licence-safe dressing asset: first non-blocked nature/props row.
++  const safe = (Array.isArray(assetRows) ? assetRows : [])
++    .map((row) => classifyHubKitRow(row))
++    .filter((c) => !c.blocked
++      && ["nature", "props"].includes(c.family))
++    .sort((a, b) => a.stem.localeCompare(b.stem))[0] ?? null;
++  const discovered = new Set(discoveredIds);
++  const presented = pois.map((p) => discovered.has(p.poiId)
++    ? { ...p, discovered: true,
++        dressingAsset: safe ? { stem: safe.stem,
++          license_class: safe.license_class } : null }
++    : { poiId: p.poiId, kind: p.kind, land: p.land,
++        discovered: false,
++        redacted: "name/coords withheld until discovered" });
++  return { pois: presented,
++    counts: { total: pois.length,
++      districtAnchors: pois.filter((p) => p.kind === "district-anchor").length,
++      roadMidpointCandidates: pois
++        .filter((p) => p.kind === "road-midpoint-candidate").length,
++      discovered: presented.filter((p) => p.discovered).length },
++    gaps: ["no authored wilderness POI table in tree; midpoints are derived candidates needing authoring/editor verification"],
++    claim: "POI candidate data; not placed or authored POIs" };
++}
+diff --git a/server/lib/unity-bridge.js b/server/lib/unity-bridge.js
+index 3f412bcba9..97ddf7441b 100644
+--- a/server/lib/unity-bridge.js
++++ b/server/lib/unity-bridge.js
+@@ -200,6 +200,20 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+   'cf.play.bestiaryRuinsHub': false, // SY-C26 Ruins + Hub fauna bestiary
+   'cf.play.bestiarySunderingTunya': false, // SY-C27 Sundering + Tunya bestiary
+   'cf.content.interiorGrammar': false, // CP-INT-01 Interior room grammar S9
++  'cf.content.ruinsSettlements': false, // CP-W12 Sovereign Ruins 6 settlements
++  'cf.content.sunderingSettlements': false, // CP-W13 The Sundering 8 settlements
++  'cf.content.roomProps': false, // CP-INT-02 Room props dressing (S10)
++  'cf.content.capitalInteriors': false, // CP-W21 Interiors, capitals part 1 (S8)
++  'cf.world.hlodImpostor': false, // WF-06 HLOD + impostor bake
++  'cf.world.scatterInstancing': false, // WF-07 GPU-instanced vegetation/scatter
++  'cf.world.navTiles': false, // WF-08 Per-tile NavMesh
++  'cf.world.waterCoasts': false, // WF-11 Water, rivers, coasts
++  'cf.world.streetGrid': false, // WF-W23 Street-grid generator
++  'cf.world.regionalRoads': false, // WF-W24 Regional roads (a)
++  'cf.content.grokQuestImport': false, // CP-04 Grok side quests to quest content
++  'cf.content.activityDensity': false, // CP-10 Activity density compiler
++  'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
++  'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
+ });
+ 
+ const FLAG_ENV = Object.freeze({
+@@ -352,6 +366,20 @@ const FLAG_ENV = Object.freeze({
+   'cf.play.bestiaryRuinsHub': 'CONCORDIA_FF_PLAY_BESTIARY_RUINS_HUB',
+   'cf.play.bestiarySunderingTunya': 'CONCORDIA_FF_PLAY_BESTIARY_SUNDERING_TUNYA',
+   'cf.content.interiorGrammar': 'CONCORDIA_FF_CONTENT_INTERIOR_GRAMMAR',
++  'cf.content.ruinsSettlements': 'CONCORDIA_FF_CONTENT_RUINS_SETTLEMENTS',
++  'cf.content.sunderingSettlements': 'CONCORDIA_FF_CONTENT_SUNDERING_SETTLEMENTS',
++  'cf.content.roomProps': 'CONCORDIA_FF_CONTENT_ROOM_PROPS',
++  'cf.content.capitalInteriors': 'CONCORDIA_FF_CONTENT_CAPITAL_INTERIORS',
++  'cf.world.hlodImpostor': 'CONCORDIA_FF_WORLD_HLOD_IMPOSTOR',
++  'cf.world.scatterInstancing': 'CONCORDIA_FF_WORLD_SCATTER_INSTANCING',
++  'cf.world.navTiles': 'CONCORDIA_FF_WORLD_NAV_TILES',
++  'cf.world.waterCoasts': 'CONCORDIA_FF_WORLD_WATER_COASTS',
++  'cf.world.streetGrid': 'CONCORDIA_FF_WORLD_STREET_GRID',
++  'cf.world.regionalRoads': 'CONCORDIA_FF_WORLD_REGIONAL_ROADS',
++  'cf.content.grokQuestImport': 'CONCORDIA_FF_CONTENT_GROK_QUEST_IMPORT',
++  'cf.content.activityDensity': 'CONCORDIA_FF_CONTENT_ACTIVITY_DENSITY',
++  'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
++  'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
+ });
+ 
+ /**
+diff --git a/server/tests/unity-hello-flags.test.js b/server/tests/unity-hello-flags.test.js
+index 114814303b..14a501f92a 100644
+--- a/server/tests/unity-hello-flags.test.js
++++ b/server/tests/unity-hello-flags.test.js
+@@ -166,6 +166,20 @@ const EXPECTED_FLAGS = {
+   "cf.play.bestiaryRuinsHub": false, // SY-C26
+   "cf.play.bestiarySunderingTunya": false, // SY-C27
+   "cf.content.interiorGrammar": false, // CP-INT-01
++  "cf.content.ruinsSettlements": false, // CP-W12
++  "cf.content.sunderingSettlements": false, // CP-W13
++  "cf.content.roomProps": false, // CP-INT-02
++  "cf.content.capitalInteriors": false, // CP-W21
++  "cf.world.hlodImpostor": false, // WF-06
++  "cf.world.scatterInstancing": false, // WF-07
++  "cf.world.navTiles": false, // WF-08
++  "cf.world.waterCoasts": false, // WF-11
++  "cf.world.streetGrid": false, // WF-W23
++  "cf.world.regionalRoads": false, // WF-W24
++  "cf.content.grokQuestImport": false, // CP-04
++  "cf.content.activityDensity": false, // CP-10
++  "cf.content.wildernessPois": false, // CP-W26
++  "cf.hud.bossPresenter": false, // SY-C31
+ };
+ 
+ const stubDeps = {
