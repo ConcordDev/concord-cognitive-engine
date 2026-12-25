@@ -190,6 +190,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.world.npcSchedules': false, // AD-A23 NPC schedules S11
   'cf.world.ambientDensity': false, // AD-A24 Ambient life density
   'cf.world.livingLoop': false, // AD-02 Living loop generalized
+  'cf.content.heroArchetypes': false, // CP-09 Hero archetypes + KayKit undead
 });
 
 const FLAG_ENV = Object.freeze({
@@ -332,6 +333,7 @@ const FLAG_ENV = Object.freeze({
   'cf.world.npcSchedules': 'CONCORDIA_FF_WORLD_NPC_SCHEDULES',
   'cf.world.ambientDensity': 'CONCORDIA_FF_WORLD_AMBIENT_DENSITY',
   'cf.world.livingLoop': 'CONCORDIA_FF_WORLD_LIVING_LOOP',
+  'cf.content.heroArchetypes': 'CONCORDIA_FF_CONTENT_HERO_ARCHETYPES',
 });
 
 /**

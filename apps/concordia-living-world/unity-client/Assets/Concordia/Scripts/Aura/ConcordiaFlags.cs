@@ -443,6 +443,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.livingLoop — AD-02 Living loop generalized. Default OFF.</summary>
         public const string WorldLivingLoop = "cf.world.livingLoop";
 
+        /// <summary>cf.content.heroArchetypes — CP-09 Hero archetypes + KayKit undead. Default OFF.</summary>
+        public const string ContentHeroArchetypes = "cf.content.heroArchetypes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -584,6 +587,7 @@ namespace Concordia.Aura
             { WorldNpcSchedules, false },
             { WorldAmbientDensity, false },
             { WorldLivingLoop, false },
+            { ContentHeroArchetypes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

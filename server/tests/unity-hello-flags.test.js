@@ -156,6 +156,7 @@ const EXPECTED_FLAGS = {
   "cf.world.npcSchedules": false, // AD-A23
   "cf.world.ambientDensity": false, // AD-A24
   "cf.world.livingLoop": false, // AD-02
+  "cf.content.heroArchetypes": false, // CP-09
 };
 
 const stubDeps = {
