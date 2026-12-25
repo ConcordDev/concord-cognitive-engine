@@ -141,6 +141,51 @@ export function mountGodotGateway(httpServer, deps = {}) {
 
   /** @type {Map<string, Set<object>>} room name → set of client states */
   const rooms = new Map();
+
+  // MU-06 session resume (cf.mmo.resume, default off): when the mount's
+  // hello flags advertise it, auth issues a resume token and a reconnect
+  // presenting that token reattaches the same user + rooms. Presence is
+  // deduped: the older socket is told session:superseded and closed, so
+  // one user never has two live presences. Flag off (incl. the Godot
+  // mount, which advertises no flags): no token, hello unchanged.
+  const sessions = new Map(); // token -> { userId, rooms:Set, clientId }
+  const flagOn = (name) => {
+    if (typeof getHelloFlags !== "function") return false;
+    try { return getHelloFlags()?.[name] === true; } catch { return false; }
+  };
+  const newSessionToken = () =>
+    `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}${Math.random().toString(36).slice(2, 10)}`;
+  function attachSession(client, resumeToken) {
+    if (!flagOn("cf.mmo.resume")) return {};
+    let sess = typeof resumeToken === "string" ? sessions.get(resumeToken) : null;
+    const resumed = Boolean(sess && sess.userId === client.userId);
+    if (!resumed) {
+      sess = { userId: client.userId, rooms: new Set(), clientId: client.id };
+      resumeToken = newSessionToken();
+      sessions.set(resumeToken, sess);
+    }
+    // Dedupe presence: supersede any other live socket for this user.
+    for (const other of [...clients]) {
+      if (other !== client && other.authenticated && other.userId === client.userId
+          && other.ws.readyState === other.ws.OPEN) {
+        send(other.ws, "session:superseded", { reason: "resumed_elsewhere" });
+        try { other.ws.close(4410, "session_superseded"); } catch { /* survive */ }
+        leaveAllRooms(other);
+      }
+    }
+    const resumedRooms = resumed ? [...sess.rooms] : [];
+    for (const room of resumedRooms) if (ROOM_RE.test(room)) joinRoom(client, room);
+    sess.clientId = client.id;
+    client._sessionToken = resumeToken;
+    return {
+      sessionToken: resumeToken,
+      resumed,
+      resumedRooms,
+      // P0-22/23 integration: after a resume the client re-fetches
+      // server-owned state (player:state load) instead of trusting local.
+      stateFetch: resumed ? ["player:state"] : [],
+    };
+  }
   /** @type {Set<object>} all live client states */
   const clients = new Set();
 
@@ -464,11 +509,14 @@ function isBinaryMovePayload(p) {
       client.username = result.username;
       if (client._authTimer) { clearTimeout(client._authTimer); client._authTimer = null; }
       joinRoom(client, `user:${result.userId}`);
+      const sessionFields = attachSession(client,
+        typeof data.resumeToken === "string" ? data.resumeToken : null);
       send(client.ws, "hello", helloWithFlags({
         clientId: client.id,
         authenticated: true,
         userId: result.userId,
         username: result.username,
+        ...sessionFields,
       }));
       return;
     }
@@ -500,6 +548,7 @@ function isBinaryMovePayload(p) {
           return;
         }
         joinRoom(client, room);
+        if (client._sessionToken) sessions.get(client._sessionToken)?.rooms.add(room);
         send(client.ws, "room:joined", { room });
         return;
       }
@@ -507,6 +556,7 @@ function isBinaryMovePayload(p) {
       case "room:leave": {
         const room = typeof data.room === "string" ? data.room : "";
         leaveRoom(client, room);
+        if (client._sessionToken) sessions.get(client._sessionToken)?.rooms.delete(room);
         send(client.ws, "room:left", { room });
         return;
       }

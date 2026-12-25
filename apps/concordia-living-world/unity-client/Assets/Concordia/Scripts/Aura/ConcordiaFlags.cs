@@ -59,6 +59,9 @@ namespace Concordia.Aura
         /// <summary>cf.mmo.hud — MU-M01 connection status HUD. Default OFF.</summary>
         public const string MmoHud = "cf.mmo.hud";
 
+        /// <summary>cf.mmo.resume — MU-06 reconnect + session resume. Default OFF.</summary>
+        public const string MmoResume = "cf.mmo.resume";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -72,6 +75,7 @@ namespace Concordia.Aura
             { EconVendors, false },
             { EconStores, false },
             { MmoHud, false },
+            { MmoResume, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

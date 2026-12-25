@@ -62,6 +62,11 @@ namespace Concordia
         public static ConcordClient Live { get; private set; }
         public string DungeonInstanceId { get; private set; } = "";
         string _userId = "";
+        // MU-06: resume token from the last hello (cf.mmo.resume). Kept
+        // across MarkDisconnected so a reconnect can reattach the same
+        // session; only sent while the flag is on.
+        string _resumeToken = "";
+        public bool LastHelloResumed { get; private set; }
         float _retryAt;
         readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> _main =
             new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
@@ -300,7 +305,11 @@ namespace Concordia
             {
                 StampPresenterWorld();
                 var token = string.IsNullOrEmpty(bearerToken) ? "unity-local-guest" : bearerToken;
-                await SendEvt("auth", "{\"token\":\"" + Escape(token) + "\"}");
+                // MU-06: present the resume token only behind cf.mmo.resume
+                // (server-advertised last session; default off = legacy auth).
+                var resume = ConcordiaFlags.On(ConcordiaFlags.MmoResume) && !string.IsNullOrEmpty(_resumeToken)
+                    ? ",\"resumeToken\":\"" + Escape(_resumeToken) + "\"" : "";
+                await SendEvt("auth", "{\"token\":\"" + Escape(token) + "\"" + resume + "}");
                 if (ConcordiaHost.LeanPlay)
                 {
                     await SendEvt("scene:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
@@ -373,6 +382,11 @@ namespace Concordia
                 // ConcordiaFlags registry. Absent flags: nothing changes.
                 var flagsJson = JsonObjectSpan(text, "flags");
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
+                // MU-06: remember the session token + whether this hello
+                // resumed. State re-fetch rides the P0-22/23 calls below.
+                var sessionToken = JsonString(text, "sessionToken");
+                if (!string.IsNullOrEmpty(sessionToken)) _resumeToken = sessionToken;
+                LastHelloResumed = text.Contains("\"resumed\":true");
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
                 ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
                 _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise

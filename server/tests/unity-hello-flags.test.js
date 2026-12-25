@@ -27,6 +27,7 @@ const EXPECTED_FLAGS = {
   "cf.econ.vendors": false,
   "cf.econ.stores": false,
   "cf.mmo.hud": false,
+  "cf.mmo.resume": false,
 };
 
 const stubDeps = {

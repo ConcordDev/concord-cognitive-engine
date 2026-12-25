@@ -61,6 +61,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.econ.vendors': false, // CI-03 hub NPC vendor panel/catalog
   'cf.econ.stores': false, // CI-04 creator storefronts (record-only while money off)
   'cf.mmo.hud': false, // MU-M01 connection status HUD
+  'cf.mmo.resume': false, // MU-06 reconnect + session resume
 });
 
 const FLAG_ENV = Object.freeze({
@@ -75,6 +76,7 @@ const FLAG_ENV = Object.freeze({
   'cf.econ.vendors': 'CONCORDIA_FF_ECON_VENDORS',
   'cf.econ.stores': 'CONCORDIA_FF_ECON_STORES',
   'cf.mmo.hud': 'CONCORDIA_FF_MMO_HUD',
+  'cf.mmo.resume': 'CONCORDIA_FF_MMO_RESUME',
 });
 
 /**
