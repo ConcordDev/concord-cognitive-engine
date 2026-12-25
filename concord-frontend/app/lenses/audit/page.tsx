@@ -24,7 +24,9 @@ interface RawEvent {
   id: string;
   type: string;
   payload?: { entityId?: string };
-  at: string;
+  /** GET /api/events sends `timestamp` (lib/log-access.js mapPublicEvents); `at` is the older name. */
+  timestamp?: string | null;
+  at?: string;
 }
 
 interface AuditEntry {
@@ -85,8 +87,15 @@ function AuditLensPageInner() {
     status: 'success',
     entityId: e.payload?.entityId,
     details: JSON.stringify(e.payload || {}),
-    timestamp: e.at,
+    // Reading only `at` gave "Invalid Date" on every row: the feed sends `timestamp`.
+    timestamp: e.timestamp ?? e.at ?? '',
   }));
+
+  const when = (ts: string, timeOnly = false) => {
+    const d = new Date(ts);
+    if (!ts || Number.isNaN(d.getTime())) return 'time not recorded';
+    return timeOnly ? d.toLocaleTimeString() : d.toLocaleString();
+  };
 
   const allEntries = [...auditEntries];
 
@@ -230,7 +239,7 @@ function AuditLensPageInner() {
                         <div>
                           <p className={`font-mono text-sm ${typeColors[entry.type]}`}>{entry.action}</p>
                           <p className="text-xs text-gray-500">
-                            {entry.type} • {new Date(entry.timestamp).toLocaleString()}
+                            {entry.type} • {when(entry.timestamp)}
                           </p>
                         </div>
                       </div>
@@ -278,7 +287,7 @@ function AuditLensPageInner() {
                                 <Hash className="h-3 w-3" />
                                 <span className="font-mono">{entry.id?.slice(0, 12) || 'N/A'}...</span>
                                 <ArrowRight className="h-3 w-3" />
-                                <span>{new Date(entry.timestamp).toLocaleString()}</span>
+                                <span>{when(entry.timestamp)}</span>
                               </div>
                             </div>
                           </div>
@@ -302,7 +311,7 @@ function AuditLensPageInner() {
                         }`} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-mono text-sm">{entry.action}</p>
-                          <p className="truncate text-gray-500">{entry.type} -- {new Date(entry.timestamp).toLocaleTimeString()}</p>
+                          <p className="truncate text-gray-500">{entry.type} -- {when(entry.timestamp, true)}</p>
                         </div>
                         {entry.entityId && (
                           <span className="rounded bg-neon-cyan/10 px-1.5 py-0.5 font-mono text-[10px] text-neon-cyan">{entry.entityId.slice(0, 8)}</span>
