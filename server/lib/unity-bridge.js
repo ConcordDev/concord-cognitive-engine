@@ -120,6 +120,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.defeat': false, // AD-A13 defeat (server-confirmed)
   'cf.quest.dialogue': false, // AD-A21 dialogue panel
   'cf.loot.identity': false, // SY-09 loot identity
+  'cf.loot.drops': false, // SY-C35 loot drops (server only)
 });
 
 const FLAG_ENV = Object.freeze({
@@ -192,6 +193,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.defeat': 'CONCORDIA_FF_QUEST_DEFEAT',
   'cf.quest.dialogue': 'CONCORDIA_FF_QUEST_DIALOGUE',
   'cf.loot.identity': 'CONCORDIA_FF_LOOT_IDENTITY',
+  'cf.loot.drops': 'CONCORDIA_FF_LOOT_DROPS',
 });
 
 /**
