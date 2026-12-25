@@ -1,4 +1,4 @@
-// Concordia Pass 3 pin, Pass 4 hardened (RE-AUDIT-3 fix 2):
+// Concordia Pass 3 pin, Pass 4/5/6 hardened (RE-AUDIT-3/4/5):
 // consumer reachability + master-flag + HUD gate.
 // Hardening: block+line comments AND string/char literals stripped
 // (length-preserving) before parsing; a call site counts only inside
@@ -115,75 +115,461 @@ function reachableSpans(text) {
   return spans;
 }
 
-// Pass 5 (RE-AUDIT-4): constant-false conditions generalized —
-// false, !true, false==true, true==false, and integer literal
-// comparisons that evaluate false (1==0, 0==1, 1!=1, 0>1, ...).
-function isConstantFalse(cond) {
-  const c = cond.replace(/\s+/g, "");
-  if (c === "false" || c === "!true" || c === "false==true"
-      || c === "true==false" || c === "false!=false"
-      || c === "true!=true") return true;
-  const m = c.match(/^(-?\d+)(==|!=|<=|>=|<|>)(-?\d+)$/);
-  if (!m) return false;
-  const a = Number(m[1]), b = Number(m[3]);
-  return { "==": a === b, "!=": a !== b, "<": a < b, ">": a > b,
-    "<=": a <= b, ">=": a >= b }[m[2]] === false;
-}
-
-// Balanced-paren condition spans for if/while/for headers.
-function conditionalBlocks(text) {
-  const blocks = [];
-  for (const m of text.matchAll(/\b(if|while|for)\s*\(/g)) {
-    const open = m.index + m[0].length - 1;
-    let depth = 0, close = -1;
-    for (let i = open; i < text.length; i++) {
-      if (text[i] === "(") depth++;
-      else if (text[i] === ")" && --depth === 0) { close = i; break; }
-    }
-    if (close < 0) continue;
-    let cond = text.slice(open + 1, close);
-    if (m[1] === "for") cond = cond.split(";")[1] ?? "";
-    let j = close + 1;
-    while (j < text.length && /\s/.test(text[j])) j++;
-    let body;
-    if (text[j] === "{") body = braceSpan(text, j);
-    else {
-      const semi = text.indexOf(";", j);
-      body = [j, semi < 0 ? text.length : semi];
-    }
-    blocks.push({ kind: m[1], cond, head: [m.index, close], body });
+// Pass 6 (RE-AUDIT-5): principled structural reachability analysis.
+// Constant folding: recursive-descent evaluation of boolean/integer
+// expressions (parentheses, !, unary -, &&, ||, comparisons,
+// arithmetic) with an environment for for-loop initializers, so
+// (false), false||false, 1==0||false, !true&&true, for(i=0;i<0;)
+// are all constant-false, not fixture-listed strings. Gate analysis:
+// MasterOn and F10 must appear as POSITIVE top-level conjuncts, so
+// !MasterOn, MasterOn==false, and (MasterOn&&F10)||x all fail.
+// Dominance: a small statement parser (block/if/else/loops/try/
+// switch/simple) decides whether a return/throw is guaranteed to
+// execute before a target index — nested unconditional blocks and
+// returns inside the gated block cut reachability; a return inside
+// a sibling conditional does not; both-branches-exit does.
+// APPROXIMATION LIMITS (named, not proof): this is not a compiler
+// or full CFG. It does not model goto/labels, exceptions beyond
+// try/catch/finally shape, loop break/continue dataflow beyond the
+// constant-true check, contradictory non-gate guards, aliasing,
+// lambdas/local functions as separate flow, virtual dispatch,
+// reflection, or preprocessor directives. C# compile remains
+// proof-blocked-runner.
+function evalConstant(expr, env = {}) {
+  const tokens = [];
+  const re = /\s*(?:(\d+(?:\.\d+)?|\.\d+)[fFdDmM]?|(true|false)\b|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)|(==|!=|<=|>=|&&|\|\||[()!<>+\-*/%]))/y;
+  let i = 0;
+  while (i < expr.length) {
+    if (/^\s+$/.test(expr.slice(i))) break;
+    re.lastIndex = i;
+    const m = re.exec(expr);
+    if (!m) return { known: false };
+    i = re.lastIndex;
+    if (m[1] !== undefined) tokens.push({ t: "num", v: Number(m[1]) });
+    else if (m[2] !== undefined) tokens.push({ t: "bool", v: m[2] === "true" });
+    else if (m[3] !== undefined) tokens.push({ t: "id", v: m[3] });
+    else tokens.push({ t: "op", v: m[4] });
   }
-  return blocks;
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const eat = (v) => { if (peek()?.v === v) { pos++; return true; } return false; };
+  const unk = { known: false };
+  function parseOr() {
+    let l = parseAnd();
+    while (eat("||")) {
+      const r = parseAnd();
+      if (l.known && l.value === true) l = { known: true, value: true };
+      else if (l.known && r.known) l = { known: true, value: !!(l.value || r.value) };
+      else if (r.known && r.value === true) l = { known: true, value: true };
+      else l = unk;
+    }
+    return l;
+  }
+  function parseAnd() {
+    let l = parseEq();
+    while (eat("&&")) {
+      const r = parseEq();
+      if (l.known && l.value === false) l = { known: true, value: false };
+      else if (r.known && r.value === false) l = { known: true, value: false };
+      else if (l.known && r.known) l = { known: true, value: !!(l.value && r.value) };
+      else l = unk;
+    }
+    return l;
+  }
+  function parseEq() {
+    let l = parseRel();
+    for (;;) {
+      if (eat("==")) { const r = parseRel();
+        l = l.known && r.known ? { known: true, value: l.value === r.value } : unk; }
+      else if (eat("!=")) { const r = parseRel();
+        l = l.known && r.known ? { known: true, value: l.value !== r.value } : unk; }
+      else return l;
+    }
+  }
+  function parseRel() {
+    let l = parseAdd();
+    for (;;) {
+      const op = ["<=", ">=", "<", ">"].find((o) => peek()?.v === o);
+      if (!op) return l;
+      pos++;
+      const r = parseAdd();
+      if (!(l.known && r.known
+          && typeof l.value === "number" && typeof r.value === "number")) l = unk;
+      else l = { known: true, value:
+        { "<": l.value < r.value, ">": l.value > r.value,
+          "<=": l.value <= r.value, ">=": l.value >= r.value }[op] };
+    }
+  }
+  function parseAdd() {
+    let l = parseMul();
+    for (;;) {
+      if (eat("+")) { const r = parseMul();
+        l = l.known && r.known ? { known: true, value: l.value + r.value } : unk; }
+      else if (eat("-")) { const r = parseMul();
+        l = l.known && r.known ? { known: true, value: l.value - r.value } : unk; }
+      else return l;
+    }
+  }
+  function parseMul() {
+    let l = parseUnary();
+    for (;;) {
+      if (eat("*")) { const r = parseUnary();
+        l = l.known && r.known ? { known: true, value: l.value * r.value } : unk; }
+      else if (eat("/")) { const r = parseUnary();
+        l = l.known && r.known && r.value !== 0
+          ? { known: true, value: l.value / r.value } : unk; }
+      else if (eat("%")) { const r = parseUnary();
+        l = l.known && r.known && r.value !== 0
+          ? { known: true, value: l.value % r.value } : unk; }
+      else return l;
+    }
+  }
+  function parseUnary() {
+    if (eat("!")) { const v = parseUnary();
+      return v.known ? { known: true, value: !v.value } : unk; }
+    if (eat("-")) { const v = parseUnary();
+      return v.known && typeof v.value === "number"
+        ? { known: true, value: -v.value } : unk; }
+    if (eat("+")) return parseUnary();
+    return parsePrimary();
+  }
+  function parsePrimary() {
+    const tok = tokens[pos++];
+    if (!tok) return unk;
+    if (tok.v === "(") { const v = parseOr(); eat(")"); return v; }
+    if (tok.t === "num" || tok.t === "bool") return { known: true, value: tok.v };
+    if (tok.t === "id" && Object.hasOwn(env, tok.v))
+      return { known: true, value: env[tok.v] };
+    return unk;
+  }
+  if (!tokens.length) return unk;
+  const v = parseOr();
+  return pos === tokens.length ? v : unk;
+}
+const constValue = (expr, env) => {
+  const v = evalConstant(expr, env);
+  return v.known ? v.value : undefined;
+};
+const isConstantFalse = (cond, env) => constValue(cond, env) === false;
+const isConstantTrue = (cond, env) => constValue(cond, env) === true;
+
+function splitTopLevel(expr, op) {
+  const parts = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < expr.length; i++) {
+    if ("([{".includes(expr[i])) depth++;
+    else if (")]}".includes(expr[i])) depth--;
+    else if (depth === 0 && expr.startsWith(op, i)) {
+      parts.push(expr.slice(start, i)); start = i + op.length; i += op.length - 1;
+    }
+  }
+  parts.push(expr.slice(start));
+  return parts;
+}
+function stripOuterParens(expr) {
+  let e = expr.trim();
+  while (e.startsWith("(") && e.endsWith(")")) {
+    let depth = 0, wraps = true;
+    for (let i = 0; i < e.length; i++) {
+      if (e[i] === "(") depth++;
+      else if (e[i] === ")" && --depth === 0 && i < e.length - 1) wraps = false;
+    }
+    if (!wraps) break;
+    e = e.slice(1, -1).trim();
+  }
+  return e;
+}
+// Positive gate: MasterOn AND F10 as positive top-level conjuncts.
+// Negated / equality-false / OR-wrapped forms do not count.
+function positiveGate(cond) {
+  const conjuncts = [];
+  const flatten = (e) => {
+    const parts = splitTopLevel(stripOuterParens(e), "&&");
+    if (parts.length === 1) conjuncts.push(stripOuterParens(parts[0]));
+    else parts.forEach(flatten);
+  };
+  flatten(cond);
+  const norm = conjuncts.map((c) => c.replace(/\s+/g, ""));
+  const master = norm.some((c) =>
+    /^(?:[A-Za-z_]\w*\.)*MasterOn(?:==true|!=false)?$/.test(c)
+    || /^(?:true==|false!=)(?:[A-Za-z_]\w*\.)*MasterOn$/.test(c));
+  const f10 = norm.some((c) =>
+    /^(?:[A-Za-z_]\w*\.)*Input\.GetKeyDown\(KeyCode\.F10\)(?:==true|!=false)?$/.test(c)
+    || /^(?:true==|false!=)(?:[A-Za-z_]\w*\.)*Input\.GetKeyDown\(KeyCode\.F10\)$/.test(c));
+  return master && f10;
+}
+// Contradictory ancestor guard for the toggle: MasterOn/F10 negated
+// or equality-false as a top-level conjunct of an enclosing if.
+function negatedGate(cond) {
+  const conjuncts = [];
+  const flatten = (e) => {
+    const parts = splitTopLevel(stripOuterParens(e), "&&");
+    if (parts.length === 1) conjuncts.push(stripOuterParens(parts[0]));
+    else parts.forEach(flatten);
+  };
+  flatten(cond);
+  return conjuncts.some((c0) => {
+    const c = c0.replace(/\s+/g, "");
+    return /^!(?:\(?(?:[A-Za-z_]\w*\.)*MasterOn\)?)$/.test(c)
+      || /^(?:[A-Za-z_]\w*\.)*MasterOn(?:==false|!=true)$/.test(c)
+      || /^!(?:\(?(?:[A-Za-z_]\w*\.)*Input\.GetKeyDown\(KeyCode\.F10\)\)?)$/.test(c)
+      || /^(?:[A-Za-z_]\w*\.)*Input\.GetKeyDown\(KeyCode\.F10\)(?:==false|!=true)$/.test(c);
+  });
 }
 
-// Dead branches: constant-false if/while/for, braced or single-stmt.
-function deadSpans(text) {
-  return conditionalBlocks(text)
-    .filter((b) => isConstantFalse(b.cond))
-    .map((b) => b.body);
+// ---- statement parser (structural approximation, limits above) ----
+function findParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) return i;
+  }
+  return text.length - 1;
 }
-
-// First unconditional return/throw at method-body top level (brace
-// depth 1, statement starts with return/throw — `if (x) return;`
-// and `else return;` are conditional and do not count). A call site
-// after it in the same method is unreachable (RE-AUDIT-4 early
-// return fixture).
-function firstUnconditionalReturn(text, span) {
-  let depth = 0, stmtStart = span[0] + 1;
-  for (let i = span[0]; i <= span[1] && i < text.length; i++) {
-    const c = text[i];
-    if (c === "{") { depth++; if (depth === 2) stmtStart = i + 1; }
-    else if (c === "}") { depth--; if (depth === 1) stmtStart = i + 1; }
-    else if (c === ";" && depth === 1) {
-      const stmt = text.slice(stmtStart, i).trim();
-      if (/^(return|throw)\b/.test(stmt)) {
-        const at = text.indexOf(stmt.split(/\s/)[0], stmtStart);
-        return at;
+function parseBlockContents(text, start, end) {
+  const children = [];
+  let i = start;
+  while (i < end) {
+    while (i < end && /[\s;]/.test(text[i])) i++;
+    if (i >= end) break;
+    const node = parseStatement(text, i, end);
+    if (!node || node.end <= i) break;
+    children.push(node);
+    i = node.end;
+  }
+  return { kind: "block", start, end, children };
+}
+function parseStatement(text, start, limit) {
+  let i = start;
+  while (i < limit && /\s/.test(text[i])) i++;
+  const kw = (text.slice(i, limit).match(/^[A-Za-z_]\w*/) || [""])[0];
+  const afterKw = i + kw.length;
+  const skipWs = (j) => { while (j < limit && /\s/.test(text[j])) j++; return j; };
+  if (text[i] === "{") {
+    const span = braceSpan(text, i);
+    const inner = parseBlockContents(text, i + 1, Math.min(span[1], limit));
+    return { kind: "block", start: i, end: Math.min(span[1] + 1, limit),
+      children: inner.children };
+  }
+  if (kw === "if" || kw === "while" || kw === "for" || kw === "foreach"
+      || kw === "switch" || kw === "lock" || kw === "fixed") {
+    const open = skipWs(afterKw);
+    if (text[open] !== "(") return parseSimple(text, i, limit);
+    const close = findParen(text, open);
+    const header = text.slice(open + 1, close);
+    const body = parseStatement(text, close + 1, limit);
+    if (kw === "if") {
+      let elseNode = null, end = body.end;
+      const j = skipWs(body.end);
+      if (/^else\b/.test(text.slice(j, limit))) {
+        elseNode = parseStatement(text, j + 4, limit);
+        end = elseNode.end;
       }
-      stmtStart = i + 1;
+      return { kind: "if", start: i, end, cond: header,
+        then: body, else: elseNode };
+    }
+    if (kw === "for") {
+      const parts = splitTopLevel(header, ";");
+      const env = {};
+      let cond = header;
+      if (parts.length === 3) {
+        cond = parts[1];
+        for (const decl of splitTopLevel(parts[0], ",")) {
+          const m = decl.match(/([A-Za-z_]\w*)\s*=\s*(.+)$/);
+          if (m) { const v = constValue(m[2], env);
+            if (v !== undefined) env[m[1]] = v; }
+        }
+      }
+      return { kind: "loop", start: i, end: body.end, cond, env, body };
+    }
+    if (kw === "while")
+      return { kind: "loop", start: i, end: body.end, cond: header, body };
+    if (kw === "foreach" || kw === "switch")
+      return { kind: "conditional", start: i, end: body.end, body };
+    return { kind: "wrapper", start: i, end: body.end, children: [body] };
+  }
+  if (kw === "do") {
+    const body = parseStatement(text, afterKw, limit);
+    let j = skipWs(body.end);
+    let cond = "";
+    if (/^while\b/.test(text.slice(j, limit))) {
+      const open = skipWs(j + 5);
+      if (text[open] === "(") {
+        const close = findParen(text, open);
+        cond = text.slice(open + 1, close);
+        j = close + 1;
+      }
+    }
+    if (text[skipWs(j)] === ";") j = skipWs(j) + 1;
+    return { kind: "do", start: i, end: j, cond, body };
+  }
+  if (kw === "try") {
+    const tryBlock = parseStatement(text, afterKw, limit);
+    const catches = [];
+    let finallyBlock = null, j = skipWs(tryBlock.end);
+    while (/^catch\b/.test(text.slice(j, limit))) {
+      let k = skipWs(j + 5);
+      if (text[k] === "(") k = findParen(text, k) + 1;
+      const c = parseStatement(text, k, limit);
+      catches.push(c); j = skipWs(c.end);
+    }
+    if (/^finally\b/.test(text.slice(j, limit))) {
+      finallyBlock = parseStatement(text, j + 7, limit);
+      j = finallyBlock.end;
+    }
+    return { kind: "try", start: i, end: j, tryBlock, catches, finallyBlock };
+  }
+  if (kw === "checked" || kw === "unchecked" || kw === "unsafe") {
+    const j = skipWs(afterKw);
+    if (text[j] === "{") {
+      const inner = parseStatement(text, j, limit);
+      return { kind: "wrapper", start: i, end: inner.end, children: [inner] };
     }
   }
-  return -1;
+  if (kw === "using") {
+    const j = skipWs(afterKw);
+    if (text[j] === "(") {
+      const close = findParen(text, j);
+      const body = parseStatement(text, close + 1, limit);
+      return { kind: "wrapper", start: i, end: body.end, children: [body] };
+    }
+  }
+  return parseSimple(text, i, limit);
+}
+function parseSimple(text, start, limit) {
+  let paren = 0, bracket = 0;
+  for (let i = start; i < limit; i++) {
+    const c = text[i];
+    if (c === "(") paren++;
+    else if (c === ")") paren--;
+    else if (c === "[") bracket++;
+    else if (c === "]") bracket--;
+    else if (c === "{" && paren === 0 && bracket === 0) {
+      const span = braceSpan(text, i);
+      const head = text.slice(start, i);
+      // Local function declaration: body brace ends the statement.
+      if (!head.includes("=")
+          && /\b(?:void|bool|string|int|float|Task|IEnumerator)\s+\w+\s*\([^)]*\)\s*$/.test(head))
+        return { kind: "simple", start, end: Math.min(span[1] + 1, limit) };
+      i = span[1]; // lambda / object / array initializer: skip body
+    } else if (c === ";" && paren === 0 && bracket === 0)
+      return { kind: "simple", start, end: i + 1 };
+    else if (c === "}" && paren === 0 && bracket === 0)
+      return { kind: "simple", start, end: i };
+  }
+  return { kind: "simple", start, end: limit };
+}
+function childNodes(node) {
+  if (!node) return [];
+  if (node.children) return node.children;
+  if (node.kind === "if") return [node.then, node.else].filter(Boolean);
+  if (node.body) return [node.body];
+  if (node.kind === "try")
+    return [node.tryBlock, ...node.catches, node.finallyBlock].filter(Boolean);
+  return [];
+}
+function collectDead(node, dead = []) {
+  if (!node) return dead;
+  if (node.kind === "if") {
+    const v = constValue(node.cond);
+    if (v === false) { dead.push([node.then.start, node.then.end]);
+      collectDead(node.else, dead); }
+    else if (v === true) {
+      if (node.else) dead.push([node.else.start, node.else.end]);
+      collectDead(node.then, dead);
+    } else { collectDead(node.then, dead); collectDead(node.else, dead); }
+    return dead;
+  }
+  if (node.kind === "loop" && isConstantFalse(node.cond, node.env)) {
+    dead.push([node.body.start, node.body.end]);
+    return dead;
+  }
+  for (const c of childNodes(node)) collectDead(c, dead);
+  return dead;
+}
+function guaranteedExit(node, text) {
+  if (!node) return false;
+  if (node.kind === "simple")
+    return /^(return|throw)\b/.test(text.slice(node.start, node.end).trim());
+  if (node.kind === "block" || node.kind === "wrapper")
+    return node.children.some((c) => guaranteedExit(c, text));
+  if (node.kind === "if") {
+    const v = constValue(node.cond);
+    if (v === true) return guaranteedExit(node.then, text);
+    if (v === false) return node.else ? guaranteedExit(node.else, text) : false;
+    return !!node.else && guaranteedExit(node.then, text)
+      && guaranteedExit(node.else, text);
+  }
+  if (node.kind === "loop") {
+    if (!isConstantTrue(node.cond, node.env)) return false;
+    if (!guaranteedExit(node.body, text)) return false;
+    const bodyText = text.slice(node.body.start, node.body.end);
+    const exitAt = bodyText.search(/\b(return|throw)\b/);
+    const breakAt = bodyText.search(/\b(break|continue)\b/);
+    return breakAt < 0 || (exitAt >= 0 && exitAt < breakAt);
+  }
+  if (node.kind === "do") return guaranteedExit(node.body, text);
+  if (node.kind === "try") {
+    if (node.finallyBlock && guaranteedExit(node.finallyBlock, text)) return true;
+    return guaranteedExit(node.tryBlock, text)
+      && node.catches.every((c) => guaranteedExit(c, text));
+  }
+  return false;
+}
+// True when a return/throw is guaranteed to execute before target
+// within this method node (dominance approximation, limits above).
+function exitDominatesBefore(node, target, text) {
+  if (!node || target < node.start || target >= node.end) return false;
+  if (node.kind === "block" || node.kind === "wrapper") {
+    for (const child of node.children) {
+      if (target >= child.start && target < child.end)
+        return exitDominatesBefore(child, target, text);
+      if (child.end <= target && guaranteedExit(child, text)) return true;
+      if (child.start > target) break;
+    }
+    return false;
+  }
+  if (node.kind === "if") {
+    if (target >= node.then.start && target < node.then.end)
+      return constValue(node.cond) === false
+        || exitDominatesBefore(node.then, target, text);
+    if (node.else && target >= node.else.start && target < node.else.end)
+      return constValue(node.cond) === true
+        || exitDominatesBefore(node.else, target, text);
+    return false;
+  }
+  if (node.body && target >= node.body.start && target < node.body.end)
+    return exitDominatesBefore(node.body, target, text);
+  if (node.kind === "try") {
+    for (const c of childNodes(node))
+      if (target >= c.start && target < c.end)
+        return exitDominatesBefore(c, target, text);
+  }
+  return false;
+}
+function collectIfs(node, out = []) {
+  if (!node) return out;
+  if (node.kind === "if") out.push(node);
+  for (const c of childNodes(node)) collectIfs(c, out);
+  return out;
+}
+// Ancestor if-conditions enclosing target (for contradictory guards).
+function ancestorConds(node, target, acc = []) {
+  if (!node || target < node.start || target >= node.end) return null;
+  if (node.kind === "if") {
+    if (target >= node.then.start && target < node.then.end)
+      return ancestorConds(node.then, target, [...acc, node.cond])
+        ?? [...acc, node.cond];
+    if (node.else && target >= node.else.start && target < node.else.end)
+      return ancestorConds(node.else, target, [...acc, "!(" + node.cond + ")"])
+        ?? [...acc, "!(" + node.cond + ")"];
+    return acc;
+  }
+  for (const c of childNodes(node)) {
+    if (target >= c.start && target < c.end)
+      return ancestorConds(c, target, acc) ?? acc;
+  }
+  return acc;
 }
 
 function csFiles(dir) {
@@ -197,14 +583,33 @@ function csFiles(dir) {
 }
 const FILES = csFiles(S).map((p) => {
   const text = stripCs(read(p));
-  return { path: p, text, reach: reachableSpans(text), dead: deadSpans(text) };
+  return { path: p, text, reach: reachableSpans(text) };
 });
 const fileOf = (suffix) => FILES.find((f) => f.path.endsWith(suffix));
 const inSpan = (idx, span) => idx >= span[0] && idx <= span[1];
 
+// Parsed method node + dead ranges, cached on the span record.
+function methodInfo(file, info) {
+  const span = info.span ?? info;
+  if (!span.node) {
+    span.node = parseBlockContents(file.text, span[0] + 1, span[1]);
+    span.node.start = span[0]; span.node.end = span[1] + 1;
+    span.dead = collectDead(span.node);
+  }
+  return span;
+}
+function indexReachable(file, info, idx) {
+  methodInfo(file, info.span ?? info);
+  const node = (info.span ?? info).node;
+  const dead = (info.span ?? info).dead;
+  return !dead.some((d) => idx >= d[0] && idx < d[1])
+    && !exitDominatesBefore(node, idx, file.text);
+}
+
 // Reachable external call sites of `name(`: inside a reachable method
-// span, outside dead branches, not the declaration. Panel methods may
-// be called from their own panel OnGUI (button handler); every other
+// span, outside constant-false dead branches, not dominated by a
+// guaranteed return/throw, not the declaration. Panel methods may be
+// called from their own panel OnGUI (button handler); every other
 // consumer must be called from a different file than its definition.
 function reachableCalls(name, definingSuffix, allowOwnPanel = false) {
   const hits = [];
@@ -218,12 +623,9 @@ function reachableCalls(name, definingSuffix, allowOwnPanel = false) {
         && !before.includes(".") && !before.includes("=")
         && !before.includes("return") && !before.includes("(")
         && !before.includes("_ =")) continue; // declaration
-      if (f.dead.some((s) => inSpan(m.index, s))) continue;
       const ctx = f.reach.find((r) => inSpan(m.index, r.span));
       if (!ctx) continue;
-      // Pass 5: unreachable after unconditional top-level return.
-      const cut = firstUnconditionalReturn(f.text, ctx.span);
-      if (cut >= 0 && m.index > cut) continue;
+      if (!indexReachable(f, ctx, m.index)) continue;
       if (own && ctx.method !== "OnGUI") continue;
       hits.push(f.path.replace(S, "") + ":" + ctx.method);
     }
@@ -231,7 +633,7 @@ function reachableCalls(name, definingSuffix, allowOwnPanel = false) {
   return hits;
 }
 
-// Method body span by name in one file (stripped text).
+// Method body span + parsed node by name in one file (stripped text).
 function methodSpan(file, name) {
   const re = new RegExp("\\b" + name + "\\s*\\([^)]*\\)\\s*\\{", "g");
   for (const m of file.text.matchAll(re)) {
@@ -239,9 +641,54 @@ function methodSpan(file, name) {
     if (/[.=]\s*$/.test(before.trimEnd().slice(-2))) continue;
     const open = m.index + m[0].length - 1;
     const span = braceSpan(file.text, open);
-    return { span, body: file.text.slice(span[0], span[1] + 1) };
+    const info = { span, body: file.text.slice(span[0], span[1] + 1) };
+    methodInfo(file, info);
+    info.node = info.span.node; info.dead = info.span.dead;
+    return info;
   }
   return null;
+}
+// Synthetic-source helpers: same analysis the real assertions use.
+function syntheticMethod(src, name) {
+  const file = { path: "synthetic.cs", text: stripCs(src) };
+  const info = methodSpan(file, name);
+  return info ? { file, info } : null;
+}
+function toggleReachable(src) {
+  const found = syntheticMethod(src, "Update");
+  if (!found) return false;
+  const { file, info } = found;
+  const gated = collectIfs(info.node).filter((n) => positiveGate(n.cond));
+  const toggles = [...file.text.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
+    .map((m) => m.index).filter((idx) => inSpan(idx, info.span));
+  return toggles.length >= 1 && toggles.every((idx) =>
+    gated.some((g) => idx >= g.then.start && idx < g.then.end)
+    && indexReachable(file, info, idx)
+    && !(ancestorConds(info.node, idx) || []).some(negatedGate));
+}
+function callReachable(src, method, name) {
+  const found = syntheticMethod(src, method);
+  if (!found) return false;
+  const { file, info } = found;
+  const re = new RegExp("\\b" + name + "\\s*\\(", "g");
+  return [...file.text.matchAll(re)].some((m) =>
+    inSpan(m.index, info.span) && indexReachable(file, info, m.index));
+}
+function buyReachable(src) {
+  const gui = syntheticMethod(src, "OnGUI");
+  const buy = syntheticMethod(src, "Buy");
+  if (!gui || !buy) return false;
+  if (!callReachable(src, "OnGUI", "Buy")) return false;
+  const tokens = [/Regex\.Match\(/, /bal\.Success/,
+    /bal\.Groups\[1\]\.Value/, /Status\s*=\s*r\.status == 402/];
+  return tokens.every((re) => {
+    const m = buy.file.text.slice(buy.info.span[0], buy.info.span[1]).match(re);
+    return !!m && indexReachable(buy.file, buy.info,
+      buy.info.span[0] + m.index);
+  });
+}
+function linesReachable(src) {
+  return callReachable(src, "OnGUI", "SystemConsumerLines");
 }
 
 const CONSUMERS = [
@@ -278,48 +725,40 @@ test("panel Visible toggle in HUD.Update same block F10+MasterOn; model lines ca
   const update = methodSpan(hud, "Update");
   assert.ok(update, "HUD.Update span");
   assert.match(update.body, /_relockCursorWhenFree/);
-  // Pass 5 (RE-AUDIT-4): toggle must be INSIDE the F10+MasterOn
-  // conditional block (not merely same method), every Visible toggle
-  // assignment in Update must be so gated (ungated-toggle fixture),
-  // and no unconditional top-level return may precede it
-  // (early-return fixture).
-  const gated = conditionalBlocks(hud.text).filter((b) =>
-    b.kind === "if" && /MasterOn/.test(b.cond)
-    && /KeyCode\.F10/.test(b.cond)
-    && inSpan(b.head[0], update.span));
-  assert.ok(gated.length >= 1, "F10+MasterOn conditional block in Update");
+  // Pass 6 (RE-AUDIT-5): toggle inside a POSITIVE MasterOn+F10
+  // conjunct gate (negated/equality-false/OR forms fail), every
+  // toggle so gated, none in a constant-false dead branch, none
+  // dominated by a guaranteed return/throw at any nesting depth,
+  // no contradictory negated-gate ancestor.
+  const gated = collectIfs(update.node).filter((n) => positiveGate(n.cond));
+  assert.ok(gated.length >= 1, "positive F10+MasterOn gate in Update");
   const toggles = [...hud.text.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
     .map((m) => m.index)
     .filter((idx) => inSpan(idx, update.span));
   assert.ok(toggles.length >= 1, "Visible toggle in Update");
   for (const idx of toggles) {
-    assert.ok(gated.some((b) => inSpan(idx, b.body)),
-      "Visible toggle outside F10+MasterOn block at " + idx);
-    assert.ok(!hud.dead.some((s) => inSpan(idx, s)),
-      "Visible toggle inside constant-false dead branch at " + idx);
+    assert.ok(gated.some((g) => idx >= g.then.start && idx < g.then.end),
+      "Visible toggle outside positive F10+MasterOn gate at " + idx);
+    assert.ok(indexReachable(hud, update, idx),
+      "Visible toggle dead-branch/exit-dominated at " + idx);
+    assert.ok(!(ancestorConds(update.node, idx) || []).some(negatedGate),
+      "Visible toggle under contradictory negated gate at " + idx);
   }
-  const cut = firstUnconditionalReturn(hud.text, update.span);
-  assert.ok(cut < 0 || cut > Math.max(...toggles),
-    "unconditional return before Visible toggle in Update");
-  // Pass 5: HUD tracker TrackQuest call specifically (panel call site
-  // must not mask a dead/early-returned HUD call): inside Update,
-  // outside constant-false dead spans, before any unconditional cut.
+  // HUD tracker TrackQuest call specifically (panel call site must
+  // not mask a dead/exit-dominated HUD call).
   const trackCalls = [...hud.text.matchAll(/\bTrackQuest\s*\(/g)]
     .map((m) => m.index).filter((idx) => inSpan(idx, update.span));
   assert.ok(trackCalls.length >= 1, "TrackQuest call in HUD.Update");
-  assert.ok(trackCalls.some((idx) =>
-    !hud.dead.some((s) => inSpan(idx, s)) && (cut < 0 || idx < cut)),
-    "HUD TrackQuest call dead-branch/early-return unreachable");
-  // SystemConsumerLines CALLED from OnGUI specifically (not mere
-  // presence after OnGUI text), and its body carries all six lines
-  // in the rendered array.
+  assert.ok(trackCalls.some((idx) => indexReachable(hud, update, idx)),
+    "HUD TrackQuest call dead-branch/exit-dominated unreachable");
+  // SystemConsumerLines CALLED from OnGUI, call itself reachable
+  // (not constant-false dead, not exit-dominated).
   const ongui = methodSpan(hud, "OnGUI");
   assert.ok(ongui, "HUD.OnGUI span");
-  assert.match(ongui.body, /\bSystemConsumerLines\s*\(/);
-  const guiCut = firstUnconditionalReturn(hud.text, ongui.span);
-  const linesCall = hud.text.indexOf("SystemConsumerLines", ongui.span[0]);
-  assert.ok(guiCut < 0 || guiCut > linesCall,
-    "unconditional return before SystemConsumerLines call in OnGUI");
+  const linesCalls = [...hud.text.matchAll(/\bSystemConsumerLines\s*\(/g)]
+    .map((m) => m.index).filter((idx) => inSpan(idx, ongui.span));
+  assert.ok(linesCalls.some((idx) => indexReachable(hud, ongui, idx)),
+    "SystemConsumerLines call in OnGUI unreachable/dead");
   const lines = methodSpan(hud, "SystemConsumerLines");
   assert.ok(lines, "SystemConsumerLines span");
   assert.match(lines.body, /MasterOn/);
@@ -347,24 +786,28 @@ test("panel Visible toggle in HUD.Update same block F10+MasterOn; model lines ca
 test("Vendor Buy reachable + balance shown + 402 honest; storefront record-only", () => {
   const vendor = fileOf("Aura/VendorPanel.cs");
   const gui = methodSpan(vendor, "OnGUI");
-  assert.match(gui.body, /\bBuy\s*\(/, "Buy call site in VendorPanel.OnGUI");
-  const buyCut = firstUnconditionalReturn(vendor.text, gui.span);
-  const buyCall = gui.span[0]
-    + vendor.text.slice(gui.span[0], gui.span[1]).search(/\bBuy\s*\(/);
-  assert.ok(buyCut < 0 || buyCall < buyCut,
-    "unconditional return before Buy call in VendorPanel.OnGUI");
+  const buyCalls = [...vendor.text.matchAll(/\bBuy\s*\(/g)]
+    .map((m) => m.index).filter((idx) => inSpan(idx, gui.span));
+  assert.ok(buyCalls.some((idx) => indexReachable(vendor, gui, idx)),
+    "Buy call in VendorPanel.OnGUI unreachable/dead/exit-dominated");
   const buy = methodSpan(vendor, "Buy");
   assert.ok(buy, "Buy span");
-  // Strings are stripped, so assert parse + shown wiring structurally:
-  // regex match assigned, group value concatenated into Status, 402
-  // branch sets Status (literal text verified in pass4 pin raw read).
-  assert.match(buy.body, /Regex\.Match\(/);
-  assert.match(buy.body, /bal\.Success/);
-  assert.match(buy.body, /bal\.Groups\[1\]\.Value/);
-  assert.match(buy.body, /r\.status == 402/);
-  assert.match(buy.body, /Status = r\.status == 402/);
-  assert.match(buy.body, /Uri\.EscapeDataString\(npcId\)/);
-  assert.match(buy.body, /ConcordiaSystemClient\.Escape\(itemId\)/);
+  // Balance parse + shown + 402 branch: each token occurrence must
+  // itself be reachable inside Buy (not constant-false dead, not
+  // exit-dominated) — a dead balance-parse branch fails here.
+  for (const [label, re] of [
+      ["Regex.Match", /Regex\.Match\(/],
+      ["bal.Success", /bal\.Success/],
+      ["bal.Groups[1].Value", /bal\.Groups\[1\]\.Value/],
+      ["r.status == 402", /r\.status == 402/],
+      ["Status = r.status == 402", /Status = r\.status == 402/],
+      ["EscapeDataString(npcId)", /Uri\.EscapeDataString\(npcId\)/],
+      ["Escape(itemId)", /ConcordiaSystemClient\.Escape\(itemId\)/]]) {
+    const hits = [...vendor.text.matchAll(new RegExp(re.source, "g"))]
+      .map((m) => m.index).filter((idx) => inSpan(idx, buy.span));
+    assert.ok(hits.some((idx) => indexReachable(vendor, buy, idx)),
+      label + " unreachable/dead inside Buy");
+  }
   const vendorRaw = read(S + "Aura/VendorPanel.cs");
   assert.match(vendorRaw, /newSparksBalance/);
   assert.match(vendorRaw, /Sparks balance/);
@@ -488,77 +931,156 @@ test("probe kinds: inventory set-equal code sets, construct definition pinned", 
   assert.deepEqual(drift, [], drift.join("\n"));
 });
 
-// Pass 5 (RE-AUDIT-4): adversarial fixtures for the residual
-// gameability list. Each synthetic mutation must be DETECTED by the
-// same helpers the real assertions use; the unmutated shape passes.
-test("adversarial: early return / ungated toggle / constant-false detected", () => {
+// Pass 6 (RE-AUDIT-5): adversarial fixtures for every residual shape
+// the re-audit executed past the Pass 5 pin, plus prior fixtures.
+// Each mutation must be DETECTED by the same helpers the real
+// assertions use; legitimate shapes pass. Approximation limits are
+// named in the parser header — this pin is structural, not proof.
+test("adversarial: negated gate / nested exit / compound constant-false detected", () => {
   const gatedShape = `void Update() {
-    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) {
+    if (Aura.ConcordiaSystemClient.MasterOn
+        && Input.GetKeyDown(KeyCode.F10)) {
       if (sysPanel != null) { sysPanel.Visible = !sysPanel.Visible; }
     }
     TrackQuest(entry, pos);
   }`;
-  const spanOf = (src) => {
-    const open = src.indexOf("{");
-    return braceSpan(src, open);
-  };
-  const toggleGated = (src) => {
-    const span = spanOf(src);
-    const gated = conditionalBlocks(src).filter((b) =>
-      b.kind === "if" && /MasterOn/.test(b.cond)
-      && /KeyCode\.F10/.test(b.cond));
-    const toggles = [...src.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
-      .map((m) => m.index);
-    const cut = firstUnconditionalReturn(src, span);
-    return toggles.length >= 1
-      && toggles.every((idx) => gated.some((b) => inSpan(idx, b.body)))
-      && (cut < 0 || cut > Math.max(...toggles));
-  };
-  // Current-code shape passes.
-  assert.equal(toggleGated(gatedShape), true, "gated shape must pass");
-  // Early unconditional return before toggle/call sites: detected.
-  const early = gatedShape.replace("void Update() {",
-    "void Update() { return;");
-  assert.equal(toggleGated(early), false, "early return must fail");
-  const earlySpan = spanOf(early);
-  const earlyCut = firstUnconditionalReturn(early, earlySpan);
-  assert.ok(earlyCut >= 0 && earlyCut < early.indexOf("TrackQuest"),
-    "early return precedes TrackQuest call site");
-  // Conditional return is NOT unconditional (no false positive).
-  const condReturn = gatedShape.replace("void Update() {",
-    "void Update() { if (!player) return;");
-  assert.equal(toggleGated(condReturn), true,
-    "conditional return must not fail the gate");
-  assert.equal(firstUnconditionalReturn(condReturn, spanOf(condReturn)), -1);
-  // Ungated toggle with F10+MasterOn present elsewhere: detected.
-  const ungated = `void Update() {
+  assert.equal(toggleReachable(gatedShape), true, "gated shape passes");
+  assert.equal(callReachable(gatedShape, "Update", "TrackQuest"), true);
+  // Legitimate variants pass: equality-true forms, conditional
+  // return, else-of-inner-null toggle still inside the gate.
+  assert.equal(toggleReachable(gatedShape.replace(
+    "Aura.ConcordiaSystemClient.MasterOn\n        && Input.GetKeyDown(KeyCode.F10)",
+    "Aura.ConcordiaSystemClient.MasterOn == true && Input.GetKeyDown(KeyCode.F10) != false")),
+    true, "equality-true gate forms pass");
+  assert.equal(toggleReachable(gatedShape.replace("void Update() {",
+    "void Update() { if (!player) return;")), true,
+    "conditional return does not cut reachability");
+  assert.equal(toggleReachable(`void Update() {
+    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) {
+      if (sysPanel == null) EnsurePanels();
+      else sysPanel.Visible = !sysPanel.Visible;
+    } }`), true, "else-of-inner-null toggle inside gate passes");
+
+  // Negated / inverted / OR-wrapped gates must fail.
+  for (const [label, cond] of [
+      ["negated MasterOn", "!MasterOn && Input.GetKeyDown(KeyCode.F10)"],
+      ["MasterOn==false", "MasterOn == false && Input.GetKeyDown(KeyCode.F10)"],
+      ["negated F10", "MasterOn && !Input.GetKeyDown(KeyCode.F10)"],
+      ["F10==false", "MasterOn && Input.GetKeyDown(KeyCode.F10) == false"],
+      ["OR-wrapped gate", "(MasterOn && Input.GetKeyDown(KeyCode.F10)) || true"],
+      ["MasterOn only", "MasterOn"],
+      ["F10 only", "Input.GetKeyDown(KeyCode.F10)"],
+      ["contradictory ancestor", null]]) {
+    const src = cond === null
+      ? `void Update() { if (!MasterOn) {
+           if (MasterOn && Input.GetKeyDown(KeyCode.F10))
+             sysPanel.Visible = !sysPanel.Visible; } }`
+      : `void Update() { if (${cond}) {
+           sysPanel.Visible = !sysPanel.Visible; } }`;
+    assert.equal(toggleReachable(src), false, label + " must fail");
+  }
+  // Ungated / extra ungated toggle (prior fixtures).
+  assert.equal(toggleReachable(`void Update() {
     if (MasterOn && Input.GetKeyDown(KeyCode.F10)) { EnsurePanels(); }
-    sysPanel.Visible = !sysPanel.Visible;
-  }`;
-  assert.equal(toggleGated(ungated), false, "ungated toggle must fail");
-  // Extra ungated toggle beside a gated one: detected (every-toggle).
-  const extra = gatedShape.replace("TrackQuest(entry, pos);",
-    "other.Visible = !other.Visible; TrackQuest(entry, pos);");
-  assert.equal(toggleGated(extra), false, "extra ungated toggle must fail");
-  // Constant-false dead branches generalized: call inside is dead.
-  for (const cond of ["false", "!true", "1 == 0", "0 == 1", "1 != 1",
-      "false == true", "true == false", "0 > 1", "2 <= 1"]) {
+    sysPanel.Visible = !sysPanel.Visible; }`), false, "ungated toggle");
+  assert.equal(toggleReachable(gatedShape.replace("TrackQuest(entry, pos);",
+    "other.Visible = !other.Visible; TrackQuest(entry, pos);")), false,
+    "extra ungated toggle");
+
+  // Guaranteed exit at any nesting depth before toggle/call fails:
+  // top-level, nested unconditional block, inside gated block,
+  // both-branches exit, constant-true loop exit. Sibling conditional
+  // return does not cut.
+  for (const [label, src] of [
+      ["top return", gatedShape.replace("void Update() {",
+        "void Update() { return;")],
+      ["top throw", gatedShape.replace("void Update() {",
+        "void Update() { throw new Exception();")],
+      ["nested block return", gatedShape.replace("void Update() {",
+        "void Update() { { return; }")],
+      ["nested block throw", gatedShape.replace("void Update() {",
+        "void Update() { { { throw new Exception(); } }")],
+      ["return inside gated block", gatedShape.replace(
+        "if (sysPanel != null)",
+        "return; if (sysPanel != null)")],
+      ["both-branches return", gatedShape.replace("void Update() {",
+        "void Update() { if (player) return; else return;")],
+      ["while(true) return", gatedShape.replace("void Update() {",
+        "void Update() { while (true) { return; }")]]) {
+    assert.equal(toggleReachable(src), false, label + " before toggle");
+    // Return inside the gated block cuts the toggle; TrackQuest after
+    // the block stays reachable on the gate-false path.
+    assert.equal(callReachable(src, "Update", "TrackQuest"),
+      label === "return inside gated block",
+      label + " TrackQuest reachability");
+  }
+  assert.equal(callReachable(gatedShape.replace("void Update() {",
+    "void Update() { if (player) return;"), "Update", "TrackQuest"), true,
+    "sibling conditional return does not cut TrackQuest");
+
+  // Compound / parenthesized constant-false dead consumers fail;
+  // constant-true and real conditions pass.
+  for (const cond of ["false", "!true", "(false)", "false || false",
+      "1 == 0 || false", "!true && true", "false && MasterOn",
+      "1 == 0", "0 == 1", "1 != 1", "false == true", "0 > 1",
+      "2 <= 1", "(1 + 1) == 3", "!(2 > 1)"]) {
     const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
-    const dead = deadSpans(src);
-    const call = src.indexOf("TrackQuest");
-    assert.ok(dead.some((s) => inSpan(call, s)),
-      `if (${cond}) must be a dead span`);
+    assert.equal(callReachable(src, "Update", "TrackQuest"), false,
+      `if (${cond}) TrackQuest must be dead`);
   }
-  for (const cond of ["false", "1 == 0", "0 == 1"]) {
-    const src = `void Update() { while (${cond}) { TrackQuest(e, p); } }`;
-    const dead = deadSpans(src);
-    assert.ok(dead.some((s) => inSpan(src.indexOf("TrackQuest"), s)),
-      `while (${cond}) must be a dead span`);
+  for (const head of ["while (false)", "while (1 == 0)",
+      "for (int i = 0; i < 0; i++)", "for (i = 0; i < 0; i++)",
+      "for (; false;)"]) {
+    const src = `void Update() { ${head} { TrackQuest(e, p); } }`;
+    assert.equal(callReachable(src, "Update", "TrackQuest"), false,
+      head + " TrackQuest must be dead");
   }
-  // Constant-true / real conditions are not dead (no false positive).
-  for (const cond of ["true", "1 == 1", "MasterOn", "x > 0"]) {
+  for (const cond of ["true", "1 == 1", "MasterOn", "x > 0",
+      "false || MasterOn", "(1 + 1) == 2"]) {
     const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
-    assert.equal(deadSpans(src).length, 0,
-      `if (${cond}) must not be dead`);
+    assert.equal(callReachable(src, "Update", "TrackQuest"), true,
+      `if (${cond}) TrackQuest must stay reachable`);
   }
+  // Else branch of constant-true is dead; else of constant-false live.
+  assert.equal(callReachable(
+    "void Update() { if (true) { } else { TrackQuest(e, p); } }",
+    "Update", "TrackQuest"), false, "else of if(true) dead");
+  assert.equal(callReachable(
+    "void Update() { if (false) { } else { TrackQuest(e, p); } }",
+    "Update", "TrackQuest"), true, "else of if(false) live");
+
+  // Dead Buy call / dead balance parse / dead SystemConsumerLines.
+  const vendorShape = `
+    void OnGUI() {
+      if (GUILayout.Button("Buy") && !_busy) { _ = Buy(_npcId, _itemId, 1); }
+    }
+    async Task<long> Buy(string npcId, string itemId, int quantity) {
+      var r = await ConcordRest.Post("/api/npc-shop/"
+        + Uri.EscapeDataString(npcId) + "/buy",
+        ConcordiaSystemClient.Escape(itemId));
+      var bal = Regex.Match(r.body, "x");
+      Status = r.status == 402 ? "not enough"
+        : "bought" + (bal.Success ? bal.Groups[1].Value : "");
+      return r.status;
+    }`;
+  assert.equal(buyReachable(vendorShape), true, "vendor shape passes");
+  assert.equal(buyReachable(vendorShape.replace('_ = Buy(_npcId, _itemId, 1);',
+    'if (false) { _ = Buy(_npcId, _itemId, 1); }')), false,
+    "if(false) Buy call must fail");
+  assert.equal(buyReachable(vendorShape.replace(
+    'var bal = Regex.Match(r.body, "x");',
+    'Match bal = null; if (false) { bal = Regex.Match(r.body, "x"); }')),
+    false, "dead balance-parse branch must fail");
+  assert.equal(buyReachable(vendorShape.replace(
+    'Status = r.status == 402',
+    'if ((false)) { Status = r.status == 402')),
+    false, "dead 402/status branch must fail");
+  const hudShape = `void OnGUI() { SystemConsumerLines(w, h); }`;
+  assert.equal(linesReachable(hudShape), true, "lines shape passes");
+  assert.equal(linesReachable(
+    "void OnGUI() { if (false) { SystemConsumerLines(w, h); } }"),
+    false, "if(false) SystemConsumerLines must fail");
+  assert.equal(linesReachable(
+    "void OnGUI() { { return; } SystemConsumerLines(w, h); }"),
+    false, "nested return before SystemConsumerLines must fail");
 });
