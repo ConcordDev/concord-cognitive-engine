@@ -236,6 +236,9 @@ namespace Concordia.Aura
         /// <summary>cf.loot.drops — SY-C35 loot drops (server only). Default OFF.</summary>
         public const string LootDrops = "cf.loot.drops";
 
+        /// <summary>cf.loot.pickup — SY-G07 loot pickup to inventory. Default OFF.</summary>
+        public const string LootPickup = "cf.loot.pickup";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -308,6 +311,7 @@ namespace Concordia.Aura
             { QuestDialogue, false },
             { LootIdentity, false },
             { LootDrops, false },
+            { LootPickup, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -87,6 +87,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.dialogue": false, // AD-A21
   "cf.loot.identity": false, // SY-09
   "cf.loot.drops": false, // SY-C35
+  "cf.loot.pickup": false, // SY-G07
 };
 
 const stubDeps = {
