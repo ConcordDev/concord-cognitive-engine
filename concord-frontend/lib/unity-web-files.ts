@@ -22,8 +22,16 @@ function hasPlayer(root: string): boolean {
   return UNITY_WEB_MARKERS.some((rel) => fs.existsSync(path.join(root, rel)));
 }
 
-export function unityWebRootCandidates(cwd = process.cwd()): string[] {
+export function unityWebRootCandidates(
+  cwd = process.cwd(),
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  // P0-02: UNITY_BUILD_DIR is the stable build dir — when set (non-blank)
+  // it is tried first, so a rebuild re-links one known place instead of
+  // whichever copy the cwd walk finds. Unset/blank = legacy list unchanged.
+  const stable = (env.UNITY_BUILD_DIR || '').trim();
   return [
+    ...(stable ? [path.resolve(cwd, stable)] : []),
     path.join(cwd, 'public', 'unity-client'),
     path.join(cwd, '.unity-web-staging'),
     // standalone cwd = concord-frontend/.next/standalone → ../../public
