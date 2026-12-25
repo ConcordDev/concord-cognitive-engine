@@ -263,6 +263,7 @@ export class StudioEngine {
     },
     clear: () => { this.reference.clear(); this.emit(); },
     info: () => this.reference.info(),
+    audio: () => this.reference.audio(),
     isActive: () => this.reference.isActive(),
     setActive: (on: boolean) => { this.reference.setActive(on); this.emit(); },
     isMatch: () => this.reference.isMatch(),

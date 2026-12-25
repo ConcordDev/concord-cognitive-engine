@@ -5,7 +5,7 @@ import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
-import { AudioLines, Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
+import { AudioLines, AudioWaveform, Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
 import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
 import { MultibandCard } from './MultibandCard';
 import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
@@ -37,6 +37,8 @@ export interface InspectorProps {
   onProject?: (project: DAWProject) => void;
   /** Split the selected audio clip's song into vocals, drums, bass and other tracks. */
   onSplitStems?: () => void;
+  /** On a vocal track: go to the vocal desk in the Write room. */
+  onFinishVocal?: () => void;
   /** Open what was read out of this clip's song. */
   onBreakdown?: () => void;
   /** What a split under way is doing, or null. */
@@ -49,7 +51,7 @@ export interface InspectorProps {
   kept?: boolean;
 }
 
-export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, onBreakdown, splitting, onKeep, keeping, kept }: InspectorProps) {
+export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, onFinishVocal, onBreakdown, splitting, onKeep, keeping, kept }: InspectorProps) {
   const sec = 'space-y-2 border-b border-white/5 p-3';
   return (
     <div className="w-full flex-shrink-0 overflow-y-auto border-t border-white/5 bg-[var(--bo-console)] sm:h-full sm:w-64 sm:border-l sm:border-t-0" data-testid="studio-inspector">
@@ -95,6 +97,11 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
         <div className={sec}>
           <div className="text-[11px] font-medium text-zinc-200">Clip</div>
           <input value={clip.name} onChange={(e) => onClip({ name: e.target.value }, `cname-${clip.id}`)} className="w-full rounded bg-black/40 px-2 py-1 text-xs" />
+          {clip.type === 'audio' && onFinishVocal && (
+            <button type="button" onClick={onFinishVocal} className="flex w-full items-center justify-center gap-1.5 rounded bg-[var(--bo-amber-soft)] py-1.5 text-[11px] text-[var(--bo-cream)] hover:brightness-125" data-testid="studio-finish-vocal" title="Clean it up, tune it, and give it a finished sound.">
+              <AudioWaveform className="h-3.5 w-3.5" aria-hidden />Finish this vocal
+            </button>
+          )}
           {clip.type === 'audio' && (onSplitStems || splitting) && (
             splitting ? (
               <div role="status" className="flex items-center gap-2 rounded bg-violet-500/10 px-2 py-1.5 text-[11px] text-violet-200" data-testid="studio-split-status">

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { unzipSync, strFromU8 } from 'fflate';
-import { createBus, createMidiClip, createProject, createTrack, effect } from '@/lib/daw/project';
+import { createBus, createMidiClip, createProject, createTrack, effect, defaultMasteringChain } from '@/lib/daw/project';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
 import {
   dryTrackProject, exportProject, loopRange, padToLength, rangeLabel, stemTrackIds,
@@ -310,5 +310,13 @@ describe('export dialog', () => {
     const loop = (screen.getByTestId('studio-export-range') as HTMLSelectElement).options[1];
     expect(loop.disabled).toBe(true);
     expect(loop.textContent).toBe('Loop (set a loop first)');
+  });
+
+  it('offers the loudness of the song it was mastered to, already picked', () => {
+    const p = createProject('x');
+    p.masteringChain = { ...defaultMasteringChain(true), loudnessTarget: -8.3, matchedTo: 'My favourite' };
+    render(<ExportDialog project={p} getAudio={() => new Map()} onClose={() => {}} />);
+    const sel = screen.getByTestId('studio-export-target') as HTMLSelectElement;
+    expect(sel.selectedOptions[0].textContent).toBe('As mastered to My favourite (-8.3 LUFS, -1 dBTP)');
   });
 });

@@ -263,9 +263,9 @@ describe('the mixer', () => {
 
 describe('the transport', () => {
   function bar(over: Partial<TransportBarProps> = {}) {
-    const names = ['onRoom', 'onBack', 'onPlay', 'onStop', 'onRecord', 'onToggleLoop', 'onToggleMetronome', 'onBpm', 'onTimeSignature', 'onKeyScale', 'onDetectKey', 'onRename', 'onUndo', 'onRedo', 'onSaveNow', 'onVersions', 'onAutoMix', 'onExport', 'onPublish'] as const;
+    const names = ['onRoom', 'onBack', 'onPlay', 'onStop', 'onRecord', 'onToggleLoop', 'onToggleMetronome', 'onBpm', 'onTimeSignature', 'onKeyScale', 'onDetectKey', 'onRename', 'onUndo', 'onUndoTo', 'onRedo', 'onSaveNow', 'onVersions', 'onAutoMix', 'onExport', 'onPublish'] as const;
     const on = Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
-    render(<TransportBar {...({ project: song(), room: 'produce', transport: 'stopped', recording: false, metronome: false, save: { status: 'idle' }, canUndo: true, canRedo: true, ...on, ...over } as unknown as TransportBarProps)} />);
+    render(<TransportBar {...({ project: song(), room: 'produce', transport: 'stopped', recording: false, metronome: false, save: { status: 'idle' }, canUndo: true, canRedo: true, steps: () => [], ...on, ...over } as unknown as TransportBarProps)} />);
     return on;
   }
 

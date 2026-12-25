@@ -90,6 +90,8 @@ export interface DAWTrack {
   kit?: KitShape;
   /** Recorded instruments: how this track plays the sound. Left out, it plays as it was recorded. */
   shape?: SoundShape;
+  /** A made double: the vocal track it was sung from. */
+  doubleOf?: string;
   /** Recording input settings for this track. */
   recordInput?: { channelMode: 'stereo' | 'mono1' | 'mono2'; latencyMs?: number };
   /** Recorded passes. Audio assets are immutable; deleting a take does not delete the asset. */
@@ -237,6 +239,9 @@ export interface AudioAssetMeta {
   dtuId?: string;
   /** On a kept stem: the song DTU its lineage points to. */
   dtuSongId?: string;
+  /** Audio the vocal tools made: the asset it came from (always the same length), and how. */
+  madeFrom?: string;
+  madeBy?: 'clean' | 'lineUp' | 'double';
 }
 
 export interface MasterBus {
@@ -521,6 +526,8 @@ export interface MasteringChain {
   stereoWidener: EffectInstance;
   limiter: EffectInstance;
   loudnessTarget: number; // LUFS
+  /** Set when the master was matched to a reference song: its name. */
+  matchedTo?: string;
   enabled: boolean;
   /** Processing order of the four devices; missing means EQ, multiband, width, limiter. */
   order?: MasterSlot[];

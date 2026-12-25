@@ -22,7 +22,9 @@ import { isDrumInstrument } from '@/lib/daw/presets';
 import { chopSlices, trackSampleChannel, type Chop } from '@/lib/daw/sampler';
 import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
+import { inferRole } from '@/lib/daw/automix';
 import { putAudio } from '@/lib/daw/audio-store';
+import { applyMade, canApplyMade, type MadeAudio } from '@/lib/daw/vocal/tracks';
 import { renderStockSound, stockSound, stockTrackRole } from '@/lib/daw/stock-sounds';
 import { effectAudio, effectIdOf, effectSeconds, effectStockId, effectTrackRole, loadEffects } from '@/lib/daw/sounds/effects';
 import { addParts, clipForPart, groovePart, grooveSet, partsOf, tempoFor, type GroovePart } from '@/lib/daw/sounds/parts';
@@ -60,6 +62,8 @@ import type { SectionMark } from '@/lib/daw/lyrics';
 import { addGroupBus } from '@/lib/daw/groups';
 import { Tuner } from '../booth/Tuner';
 import { TuneVocal } from '../booth/TuneVocal';
+import { FinishVocal } from '../booth/FinishVocal';
+import { MatchMaster } from '../booth/MatchMaster';
 import { VuMeter } from '../booth/VuMeter';
 import { MidiLearn } from '../booth/MidiLearn';
 import { ChainShelf } from '../booth/ChainShelf';
@@ -91,6 +95,8 @@ interface RecordingState { trackIds: string[]; beat0Time: number; startBeat: num
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
+  // A slider, tick box or button holds no words, so the shortcuts keep working after one is touched.
+  if (el instanceof HTMLInputElement && ['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(el.type)) return false;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
@@ -218,6 +224,24 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
     return { id, meta: assetMeta(id, name, channels, sampleRate) };
   }, [engine]);
   const takes = useTakeLane(projectRef, edit, storeAudio);
+
+  /** Keep what the vocal tools made: hold the audio, store it, and swap it in as one undo step. */
+  const keepMade = useCallback(async (made: MadeAudio[], next: DAWProject, from: DAWProject): Promise<boolean> => {
+    if (projectRef.current.id !== from.id) return false;
+    // The tools take a few seconds; anything changed on those tracks meanwhile wins over them.
+    if (!canApplyMade(projectRef.current, next, from)) {
+      showToast('warning', 'That track changed while the vocal tools were working, so nothing was replaced. Press it again.');
+      return false;
+    }
+    for (const m of made) engine.setAudio(m.id, m.pcm);
+    edit((p) => applyMade(p, next, from));
+    let stored = true;
+    for (const m of made) {
+      await putAudio({ id: m.id, projectId: from.id, name: m.name, sampleRate: m.pcm.sampleRate, channelData: m.pcm.channels, createdAt: Date.now() }).catch(() => { stored = false; });
+    }
+    if (!stored) showToast('warning', 'Could not store the new recording on this device (private mode or full storage). It will still upload with the next save if the tab stays open.');
+    return true;
+  }, [edit, engine]);
 
   /** Load an asset into a sampler track and chop it at its hits. Undo puts the old sample back. */
   const loadIntoSampler = useCallback((trackId: string, assetId: string, name: string, meta?: ReturnType<typeof assetMeta>) => {
@@ -747,8 +771,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
         if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
         return;
       }
-      if (isTyping(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
+      // A dropdown keeps plain letters for itself, but has no undo of its own.
+      if (isTyping(e.target) && !(mod && (e.target as HTMLElement).tagName === 'SELECT')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveKey(); return; }
@@ -918,6 +943,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       onDuplicateTrack={() => track && edit((p) => ops.duplicateTrack(p, track.id))}
       onTransport={(patch) => edit((p) => ({ ...p, transport: { ...p.transport, ...patch } }))}
       onProject={(next) => edit(() => next)}
+      onFinishVocal={track && inferRole(track) === 'vocal' ? () => setRoom('write') : undefined}
       onSplitStems={clip?.type === 'audio' && clip.audioBufferId && !splitting ? () => void splitAsset(clip.audioBufferId!) : undefined}
       onBreakdown={clip?.audioBufferId && breakdownFor(project, clip.audioBufferId) ? () => void openBreakdown(breakdownFor(project, clip.audioBufferId!)!.song.id) : undefined}
       splitting={splitting && clip?.audioBufferId === splitting.assetId ? splitting.label : null}
@@ -962,6 +988,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
         onDetectKey={() => detectClipKey(project, selClip, engine.audioMap())}
         onRename={(title) => edit((p) => ({ ...p, title }), 'title')}
         onUndo={api.undo}
+        steps={api.steps}
+        onUndoTo={api.undoTo}
         onRedo={api.redo}
         onSaveNow={saveKey}
         onVersions={() => setDialog('versions')}
@@ -1029,6 +1057,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
               </div>
             </section>
             <div className="flex justify-center"><VuMeter read={() => rec.getLevel().rmsDb} label="Mic in" testId="booth-mic-vu" /></div>
+            <FinishVocal key={`finish-${track?.id ?? 'none'}`} project={project} track={track} getAudio={() => engine.audioMap()} onMade={keepMade} />
             <LyricsPad lyrics={project.lyrics ?? ''} sections={songSections} onChange={(lyrics) => edit((p) => ({ ...p, lyrics }), 'lyrics')} />
             <Tuner fxId={vocalFx} />
             <TuneVocal key={track?.id ?? "none"} project={project} track={track} getAudio={() => engine.audioMap()} onProject={(next) => edit(() => next)} />
@@ -1157,7 +1186,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
               <div className="mt-1.5 flex justify-center"><VuMeter read={() => engine.masterRmsDb()} label="Mix bus" testId="booth-master-vu" /></div>
               <MasterLoudness />
               <SpectrumAnalyzer />
-              <ReferenceAB control={engine.referenceControl} />
+              <ReferenceAB control={engine.referenceControl}>
+                <MatchMaster project={project} control={engine.referenceControl} getAudio={() => engine.audioMap()} onProject={(next) => edit((p) => ({ ...p, masteringChain: next.masteringChain }))} />
+              </ReferenceAB>
               <button type="button" onClick={() => setSelTrack(MASTER_ID)} aria-pressed={selTrack === MASTER_ID} className="bo-key mt-2 h-8 w-full rounded text-[11px]" data-testid="booth-edit-mastering">Edit the mastering chain</button>
             </section>
             <ScoreWorld project={project} getAudio={() => engine.audioMap()} />

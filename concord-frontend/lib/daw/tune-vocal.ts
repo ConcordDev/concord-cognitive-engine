@@ -16,6 +16,8 @@ import { effect } from './project';
 import { PITCH_PRESETS, PITCH_RANGES, scaleMaskFor } from './dsp/pitch/core';
 import { analyzePitch, snapMidi } from './dsp/pitch/editor';
 import { detectKeyFromAudio } from './dsp/pitch/key-detect';
+import { analyzeOffThread } from './pitch-edit-cache';
+import type { PitchAnalysis } from './pitch-edit-types';
 import { preparePitchExportAsync } from './dsp/pitch/settings';
 
 export type TuneStyle = 'natural' | 'hard';
@@ -63,13 +65,43 @@ export function trackTakes(track: DAWTrack, audio: Map<string, PcmAudio>): Array
   return out.sort((x, y) => y.pcm.channels[0].length - x.pcm.channels[0].length);
 }
 
+const heardBefore = new WeakMap<Float32Array, number[]>();
+
+/** Every second sample, smoothed first: plenty for how high someone sings, and quicker to read. */
+function halfRate(pcm: PcmAudio): Float32Array {
+  const x = mono(pcm);
+  const out = new Float32Array(x.length >> 1);
+  for (let i = 1; i < out.length - 1; i++) out[i] = x[2 * i] * 0.5 + (x[2 * i - 1] + x[2 * i + 1]) * 0.25;
+  return out;
+}
+
+const voicedHz = (a: PitchAnalysis): number[] => a.frames.filter((f) => f.hz > 0 && f.conf >= 0.6).map((f) => f.hz).sort((x, y) => x - y);
+
+/** Every voiced pitch in a take, lowest first. Reading a whole song takes seconds: call hearVoice first so it's ready. */
+export function sungPitches(pcm: PcmAudio): number[] {
+  const known = heardBefore.get(pcm.channels[0]);
+  if (known) return known;
+  const hz = voicedHz(analyzePitch(halfRate(pcm), pcm.sampleRate / 2));
+  heardBefore.set(pcm.channels[0], hz);
+  return hz;
+}
+
+/** Read a take's pitches in the background, once, so nothing on screen freezes while it happens. */
+export async function hearVoice(pcm: PcmAudio, signal?: AbortSignal): Promise<number[]> {
+  const known = heardBefore.get(pcm.channels[0]);
+  if (known) return known;
+  const hz = voicedHz(await analyzeOffThread(halfRate(pcm), pcm.sampleRate / 2, analyzePitch, signal));
+  heardBefore.set(pcm.channels[0], hz);
+  return hz;
+}
+
 /**
  * The singer's range: the narrowest voice range (Low male / Tenor-Alto /
  * Soprano) that covers the take's 10th–90th percentile voiced pitch, or
  * Instrument when no vocal range covers it.
  */
 export function rangeForTake(pcm: PcmAudio): number {
-  const hz = analyzePitch(mono(pcm), pcm.sampleRate).frames.filter((f) => f.hz > 0 && f.conf >= 0.6).map((f) => f.hz).sort((a, b) => a - b);
+  const hz = sungPitches(pcm);
   if (!hz.length) return 1;
   const lo = hz[Math.floor(hz.length * 0.1)];
   const hi = hz[Math.min(hz.length - 1, Math.floor(hz.length * 0.9))];
@@ -157,8 +189,7 @@ export interface PitchReport {
 }
 
 /** How far a take sits from the key, per sung note. Null when nothing voiced was found. */
-export function pitchReport(pcm: PcmAudio, mask: number): PitchReport | null {
-  const analysis = analyzePitch(mono(pcm), pcm.sampleRate);
+export function pitchReport(pcm: PcmAudio, mask: number, analysis = analyzePitch(mono(pcm), pcm.sampleRate)): PitchReport | null {
   if (!analysis.singleVoice || !analysis.notes.length) {
     return analysis.frames.length ? { notes: 0, meanCents: 0, worstCents: 0, singleVoice: false } : null;
   }
@@ -196,8 +227,7 @@ export async function tunedReport(
   const mask = useProject
     ? scaleMaskFor(project.key, project.scale, project.scaleMask).mask
     : scaleMaskFor(String(fx?.params.keyName ?? 'C'), String(fx?.params.scaleName ?? 'chromatic')).mask;
-  return {
-    before: pitchReport(take.pcm, mask),
-    after: rendered && rendered !== take.pcm ? pitchReport(rendered, mask) : null,
-  };
+  const measure = async (pcm: PcmAudio) => pitchReport(pcm, mask, await analyzeOffThread(mono(pcm), pcm.sampleRate, analyzePitch, opts.signal));
+  const [before, after] = await Promise.all([measure(take.pcm), rendered && rendered !== take.pcm ? measure(rendered) : null]);
+  return { before, after };
 }

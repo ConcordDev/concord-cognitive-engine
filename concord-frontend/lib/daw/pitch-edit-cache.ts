@@ -66,9 +66,9 @@ export async function rememberAnalysis(assetId: string, sampleRate: number, leng
   });
 }
 
-export function analyzeOffThread(channel: Float32Array, sampleRate: number, analyzeSync: (channel: Float32Array, sampleRate: number) => PitchAnalysis): Promise<PitchAnalysis> {
+export function analyzeOffThread(channel: Float32Array, sampleRate: number, analyzeSync: (channel: Float32Array, sampleRate: number) => PitchAnalysis, signal?: AbortSignal): Promise<PitchAnalysis> {
   if (typeof Worker === 'undefined') return Promise.resolve(analyzeSync(channel, sampleRate));
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let worker: Worker;
     try {
       worker = new Worker(new URL('./pitch-edit.worker.ts', import.meta.url), { type: 'module' });
@@ -77,7 +77,14 @@ export function analyzeOffThread(channel: Float32Array, sampleRate: number, anal
       return;
     }
     const copy = new Float32Array(channel);
+    const onAbort = () => {
+      worker.terminate();
+      reject(new DOMException('Stopped', 'AbortError'));
+    };
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener('abort', onAbort, { once: true });
     const finish = (analysis: PitchAnalysis) => {
+      signal?.removeEventListener('abort', onAbort);
       try { worker.terminate(); } catch { /* already gone */ }
       resolve(analysis);
     };
