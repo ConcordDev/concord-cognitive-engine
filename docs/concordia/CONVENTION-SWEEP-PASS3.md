@@ -97,8 +97,9 @@ regression fails.
 
 Default-configuration rescan (all 97 Pass 4 keeps; method: acceptance
 strong wording enforced/default/always/production/refuses/blocks/
-asserts OR evidence admitting held/null/gap/default-off — 16
-candidates classified):
+asserts OR evidence admitting held/null/gap/default-off — 17
+candidates classified: 2 relabel + 9 flag-enablement + 5 clause-met
++ 1 AU-03 audit-executed = 17):
 - RELABEL partial: P0-27 (protected leg held NOT ENFORCED, list not
   supplied; LeanPlay doctrine re-pointed), AN-F13 (parry/guard-break
   clips null named gaps; Aura Verify presentation unverified).

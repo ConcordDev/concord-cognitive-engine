@@ -130,3 +130,19 @@ test("npc:attack npcId validated vs registry; alt fields never recorded", async 
     { attackerId: "victim-user", victimId: "dummy", damage: 1 }, 0).reason,
     "auth_required");
 });
+
+test("docs arithmetic 2+9+5+1=17 and CI-17 licence caveat wording", () => {
+  const sweepMd = read("docs/concordia/CONVENTION-SWEEP-PASS3.md");
+  assert.match(sweepMd, /17\ncandidates classified: 2 relabel \+ 9 flag-enablement \+ 5 clause-met\n\+ 1 AU-03 audit-executed = 17/);
+  assert.doesNotMatch(sweepMd, /16\ncandidates classified/);
+  const sweepCsv = read("docs/concordia/CONVENTION-SWEEP-PASS3.csv");
+  const ci17 = sweepCsv.split("\n").find((l) => l.startsWith("CI-17,"));
+  assert.ok(ci17, "CI-17 sweep row");
+  assert.match(ci17,
+    /marketplace licence gate is FF_ASSET_LICENSE_GATE-armed, default OFF = everything allowed until FF armed/);
+  assert.match(ci17, /spellbook tradeable-only path is unconditional only/);
+  // Gate stays unarmed by default in code (wording only, Ramaj call).
+  const gate = read("server/lib/asset-license-gate.js");
+  assert.match(gate, /FF_ASSET_LICENSE_GATE/);
+  assert.doesNotMatch(gate, /FF_ASSET_LICENSE_GATE\s*\?\?\s*"(1|true)"/);
+});
