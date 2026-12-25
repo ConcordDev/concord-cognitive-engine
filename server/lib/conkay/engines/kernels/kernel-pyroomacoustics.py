@@ -4,7 +4,7 @@
 Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on
 stdin, one result JSON on stdout. Health case: in a shoebox
 room with near-anechoic walls, the room impulse response's
-first significant arrival is the direct path - its sample index
+strongest arrival is the direct path - its sample index
 must equal distance / c * fs computed in-kernel (band 2 samples,
 covering fractional-delay rounding in the image-source model).
 
@@ -46,8 +46,9 @@ def run_rir(distance_m):
     rir = np.asarray(room.rir[0][0], dtype=float)
     if rir.size == 0 or float(np.max(np.abs(rir))) == 0.0:
         fail(6, "pyroomacoustics served an empty RIR")
-    thresh = 0.1 * float(np.max(np.abs(rir)))
-    idx = int(np.argmax(np.abs(rir) > thresh))
+    # The direct path is the strongest arrival here. Each arrival is written
+    # as a fractional-delay filter centred half its length late.
+    idx = int(np.argmax(np.abs(rir))) - pra.constants.get("frac_delay_length") // 2
     expected = distance_m / C_SOUND * FS
     err = abs(idx - expected)
     return {"arrivalSamples": idx, "expectedSamples": expected,

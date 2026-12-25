@@ -24,7 +24,7 @@ Provision the WarpX 25.10 CPU build (conda-forge 1-D variant) so `warpx.1d` is o
 
 ## Health
 
-`health` is the plan's case: a 1-D Langmuir oscillation (sinusoidally perturbed cold electrons, periodic box). The FieldEnergy reduced diagnostic oscillates at 2*omega_p; the FFT peak gives omega_p within a **10%** band of the closed form.
+`health` is the plan's case: a 1-D Langmuir oscillation (cold electrons given a small sinusoidal velocity, periodic box). The FieldEnergy reduced diagnostic oscillates at 2*omega_p; the FFT peak gives omega_p within a **10%** band of the closed form.
 
 ## Absent behaviour
 

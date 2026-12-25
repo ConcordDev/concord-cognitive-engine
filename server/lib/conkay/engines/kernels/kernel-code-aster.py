@@ -8,7 +8,10 @@ runs it with the Code_Aster runner (GPL-3, separate process — in
 production this driver env lives in the Code_Aster container),
 parses the printed DEPL field from the .resu, and serves the tip
 displacement beside the exact closed form delta = PL/(EA) (band
-1e-3). This is the SSLV-family linear shape reduced to the case
+1e-3). PL/(EA) holds for a bar that is free to thin, so the held
+end is fixed along X only, plus two nodes to stop it sliding and
+spinning; clamping that face makes this element about 8% stiffer
+(9.204e-4 m against 1e-3 m). This is the SSLV-family linear shape reduced to the case
 with an exact reference, the same substitution shape as SXE-07's
 CalculiX tension case, and it is named as such in the engine doc.
 
@@ -35,28 +38,36 @@ def fail(code, message):
 
 
 MESH = """TITRE
-  one HEXA8 element, unit cross-section bar along X
+one HEXA8 element, bar along X
 FINSF
-COOR_NOEUD
-  N1  0.0 0.0 0.0
-  N2  0.0 %(H)r 0.0
-  N3  0.0 %(H)r %(H)r
-  N4  0.0 0.0 %(H)r
-  N5  %(L)r 0.0 0.0
-  N6  %(L)r %(H)r 0.0
-  N7  %(L)r %(H)r %(H)r
-  N8  %(L)r 0.0 %(H)r
-FIN_NOEUD
+COOR_3D
+N1  0.0 0.0 0.0
+N2  0.0 %(H)r 0.0
+N3  0.0 %(H)r %(H)r
+N4  0.0 0.0 %(H)r
+N5  %(L)r 0.0 0.0
+N6  %(L)r %(H)r 0.0
+N7  %(L)r %(H)r %(H)r
+N8  %(L)r 0.0 %(H)r
+FINSF
 HEXA8
-  E1  N1 N2 N3 N4 N5 N6 N7 N8
-FIN_HEXA8
-GROUP_MA
-  BAR  E1
-FIN_GROUP_MA
-GROUP_NO
-  FIX  N1 N2 N3 N4
-  LOAD  N5 N6 N7 N8
-FIN_GROUP_NO
+E1  N1 N2 N3 N4 N5 N6 N7 N8
+FINSF
+GROUP_MA NOM = BAR
+E1
+FINSF
+GROUP_NO NOM = FIX
+N1 N2 N3 N4
+FINSF
+GROUP_NO NOM = CORNER
+N1
+FINSF
+GROUP_NO NOM = NOSPIN
+N2
+FINSF
+GROUP_NO NOM = LOAD
+N5 N6 N7 N8
+FINSF
 FIN
 """
 
@@ -68,7 +79,9 @@ model = AFFE_MODELE(MAILLAGE=mesh,
 mat = DEFI_MATERIAU(ELAS=_F(E=%(E)r, NU=0.3))
 matf = AFFE_MATERIAU(MAILLAGE=mesh, AFFE=_F(TOUT='OUI', MATER=mat))
 fix = AFFE_CHAR_MECA(MODELE=model,
-                     DDL_IMPOSED=_F(GROUP_NO='FIX', DX=0.0, DY=0.0, DZ=0.0))
+                     DDL_IMPO=(_F(GROUP_NO='FIX', DX=0.0),
+                               _F(GROUP_NO='CORNER', DY=0.0, DZ=0.0),
+                               _F(GROUP_NO='NOSPIN', DZ=0.0)))
 load = AFFE_CHAR_MECA(MODELE=model,
                       FORCE_NODALE=_F(GROUP_NO='LOAD', FX=%(FPER)r))
 res = MECA_STATIQUE(MODELE=model, CHAM_MATER=matf,
@@ -80,14 +93,10 @@ FIN()
 """
 
 EXPORT = """P actions make_etude
-P comm F comm D 1
-P mmed F mail D 20
-P resu F resu R 21
-P mess F mess R 6
-F libr %(WORK)s/case.comm D 1
-F libr %(WORK)s/case.mail D 20
-F libr %(WORK)s/case.resu R 21
-F libr %(WORK)s/case.mess R 6
+F comm %(WORK)s/case.comm D 1
+F mail %(WORK)s/case.mail D 20
+F resu %(WORK)s/case.resu R 21
+F mess %(WORK)s/case.mess R 6
 """
 
 
@@ -121,9 +130,9 @@ def run_tension(length_m, area_m2, e_pa, force_n):
     with open(resu, errors="replace") as fh:
         text = fh.read()
     dxs = [float(x) for x in re.findall(
-        r"\bN[5-8]\b\s+(-?\d+\.\d+(?:[Ee][-+]?\d+)?)\s+"
+        r"^\s*N?[5-8]\s+(-?\d+\.\d+(?:[Ee][-+]?\d+)?)\s+"
         r"(-?\d+\.\d+(?:[Ee][-+]?\d+)?)\s+"
-        r"(-?\d+\.\d+(?:[Ee][-+]?\d+)?)", text) for x in [x[0]]]
+        r"(-?\d+\.\d+(?:[Ee][-+]?\d+)?)", text, re.M) for x in [x[0]]]
     if not dxs:
         fail(5, "Code_Aster .resu carried no parseable DEPL rows for "
                 "the loaded face (garbled output rejected)")

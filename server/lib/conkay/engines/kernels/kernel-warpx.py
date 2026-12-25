@@ -5,7 +5,7 @@ Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on stdin,
 one result JSON on stdout. Health case (the plan's): Langmuir
 oscillation frequency in a 1-D PIC run vs omega_p. The kernel
 writes a minimal WarpX inputs file (cold electrons with a
-sinusoidal density perturbation on a uniform ion background,
+sinusoidal velocity perturbation on a uniform ion background,
 periodic boundaries), runs the `warpx.1d` executable (BSD-3-LBNL,
 separate process), reads the FieldEnergy reduced-diagnostic CSV
 (field energy oscillates at 2*omega_p), takes the FFT peak, and
@@ -53,6 +53,7 @@ def find_tool(name):
 
 INPUTS = """# 1-D Langmuir oscillation (ConKay SXE-31 health)
 max_step = %(STEPS)d
+amr.max_level = 0
 amr.n_cell = 128
 amr.max_grid_size = 128
 amr.blocking_factor = 128
@@ -65,24 +66,32 @@ boundary.particle_lo = periodic
 boundary.particle_hi = periodic
 warpx.serialize_initial_conditions = 1
 warpx.use_filter = 0
+warpx.const_dt = %(DT)r
 algo.particle_shape = 1
 particles.species_names = electrons ions
 electrons.charge = -q_e
 electrons.mass = m_e
-electrons.injection_style = "NRandomPerCell"
-electrons.num_particles_per_cell = 64
-electrons.density = %(DENSFN)s
-electrons.momentum_distribution_type = "at_rest"
+electrons.injection_style = "NUniformPerCell"
+electrons.num_particles_per_cell_each_dim = 16
+electrons.profile = constant
+electrons.density = %(N0)r
+electrons.momentum_distribution_type = parse_momentum_function
+electrons.momentum_function_ux(x,y,z) = "0."
+electrons.momentum_function_uy(x,y,z) = "0."
+electrons.momentum_function_uz(x,y,z) = %(UZ)s
 ions.charge = q_e
 ions.mass = m_p
-ions.injection_style = "NRandomPerCell"
-ions.num_particles_per_cell = 8
+ions.injection_style = "NUniformPerCell"
+ions.num_particles_per_cell_each_dim = 16
+ions.profile = constant
 ions.density = %(N0)r
 ions.momentum_distribution_type = "at_rest"
 warpx.reduced_diags_names = EF
 EF.type = FieldEnergy
 EF.intervals = 10
 EF.path = diags/reducedEF/
+EF.extension = csv
+EF.separator = ,
 """
 
 
@@ -97,35 +106,37 @@ def run_langmuir(n0, n_steps):
     skin = c / omega_p
     length = 20.0 * skin
     dt = 0.05 / omega_p
-    dens_fn = '"%r * (1.0 + 0.1 * sin(2 * pi * x / %r))"' % (n0, length)
+    # A small velocity ripple starts the oscillation. (A density ripple does
+    # not: the electromagnetic solver starts from zero field, so nothing at
+    # rest would ever move.) WarpX's one axis in 1-D is z.
+    uz = '"0.01 * sin(2 * pi * z / %r)"' % length
     scratch = os.environ.get("CONKAY_ENGINE_SCRATCH") or os.getcwd()
     work = os.path.join(scratch, "warpx-langmuir")
     os.makedirs(work, exist_ok=True)
     with open(os.path.join(work, "inputs"), "w") as fh:
         fh.write(INPUTS % {"STEPS": int(n_steps), "L": length,
-                           "DENSFN": dens_fn, "N0": n0})
+                           "UZ": uz, "N0": n0, "DT": dt})
     proc = subprocess.run([exe, "inputs"], cwd=work, capture_output=True,
                           text=True, timeout=3600)
     csvs = glob.glob(os.path.join(work, "diags", "reducedEF", "*.csv")) \
         or glob.glob(os.path.join(work, "**", "*.csv"), recursive=True)
     if proc.returncode != 0 or not csvs:
-        first = next((l.strip() for l in (proc.stdout + proc.stderr).splitlines()
+        first = next((l.strip() for l in (proc.stderr + proc.stdout).splitlines()
                       if l.strip()), "warpx exited %d" % proc.returncode)
         fail(6, "WarpX failed: %s" % first)
     rows = []
     with open(csvs[0]) as fh:
         for row in csv.reader(fh):
             try:
-                rows.append((float(row[0]), float(row[1])))
+                rows.append((float(row[1]), float(row[2])))  # step, time (s), total (J)
             except (ValueError, IndexError):
                 continue
     if len(rows) < 64:
         fail(5, "FieldEnergy CSV held %d numeric rows (garbled output "
                 "rejected)" % len(rows))
     import numpy as np
-    steps = np.array([r[0] for r in rows])
+    times = np.array([r[0] for r in rows])
     energy = np.array([r[1] for r in rows])
-    times = steps * dt
     energy = energy - energy.mean()
     spec = np.abs(np.fft.rfft(energy))
     freqs = np.fft.rfftfreq(len(energy), d=(times[1] - times[0]))

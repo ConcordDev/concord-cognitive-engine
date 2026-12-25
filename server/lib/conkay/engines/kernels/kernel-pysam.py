@@ -89,7 +89,7 @@ def simulate(request):
             "tilt": 0.0,
             "losses": 14.08,
             "dc_ac_ratio": 1.2,
-            "ground_coverage_ratio": 0.4,
+            "gcr": 0.4,
             "inv_eff": 96.0,
         })
         model.execute(0)

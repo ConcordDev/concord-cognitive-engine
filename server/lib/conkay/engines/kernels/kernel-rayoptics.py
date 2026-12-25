@@ -39,32 +39,26 @@ def lensmaker_mm(n, radius_mm, thickness_mm):
 
 def rayoptics_efl_mm(n, radius_mm, thickness_mm):
     """Build the singlet in rayoptics and read the paraxial EFL."""
-    from rayoptics.environment import OpticalPath
+    # Not rayoptics.environment: that pulls in the Qt desktop interface.
+    from rayoptics.optical.opticalmodel import OpticalModel
+    from rayoptics.raytr.opticalspec import PupilSpec, WvlSpec
 
-    op = OpticalPath()
-    sm = op.seq_model
-    # Object surface, then the two lens surfaces, then image.
-    sm.add_surface([0.0, 0.0])
-    sm.add_surface([radius_mm, thickness_mm, ("Glass", n)])
-    sm.add_surface([-radius_mm, 0.0])
-    sm.add_surface([0.0, 0.0])
-    op.update_model()
-    pm = sm.paraxial_model
-    efl = None
-    fod = getattr(pm, "fod", None)
-    if fod is not None:
-        efl = getattr(fod, "efl", None)
-    if efl is None:
-        # Fall back to the paraxial system matrix: for a system in
-        # air, EFL = -1 / C.
-        mtx = getattr(pm, "sys_matrix", None)
-        if mtx is not None:
-            c = float(mtx[1][0])
-            if c != 0.0:
-                efl = -1.0 / c
-    if efl is None:
+    opm = OpticalModel()
+    osp = opm.optical_spec
+    osp.spectral_region = WvlSpec([(587.5618, 1.0)], ref_wl=0)  # the d line
+    osp.pupil = PupilSpec(osp, key=["object", "epd"], value=radius_mm / 20.0)
+    sm = opm.seq_model
+    opm.radius_mode = True  # surfaces are given as radii, not curvatures
+    sm.gaps[0].thi = 1.0e10
+    # Object and image surfaces are there already; add the lens between them.
+    # The last number is the Abbe number, which one wavelength never uses.
+    sm.add_surface([radius_mm, thickness_mm, n, 64.17])
+    sm.add_surface([-radius_mm, radius_mm])
+    opm.update_model()
+    parax = opm["analysis_results"]["parax_data"]
+    if parax is None:
         fail(6, "rayoptics paraxial model exposed no focal length")
-    return abs(float(efl))
+    return abs(float(parax.fod.efl))
 
 
 def focal_length(request):

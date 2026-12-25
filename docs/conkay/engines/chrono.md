@@ -24,7 +24,7 @@ Provision a conda env at `/opt/concord-engines/chrono` (Python 3.12 + pychrono 9
 
 ## Health
 
-`health` integrates a single pendulum (L=1 m, released at 0.2 rad) in Chrono's NSC system and measures the period from tip zero crossings. The closed form carries the first-order amplitude correction 2*pi*sqrt(L/g)*(1 + theta0^2/16); the acceptance band is **2%**.
+`health` integrates a single pendulum (a point mass on a massless L=1 m rod, released at 0.2 rad) in Chrono's NSC system and measures the period from the mass's zero crossings. The closed form carries the first-order amplitude correction 2*pi*sqrt(L/g)*(1 + theta0^2/16); the acceptance band is **2%**.
 
 ## Absent behaviour
 

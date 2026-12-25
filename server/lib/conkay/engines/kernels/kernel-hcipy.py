@@ -28,15 +28,22 @@ def airy(request):
     diameter = 1.0
     try:
         import numpy as np
+        import hcipy
         from hcipy import (FraunhoferPropagator, Wavefront,
-                           circular_aperture, make_pupil_grid)
+                           make_focal_grid, make_pupil_grid)
+        # the new name first; the old one is deprecated
+        circular_aperture = getattr(hcipy, "make_circular_aperture", None) \
+            or hcipy.circular_aperture
     except ImportError as exc:
         fail(3, "hcipy import failed: %s" % exc)
     try:
         pupil_grid = make_pupil_grid(512, 4.0)
         aperture = circular_aperture(diameter)(pupil_grid)
         wf = Wavefront(aperture, wavelength)
-        prop = FraunhoferPropagator(pupil_grid, focal_m)
+        # 16 samples per lambda f / D, out to 4 of them.
+        focal_grid = make_focal_grid(
+            16, 4, spatial_resolution=wavelength * focal_m / diameter)
+        prop = FraunhoferPropagator(pupil_grid, focal_grid, focal_m)
         focal = prop(wf)
         intensity = np.asarray(focal.intensity, dtype=float)
         n = int(round(intensity.size ** 0.5))

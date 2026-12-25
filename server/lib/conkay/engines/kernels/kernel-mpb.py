@@ -21,6 +21,7 @@ the import.
 """
 import json
 import math
+import os
 import sys
 
 
@@ -60,22 +61,23 @@ def zone_edge_frequencies(n1, n2, d1, d2, count=2):
 
 def run_bands(eps_high, resolution):
     try:
-        import mpb
-        import numpy as np
+        import meep as mp
+        from meep import mpb
     except Exception as e:
         fail(3, "mpb import failed (%s) - the mpb driver env is "
                 "not provisioned" % e)
     n1, n2 = math.sqrt(eps_high), 1.0
     d1 = d2 = 0.5
-    geometry_lattice = mpb.Lattice(size=(1, 0, 0))
-    geometry = [mpb.Block(size=(d1, 0, 0), center=(-0.25, 0, 0),
-                          material=mpb.Medium(epsilon=eps_high)),
-                mpb.Block(size=(d2, 0, 0), center=(0.25, 0, 0),
-                          material=mpb.Medium(epsilon=1.0))]
-    ms = mpb.ModeSolver(num_bands=4, k_points=[mpb.Vector3(0.5, 0, 0)],
+    geometry_lattice = mp.Lattice(size=(1, 0, 0))
+    geometry = [mp.Block(size=(d1, mp.inf, mp.inf), center=(-0.25, 0, 0),
+                          material=mp.Medium(epsilon=eps_high)),
+                mp.Block(size=(d2, mp.inf, mp.inf), center=(0.25, 0, 0),
+                          material=mp.Medium(epsilon=1.0))]
+    ms = mpb.ModeSolver(num_bands=4, k_points=[mp.Vector3(0.5, 0, 0)],
                         geometry=geometry, geometry_lattice=geometry_lattice,
                         resolution=resolution)
-    ms.run()
+    # Both polarisations have the same bands here; one of them is enough.
+    ms.run_tm()
     freqs = sorted(float(f) for f in ms.all_freqs[0] if f > 1e-6)
     exact = zone_edge_frequencies(n1, n2, d1, d2, count=2)
     if len(freqs) < 2 or len(exact) < 2:
@@ -92,6 +94,10 @@ def main():
         payload = json.load(sys.stdin)
     except ValueError:
         fail(2, "kernel input was not valid JSON")
+    # MPB writes its tables to stdout; the caller reads stdout as one JSON
+    # object, so only the result goes there.
+    out = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
     op = payload.get("op")
     request = payload.get("request") or {}
     if op in ("health", "bands"):
@@ -103,7 +109,7 @@ def main():
         result = run_bands(float(eps), int(res))
     else:
         fail(2, "unknown op %r" % (op,))
-    print(json.dumps(result))
+    print(json.dumps(result), file=out, flush=True)
 
 
 if __name__ == "__main__":
