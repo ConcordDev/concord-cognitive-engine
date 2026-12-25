@@ -1,0 +1,27 @@
+{
+  "kind": "concordia-regen-queue/v1",
+  "generatedFrom": "ASSET_MANIFEST.json + CONCORDIA_PLAN §6 named defects",
+  "note": "Metadata only. Regeneration runs on the asset machine; no binary is committed by this queue. blocked_pending stays blocked.",
+  "queue": [
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_hub_court_linden_lods.glb",
+      "defect": "card (flat billboard, plan §6)",
+      "licenseClass": "tradeable",
+      "bytes": 4971876,
+      "sha256": "636d7e872f2d0bd8e46a58fdb3ecbdd8ca2c909a25444bf8aa697817a0285b0b",
+      "source": "Models/Generated/ORGANIC_MANIFEST.json",
+      "status": "queued",
+      "acceptance": "regenerated GLB passes meshSanity (not a card, not black)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_nil_fig_lods.glb",
+      "defect": "black blob (plan §6; manifest row is flora_tunya_nil_fig_lods)",
+      "licenseClass": "tradeable",
+      "bytes": 4405752,
+      "sha256": "de10ff0c973c0661b466acccbaa5288412f6710fec13c983c02f76ac7dba895b",
+      "source": "Models/Generated/ORGANIC_MANIFEST.json",
+      "status": "queued",
+      "acceptance": "regenerated GLB passes meshSanity (not a card, not black)"
+    }
+  ]
+}
