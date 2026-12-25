@@ -3,10 +3,9 @@
 
 Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on stdin,
 one result JSON on stdout. Health case (the plan's): H2O RHF/STO-3G
-total energy vs the NIST CCCBDB published value for that level of
-theory (-75.9839 Ha; band 0.005 Ha covers geometry-convention
-variation at the CCCBDB reference geometry, which is embedded
-below). The second molecule, H2 (-1.1167 Ha, CCCBDB), rides the
+total energy at the CCCBDB reference geometry embedded below,
+-74.9631 Ha (band 0.005 Ha; the Psi4 entry must reach the same
+value. The -75.98 Ha once used here belongs to a larger basis). The second molecule, H2 (-1.1167 Ha, CCCBDB), rides the
 same op. The kernel refuses to serve an energy whose own SCF did
 not converge.
 
@@ -28,7 +27,7 @@ def fail(code, message):
 MOLECULES = {
     "h2o": ("O 0.000000 0.000000 0.117790; "
             "H 0.000000 0.755453 -0.471161; "
-            "H 0.000000 -0.755453 -0.471161", -75.9839),
+            "H 0.000000 -0.755453 -0.471161", -74.9631),
     "h2": ("H 0.000000 0.000000 0.000000; "
            "H 0.000000 0.000000 0.734700", -1.1167),
 }

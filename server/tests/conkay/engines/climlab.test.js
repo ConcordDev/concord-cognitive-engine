@@ -26,7 +26,7 @@ const ABSENT = { CONKAY_ENGINE_CLIMLAB_BIN: "/nonexistent/climlab/bin/python" };
 test("climlab entry is registered, valid, and reported engine-dependent", () => {
   const entry = getEngine("climlab");
   assert.ok(entry, "climlab entry registered");
-  assert.equal(entry.version, "0.10.1");
+  assert.equal(entry.version, "0.9.2");
   assert.equal(entry.licence, "BSD-3-Clause");
   assert.equal(entry.linkMode, "process");
   assert.deepEqual(validateManifestEntry(entry), []);
@@ -40,7 +40,7 @@ test("absent env answers NOT_COMPUTED engine_unavailable:climlab", async () => {
   const r = await runEngine("climlab", "health", {}, { env: ABSENT, fresh: true });
   assert.equal(r.status, "NOT_COMPUTED");
   assert.equal(r.reason, "engine_unavailable:climlab");
-  assert.equal(r.provenance.version, "0.10.1");
+  assert.equal(r.provenance.version, "0.9.2");
 });
 
 test("malformed request is refused before spawn; unknown op is refused", async () => {

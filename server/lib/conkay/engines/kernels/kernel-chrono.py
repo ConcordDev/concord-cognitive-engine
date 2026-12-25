@@ -3,7 +3,7 @@
 
 Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on stdin,
 one result JSON on stdout. Drives PyChrono across the process
-boundary (BSD-3): a single pendulum released from a small angle,
+boundary (BSD-3): a point-mass pendulum released from a small angle,
 integrated by Chrono's NSC system; the measured period (zero
 crossings of the tip's horizontal offset) is served beside the
 closed-form small-angle period with the first-order amplitude
@@ -36,18 +36,20 @@ def run_pendulum(length_m, gravity, angle_rad):
         fail(3, "pychrono import failed (%s) — the chrono driver env "
                 "is not provisioned" % e)
     system = chrono.ChSystemNSC()
-    system.Set_G_acc(chrono.ChVector3d(0, -gravity, 0))
+    system.SetGravitationalAcceleration(chrono.ChVector3d(0, -gravity, 0))
     ground = chrono.ChBody()
     ground.SetFixed(True)
     system.Add(ground)
     rod = chrono.ChBody()
     rod.SetMass(1.0)
-    rod.SetInertiaXX(chrono.ChVector3d(0.01, 0.01, length_m * length_m / 3.0))
-    # Rod hangs along -Y from the pivot at the origin; its centre of
-    # mass sits at L/2. Release it rotated by angle_rad about Z.
+    # The closed form is for all the mass at the end of a massless rod: the
+    # centre of mass sits at L, with next to no inertia of its own. It hangs
+    # along -Y from the pivot at the origin; release it rotated about Z.
+    own = 1e-4 * length_m * length_m
+    rod.SetInertiaXX(chrono.ChVector3d(own, own, own))
     rot = chrono.ChQuaterniond()
     rot.SetFromAngleAxis(angle_rad, chrono.ChVector3d(0, 0, 1))
-    com_local = chrono.ChVector3d(0, -length_m / 2.0, 0)
+    com_local = chrono.ChVector3d(0, -length_m, 0)
     rod.SetPos(rot.Rotate(com_local))
     rod.SetRot(rot)
     system.Add(rod)
@@ -57,8 +59,7 @@ def run_pendulum(length_m, gravity, angle_rad):
     system.Add(joint)
 
     def tip_x():
-        tip = rod.TransformPointLocalToParent(chrono.ChVector3d(0, -length_m, 0))
-        return tip.x
+        return rod.GetPos().x
 
     dt = 1e-3
     t, prev_x, crossings = 0.0, tip_x(), []

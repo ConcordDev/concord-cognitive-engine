@@ -24,7 +24,7 @@ Provision a conda env at `/opt/concord-engines/psi4` (Python 3.12 + Psi4 1.10.0 
 
 ## Health
 
-`health` is the same NIST CCCBDB point the PySCF entry checks — H2O RHF/STO-3G vs -75.9839 Ha, band **0.005 Ha** — so the two quantum engines cross-check one published value. H2 rides the same op.
+`health` is the same point the PySCF entry checks — H2O RHF/STO-3G vs -74.9631 Ha, band **0.005 Ha** — so the two quantum engines cross-check one value. H2 rides the same op.
 
 ## Absent behaviour
 

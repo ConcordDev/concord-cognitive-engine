@@ -47,23 +47,29 @@ def mie_forward(k, a, r, n_max=25):
 
 def run_scatter(k):
     try:
-        import bempp.api
         import numpy as np
-        from bempp.api.operators.boundary import helmholtz as bh
-        from bempp.api.operators.potential import helmholtz as ph
+        try:  # 0.4 renamed the package
+            import bempp_cl.api as bempp
+            from bempp_cl.api.operators.boundary import helmholtz as bh
+            from bempp_cl.api.operators.potential import helmholtz as ph
+        except ImportError:
+            import bempp.api as bempp
+            from bempp.api.operators.boundary import helmholtz as bh
+            from bempp.api.operators.potential import helmholtz as ph
     except Exception as e:
         fail(3, "bempp import failed (%s) - the bempp-cl driver "
                 "env is not provisioned" % e)
     a = 1.0
-    grid = bempp.api.shapes.sphere(r=a, h=0.3)
-    space = bempp.api.function_space(grid, "DP", 0)
+    grid = bempp.shapes.sphere(r=a, h=0.3)
+    space = bempp.function_space(grid, "DP", 0)
     slp = bh.single_layer(space, space, space, k)
 
+    @bempp.complex_callable
     def incident(x, n, domain_index, result):
         result[0] = np.exp(1j * k * x[2])
 
-    rhs = bempp.api.GridFunction(space, fun=incident)
-    phi, info = bempp.api.linalg.gmres(slp, rhs, tol=1e-5,
+    rhs = bempp.GridFunction(space, fun=incident)
+    phi, info = bempp.linalg.gmres(slp, rhs, tol=1e-5,
                                        maxiter=200)
     if info != 0:
         fail(6, "bempp GMRES did not converge (info=%s)" % (info,))

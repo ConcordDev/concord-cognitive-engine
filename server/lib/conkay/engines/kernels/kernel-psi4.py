@@ -4,9 +4,9 @@
 Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on stdin,
 one result JSON on stdout. Psi4 is GPL-2: it runs only inside this
 child kernel process, never linked into Node. Health case: the
-same NIST CCCBDB point the PySCF entry checks — H2O RHF/STO-3G
-total energy vs -75.9839 Ha (band 0.005) — so the two quantum
-engines cross-check one published value. H2 (-1.1167 Ha) rides
+same point the PySCF entry checks — H2O RHF/STO-3G total energy
+at the geometry below, -74.9631 Ha (band 0.005) — so the two
+quantum engines cross-check one value. H2 (-1.1167 Ha) rides
 the same op. An unconverged SCF is refused, never served.
 
 Ops:
@@ -27,7 +27,7 @@ def fail(code, message):
 MOLECULES = {
     "h2o": ("O 0.000000 0.000000 0.117790\n"
             "H 0.000000 0.755453 -0.471161\n"
-            "H 0.000000 -0.755453 -0.471161\n", -75.9839),
+            "H 0.000000 -0.755453 -0.471161\n", -74.9631),
     "h2": ("H 0.000000 0.000000 0.000000\n"
            "H 0.000000 0.000000 0.734700\n", -1.1167),
 }

@@ -63,11 +63,13 @@ def clear_sky(request):
     try:
         when = pd.Timestamp("2026-06-21 18:00:00", tz="UTC")
         pos = pvlib.solarposition.get_solarposition(when, LAT, LON)
-        zenith = float(pos["apparent_zenith"].iloc[0])
-        am_rel = float(pvlib.atmosphere.get_relative_airmass(zenith))
-        am_abs = float(pvlib.atmosphere.get_absolute_airmass(am_rel))
-        ine = pvlib.clearsky.ineichen(zenith, am_abs, tl, altitude=0.0)
-        sol = pvlib.clearsky.simplified_solis(zenith)
+        # Kept as a Series: the clear-sky models answer in the type they are given.
+        zeniths = pos["apparent_zenith"]
+        zenith = float(zeniths.iloc[0])
+        am_abs = pvlib.atmosphere.get_absolute_airmass(
+            pvlib.atmosphere.get_relative_airmass(zeniths))
+        ine = pvlib.clearsky.ineichen(zeniths, am_abs, tl, altitude=0.0)
+        sol = pvlib.clearsky.simplified_solis(90.0 - zeniths)
         ghi = float(ine["ghi"].iloc[0])
         solis_ghi = float(sol["ghi"].iloc[0])
     except Exception as exc:

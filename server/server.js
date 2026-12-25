@@ -63471,17 +63471,8 @@ app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) 
 app.post("/api/federation/probe", requireAuth(), perEndpointRateLimit("federation.probe"), asyncHandler(async (req, res) => {
   const { url } = req.body || {};
   if (!url) return res.status(400).json({ ok: false, error: "url_required" });
-  try {
-    const r = await fetch(`${String(url).replace(/\/$/, "")}/api/federation/status`, {
-      headers: { "User-Agent": "concord-federation-probe/1.0" },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!r.ok) return res.json({ ok: false, status: r.status });
-    const data = await r.json();
-    res.json({ ok: true, peer: data });
-  } catch (e) {
-    res.json({ ok: false, error: String(e.message || e) });
-  }
+  const { probePeer } = await import("./lib/federation-probe.js");
+  res.json(await probePeer(url));
 }));
 
 // Trust graph: returns a node + edge list suitable for d3 / cytoscape.
