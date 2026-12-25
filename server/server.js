@@ -449,6 +449,7 @@ registerHeartbeat("economy-anomaly-cycle", {
 // Bounded per pass, try/catch isolated. Kill-switch CONCORD_LITERARY_RESONANCE=0.
 import { runLiteraryResonanceCycle } from "./emergent/literary-resonance-cycle.js";
 import { mountAdminHeartbeatRoutes } from "./lib/admin-heartbeat.js";
+import { mountProofRunRoutes } from "./lib/autonomy-proof-run.js";
 import { applyVerifyAdmins, mountUserRoleRoute } from "./lib/verify-admins.js";
 import { mountGutenbergIngestRoutes } from "./lib/literary-gutenberg.js";
 registerHeartbeat("literary-resonance-cycle", {
@@ -66746,6 +66747,9 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
   consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), remote: () => heartbeatWorkerStatus() });
+
+// One admin-triggered run of everything Concord makes by itself. Off unless CONCORD_PROOF_RUN=1.
+mountProofRunRoutes(app, { requireRole, getDb: () => db, log: structuredLog });
 
 // Literary (Project Gutenberg) ingest, in-process on the running server's db handle —
 // replaces running scripts/ingest-gutenberg.mjs against the live DB. Admin-only,
