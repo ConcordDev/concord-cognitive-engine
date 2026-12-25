@@ -14,7 +14,7 @@ export function TrainingWeek() {
   return (
     <section aria-label="Training this week" className="space-y-3 p-4 text-sm">
       <h2 className="font-semibold">Training this week</h2>
-      {count ? <dl className="grid grid-cols-3 gap-3">{[['Sessions', count], ['Covered', far(w.km, b.settings.dist)], ['Time', lasted(w.minutes)]].map(([k, v]) => <div key={k}><dt className="opacity-70">{k}</dt><dd className="text-lg font-semibold tabular-nums">{v}</dd></div>)}</dl> : <p>Nothing logged yet this week.</p>}
+      {count ? <dl className="flex flex-wrap gap-x-8 gap-y-3">{[['Sessions', count], ['Covered', far(w.km, b.settings.dist)], ['Time', lasted(w.minutes)]].map(([k, v]) => <div key={k}><dt className="opacity-70">{k}</dt><dd className="text-lg font-semibold tabular-nums">{v}</dd></div>)}</dl> : <p>Nothing logged yet this week.</p>}
       <p><b>{b.next.text}</b>{b.next.why && <span className="block opacity-70">{b.next.why}</span>}</p>
       <Link href="/lenses/fitness" className="underline">Open Fitness</Link>
     </section>
