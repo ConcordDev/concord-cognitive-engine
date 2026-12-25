@@ -139,6 +139,7 @@ const EXPECTED_FLAGS = {
   "cf.economy.housing": false, // CI-09
   "cf.economy.lensDistricts": false, // CI-11
   "cf.hud.caravanTrade": false, // SY-G17
+  "cf.standing.panel": false, // AD-A25
 };
 
 const stubDeps = {

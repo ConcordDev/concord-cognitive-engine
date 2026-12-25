@@ -392,6 +392,9 @@ namespace Concordia.Aura
         /// <summary>cf.hud.caravanTrade — SY-G17 Caravans and trade HUD. Default OFF.</summary>
         public const string HudCaravanTrade = "cf.hud.caravanTrade";
 
+        /// <summary>cf.standing.panel — AD-A25 Standing panel per country. Default OFF.</summary>
+        public const string StandingPanel = "cf.standing.panel";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -516,6 +519,7 @@ namespace Concordia.Aura
             { EconomyHousing, false },
             { EconomyLensDistricts, false },
             { HudCaravanTrade, false },
+            { StandingPanel, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

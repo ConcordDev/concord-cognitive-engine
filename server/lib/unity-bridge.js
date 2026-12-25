@@ -173,6 +173,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.economy.housing': false, // CI-09 Housing
   'cf.economy.lensDistricts': false, // CI-11 Lens districts + portals
   'cf.hud.caravanTrade': false, // SY-G17 Caravans and trade HUD
+  'cf.standing.panel': false, // AD-A25 Standing panel per country
 });
 
 const FLAG_ENV = Object.freeze({
@@ -298,6 +299,7 @@ const FLAG_ENV = Object.freeze({
   'cf.economy.housing': 'CONCORDIA_FF_ECONOMY_HOUSING',
   'cf.economy.lensDistricts': 'CONCORDIA_FF_ECONOMY_LENS_DISTRICTS',
   'cf.hud.caravanTrade': 'CONCORDIA_FF_HUD_CARAVAN_TRADE',
+  'cf.standing.panel': 'CONCORDIA_FF_STANDING_PANEL',
 });
 
 /**
