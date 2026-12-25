@@ -1,3 +1,6 @@
+import { registerFloor } from "../lib/fitness/floor.js";
+import { registerPeople } from "../lib/fitness/people.js";
+import { registerFitnessSample } from "../lib/fitness/sample.js";
 import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { presentOwnedId, publicActor } from "../lib/public-actor.js";
@@ -2804,6 +2807,32 @@ Generate the plan.`;
     }
     return { ok: true, result: { source: "wger-exercises", items: feedLibraryList(s) } };
   });
+
+  // ── The Platform (lib/fitness): what the Fitness app runs on ─────────
+  // Body weight, sleep and heart readings live in wellness, where Mind reads them too.
+  const BODY = { weight: "weight_kg", sleep: "sleep_hours", restHr: "resting_hr", hrv: "hrv_ms" }, BODY_BACK = Object.fromEntries(Object.entries(BODY).map(([k, v]) => [v, k]));
+  const well = async (ctx, name, input) => { const r = await globalThis.__concordRunMacro?.("wellness", name, input, ctx); return r || { ok: false, error: "Body readings are not available right now." }; };
+  const body = {
+    list: async (_ctx, userId) => {
+      const s = getFitState2(), out = (globalThis._concordSTATE?.wellnessLens?.metrics?.get?.(userId) || []).filter((m) => BODY_BACK[m.type]).map((m) => ({ id: m.id, kind: BODY_BACK[m.type], value: m.value, day: String(m.date).slice(0, 10) }));
+      const has = new Set(out.map((r) => `${r.kind}|${r.day}`)), old = (kind, value, day, id) => { if (value > 0 && day && !has.has(`${kind}|${day}`)) { has.add(`${kind}|${day}`); out.push({ id, kind, value, day }); } };
+      // Nights and HRV readings logged on the old Fitness screens.
+      for (const r of s?.recoveryEntries?.get(userId) || []) { old("sleep", r.sleepHours, r.date, `night:${r.date}`); old("restHr", r.restingHr, r.date, `night:${r.date}`); }
+      for (const h of s?.hrvSamples?.get(userId) || []) old("hrv", h.rmssd, h.date, h.id);
+      return out.sort((a, b) => a.day.localeCompare(b.day));
+    },
+    add: (ctx, _userId, r) => well(ctx, "metrics-log", { type: BODY[r.kind], value: r.value, date: r.day }),
+    remove: async (ctx, userId, id) => {
+      const s = getFitState2(), night = id.startsWith("night:") ? s?.recoveryEntries?.get(userId) : s?.hrvSamples?.get(userId), i = night?.findIndex((r) => (id.startsWith("night:") ? r.date === id.slice(6) : r.id === id)) ?? -1;
+      if (i >= 0) { night.splice(i, 1); saveStateIfAvailable(); return { ok: true }; } return well(ctx, "metrics-delete", { id });
+    },
+  };
+  const floor = registerFloor(registerLensAction, {
+    getState: getFitState2, save: saveStateIfAvailable, uid: fid, body,
+    call: async (domain, name, ctx, input) => globalThis.__concordLensActions?.get?.(`${domain}.${name}`)?.(ctx, { id: null, data: {}, meta: {} }, input),
+  });
+  registerPeople(floor, { body });
+  registerFitnessSample(registerLensAction);
 };
 
 function extractJsonFit(text) {

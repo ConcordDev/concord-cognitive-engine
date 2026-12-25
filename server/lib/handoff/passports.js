@@ -22,6 +22,7 @@ import { coinId, costOf, fromNetwork } from "../coin-cabinet.js";
 import { unpriced } from "../trades-design-quote.js";
 import { bookCurrency, cents, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
 import { boxOf, countsOf as eventCounts } from "../events/box.js";
+import { sayWeight, sessionView, workSets } from "../fitness/records.js";
 
 export const LIVE_JOB = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
 const JOB_SAYS = { completed: "Work done", invoiced: "Billed", cancelled: "Cancelled" };
@@ -55,6 +56,14 @@ const eventMoney = (e) => e.boxOffice?.currency || null;
 const EVENT_SAYS = (e) => { const today = new Date().toISOString().slice(0, 10), day = e.date?.slice(0, 10); return e.status === "cancelled" ? ["Called off", "off"] : !day ? ["No date yet", "live"] : day < today ? ["Been and gone", "done"] : [day === today ? "Today" : `On ${dayText(day)}`, "live"]; };
 export const LIVE_EVENT = (e) => e.status !== "cancelled" && !!e.date;
 const KIND_OF_TRAVEL = { flight: "Flight", hotel: "Hotel", car: "Car", rail: "Train", activity: "Activity", cruise: "Boat" };
+/** One list of somebody's training, and how they like a weight written. */
+const training = (store, userId) => rows("fitnessLens", store, userId);
+const lifterUnit = (userId) => globalThis._concordSTATE?.fitnessLens?.floorSettings?.get?.(userId)?.unit || "kg";
+const planned = (userId) => training("trainingPlans", userId).flatMap((p) => (p.sessions || []).filter((d) => d.date && d.type !== "rest"));
+export const LIVE_TRAINING = (d) => !d.doneId && !d.skipped && !d.completedActivityId;
+const setText = (l, unit) => l.sets.map((x) => (l.mode === "time" ? `${x.secs} s` : `${x.reps}${x.kg ? ` at ${sayWeight(x.kg, unit)}` : ""}`)).join(", ");
+const aimText = (l) => `${l.sets} × ${l.lo === l.hi ? l.lo : `${l.lo} to ${l.hi}`}${l.mode === "time" ? " seconds" : ""}`;
+const howLong = (secs) => { const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = String(Math.round(secs % 60)).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
 /** One list from this person's restaurant. Its records are kept with Food's. */
 const pass = (store, userId) => globalThis._concordSTATE?.foodLens?.restaurantPass?.get?.(userId)?.[store] || [];
 const passMoney = (userId) => pass("settings", userId).currency;
@@ -325,6 +334,35 @@ Object.assign(KINDS, {
     // Another app shows a cost in dollars, so only one agreed in dollars is passed on.
     card: (v) => ({ ...on(v.event.date?.slice(0, 10), v.event.name, LIVE_EVENT(v.event)), ...(Number(v.cost) > 0 && eventMoney(v.event) === "USD" ? { cost: cents(v.cost) } : {}), body: [`${v.role || "Supplier"} for ${v.event.name}`, v.arrives && `Arrives ${v.arrives}`, plain(v.contact)].filter(Boolean).join("\n") }),
   },
+  "fitness.session": {
+    app: "fitness", name: "Session", is: ["text"],
+    all: ({ userId }) => training("workouts", userId),
+    from: (w) => ref("fitness", "day", w.planDayId),
+    view: (w) => { const v = sessionView(w); return { title: v.name, at: v.start, status: v.live ? "Under way" : `${v.sets} ${v.sets === 1 ? "set" : "sets"}`, state: v.live ? "live" : "done", href: go("fitness", { room: v.live ? "lift" : "today", session: v.live ? null : v.id }) }; },
+    // Pain and how it felt stay in Fitness. Another app gets what was lifted.
+    card: (w, { userId }) => { const v = sessionView(w), unit = lifterUnit(userId); return { body: [v.day && dayText(v.day), ...v.lifts.filter((l) => workSets(l).length).map((l) => `- ${l.name}: ${setText({ ...l, sets: workSets(l) }, unit)}`)].filter(Boolean).join("\n") }; },
+  },
+  "fitness.workout": {
+    app: "fitness", name: "Workout", is: ["work", "text"],
+    all: ({ userId }) => training("routines", userId), from: () => null,
+    view: (r) => ({ title: r.name, at: r.createdAt, status: `${r.lifts.length} ${r.lifts.length === 1 ? "exercise" : "exercises"}`, state: "live", href: go("fitness", { room: "lift", workout: r.id }) }),
+    card: (r) => ({ body: [plain(r.about), ...r.lifts.map((l) => `- ${l.name}: ${aimText(l)}`)].filter(Boolean).join("\n") }),
+  },
+  "fitness.activity": {
+    app: "fitness", name: "Activity", is: ["text"],
+    all: ({ userId }) => training("activities", userId), from: () => null,
+    view: (a) => ({ title: a.name || "Activity", at: a.startedAt || a.createdAt, status: a.distanceKm ? `${Math.round(a.distanceKm * 100) / 100} km` : howLong(a.durationSec || 0), state: "done", href: go("fitness", { room: "activities", open: a.id }) }),
+    // Where they went stays in Fitness: a route can show where someone lives.
+    card: (a) => ({ body: [a.date && dayText(a.date), a.distanceKm ? `${Math.round(a.distanceKm * 100) / 100} km in ${howLong(a.durationSec)}` : howLong(a.durationSec || 0), a.elevationGainM ? `${a.elevationGainM} m of climbing` : null].filter(Boolean).join("\n") }),
+  },
+  "fitness.day": {
+    app: "fitness", name: "Planned day", is: ["work", "text"],
+    all: ({ userId }) => planned(userId),
+    from: (d) => { const m = /^([a-z]+)\.([a-z]+):(.+)$/.exec(d.source || ""); return m ? ref(m[1], m[2], m[3]) : null; },
+    made: (d) => [ref("calendar", "event", d.calendarId)],
+    view: (d) => ({ title: d.title || "Training", at: null, status: LIVE_TRAINING(d) ? `Planned for ${dayText(d.date)}` : d.skipped ? "Let go" : "Done", state: LIVE_TRAINING(d) ? "live" : d.skipped ? "off" : "done", href: go("fitness", { room: "plan", open: d.id }) }),
+    card: (d) => ({ ...on(d.date, "Training", LIVE_TRAINING(d)), body: [d.targetDistanceKm ? `${d.targetDistanceKm} km` : d.targetDurationMin ? `${d.targetDurationMin} minutes` : null, plain(d.notes)].filter(Boolean).join("\n") }),
+  },
   "restaurant.booking": {
     app: "restaurant", name: "Booking", is: ["text"],
     all: ({ userId }) => pass("bookings", userId),
@@ -393,7 +431,7 @@ Object.assign(KINDS, {
 });
 
 /** The one word an app is called by on screen. */
-export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", travel: "Travel", events: "Events", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", travel: "Travel", events: "Events", fitness: "Fitness", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
 
 /** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
 export function cardOf(node, who) {

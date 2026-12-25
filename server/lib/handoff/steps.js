@@ -26,7 +26,8 @@
 // works between any two apps, is in takers.js.
 
 import { DAY, bookCurrency, cents, customers, dayText, eventDay, momentOf, usd, wallAt, wallText } from "./read.js";
-import { LIVE_COMMISSION, LIVE_EVENT, LIVE_JOB as LIVE, LIVE_TABLE, LIVE_TRAVEL, LIVE_VIEWING } from "./passports.js";
+import { sayTime } from "../events/box.js";
+import { LIVE_COMMISSION, LIVE_EVENT, LIVE_JOB as LIVE, LIVE_TABLE, LIVE_TRAINING, LIVE_TRAVEL, LIVE_VIEWING } from "./passports.js";
 import { TAKERS } from "./takers.js";
 import { unpriced } from "../trades-design-quote.js";
 import { billOf } from "../trades-job-flow.js";
@@ -88,6 +89,8 @@ async function payBooks({ call, tz }, booked, amount) {
 
 /** The record on screen, when it is of this kind. */
 const only = (kind) => (t) => (t.here.kind === kind ? t.here : null);
+/** Every other day of a trip, starting the day after arriving. Four at most. */
+const awayDays = (t, today) => { const out = []; for (let d = Date.parse(t.startDate) + 86_400_000; d < Date.parse(t.endDate) && out.length < 4; d += 2 * 86_400_000) { const day = new Date(d).toISOString().slice(0, 10); if (day >= today) out.push(day); } return out; };
 const already = (t, kind) => t.graph.kids(t.here).some((n) => n.kind === kind);
 
 export const STEPS = [
@@ -351,6 +354,26 @@ export const STEPS = [
     does: (e) => [{ app: "calendar", text: `Adds ${e.name} on ${dayText(e.date.slice(0, 10))}` }, { app: "events", text: "Guests aren't told" }],
     run: async (e, _i, { call }) => { const r = await call("events", "box-calendar", { eventId: e.id }); return { made: `calendar.event:${r.eventId}`, said: `${e.name} is on your calendar.` }; },
     undo: async ({ on }, { call }) => { await call("events", "box-calendar", { eventId: on.split(":")[1], remove: true }); return "Off your calendar. The event is still in Events."; },
+  },
+  {
+    id: "training-calendar", from: "fitness.day", app: "calendar", makes: "Booking", label: "Put it on your calendar",
+    node: only("fitness.day"), fits: (t) => LIVE_TRAINING(t.here.record) && !already(t, "calendar.event"),
+    offer: (d, { today }) => d.date >= today,
+    fields: () => [{ name: "time", label: "What time", type: "select", value: "", options: [{ value: "", label: "All day" }, ...Array.from({ length: 18 }, (_, i) => i + 5).map((h) => ({ value: `${String(h).padStart(2, "0")}:00`, label: `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}` }))] }],
+    does: (d, input) => [{ app: "calendar", text: `Adds ${d.title || "Training"} on ${dayText(d.date)}${input?.time ? ` at ${sayTime(input.time)}` : ", all day"}` }],
+    run: async (d, input, { call, tz }) => { const r = await call("fitness", "floor-plan-calendar", { id: d.id, tz, ...(input?.time ? { time: input.time } : {}) }); return { made: `calendar.event:${r.eventId}`, said: r.note }; },
+    undo: async ({ on }, { call }) => (await call("fitness", "floor-plan-calendar", { id: on.split(":")[1], remove: true })).note,
+  },
+  {
+    id: "trip-training", from: "travel.trip", app: "fitness", makes: "Planned day", label: "Keep training while you're away",
+    node: only("travel.trip"), fits: (t) => !!t.here.record.startDate && !!t.here.record.endDate && !already(t, "fitness.day"),
+    offer: (t, { today }) => t.endDate > today && awayDays(t, today).length > 0,
+    does: (t, _i, { today }) => [{ app: "fitness", text: `Plans the no-equipment workout for ${awayDays(t, today).map(dayText).join(", ")}` }],
+    run: async (t, _i, { call, today }) => {
+      const ids = []; for (const date of awayDays(t, today)) ids.push((await call("fitness", "floor-plan-day-save", { date, kind: "lift", routineId: "starter-home", source: `travel.trip:${t.id}`, note: `While you're away: ${t.name}` })).planDayId);
+      return { made: `fitness.day:${ids[0]}`, said: `${ids.length === 1 ? "One session that needs" : `${ids.length} sessions that need`} no equipment ${ids.length === 1 ? "is" : "are"} in your plan.`, back: { ids } };
+    },
+    undo: async ({ back }, { call }) => { for (const id of back.ids) await call("fitness", "floor-plan-day-delete", { id }).catch(() => null); return "Out of your plan again. The trip hasn't changed."; },
   },
   {
     id: "commission-calendar", from: "bounties.commission", app: "calendar", makes: "Booking", label: "Put the date on your calendar",

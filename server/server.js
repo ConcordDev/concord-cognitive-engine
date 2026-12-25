@@ -64920,6 +64920,7 @@ registerHeartbeat("calendar-reminders", {
 const _PUBLIC_SHARE_KINDS = {
   proof: { action: "creative.prooflink-public-get", param: "token", tokenPrefix: "pl" },
   event: { action: "events.box-page", param: "slug" },
+  workout: { action: "fitness.floor-workout-page", param: "slug" },
   docs: { action: "docs.share-public", param: "token", tokenPrefix: "shr" },
   experience: { action: "experience.share-public", param: "token", tokenPrefix: "share" },
   carpentry: { action: "carpentry.portalPublicView", param: "token", tokenPrefix: "cpt" },
