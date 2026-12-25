@@ -182,6 +182,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.audio.reducedMotionAudit': false, // AU-P14 Reduced-motion audit
   'cf.quest.stealthTraverse': false, // AD-A08 stealth_traverse objective
   'cf.quest.timeWindow': false, // AD-A09 time_window objective
+  'cf.quest.branchClue': false, // AD-A10 branch_decision + perceive_clue
 });
 
 const FLAG_ENV = Object.freeze({
@@ -316,6 +317,7 @@ const FLAG_ENV = Object.freeze({
   'cf.audio.reducedMotionAudit': 'CONCORDIA_FF_AUDIO_REDUCED_MOTION_AUDIT',
   'cf.quest.stealthTraverse': 'CONCORDIA_FF_QUEST_STEALTH_TRAVERSE',
   'cf.quest.timeWindow': 'CONCORDIA_FF_QUEST_TIME_WINDOW',
+  'cf.quest.branchClue': 'CONCORDIA_FF_QUEST_BRANCH_CLUE',
 });
 
 /**

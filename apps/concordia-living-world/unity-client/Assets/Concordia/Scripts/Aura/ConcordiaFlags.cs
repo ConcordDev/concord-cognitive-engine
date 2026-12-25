@@ -419,6 +419,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.timeWindow — AD-A09 time_window objective. Default OFF.</summary>
         public const string QuestTimeWindow = "cf.quest.timeWindow";
 
+        /// <summary>cf.quest.branchClue — AD-A10 branch_decision + perceive_clue. Default OFF.</summary>
+        public const string QuestBranchClue = "cf.quest.branchClue";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -552,6 +555,7 @@ namespace Concordia.Aura
             { AudioReducedMotionAudit, false },
             { QuestStealthTraverse, false },
             { QuestTimeWindow, false },
+            { QuestBranchClue, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
