@@ -8229,7 +8229,7 @@ class SqliteRefreshFamilies {
     return rows.map(r => [r.family, { userId: r.user_id, currentJti: r.current_jti, rotatedAt: r.rotated_at }])[Symbol.iterator]();
   }
   cleanup() {
-    if (!this._db) return;
+    if (!this._db || READ_REPLICA) return; // a replica's DB is read-only; the primary purges
     this._purge.run(Date.now());
   }
 }
