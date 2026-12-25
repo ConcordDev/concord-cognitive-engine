@@ -7,6 +7,7 @@ import { initiateCommunication } from "./communication.js";
 import { wouldAdmitCreation } from "../lib/background-governor.js";
 import { assessCreation, maybeCritique } from "../lib/emergents/quality/creation-gate.js";
 import { emitFeedEvent } from "./feed.js";
+import { trimToSentence, KEEP } from "../lib/emergents/trim-text.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import { recordIdleOutcome, trySpendIdleModelCallDetailed, lastIdleSampleSig, setIdleSampleSig } from "../lib/idle-budget.js";
 import { isCitizenDormant } from "../lib/citizen-policy.js";
@@ -228,7 +229,7 @@ export async function runIdleBehavior(emergentIdentity, db, realtimeEmit) {
         }, db);
         // Only real model output is recorded — a failed or empty call is not
         // an observation (no canned fallback text).
-        const observation = result?.finalText?.trim()?.slice(0, 200);
+        const observation = trimToSentence(result?.finalText, KEEP.observation);
         if (!observation) return { action, skipped: result?.error ? "brain_error" : "empty_output" };
         // IDLE-03: observations pass the novelty gate before they
         // persist, carrying their sampled source DTUs as the link.
@@ -268,7 +269,7 @@ export async function runIdleBehavior(emergentIdentity, db, realtimeEmit) {
           callerId: `emergent:${emergentIdentity.id}:dream`,
           maxSteps: 1,
         }, db);
-        const dreamText = result?.finalText?.trim()?.slice(0, 250);
+        const dreamText = trimToSentence(result?.finalText, KEEP.dream);
         if (!dreamText) return { action, skipped: result?.error ? "brain_error" : "empty_output" };
         // IDLE-03: dreams pass the novelty gate too. They carry no DTU
         // link by design — an accepted dream persists to the feed but
@@ -326,7 +327,7 @@ export async function runIdleBehavior(emergentIdentity, db, realtimeEmit) {
           callerId: `emergent:${emergentIdentity.id}:idle-communicate`,
           maxSteps: 1,
         }, db);
-        const message = result?.finalText?.trim()?.slice(0, 200);
+        const message = trimToSentence(result?.finalText, KEEP.message);
         if (!message) return { action, skipped: result?.error ? "brain_error" : "empty_output" };
         const assessment = assessCreation({
           kind: "communication",
