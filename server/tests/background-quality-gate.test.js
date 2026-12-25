@@ -8,6 +8,8 @@ import { assessCreation, maybeCritique, getCreationGateStats, _resetForTest } fr
 import { getGovernorStatus, _resetGovernorForTest, registerQualityStatsProvider } from "../lib/background-governor.js";
 import { EmergentMinorAgent } from "../emergent/minor-agent.js";
 
+process.env.CONCORD_QUALITY_APPROVAL_SAMPLE = "1"; // these read the row of each approval
+
 function makeDb() {
   const db = new Database(":memory:");
   db.exec(`
@@ -67,7 +69,7 @@ describe("assessCreation", () => {
     const out = assessCreation({ kind: "communication", text, emergentId: "e1", db });
     assert.equal(out.status, "accepted");
     assert.deepEqual(out.reasons, []);
-    assert.equal(out.score, 1);
+    assert.equal(out.score, 0.75); // passed, new, cites nothing
     const row = lastHistory(db, "e1");
     assert.ok(row);
     assert.equal(row.decision, "approve");
