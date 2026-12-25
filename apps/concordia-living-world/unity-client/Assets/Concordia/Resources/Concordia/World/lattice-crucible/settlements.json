@@ -1,0 +1,318 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "lattice-crucible",
+  "source": "Resources/Concordia/Canon/lattice-crucible/countries.json",
+  "count": 6,
+  "settlements": [
+    {
+      "countryId": "crucible_drift_cultists",
+      "factionId": "crucible_drift_cultists",
+      "name": "The Drift Cultists",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Drift Cultists",
+        "x": 28.29,
+        "z": -17
+      },
+      "gate": {
+        "id": "crucible_drift_cultists_gate",
+        "name": "The Drift Cultists Gate",
+        "x": 28.29,
+        "z": -17,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_drift_cultists_district",
+          "name": "temple_of_six_drifts",
+          "x": 36.29,
+          "z": -23,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_drift_cultists_gate",
+          "name": "The Drift Cultists Gate",
+          "x": 28.29,
+          "z": -17,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "crucible_lattice_engineers",
+          "fromCapital": {
+            "x": 28.29,
+            "z": -17
+          },
+          "toCapital": {
+            "x": 48.72,
+            "z": -36.71
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crucible_drift_refugees",
+      "factionId": "crucible_drift_refugees",
+      "name": "The Drift Refugees",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Drift Refugees",
+        "x": 44.99,
+        "z": 9.56
+      },
+      "gate": {
+        "id": "crucible_drift_refugees_gate",
+        "name": "The Drift Refugees Gate",
+        "x": 44.99,
+        "z": 9.56,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_drift_refugees_district",
+          "name": "refugee_camp_outer",
+          "x": 52.99,
+          "z": 3.56,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_drift_refugees_gate",
+          "name": "The Drift Refugees Gate",
+          "x": 44.99,
+          "z": 9.56,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crucible_lattice_engineers",
+      "factionId": "crucible_lattice_engineers",
+      "name": "The Lattice Engineers",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Lattice Engineers",
+        "x": 48.72,
+        "z": -36.71
+      },
+      "gate": {
+        "id": "crucible_lattice_engineers_gate",
+        "name": "The Lattice Engineers Gate",
+        "x": 48.72,
+        "z": -36.71,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_lattice_engineers_district",
+          "name": "engineering_workshop",
+          "x": 56.72,
+          "z": -42.71,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_lattice_engineers_gate",
+          "name": "The Lattice Engineers Gate",
+          "x": 48.72,
+          "z": -36.71,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "crucible_drift_cultists",
+          "fromCapital": {
+            "x": 48.72,
+            "z": -36.71
+          },
+          "toCapital": {
+            "x": 28.29,
+            "z": -17
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "crucible_witnesses",
+          "fromCapital": {
+            "x": 48.72,
+            "z": -36.71
+          },
+          "toCapital": {
+            "x": -62.76,
+            "z": 5.49
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crucible_meta_witnesses",
+      "factionId": "crucible_meta_witnesses",
+      "name": "The Meta-Witnesses",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Meta-Witnesses",
+        "x": 35.64,
+        "z": -18.16
+      },
+      "gate": {
+        "id": "crucible_meta_witnesses_gate",
+        "name": "The Meta-Witnesses Gate",
+        "x": 35.64,
+        "z": -18.16,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_meta_witnesses_district",
+          "name": "meta_observatory",
+          "x": 43.64,
+          "z": -24.16,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_meta_witnesses_gate",
+          "name": "The Meta-Witnesses Gate",
+          "x": 35.64,
+          "z": -18.16,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crucible_procgen_collective",
+      "factionId": "crucible_procgen_collective",
+      "name": "The Procgen Collective",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Procgen Collective",
+        "x": -24.55,
+        "z": -26.33
+      },
+      "gate": {
+        "id": "crucible_procgen_collective_gate",
+        "name": "The Procgen Collective Gate",
+        "x": -24.55,
+        "z": -26.33,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_procgen_collective_district",
+          "name": "procgen_assembly_hall",
+          "x": -16.55,
+          "z": -32.33,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_procgen_collective_gate",
+          "name": "The Procgen Collective Gate",
+          "x": -24.55,
+          "z": -26.33,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "crucible_lattice_engineers",
+          "fromCapital": {
+            "x": -24.55,
+            "z": -26.33
+          },
+          "toCapital": {
+            "x": 48.72,
+            "z": -36.71
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crucible_witnesses",
+      "factionId": "crucible_witnesses",
+      "name": "The Witnesses",
+      "land": "lattice-crucible",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Witnesses",
+        "x": -62.76,
+        "z": 5.49
+      },
+      "gate": {
+        "id": "crucible_witnesses_gate",
+        "name": "The Witnesses Gate",
+        "x": -62.76,
+        "z": 5.49,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crucible_witnesses_district",
+          "name": "central_crucible",
+          "x": -54.76,
+          "z": -0.51,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crucible_witnesses_gate",
+          "name": "The Witnesses Gate",
+          "x": -62.76,
+          "z": 5.49,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "crucible_lattice_engineers",
+          "fromCapital": {
+            "x": -62.76,
+            "z": 5.49
+          },
+          "toCapital": {
+            "x": 48.72,
+            "z": -36.71
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

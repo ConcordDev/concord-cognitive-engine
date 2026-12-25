@@ -1,0 +1,446 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "crime",
+  "source": "Resources/Concordia/Canon/crime/countries.json",
+  "count": 7,
+  "settlements": [
+    {
+      "countryId": "crime_corrupt_precinct",
+      "factionId": "crime_corrupt_precinct",
+      "name": "The 14th Precinct",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The 14th Precinct",
+        "x": 23.05,
+        "z": -54.31
+      },
+      "gate": {
+        "id": "crime_corrupt_precinct_gate",
+        "name": "The 14th Precinct Gate",
+        "x": 23.05,
+        "z": -54.31,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crime_corrupt_precinct_district",
+          "name": "14th_precinct_house",
+          "x": 31.05,
+          "z": -60.31,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crime_corrupt_precinct_gate",
+          "name": "The 14th Precinct Gate",
+          "x": 23.05,
+          "z": -54.31,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "crime_federal_task_force",
+          "fromCapital": {
+            "x": 23.05,
+            "z": -54.31
+          },
+          "toCapital": {
+            "x": 38.81,
+            "z": 43.1
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "crime_pi_agency",
+          "fromCapital": {
+            "x": 23.05,
+            "z": -54.31
+          },
+          "toCapital": {
+            "x": 24,
+            "z": -53.9
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crime_federal_task_force",
+      "factionId": "crime_federal_task_force",
+      "name": "The Federal Organized-Crime Task Force",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Federal Organized-Crime Task Force",
+        "x": 38.81,
+        "z": 43.1
+      },
+      "gate": {
+        "id": "crime_federal_task_force_gate",
+        "name": "The Federal Organized-Crime Task Force Gate",
+        "x": 38.81,
+        "z": 43.1,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crime_federal_task_force_district",
+          "name": "federal_field_office_secure_floor",
+          "x": 46.81,
+          "z": 37.1,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crime_federal_task_force_gate",
+          "name": "The Federal Organized-Crime Task Force Gate",
+          "x": 38.81,
+          "z": 43.1,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "crime_corrupt_precinct",
+          "fromCapital": {
+            "x": 38.81,
+            "z": 43.1
+          },
+          "toCapital": {
+            "x": 23.05,
+            "z": -54.31
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "crime_white_collar_ring",
+          "fromCapital": {
+            "x": 38.81,
+            "z": 43.1
+          },
+          "toCapital": {
+            "x": -49.17,
+            "z": -16.93
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "iron_rose_syndicate",
+          "fromCapital": {
+            "x": 38.81,
+            "z": 43.1
+          },
+          "toCapital": {
+            "x": -6.41,
+            "z": 40.5
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crime_north_market_gang",
+      "factionId": "crime_north_market_gang",
+      "name": "The North Market Gang",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The North Market Gang",
+        "x": 13.45,
+        "z": -43.99
+      },
+      "gate": {
+        "id": "crime_north_market_gang_gate",
+        "name": "The North Market Gang Gate",
+        "x": 13.45,
+        "z": -43.99,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crime_north_market_gang_district",
+          "name": "north_market_main_block",
+          "x": 21.45,
+          "z": -49.99,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crime_north_market_gang_gate",
+          "name": "The North Market Gang Gate",
+          "x": 13.45,
+          "z": -43.99,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [
+        {
+          "to": "crime_corrupt_precinct",
+          "fromCapital": {
+            "x": 13.45,
+            "z": -43.99
+          },
+          "toCapital": {
+            "x": 23.05,
+            "z": -54.31
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "iron_rose_syndicate",
+          "fromCapital": {
+            "x": 13.45,
+            "z": -43.99
+          },
+          "toCapital": {
+            "x": -6.41,
+            "z": 40.5
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crime_pi_agency",
+      "factionId": "crime_pi_agency",
+      "name": "Halloran & Greer Investigations",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Halloran & Greer Investigations",
+        "x": 24,
+        "z": -53.9
+      },
+      "gate": {
+        "id": "crime_pi_agency_gate",
+        "name": "Halloran & Greer Investigations Gate",
+        "x": 24,
+        "z": -53.9,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crime_pi_agency_district",
+          "name": "halloran_greer_office",
+          "x": 32,
+          "z": -59.9,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crime_pi_agency_gate",
+          "name": "Halloran & Greer Investigations Gate",
+          "x": 24,
+          "z": -53.9,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "crime_corrupt_precinct",
+          "fromCapital": {
+            "x": 24,
+            "z": -53.9
+          },
+          "toCapital": {
+            "x": 23.05,
+            "z": -54.31
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "iron_rose_syndicate",
+          "fromCapital": {
+            "x": 24,
+            "z": -53.9
+          },
+          "toCapital": {
+            "x": -6.41,
+            "z": 40.5
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "crime_white_collar_ring",
+      "factionId": "crime_white_collar_ring",
+      "name": "The Hexshore Holdings Ring",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Hexshore Holdings Ring",
+        "x": -49.17,
+        "z": -16.93
+      },
+      "gate": {
+        "id": "crime_white_collar_ring_gate",
+        "name": "The Hexshore Holdings Ring Gate",
+        "x": -49.17,
+        "z": -16.93,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "crime_white_collar_ring_district",
+          "name": "hexshore_holdings_office",
+          "x": -41.17,
+          "z": -22.93,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "crime_white_collar_ring_gate",
+          "name": "The Hexshore Holdings Ring Gate",
+          "x": -49.17,
+          "z": -16.93,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "crime_federal_task_force",
+          "fromCapital": {
+            "x": -49.17,
+            "z": -16.93
+          },
+          "toCapital": {
+            "x": 38.81,
+            "z": 43.1
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ghost_network",
+      "factionId": "ghost_network",
+      "name": "The Ghost Network",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Ghost Network",
+        "x": 2.72,
+        "z": 38.9
+      },
+      "gate": {
+        "id": "ghost_network_gate",
+        "name": "The Ghost Network Gate",
+        "x": 2.72,
+        "z": 38.9,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ghost_network_district",
+          "name": "dockside_warehouses",
+          "x": 10.72,
+          "z": 32.9,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ghost_network_gate",
+          "name": "The Ghost Network Gate",
+          "x": 2.72,
+          "z": 38.9,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "iron_rose_syndicate",
+          "fromCapital": {
+            "x": 2.72,
+            "z": 38.9
+          },
+          "toCapital": {
+            "x": -6.41,
+            "z": 40.5
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "iron_rose_syndicate",
+      "factionId": "iron_rose_syndicate",
+      "name": "The Iron Rose Syndicate",
+      "land": "crime",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Iron Rose Syndicate",
+        "x": -6.41,
+        "z": 40.5
+      },
+      "gate": {
+        "id": "iron_rose_syndicate_gate",
+        "name": "The Iron Rose Syndicate Gate",
+        "x": -6.41,
+        "z": 40.5,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "iron_rose_syndicate_district",
+          "name": "uptown_blocks",
+          "x": 1.59,
+          "z": 34.5,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "iron_rose_syndicate_gate",
+          "name": "The Iron Rose Syndicate Gate",
+          "x": -6.41,
+          "z": 40.5,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 28,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "ghost_network",
+          "fromCapital": {
+            "x": -6.41,
+            "z": 40.5
+          },
+          "toCapital": {
+            "x": 2.72,
+            "z": 38.9
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

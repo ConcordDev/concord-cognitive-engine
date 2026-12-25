@@ -1,0 +1,421 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "superhero",
+  "source": "Resources/Concordia/Canon/superhero/countries.json",
+  "count": 7,
+  "settlements": [
+    {
+      "countryId": "enforcers_movement",
+      "factionId": "enforcers_movement",
+      "name": "The Enforcers' Movement",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Enforcers' Movement",
+        "x": -37.16,
+        "z": 17.33
+      },
+      "gate": {
+        "id": "enforcers_movement_gate",
+        "name": "The Enforcers' Movement Gate",
+        "x": -37.16,
+        "z": 17.33,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "enforcers_movement_district",
+          "name": "bronx_arterials",
+          "x": -29.16,
+          "z": 11.33,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "enforcers_movement_gate",
+          "name": "The Enforcers' Movement Gate",
+          "x": -37.16,
+          "z": 17.33,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "luminary_empire",
+          "fromCapital": {
+            "x": -37.16,
+            "z": 17.33
+          },
+          "toCapital": {
+            "x": -44.76,
+            "z": 19.93
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "luminary_empire",
+      "factionId": "luminary_empire",
+      "name": "Luminary Industries",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Luminary Industries",
+        "x": -44.76,
+        "z": 19.93
+      },
+      "gate": {
+        "id": "luminary_empire_gate",
+        "name": "Luminary Industries Gate",
+        "x": -44.76,
+        "z": 19.93,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "luminary_empire_district",
+          "name": "upper_manhattan_grid",
+          "x": -36.76,
+          "z": 13.93,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "luminary_empire_gate",
+          "name": "Luminary Industries Gate",
+          "x": -44.76,
+          "z": 19.93,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 28,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "enforcers_movement",
+          "fromCapital": {
+            "x": -44.76,
+            "z": 19.93
+          },
+          "toCapital": {
+            "x": -37.16,
+            "z": 17.33
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "superhero_biokinetics_college",
+      "factionId": "superhero_biokinetics_college",
+      "name": "The College of Applied Biokinetics",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The College of Applied Biokinetics",
+        "x": 51.16,
+        "z": 22.78
+      },
+      "gate": {
+        "id": "superhero_biokinetics_college_gate",
+        "name": "The College of Applied Biokinetics Gate",
+        "x": 51.16,
+        "z": 22.78,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "superhero_biokinetics_college_district",
+          "name": "college_main_campus",
+          "x": 59.16,
+          "z": 16.78,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "superhero_biokinetics_college_gate",
+          "name": "The College of Applied Biokinetics Gate",
+          "x": 51.16,
+          "z": 22.78,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "superhero_civic_super_taskforce",
+      "factionId": "superhero_civic_super_taskforce",
+      "name": "The Civic Super Task Force",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Civic Super Task Force",
+        "x": -22.87,
+        "z": 35.22
+      },
+      "gate": {
+        "id": "superhero_civic_super_taskforce_gate",
+        "name": "The Civic Super Task Force Gate",
+        "x": -22.87,
+        "z": 35.22,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "superhero_civic_super_taskforce_district",
+          "name": "task_force_HQ_municipal",
+          "x": -14.87,
+          "z": 29.22,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "superhero_civic_super_taskforce_gate",
+          "name": "The Civic Super Task Force Gate",
+          "x": -22.87,
+          "z": 35.22,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "enforcers_movement",
+          "fromCapital": {
+            "x": -22.87,
+            "z": 35.22
+          },
+          "toCapital": {
+            "x": -37.16,
+            "z": 17.33
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "superhero_criminal_supers",
+          "fromCapital": {
+            "x": -22.87,
+            "z": 35.22
+          },
+          "toCapital": {
+            "x": 25.27,
+            "z": -34.79
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "superhero_civil_rights_emerged",
+      "factionId": "superhero_civil_rights_emerged",
+      "name": "The Movement for Emerged Civil Rights",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Movement for Emerged Civil Rights",
+        "x": -55.95,
+        "z": -10.88
+      },
+      "gate": {
+        "id": "superhero_civil_rights_emerged_gate",
+        "name": "The Movement for Emerged Civil Rights Gate",
+        "x": -55.95,
+        "z": -10.88,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "superhero_civil_rights_emerged_district",
+          "name": "movement_office_storefront",
+          "x": -47.95,
+          "z": -16.88,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "superhero_civil_rights_emerged_gate",
+          "name": "The Movement for Emerged Civil Rights Gate",
+          "x": -55.95,
+          "z": -10.88,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "superhero_normie_resistance",
+          "fromCapital": {
+            "x": -55.95,
+            "z": -10.88
+          },
+          "toCapital": {
+            "x": -34.07,
+            "z": -40.6
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "superhero_criminal_supers",
+      "factionId": "superhero_criminal_supers",
+      "name": "The Crimson Spire Cartel (Criminal Supers)",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Crimson Spire Cartel (Criminal Supers)",
+        "x": 25.27,
+        "z": -34.79
+      },
+      "gate": {
+        "id": "superhero_criminal_supers_gate",
+        "name": "The Crimson Spire Cartel (Criminal Supers) Gate",
+        "x": 25.27,
+        "z": -34.79,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "superhero_criminal_supers_district",
+          "name": "crimson_spire_lounge",
+          "x": 33.27,
+          "z": -40.79,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "superhero_criminal_supers_gate",
+          "name": "The Crimson Spire Cartel (Criminal Supers) Gate",
+          "x": 25.27,
+          "z": -34.79,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "enforcers_movement",
+          "fromCapital": {
+            "x": 25.27,
+            "z": -34.79
+          },
+          "toCapital": {
+            "x": -37.16,
+            "z": 17.33
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "superhero_civic_super_taskforce",
+          "fromCapital": {
+            "x": 25.27,
+            "z": -34.79
+          },
+          "toCapital": {
+            "x": -22.87,
+            "z": 35.22
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "superhero_normie_resistance",
+      "factionId": "superhero_normie_resistance",
+      "name": "The Baseline Resistance",
+      "land": "superhero",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Baseline Resistance",
+        "x": -34.07,
+        "z": -40.6
+      },
+      "gate": {
+        "id": "superhero_normie_resistance_gate",
+        "name": "The Baseline Resistance Gate",
+        "x": -34.07,
+        "z": -40.6,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "superhero_normie_resistance_district",
+          "name": "resistance_headquarters",
+          "x": -26.07,
+          "z": -46.6,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "superhero_normie_resistance_gate",
+          "name": "The Baseline Resistance Gate",
+          "x": -34.07,
+          "z": -40.6,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "enforcers_movement",
+          "fromCapital": {
+            "x": -34.07,
+            "z": -40.6
+          },
+          "toCapital": {
+            "x": -37.16,
+            "z": 17.33
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "superhero_civil_rights_emerged",
+          "fromCapital": {
+            "x": -34.07,
+            "z": -40.6
+          },
+          "toCapital": {
+            "x": -55.95,
+            "z": -10.88
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "superhero_criminal_supers",
+          "fromCapital": {
+            "x": -34.07,
+            "z": -40.6
+          },
+          "toCapital": {
+            "x": 25.27,
+            "z": -34.79
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

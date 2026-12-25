@@ -1,0 +1,401 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "cyber",
+  "source": "Resources/Concordia/Canon/cyber/countries.json",
+  "count": 7,
+  "settlements": [
+    {
+      "countryId": "blackout_resistance",
+      "factionId": "blackout_resistance",
+      "name": "The Blackout Resistance",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Blackout Resistance",
+        "x": 6.3,
+        "z": -32.39
+      },
+      "gate": {
+        "id": "blackout_resistance_gate",
+        "name": "The Blackout Resistance Gate",
+        "x": 6.3,
+        "z": -32.39,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "blackout_resistance_district",
+          "name": "under_district",
+          "x": 14.3,
+          "z": -38.39,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "blackout_resistance_gate",
+          "name": "The Blackout Resistance Gate",
+          "x": 6.3,
+          "z": -32.39,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "zero_collective",
+          "fromCapital": {
+            "x": 6.3,
+            "z": -32.39
+          },
+          "toCapital": {
+            "x": -33.77,
+            "z": -52
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "cyber_ai_rights_movement",
+      "factionId": "cyber_ai_rights_movement",
+      "name": "The AI Rights Movement",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The AI Rights Movement",
+        "x": -39.39,
+        "z": -6.95
+      },
+      "gate": {
+        "id": "cyber_ai_rights_movement_gate",
+        "name": "The AI Rights Movement Gate",
+        "x": -39.39,
+        "z": -6.95,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cyber_ai_rights_movement_district",
+          "name": "ai_rights_office_storefront",
+          "x": -31.39,
+          "z": -12.95,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cyber_ai_rights_movement_gate",
+          "name": "The AI Rights Movement Gate",
+          "x": -39.39,
+          "z": -6.95,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "cyber_nevex",
+          "fromCapital": {
+            "x": -39.39,
+            "z": -6.95
+          },
+          "toCapital": {
+            "x": -53.43,
+            "z": -33.38
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": [
+        "cyber_polysteel_society"
+      ]
+    },
+    {
+      "countryId": "cyber_augmented_elite_club",
+      "factionId": "cyber_augmented_elite_club",
+      "name": "The Polysteel Society",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Polysteel Society",
+        "x": 8.13,
+        "z": -51.36
+      },
+      "gate": {
+        "id": "cyber_augmented_elite_club_gate",
+        "name": "The Polysteel Society Gate",
+        "x": 8.13,
+        "z": -51.36,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cyber_augmented_elite_club_district",
+          "name": "polysteel_society_tower_top",
+          "x": 16.13,
+          "z": -57.36,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cyber_augmented_elite_club_gate",
+          "name": "The Polysteel Society Gate",
+          "x": 8.13,
+          "z": -51.36,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "cyber_ai_rights_movement",
+          "fromCapital": {
+            "x": 8.13,
+            "z": -51.36
+          },
+          "toCapital": {
+            "x": -39.39,
+            "z": -6.95
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "cyber_fixer_guild",
+      "factionId": "cyber_fixer_guild",
+      "name": "The Cordon Guild of Fixers",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Cordon Guild of Fixers",
+        "x": 28,
+        "z": 0
+      },
+      "gate": {
+        "id": "cyber_fixer_guild_gate",
+        "name": "The Cordon Guild of Fixers Gate",
+        "x": 28,
+        "z": 0,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cyber_fixer_guild_district",
+          "name": "fixer_guild_meeting_house",
+          "x": 36,
+          "z": -6,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cyber_fixer_guild_gate",
+          "name": "The Cordon Guild of Fixers Gate",
+          "x": 28,
+          "z": 0,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "cyber_nevex",
+      "factionId": "cyber_nevex",
+      "name": "Nevex Corp",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Nevex Corp",
+        "x": -53.43,
+        "z": -33.38
+      },
+      "gate": {
+        "id": "cyber_nevex_gate",
+        "name": "Nevex Corp Gate",
+        "x": -53.43,
+        "z": -33.38,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cyber_nevex_district",
+          "name": "nevex_tower_central",
+          "x": -45.43,
+          "z": -39.38,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cyber_nevex_gate",
+          "name": "Nevex Corp Gate",
+          "x": -53.43,
+          "z": -33.38,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "blackout_resistance",
+          "fromCapital": {
+            "x": -53.43,
+            "z": -33.38
+          },
+          "toCapital": {
+            "x": 6.3,
+            "z": -32.39
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "cyber_ai_rights_movement",
+          "fromCapital": {
+            "x": -53.43,
+            "z": -33.38
+          },
+          "toCapital": {
+            "x": -39.39,
+            "z": -6.95
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "zero_collective",
+          "fromCapital": {
+            "x": -53.43,
+            "z": -33.38
+          },
+          "toCapital": {
+            "x": -33.77,
+            "z": -52
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "cyber_street_docs",
+      "factionId": "cyber_street_docs",
+      "name": "The Street Docs Network",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Street Docs Network",
+        "x": -29.25,
+        "z": 27.28
+      },
+      "gate": {
+        "id": "cyber_street_docs_gate",
+        "name": "The Street Docs Network Gate",
+        "x": -29.25,
+        "z": 27.28,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cyber_street_docs_district",
+          "name": "street_doc_clinic_north",
+          "x": -21.25,
+          "z": 21.28,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cyber_street_docs_gate",
+          "name": "The Street Docs Network Gate",
+          "x": -29.25,
+          "z": 27.28,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "cyber_nevex",
+          "fromCapital": {
+            "x": -29.25,
+            "z": 27.28
+          },
+          "toCapital": {
+            "x": -53.43,
+            "z": -33.38
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": [
+        "cyber_polysteel_society"
+      ]
+    },
+    {
+      "countryId": "zero_collective",
+      "factionId": "zero_collective",
+      "name": "The Zero Collective",
+      "land": "cyber",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Zero Collective",
+        "x": -33.77,
+        "z": -52
+      },
+      "gate": {
+        "id": "zero_collective_gate",
+        "name": "The Zero Collective Gate",
+        "x": -33.77,
+        "z": -52,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "zero_collective_district",
+          "name": "mainframe_district",
+          "x": -25.77,
+          "z": -58,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "zero_collective_gate",
+          "name": "The Zero Collective Gate",
+          "x": -33.77,
+          "z": -52,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "blackout_resistance",
+          "fromCapital": {
+            "x": -33.77,
+            "z": -52
+          },
+          "toCapital": {
+            "x": 6.3,
+            "z": -32.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

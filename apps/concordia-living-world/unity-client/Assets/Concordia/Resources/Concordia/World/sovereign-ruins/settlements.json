@@ -1,0 +1,367 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "sovereign-ruins",
+  "source": "Resources/Concordia/Canon/sovereign-ruins/countries.json",
+  "count": 6,
+  "settlements": [
+    {
+      "countryId": "ruins_archivists",
+      "factionId": "ruins_archivists",
+      "name": "The Three Archivists",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Three Archivists",
+        "x": 39.83,
+        "z": -33.42
+      },
+      "gate": {
+        "id": "ruins_archivists_gate",
+        "name": "The Three Archivists Gate",
+        "x": 39.83,
+        "z": -33.42,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_archivists_district",
+          "name": "sovereign_archive",
+          "x": 47.83,
+          "z": -39.42,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_archivists_gate",
+          "name": "The Three Archivists Gate",
+          "x": 39.83,
+          "z": -33.42,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "ruins_cascade_deniers",
+          "fromCapital": {
+            "x": 39.83,
+            "z": -33.42
+          },
+          "toCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ruins_cascade_deniers",
+      "factionId": "ruins_cascade_deniers",
+      "name": "The Cascade Deniers",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Cascade Deniers",
+        "x": 11.25,
+        "z": -48.72
+      },
+      "gate": {
+        "id": "ruins_cascade_deniers_gate",
+        "name": "The Cascade Deniers Gate",
+        "x": 11.25,
+        "z": -48.72,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_cascade_deniers_district",
+          "name": "denier_meeting_house",
+          "x": 19.25,
+          "z": -54.72,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_cascade_deniers_gate",
+          "name": "The Cascade Deniers Gate",
+          "x": 11.25,
+          "z": -48.72,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "ruins_archivists",
+          "fromCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "toCapital": {
+            "x": 39.83,
+            "z": -33.42
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "ruins_concordia_envoy",
+          "fromCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "toCapital": {
+            "x": 55.86,
+            "z": -3.91
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "ruins_pilgrims",
+          "fromCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "toCapital": {
+            "x": 44.94,
+            "z": -2.36
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ruins_concordia_envoy",
+      "factionId": "ruins_concordia_envoy",
+      "name": "The Concordia Envoy",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Concordia Envoy",
+        "x": 55.86,
+        "z": -3.91
+      },
+      "gate": {
+        "id": "ruins_concordia_envoy_gate",
+        "name": "The Concordia Envoy Gate",
+        "x": 55.86,
+        "z": -3.91,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_concordia_envoy_district",
+          "name": "envoy_compound",
+          "x": 63.86,
+          "z": -9.91,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_concordia_envoy_gate",
+          "name": "The Concordia Envoy Gate",
+          "x": 55.86,
+          "z": -3.91,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "ruins_cascade_deniers",
+          "fromCapital": {
+            "x": 55.86,
+            "z": -3.91
+          },
+          "toCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "ruins_scavenger_crews",
+          "fromCapital": {
+            "x": 55.86,
+            "z": -3.91
+          },
+          "toCapital": {
+            "x": -31.7,
+            "z": -27.55
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ruins_pilgrims",
+      "factionId": "ruins_pilgrims",
+      "name": "The Pilgrims of Refusal",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Pilgrims of Refusal",
+        "x": 44.94,
+        "z": -2.36
+      },
+      "gate": {
+        "id": "ruins_pilgrims_gate",
+        "name": "The Pilgrims of Refusal Gate",
+        "x": 44.94,
+        "z": -2.36,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_pilgrims_district",
+          "name": "pilgrim_lodge_at_the_gate",
+          "x": 52.94,
+          "z": -8.36,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_pilgrims_gate",
+          "name": "The Pilgrims of Refusal Gate",
+          "x": 44.94,
+          "z": -2.36,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "ruins_cascade_deniers",
+          "fromCapital": {
+            "x": 44.94,
+            "z": -2.36
+          },
+          "toCapital": {
+            "x": 11.25,
+            "z": -48.72
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ruins_scavenger_crews",
+      "factionId": "ruins_scavenger_crews",
+      "name": "The Scavenger Crews",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Scavenger Crews",
+        "x": -31.7,
+        "z": -27.55
+      },
+      "gate": {
+        "id": "ruins_scavenger_crews_gate",
+        "name": "The Scavenger Crews Gate",
+        "x": -31.7,
+        "z": -27.55,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_scavenger_crews_district",
+          "name": "scavenger_camp_north",
+          "x": -23.7,
+          "z": -33.55,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_scavenger_crews_gate",
+          "name": "The Scavenger Crews Gate",
+          "x": -31.7,
+          "z": -27.55,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "ruins_archivists",
+          "fromCapital": {
+            "x": -31.7,
+            "z": -27.55
+          },
+          "toCapital": {
+            "x": 39.83,
+            "z": -33.42
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "ruins_concordia_envoy",
+          "fromCapital": {
+            "x": -31.7,
+            "z": -27.55
+          },
+          "toCapital": {
+            "x": 55.86,
+            "z": -3.91
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ruins_spell_spirits",
+      "factionId": "ruins_spell_spirits",
+      "name": "The Spell Spirits",
+      "land": "sovereign-ruins",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Spell Spirits",
+        "x": 46.99,
+        "z": -0.82
+      },
+      "gate": {
+        "id": "ruins_spell_spirits_gate",
+        "name": "The Spell Spirits Gate",
+        "x": 46.99,
+        "z": -0.82,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_spell_spirits_district",
+          "name": "the_still_casting_quarter",
+          "x": 54.99,
+          "z": -6.82,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "ruins_spell_spirits_gate",
+          "name": "The Spell Spirits Gate",
+          "x": 46.99,
+          "z": -0.82,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    }
+  ]
+}
