@@ -296,6 +296,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.progressionSlot — AD-A32 Progression slot (Play check). Default OFF.</summary>
         public const string PlayProgressionSlot = "cf.play.progressionSlot";
 
+        /// <summary>cf.ui.colorblindPalettes — AU-P13 Colorblind palettes. Default OFF.</summary>
+        public const string UiColorblindPalettes = "cf.ui.colorblindPalettes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -388,6 +391,7 @@ namespace Concordia.Aura
             { QuestObserveObjective, false },
             { QuestRelicAnyOfTravel, false },
             { PlayProgressionSlot, false },
+            { UiColorblindPalettes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

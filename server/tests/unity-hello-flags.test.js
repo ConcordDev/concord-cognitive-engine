@@ -107,6 +107,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.observeObjective": false, // AD-A06
   "cf.quest.relicAnyOfTravel": false, // AD-A07
   "cf.play.progressionSlot": false, // AD-A32
+  "cf.ui.colorblindPalettes": false, // AU-P13
 };
 
 const stubDeps = {
