@@ -981,9 +981,19 @@ function isBinaryMovePayload(p) {
       case "concordia:systems": {
         // Integration catalog: which headless systems are wired through
         // the shared consumer, with their flags/actions. Read-only.
+        // Pass 3: master gate cf.net.systemClient enforced server-side;
+        // flag-off refuses by name and lists nothing.
+        const catalogRequestId = typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined;
+        if (!flagOn("cf.net.systemClient")) {
+          send(client.ws, "concordia:systems:result", {
+            ok: false, reason: "flag_off", flag: "cf.net.systemClient",
+            systems: [], requestId: catalogRequestId,
+          });
+          return;
+        }
         send(client.ws, "concordia:systems:result", {
           ok: true, systems: concordiaSystemCatalog(),
-          requestId: typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined,
+          requestId: catalogRequestId,
         });
         return;
       }
@@ -1002,6 +1012,7 @@ function isBinaryMovePayload(p) {
           action: typeof data.action === "string" ? data.action : "",
           input: data.input && typeof data.input === "object" && !Array.isArray(data.input) ? data.input : {},
           flags,
+          requireMasterFlag: true,
         });
         send(client.ws, "concordia:system:result", { ...result, requestId });
         return;

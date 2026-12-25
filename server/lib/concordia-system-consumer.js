@@ -9,6 +9,11 @@
 // Rules enforced here, not per-adapter:
 //  * flag-gated: a system whose cf.* flag is not advertised true is refused
 //    with flag_off and its module code never runs (legacy paths untouched).
+//  * master-gated on the gateway path: dispatch(..., requireMasterFlag)
+//    also requires cf.net.systemClient advertised true server-side, so a
+//    modified client cannot dispatch while the master gate is off
+//    (Pass 3, re-audit-2 defect 3). Internal lens-domain dispatch does
+//    not pass requireMasterFlag; per-system flags still apply there.
 //  * authenticated userId is injected by the consumer; payload userId is
 //    never trusted (adapters receive ctx.userId, input is data only).
 //  * money off: any result claiming ccMoved/moneyMoved > 0 is refused as
@@ -103,13 +108,17 @@ export function createConcordiaSystemConsumer() {
     return removed;
   }
 
-  async function dispatch({ db = null, userId = null, worldId = null, system: systemId, action, input = {}, flags = {} } = {}) {
+  async function dispatch({ db = null, userId = null, worldId = null, system: systemId, action, input = {}, flags = {}, requireMasterFlag = false } = {}) {
     const system = systems.get(systemId);
     if (!system) return { ok: false, reason: "unknown_system", system: systemId ?? null };
     const op = system.operations[action];
     if (!op) {
       return { ok: false, reason: "unknown_action", system: systemId, action: action ?? null,
         actions: Object.keys(system.operations).sort() };
+    }
+    if (requireMasterFlag && flags?.["cf.net.systemClient"] !== true) {
+      return { ok: false, reason: "flag_off", system: systemId, action,
+        flag: "cf.net.systemClient", legacy: true };
     }
     if (system.flag && flags?.[system.flag] !== true) {
       return { ok: false, reason: "flag_off", system: systemId, action, flag: system.flag, legacy: true };
