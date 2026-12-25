@@ -122,6 +122,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.stamina — SY-C06 stamina model. Default OFF.</summary>
         public const string CombatStamina = "cf.combat.stamina";
 
+        /// <summary>cf.combat.weaponSwitch — SY-C05 weapon switching. Default OFF.</summary>
+        public const string CombatWeaponSwitch = "cf.combat.weaponSwitch";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -156,6 +159,7 @@ namespace Concordia.Aura
             { WorldDayNight, false },
             { InputGamepadLook, false },
             { FeelShakeSettings, false },
+            { CombatWeaponSwitch, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
