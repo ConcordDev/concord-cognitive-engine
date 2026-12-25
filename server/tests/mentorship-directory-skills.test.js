@@ -46,11 +46,13 @@ test("real mentors' skills still feed the filter list", () => {
   assert.ok(out.result.skills.includes("mentoring"));
 });
 
-test("harness profile stays listed and labelled sample (FIX-mentorship-008 cure untouched)", () => {
+test("harness profile is out of the public directory, still labelled sample when asked for (Dec 25 walk)", () => {
   seedState();
-  const out = actions.get("mentorship.mentor-directory")(ctx, {}, {});
+  const pub = actions.get("mentorship.mentor-directory")(ctx, {}, {});
+  assert.ok(!pub.result.mentors.find((m) => m.id === "u-qa"), "a QA profile is not a public listing");
+  const out = actions.get("mentorship.mentor-directory")(ctx, {}, { includeSamples: true });
   const qa = out.result.mentors.find((m) => m.id === "u-qa");
-  assert.ok(qa, "harness profile should remain listed");
+  assert.ok(qa, "harness profile is still stored and listable on request");
   assert.equal(qa.sample, true);
   const real = out.result.mentors.find((m) => m.id === "u-real");
   assert.equal(real.sample, false);
