@@ -156,6 +156,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.worldMap': false, // AU-W31 World map + minimap markers
   'cf.assets.familyResolver': false, // AR-12 One family resolver
   'cf.anim.npcBodies': false, // AN-02 Mixamo characters to NPC bodies
+  'cf.anim.emotes': false, // AN-09 Social / emotes
 });
 
 const FLAG_ENV = Object.freeze({
@@ -264,6 +265,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.worldMap': 'CONCORDIA_FF_HUB_WORLD_MAP',
   'cf.assets.familyResolver': 'CONCORDIA_FF_ASSETS_FAMILY_RESOLVER',
   'cf.anim.npcBodies': 'CONCORDIA_FF_ANIM_NPC_BODIES',
+  'cf.anim.emotes': 'CONCORDIA_FF_ANIM_EMOTES',
 });
 
 /**

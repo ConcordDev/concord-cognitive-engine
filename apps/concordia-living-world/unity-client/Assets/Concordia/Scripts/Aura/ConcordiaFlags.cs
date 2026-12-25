@@ -341,6 +341,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.npcBodies — AN-02 Mixamo characters to NPC bodies. Default OFF.</summary>
         public const string AnimNpcBodies = "cf.anim.npcBodies";
 
+        /// <summary>cf.anim.emotes — AN-09 Social / emotes. Default OFF.</summary>
+        public const string AnimEmotes = "cf.anim.emotes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -448,6 +451,7 @@ namespace Concordia.Aura
             { HubWorldMap, false },
             { AssetsFamilyResolver, false },
             { AnimNpcBodies, false },
+            { AnimEmotes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
