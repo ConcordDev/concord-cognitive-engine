@@ -299,6 +299,9 @@ namespace Concordia.Aura
         /// <summary>cf.ui.colorblindPalettes — AU-P13 Colorblind palettes. Default OFF.</summary>
         public const string UiColorblindPalettes = "cf.ui.colorblindPalettes";
 
+        /// <summary>cf.hub.organicPlacement — CP-06 Organic placement tables (125). Default OFF.</summary>
+        public const string HubOrganicPlacement = "cf.hub.organicPlacement";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -392,6 +395,7 @@ namespace Concordia.Aura
             { QuestRelicAnyOfTravel, false },
             { PlayProgressionSlot, false },
             { UiColorblindPalettes, false },
+            { HubOrganicPlacement, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

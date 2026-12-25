@@ -108,6 +108,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.relicAnyOfTravel": false, // AD-A07
   "cf.play.progressionSlot": false, // AD-A32
   "cf.ui.colorblindPalettes": false, // AU-P13
+  "cf.hub.organicPlacement": false, // CP-06
 };
 
 const stubDeps = {
