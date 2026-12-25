@@ -4,13 +4,11 @@ import { join } from 'node:path';
 import { getLensManifest } from '@/lib/lenses/manifest';
 import { jobboxSkin } from '@/components/lens/skins/jobbox';
 import { marginSkin } from '@/components/lens/skins/margin';
-import { platformSkin } from '@/components/lens/skins/platform';
 
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 
 const LOOKS = [
-  { name: 'platform', home: 'components/fitness/FitnessApp.tsx' },
   { name: 'margin', home: 'app/lenses/research/page.tsx' },
   { name: 'jobbox', home: 'app/lenses/welding/page.tsx' },
 ];
@@ -51,7 +49,7 @@ describe('lens looks', () => {
   });
 
   it('puts on its own class and no other look\'s', () => {
-    const skins: Record<string, string> = { jobbox: jobboxSkin, margin: marginSkin, platform: platformSkin };
+    const skins: Record<string, string> = { jobbox: jobboxSkin, margin: marginSkin };
     for (const { name } of LOOKS) {
       const classes = skins[name].split(' ');
       expect(classes).toContain('lens-skin');

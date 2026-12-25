@@ -34,17 +34,4 @@ describe("highs round", () => {
     assert.equal(wolf.ok, true);
     assert.equal(wolf.taxonomy.topology, "quadruped");
   });
-
-  it("hides beacon coordinates from someone who only holds the share token", () => {
-    const start = call("fitness", "beacon-start", owner, { type: "run" });
-    assert.ok(start.result.beacon.shareToken.length >= 20);
-    const id = start.result.beacon.id;
-    call("fitness", "beacon-ping", owner, { id, lat: 48.8, lon: 2.3 });
-    const stranger = call("fitness", "beacon-status", other, { shareToken: start.result.beacon.shareToken });
-    assert.equal(stranger.ok, true);
-    assert.equal(stranger.result.beacon.position, null);
-    assert.deepEqual(stranger.result.beacon.track, []);
-    const mine = call("fitness", "beacon-status", owner, { id });
-    assert.equal(mine.result.beacon.position.lat, 48.8);
-  });
 });

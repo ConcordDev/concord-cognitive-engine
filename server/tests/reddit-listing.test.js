@@ -219,7 +219,7 @@ test("every panel subreddit is allowlisted and no client file fetches reddit.com
     }
   }
   assert.deepEqual(offenders, []);
-  assert.ok(panels >= 37, `expected the copied panels to call fetchRedditListing, saw ${panels}`);
+  assert.ok(panels >= 36, `expected the copied panels to call fetchRedditListing, saw ${panels}`);
   for (const sub of subs) {
     assert.equal(ALLOWED_SUBREDDITS.has(sub), true, sub);
   }

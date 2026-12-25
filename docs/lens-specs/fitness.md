@@ -1,5 +1,9 @@
 # fitness — Feature Gap vs Strava / Garmin Connect
 
+> **Superseded (2026-12-25).** Fitness is now The Platform. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/fitness.md`](../lens-dossiers/fitness.md). The rest is history.
+
 Category leader (2026): Strava / Garmin Connect. Content fills via free public APIs + user uploads by design — this scores FEATURE parity, not content volume.
 Backend: `fitness` domain — deep macro suite: workout logging, HR zones, recovery, activity summary, AI workout plan, activities + kudos, segments + leaderboards, routes, training load, race predictor, HRV, training readiness, body battery, PRs, gear, clubs, challenges, dashboard, feed.
 

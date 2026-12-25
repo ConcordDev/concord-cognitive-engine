@@ -42,7 +42,7 @@ const FRAMES: Readonly<Record<string, readonly [base: string, accent: string, gr
   'film-studios': ['#29313a', '#f26a5c', 'metal'],
   events: ['#14181a', '#a5d8d4', 'metal'],
   finance: ['#3a2314', '#cfa65c', 'wood'],
-  fitness: ['#1b1d1e', '#36c9c4', 'stone'],
+  fitness: ['#1b1d1e', '#5fd0cc', 'stone'],
   food: ['#333f1b', '#f0a05a', 'stone'],
   graph: ['#12143a', '#ffd584', 'glass'],
   healthcare: ['#1f3f41', '#f0a24a', 'metal'],

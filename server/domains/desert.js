@@ -865,6 +865,7 @@ export default function registerDesertActions(registerLensAction) {
       const map = userMap(s.wildlifeSightings, actor(ctx));
       const id = params.id && map.has(params.id) ? params.id : nextId("sighting");
       const existing = map.get(id);
+      const now = nowIso(); // one moment for the whole record
       const sighting = {
         id,
         species,
@@ -877,15 +878,15 @@ export default function registerDesertActions(registerLensAction) {
         // createdAt (record-creation time). Defaults to now on creation;
         // preserved across an edit that doesn't resupply it, same as
         // createdAt's preservation pattern above.
-        observedAt: params.observedAt ? String(params.observedAt).slice(0, 40) : (existing?.observedAt || nowIso()),
+        observedAt: params.observedAt ? String(params.observedAt).slice(0, 40) : (existing?.observedAt || now),
         behavior: String(params.behavior || "").slice(0, 300),
         confidence,
         notes: String(params.notes || "").slice(0, 500),
         // Purely an optional caller-supplied reference — never fabricated or
         // fetched from anywhere.
         photoUrl: params.photoUrl ? String(params.photoUrl).slice(0, 2000) : (existing?.photoUrl || null),
-        createdAt: existing?.createdAt || nowIso(),
-        updatedAt: nowIso(),
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
       };
       map.set(id, sighting);
       saveDesertState();

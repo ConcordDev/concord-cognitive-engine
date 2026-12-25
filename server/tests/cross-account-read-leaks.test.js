@@ -210,7 +210,7 @@ describe("artistry projectView", () => {
 describe("shared payloads omit another account's raw id", () => {
   beforeEach(() => { globalThis._concordSTATE = {}; globalThis._concordSaveStateDebounced = () => {}; });
 
-  it("collab, fitness, food, mentorship, music, and timeline", () => {
+  it("collab, fitness, food, mentorship, music, and timeline", async () => {
     const collab = harness(registerCollab);
     const doc = collab("collab.docCreate", A, { title: "Shared" }).result;
     const listed = collab("collab.docList", B).result.documents.find((d) => d.id === doc.id);
@@ -220,16 +220,12 @@ describe("shared payloads omit another account's raw id", () => {
     assert.equal(collab("collab.docList", A).result.documents.find((d) => d.id === doc.id).ownerId, "user_a");
 
     const fit = harness(registerFitness);
-    const seg = fit("fitness.segment-create", A, { name: "Hill", distanceKm: 1 }).result.segment;
-    const segB = fit("fitness.segment-list", B).result.segments.find((s) => s.id === seg.id);
-    assert.equal(Object.hasOwn(segB, "ownerUserId"), false);
-    const club = fit("fitness.club-create", A, { name: "Run club" }).result.club;
-    const clubB = fit("fitness.club-list", B).result.clubs.find((c) => c.id === club.id);
-    assert.equal(Object.hasOwn(clubB, "ownerUserId"), false);
-    assert.equal(Object.hasOwn(clubB, "members"), false);
-    const chal = fit("fitness.challenge-create", A, { name: "May", metric: "distance", target: 10 }).result.challenge;
-    const chalB = fit("fitness.challenge-list", B).result.challenges.find((c) => c.id === chal.id);
-    assert.equal(JSON.stringify(chalB).includes("user_a"), false);
+    await fit("fitness.floor-club-save", A, { name: "Run club", open: true });
+    const seen = await fit("fitness.floor-club-browse", B, { q: "run" });
+    assert.equal(seen.result.clubs.length, 1);
+    assert.equal(JSON.stringify(seen).includes("user_a"), false);
+    await fit("fitness.floor-club-join", B, { id: seen.result.clubs[0].id });
+    assert.equal(JSON.stringify((await fit("fitness.floor-board", B)).result.clubs).includes("user_a"), false);
 
     const food = harness(registerFood);
     const biz = food("food.biz-create", A, { name: "Cafe", cuisine: "coffee" }).result.business;
