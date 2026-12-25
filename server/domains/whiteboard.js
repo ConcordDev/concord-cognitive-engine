@@ -263,6 +263,11 @@ export default function registerWhiteboardActions(registerLensAction) {
       return row?.username ? String(row.username) : null;
     } catch (_e) { return null; }
   }
+  // The name on a comment, reaction or cursor is the account's own. The body
+  // used to win, so anyone on a board could sign as somebody else.
+  function wbActorName(ctx, userId) {
+    return String(wbUsername(ctx, userId) || ctx?.actor?.displayName || ctx?.actor?.name || ctx?.actor?.username || userId).slice(0, 80);
+  }
   // Mutating call sites that resolve a board through findBoardForUser
   // refuse a view-only grantee with the reason stated; owners, shared
   // participants and edit grantees pass (null = no refusal).
@@ -604,6 +609,9 @@ export default function registerWhiteboardActions(registerLensAction) {
     if (!s) return { ok: false, error: "STATE unavailable" };
     const boardId = String(params.boardId || "");
     if (!boardId) return { ok: false, error: "boardId required" };
+    const lookup = findBoardForUser(s, wbActor(ctx), boardId);
+    if (!lookup) return { ok: false, error: "board not found" };
+    const refusal = wbWriteRefusal(lookup); if (refusal) return refusal;
     const minutes = Math.max(0.25, Math.min(120, Number(params.minutes) || 5));
     const durationSec = Math.round(minutes * 60);
     const timer = {
@@ -622,6 +630,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     const s = getWhiteboardState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const boardId = String(params.boardId || "");
+    if (!findBoardForUser(s, wbActor(ctx), boardId)) return { ok: true, result: { active: false } };
     const timer = s.timers.get(boardId);
     if (!timer) return { ok: true, result: { active: false } };
     const remainingMs = new Date(timer.endsAt).getTime() - Date.now();
@@ -644,6 +653,9 @@ export default function registerWhiteboardActions(registerLensAction) {
     const s = getWhiteboardState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const boardId = String(params.boardId || "");
+    const lookup = findBoardForUser(s, wbActor(ctx), boardId);
+    if (!lookup) return { ok: false, error: "board not found" };
+    const refusal = wbWriteRefusal(lookup); if (refusal) return refusal;
     s.timers.delete(boardId);
     saveWhiteboardState();
     return { ok: true, result: { active: false } };
@@ -733,6 +745,10 @@ export default function registerWhiteboardActions(registerLensAction) {
       title = String(params.title || "Untitled shared board").slice(0, 80);
     }
     const sharedId = String(params.sharedId || `shared_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+    // Re-sharing under an id is for its owner. For anyone else this used to
+    // replace the board, scene and people included, with their own.
+    const takenBy = wbBoardOwner(sharedId);
+    if (takenBy && takenBy !== userId) return { ok: false, error: "That board id is already in use." };
     // Named recipients are granted access immediately (real invite, not a
     // link they still need to separately "join") — added as participants
     // right away so `shared-list` surfaces the board for them without
@@ -1201,7 +1217,7 @@ export default function registerWhiteboardActions(registerLensAction) {
       id: nextWbId('cmt'),
       boardId, elementId,
       authorId: userId,
-      authorName: String(params.authorName || ctx?.actor?.displayName || userId),
+      authorName: wbActorName(ctx, userId),
       body,
       createdAt: nowIsoWb(),
       resolved: false,
@@ -1877,7 +1893,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     const reaction = {
       id: nextWbId('rxn'), boardId, emoji, x, y,
       authorId: userId,
-      authorName: String(params.authorName || ctx?.actor?.displayName || userId),
+      authorName: wbActorName(ctx, userId),
       ts: Date.now(),
     };
     const REALTIME = globalThis._concordREALTIME;
@@ -1900,7 +1916,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     if (!pb.has(boardId)) pb.set(boardId, new Map());
     const presence = {
       userId,
-      name: String(params.name || ctx?.actor?.displayName || userId).slice(0, 40),
+      name: wbActorName(ctx, userId).slice(0, 40),
       color: typeof params.color === 'string' ? params.color.slice(0, 24) : '#7dd3fc',
       x, y,
       updatedAt: Date.now(),

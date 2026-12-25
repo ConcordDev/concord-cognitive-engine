@@ -190,9 +190,21 @@ export function applyUpdate(scope, docId, update) {
  * Rooms used: `${scope}:${docId}` (e.g. "code:liveshare:ABC123" or
  * "collab:doc:doc-uuid"). Clients must already have joined that room
  * via the canonical `room:join` flow before the sync events work.
+ *
+ * `levelFor({ scope, docId, userId })` answers "edit", "view" or null for
+ * the socket's account and is asked on EVERY event, so someone whose access
+ * was removed stops at once. Reading needs any level, changing the document
+ * needs "edit". Without a `levelFor` nothing is served: an id is not a key.
  */
-export function attachYjsSync(io) {
+export function attachYjsSync(io, { levelFor } = {}) {
   if (!io || typeof io.on !== "function") return;
+  const may = (socket, scope, docId, need) => {
+    if (!scope || !docId || typeof levelFor !== "function") return false;
+    try {
+      const level = levelFor({ scope: String(scope), docId: String(docId), userId: socket.data?.userId });
+      return need === "edit" ? level === "edit" : level === "edit" || level === "view";
+    } catch { return false; }
+  };
   io.on("connection", (socket) => {
     // Tracks which (scope, docId, awareness-clientId) tuples THIS
     // socket has announced, so a disconnect (tab close, network
@@ -202,7 +214,7 @@ export function attachYjsSync(io) {
     const announced = [];
 
     socket.on("yjs:sync-request", ({ scope, docId } = {}) => {
-      if (!scope || !docId) return;
+      if (!may(socket, scope, docId, "view")) return;
       try {
         const update = encodeStateAsUpdate(String(scope), String(docId));
         socket.emit("yjs:sync-state", {
@@ -213,7 +225,7 @@ export function attachYjsSync(io) {
     });
 
     socket.on("yjs:update", ({ scope, docId, update } = {}) => {
-      if (!scope || !docId || typeof update !== "string") return;
+      if (typeof update !== "string" || !may(socket, scope, docId, "edit")) return;
       try {
         const bytes = Buffer.from(update, "base64");
         applyUpdate(String(scope), String(docId), bytes);
@@ -225,7 +237,7 @@ export function attachYjsSync(io) {
     });
 
     socket.on("yjs:awareness-request", ({ scope, docId } = {}) => {
-      if (!scope || !docId) return;
+      if (!may(socket, scope, docId, "view")) return;
       try {
         const awareness = getAwareness(String(scope), String(docId));
         const clientIds = Array.from(awareness.getStates().keys());
@@ -238,7 +250,7 @@ export function attachYjsSync(io) {
     });
 
     socket.on("yjs:awareness-update", ({ scope, docId, clientId, update } = {}) => {
-      if (!scope || !docId || typeof update !== "string") return;
+      if (typeof update !== "string" || !may(socket, scope, docId, "view")) return;
       try {
         const awareness = getAwareness(String(scope), String(docId));
         const bytes = Buffer.from(update, "base64");

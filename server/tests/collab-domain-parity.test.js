@@ -38,6 +38,11 @@ const ctxC = { actor: { userId: "user_c", name: "Cara" }, userId: "user_c" };
 
 // ── Facilitation macros ─────────────────────────────────────────────────────
 
+// A new document is its owner's alone; these tests are about two people in one.
+function openToEveryone(docId) {
+  assert.equal(call("setPermission", ctxA, { docId, isDefault: true, tier: "edit" }).ok, true);
+}
+
 describe("collab facilitation macros", () => {
   it("sessionAnalytics computes Gini balance + per-participant share", () => {
     const r = call("sessionAnalytics", ctxA, {
@@ -123,6 +128,7 @@ describe("collab shared documents (CRDT co-editing)", () => {
 
   it("concurrent ops converge in deterministic (lamport, authorId) order", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "" }).result;
+    openToEveryone(doc.id);
     // Two authors both produce ops claiming lamport 0 — backend total-orders them.
     call("docOp", ctxB, { docId: doc.id, type: "insert", pos: 0, text: "Z", lamport: 0 });
     const st1 = call("docState", ctxA, { docId: doc.id });
@@ -135,6 +141,7 @@ describe("collab shared documents (CRDT co-editing)", () => {
 
   it("docSync returns ops newer than the caller's lamport + presence", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "x" }).result;
+    openToEveryone(doc.id);
     const op = call("docOp", ctxA, { docId: doc.id, type: "insert", pos: 1, text: "y", lamport: 0 });
     const sync = call("docSync", ctxB, { docId: doc.id, sinceLamport: 0 });
     assert.equal(sync.ok, true);
@@ -173,6 +180,7 @@ describe("collab version history", () => {
 describe("collab presence + cursors + follow-mode", () => {
   it("cursorUpdate registers a presence row with a deterministic color", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "abc" }).result;
+    openToEveryone(doc.id);
     const r = call("cursorUpdate", ctxB, { docId: doc.id, cursor: 2, selection: { start: 1, end: 2 } });
     assert.equal(r.ok, true);
     const me = r.result.presence.find((p) => p.userId === "user_b");
@@ -183,6 +191,7 @@ describe("collab presence + cursors + follow-mode", () => {
 
   it("presenceState returns the live roster", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "abc" }).result;
+    openToEveryone(doc.id);
     call("cursorUpdate", ctxA, { docId: doc.id, cursor: 0 });
     call("cursorUpdate", ctxB, { docId: doc.id, cursor: 1 });
     const r = call("presenceState", ctxA, { docId: doc.id });
@@ -195,6 +204,7 @@ describe("collab presence + cursors + follow-mode", () => {
     // never heartbeated a cursor into a doc must be able to read its
     // presence roster without becoming part of it.
     const doc = call("docCreate", ctxA, { title: "T", text: "abc" }).result;
+    openToEveryone(doc.id);
     call("cursorUpdate", ctxB, { docId: doc.id, cursor: 3 });
     // ctxC never calls cursorUpdate — only peeks via presenceState, repeatedly.
     const peek1 = call("presenceState", ctxC, { docId: doc.id });
@@ -210,6 +220,7 @@ describe("collab presence + cursors + follow-mode", () => {
 
   it("presenceState is a safe no-op read for a document with zero live viewers", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "abc" }).result;
+    openToEveryone(doc.id);
     const r = call("presenceState", ctxB, { docId: doc.id });
     assert.equal(r.ok, true);
     assert.equal(r.result.online, 0);
@@ -218,6 +229,7 @@ describe("collab presence + cursors + follow-mode", () => {
 
   it("setFollow locks a viewer onto a present user", () => {
     const doc = call("docCreate", ctxA, { title: "T", text: "abc" }).result;
+    openToEveryone(doc.id);
     call("cursorUpdate", ctxB, { docId: doc.id, cursor: 5 });
     const r = call("setFollow", ctxA, { docId: doc.id, targetId: "user_b" });
     assert.equal(r.ok, true);
