@@ -20,11 +20,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ledgerDir } from "./ledger.mjs";
+import { ledgerDir, assertSafeId } from "./ledger.mjs";
 
 export const QUIET_MS = 30 * 60 * 1000; // 30 minutes (plan S13)
-export const hbFile = (dir, builder) => path.join(dir, "hb", `${builder}.json`);
-export const flagFile = (dir, builder) => path.join(dir, "FLAGS", `${builder}.stalled`);
+export const hbFile = (dir, builder) => path.join(dir, "hb", `${assertSafeId("builder", builder)}.json`);
+export const flagFile = (dir, builder) => path.join(dir, "FLAGS", `${assertSafeId("builder", builder)}.stalled`);
 
 export function beat(builder, { dir, now = Date.now() } = {}) {
   const rec = { builder, ts: new Date(now).toISOString() };
@@ -41,7 +41,7 @@ export function readHeartbeats(dir) {
     if (!name.endsWith(".json")) continue;
     try {
       const rec = JSON.parse(fs.readFileSync(path.join(hbDir, name), "utf8"));
-      if (rec && rec.builder && rec.ts) out.push(rec);
+      if (rec && rec.builder && rec.ts) { try { assertSafeId("builder", rec.builder); out.push(rec); } catch { /* unsafe builder id in hb file: ignored, never a path */ } }
     } catch { /* a torn write is treated as no heartbeat, which the stall check surfaces */ }
   }
   return out;
