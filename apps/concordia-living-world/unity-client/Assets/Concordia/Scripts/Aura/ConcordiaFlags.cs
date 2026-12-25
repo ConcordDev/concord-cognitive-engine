@@ -161,6 +161,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.stableHostileIds — SY-C20 stable hostile ids. Default OFF.</summary>
         public const string CombatStableHostileIds = "cf.combat.stableHostileIds";
 
+        /// <summary>cf.combat.eventConsumer — SY-C21 combat event consumer. Default OFF.</summary>
+        public const string CombatEventConsumer = "cf.combat.eventConsumer";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -208,6 +211,7 @@ namespace Concordia.Aura
             { HudPlayerVitals, false },
             { CombatCourtRefusal, false },
             { CombatStableHostileIds, false },
+            { CombatEventConsumer, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
