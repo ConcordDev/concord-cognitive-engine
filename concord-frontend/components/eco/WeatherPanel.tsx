@@ -9,7 +9,8 @@
  * AQI gradient bar with EPA color stops + Save-as-DTU.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ECO_PLACE_EVENT, parsePlace, readEcoPlace, saveEcoPlace } from './eco-place';
 import { useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Cloud, Loader2, MapPin, Wind, Droplets, Sun } from 'lucide-react';
@@ -63,14 +64,24 @@ function aqiBand(n: number) {
 }
 
 export function WeatherPanel() {
-  const [lat, setLat] = useState(37.7749);
-  const [lng, setLng] = useState(-122.4194);
+  // Starts on the saved Eco place, or empty — never a stand-in city.
+  const [latText, setLatText] = useState('');
+  const [lngText, setLngText] = useState('');
+  useEffect(() => {
+    const fill = () => { const p = readEcoPlace(); if (p) { setLatText(String(p.lat)); setLngText(String(p.lng)); } };
+    fill();
+    window.addEventListener(ECO_PLACE_EVENT, fill);
+    return () => window.removeEventListener(ECO_PLACE_EVENT, fill);
+  }, []);
+  const place = parsePlace(latText, lngText);
+  const lat = place?.lat ?? 0, lng = place?.lng ?? 0;
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [aqi, setAqi] = useState<Aqi | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadMutation = useMutation({
     mutationFn: async () => {
+      if (place) saveEcoPlace(place);
       const f = await callMacro<Forecast>('weather-forecast', { lat, lng });
       const a = await callMacro<Aqi>('aqi-current', { lat, lng });
       return { f, a };
@@ -93,9 +104,9 @@ export function WeatherPanel() {
 
       <div className="flex items-center gap-2">
         <MapPin className="h-3.5 w-3.5 text-zinc-400" />
-        <input type="number" step="0.0001" value={lat} onChange={(e) => setLat(Number(e.target.value))} placeholder="lat" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />
-        <input type="number" step="0.0001" value={lng} onChange={(e) => setLng(Number(e.target.value))} placeholder="lng" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />
-        <button type="button" onClick={() => loadMutation.mutate()} disabled={loadMutation.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
+        <input type="number" step="0.0001" aria-label="Latitude" value={latText} onChange={(e) => setLatText(e.target.value)} placeholder="Latitude" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />
+        <input type="number" step="0.0001" aria-label="Longitude" value={lngText} onChange={(e) => setLngText(e.target.value)} placeholder="Longitude" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />
+        <button type="button" onClick={() => loadMutation.mutate()} disabled={!place || loadMutation.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
           {loadMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cloud className="h-3.5 w-3.5" />}
           Load
         </button>

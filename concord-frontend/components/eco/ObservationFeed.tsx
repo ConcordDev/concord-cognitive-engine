@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { parsePlace, readEcoPlace, saveEcoPlace } from './eco-place';
 import { Bird, Loader2, MapPin, Search, Crosshair } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { MapView, type MapMarker } from '@/components/viz/MapView';
@@ -34,8 +35,13 @@ const KINGDOM_TONE: Record<string, MapMarker['tone']> = {
 };
 
 export function ObservationFeed() {
-  const [lat, setLat] = useState('37.7749');
-  const [lng, setLng] = useState('-122.4194');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
+  useEffect(() => {
+    // Starts on the saved Eco place, or empty — never a stand-in city.
+    const p = readEcoPlace();
+    if (p) { setLat(String(p.lat)); setLng(String(p.lng)); }
+  }, []);
   const [radiusKm, setRadiusKm] = useState('25');
   const [taxonName, setTaxonName] = useState('');
   const [data, setData] = useState<FeedResult | null>(null);
@@ -44,12 +50,13 @@ export function ObservationFeed() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const latN = Number(lat);
-    const lngN = Number(lng);
-    if (!isFinite(latN) || !isFinite(lngN)) {
-      setError('Enter valid coordinates.');
+    const place = parsePlace(lat, lng);
+    if (!place) {
+      setError('Enter a latitude and longitude first.');
       return;
     }
+    const { lat: latN, lng: lngN } = place;
+    saveEcoPlace(place);
     setLoading(true);
     setError(null);
     const r = await lensRun<FeedResult>('eco', 'observation-feed', {

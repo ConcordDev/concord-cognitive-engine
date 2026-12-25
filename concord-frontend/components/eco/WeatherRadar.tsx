@@ -2,6 +2,8 @@
 
 import { useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { useEffect, useState } from 'react';
+import { ECO_PLACE_EVENT, readEcoPlace } from './eco-place';
+import { EcoPlacePicker } from './EcoPlacePicker';
 import { Cloud, CloudRain, Sun, Snowflake, Wind, Droplets, Thermometer, AlertTriangle, Loader2, MapPin } from 'lucide-react';
 import { api } from '@/lib/api/client';
 
@@ -73,21 +75,30 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
   const [error, setError] = useState<string | null>(null);
   const visitor = useGuestBlocked(error);
 
+  // No stand-in city (it used to be San Francisco): the device location, a
+  // saved Eco place, or a request for one.
+  const [needsPlace, setNeedsPlace] = useState(false);
+  useEffect(() => {
+    const onPlace = () => { const p = readEcoPlace(); if (p) { setNeedsPlace(false); setCoords(p); } };
+    window.addEventListener(ECO_PLACE_EVENT, onPlace);
+    return () => window.removeEventListener(ECO_PLACE_EVENT, onPlace);
+  }, []);
+
   useEffect(() => {
     if (coords) return;
-    // FIX-graph-010: same locating guarantee as useAqiData — geolocation
-    // unavailable, or a browser that never answers, used to leave this
-    // panel on 'Locating you…' forever. Resolve to the default location
-    // on a hard deadline, exactly as the denied callback does.
-    const fallback = { lat: 37.7749, lng: -122.4194, label: 'San Francisco (default)' };
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setCoords(fallback);
-      return;
-    }
-    const watchdog = setTimeout(() => setCoords(fallback), 6000);
+    // FIX-graph-010: the locating phase always resolves, never 'Locating you…' forever.
+    let settled = false;
+    const noDevice = () => {
+      if (settled) return;
+      settled = true;
+      const saved = readEcoPlace();
+      if (saved) setCoords(saved); else setNeedsPlace(true);
+    };
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { noDevice(); return; }
+    const watchdog = setTimeout(noDevice, 6000);
     navigator.geolocation.getCurrentPosition(
-      pos => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => setCoords(fallback),
+      pos => { if (!settled) { settled = true; setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); } },
+      noDevice,
       { maximumAge: 5 * 60 * 1000, timeout: 5000 }
     );
     return () => clearTimeout(watchdog);
@@ -117,6 +128,14 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
       } finally { setLoading(false); }
     })();
   }, [coords]);
+
+  if (!coords && needsPlace) {
+    return (
+      <div className="bg-[#0d1117] border border-lattice-border rounded-lg p-4">
+        <EcoPlacePicker what="the forecast" />
+      </div>
+    );
+  }
 
   if (!coords) {
     return (
