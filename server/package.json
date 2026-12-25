@@ -79,7 +79,7 @@
     "@noble/hashes": "^2.2.0",
     "@gltf-transform/core": "^4.5.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@redis/client": "^1.6.0",
+    "@redis/client": "^6.4.0",
     "@sentry/node": "^10.69.0",
     "@socket.io/redis-adapter": "^8.3.0",
     "acorn": "^8.19.0",
