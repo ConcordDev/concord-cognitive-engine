@@ -64,6 +64,7 @@
 // Pinned by tests/ollama-request-guard.test.js.
 
 import { throughAiCheckpoint } from "./ai-checkpoint.js";
+import { noteSentRequest } from "./chat/reply-record.js";
 
 const OLLAMA_PATHS = new Set(["/api/chat", "/api/generate", "/api/embed", "/api/embeddings"]);
 const GENERATION_PATHS = new Set(["/api/chat", "/api/generate"]);
@@ -144,6 +145,10 @@ export function buildContextMap(brains, env = process.env) {
     const ctx = Math.min(cap, win);
     map.set(model, Math.max(map.get(model) || 0, ctx));
   }
+  // The optional light chat model runs on the conscious brain's host with the same prompts.
+  const light = String(env.CONCORD_CHAT_LIGHT_MODEL ?? "").trim();
+  const main = map.get(brains?.conscious?.model?.trim?.());
+  if (light && main && !map.has(light)) map.set(light, main);
   return map;
 }
 
@@ -219,12 +224,14 @@ export function installOllamaRequestGuard(brains, env = process.env) {
           if (GENERATION_PATHS.has(pathname)) {
             let model = null;
             try { model = JSON.parse(init.body).model; } catch { /* not JSON: counted as the main brain */ }
-            checkpoint = { slot: slotForRequest(state.brains, u.origin, model), bodyText: init.body, generate: pathname === "/api/generate", signal: init.signal };
+            checkpoint = { target: `${u.origin}${pathname} ${model || ""}`.trim(), slot: slotForRequest(state.brains, u.origin, model), bodyText: init.body, generate: pathname === "/api/generate", signal: init.signal };
           }
         }
       }
     } catch { /* never let the guard break a request */ }
-    if (checkpoint) return throughAiCheckpoint({ ...checkpoint, send: () => inner.call(this, input, init) });
+    if (checkpoint) {
+      return throughAiCheckpoint({ ...checkpoint, send: () => { noteSentRequest(checkpoint.slot, checkpoint.bodyText); return inner.call(this, input, init); } });
+    }
     return inner.call(this, input, init);
   };
   _installed = state;

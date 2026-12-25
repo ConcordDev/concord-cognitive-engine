@@ -11,6 +11,7 @@
  * mood-trend, entry-heatmap, export-archive, plus the habit-* / lock-* macros.
  */
 
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookHeart, Sparkles, Search, Trash2, Loader2, CalendarHeart, Flame,
@@ -51,7 +52,8 @@ export function JournalStudio() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const [draft, setDraft] = useState({ title: '', body: '', mood: 4, tags: '' });
+  const [risk, setRisk] = useState(false);
+  const [draft, setDraft] = useState<{ title: string; body: string; mood: number | null; tags: string }>({ title: '', body: '', mood: null, tags: '' });
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
@@ -62,7 +64,7 @@ export function JournalStudio() {
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState({ title: '', body: '', mood: 4, tags: '' });
+  const [editDraft, setEditDraft] = useState<{ title: string; body: string; mood: number | null; tags: string }>({ title: '', body: '', mood: null, tags: '' });
   const [editErr, setEditErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -126,18 +128,19 @@ export function JournalStudio() {
   const saveEntry = useCallback(async () => {
     if (!draft.body.trim()) return;
     setSaving(true);
-    const r = await lensRun('daily', 'entry-create', {
+    const r = await lensRun<{ riskFlag?: boolean }>('daily', 'entry-create', {
       date: calendarDateKey(),
       title: draft.title.trim() || undefined,
       body: draft.body.trim(),
-      mood: draft.mood,
+      mood: draft.mood ?? undefined,
       tags: draft.tags.split(',').map((t) => t.trim()).filter(Boolean),
       media: media.map((m) => ({ kind: m.kind, url: m.url, caption: m.caption })),
       template: activeTemplate || undefined,
     });
     setSaving(false);
     if (r.data?.ok) {
-      setDraft({ title: '', body: '', mood: 4, tags: '' });
+      if (r.data.result?.riskFlag) setRisk(true);
+      setDraft({ title: '', body: '', mood: null, tags: '' });
       setMedia([]);
       setActiveTemplate(null);
       bumpAll();
@@ -152,12 +155,12 @@ export function JournalStudio() {
   const startEdit = useCallback((e: Entry) => {
     setEditId(e.id);
     setEditErr(null);
-    setEditDraft({ title: e.title || '', body: e.body, mood: e.mood ?? 4, tags: (e.tags || []).join(', ') });
+    setEditDraft({ title: e.title || '', body: e.body, mood: e.mood, tags: (e.tags || []).join(', ') });
   }, []);
 
   const saveEdit = useCallback(async () => {
     if (!editId || !editDraft.body.trim()) return;
-    const r = await lensRun('daily', 'entry-update', {
+    const r = await lensRun<{ riskFlag?: boolean }>('daily', 'entry-update', {
       id: editId,
       title: editDraft.title.trim(),
       body: editDraft.body.trim(),
@@ -165,6 +168,7 @@ export function JournalStudio() {
       tags: editDraft.tags.split(',').map((t) => t.trim()).filter(Boolean),
     });
     if (!r.data?.ok) { setEditErr(r.data?.error || 'Could not save changes'); return; }
+    if (r.data.result?.riskFlag) setRisk(true);
     setEditId(null);
     setResults(null);
     bumpAll();
@@ -230,6 +234,8 @@ export function JournalStudio() {
           </div>
         )}
       </div>
+
+      {risk && <div className="mb-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
 
       {/* Lock gate — when locked, this blocks every tab. */}
       {(!unlocked || tab === 'settings') && (
@@ -321,7 +327,7 @@ export function JournalStudio() {
             <div className="flex items-center gap-2 mt-2 flex-wrap">
               <div className="flex gap-0.5">
                 {MOODS.map((m, i) => (
-                  <button key={i} onClick={() => setDraft({ ...draft, mood: i + 1 })}
+                  <button key={i} onClick={() => setDraft({ ...draft, mood: draft.mood === i + 1 ? null : i + 1 })}
                     className={cn('text-lg rounded px-1', draft.mood === i + 1 ? 'bg-rose-600/30' : 'opacity-50 hover:opacity-100')}>{m}</button>
                 ))}
               </div>
@@ -430,7 +436,7 @@ export function JournalStudio() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <div className="flex gap-0.5">
                         {MOODS.map((m, i) => (
-                          <button key={i} onClick={() => setEditDraft({ ...editDraft, mood: i + 1 })}
+                          <button key={i} onClick={() => setEditDraft({ ...editDraft, mood: editDraft.mood === i + 1 ? null : i + 1 })}
                             className={cn('text-base rounded px-1', editDraft.mood === i + 1 ? 'bg-rose-600/30' : 'opacity-50 hover:opacity-100')}>{m}</button>
                         ))}
                       </div>

@@ -28,6 +28,61 @@ export function isSystemGenerated(dtu) {
   return SYSTEM_SOURCES.has(src) || src.startsWith("system") || src.startsWith("autogen");
 }
 
+/** The maker recorded for DTUs a fixed template or formula wrote, with no model involved. */
+export const DETERMINISTIC = Object.freeze({ provider: "deterministic", model: null });
+
+/** The maker recorded for DTUs one of Concord's own brains wrote. */
+export function modelMaker(model) {
+  return { provider: "concord_default", model: typeof model === "string" && model.trim() ? model.trim() : null };
+}
+
+// Labels, not content: a row with only these still says nothing.
+const LABEL_KEYS = new Set(["kind", "type", "tags", "verifier"]);
+
+function carriesContent(value, depth = 0) {
+  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "number" || typeof value === "boolean") return true;
+  if (!value || typeof value !== "object" || depth > 6) return false;
+  if (Buffer.isBuffer(value)) return value.length > 0;
+  if (Array.isArray(value)) return value.some((v) => carriesContent(v, depth + 1));
+  return Object.entries(value).some(([k, v]) => !LABEL_KEYS.has(k) && carriesContent(v, depth + 1));
+}
+
+/**
+ * True for a system-generated DTU that is only a title: nothing in any layer
+ * or body. User and import writes are never judged here.
+ */
+export function isEmptyShell(dtu) {
+  if (!dtu || !isSystemGenerated(dtu)) return false;
+  return ![dtu.human, dtu.core, dtu.machine, dtu.content, dtu.body, dtu.data, dtu.payload, dtu.artifact, dtu.creti, dtu.cretiHuman]
+    .some((part) => carriesContent(part));
+}
+
+/**
+ * Say on a just-inserted `dtus` row what made it, and give it a readable
+ * summary when its writer filled neither `content` nor `body_json` (many
+ * generators write only `data`, which dtu_get and dtu_search never read).
+ * Best-effort: a minimal schema without these columns keeps the row as it is.
+ *
+ * @param {{provider: string, model: string|null}} maker
+ * @param {string} [summary]
+ */
+export function recordMaker(db, dtuId, maker, summary = "") {
+  if (!db || !dtuId || !maker?.provider) return;
+  try {
+    db.prepare("UPDATE dtus SET minted_by_provider = ?, minted_by_model = ? WHERE id = ?")
+      .run(maker.provider, maker.model ?? null, dtuId);
+  } catch { /* columns absent */ }
+  const text = String(summary || "").trim();
+  if (!text) return;
+  try {
+    db.prepare(`
+      UPDATE dtus SET body_json = ?
+       WHERE id = ? AND COALESCE(body_json, '') IN ('', '{}') AND COALESCE(content, '') = ''
+    `).run(JSON.stringify({ human: { summary: text } }), dtuId);
+  } catch { /* columns absent */ }
+}
+
 /**
  * Decide whether a NEW system-generated DTU repeats content already saved.
  * Checks the in-memory map AND the persistent dtu_store (and its cold archive

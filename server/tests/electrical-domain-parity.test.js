@@ -107,11 +107,11 @@ describe("electrical.wireSize", () => {
     assert.equal(r.result.designAmps, 50);
   });
   it("prints the minimum wire's own ampacity, not the upsized wire", () => {
-    // 20A continuous → 25A design. 12 AWG is 25A; a long 120V run upsizes.
-    const r = call("wireSize", ctxA, { loadAmps: 20, continuous: true, distanceFeet: 50, voltage: 120 });
+    // 20A continuous → 25A design. 12 AWG stops at 20A (NEC 240.4(D)), so 10 AWG, used up to 30A; a long 120V run upsizes.
+    const r = call("wireSize", ctxA, { loadAmps: 20, continuous: true, distanceFeet: 100, voltage: 120 });
     assert.equal(r.ok, true);
-    assert.equal(r.result.ampacityRequiredWire, "12 AWG");
-    assert.equal(r.result.ampacityOfRequiredWire, 25);
+    assert.equal(r.result.ampacityRequiredWire, "10 AWG");
+    assert.equal(r.result.ampacityOfRequiredWire, 30);
     assert.notEqual(r.result.recommendedAmpacity, r.result.ampacityOfRequiredWire);
   });
   it("returns guidance when load is zero", () => {

@@ -5,12 +5,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 
-vi.mock('@/lib/api/client', () => ({
-  lensRun: vi.fn(async (_d: string, a: string) => a === 'crisis-hotlines'
+const serverAnswers = vi.hoisted(() => async (_d: string, a: string) => a === 'crisis-hotlines'
     ? { data: { result: { hotlines: { primary: { name: '988 Suicide and Crisis Lifeline', phone: '988' } } } } }
-    : { data: { result: { plan: { sections: { warning: ['not sleeping'] } }, sections: [{ key: 'warning', label: 'Warning signs' }] } } }),
-}));
+    : { data: { result: { plan: { sections: { warning: ['not sleeping'] } }, sections: [{ key: 'warning', label: 'Warning signs' }] } } });
+vi.mock('@/lib/api/client', () => ({ lensRun: vi.fn(serverAnswers) }));
 
+import { lensRun } from '@/lib/api/client';
 import { GetHelpNow } from '@/components/mind/GetHelpNow';
 
 describe('Get help now', () => {
@@ -22,6 +22,16 @@ describe('Get help now', () => {
     expect(screen.getByText(/open now/i)).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('says open now only for a line listed as open around the clock', async () => {
+    render(<GetHelpNow />);
+    fireEvent.click(screen.getByRole('button', { name: /get help now/i }));
+    expect(screen.getByText(/This line is free and open now/)).toBeTruthy();
+    vi.mocked(lensRun).mockResolvedValue({ data: { result: null } } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'AU' }));
+    expect(await screen.findByText(/13 11 14/)).toBeTruthy();
+    expect(screen.queryByText(/open now/i)).toBeNull();
+    vi.mocked(lensRun).mockImplementation(serverAnswers as never);
   });
   it('focus starts in the sheet; a tap outside closes it, a tap inside does not', async () => {
     render(<GetHelpNow />);

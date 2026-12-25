@@ -22,6 +22,8 @@ import {
   revokeCollabRoom,
   installCollabAclWiring,
 } from "../lib/collab-acl.js";
+import { DOC_TIER_RANK, collabDocTier, docOpenTier, dropSocketsWithoutAccess, setCollabRoomTierResolver } from "../lib/doc-access.js";
+
 export default function registerCollabActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   // ─────────────────────────────────────────────────────────────────
@@ -139,15 +141,29 @@ export default function registerCollabActions(registerLensAction) {
     } catch (_e) { /* ignore */ }
     return null;
   }
-  // Permission tier resolution. Owner always has edit. Tiers: view < comment < edit.
-  const TIER_RANK = { view: 1, comment: 2, edit: 3 };
-  function tierFor(doc, userId) {
-    if (!doc) return "view";
-    if (doc.ownerId === userId) return "edit";
-    return doc.permissions[userId] || doc.defaultTier || "view";
-  }
+  // Permission tiers: view < comment < edit. The owner always has edit; an
+  // account that isn't listed gets what the owner opened the document to,
+  // which is nobody until the owner says otherwise (lib/doc-access.js).
+  const TIER_RANK = DOC_TIER_RANK;
+  function tierFor(doc, userId) { return collabDocTier(doc, userId); }
+  function canView(doc, userId) { return tierFor(doc, userId) !== null; }
   function canEdit(doc, userId) { return TIER_RANK[tierFor(doc, userId)] >= TIER_RANK.edit; }
   function canComment(doc, userId) { return TIER_RANK[tierFor(doc, userId)] >= TIER_RANK.comment; }
+  // The document this caller asked for, or null. A document the caller may
+  // not open is answered exactly like one that doesn't exist.
+  function visibleDoc(s, ctx, rawId) {
+    const doc = s.documents.get(cbClean(rawId, 80));
+    return doc && canView(doc, cbUid(ctx)) ? doc : null;
+  }
+  // An account by id or username. With no account table to ask (a partial
+  // boot), the given id is used as it is.
+  function findAccountId(ctx, wanted) {
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    if (typeof db?.prepare !== "function") return wanted;
+    try {
+      return db.prepare("SELECT id FROM users WHERE id = ? OR username = ? COLLATE NOCASE ORDER BY id = ? DESC LIMIT 1").get(wanted, wanted, wanted)?.id || null;
+    } catch { return wanted; }
+  }
   // Materialize the document text from its conflict-free op log. Each op is
   // { id, type:'insert'|'delete', pos, text|len, authorId, lamport, ts }. The log
   // is kept sorted by (lamport, authorId) so concurrent edits converge to the
@@ -281,7 +297,7 @@ export default function registerCollabActions(registerLensAction) {
       const id = cbId("doc");
       const doc = {
         id, title, ownerId: uid, baseText,
-        ops: [], snapshots: [], permissions: {}, defaultTier: "edit",
+        ops: [], snapshots: [], permissions: {}, defaultTier: "none",
         createdAt: cbNow(), updatedAt: cbNow(), lamport: 0,
       };
       s.documents.set(id, doc);
@@ -297,7 +313,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docDelete", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (doc.ownerId !== uid) return { ok: false, error: "permission denied: only the owner can delete this document" };
@@ -318,9 +334,7 @@ export default function registerCollabActions(registerLensAction) {
       const docs = [];
       for (const doc of s.documents.values()) {
         const tier = tierFor(doc, uid);
-        if (doc.ownerId !== uid && !(uid in doc.permissions) && doc.defaultTier === "view" && doc.permissions && Object.keys(doc.permissions).length > 0) {
-          // visible only if explicitly shared once it has a permission table
-        }
+        if (tier === null) continue;
         docs.push({
           id: doc.id, title: doc.title,
           ...presentDocOwner(ctx, uid, doc.ownerId),
@@ -338,7 +352,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docState", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       return { ok: true, result: {
@@ -355,7 +369,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docOp", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canEdit(doc, uid)) return { ok: false, error: "permission denied: edit tier required" };
@@ -393,7 +407,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docSync", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const sinceLamport = parseInt(params?.sinceLamport) || 0;
       const newOps = doc.ops
@@ -415,7 +429,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docSnapshot", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canEdit(doc, uid)) return { ok: false, error: "permission denied: edit tier required" };
@@ -435,7 +449,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docHistory", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const snapshots = doc.snapshots.map(sn => ({
         id: sn.id, label: sn.label, lamport: sn.lamport, opCount: sn.opCount,
@@ -452,7 +466,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docRestore", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canEdit(doc, uid)) return { ok: false, error: "permission denied: edit tier required" };
@@ -489,7 +503,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      const doc = s.documents.get(docId);
+      const doc = visibleDoc(s, ctx, docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canEdit(doc, uid)) return { ok: false, error: "permission denied: edit tier required" };
@@ -529,7 +543,7 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "docCrdtSnapshotList", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const snaps = (doc.crdtSnapshots || []).map(sn => ({
         id: sn.id, seq: sn.seq | 0, label: sn.label, bytes: sn.bytes,
@@ -547,7 +561,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      const doc = s.documents.get(docId);
+      const doc = visibleDoc(s, ctx, docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canEdit(doc, uid)) return { ok: false, error: "permission denied: edit tier required" };
@@ -601,7 +615,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      const doc = s.documents.get(docId);
+      const doc = visibleDoc(s, ctx, docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!s.presence.has(docId)) s.presence.set(docId, new Map());
@@ -628,6 +642,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
+      if (!visibleDoc(s, ctx, docId)) return { ok: false, error: "document not found" };
       const map = s.presence.get(docId) || new Map();
       prunePresence(map);
       const uid = cbUid(ctx);
@@ -648,7 +663,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      if (!s.documents.has(docId)) return { ok: false, error: "document not found" };
+      if (!visibleDoc(s, ctx, docId)) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       const target = params?.targetId ? cbClean(params.targetId, 80) : null;
       if (!s.presence.has(docId)) s.presence.set(docId, new Map());
@@ -678,32 +693,41 @@ export default function registerCollabActions(registerLensAction) {
   registerLensAction("collab", "setPermission", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (doc.ownerId !== uid) return { ok: false, error: "only the owner can change permissions" };
       const tier = String(params?.tier || "").toLowerCase();
-      if (!(tier in TIER_RANK)) return { ok: false, error: "tier must be view, comment, or edit" };
-      // Set the default tier for anyone not explicitly listed.
+      if (tier !== "none" && !Object.hasOwn(TIER_RANK, tier)) return { ok: false, error: "tier must be none, view, comment, or edit" };
+      // What everyone who isn't listed gets. "none" keeps it to the people added.
       if (params?.target === "*" || params?.isDefault) {
         doc.defaultTier = tier;
+        doc.openChosen = true;
       } else {
-        const target = cbClean(params?.userId || params?.target, 80);
-        if (!target) return { ok: false, error: "userId (or target) is required" };
+        const wanted = cbClean(params?.userId || params?.target, 80);
+        if (!wanted) return { ok: false, error: "userId (or target) is required" };
+        // Someone already listed can always be changed or removed as listed.
+        const target = Object.hasOwn(doc.permissions, wanted) ? wanted : findAccountId(ctx, wanted);
+        if (!target) return { ok: false, error: `No account is called "${wanted}".` };
         if (target === doc.ownerId) return { ok: false, error: "owner already has edit tier" };
-        doc.permissions[target] = tier;
+        if (tier === "none") delete doc.permissions[target];
+        else doc.permissions[target] = tier;
         emitToUser(target, "collab:permission-changed", { docId: doc.id, tier });
       }
+      // Anyone who just lost access stops receiving the document now, not on
+      // their next refresh.
+      dropSocketsWithoutAccess(globalThis._concordREALTIME?.io, `collab:doc:${doc.id}`, (userId) => canView(doc, userId));
+      s.presence.get(doc.id)?.forEach((_row, userId, map) => { if (!canView(doc, userId)) map.delete(userId); });
       doc.updatedAt = cbNow();
       saveCollabState();
-      return { ok: true, result: { permissions: doc.permissions, defaultTier: doc.defaultTier } };
+      return { ok: true, result: { permissions: doc.permissions, defaultTier: docOpenTier(doc) || "none" } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
   registerLensAction("collab", "getPermissions", (ctx, _artifact, params) => {
     try {
       const s = getCollabState();
-      const doc = s.documents.get(cbClean(params?.docId, 80));
+      const doc = visibleDoc(s, ctx, params?.docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       const entries = Object.entries(doc.permissions).map(([userId, tier]) => {
@@ -712,7 +736,7 @@ export default function registerCollabActions(registerLensAction) {
       });
       return { ok: true, result: {
         ...presentDocOwner(ctx, uid, doc.ownerId),
-        defaultTier: doc.defaultTier,
+        defaultTier: docOpenTier(doc) || "none",
         entries, myTier: tierFor(doc, uid),
       } };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -744,7 +768,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      const doc = s.documents.get(docId);
+      const doc = visibleDoc(s, ctx, docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canComment(doc, uid)) return { ok: false, error: "permission denied: comment tier required" };
@@ -803,6 +827,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
+      if (!visibleDoc(s, ctx, docId)) return { ok: false, error: "document not found" };
       let list = (s.comments.get(docId) || []).slice();
       if (params?.threadId) list = list.filter(c => c.threadId === cbClean(params.threadId, 80));
       if (params?.elementId) list = list.filter(c => c.elementId === cbClean(params.elementId, 120));
@@ -835,7 +860,7 @@ export default function registerCollabActions(registerLensAction) {
     try {
       const s = getCollabState();
       const docId = cbClean(params?.docId, 80);
-      const doc = s.documents.get(docId);
+      const doc = visibleDoc(s, ctx, docId);
       if (!doc) return { ok: false, error: "document not found" };
       const uid = cbUid(ctx);
       if (!canComment(doc, uid)) return { ok: false, error: "permission denied: comment tier required" };
@@ -1387,6 +1412,10 @@ export default function registerCollabActions(registerLensAction) {
     }
     return { ...found, userId, isOwner: false, myTier: member.tier, member, archived: !!found.room.archivedAt };
   }
+  setCollabRoomTierResolver((roomId, userId) => {
+    const access = roomAccess({ actor: { userId }, userId }, roomId);
+    return access.error ? null : access.myTier;
+  });
   // Member presentation with the documents' privacy shape: a raw user id
   // is shown only to the owner or to that member themself; everyone else
   // sees a display name (getPermissions' presentOwnedId discipline).

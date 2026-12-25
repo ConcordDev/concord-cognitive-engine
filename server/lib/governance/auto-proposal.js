@@ -7,11 +7,16 @@
 // invariant violations, architectural-drift / scaling-pressure warnings,
 // and other Reflex-Cortex outputs all flow through here.
 //
-// Emits a `kind: "auto_proposal"` DTU per proposal so the council can
-// review the full chain (detector → finding → proposal → vote outcome).
-// Sovereign retains override at all times via the existing voting layer.
+// Emits a `kind: "auto_proposal"` DTU per proposal so the full chain can be
+// reviewed (detector → finding → proposal → decision).
+//
+// Who decides: a person. An owner or admin approves or rejects it in Ops
+// Telemetry (reflex.recent_proposals, reflex.decide_proposal). One that nobody
+// decides before it expires is closed as `expired`. A decision is a record:
+// approving one spends nothing, deploys nothing and changes no code.
 
 import crypto from "node:crypto";
+import { DETERMINISTIC, recordMaker } from "../dtu-write-guard.js";
 
 const PROPOSAL_KIND_DEFAULTS = {
   invariant_violation:    { severity: "critical", quorum: 5,  duration_ms: 1000 * 60 * 60 * 24 * 3 },
@@ -21,6 +26,57 @@ const PROPOSAL_KIND_DEFAULTS = {
   unsafe_expansion:       { severity: "critical", quorum: 5,  duration_ms: 1000 * 60 * 60 * 24 * 2 },
   reflex_warning:         { severity: "high",     quorum: 3,  duration_ms: 1000 * 60 * 60 * 24 * 5 },
 };
+
+const REJECTION_HOLDS_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** `council_proposals` (migrations 315 and 550), or a table of our own on a build without it. */
+function proposalTable(db, { create = false } = {}) {
+  if (db.prepare("PRAGMA table_info(council_proposals)").all().some((c) => c.name === "expires_at")) return "council_proposals";
+  if (create) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS auto_proposals (
+        id TEXT PRIMARY KEY, kind TEXT, title TEXT, body TEXT, severity TEXT, suggested_action TEXT, expires_at TEXT,
+        status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT
+      )
+    `);
+  }
+  return "auto_proposals";
+}
+
+/** Close every open proposal whose time is up. Returns how many. */
+export function expireProposals(db, now = Date.now()) {
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const at = new Date(now).toISOString();
+    const r = db.prepare(`UPDATE ${proposalTable(db, { create: true })} SET status = 'expired', decided_at = ? WHERE status = 'open' AND expires_at <= ?`).run(at, at);
+    return { ok: true, expired: r.changes };
+  } catch (e) { return { ok: false, reason: String(e?.message || e) }; }
+}
+
+/** The review queue: open ones first, then the latest decided. */
+export function listProposals(db, { limit = 20 } = {}) {
+  const table = proposalTable(db, { create: true });
+  return {
+    open: db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE status = 'open'`).get().n,
+    proposals: db.prepare(`
+      SELECT id, kind, severity, title AS summary, body, suggested_action, status, created_at, expires_at, decided_by, decided_at, decision_note
+        FROM ${table} ORDER BY status = 'open' DESC, created_at DESC LIMIT ?
+    `).all(limit),
+  };
+}
+
+/** Record a person's decision on an open proposal. It is only a record: nothing runs. */
+export function decideProposal(db, { id, decision, note = "", by } = {}, now = Date.now()) {
+  if (!["approved", "rejected"].includes(decision)) return { ok: false, reason: "invalid_decision" };
+  if (!id || !by) return { ok: false, reason: "missing_inputs" };
+  expireProposals(db, now);
+  const table = proposalTable(db, { create: true });
+  const r = db.prepare(`UPDATE ${table} SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'open'`)
+    .run(decision, String(by), new Date(now).toISOString(), String(note || "").slice(0, 500), String(id));
+  if (r.changes) return { ok: true, id, status: decision };
+  const row = db.prepare(`SELECT status FROM ${table} WHERE id = ?`).get(String(id));
+  return { ok: false, reason: row ? `already_${row.status}` : "not_found" };
+}
 
 /**
  * Post a council proposal derived from a detector finding (or Reflex output).
@@ -59,51 +115,22 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
     created_at: now,
   };
 
-  // Persist to council_proposals if the table exists. Tolerant of schema.
   if (db) {
     try {
-      const tableExists = db.prepare(
-        `SELECT name FROM sqlite_master WHERE type='table' AND name='council_proposals'`,
-      ).get();
-      if (!tableExists) {
-        // Create a minimal schema-tolerant table for auto-proposals so they
-        // accumulate even on builds that haven't migrated council_proposals.
-        db.exec(`
-          CREATE TABLE IF NOT EXISTS auto_proposals (
-            id TEXT PRIMARY KEY,
-            kind TEXT NOT NULL,
-            title TEXT,
-            body TEXT,
-            severity TEXT,
-            quorum INTEGER,
-            expires_at TEXT,
-            suggested_action TEXT,
-            evidence_json TEXT,
-            status TEXT,
-            sovereign_override INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL
-          )
-        `);
-        db.prepare(`
-          INSERT INTO auto_proposals (id, kind, title, body, severity, quorum,
-            expires_at, suggested_action, evidence_json, status, sovereign_override, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-        `).run(
-          proposal.id, proposal.kind, proposal.title, proposal.body,
-          proposal.severity, proposal.quorum, proposal.expires_at,
-          proposal.suggested_action, proposal.evidence_json,
-          proposal.status, proposal.created_at,
-        );
-      } else {
-        // Best-effort insert into council_proposals — schema may vary.
-        // We only insert columns common across versions.
-        try {
-          db.prepare(`
-            INSERT INTO council_proposals (id, title, body, status, created_at)
-            VALUES (?, ?, ?, 'open', ?)
-          `).run(proposal.id, proposal.title, proposal.body, proposal.created_at);
-        } catch (_e) { /* schema mismatch — fall through to auto_proposals */ }
-      }
+      const table = proposalTable(db, { create: true });
+      // One open proposal per finding, and a rejected one stays rejected for a while.
+      const same = db.prepare(`
+        SELECT id, status FROM ${table}
+         WHERE title = ? AND COALESCE(kind, ?) = ?
+           AND ((status = 'open' AND expires_at > ?) OR (status = 'rejected' AND decided_at > ?))
+         ORDER BY created_at DESC LIMIT 1
+      `).get(proposal.title, kind, kind, now, new Date(Date.now() - REJECTION_HOLDS_MS).toISOString());
+      if (same?.status === "rejected") return { ok: false, reason: "already_rejected", proposalId: same.id };
+      if (same) return { ok: true, proposalId: same.id, dtuId: null, kind, duplicate: true };
+      db.prepare(`
+        INSERT INTO ${table} (id, kind, title, body, severity, suggested_action, expires_at, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)
+      `).run(proposal.id, kind, proposal.title, proposal.body, proposal.severity, proposal.suggested_action, proposal.expires_at, now);
     } catch (_e) { /* persistence is best-effort */ }
   }
 
@@ -119,7 +146,7 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
            AND json_extract(data, '$.proposal.title') = ?
          LIMIT 1
       `).get(proposal.kind, proposal.title);
-      if (dup?.id) return { ok: true, proposalId, dtuId: dup.id, kind, proposal, duplicate: true };
+      if (dup?.id) return { ok: true, proposalId, dtuId: dup.id, kind, proposal };
     } catch (_e) { /* dedupe best-effort */ }
   }
   // Always log a DTU so the chain is auditable even without a table.
@@ -139,6 +166,7 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
           JSON.stringify({ proposal, evidence }),
           proposal.created_at, proposal.created_at,
         );
+        recordMaker(db, dtuId, DETERMINISTIC, proposal.body || proposal.title);
       }
     } catch (_e) { /* DTU logging best-effort — schema may not have kind column */ }
   }

@@ -12,7 +12,7 @@
 // session from the body first, and the affect lens's session context
 // defaulted to the literal 'default', so every member's check-in
 // emitted into the one shared session. (The branch's landed shape —
-// the atsWriteSession gate — is stricter than this seat's first local
+// the atsOwnSession gate — is stricter than this seat's first local
 // fix, which only re-ordered the resolution; the pin follows the
 // landed contract.)
 import { describe, it } from "node:test";
@@ -32,10 +32,10 @@ function routeBody(marker) {
   return serverJs.slice(start, start + 1400);
 }
 
-describe("FIX-affect-001: write routes gate the session through atsWriteSession", () => {
+describe("FIX-affect-001: write routes gate the session through atsOwnSession", () => {
   it("the gate grants a requested session only when it is the caller's own or the caller is an operator", () => {
-    const start = serverJs.indexOf("function atsWriteSession(");
-    assert.ok(start >= 0, "atsWriteSession gate present");
+    const start = serverJs.indexOf("function atsOwnSession(");
+    assert.ok(start >= 0, "atsOwnSession gate present");
     const helper = serverJs.slice(start, start + 600);
     assert.match(helper, /req\._atsSessionId/, "the gate resolves the caller's own middleware session");
     assert.match(helper, /target === own \|\| isOperator \? target : null/, "a foreign target resolves to null (refused), never to the shared session");
@@ -43,13 +43,13 @@ describe("FIX-affect-001: write routes gate the session through atsWriteSession"
 
   it("POST /api/affect/event passes the body session id as a request to the gate and 403s a refusal", () => {
     const body = routeBody('app.post("/api/affect/event"');
-    assert.match(body, /atsWriteSession\(req, req\.body\?\.source\?\.sessionId \|\| req\.body\?\.sessionId\)/);
+    assert.match(body, /atsOwnSession\(req, req\.body\?\.source\?\.sessionId \|\| req\.body\?\.sessionId\)/);
     assert.match(body, /if \(!sessionId\) return res\.status\(403\)/);
   });
 
   it("POST /api/affect/reset passes the body session id as a request to the gate and 403s a refusal", () => {
     const body = routeBody('app.post("/api/affect/reset"');
-    assert.match(body, /atsWriteSession\(req, req\.body\?\.sessionId\)/);
+    assert.match(body, /atsOwnSession\(req, req\.body\?\.sessionId\)/);
     assert.match(body, /if \(!sessionId\) return res\.status\(403\)/);
   });
 

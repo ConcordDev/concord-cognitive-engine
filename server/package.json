@@ -26,6 +26,7 @@
     "check-route-auth": "node scripts/check-route-auth.js",
     "check-route-auth:update": "node scripts/check-route-auth.js --update",
     "migrate": "node migrate.js",
+    "db:compact": "node scripts/compact-db.mjs",
     "migrate:status": "node migrate.js --status",
     "fetch-pyodide-packages": "node scripts/fetch-pyodide-packages.mjs",
     "fetch-pyodide-packages:check": "node scripts/fetch-pyodide-packages.mjs --check",

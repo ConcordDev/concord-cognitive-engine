@@ -2,6 +2,8 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getForecast } from "../lib/weather-feed-sources.js";
 import { needNums, notComputed } from "../lib/lens-inputs.js";
 
+import { flightCategory, parseVisibilitySM, readMetar, reportsNoCeiling, NOT_A_BRIEFING } from "../lib/flight-category.js";
+const categoryFromMetar = (raw) => { const m = readMetar(raw); return flightCategory(m.visibilitySM, m.ceilingFt); };
 export default function registerAviationActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // ── Weight & Balance shape normalizer ────────────────────────────
@@ -337,25 +339,19 @@ export default function registerAviationActions(registerLensAction) {
       : { direction: d.windDirection, speed: d.windSpeed, gust: d.windGust };
     const visibility = d.visibility != null ? d.visibility : null;
     const ceiling = d.ceiling != null ? d.ceiling : null;
-    const conditions = d.conditions || d.weather || d.wxConditions || "clear";
+    const conditions = d.conditions || d.weather || d.wxConditions || "not reported";
     const temperature = d.temperature;
     const dewpoint = d.dewpoint;
     const altimeter = d.altimeter;
 
-    // Determine flight category based on ceiling and visibility.
-    // CLAMP-AND-COMPUTE: a poisoned visibility/ceiling (NaN/Infinity) must
-    // sanitize to a finite value before it can leak into the echoed result.
-    let flightCategory = "VFR";
-    const visSM = visibility != null ? _fin(parseFloat(visibility), 99) : 99;
-    const ceil = ceiling != null ? _fin(parseInt(ceiling, 10), 99999) : 99999;
-
-    if (visSM < 1 || ceil < 500) {
-      flightCategory = "LIFR";
-    } else if (visSM < 3 || ceil < 1000) {
-      flightCategory = "IFR";
-    } else if (visSM <= 5 || ceil <= 3000) {
-      flightCategory = "MVFR";
-    }
+    // The typed numbers win; a pasted METAR fills whichever one is missing.
+    // Anything still missing or unreadable stays unknown, never "good".
+    const metar = readMetar(d.rawMetar || d.metar);
+    const visSM = parseVisibilitySM(visibility) ?? metar.visibilitySM;
+    const typedCeiling = ceiling != null && String(ceiling).trim() !== "" ? Number(ceiling) : NaN;
+    const ceil = Number.isFinite(typedCeiling) && typedCeiling >= 0 ? typedCeiling
+      : metar.ceilingFt ?? (reportsNoCeiling(`${d.cloudLayers || ""} ${ceiling ?? ""}`) ? Infinity : null);
+    const category = flightCategory(visSM, ceil);
 
     // Format wind string (METAR-like)
     const windDir = wind.direction != null ? String(wind.direction).padStart(3, "0") : "000";
@@ -364,10 +360,12 @@ export default function registerAviationActions(registerLensAction) {
     const windString = `${windDir}${windSpeed}${windGust}KT`;
 
     // Format visibility
-    const visString = visibility != null ? `${visibility}SM` : "---";
+    const visString = visSM != null ? `${typeof visibility === "string" && parseVisibilitySM(visibility) != null ? visibility.replace(/\s*SM$/i, "") : Math.round(visSM * 100) / 100}SM` : "not reported";
 
     // Format ceiling
-    const ceilString = ceiling != null ? `${String(Math.round(ceiling / 100)).padStart(3, "0")}` : "CLR";
+    const ceilString = ceil == null ? "not reported"
+      : ceil === Infinity ? "CLR"
+        : `${String(Math.round(ceil / 100)).padStart(3, "0")} (${ceil} ft AGL)`;
 
     return {
       ok: true,
@@ -378,13 +376,17 @@ export default function registerAviationActions(registerLensAction) {
         windComponents: { direction: _fin(wind.direction), speed: _fin(wind.speed), gust: wind.gust != null && Number.isFinite(Number(wind.gust)) ? _fin(wind.gust) : null },
         visibility: visString,
         visibilityValue: visSM,
-        ceiling: ceiling != null ? `${ceilString} (${ceiling} ft AGL)` : "CLR",
-        ceilingValue: ceil,
+        ceiling: ceilString,
+        // null: none reported, or not known. `flightCategory` says which.
+        ceilingValue: ceil === Infinity ? null : ceil,
         conditions,
         temperature: temperature != null ? temperature : null,
         dewpoint: dewpoint != null ? dewpoint : null,
         altimeter: altimeter != null ? altimeter : null,
-        flightCategory,
+        flightCategory: category,
+        notice: category === "UNK"
+          ? `Category unknown: ${[visSM == null && "visibility", ceil == null && "ceiling"].filter(Boolean).join(" and ")} not reported. ${NOT_A_BRIEFING}`
+          : NOT_A_BRIEFING,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -760,7 +762,7 @@ export default function registerAviationActions(registerLensAction) {
         windGust: m.wgst,
         visibilityMi: m.visib,
         altim: m.altim,
-        flightCategory: m.fltcat || "UNK",
+        flightCategory: m.fltCat || m.fltcat || categoryFromMetar(m.rawOb),
         clouds: (m.clouds || []).map((c) => ({ cover: c.cover, base: c.base })),
       }));
       return { ok: true, result: { reports, count: reports.length, source: "aviationweather.gov" } };

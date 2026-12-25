@@ -66,6 +66,8 @@ let fakeConsciousA, fakeConsciousB; // conscious brain — multi-endpoint, exerc
 let __TEST__, brainConfig;
 
 before(async () => {
+  // These calls have no person behind them; by default such work waits (lib/background-ai.js).
+  process.env.CONCORD_AI_INTENSITY = "normal";
   fakeUtilA = makeFakeOllamaServer("util-A");
   fakeUtilB = makeFakeOllamaServer("util-B");
   fakeSubconsciousSolo = makeFakeOllamaServer("solo");

@@ -51,7 +51,7 @@ export function ensureSocketChatSession(db, STATE, sessionId, { ownerId = null, 
  * `userTs` / `assistantTs` may be ISO strings or epoch ms.
  */
 export function persistSocketChatTurn(db, sessionId, {
-  ownerId = null, lens = null, userText, userTs, assistantText, assistantTs, model = null, source = "ollama-stream",
+  ownerId = null, lens = null, userText, userTs, assistantText, assistantTs, model = null, source = "ollama-stream", meta = {},
 } = {}) {
   if (!db || !sessionId) return false;
   const toMs = (t, fallback) => {
@@ -69,7 +69,7 @@ export function persistSocketChatTurn(db, sessionId, {
       lastLens: lens ? String(lens).slice(0, 32) : null,
       userMsg: userText != null ? { role: "user", content: String(userText), ts: uTs } : null,
       assistantMsg: assistantText != null
-        ? { role: "assistant", content: String(assistantText), ts: aTs, meta: { llmUsed: true, mode: source } }
+        ? { role: "assistant", content: String(assistantText), ts: aTs, meta: { llmUsed: true, mode: source, ...meta } }
         : null,
     });
     return true;

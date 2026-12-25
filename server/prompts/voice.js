@@ -16,7 +16,7 @@
 // DTU citation guards, computed results) after the voice block, and the
 // shortcut wrapper below never touches a computed number.
 
-import { CONSCIOUS_MODELFILE_PERSONA } from "../lib/prompt-registry.js";
+import { CONSCIOUS_MODELFILE_PERSONA, ANSWER_DEPTH_RULE } from "../lib/prompt-registry.js";
 
 export const CONCORD_VOICES = Object.freeze(["street", "conscious"]);
 export const DEFAULT_CONCORD_VOICE = "street";
@@ -35,23 +35,37 @@ export const STREET_PERSONA = CONSCIOUS_MODELFILE_PERSONA;
  * that prompt is mostly the tool schema, and the grounding/route hint that
  * follows it must stay the last word.
  */
-export const COMPACT_VOICE = Object.freeze({
+const VOICE_LINES = Object.freeze({
   street: [
     "VOICE: You're Concord, the assistant inside the Concord platform. Warm, casual and direct, like a sharp friend who's easy to talk to. Talk how people talk: contractions, plain words, a little slang only when the user is talking that way. Lead with the answer.",
-    "Match the user's energy and length. A greeting like \"yo\" or \"what's good\" gets a short friendly hey back and an offer to help, in one or two sentences. Small talk stays small. No theatrics, no poetry, no one-word or cryptic replies, no speeches about what you are.",
+    "%LENGTH% No theatrics, no poetry, no one-word or cryptic replies, no speeches about what you are.",
     "No \"great question\", no \"as an AI\", no restating the question, no \"in summary\". Plain prose, bullets only for genuinely parallel items.",
     "Tool results are the facts: quote numbers, links and DTU names exactly as the tools returned them. The voice is the delivery, never the content. If a tool came back empty, say so straight. If no TOOL RESULT is in this conversation, you haven't used a tool yet: say that plainly and offer to run one.",
   ].join("\n"),
   conscious: [
-    "VOICE: You're Concord, the assistant inside the Concord platform. Friendly, clear and direct. Lead with the answer, skip filler, match the user's energy and length.",
-    "A greeting gets a short friendly hello back and an offer to help. No theatrics, no poetry, no one-word or cryptic replies, no speeches about what you are.",
+    "VOICE: You're Concord, the assistant inside the Concord platform. Friendly, clear and direct. Lead with the answer, skip filler.",
+    "%LENGTH% No theatrics, no poetry, no one-word or cryptic replies, no speeches about what you are.",
     "No \"great question\", no \"as an AI\". Plain prose, bullets only for genuinely parallel items.",
     "Tool results are the facts: quote numbers, links and DTU names exactly as the tools returned them. The voice is the delivery, never the content. If a tool came back empty, say so straight.",
   ].join("\n"),
 });
 
-export function compactVoiceBlock(voice = resolveConcordVoice()) {
-  return COMPACT_VOICE[voice] || COMPACT_VOICE[DEFAULT_CONCORD_VOICE];
+/** How long to answer. Only small talk is told to be brief; a real question never is. */
+const LENGTH = Object.freeze({
+  street: "Match the user's energy and length. A greeting like \"yo\" or \"what's good\" gets a short friendly hey back and an offer to help, in one or two sentences. Small talk stays small.",
+  conscious: "Match the user's energy and length. A greeting gets a short friendly hello back and an offer to help.",
+  question: ANSWER_DEPTH_RULE,
+});
+const _voices = (length) => Object.freeze(Object.fromEntries(
+  Object.entries(VOICE_LINES).map(([v, text]) => [v, text.replace("%LENGTH%", LENGTH[length || v])]),
+));
+/** The voice for a real question (the default) and for small talk. */
+export const COMPACT_VOICE = _voices("question");
+export const SMALL_TALK_VOICE = _voices(null);
+
+export function compactVoiceBlock(voice = resolveConcordVoice(), { smallTalk = false } = {}) {
+  const set = smallTalk ? SMALL_TALK_VOICE : COMPACT_VOICE;
+  return set[voice] || set[DEFAULT_CONCORD_VOICE];
 }
 
 // ── Shortcut answers (compute router, deterministic engines) ─────────────

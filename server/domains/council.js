@@ -349,6 +349,23 @@ export default function registerCouncilActions(registerLensAction) {
     cShared(s.audit).push(entry);
     return entry;
   }
+  // The audit trail as other people see it. Votes are secret, but every
+  // ballot row carried the voter's name, and rows written before the ballot
+  // was made secret also carry the choice ("Voted" / "support"). Both are
+  // reduced to "a member cast a ballot". Rows about someone else's private
+  // draft keep the act and lose the title. Account ids stay on the server.
+  function cPublicAudit(s, entries, viewerId) {
+    const draftIds = new Set(cShared(s.proposals)
+      .filter((p) => p.status === "draft" && p.authorId !== viewerId).map((p) => p.id));
+    return entries.map((entry) => {
+      const { authorId: _authorId, ...row } = entry || {};
+      if (row.category === "vote" || /\b(voted|vote cast|ballot)\b/i.test(row.action || "")) {
+        return { ...row, action: "Ballot cast", actor: "A member", details: "A ballot was cast" };
+      }
+      if (draftIds.has(row.target)) return { ...row, target: "", details: "Draft proposal" };
+      return row;
+    });
+  }
   function cNeedUser(ctx) {
     if (!cUser(ctx)) return { ok: false, error: "sign in required" };
     return null;
@@ -1171,6 +1188,7 @@ export default function registerCouncilActions(registerLensAction) {
     if (!s) return { ok: false, error: "STATE unavailable" };
     const gate = cNeedUser(ctx);
     if (gate) return gate;
+    if (!cIsMember(s, cUser(ctx))) return { ok: false, error: "Join the council to write in its audit trail." };
     const action = String(params.action || "").trim();
     if (!action) return { ok: false, error: "action required" };
     // Who did it comes from the account (cActorName), and the row can't be edited later.
@@ -1188,6 +1206,7 @@ export default function registerCouncilActions(registerLensAction) {
       entries = entries.filter((e) => e.category === params.category);
     }
     entries.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+    entries = cPublicAudit(s, entries, cUser(ctx));
     return { ok: true, result: { entries, total: entries.length, signedIn: true } };
   });
 

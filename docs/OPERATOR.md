@@ -180,6 +180,39 @@ The most important metric: `rate(concord_heartbeat_skipped_total[5m])`. If it's 
 
 ---
 
+## Background AI
+
+Citizens, dreams, quality checks and autogen call the models on their own.
+`CONCORD_AI_INTENSITY` decides when. The default is `idle`, and production does
+not need to set it.
+
+| `CONCORD_AI_INTENSITY` | What runs |
+|---|---|
+| `idle` (default, also for a typo) | nothing, unless there is demand |
+| `low` | as idle, plus the daily jobs that keep a budget of their own |
+| `normal` | always on |
+| `off` | nothing, demand or not |
+
+Demand means a real person active in the last 30 minutes (signed in; not a test
+account, an agent or an API key, nor a tab left open with no input for five
+minutes), or work somebody asked for, such as an admin's trigger. Without it no
+background model is called, NPCs start no conversations, their empty practice
+isn't recorded and only people's accounts dream. Except at `normal`, NPCs talk
+only in worlds with a player in them. Health checks, cleanup and the repair
+observer always run, and people's own requests are never held back by this.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CONCORD_BACKGROUND_AI_ACTIVE_MINUTES` | `30` | how long somebody counts as here |
+| `CONCORD_BACKGROUND_AI_PER_HOUR` | `60` | calls per subsystem per hour |
+| `CONCORD_BACKGROUND_AI_CAPS` | | caps for single subsystems, `communication:20,dream:5` |
+
+A model that answers 404 or 5xx, or not at all, three times in a row is left
+alone for 5 minutes, then longer each time up to 6 hours. `GET
+/api/admin/background-governor` shows the intensity, whether there is demand, who
+spent it, what was refused and what is being left alone, under `providers.backgroundAi`. Exact daily counts per
+subsystem are in `ai_usage_daily` (`ai_allowance_feature`, `background:<name>`).
+
 ## Updating
 
 Concord migrations are append-only. To update:
@@ -194,6 +227,37 @@ systemctl restart concord
 The Tier-3 E2E test (`tests/e2e/full-loop.test.js`) pins the cross-phase wiring. If a refactor breaks any phase's integration, this test surfaces it before you deploy.
 
 ---
+
+## Keeping the database small
+
+Concord's logs about itself are cleaned up every 10 minutes, starting 3 minutes
+after boot, on every host. A run takes at most a minute, so a large backlog goes
+over several hours.
+
+| Kept for | What |
+|---|---|
+| 1 day | embodied signals past their decay time; messages and tasks still pending |
+| 7 days | other embodied signals; affect events that moved nothing, and the system's own; NPC conversations (closed as soon as they expire); settled brain interactions |
+| 14 days | inference spans, the emergent activity feed, answered messages and finished tasks, quality approvals, the event timeline |
+| 30 days | billing telemetry (daily totals stay in `provider_billing_daily`), quality rejections, skill and affect events, macro calls; 90 days for macro calls that cost something |
+| 30 days, then archived | `runtime_execution_ledger`, `dhtp_metrics`, `dhtp_field_outcomes`, `creature_affect_trace`, `combat_flows` |
+| The newest | 20,000 training rows per brain (`CONCORD_BRAIN_POSITIVE_ROWS_MAX`), 150,000 stored vectors per model (`CONCORD_EMBEDDING_CACHE_MAX`) |
+
+Most rows are written to `data/archive/<table>/<day>.jsonl.gz` before they go;
+embodied signals, NPC conversations, the timeline and billing telemetry are not.
+Nothing deletes the archive: move or delete it when you like. What people made is
+never touched. `CONCORD_LOG_RETENTION=0` stops the cleanup; windows are set by the
+`envDays` names in `server/lib/log-retention.js`.
+
+Removing rows leaves empty space inside the file, which new rows reuse. To give it
+back to the disk, stop the server and run this by hand. Nothing runs it for you,
+and it needs free space about the size of the finished file:
+
+```bash
+cd server
+npm run db:compact            # says how much it would save
+npm run db:compact -- --yes   # does it, and keeps the old file beside the new one
+```
 
 ## When to Ask for Help
 

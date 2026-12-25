@@ -99,12 +99,12 @@ describe('CrisisCard', () => {
     expect(plan.textContent).not.toContain('Reasons');
   });
 
-  it('shows no plan block when there is none and tolerates empty hotline data', async () => {
+  it('shows no plan block when there is none and still shows a line when the server sends none', async () => {
     lensRun.mockResolvedValue({ data: { ok: true, result: null } });
     render(<CrisisCard onDismiss={() => {}} />);
     await waitFor(() => expect(lensRun).toHaveBeenCalled());
     expect(screen.queryByTestId('crisis-card-plan')).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('link', { name: /Call 988/ })).toHaveAttribute('href', 'tel:988');
   });
 });
 

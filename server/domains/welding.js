@@ -151,7 +151,7 @@ export default function registerWeldingActions(registerLensAction) {
     else if (thickness > 38) { preheat = Math.max(preheat, 100); if (preheat === 100) band = "thick section — 100°C"; }
     if (hydrogen === "high") preheat = Math.min(175, preheat + 25);
     else if (hydrogen === "medium" && preheat > 20) preheat = Math.min(175, preheat + 10);
-    return { ok: true, result: { carbonEquivalent, thickness: `${thickness}mm`, hydrogen, recommendedPreheatC: preheat, interpassMaxC: 250, band, basis: "AWS D1.1 §3.7 — preheat by IIW carbon equivalent and thickness" } };
+    return { ok: true, result: { carbonEquivalent, thickness: `${thickness}mm`, hydrogen, recommendedPreheatC: preheat, interpassMaxC: 250, band, basis: "Estimate from IIW carbon equivalent and thickness. Not the code table: check AWS D1.1:2020 Table 5.8 (and Annex B), or your WPS, before welding." } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -901,7 +901,7 @@ export default function registerWeldingActions(registerLensAction) {
   // ── Searchable AWS D1.1 / ASME code reference library ─────────────
   const CODE_LIBRARY = [
     { id: "d1.1-2.4", code: "AWS D1.1", clause: "2.4", title: "Weld Size — Effective throat", body: "The effective throat of a fillet weld is the shortest distance from the joint root to the weld face. Minimum fillet weld sizes are governed by the thicker of the two parts joined.", keywords: ["fillet", "throat", "weld size", "minimum"] },
-    { id: "d1.1-3.7", code: "AWS D1.1", clause: "3.7", title: "Preheat and Interpass Temperature", body: "Minimum preheat and interpass temperatures are determined by base-metal category and thickness. Steels above 38mm typically require 65–150°C preheat to avoid hydrogen cracking.", keywords: ["preheat", "interpass", "temperature", "cracking"] },
+    { id: "d1.1-3.7", code: "AWS D1.1", clause: "5.7 (2020 edition), Table 5.8", title: "Preheat and Interpass Temperature", body: "Minimum preheat and interpass temperatures are determined by base-metal category and thickness. Steels above 38mm typically require 65–150°C preheat to avoid hydrogen cracking.", keywords: ["preheat", "interpass", "temperature", "cracking"] },
     { id: "d1.1-6.9", code: "AWS D1.1", clause: "6.9", title: "Visual Inspection Acceptance Criteria", body: "Welds shall have no cracks. Undercut shall not exceed 1mm for material under 25mm. Surface porosity acceptance depends on connection type — cyclically loaded members are stricter.", keywords: ["visual", "undercut", "porosity", "crack", "acceptance"] },
     { id: "d1.1-6.12", code: "AWS D1.1", clause: "6.12", title: "Ultrasonic Testing of Groove Welds", body: "UT is used to evaluate the soundness of complete-joint-penetration groove welds. Discontinuity acceptance is rated by amplitude and length against a reference reflector.", keywords: ["ut", "ultrasonic", "ndt", "groove", "cjp"] },
     { id: "d1.1-4.x", code: "AWS D1.1", clause: "4.0", title: "Welder Qualification", body: "Welders must pass a qualification test on a representative joint. Qualification remains valid as long as the process is used at least once every six months (continuity).", keywords: ["welder", "qualification", "continuity", "certification"] },

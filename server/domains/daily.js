@@ -6,6 +6,7 @@
 // with mood + tags, on-this-day, search, mood trend and streaks.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { riskCheck } from "../lib/risk-check.js";
 export default function registerDailyActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("daily", "dailySummary", (ctx, artifact, params = {}) => {
@@ -298,7 +299,7 @@ export default function registerDailyActions(registerLensAction) {
     };
     dyList(s.entries, userId).push(entry);
     saveDaily();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck([entry.title, entry.body]).flag } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -335,7 +336,8 @@ export default function registerDailyActions(registerLensAction) {
     if (!entry) return { ok: false, error: "entry not found" };
     if (params.body != null) entry.body = dyClean(params.body, 20000) || entry.body;
     if (params.title != null) entry.title = dyClean(params.title, 160);
-    if (params.mood != null) entry.mood = Number.isFinite(Number(params.mood)) ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
+    // null clears a mood; leaving it out keeps it.
+    if (params.mood !== undefined) entry.mood = params.mood !== null && Number.isFinite(Number(params.mood)) ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
     if (Array.isArray(params.tags)) entry.tags = params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10);
     if (Array.isArray(params.media)) {
       entry.media = params.media.map((m) => ({
@@ -347,7 +349,7 @@ export default function registerDailyActions(registerLensAction) {
     }
     entry.updatedAt = dyNow();
     saveDaily();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck([params.title != null ? entry.title : "", params.body != null ? entry.body : ""]).flag } };
   });
 
   registerLensAction("daily", "entry-delete", (ctx, _a, params = {}) => {

@@ -7,6 +7,7 @@
  * daily.entry-search, daily.mood-trend, daily.daily-dashboard macros.
  */
 
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useCallback, useEffect, useState } from 'react';
 import { BookHeart, Sparkles, Search, Trash2, Loader2, CalendarHeart, Flame } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -29,7 +30,8 @@ export function DailyJournal() {
   const [prompt, setPrompt] = useState('');
   const [moodAvg, setMoodAvg] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState({ body: '', mood: 4, tags: '' });
+  const [draft, setDraft] = useState<{ body: string; mood: number | null; tags: string }>({ body: '', mood: null, tags: '' });
+  const [risk, setRisk] = useState(false);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<Entry[] | null>(null);
 
@@ -52,12 +54,13 @@ export function DailyJournal() {
 
   async function saveEntry() {
     if (!draft.body.trim()) return;
-    await lensRun('daily', 'entry-create', {
+    const r = await lensRun<{ riskFlag?: boolean }>('daily', 'entry-create', {
       date: calendarDateKey(),
-      body: draft.body.trim(), mood: draft.mood,
+      body: draft.body.trim(), mood: draft.mood ?? undefined,
       tags: draft.tags.split(',').map(t => t.trim()).filter(Boolean),
     });
-    setDraft({ body: '', mood: 4, tags: '' });
+    if (r.data?.result?.riskFlag) setRisk(true);
+    setDraft({ body: '', mood: null, tags: '' });
     await refresh();
   }
   async function del(id: string) {
@@ -76,6 +79,7 @@ export function DailyJournal() {
 
   return (
     <div>
+      {risk && <div className="mb-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
       <div className="flex items-center gap-2 mb-3">
         <BookHeart className="w-4 h-4 text-rose-400" />
         <h3 className="text-sm font-bold text-zinc-100">Journal</h3>
@@ -108,7 +112,7 @@ export function DailyJournal() {
         <div className="flex items-center gap-2 mt-2">
           <div className="flex gap-0.5">
             {MOODS.map((m, i) => (
-              <button key={i} onClick={() => setDraft({ ...draft, mood: i + 1 })}
+              <button key={i} onClick={() => setDraft({ ...draft, mood: draft.mood === i + 1 ? null : i + 1 })}
                 className={cn('text-lg rounded px-1', draft.mood === i + 1 ? 'bg-rose-600/30' : 'opacity-50 hover:opacity-100')}>{m}</button>
             ))}
           </div>

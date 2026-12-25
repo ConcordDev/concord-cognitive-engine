@@ -36,6 +36,7 @@ const DEFAULT_PROBE_IDLE_MS   = 60 * 1000;       // 1 minute of inactivity count
 
 let _authActivity   = 0;          // last authenticated timestamp
 let _trafficActivity = 0;         // last real (session-bearing) traffic timestamp
+let _personActivity = 0;          // last request by a real person: not a test account, an agent or an API key
 let _lastRequest    = 0;          // any HTTP request (incl. anonymous)
 const _gates        = new LruMap(256);  // name -> fn(): bool (true = active). Bounded to prevent unbounded growth under churn.
 
@@ -47,16 +48,40 @@ const _disabled = process.env.CONCORD_IDLE_DISABLED === "1";
 
 /**
  * Mark activity. Called from middleware / websocket handlers.
- * @param {{ authed?: boolean }} opts — authed means real authenticated user.
+ * @param {{ authed?: boolean, user?: object|null }} opts — authed means real
+ * authenticated user; pass `user` when a person (not a key or an agent) sent it.
  */
-export function markActivity({ authed = false } = {}) {
+export function markActivity({ authed = false, user = null } = {}) {
   const now = Date.now();
   _lastRequest = now;
   if (authed) {
     _authActivity = now;
     _trafficActivity = now;
+    // Checked at most twice a minute: once somebody counts, they count for a while.
+    if (user && now - _personActivity > 30_000 && !isTestUser({ ...user, ..._lookup?.(user.id) })) { _personActivity = now; _store?.set(now); }
   }
 }
+
+const TEST_EMAIL = /@(?:[^@]*\.)?(?:example\.(?:com|org|net)|test|invalid|localhost)$/i;
+
+/**
+ * Accounts that exist to check the site don't count as somebody being here:
+ * role "test", a test-domain address, an agent account, or anyone listed in
+ * CONCORD_TEST_ACCOUNTS (usernames, ids or addresses, comma separated).
+ */
+export function isTestUser(user) {
+  if (user.role === "test" || Number(user.is_test_account) === 1 || user.agent_owner_id || TEST_EMAIL.test(user.email || "")) return true;
+  const listed = String(process.env.CONCORD_TEST_ACCOUNTS || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+  return listed.some((s) => s === String(user.username || "").toLowerCase() || s === String(user.id || "").toLowerCase() || s === String(user.email || "").toLowerCase());
+}
+
+let _lookup = null, _store = null;
+/** `lookup(id)` fills in account columns the request's user lacks; `store` shares the time between server processes. */
+export function configurePeople({ lookup = null, store = null } = {}) { _lookup = lookup; _store = store; }
+
+/** Has a real person used Concord in the last `ms`? */
+export function personHere(ms) { return Date.now() - Math.max(_personActivity, _store?.get() || 0) < ms; }
+export function _resetPeopleForTest() { _personActivity = 0; _lookup = null; _store = null; }
 
 /**
  * Is the system IDLE (no real users recently)?

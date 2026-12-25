@@ -207,7 +207,7 @@ export function ActionResultPanel({
       {result.flightCategory !== undefined && result.windComponents !== undefined && (
         <div className="space-y-2" data-testid="weather-check-result">
           <div className="flex items-center gap-3">
-            <span className={`px-2 py-0.5 rounded text-xs font-semibold bg-${(STATUS_COLORS[String(result.flightCategory)] || 'gray-400').replace('-400', '-500')}/20 text-${STATUS_COLORS[String(result.flightCategory)] || 'gray-400'}`}>{String(result.flightCategory)}</span>
+            <span className={`px-2 py-0.5 rounded text-xs font-semibold bg-${(STATUS_COLORS[String(result.flightCategory)] || 'gray-400').replace('-400', '-500')}/20 text-${STATUS_COLORS[String(result.flightCategory)] || 'gray-400'}`}>{result.flightCategory === 'UNK' ? 'Category unknown' : String(result.flightCategory)}</span>
             <span className="text-xs text-gray-400">{String(result.station ?? '')}</span>
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
@@ -215,6 +215,7 @@ export function ActionResultPanel({
             <div className="p-1.5 bg-lattice-surface rounded"><span className="text-gray-400">Vis </span><span className="font-mono text-white">{String(result.visibility)}</span></div>
             <div className="p-1.5 bg-lattice-surface rounded"><span className="text-gray-400">Ceil </span><span className="font-mono text-white">{String(result.ceiling)}</span></div>
           </div>
+          {result.notice !== undefined && <p className="text-[11px] text-gray-400">{String(result.notice)}</p>}
         </div>
       )}
       {result.limits !== undefined && result.compliant !== undefined && (

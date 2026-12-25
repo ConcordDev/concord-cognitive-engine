@@ -38,11 +38,11 @@ describe("hvac-004: loadCalculation through the ask-path dispatch shape", () => 
     assert.ok(h, "the action must be registered");
     const r = await invokeLensHandler(h, ctx, null, INPUT, null);
     assert.equal(r.ok, true, JSON.stringify(r));
-    // 2000sf * 25 * 0.9 (good) * 1.25 (humid) * 1.1 (2 stories) = 61,875 required;
-    // heating = round(61875 * 0.85) = 52,594 (not cold), cooling = 61,875.
-    assert.equal(r.result.requiredBTU, 61875);
-    assert.equal(r.result.coolingBTU, 61875);
-    assert.equal(r.result.heatingBTU, 52594);
+    // 2000sf * 25 * 0.9 (good) * 1.25 (humid) = 56,250 cooling. Stories add
+    // nothing (sf counts every floor). Heating = 45,000 * 0.65 = 29,250.
+    assert.equal(r.result.requiredBTU, 56250);
+    assert.equal(r.result.coolingBTU, 56250);
+    assert.equal(r.result.heatingBTU, 29250);
     assert.equal(r.result.squareFootage, 2000);
   });
 
@@ -51,6 +51,6 @@ describe("hvac-004: loadCalculation through the ask-path dispatch shape", () => 
     const art = { id: null, domain: "hvac", type: "domain_action", data: INPUT, meta: {} };
     const r = await invokeLensHandler(h, ctx, art, INPUT, null);
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.result.requiredBTU, 61875);
+    assert.equal(r.result.requiredBTU, 56250);
   });
 });

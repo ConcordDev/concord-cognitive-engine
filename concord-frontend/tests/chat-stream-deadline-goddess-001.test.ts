@@ -17,6 +17,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createStreamDeadline } from "../lib/chat/stream-deadline.ts";
+import { CLIENT_CONFIG_DEFAULTS } from "../hooks/useClientConfig.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -62,9 +63,11 @@ describe("createStreamDeadline", () => {
 describe("panel wiring", () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../components/chat/ChatWorkspacePanel.tsx"), "utf8");
   it("the stream leg runs under a total deadline treated as a stall", () => {
-    assert.ok(src.includes("const STREAM_TOTAL_MS = 120000;"));
+    assert.ok(src.includes("const { streamTotalMs } = useClientConfig().chat;"));
+    assert.equal(CLIENT_CONFIG_DEFAULTS.chat.streamTotalMs, 120000);
+    assert.ok(src.includes("const IDLE_STALL_MS = 45000;"));
     assert.ok(src.includes("createStreamDeadline({"));
-    assert.ok(src.includes("totalMs: STREAM_TOTAL_MS"));
+    assert.ok(src.includes("totalMs: streamTotalMs"));
     assert.ok(src.includes("deadline.beat();"));
     assert.ok(src.includes("deadline.stop();"));
   });

@@ -52,7 +52,7 @@ export default function registerMasonryActions(registerLensAction) {
     const loadBearing = data.loadBearing !== false;
     const slenderness = (height * 12) / thickness;
     const maxSlenderness = reinforced ? 25 : 20;
-    return { ok: true, result: { heightFeet: height, thicknessInches: thickness, slendernessRatio: Math.round(slenderness * 10) / 10, maxAllowedRatio: maxSlenderness, passesSlenderness: slenderness <= maxSlenderness, reinforced, loadBearing, recommendation: slenderness > maxSlenderness ? "Wall too slender — increase thickness or add pilasters" : slenderness > maxSlenderness * 0.8 ? "Near limit — consider additional reinforcement" : "Wall dimensions are adequate" } };
+    return { ok: true, result: { heightFeet: height, thicknessInches: thickness, slendernessRatio: Math.round(slenderness * 10) / 10, maxAllowedRatio: maxSlenderness, passesSlenderness: slenderness <= maxSlenderness, reinforced, loadBearing, recommendation: slenderness > maxSlenderness ? "Wall too slender — increase thickness or add pilasters" : slenderness > maxSlenderness * 0.8 ? "Near limit — consider additional reinforcement" : "Passes this height-to-thickness check", limits: "Rule-of-thumb check of height against thickness only. It says nothing about loads, footings, wind, soil or mortar. Load-bearing and retaining walls need an engineer or your building department." } };
   });
   registerLensAction("masonry", "jobCosting", (ctx, artifact, _params) => {
     const items = Array.isArray(artifact.data?.items) ? artifact.data.items : [];

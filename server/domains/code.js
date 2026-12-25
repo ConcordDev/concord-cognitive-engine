@@ -3229,8 +3229,7 @@ Rules:
     try {
       const rt = globalThis._concordREALTIME || globalThis.__CONCORD_REALTIME__;
       if (rt?.io && typeof rt.io.to === "function") {
-        // Only the session code and op number: the room is joinable by any
-        // signed-in socket that has the code, so file content stays behind
+        // Only the session code and op number: file content stays behind
         // liveshare-poll, which checks the caller is a participant.
         rt.io.to(`code:liveshare:${code}`).emit("liveshare:op", { code, seq: op.seq });
       }
@@ -3244,6 +3243,8 @@ Rules:
     const code = String(params.code || "").trim().toUpperCase();
     const session = ensureSessions(s).get(code);
     if (!session) return { ok: false, error: "session not found" };
+    const userId = aidC(ctx);
+    if (!session.participants.some((p) => p.userId === userId)) return { ok: false, error: "not a participant" };
     const since = Math.max(0, Math.round(Number(params.since) || 0));
     const ops = session.ops.filter(o => o.seq >= since);
     return {

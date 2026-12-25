@@ -161,8 +161,8 @@ export function UsgsQuakePanel({ className, minMagnitude = 2.5 }: { className?: 
                 <div className="flex items-center gap-2">
                   <span className="text-zinc-200 truncate">{q.place || 'Unknown location'}</span>
                   {q.tsunami && (
-                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30 shrink-0">
-                      <Waves className="w-2.5 h-2.5" />tsunami
+                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30 shrink-0" title="USGS sets this flag when tsunami information may exist for a quake in this region. It is not a warning.">
+                      <Waves className="w-2.5 h-2.5" />check tsunami.gov
                     </span>
                   )}
                 </div>

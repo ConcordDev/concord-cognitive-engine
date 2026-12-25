@@ -384,6 +384,11 @@ export function executeAccountDeletion(db, userId) {
       stats.deleted += rMsg.changes + rSess.changes;
     } catch (err) { console.warn('[account-lifecycle] failed to delete chat history', { userId, err: err.message }); errors.push({ step: 'delete_chat_history', err }); }
 
+    // 9b. Questions the person put to the brain council (migration 554): only they can read them.
+    try {
+      stats.deleted += db.prepare("DELETE FROM brain_council_sessions WHERE owner_id = ?").run(userId).changes;
+    } catch (err) { console.warn('[account-lifecycle] failed to delete council sessions', { userId, err: err.message }); errors.push({ step: 'delete_council_sessions', err }); }
+
     // NOT touched, by design (Finding 5 — deliberately left undecided, not forgotten):
     //   - World/avatar/player state (avatars, player_inventory, player_houses, player_mail,
     //     player_equipment). Per CLAUDE.md's "player inventory is user-global" + crafting/trade
@@ -614,6 +619,13 @@ export function exportUserData(db, userId) {
       "SELECT m.id, m.session_id, m.role, m.content, m.ts FROM chat_messages m INNER JOIN chat_sessions s ON s.session_id = m.session_id WHERE s.owner_id = ? ORDER BY m.ts DESC LIMIT 5000"
     ).all(userId);
   } catch (err) { console.warn('[account-lifecycle] data export: failed to export chat messages', { userId, err: err.message }); }
+
+  // Questions put to the brain council, with its answers.
+  try {
+    data.councilSessions = db.prepare(
+      "SELECT id, question, context, status, opinions_json, consensus, started_at FROM brain_council_sessions WHERE owner_id = ? ORDER BY started_at DESC LIMIT 1000"
+    ).all(userId);
+  } catch (err) { console.warn('[account-lifecycle] data export: failed to export council sessions', { userId, err: err.message }); }
 
   // Chat-derived memory vault rows (embedding blob omitted — not human-readable).
   try {

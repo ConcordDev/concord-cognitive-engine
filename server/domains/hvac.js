@@ -20,11 +20,10 @@ export default function registerHVACActions(registerLensAction) {
   const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
   const intNum = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
 
-  registerLensAction("hvac", "loadCalculation", (ctx, artifact, _params) => {
-  try {
-    const data = artifact.data || {};
+  // One estimate from one set of inputs. Pure, so a saved estimate can be
+  // worked out again when the rule of thumb is corrected.
+  function estimateLoad(data) {
     const sqft = num(data.squareFootage, 1000);
-    const stories = intNum(data.stories, 1);
     const insulation = String(data.insulation || "average").toLowerCase();
     const climate = String(data.climate || "temperate").toLowerCase();
     const baseBTU = sqft * 25;
@@ -34,36 +33,49 @@ export default function registerHVACActions(registerLensAction) {
     const isHot = climate.includes("hot");
     const isCold = climate.includes("cold");
     const isHumid = climate.includes("humid");
-    const climateMultiplier = climate.includes("very-cold") ? 1.35 : isHumid ? 1.25 : isHot ? 1.3 : isCold ? 1.2 : 1.0;
-    const storyMultiplier = stories > 1 ? 1 + (stories - 1) * 0.1 : 1;
-    const totalBTU = Math.round(baseBTU * insMultiplier * climateMultiplier * storyMultiplier);
-    // Cooling load is the design driver here; heating runs ~15% lighter for a
-    // comparably-insulated envelope in the same climate band.
-    const coolingBTU = totalBTU;
-    const heatingBTU = Math.round(totalBTU * (isCold ? 1.1 : 0.85));
+    // Cooling and heating move in opposite directions with climate: a cold
+    // place needs more heat and LESS air conditioning. Square footage already
+    // counts every floor, so stories add nothing on top.
+    const isVeryCold = climate.includes("very-cold");
+    const coolingMultiplier = isVeryCold ? 0.65 : isHumid ? 1.25 : isHot ? 1.3 : isCold ? 0.75 : 1.0;
+    const heatingMultiplier = isVeryCold ? 1.5 : isCold ? 1.3 : isHot || isHumid ? 0.65 : 0.85;
+    const coolingBTU = Math.round(baseBTU * insMultiplier * coolingMultiplier);
+    const heatingBTU = Math.round(baseBTU * insMultiplier * heatingMultiplier);
     const tons = Math.round(coolingBTU / 12000 * 10) / 10;
-    const equipmentSize = `${Math.ceil(tons * 2) / 2} ton system`;
-    const loadResult = {
+    // Down to the half ton below: this rule runs high, and an oversized air
+    // conditioner short-cycles and leaves the house damp.
+    const roughTons = Math.max(0.5, Math.floor((coolingBTU / 12000) * 2) / 2);
+    const equipmentSize = `about ${roughTons} ton`;
+    return {
       squareFootage: sqft,
       heatingBTU,
       coolingBTU,
-      requiredBTU: totalBTU,
+      requiredBTU: Math.max(coolingBTU, heatingBTU),
       tonnage: tons,
       tonnageRecommended: `${tons} ton`,
       unitSize: equipmentSize,
       equipmentSize,
+      equipmentNote: "Rough size. Ask for a Manual J before buying.",
       insulation,
       climate,
       estimatedCost: Math.round(tons * 3500),
-      energyEstimate: `${Math.round(totalBTU / 3412 * 8)} kWh/day at peak`,
+      energyEstimate: `${Math.round(Math.max(coolingBTU, heatingBTU) / 3412 * 8)} kWh/day at peak`,
       seerRecommendation: isHot ? "SEER 16+" : "SEER 14+",
       recommendation: isHot
         ? "Hot climate — prioritise SEER 16+ and verify duct sealing to hold the cooling load."
         : isCold
           ? "Cold climate — size for the heating load and consider a cold-climate heat pump or dual-fuel."
           : "Temperate climate — a properly-sealed SEER 14+ system meets this load.",
-      method: "Square-foot rule of thumb (25 BTU/hr per sf) adjusted for climate, insulation and stories. Not an ACCA Manual J room-by-room calculation.",
+      method: "Square-foot rule of thumb (25 BTU/hr per sf) adjusted for climate and insulation. Not an ACCA Manual J room-by-room calculation.",
     };
+  }
+
+  registerLensAction("hvac", "loadCalculation", (ctx, artifact, _params) => {
+  try {
+    const data = artifact.data || {};
+    const loadResult = estimateLoad(data);
+    const { squareFootage: sqft, insulation, climate } = loadResult;
+    const stories = intNum(data.stories, 1);
     // `save: true` (the Loads view) records the estimate in the user's load
     // history so it survives a reload and a server restart.
     const wantSave = data.save === true || _params?.save === true;
@@ -92,7 +104,7 @@ export default function registerHVACActions(registerLensAction) {
   registerLensAction("hvac", "load-list", (ctx, _a, _params = {}) => {
     const s = getHvacState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const uid = ctx?.actor?.userId || ctx?.userId || "anon";
-    return { ok: true, result: { loads: (s.loads.get(uid) || []).slice(0, 50) } };
+    return { ok: true, result: { loads: (s.loads.get(uid) || []).slice(0, 50).map((l) => ({ ...l, result: estimateLoad(l.inputs || {}) })) } };
   });
   registerLensAction("hvac", "load-delete", (ctx, _a, params = {}) => {
     const s = getHvacState(); if (!s) return { ok: false, error: "STATE unavailable" };

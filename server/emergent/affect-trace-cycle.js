@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { driftFromFeltPeak } from "../lib/ecosystem/temperament.js";
 import { DRIVE_KINDS } from "../lib/ecosystem/drives.js";
 import { qualeOf } from "../lib/qualia-space.js";
+import { DETERMINISTIC, recordMaker } from "../lib/dtu-write-guard.js";
 
 const AROUSAL_TRACE = 0.6;   // arousal at/above this is worth remembering
 const CREATURE_PLASTICITY = 0.4; // creatures keep moderate lifelong plasticity
@@ -152,6 +153,7 @@ function mintAffectMemory(db, worldId, c, drive) {
       INSERT INTO dtus (id, creator_id, world_id, type, title, data, created_at)
       VALUES (?, ?, ?, 'affect_memory', ?, ?, unixepoch())
     `).run(dtuId, c.creatureId, worldId, "Affect memory", JSON.stringify(data));
+    recordMaker(db, dtuId, DETERMINISTIC, human);
     return dtuId;
   } catch {
     return null; // dtus schema mismatch / minimal build

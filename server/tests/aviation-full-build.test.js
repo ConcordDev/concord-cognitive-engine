@@ -50,7 +50,7 @@ const PANEL_STATUSES = {
   WorkOrder: ['scheduled', 'unscheduled', 'ad-compliance', 'sb-compliance', 'inspection', 'overhaul'],
   Charter: ['inquiry', 'quoted', 'confirmed', 'completed', 'cancelled'],
   WeightBalance: ['planned'],
-  Weather: ['VFR', 'MVFR', 'IFR', 'LIFR'],
+  Weather: ['VFR', 'MVFR', 'IFR', 'LIFR', 'UNK'],
 };
 
 describe('AV-S1 — the records layer accepts the panel’s own vocabulary', () => {

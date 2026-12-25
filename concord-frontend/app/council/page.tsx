@@ -14,7 +14,6 @@ import {
   ChevronRight,
   ChevronDown,
   Send,
-  ArrowLeft,
   BarChart3,
   ThumbsUp,
   ThumbsDown,
@@ -31,6 +30,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import { CouncilRecords } from '@/components/council/CouncilRecords';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
@@ -258,261 +258,6 @@ function formatTime(iso: string): string {
 // ---------------------------------------------------------------------------
 // Decision Detail View
 // ---------------------------------------------------------------------------
-
-function DecisionDetail({ decision, onBack }: { decision: CouncilDecision; onBack: () => void }) {
-  const [expandedVoice, setExpandedVoice] = useState<VoiceName | null>(null);
-
-  const approves = decision.votes.filter((v) => v.vote === 'approve').length;
-  const rejects = decision.votes.filter((v) => v.vote === 'reject').length;
-  const abstains = decision.votes.filter((v) => v.vote === 'abstain').length;
-
-  return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <button onClick={onBack} className={ds.btnGhost} aria-label="Back">
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <div className="flex-1">
-          <h2 className={ds.heading2}>{decision.dtuTitle}</h2>
-          <p className={ds.textMuted}>
-            DTU: {decision.dtuId} -- {formatTime(decision.timestamp)}
-          </p>
-        </div>
-        <OutcomeBadge outcome={decision.outcome} />
-      </div>
-
-      {/* Summary */}
-      <div className={ds.panel}>
-        <p className="text-gray-300 text-sm">{decision.summary}</p>
-        {decision.dissent && (
-          <p className="text-yellow-400/80 text-sm mt-2 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-            Dissent: {decision.dissent}
-          </p>
-        )}
-      </div>
-
-      {/* Vote Tally Bar */}
-      <div className={ds.panel}>
-        <h3 className={cn(ds.heading3, 'mb-3')}>Vote Tally</h3>
-        <div className="flex h-6 rounded-lg overflow-hidden mb-2">
-          {approves > 0 && (
-            <div
-              className="bg-green-500 flex items-center justify-center text-xs font-medium text-white"
-              style={{ width: `${(approves / 5) * 100}%` }}
-            >
-              {approves}
-            </div>
-          )}
-          {abstains > 0 && (
-            <div
-              className="bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-300"
-              style={{ width: `${(abstains / 5) * 100}%` }}
-            >
-              {abstains}
-            </div>
-          )}
-          {rejects > 0 && (
-            <div
-              className="bg-red-500 flex items-center justify-center text-xs font-medium text-white"
-              style={{ width: `${(rejects / 5) * 100}%` }}
-            >
-              {rejects}
-            </div>
-          )}
-        </div>
-        <div className="flex gap-4 text-xs text-gray-400">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-green-500" /> Approve ({approves})
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-gray-600" /> Abstain ({abstains})
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-500" /> Reject ({rejects})
-          </span>
-        </div>
-      </div>
-
-      {/* Individual Voice Votes */}
-      <div className="space-y-2">
-        <h3 className={ds.heading3}>Voice Deliberation</h3>
-        {decision.votes.map((v) => {
-          const config = VOICE_CONFIG[v.voice];
-          const Icon = config.icon;
-          const isExpanded = expandedVoice === v.voice;
-
-          return (
-            <div
-              key={v.voice}
-              className={cn(
-                ds.panel,
-                'cursor-pointer transition-colors',
-                `hover:border-${config.color}-500/40`
-              )}
-              onClick={() => setExpandedVoice(isExpanded ? null : v.voice)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    'w-9 h-9 rounded-lg flex items-center justify-center',
-                    config.bgClass
-                  )}
-                >
-                  <Icon className={cn('w-5 h-5', config.textClass)} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={cn('font-medium text-sm', config.textClass)}>
-                      {config.label}
-                    </span>
-                    <span className="text-xs text-gray-400">({config.tendency})</span>
-                  </div>
-                  <ConfidenceBar value={v.confidence} color={config.color} />
-                </div>
-                <VoteIcon vote={v.vote} />
-                <span
-                  className={cn(
-                    'text-xs font-medium px-2 py-0.5 rounded',
-                    v.vote === 'approve'
-                      ? 'text-green-400 bg-green-500/10'
-                      : v.vote === 'reject'
-                        ? 'text-red-400 bg-red-500/10'
-                        : 'text-gray-400 bg-gray-500/10'
-                  )}
-                >
-                  {v.vote.toUpperCase()}
-                </span>
-                {isExpanded ? (
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-gray-400" />
-                )}
-              </div>
-              {isExpanded && (
-                <div className="mt-3 pt-3 border-t border-lattice-border">
-                  <p className="text-sm text-gray-300">{v.reasoning}</p>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Decisions Tab
-// ---------------------------------------------------------------------------
-
-function DecisionsTab() {
-  const [selectedDecision, setSelectedDecision] = useState<CouncilDecision | null>(null);
-
-  const { data: decisions, isLoading } = useQuery({
-    queryKey: ['council-decisions'],
-    queryFn: async () => {
-      try {
-        const sessionsRes = await api.get('/api/council/sessions', { params: { limit: 50 } });
-        const sessions = sessionsRes.data?.sessions;
-        if (Array.isArray(sessions) && sessions.length > 0) {
-          return sessions as CouncilDecision[];
-        }
-        const actionsRes = await api.get('/api/atlas/council/actions', { params: { limit: 50 } });
-        const actions = actionsRes.data?.actions;
-        if (Array.isArray(actions) && actions.length > 0) {
-          return actions as CouncilDecision[];
-        }
-        return [] as CouncilDecision[];
-      } catch {
-        return [] as CouncilDecision[];
-      }
-    },
-    refetchInterval: 30000,
-  });
-
-  const displayDecisions = decisions ?? [];
-
-  if (selectedDecision) {
-    return <DecisionDetail decision={selectedDecision} onBack={() => setSelectedDecision(null)} />;
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between mb-2">
-        <h2 className={ds.heading2}>Recent Council Decisions</h2>
-        <span className={ds.textMuted}>{displayDecisions.length} decisions</span>
-      </div>
-
-      {isLoading && (
-        <div className={cn(ds.panel, 'flex items-center justify-center py-8')}>
-          <RefreshCw className="w-5 h-5 text-gray-400 animate-spin" />
-          <span className="text-gray-400 ml-2">Loading decisions...</span>
-        </div>
-      )}
-
-      {!isLoading && displayDecisions.length === 0 && (
-        <CouncilEmptyState message="No governance decisions yet" />
-      )}
-
-      {displayDecisions.map((decision) => {
-        const approves = decision.votes?.filter((v) => v.vote === 'approve').length ?? 0;
-        const rejects = decision.votes?.filter((v) => v.vote === 'reject').length ?? 0;
-
-        return (
-          <div
-            key={decision.id}
-            className={cn(ds.panelHover)}
-            onClick={() => setSelectedDecision(decision)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-lattice-elevated flex items-center justify-center flex-shrink-0">
-                <Scale className="w-5 h-5 text-neon-cyan" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-medium text-white text-sm truncate">
-                    {decision.dtuTitle}
-                  </span>
-                  <OutcomeBadge outcome={decision.outcome} />
-                </div>
-                <p className={cn(ds.textMuted, 'mb-2 line-clamp-1')}>{decision.summary}</p>
-
-                {/* Voice vote row */}
-                <div className="flex items-center gap-1.5">
-                  {decision.votes.map((v) => {
-                    const config = VOICE_CONFIG[v.voice];
-                    return (
-                      <div
-                        key={v.voice}
-                        className={cn(
-                          'flex items-center gap-1 px-1.5 py-0.5 rounded text-xs border',
-                          config.bgClass,
-                          config.borderClass,
-                          config.textClass
-                        )}
-                        title={`${config.label}: ${v.vote} (${Math.round(v.confidence * 100)}%)`}
-                      >
-                        <VoteIcon vote={v.vote} />
-                        <span className="hidden sm:inline">{config.label.slice(0, 3)}</span>
-                      </div>
-                    );
-                  })}
-                  <span className="text-xs text-gray-400 ml-2">
-                    {approves}-{rejects}
-                  </span>
-                </div>
-              </div>
-              <div className="text-right flex-shrink-0">
-                <span className={ds.textMuted}>{formatTime(decision.timestamp)}</span>
-                <ChevronRight className="w-4 h-4 text-gray-600 mt-1 ml-auto" />
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Voices Tab
@@ -1525,16 +1270,10 @@ export default function CouncilConsolePage() {
   const { data: stats } = useQuery({
     queryKey: ['council-stats'],
     queryFn: async () => {
-      try {
-        const res = await api.post('/api/run', { action: 'council-decisions' });
-        const decisions = (res.data?.decisions as CouncilDecision[]) ?? [];
-        const approved = decisions.filter((d) => d.outcome === 'approved').length;
-        const rejected = decisions.filter((d) => d.outcome === 'rejected').length;
-        const split = decisions.filter((d) => d.outcome === 'split').length;
-        return { total: decisions.length, approved, rejected, split };
-      } catch {
-        return { total: 8, approved: 3, rejected: 4, split: 1 };
-      }
+      const res = await api.get('/api/council/sessions', { params: { limit: 100 } });
+      const sessions = (res.data?.sessions ?? []) as { consensus: string | null }[];
+      const count = (c: string) => sessions.filter((d) => d.consensus === c).length;
+      return { total: res.data?.total ?? 0, approved: count('approve'), rejected: count('reject'), split: count('split') };
     },
     refetchInterval: 30000,
   });
@@ -1557,10 +1296,10 @@ export default function CouncilConsolePage() {
       {/* Stats Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: 'Total Decisions', value: stats?.total ?? 8, color: 'text-neon-cyan' },
-          { label: 'Approved', value: stats?.approved ?? 3, color: 'text-green-400' },
-          { label: 'Rejected', value: stats?.rejected ?? 4, color: 'text-red-400' },
-          { label: 'Split', value: stats?.split ?? 1, color: 'text-yellow-400' },
+          { label: 'Total Decisions', value: stats?.total ?? '–', color: 'text-neon-cyan' },
+          { label: 'Approved', value: stats?.approved ?? '–', color: 'text-green-400' },
+          { label: 'Rejected', value: stats?.rejected ?? '–', color: 'text-red-400' },
+          { label: 'Split', value: stats?.split ?? '–', color: 'text-yellow-400' },
         ].map((stat) => (
           <div key={stat.label} className={ds.panel}>
             <span className="text-xs text-gray-400 block">{stat.label}</span>
@@ -1612,7 +1351,7 @@ export default function CouncilConsolePage() {
 
       {/* Tab Content */}
       <div>
-        {activeTab === 'decisions' && <DecisionsTab />}
+        {activeTab === 'decisions' && <CouncilRecords />}
         {activeTab === 'submissions' && <SubmissionsTab />}
         {activeTab === 'promotions' && <PromotionsTab />}
         {activeTab === 'voices' && <VoicesTab />}

@@ -5,9 +5,11 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { openMeteoJson } from "../lib/weather-feed-sources.js";
 import { createHash } from "node:crypto";
+import { isSealed, openWithPassphrase, sealWithPassphrase } from "../lib/passphrase-seal.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 
+import { riskCheck } from "../lib/risk-check.js";
 export default function registerReflectionActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -733,7 +735,7 @@ export default function registerReflectionActions(registerLensAction) {
     };
     rfListB(s.entries, userId).push(entry);
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry) } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title, text].map((x) => x ?? "")).flag } };
   });
 
   registerLensAction("reflection", "entry-list", (ctx, _a, params = {}) => {
@@ -784,7 +786,7 @@ export default function registerReflectionActions(registerLensAction) {
     }
     entry.updatedAt = rfNow();
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry) } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title ?? "", params.text ?? ""]).flag } };
   });
 
   registerLensAction("reflection", "entry-delete", (ctx, _a, params = {}) => {
@@ -1097,8 +1099,8 @@ export default function registerReflectionActions(registerLensAction) {
     return s;
   }
   const RF_MEDIA_TYPES = ["image", "audio", "video", "file"];
-  // A small XOR + base64 reversible cipher. Real obfuscation at rest for the
-  // in-memory substrate — keyed per user so one user's key can't read another.
+  // How entries were locked before lib/passphrase-seal.js: a repeating XOR,
+  // which is not encryption. Kept only so those entries still open.
   function rfCipher(text, key) {
     const k = String(key || "");
     if (!k) return text;
@@ -1107,9 +1109,6 @@ export default function registerReflectionActions(registerLensAction) {
       out += String.fromCharCode(text.charCodeAt(i) ^ k.charCodeAt(i % k.length));
     }
     return out;
-  }
-  function rfB64encode(str) {
-    return Buffer.from(str, "utf8").toString("base64");
   }
   function rfB64decode(str) {
     try { return Buffer.from(String(str), "base64").toString("utf8"); }
@@ -1254,7 +1253,10 @@ export default function registerReflectionActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
-  // ── End-to-end encryption (private journal at rest) ─────────────────
+  // ── Passphrase lock ─────────────────────────────────────────────────
+  // Encrypted at rest with the person's passphrase. The passphrase reaches
+  // the server while it is used, so this is not end-to-end encryption and no
+  // screen may call it that.
   registerLensAction("reflection", "entry-encrypt", (ctx, _a, params = {}) => {
     const s = getRfState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = rfAid(ctx);
@@ -1263,9 +1265,8 @@ export default function registerReflectionActions(registerLensAction) {
     const key = rfClean(params.key, 256);
     if (key.length < 4) return { ok: false, error: "encryption key must be at least 4 characters" };
     if (entry.encrypted) return { ok: false, error: "entry is already encrypted" };
-    entry.cipherText = rfB64encode(rfCipher(entry.text, key));
-    entry.cipherTitle = entry.title ? rfB64encode(rfCipher(entry.title, key)) : null;
-    entry.keyFingerprint = rfKeyFingerprint(key);
+    entry.cipherText = sealWithPassphrase(entry.text, key);
+    entry.cipherTitle = entry.title ? sealWithPassphrase(entry.title, key) : null;
     entry.text = "[encrypted]";
     entry.title = entry.title ? "[encrypted]" : null;
     entry.encrypted = true;
@@ -1282,15 +1283,18 @@ export default function registerReflectionActions(registerLensAction) {
     if (!entry.encrypted) return { ok: false, error: "entry is not encrypted" };
     const key = rfClean(params.key, 256);
     if (!key) return { ok: false, error: "encryption key required" };
-    // The XOR cipher is its own inverse, so a content round-trip cannot
-    // detect a wrong key — the stored salted fingerprint can.
-    if (entry.keyFingerprint && rfKeyFingerprint(key) !== entry.keyFingerprint) {
+    // An older entry's XOR lock opens to garbage on a wrong key instead of
+    // failing, so its stored fingerprint is what catches one.
+    const open = (value) => (isSealed(value) ? openWithPassphrase(value, key) : rfCipher(rfB64decode(value), key));
+    if (!isSealed(entry.cipherText) && entry.keyFingerprint && rfKeyFingerprint(key) !== entry.keyFingerprint) {
       return { ok: false, error: "incorrect key" };
     }
-    const plain = rfCipher(rfB64decode(entry.cipherText), key);
+    const plain = open(entry.cipherText);
+    if (plain === null) return { ok: false, error: "incorrect key" };
+    const plainTitle = entry.cipherTitle ? open(entry.cipherTitle) : null;
     if (params.persist) {
       entry.text = plain;
-      entry.title = entry.cipherTitle ? rfCipher(rfB64decode(entry.cipherTitle), key) : null;
+      entry.title = plainTitle;
       entry.encrypted = false;
       delete entry.cipherText;
       delete entry.cipherTitle;
@@ -1304,7 +1308,7 @@ export default function registerReflectionActions(registerLensAction) {
       result: {
         entryId: entry.id, encrypted: true,
         text: plain,
-        title: entry.cipherTitle ? rfCipher(rfB64decode(entry.cipherTitle), key) : null,
+        title: plainTitle,
       },
     };
   });
@@ -1425,7 +1429,7 @@ export default function registerReflectionActions(registerLensAction) {
     };
     rfListB(s.entries, userId).push(entry);
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry), transcriptComposer: composer } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title ?? "", transcript || ""]).flag, transcriptComposer: composer } };
   });
 
   // ── Year in review / export ─────────────────────────────────────────

@@ -40,6 +40,8 @@ const CONSENSUS_COLORS: Record<string, string> = {
   split: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30',
 };
 
+const NO_DECISION: Record<string, string> = { deliberating: 'Thinking', interrupted: 'Cut off', unanswered: 'No answer' };
+
 function BrainCouncil({ className }: { className?: string }) {
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState('');
@@ -92,7 +94,7 @@ function BrainCouncil({ className }: { className?: string }) {
             <h3 className="font-medium text-white">Brain Council</h3>
             <p className="text-xs text-gray-400">
               {sessions.length > 0
-                ? `${sessions.length} deliberations held`
+                ? `${sessionsData.total} deliberations held`
                 : '4-brain deliberation system'}
             </p>
           </div>
@@ -171,11 +173,11 @@ function BrainCouncil({ className }: { className?: string }) {
   );
 }
 
-interface CouncilSession {
+export interface CouncilSession {
   id: string;
   question: string;
   status: string;
-  consensus: string;
+  consensus: string | null;
   confidence: number;
   opinions: Record<string, { brain: string; opinion: string; vote: string; confidence: number }>;
   votes: Record<string, string>;
@@ -183,9 +185,9 @@ interface CouncilSession {
   completedAt: string | null;
 }
 
-function CouncilSessionCard({ session, compact }: { session: CouncilSession; compact?: boolean }) {
+export function CouncilSessionCard({ session, compact }: { session: CouncilSession; compact?: boolean }) {
   const [showDetails, setShowDetails] = useState(!compact);
-  const consensusStyle = CONSENSUS_COLORS[session.consensus] || CONSENSUS_COLORS.split;
+  const consensusStyle = CONSENSUS_COLORS[session.consensus || ''] || CONSENSUS_COLORS.split;
 
   return (
     <div className="bg-lattice-deep rounded-lg overflow-hidden">
@@ -195,7 +197,7 @@ function CouncilSessionCard({ session, compact }: { session: CouncilSession; com
           <span
             className={cn('px-2 py-0.5 text-xs rounded-full border capitalize', consensusStyle)}
           >
-            {session.consensus}
+            {session.consensus || NO_DECISION[session.status] || 'No decision'}
           </span>
         </div>
         {compact && (
@@ -237,7 +239,7 @@ function CouncilSessionCard({ session, compact }: { session: CouncilSession; com
           </div>
 
           {/* Consensus summary */}
-          <div className={cn('p-2 rounded-lg border text-center', consensusStyle)}>
+          {session.consensus && <div className={cn('p-2 rounded-lg border text-center', consensusStyle)}>
             <p className="text-xs font-medium capitalize">
               Council{' '}
               {session.consensus === 'split'
@@ -249,7 +251,7 @@ function CouncilSessionCard({ session, compact }: { session: CouncilSession; com
             <p className="text-[10px] opacity-70">
               {Math.round(session.confidence * 100)}% confidence
             </p>
-          </div>
+          </div>}
         </div>
       )}
     </div>

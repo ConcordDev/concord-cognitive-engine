@@ -16,6 +16,8 @@ const KINDS = ["instrument", "kit", "groove", "part", "effect"];
 const list = createRequire(import.meta.url)("./studio-sounds.json");
 const byId = new Map(list.map((s) => [s.id, s]));
 
+export const findSound = (id) => byId.get(String(id || "")) || null;
+
 /** Sounds whose words match, closest first: the name counts most, then tags, then the description. */
 export function browseSounds({ query = "", kind = "", limit = 40 } = {}) {
   const words = String(query).toLowerCase().split(/[^a-z0-9#&-]+/).filter(Boolean);

@@ -33,6 +33,7 @@ import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } 
 const BROTLI_PARAM_QUALITY = zlibConstants.BROTLI_PARAM_QUALITY;
 
 import { DHTP_PRESETS } from "./dhtp-presets.js";
+import { isSmallTalk } from "./chat/small-talk.js";
 
 // ── Pattern Compilation ────────────────────────────────────────────────
 
@@ -94,6 +95,21 @@ export function selectPreset(prompt) {
   }
 
   return { matched: false, matchTimeMs: Date.now() - start };
+}
+
+const SHORT_ANSWER_RE = /\btl;?dr\b|\bbriefly\b|\bconcisely\b|\b(?:be|keep it|make it) (?:brief|short|concise|quick)\b|\b(?:short|brief|quick|concise) (?:answer|reply|explanation|version|summary|overview)\b|\bin (?:a|one|1|two|2|a few|a couple(?: of)?) (?:words?|lines?|sentences?)\b|\bone[- ](?:word|line|sentence)\b/i;
+
+/**
+ * The preset for a chat reply, or null. Presets ask for one sentence or two
+ * short paragraphs, so chat uses one only for small talk, for a summary, or
+ * when the person asked for a short answer. The caller must send the
+ * template it gets back; only then may the preset's DTU budget apply.
+ */
+export function chatPreset(prompt) {
+  const { matched, preset } = selectPreset(prompt);
+  if (!matched) return null;
+  const small = isSmallTalk(prompt) || (preset.id === "small_talk" && String(prompt).trim().length < 40);
+  return small || preset.id === "summarize" || SHORT_ANSWER_RE.test(prompt) ? preset : null;
 }
 
 // ── DTU Block Cache ────────────────────────────────────────────────────
