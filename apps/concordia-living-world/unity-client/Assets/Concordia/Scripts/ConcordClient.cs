@@ -308,6 +308,7 @@ namespace Concordia
                     await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
                     await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
                     await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+                    await RequestLivingHub();
                     LastReason = "lean_connected";
                     StatusJson = "{\"ok\":true,\"reason\":\"lean_connected\"}";
                     Debug.Log("[Concordia] LeanPlay: WS full handshake (ApplyScene staged; AgentBody later)");
@@ -321,6 +322,7 @@ namespace Concordia
                 await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
                 await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
                 await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+                await RequestLivingHub();
                 await LensRun("skills", "mastery");
                 LastReason = "awaiting_kingdom";
                 StatusJson = "{\"ok\":false,\"reason\":\"awaiting_kingdom\"}";
@@ -382,6 +384,21 @@ namespace Concordia
             if (evt == "kingdom:data")
             {
                 ApplyKingdom(text);
+                return;
+            }
+            if (evt == "npc:residents")
+            {
+                RunMain(() => HubResidents.Apply(text));
+                return;
+            }
+            if (evt == "npc:conversation-bid")
+            {
+                RunMain(() => HubResidents.PlayConversation(text));
+                return;
+            }
+            if (evt == "world:aerial-traffic")
+            {
+                RunMain(() => AerialTraffic.Apply(text));
                 return;
             }
             if (evt == "npc:attack:ack")
@@ -623,11 +640,6 @@ namespace Concordia
                     ConcordiaHUD.Announce("Scheme", line);
                     AdaptiveScore.Apply("npc:scheme-resolved", outcome);
                 });
-                return;
-            }
-            if (evt == "npc:conversation-bid")
-            {
-                RunMain(() => WorldClock.NoteAct("voices nearby"));
                 return;
             }
             if (evt == "gift:result")
@@ -1016,6 +1028,18 @@ namespace Concordia
         /// gateway echoes). Returns the raw result JSON, or "" on timeout /
         /// disconnect — callers treat "" as "unknown", never as a success.
         /// </summary>
+        /// <summary>
+        /// P0-15: ask for the world's living residents so HubResidents
+        /// can bind the crowd to the server's people. Kill-switch
+        /// cf.net.livingHub (default on, landed live); off = no request,
+        /// crowd keeps unlabeled names, nothing invented.
+        /// </summary>
+        async Task RequestLivingHub()
+        {
+            if (!ConcordiaFlags.Get(ConcordiaFlags.NetLivingHub, true)) return;
+            await SendEvt("npc:residents", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+        }
+
         /// <summary>
         /// P0-14: ask the server to resolve one NPC strike on this
         /// player (`npc:attack`, server/lib/npc-attack.js). Fire and
@@ -1813,6 +1837,7 @@ if (JsonFlagFalse(json, "ok"))
             await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
             await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
             await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+            await RequestLivingHub();
             await LensRun("skills", "mastery");
         }
 

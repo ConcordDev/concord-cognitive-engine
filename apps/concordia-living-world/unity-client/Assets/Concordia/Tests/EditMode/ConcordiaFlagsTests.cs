@@ -33,7 +33,7 @@ namespace Concordia.Tests
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.Mature));
             // Batch-1 flags ship default OFF (flag off = legacy behaviour).
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.CombatServerAuthority));
-            Assert.False(ConcordiaFlags.On(ConcordiaFlags.NetLivingHub));
+            Assert.True(ConcordiaFlags.On(ConcordiaFlags.NetLivingHub), "landed live; flag is kill-switch");
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.SaveServerFirst));
             Assert.False(ConcordiaFlags.On(ConcordiaFlags.SaveAutosave));
         }

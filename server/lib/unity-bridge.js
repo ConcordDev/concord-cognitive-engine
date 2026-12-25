@@ -54,7 +54,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.ui.settingsTabs': false,
   'cf.mature': false,
   'cf.combat.serverAuthority': false,
-  'cf.net.livingHub': false,
+  'cf.net.livingHub': true, // landed live; kill-switch
   'cf.save.serverFirst': false,
   'cf.save.autosave': false,
 });

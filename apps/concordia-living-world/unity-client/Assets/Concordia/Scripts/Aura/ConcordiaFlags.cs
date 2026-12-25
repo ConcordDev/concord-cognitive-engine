@@ -33,7 +33,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.serverAuthority — P0-14 combat client halves.</summary>
         public const string CombatServerAuthority = "cf.combat.serverAuthority";
 
-        /// <summary>cf.net.livingHub — P0-15 net + living hub.</summary>
+        /// <summary>cf.net.livingHub — P0-15 net + living hub. Default ON:
+        /// the slice landed live and ungated; the flag is its kill-switch
+        /// (server advertisement or local override turns it off).</summary>
         public const string NetLivingHub = "cf.net.livingHub";
 
         /// <summary>cf.save.serverFirst — P0-21…P0-24 server-first save chain.
@@ -49,7 +51,7 @@ namespace Concordia.Aura
             { SettingsTabs, false },
             { Mature, false },
             { CombatServerAuthority, false },
-            { NetLivingHub, false },
+            { NetLivingHub, true },
             { SaveServerFirst, false },
             { SaveAutosave, false },
         };

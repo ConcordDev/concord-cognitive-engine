@@ -36,6 +36,10 @@ namespace Concordia
 
         public static void Apply(string frameJson)
         {
+            // P0-15 kill-switch: cf.net.livingHub defaults on (landed
+            // live); server/local off leaves the crowd unlabeled,
+            // exactly the offline behaviour — nothing invented.
+            if (!Aura.ConcordiaFlags.Get(Aura.ConcordiaFlags.NetLivingHub, true)) return;
             Data d = null;
             try { d = JsonUtility.FromJson<Frame>(frameJson)?.data; }
             catch (Exception e) { Debug.LogWarning("[Concordia] AerialTraffic: unreadable frame (" + e.Message + ")"); }

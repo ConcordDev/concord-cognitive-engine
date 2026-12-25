@@ -20,7 +20,7 @@ const EXPECTED_FLAGS = {
   "cf.ui.settingsTabs": false,
   "cf.mature": false,
   "cf.combat.serverAuthority": false,
-  "cf.net.livingHub": false,
+  "cf.net.livingHub": true,
   "cf.save.serverFirst": false,
   "cf.save.autosave": false,
 };
@@ -102,7 +102,7 @@ test("P0-20 batch-1 flags: env override flips only named flags, invalid values i
     assert.equal(flags["cf.save.serverFirst"], true);
     assert.equal(flags["cf.save.autosave"], true);
     assert.equal(flags["cf.combat.serverAuthority"], false);
-    assert.equal(flags["cf.net.livingHub"], false);
+    assert.equal(flags["cf.net.livingHub"], true);
     // Frozen defaults never mutate via env.
     assert.equal(CONCORDIA_HELLO_FLAGS["cf.save.serverFirst"], false);
   } finally {
