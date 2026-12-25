@@ -260,6 +260,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.corpses — MA-06 Death presentation + corpses. Default OFF.</summary>
         public const string MatureCorpses = "cf.mature.corpses";
 
+        /// <summary>cf.mature.deathRespawn — SY-C17 Death & respawn flow (mature). Default OFF.</summary>
+        public const string MatureDeathRespawn = "cf.mature.deathRespawn";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -340,6 +343,7 @@ namespace Concordia.Aura
             { CreativeSpellcraftingDesk, false },
             { MatureRagdolls, false },
             { MatureCorpses, false },
+            { MatureDeathRespawn, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

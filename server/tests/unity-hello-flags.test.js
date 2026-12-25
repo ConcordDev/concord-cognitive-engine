@@ -95,6 +95,7 @@ const EXPECTED_FLAGS = {
   "cf.creative.spellcraftingDesk": false, // SY-G12
   "cf.mature.ragdolls": false, // MA-05
   "cf.mature.corpses": false, // MA-06
+  "cf.mature.deathRespawn": false, // SY-C17
 };
 
 const stubDeps = {
