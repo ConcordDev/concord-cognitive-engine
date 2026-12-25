@@ -1,0 +1,2340 @@
+diff --git a/concord-frontend/app/lenses/questmarket/page.tsx b/concord-frontend/app/lenses/questmarket/page.tsx
+index e5b5f82c0c..23116082f2 100644
+--- a/concord-frontend/app/lenses/questmarket/page.tsx
++++ b/concord-frontend/app/lenses/questmarket/page.tsx
+@@ -1,170 +1,56 @@
+ 'use client';
+ 
+ /**
+- * Questmarket — bounty-board rebuild (Frontend Rebuild Program, Wave 2).
++ * Quest Market — The Quest Board (approved Ramaj 2026-12-22).
+  *
+- * Reference target: Gitcoin Bounties (post → escrow → accept → submit →
+- * approve → payout, on a real balance) crossed with the RPG-guild
+- * gamification layer of a tool like Habitica (reputation ranks, streaks,
+- * achievements, guilds). See docs/lens-specs/questmarket-capability-map.md
+- * for the full researched checklist and disposition of every item.
+- *
+- * Every tab below dispatches real `questmarket` macros — accept/submit/
+- * verify moves escrowed quest credits (QC) between per-user balances in the
+- * lens-local ledger; nothing here is a fabricated success state.
++ * Thin shell: five rooms + hotkeys. The board owns the wooden town
++ * board (difficulty lanes, pinned parchment cards, selected-quest
++ * rail), bounties, party guilds, turn-in proof/verdicts, and
++ * reputation. Rewards are not open yet: no coin amounts anywhere,
++ * board posts carry reward 0 server-side, and legacy wallet/escrow/
++ * payout substrate is neither surfaced nor released here — held
++ * until Ramaj's fee ruling. Wax seal only after recorded
++ * acceptance; turn-in stamp only after poster-verified proof;
++ * standing from recorded turn-ins only.
++ * Hotkeys: 1–5 rooms.
+  */
+ 
+-import { useCallback, useEffect, useState } from 'react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { lensRun } from '@/lib/api/client';
+ import {
+-  Swords, Target, Trophy, TrendingUp, Gift, Shield, FileCheck2, ShieldCheck,
+-  Compass, Plus,
+-} from 'lucide-react';
+-
+-import { MarketHeader } from '@/components/questmarket/MarketHeader';
+-import { QuestBoard } from '@/components/questmarket/QuestBoard';
+-import { MyClaimsPanel } from '@/components/questmarket/MyClaimsPanel';
+-import { VerifyQueue } from '@/components/questmarket/VerifyQueue';
+-import { ReputationCard } from '@/components/questmarket/ReputationCard';
+-import { AchievementShowcase } from '@/components/questmarket/AchievementShowcase';
+-import { LeaderboardPanel } from '@/components/questmarket/LeaderboardPanel';
+-import { GuildsPanel } from '@/components/questmarket/GuildsPanel';
+-import { RewardsPanel } from '@/components/questmarket/RewardsPanel';
+-import { BountiesFeed } from '@/components/questmarket/BountiesFeed';
+-import { PlanningTools } from '@/components/questmarket/PlanningTools';
+-
+-type Tab =
+-  | 'quests' | 'claims' | 'verify' | 'bounties'
+-  | 'achievements' | 'leaderboard' | 'rewards' | 'guilds' | 'planner';
++  TownBoard,
++  QUEST_ROOMS,
++  type QuestRoom,
++} from '@/components/questmarket/TownBoard';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
+ 
+ export default function QuestmarketLensPage() {
+-  const [tab, setTab] = useState<Tab>('quests');
+-  // Bumping this key forces wallet / stats / reputation / achievements to
+-  // re-fetch after any transactional macro mutates server state.
+-  const [refreshKey, setRefreshKey] = useState(0);
+-  const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
+-
+-  // Real badge counts (posted quests awaiting your verdict, your own
+-  // active claims) — a single lightweight marketStats + myClaims poll,
+-  // re-fetched whenever a transactional action bumps refreshKey.
+-  const [pendingVerify, setPendingVerify] = useState(0);
+-  const [activeClaims, setActiveClaims] = useState(0);
+-  useEffect(() => {
+-    let cancelled = false;
+-    (async () => {
+-      const [stats, mine] = await Promise.all([
+-        lensRun<{ myPendingVerification?: number }>('questmarket', 'marketStats', {}),
+-        lensRun<{ claims: Array<{ status: string }> }>('questmarket', 'myClaims', {}),
+-      ]);
+-      if (cancelled) return;
+-      // Submitted claims on quests this caller posted. The market-wide
+-      // pendingVerification aggregate stays on MarketHeader.
+-      if (stats.data?.ok) setPendingVerify(stats.data.result?.myPendingVerification ?? 0);
+-      if (mine.data?.ok) {
+-        setActiveClaims((mine.data.result?.claims || []).filter((c) => c.status === 'accepted' || c.status === 'submitted').length);
+-      }
+-    })();
+-    return () => { cancelled = true; };
+-  }, [refreshKey]);
+-
+-  const TABS: { id: Tab; label: string; icon: typeof Target; badge?: number }[] = [
+-    { id: 'quests', label: 'Quest Board', icon: Swords },
+-    { id: 'claims', label: 'My Claims', icon: FileCheck2, badge: activeClaims || undefined },
+-    { id: 'verify', label: 'Verify', icon: ShieldCheck, badge: pendingVerify || undefined },
+-    { id: 'bounties', label: 'Bounties', icon: Target },
+-    { id: 'achievements', label: 'Achievements', icon: Trophy },
+-    { id: 'leaderboard', label: 'Leaderboard', icon: TrendingUp },
+-    { id: 'rewards', label: 'Economy', icon: Gift },
+-    { id: 'guilds', label: 'Guilds', icon: Shield },
+-    { id: 'planner', label: 'Planner', icon: Compass },
+-  ];
++  useLensNav('questmarket');
++  const [room, setRoom] = useState<QuestRoom>('quests');
+ 
+   useLensCommand(
+-    TABS.map((t) => ({
+-      id: `goto-${t.id}`, keys: `g ${t.id[0]}`, description: `Go to ${t.label}`,
+-      category: 'navigation', action: () => setTab(t.id),
++    QUEST_ROOMS.map((r, i) => ({
++      id: `qb-room-${r.id}`,
++      keys: String(i + 1),
++      description: `Quest Board ${r.label}`,
++      category: 'navigation',
++      action: () => setRoom(r.id),
+     })),
+     { lensId: 'questmarket' },
+   );
+ 
+-
+   return (
+     <LensShell lensId="questmarket" asMain={false}>
+-
+-      <DepthBadge lensId="questmarket" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="questmarket"
+-        crumb="Questmarket"
+-        subtitle="Escrowed quest credits (QC), accept → submit → verify lifecycle, reputation, achievements, and guilds"
+-        tabs={TABS.map((t) => ({
+-          id: t.id,
+-          label: t.badge ? `${t.label} · ${t.badge}` : t.label,
+-          icon: t.icon,
+-        }))}
+-        activeTab={tab}
+-        onTab={(id) => setTab(id as Tab)}
+-        tabsLabel="Questmarket destinations"
+-        cta={{ label: 'Post a quest', icon: Plus, onClick: () => setTab('quests'), title: 'Open the quest board to post a quest' }}
+-      >
+-        <div className="space-y-6">
+-        <MarketHeader refreshKey={refreshKey} />
+-
+-
+-        {tab === 'quests' && (
+-          <QuestBoard kind="quest" onChanged={bump} />
+-        )}
+-
+-        {tab === 'claims' && (
+-          <MyClaimsPanel onChanged={bump} />
+-        )}
+-
+-        {tab === 'verify' && (
+-          <VerifyQueue onChanged={bump} />
+-        )}
+-
+-        {tab === 'bounties' && (
+-          <div className="space-y-6">
+-            <QuestBoard kind="bounty" onChanged={bump} />
+-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <BountiesFeed />
+-            </section>
+-          </div>
+-        )}
+-
+-        {tab === 'achievements' && (
+-          <div className="space-y-4">
+-            <ReputationCard refreshKey={refreshKey} />
+-            <AchievementShowcase refreshKey={refreshKey} />
+-          </div>
+-        )}
+-
+-        {tab === 'leaderboard' && (
+-          <LeaderboardPanel refreshKey={refreshKey} />
+-        )}
+-
+-        {tab === 'rewards' && (
+-          <RewardsPanel refreshKey={refreshKey} />
+-        )}
+-
+-        {tab === 'guilds' && (
+-          <GuildsPanel onChanged={bump} />
+-        )}
+-
+-        {tab === 'planner' && (
+-          <PlanningTools />
+-        )}
++      <div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 sm:p-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <DepthBadge lensId="questmarket" size="sm" />
++          <CrossLensRecentsPanel lensId="questmarket" />
+         </div>
+-      </NorthStarFrame>
+-
+-      {/* Accessibility skip-link sentinel — never visually displayed. */}
+-      <a href="#questmarket-skip"
+-        className="sr-only focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-amber-500">
+-        Skip to questmarket content
+-      </a>
++        <TownBoard room={room} onRoomChange={setRoom} />
++      </div>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/questmarket/TownBoard.tsx b/concord-frontend/components/questmarket/TownBoard.tsx
+new file mode 100644
+index 0000000000..10abc9e04a
+--- /dev/null
++++ b/concord-frontend/components/questmarket/TownBoard.tsx
+@@ -0,0 +1,1124 @@
++'use client';
++
++/**
++ * The Quest Board — Quest Market's approved identity (Ramaj,
++ * 2026-12-22). Wooden town board, parchment pinned cards in four
++ * difficulty lanes, selected-quest rail, turn-in and reputation
++ * rails. Rewards are not open yet: no coin amounts anywhere, board
++ * posts carry reward 0 server-side, legacy escrow is never surfaced
++ * or released from this board. Wax seal only after recorded
++ * acceptance; turn-in stamp only after poster-verified proof;
++ * standing from recorded turn-ins only.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++export type QuestRoom = 'quests' | 'bounties' | 'party' | 'turn-in' | 'reputation';
++export const QUEST_ROOMS: { id: QuestRoom; label: string; hint: string }[] = [
++  { id: 'quests', label: 'Quests', hint: 'Open quests by difficulty lane' },
++  { id: 'bounties', label: 'Bounties', hint: 'Open bounties — reward not open yet' },
++  { id: 'party', label: 'Party', hint: 'Guilds and party seats' },
++  { id: 'turn-in', label: 'Turn-in', hint: 'Submit proof, verify turn-ins' },
++  { id: 'reputation', label: 'Reputation', hint: 'Standing from recorded turn-ins only' },
++];
++
++type Difficulty = 'easy' | 'medium' | 'hard' | 'legendary';
++const LANES: { id: Difficulty; label: string; dots: string }[] = [
++  { id: 'easy', label: 'Easy', dots: '●○○○' },
++  { id: 'medium', label: 'Moderate', dots: '●●○○' },
++  { id: 'hard', label: 'Hard', dots: '●●●○' },
++  { id: 'legendary', label: 'Legendary', dots: '●●●●' },
++];
++
++interface Quest {
++  id: string; kind: string; title: string; description: string;
++  objectives: string[]; difficulty: Difficulty; tags: string[];
++  maxClaimants: number; seatsFilled: number; status: string;
++  createdAt: string; guildId: string | null; giverName: string;
++  isMine: boolean; myClaimId: string | null; myClaimStatus: string | null;
++  sealed: boolean; claimCount: number;
++}
++interface Claim {
++  id: string; questId: string; questTitle: string; questKind: string;
++  difficulty: Difficulty | null; objectives: string[]; objectivesDone: number[];
++  status: string; sealed: boolean; stamped: boolean;
++  proofSummary: string | null; acceptedAt: string;
++  submittedAt: string | null; verifiedAt: string | null; verdictNote: string | null;
++}
++interface Pending {
++  id: string; questId: string; questTitle: string; claimantName: string;
++  proofSummary: string | null; submittedAt: string | null;
++  objectives: string[]; objectivesDone: number[];
++}
++interface Guild {
++  id: string; name: string; description: string; memberCount: number;
++  isMember: boolean; myRole: string | null; questsCompleted: number; createdAt: string;
++}
++interface Summary {
++  basis: string;
++  lanes: Record<Difficulty, number>;
++  counts: {
++    openQuests: number; openBounties: number; inProgress: number; resolved: number;
++    myPosted: number; myActiveClaims: number; pendingMyVerification: number;
++    guilds: number; myGuilds: number; adventurers: number; verifiedTurnIns: number;
++  };
++  quests: Quest[]; myPostedQuests: Quest[]; myClaims: Claim[];
++  pendingMine: Pending[]; guilds: Guild[];
++  reputation: {
++    xp: number; rank: string; completed: number; posted: number; streak: number;
++    nextRank: string | null; xpToNextRank: number; basis: string;
++  };
++}
++interface Achievements {
++  unlocked: { id: string; name: string; rarity: string; unlockedAt: string }[];
++  locked: { id: string; name: string; rarity: string }[];
++  unlockedCount: number; totalCount: number;
++}
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#7a5a34]/50 bg-[#fbf3df] px-3 py-2 text-sm font-medium text-[#3d2c1e] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b] disabled:cursor-not-allowed disabled:opacity-50';
++const red = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#9c2b2b] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#7f2222] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#7a5a34]/40 bg-white/95 px-3 py-2 text-sm text-[#3d2c1e] placeholder:text-[#7a5a34]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b]';
++const card = 'rounded-2xl border border-[#7a5a34]/30 bg-[#fbf3df]/95 p-4 shadow-[0_6px_18px_rgba(61,44,30,.14)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#7a5a34]';
++
++function fmtDate(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
++    : 'not recorded';
++}
++function downloadJson(filename: string, data: unknown) {
++  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  setTimeout(() => URL.revokeObjectURL(url), 4000);
++}
++
++export function TownBoard({
++  room: controlledRoom,
++  onRoomChange,
++}: {
++  room?: QuestRoom;
++  onRoomChange?: (room: QuestRoom) => void;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<QuestRoom>('quests');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: QuestRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [loading, setLoading] = useState(true);
++  const [summary, setSummary] = useState<Summary | null>(null);
++  const [achievements, setAchievements] = useState<Achievements | null>(null);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++  const [partyFilter, setPartyFilter] = useState<'all' | 'solo' | 'party'>('all');
++  const [laneShown, setLaneShown] = useState<Record<string, number>>({});
++  const [armCancel, setArmCancel] = useState<string | null>(null);
++  const [armAbandon, setArmAbandon] = useState<string | null>(null);
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const [postTitle, setPostTitle] = useState('');
++  const [postDesc, setPostDesc] = useState('');
++  const [postDifficulty, setPostDifficulty] = useState<Difficulty>('medium');
++  const [postObjectives, setPostObjectives] = useState('');
++  const [postParty, setPostParty] = useState('1');
++  const [proofByClaim, setProofByClaim] = useState<Record<string, string>>({});
++  const [doneOverride, setDoneOverride] = useState<Record<string, number[]>>({});
++  const [verdictByClaim, setVerdictByClaim] = useState<Record<string, string>>({});
++  const [guildName, setGuildName] = useState('');
++  const [guildDesc, setGuildDesc] = useState('');
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'questmarket', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) {
++      throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    }
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async () => {
++    setLoading(true);
++    const [s, a] = await Promise.allSettled([
++      run<Summary>('board-summary'),
++      run<Achievements>('achievementShowcase'),
++    ]);
++    if (s.status === 'fulfilled') {
++      setSummary(s.value);
++      setDoneOverride({});
++      setSelectedId((cur) => cur && s.value.quests.some((q) => q.id === cur)
++        ? cur
++        : s.value.quests.find((q) => q.kind !== 'bounty' && q.status === 'open')?.id
++          || s.value.quests[0]?.id || null);
++    } else setSummary(null);
++    if (a.status === 'fulfilled') setAchievements(a.value);
++    setLoadError(s.status === 'rejected'
++      ? 'The quest board did not load — no quests, seals, or standing are invented in its place.'
++      : null);
++    setLoading(false);
++  }, [run]);
++
++  useEffect(() => { void load(); }, [load]);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (err) {
++      setActionError(err instanceof Error ? err.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const q = search.trim().toLowerCase();
++  const matches = (quest: Quest) => {
++    if (partyFilter === 'solo' && quest.maxClaimants !== 1) return false;
++    if (partyFilter === 'party' && quest.maxClaimants <= 1) return false;
++    if (q && !`${quest.title} ${quest.description} ${quest.giverName} ${quest.tags.join(' ')}`
++      .toLowerCase().includes(q)) return false;
++    return true;
++  };
++  const openQuests = (summary?.quests || []).filter((x) => x.kind !== 'bounty' && x.status === 'open');
++  const openBounties = (summary?.quests || []).filter((x) => x.kind === 'bounty' && x.status === 'open');
++  const selectedById = (summary?.quests || []).find((x) => x.id === selectedId) || null;
++  const selected = room === 'bounties'
++    ? (selectedById?.kind === 'bounty' ? selectedById : openBounties[0] || null)
++    : room === 'quests'
++      ? (selectedById && selectedById.kind !== 'bounty' ? selectedById : openQuests[0] || null)
++      : selectedById;
++  const selectedClaim = selected?.myClaimId
++    ? summary?.myClaims.find((c) => c.id === selected.myClaimId) || null
++    : null;
++  const doneFor = (claim: Claim) => doneOverride[claim.id] ?? claim.objectivesDone;
++  const readyToTurnIn = (summary?.myClaims || []).filter((c) => c.status === 'accepted');
++  const awaitingStamp = (summary?.myClaims || []).filter((c) => c.status === 'submitted');
++  const stamped = (summary?.myClaims || []).filter((c) => c.stamped);
++
++  const postQuest = (kind: 'quest' | 'bounty') => act(`post-${kind}`, async () => {
++    const r = await run<{ quest: Quest; note: string }>('board-post', {
++      title: postTitle.trim(),
++      description: postDesc.trim(),
++      difficulty: postDifficulty,
++      kind,
++      objectives: postObjectives.split('\n').map((o) => o.trim()).filter(Boolean),
++      maxClaimants: Math.max(1, Math.min(50, Number(postParty) || 1)),
++    });
++    setPostTitle(''); setPostDesc(''); setPostObjectives(''); setPostParty('1');
++    await load();
++    setSelectedId(r.quest.id);
++    return r.note;
++  });
++
++  const acceptQuest = (quest: Quest) => act(`accept-${quest.id}`, async () => {
++    await run('acceptQuest', { questId: quest.id });
++    await load();
++    return `Acceptance recorded for “${quest.title}” — the wax seal is on the card. Objectives can now be checked on your claim.`;
++  });
++
++  const toggleObjective = (claim: Claim, index: number) => {
++    const current = doneFor(claim);
++    setDoneOverride((cur) => ({
++      ...cur,
++      [claim.id]: current.includes(index)
++        ? current.filter((i) => i !== index)
++        : [...current, index].sort((a, b) => a - b),
++    }));
++    return act(`objective-${claim.id}-${index}`, async () => {
++      try {
++        const r = await run<{ note: string }>('objective-toggle', { claimId: claim.id, index });
++        await load();
++        return r.note;
++      } catch (err) {
++        setDoneOverride((cur) => ({ ...cur, [claim.id]: claim.objectivesDone }));
++        throw err;
++      }
++    });
++  };
++
++  const submitProof = (claim: Claim) => act(`proof-${claim.id}`, async () => {
++    await run('submitProof', { claimId: claim.id, summary: (proofByClaim[claim.id] || '').trim() });
++    await load();
++    return `Proof submitted for “${claim.questTitle}” — awaiting the giver's verdict. No stamp yet: the stamp appears only after a recorded turn-in.`;
++  });
++
++  const verify = (pending: Pending, approve: boolean) => act(`verify-${pending.id}`, async () => {
++    const r = await run<{ outcome: string; xpGain?: number }>('verifyClaim', {
++      claimId: pending.id, approve, rewardsNotOpen: true,
++      note: (verdictByClaim[pending.id] || '').trim(),
++    });
++    await load();
++    return approve
++      ? `Turn-in verified for “${pending.questTitle}” — stamp recorded, ${r.xpGain ?? 0} XP standing added. No coin paid: rewards are not open yet.`
++      : `Turn-in rejected for “${pending.questTitle}” — no standing added, and the quest reopens if no other claim is live.`;
++  });
++
++  const abandon = (claim: Claim) => act(`abandon-${claim.id}`, async () => {
++    await run('abandonClaim', { claimId: claim.id });
++    setArmAbandon(null);
++    await load();
++    return `Claim abandoned on “${claim.questTitle}”. The seal is removed; no standing was added.`;
++  });
++
++  const cancelQuest = (quest: Quest) => act(`cancel-${quest.id}`, async () => {
++    await run('cancelQuest', { questId: quest.id });
++    setArmCancel(null);
++    await load();
++    return `“${quest.title}” taken down from the board.`;
++  });
++
++  const fileToDocs = (quest: Quest) => act(`docs-${quest.id}`, async () => {
++    const r = await run<{ note: string }>('quest-to-docs', { questId: quest.id });
++    return r.note;
++  });
++
++  const createGuild = () => act('guild-create', async () => {
++    const r = await run<{ guild: Guild }>('createGuild', {
++      name: guildName.trim(), description: guildDesc.trim(),
++    });
++    setGuildName(''); setGuildDesc('');
++    await load();
++    return `Guild “${r.guild.name}” founded — you are its first member. Party seats fill from recorded claims, never from invented roles.`;
++  });
++
++  const guildAction = (guild: Guild, action: 'joinGuild' | 'leaveGuild') =>
++    act(`guild-${guild.id}`, async () => {
++      await run(action, { guildId: guild.id });
++      await load();
++      return action === 'joinGuild'
++        ? `Joined “${guild.name}” — membership recorded.`
++        : `Left “${guild.name}”.`;
++    });
++
++  const exportBoard = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('board-export');
++    downloadJson('concord-quest-board.json', data);
++    return 'Quest Board export downloaded — your posted quests only, no coin amounts, no claims or standing.';
++  });
++
++  const importBoard = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ note: string }>('board-import', { payload: parsed });
++      await load();
++      return r.note;
++    });
++  };
++
++  const questCard = (quest: Quest) => (
++    <li key={quest.id}>
++      <button type="button" aria-pressed={selected?.id === quest.id}
++        aria-label={`Select ${quest.kind} ${quest.title}`}
++        onClick={() => setSelectedId(quest.id)}
++        className={`relative block w-full rounded-md border bg-[#f7ecd2] px-3 pb-3 pt-4 text-left shadow-[0_4px_10px_rgba(0,0,0,.35)] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b] ${
++          selected?.id === quest.id
++            ? 'border-[#9c2b2b] ring-2 ring-[#9c2b2b]/60'
++            : 'border-[#d8c49a] hover:bg-[#fbf3df]'}`}>
++        <span aria-hidden className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[#b8860b] shadow" />
++        {quest.sealed && (
++          <span aria-label="Wax seal — acceptance recorded"
++            className="absolute right-2 top-2 flex h-9 w-9 rotate-[-8deg] items-center justify-center rounded-full bg-[#9c2b2b] text-[10px] font-bold uppercase text-white shadow">
++            Seal
++          </span>
++        )}
++        <span className="block pr-10 font-serif text-lg font-bold leading-snug">{quest.title}</span>
++        <span className="mt-1 block text-sm text-[#6b543a]">
++          Giver: {quest.giverName}{quest.isMine ? ' (you)' : ''} · posted {fmtDate(quest.createdAt)}
++        </span>
++        <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
++          <span className="rounded bg-[#2f4f2f] px-2 py-1 font-semibold text-white">
++            {quest.maxClaimants <= 1 ? 'Solo' : `Party up to ${quest.maxClaimants}`}
++          </span>
++          <span className="rounded bg-[#e8dcc0] px-2 py-1 font-semibold">
++            {LANES.find((l) => l.id === quest.difficulty)?.dots}{' '}
++            {LANES.find((l) => l.id === quest.difficulty)?.label}
++          </span>
++          <span className="rounded bg-[#e8dcc0] px-2 py-1">
++            Seats {quest.seatsFilled} of {quest.maxClaimants} filled
++          </span>
++          {quest.tags.map((tag) => (
++            <span key={tag} className="rounded border border-[#7a5a34]/40 px-2 py-1">{tag}</span>
++          ))}
++        </span>
++        <span className="mt-3 flex items-baseline justify-between gap-2 border-t border-dashed border-[#7a5a34]/40 pt-2 text-xs text-[#6b543a]">
++          <span>Standing: recorded on turn-in</span>
++          <span className="font-semibold">Reward not open yet</span>
++        </span>
++        {quest.myClaimStatus && (
++          <span className="mt-1 block text-xs font-semibold text-[#9c2b2b]">
++            Your claim: {quest.myClaimStatus}
++          </span>
++        )}
++      </button>
++    </li>
++  );
++
++  const postForm = (kind: 'quest' | 'bounty') => (
++    <form className={card} onSubmit={(e) => { e.preventDefault(); void postQuest(kind); }}>
++      <h3 className="font-serif text-xl">Pin a {kind} to the board</h3>
++      <p className="mt-1 text-sm leading-6">
++        Reward not open yet — board {kind}s carry no coin amount and no escrow.
++        Standing is recorded on turn-in only.
++      </p>
++      <div className="mt-3 grid gap-3">
++        <label><span className={labelCls}>{kind === 'quest' ? 'Quest' : 'Bounty'} title</span>
++          <input aria-label={`${kind} title`} className={inputCls} value={postTitle}
++            onChange={(e) => setPostTitle(e.target.value)}
++            placeholder="e.g. Deliver letters to Old Town" required /></label>
++        <label><span className={labelCls}>What needs doing</span>
++          <textarea aria-label={`${kind} description`} className={inputCls} rows={3} value={postDesc}
++            onChange={(e) => setPostDesc(e.target.value)}
++            placeholder="e.g. Carry the sealed bundle to the gatehouse and bring back the signed receipt." /></label>
++        <label><span className={labelCls}>Objectives (one per line)</span>
++          <textarea aria-label={`${kind} objectives`} className={inputCls} rows={3} value={postObjectives}
++            onChange={(e) => setPostObjectives(e.target.value)}
++            placeholder={'Collect the bundle\nReach the gatehouse\nReport back'} /></label>
++        <div className="grid gap-3 sm:grid-cols-2">
++          <label><span className={labelCls}>Difficulty</span>
++            <select aria-label={`${kind} difficulty`} className={`${inputCls} min-h-11`}
++              value={postDifficulty} onChange={(e) => setPostDifficulty(e.target.value as Difficulty)}>
++              {LANES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
++            </select></label>
++          <label><span className={labelCls}>Party size (max claimants)</span>
++            <input aria-label={`${kind} party size`} className={inputCls} inputMode="numeric"
++              value={postParty} onChange={(e) => setPostParty(e.target.value)} required /></label>
++        </div>
++        <button type="submit" className={btn} disabled={busy === `post-${kind}`}>
++          Pin {kind} — no coin amount
++        </button>
++      </div>
++    </form>
++  );
++
++  const selectedRail = (
++    <div className={card} aria-label="Selected quest">
++      <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#7a5a34]">Selected {selected?.kind || 'quest'}</p>
++      {!selected ? (
++        <p className="mt-2 text-sm leading-6">
++          No open quest selected. Pin the first quest below — no givers, places,
++          distances, or counts are pre-filled.
++        </p>
++      ) : (
++        <>
++          <h3 className="mt-1 font-serif text-2xl leading-tight">{selected.title}</h3>
++          <p className="mt-1 text-sm text-[#6b543a]">
++            Giver: {selected.giverName}{selected.isMine ? ' (you)' : ''} ·{' '}
++            {selected.maxClaimants <= 1 ? 'Solo' : `Party up to ${selected.maxClaimants}`} ·{' '}
++            {LANES.find((l) => l.id === selected.difficulty)?.label} · status {selected.status}
++          </p>
++          {selected.description && <p className="mt-2 text-sm leading-6">{selected.description}</p>}
++          <h4 className="mt-4 font-serif text-lg">Objective</h4>
++          {selected.objectives.length === 0 ? (
++            <p className="mt-1 text-sm">No objectives listed by the giver — proof is judged on the description.</p>
++          ) : (
++            <ul className="mt-2 space-y-2 text-sm">
++              {selected.objectives.map((objective, i) => {
++                const done = selectedClaim ? doneFor(selectedClaim).includes(i) : false;
++                return (
++                  <li key={`${objective}-${i}`}>
++                    <label className="flex min-h-11 items-center gap-3 rounded-lg border border-[#7a5a34]/25 bg-white/60 px-3 py-2">
++                      <input type="checkbox" className="h-5 w-5 accent-[#2f4f2f]"
++                        aria-label={`Objective ${i + 1}: ${objective}`}
++                        checked={done}
++                        disabled={!selectedClaim || busy === `objective-${selectedClaim.id}-${i}`}
++                        onChange={() => { if (selectedClaim) void toggleObjective(selectedClaim, i); }} />
++                      <span className={done ? 'line-through' : ''}>{objective}</span>
++                    </label>
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++          {!selectedClaim && selected.objectives.length > 0 && (
++            <p className="mt-2 text-xs leading-5 text-[#7a5a34]">
++              Objectives stay unchecked until acceptance is recorded — they check
++              only on your own recorded claim.
++            </p>
++          )}
++          <h4 className="mt-4 font-serif text-lg">Party fit</h4>
++          <p className="mt-1 text-sm leading-6">
++            Seats filled {selected.seatsFilled} of {selected.maxClaimants} from recorded
++            claims. No role roster exists on this board, so no Tank/Healer fit is invented.
++          </p>
++          <div aria-hidden className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#e8dcc0]">
++            <div className="h-full bg-[#2f4f2f]"
++              style={{ width: `${Math.min(100, (selected.seatsFilled / Math.max(1, selected.maxClaimants)) * 100)}%` }} />
++          </div>
++          <div className="mt-4 flex items-start gap-3">
++            <div className="min-w-0 flex-1">
++              {selected.isMine ? (
++                <p className="text-sm font-semibold">Your quest — you cannot accept your own quest.</p>
++              ) : selectedClaim ? (
++                <p className="text-sm font-semibold text-[#9c2b2b]">
++                  Acceptance recorded — your claim is {selectedClaim.status}. Turn in from the Turn-in room.
++                </p>
++              ) : (
++                <button type="button" className={`${red} w-full`}
++                  disabled={busy === `accept-${selected.id}` || selected.seatsFilled >= selected.maxClaimants}
++                  onClick={() => void acceptQuest(selected)}>
++                  Accept quest →
++                </button>
++              )}
++              {selected.seatsFilled >= selected.maxClaimants && !selectedClaim && !selected.isMine && (
++                <p className="mt-2 text-sm">Party full — every seat is filled by a recorded claim.</p>
++              )}
++              <p className="mt-2 text-xs leading-5 text-[#7a5a34]">
++                A wax seal appears on the card only after acceptance is recorded.
++              </p>
++            </div>
++            {selected.sealed ? (
++              <span aria-label="Wax seal — acceptance recorded"
++                className="flex h-16 w-16 shrink-0 rotate-[-8deg] items-center justify-center rounded-full bg-[#9c2b2b] text-xs font-bold uppercase text-white shadow">
++                Seal
++              </span>
++            ) : (
++              <span aria-hidden className="h-16 w-16 shrink-0 rounded-full border-2 border-dashed border-[#7a5a34]/50" />
++            )}
++          </div>
++          {selected.isMine && (
++            <div className="mt-4 flex flex-wrap gap-2">
++              <button type="button" className={btn} disabled={busy === `docs-${selected.id}`}
++                aria-label={`File quest ${selected.title} to Docs`}
++                onClick={() => void fileToDocs(selected)}>
++                File to Docs
++              </button>
++              {armCancel === selected.id ? (
++                <>
++                  <button type="button" aria-label={`Confirm take down ${selected.title}`}
++                    className="inline-flex min-h-11 items-center rounded-lg bg-[#7a1f1f] px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b]"
++                    disabled={busy === `cancel-${selected.id}`}
++                    onClick={() => void cancelQuest(selected)}>
++                    Confirm take down
++                  </button>
++                  <button type="button" className={btn} onClick={() => setArmCancel(null)}>Keep pinned</button>
++                </>
++              ) : (
++                <button type="button" className={btn}
++                  aria-label={`Take down ${selected.title}`}
++                  onClick={() => setArmCancel(selected.id)}>
++                  Take down
++                </button>
++              )}
++            </div>
++          )}
++          {armCancel === selected.id && (
++            <p className="mt-2 text-sm text-[#7a1f1f]">
++              Taking down cancels the quest. It is refused while active claims exist.
++            </p>
++          )}
++        </>
++      )}
++    </div>
++  );
++
++  const turnInRail = (
++    <div className={card}>
++      <h3 className="font-serif text-xl">Turn-in</h3>
++      <p className="mt-1 text-sm">
++        Ready to turn in: {readyToTurnIn.length} quest{readyToTurnIn.length === 1 ? '' : 's'} ·
++        awaiting verdict: {awaitingStamp.length} · stamped: {stamped.length}
++      </p>
++      {readyToTurnIn.length + awaitingStamp.length === 0 ? (
++        <p className="mt-2 text-sm leading-6">
++          Nothing ready. Accept a quest first — a quest lives in one state only,
++          so open board cards are never also ready to turn in.
++        </p>
++      ) : (
++        <ul className="mt-3 space-y-2 text-sm">
++          {[...readyToTurnIn, ...awaitingStamp].map((c) => (
++            <li key={c.id} className="rounded-lg border border-[#7a5a34]/25 bg-white/70 px-3 py-2">
++              <strong>{c.questTitle}</strong>
++              <span className="block text-xs text-[#7a5a34]">
++                {c.status === 'accepted'
++                  ? `${doneFor(c).length} of ${c.objectives.length} objectives checked · proof not submitted`
++                  : 'Proof submitted · awaiting giver verdict'}
++              </span>
++            </li>
++          ))}
++        </ul>
++      )}
++      <div className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-[#7a5a34]/50 px-3 py-3 text-sm">
++        <span className="flex-1">
++          {stamped.length > 0
++            ? `Latest stamp recorded ${fmtDate(stamped[0].verifiedAt)} for “${stamped[0].questTitle}”.`
++            : 'Turn-in stamp appears only after a recorded turn-in.'}
++        </span>
++        {stamped.length > 0 ? (
++          <span aria-label="Turn-in stamp recorded"
++            className="flex h-12 w-12 shrink-0 rotate-[8deg] items-center justify-center rounded-full border-2 border-[#2f4f2f] text-[10px] font-bold uppercase text-[#2f4f2f]">
++            Done
++          </span>
++        ) : (
++          <span aria-hidden className="h-12 w-12 shrink-0 rounded-full border-2 border-dashed border-[#7a5a34]/50" />
++        )}
++      </div>
++      <button type="button" className={`${btn} mt-3`} onClick={() => setRoom('turn-in')}>
++        Open Turn-in
++      </button>
++    </div>
++  );
++
++  const maxGuildDone = Math.max(1, ...(summary?.guilds || []).map((g) => g.questsCompleted));
++  const reputationRail = (
++    <div className={card}>
++      <h3 className="font-serif text-xl">Reputation</h3>
++      <p className="mt-1 text-sm">
++        {summary
++          ? `Your standing: ${summary.reputation.rank} · ${summary.reputation.xp} XP · ${summary.reputation.completed} recorded turn-in${summary.reputation.completed === 1 ? '' : 's'}`
++          : 'Standing unavailable — nothing invented.'}
++      </p>
++      <p className="mt-1 text-xs text-[#7a5a34]">Aggregate standing by guild, from recorded turn-ins</p>
++      {(summary?.guilds || []).length === 0 ? (
++        <p className="mt-2 text-sm">No guilds yet — found one in Party. No house standing is pre-filled.</p>
++      ) : (
++        <ul className="mt-3 space-y-2 text-sm">
++          {(summary?.guilds || []).slice(0, 5).map((g) => (
++            <li key={g.id}>
++              <span className="flex items-baseline justify-between gap-2">
++                <strong>{g.name}</strong>
++                <span>{g.questsCompleted} turn-ins · {g.memberCount} members</span>
++              </span>
++              <span aria-hidden className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e8dcc0]">
++                <span className="block h-full bg-[#2f4f2f]"
++                  style={{ width: `${(g.questsCompleted / maxGuildDone) * 100}%` }} />
++              </span>
++            </li>
++          ))}
++        </ul>
++      )}
++      <p className="mt-3 border-t border-[#7a5a34]/25 pt-2 text-xs text-[#7a5a34]">
++        Standing comes from recorded turn-ins only.
++      </p>
++    </div>
++  );
++
++  const laneBoard = (kind: 'quest' | 'bounty') => {
++    const pool = (kind === 'quest' ? openQuests : openBounties).filter(matches);
++    const total = kind === 'quest' ? summary?.counts.openQuests : summary?.counts.openBounties;
++    return (
++      <div className="rounded-2xl border-4 border-[#4a3220] bg-[linear-gradient(180deg,#6b4a2c,#54381f)] p-3 shadow-[0_18px_50px_rgba(61,44,30,.35)] sm:p-4">
++        <p className="font-serif text-lg text-[#f7ecd2]">
++          {total ?? 0} open {kind === 'quest' ? 'quests' : 'bounties'} — showing a few per lane
++          {search || partyFilter !== 'all' ? ` · ${pool.length} match this filter` : ''}
++        </p>
++        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
++          {LANES.map((lane) => {
++            const inLane = pool.filter((x) => x.difficulty === lane.id);
++            const laneTotal = kind === 'quest'
++              ? summary?.lanes[lane.id] ?? 0
++              : openBounties.filter((x) => x.difficulty === lane.id).length;
++            const shown = laneShown[`${kind}-${lane.id}`] || 3;
++            return (
++              <section key={lane.id} aria-label={`${lane.label} lane`}
++                className="rounded-xl bg-[#00000022] p-2.5">
++                <h3 className="text-center font-serif text-lg text-[#f7ecd2]">
++                  {lane.label} · {laneTotal} {kind === 'quest' ? 'quests' : 'bounties'}
++                </h3>
++                {inLane.length === 0 ? (
++                  <p className="mt-3 rounded-md border border-dashed border-[#f7ecd2]/40 px-3 py-4 text-center text-sm text-[#f7ecd2]/90">
++                    No open {kind}s pinned here{search || partyFilter !== 'all' ? ' for this filter' : ''}.
++                  </p>
++                ) : (
++                  <ul className="mt-3 space-y-3">{inLane.slice(0, shown).map(questCard)}</ul>
++                )}
++                {inLane.length > shown && (
++                  <button type="button"
++                    className="mt-3 min-h-11 w-full rounded-lg border border-[#f7ecd2]/40 px-3 py-2 text-sm font-semibold text-[#f7ecd2] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
++                    onClick={() => setLaneShown((cur) => ({ ...cur, [`${kind}-${lane.id}`]: shown + 3 }))}>
++                    +{inLane.length - shown} more — search to narrow
++                  </button>
++                )}
++              </section>
++            );
++          })}
++        </div>
++        {summary && kind === 'quest' && (
++          <p className="mt-3 text-sm text-[#f7ecd2]/90">
++            Lane counts reconcile: {LANES.map((l) => summary.lanes[l.id]).join(' + ')} ={' '}
++            {summary.counts.openQuests} open quests.
++          </p>
++        )}
++      </div>
++    );
++  };
++
++  const nextStep = !summary
++    ? 'Next: recheck the board — records did not load.'
++    : summary.counts.pendingMyVerification > 0
++      ? `Next: verify ${summary.counts.pendingMyVerification} submitted turn-in${summary.counts.pendingMyVerification === 1 ? '' : 's'} in Turn-in — the stamp records only on your verdict.`
++      : readyToTurnIn.length > 0
++        ? `Next: turn in “${readyToTurnIn[0].questTitle}” — submit proof; standing records only after the giver verifies.`
++        : summary.counts.openQuests > 0
++          ? 'Next: accept a quest your party can finish tonight — the seal records on acceptance, rewards are not open yet.'
++          : 'Next: pin the first quest. No coin amount — standing is recorded on turn-in.';
++
++  return (
++    <section aria-label="The Quest Board" className="min-w-0 rounded-[1.75rem] border border-[#7a5a34]/40 bg-[#f3ead6] p-3 text-[#3d2c1e] shadow-[0_18px_50px_rgba(61,44,30,.20)] sm:p-5">
++      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#7a5a34]">Quest Market · town board</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Quest Board</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#6b543a]">
++            Pinned quests and bounties by difficulty. Accept to seal, check objectives
++            on your recorded claim, turn in proof for the giver's verdict. Standing
++            comes from recorded turn-ins only.
++          </p>
++        </div>
++        <div className="max-w-xl rounded-2xl border border-[#2f4f2f]/35 bg-[#e6efdf] px-4 py-3 text-sm">
++          <p className="font-semibold">Rewards not open yet — no coin is paid</p>
++          <p className="mt-1 text-[#43543a]">
++            {loading ? 'Reading the board…' : summary
++              ? `${summary.counts.openQuests} open quests · ${summary.counts.openBounties} open bounties · ${summary.counts.inProgress} in progress · ${summary.counts.resolved} resolved`
++              : 'Board counts unavailable — nothing invented.'}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load()} disabled={loading}>
++            Recheck board
++          </button>
++        </div>
++      </div>
++
++      {loadError && <p role="alert" className="mt-4 rounded-xl border border-amber-700/40 bg-amber-50 px-4 py-3 text-sm">{loadError}</p>}
++      {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-800/25 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">{notice}</p>}
++      {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-800/25 bg-red-50 px-4 py-3 text-sm text-red-950">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Quest Board rooms">
++        {QUEST_ROOMS.map((r) => (
++          <button key={r.id} type="button" role="tab" aria-selected={room === r.id} title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b] ${
++              room === r.id ? 'border-[#2f4f2f] bg-[#2f4f2f] text-white'
++                : 'border-[#7a5a34]/50 bg-white/65 hover:bg-white'}`}>
++            {r.label}
++            {r.id === 'turn-in' && summary && (summary.counts.pendingMyVerification + readyToTurnIn.length) > 0
++              ? ` · ${summary.counts.pendingMyVerification + readyToTurnIn.length}` : ''}
++          </button>
++        ))}
++        <label className="min-w-[200px] flex-1 sm:max-w-xs">
++          <span className="sr-only">Search quests, givers, tags</span>
++          <input aria-label="Search quests, givers, tags" className={inputCls} value={search}
++            onChange={(e) => setSearch(e.target.value)}
++            placeholder="Search quests, givers, tags…" />
++        </label>
++        {(['all', 'solo', 'party'] as const).map((f) => (
++          <button key={f} type="button" aria-pressed={partyFilter === f}
++            aria-label={f === 'all' ? 'All party sizes' : f === 'solo' ? 'Solo quests only' : 'Party quests only'}
++            onClick={() => setPartyFilter(f)}
++            className={`min-h-11 rounded-full border px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b] ${
++              partyFilter === f ? 'border-[#9c2b2b] bg-[#9c2b2b]/10' : 'border-[#7a5a34]/50 bg-white/65'}`}>
++            {f === 'all' ? 'All' : f === 'solo' ? 'Solo' : 'Party'}
++          </button>
++        ))}
++      </div>
++      <p className="mt-2 text-xs text-[#7a5a34]">
++        No “near me” or duration filter: quests carry no place or time substrate, so
++        distances and times are never invented.
++      </p>
++
++      {(room === 'quests' || room === 'bounties') && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
++          <div className="min-w-0 space-y-4">
++            {laneBoard(room === 'quests' ? 'quest' : 'bounty')}
++            {postForm(room === 'quests' ? 'quest' : 'bounty')}
++            {(summary?.myPostedQuests || []).length > 0 && (
++              <div className={card}>
++                <h3 className="font-serif text-xl">Pinned by you ({summary?.counts.myPosted})</h3>
++                <ul className="mt-3 space-y-2 text-sm">
++                  {(summary?.myPostedQuests || []).map((quest) => (
++                    <li key={quest.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#7a5a34]/25 bg-white/70 px-3 py-2">
++                      <span>
++                        <strong>{quest.title}</strong>
++                        <span className="block text-xs text-[#7a5a34]">
++                          {quest.kind} · {quest.status} · seats {quest.seatsFilled} of {quest.maxClaimants} · reward not open yet
++                        </span>
++                      </span>
++                      <span className="flex gap-2">
++                        <button type="button" className={btn}
++                          aria-label={`Select my quest ${quest.title}`}
++                          onClick={() => setSelectedId(quest.id)}>
++                          Select
++                        </button>
++                        <button type="button" className={btn} disabled={busy === `docs-${quest.id}`}
++                          aria-label={`File my quest ${quest.title} to Docs`}
++                          onClick={() => void fileToDocs(quest)}>
++                          File to Docs
++                        </button>
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++              </div>
++            )}
++          </div>
++          <aside className="min-w-0 space-y-4">
++            {selectedRail}
++            {turnInRail}
++            {reputationRail}
++          </aside>
++        </div>
++      )}
++
++      {room === 'party' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">
++              Guilds ({(summary?.guilds || []).filter((g) => !q || g.name.toLowerCase().includes(q)).length} of {summary?.counts.guilds || 0})
++            </h3>
++            <p className="mt-1 text-sm leading-6">
++              Party seats fill from recorded claims on each quest. Guild membership is
++              recorded here; no role roster exists, so party fit is seats filled of
++              party size — never invented Tank/Healer counts. Party chat lives in
++              Messages (link-only below).
++            </p>
++            {(summary?.guilds || []).length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#7a5a34]/50 px-4 py-5 text-sm">
++                No guilds founded yet. Found the first one beside this board.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {(summary?.guilds || [])
++                  .filter((g) => !q || `${g.name} ${g.description}`.toLowerCase().includes(q))
++                  .map((g) => (
++                    <li key={g.id} className="rounded-xl border border-[#7a5a34]/30 bg-white/75 px-4 py-3">
++                      <div className="flex flex-wrap items-baseline justify-between gap-2">
++                        <strong className="font-serif text-lg">{g.name}</strong>
++                        <span className="text-sm">
++                          {g.memberCount} member{g.memberCount === 1 ? '' : 's'} · {g.questsCompleted} recorded guild turn-ins
++                          {g.isMember ? ` · you are ${g.myRole}` : ''}
++                        </span>
++                      </div>
++                      {g.description && <p className="mt-1 text-sm leading-6">{g.description}</p>}
++                      <div className="mt-3">
++                        {g.isMember ? (
++                          <button type="button" className={btn} disabled={busy === `guild-${g.id}`}
++                            aria-label={`Leave guild ${g.name}`}
++                            onClick={() => void guildAction(g, 'leaveGuild')}>
++                            Leave guild
++                          </button>
++                        ) : (
++                          <button type="button" className={btn} disabled={busy === `guild-${g.id}`}
++                            aria-label={`Join guild ${g.name}`}
++                            onClick={() => void guildAction(g, 'joinGuild')}>
++                            Join guild
++                          </button>
++                        )}
++                      </div>
++                    </li>
++                  ))}
++              </ul>
++            )}
++            <h4 className="mt-6 font-serif text-xl">Your party seats</h4>
++            {(summary?.myClaims || []).filter((c) => c.status === 'accepted' || c.status === 'submitted').length === 0 ? (
++              <p className="mt-2 text-sm">No live claims — accept a quest to take a seat.</p>
++            ) : (
++              <ul className="mt-2 space-y-2 text-sm">
++                {(summary?.myClaims || [])
++                  .filter((c) => c.status === 'accepted' || c.status === 'submitted')
++                  .map((c) => (
++                    <li key={c.id} className="rounded-lg border border-[#7a5a34]/25 bg-white/70 px-3 py-2">
++                      <strong>{c.questTitle}</strong> — seat held, claim {c.status},
++                      objectives {doneFor(c).length} of {c.objectives.length} checked.
++                    </li>
++                  ))}
++              </ul>
++            )}
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void createGuild(); }}>
++              <h3 className="font-serif text-xl">Found a guild</h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Guild name</span>
++                  <input aria-label="Guild name" className={inputCls} value={guildName}
++                    onChange={(e) => setGuildName(e.target.value)}
++                    placeholder="e.g. Gatehouse Company" required /></label>
++                <label><span className={labelCls}>What the guild does</span>
++                  <input aria-label="Guild description" className={inputCls} value={guildDesc}
++                    onChange={(e) => setGuildDesc(e.target.value)}
++                    placeholder="e.g. Letters, roads, and gatehouse work" /></label>
++                <button type="submit" className={btn} disabled={busy === 'guild-create'}>
++                  Found guild
++                </button>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      {room === 'turn-in' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Your turn-ins</h3>
++            <p className="mt-1 text-sm leading-6">
++              Submit proof on a sealed claim. The stamp appears only after the giver
++              verifies — submitted is not stamped, and standing adds nothing until then.
++            </p>
++            {(summary?.myClaims || []).length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#7a5a34]/50 px-4 py-5 text-sm">
++                No claims yet. Accept an open quest and its seal records here.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {(summary?.myClaims || []).map((claim) => (
++                  <li key={claim.id} className="rounded-xl border border-[#7a5a34]/30 bg-white/75 px-4 py-3 text-sm">
++                    <div className="flex flex-wrap items-start justify-between gap-2">
++                      <span>
++                        <strong className="font-serif text-lg">{claim.questTitle}</strong>
++                        <span className="block text-xs text-[#7a5a34]">
++                          claim {claim.status} · accepted {fmtDate(claim.acceptedAt)}
++                          {claim.submittedAt ? ` · proof submitted ${fmtDate(claim.submittedAt)}` : ''}
++                          {claim.verifiedAt ? ` · verdict ${fmtDate(claim.verifiedAt)}` : ''}
++                        </span>
++                      </span>
++                      {claim.stamped ? (
++                        <span aria-label="Turn-in stamp recorded"
++                          className="flex h-12 w-12 rotate-[8deg] items-center justify-center rounded-full border-2 border-[#2f4f2f] text-[10px] font-bold uppercase text-[#2f4f2f]">
++                          Done
++                        </span>
++                      ) : claim.sealed ? (
++                        <span aria-label="Wax seal — acceptance recorded"
++                          className="flex h-12 w-12 rotate-[-8deg] items-center justify-center rounded-full bg-[#9c2b2b] text-[10px] font-bold uppercase text-white">
++                          Seal
++                        </span>
++                      ) : null}
++                    </div>
++                    {claim.objectives.length > 0 && (
++                      <ul className="mt-3 space-y-2">
++                        {claim.objectives.map((objective, i) => (
++                          <li key={`${objective}-${i}`}>
++                            <label className="flex min-h-11 items-center gap-3 rounded-lg border border-[#7a5a34]/25 bg-[#fbf3df] px-3 py-2">
++                              <input type="checkbox" className="h-5 w-5 accent-[#2f4f2f]"
++                                aria-label={`Turn-in objective ${i + 1} for ${claim.questTitle}: ${objective}`}
++                                checked={doneFor(claim).includes(i)}
++                                disabled={claim.status !== 'accepted' && claim.status !== 'submitted'}
++                                onChange={() => void toggleObjective(claim, i)} />
++                              <span className={doneFor(claim).includes(i) ? 'line-through' : ''}>{objective}</span>
++                            </label>
++                          </li>
++                        ))}
++                      </ul>
++                    )}
++                    {claim.proofSummary && (
++                      <p className="mt-3 rounded-lg bg-[#f3ead6] px-3 py-2">
++                        Proof: {claim.proofSummary}
++                      </p>
++                    )}
++                    {claim.verdictNote && <p className="mt-2">Giver's note: {claim.verdictNote}</p>}
++                    {claim.status === 'accepted' && (
++                      <form className="mt-3 grid gap-3"
++                        onSubmit={(e) => { e.preventDefault(); void submitProof(claim); }}>
++                        <label><span className={labelCls}>Proof of completion</span>
++                          <textarea aria-label={`Proof for ${claim.questTitle}`} className={inputCls} rows={3}
++                            value={proofByClaim[claim.id] || ''}
++                            onChange={(e) => setProofByClaim((cur) => ({ ...cur, [claim.id]: e.target.value }))}
++                            placeholder="e.g. Bundle delivered; gatehouse signed the receipt." required /></label>
++                        <div className="flex flex-wrap gap-2">
++                          <button type="submit" className={btn} disabled={busy === `proof-${claim.id}`}>
++                            Submit proof for turn-in
++                          </button>
++                          {armAbandon === claim.id ? (
++                            <>
++                              <button type="button" aria-label={`Confirm abandon ${claim.questTitle}`}
++                                className="inline-flex min-h-11 items-center rounded-lg bg-[#7a1f1f] px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9c2b2b]"
++                                disabled={busy === `abandon-${claim.id}`}
++                                onClick={() => void abandon(claim)}>
++                                Confirm abandon
++                              </button>
++                              <button type="button" className={btn} onClick={() => setArmAbandon(null)}>Keep claim</button>
++                            </>
++                          ) : (
++                            <button type="button" className={btn}
++                              aria-label={`Abandon claim on ${claim.questTitle}`}
++                              onClick={() => setArmAbandon(claim.id)}>
++                              Abandon claim
++                            </button>
++                          )}
++                        </div>
++                        {armAbandon === claim.id && (
++                          <p className="text-sm text-[#7a1f1f]">
++                            Abandoning removes your seal and frees the seat. No standing is added or removed.
++                          </p>
++                        )}
++                      </form>
++                    )}
++                    {claim.status === 'submitted' && (
++                      <p className="mt-3 font-semibold">
++                        Awaiting the giver's verdict — no stamp and no standing yet.
++                      </p>
++                    )}
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Verdicts owed by you ({summary?.counts.pendingMyVerification || 0})</h3>
++            <p className="mt-1 text-sm leading-6">
++              Submitted proof on quests you pinned. Verifying records the stamp and
++              adds XP standing by difficulty. No coin is paid — rewards are not open
++              yet, and legacy escrow quests are refused here rather than paid out.
++            </p>
++            {(summary?.pendingMine || []).length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#7a5a34]/50 px-4 py-5 text-sm">
++                No submitted proof awaiting your verdict.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {(summary?.pendingMine || []).map((pending) => (
++                  <li key={pending.id} className="rounded-xl border border-[#7a5a34]/30 bg-white/75 px-4 py-3 text-sm">
++                    <strong className="font-serif text-lg">{pending.questTitle}</strong>
++                    <span className="block text-xs text-[#7a5a34]">
++                      Turned in by {pending.claimantName} · submitted {fmtDate(pending.submittedAt)} ·
++                      objectives {pending.objectivesDone.length} of {pending.objectives.length} checked
++                    </span>
++                    {pending.proofSummary && (
++                      <p className="mt-2 rounded-lg bg-[#f3ead6] px-3 py-2">Proof: {pending.proofSummary}</p>
++                    )}
++                    <label className="mt-3 block"><span className={labelCls}>Verdict note</span>
++                      <input aria-label={`Verdict note for ${pending.questTitle}`} className={inputCls}
++                        value={verdictByClaim[pending.id] || ''}
++                        onChange={(e) => setVerdictByClaim((cur) => ({ ...cur, [pending.id]: e.target.value }))}
++                        placeholder="e.g. Receipt seen and signed." /></label>
++                    <div className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" className={btn} disabled={busy === `verify-${pending.id}`}
++                        aria-label={`Verify turn-in for ${pending.questTitle}`}
++                        onClick={() => void verify(pending, true)}>
++                        Verify turn-in — record stamp
++                      </button>
++                      <button type="button" className={btn} disabled={busy === `verify-${pending.id}`}
++                        aria-label={`Reject turn-in for ${pending.questTitle}`}
++                        onClick={() => void verify(pending, false)}>
++                        Reject — no standing
++                      </button>
++                    </div>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++        </div>
++      )}
++
++      {room === 'reputation' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Your standing</h3>
++            {summary ? (
++              <>
++                <p className="mt-2 font-serif text-3xl">
++                  {summary.reputation.rank} · {summary.reputation.xp} XP
++                </p>
++                <p className="mt-1 text-sm leading-6">
++                  {summary.reputation.completed} recorded turn-in{summary.reputation.completed === 1 ? '' : 's'} ·
++                  {' '}{summary.reputation.posted} quest{summary.reputation.posted === 1 ? '' : 's'} pinned ·
++                  {' '}streak {summary.reputation.streak} day{summary.reputation.streak === 1 ? '' : 's'}
++                  {summary.reputation.nextRank
++                    ? ` · ${summary.reputation.xpToNextRank} XP to ${summary.reputation.nextRank}`
++                    : ' · highest rank reached'}
++                </p>
++                <p className="mt-2 text-sm leading-6">{summary.reputation.basis}</p>
++                <p className="mt-2 text-sm">
++                  Board-wide: {summary.counts.adventurers} adventurer{summary.counts.adventurers === 1 ? '' : 's'} with
++                  recorded standing · {summary.counts.verifiedTurnIns} verified turn-ins in all ·
++                  {' '}{summary.counts.resolved} resolved quests. Other adventurers are not
++                  listed by raw account id.
++                </p>
++              </>
++            ) : (
++              <p className="mt-2 text-sm">Standing did not load — nothing invented.</p>
++            )}
++            <h4 className="mt-6 font-serif text-xl">
++              Achievements {achievements ? `(${achievements.unlockedCount} of ${achievements.totalCount} unlocked)` : ''}
++            </h4>
++            {!achievements ? (
++              <p className="mt-2 text-sm">Achievements did not load.</p>
++            ) : (
++              <>
++                {achievements.unlocked.length === 0 ? (
++                  <p className="mt-2 text-sm">
++                    None unlocked yet — the first recorded turn-in unlocks First Steps.
++                  </p>
++                ) : (
++                  <ul className="mt-3 flex flex-wrap gap-2 text-sm">
++                    {achievements.unlocked.map((a) => (
++                      <li key={a.id} className="rounded-full border border-[#2f4f2f]/40 bg-[#e6efdf] px-3 py-2">
++                        <strong>{a.name}</strong> · {a.rarity} · {fmtDate(a.unlockedAt)}
++                      </li>
++                    ))}
++                  </ul>
++                )}
++                <p className="mt-3 text-sm text-[#6b543a]">
++                  Still locked: {achievements.locked.map((a) => a.name).join(', ') || 'none'}.
++                </p>
++              </>
++            )}
++            <div className="mt-6 flex flex-wrap gap-2 border-t border-[#7a5a34]/25 pt-4">
++              <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportBoard()}>
++                Export my pinned quests JSON
++              </button>
++              <button type="button" className={btn} disabled={busy === 'import'}
++                onClick={() => importRef.current?.click()}>
++                Import Quest Board export
++              </button>
++              <input ref={importRef} type="file" accept="application/json,.json"
++                aria-label="Import Quest Board export file" className="sr-only"
++                onChange={(e) => {
++                  const file = e.target.files?.[0];
++                  e.target.value = '';
++                  if (file) void importBoard(file);
++                }} />
++            </div>
++            <p className="mt-2 text-xs leading-5 text-[#7a5a34]">
++              Export carries quests you pinned only — no coin amounts, claims, seals,
++              stamps, or standing. Import re-pins them open; acceptance and turn-in
++              exist only as recorded actions.
++            </p>
++          </div>
++          <aside className="min-w-0 space-y-4">
++            {reputationRail}
++            {turnInRail}
++          </aside>
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#2f4f2f]/40 bg-[#2f4f2f] px-4 py-3 text-white">
++        <p className="max-w-3xl text-sm font-semibold leading-6">{nextStep}</p>
++        <nav aria-label="Quest Board ecosystem" className="flex flex-wrap gap-2 text-sm">
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/society">
++            Houses in Society · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/expedition-journal">
++            Route in Expedition Journal · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/wallet">
++            Wallet · payments not open yet
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/message">
++            Party chat in Messages · link only
++          </Link>
++        </nav>
++      </div>
++      {summary && (
++        <details className="mt-3 rounded-xl border border-[#7a5a34]/35 bg-[#fbf3df]/80 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this board</summary>
++          <p className="mt-2">{summary.basis}</p>
++          <p className="mt-2">
++            Legacy wallet, escrow, and payout records from the old market surface are
++            not read or released by this board; they stay held until rewards open.
++            Planning calculators and the external bounties feed are likewise unsurfaced
++            here rather than dressed as board record.
++          </p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/quest-board.test.tsx b/concord-frontend/tests/quest-board.test.tsx
+new file mode 100644
+index 0000000000..57750cdca8
+--- /dev/null
++++ b/concord-frontend/tests/quest-board.test.tsx
+@@ -0,0 +1,162 @@
++/**
++ * The Quest Board — Quest Market redesign contract.
++ * Pins: honest empty (no invented quests/counts), rewards-not-open
++ * with no coin amounts, lane counts reconcile, objectives unchecked
++ * before recorded acceptance, seal only when sealed, stamp only
++ * when verified, standing from recorded turn-ins only.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++
++import { TownBoard } from '@/components/questmarket/TownBoard';
++
++function envelope(result: unknown) {
++  return Promise.resolve({ data: { ok: true, result, error: null } });
++}
++
++const BASIS =
++  'Rewards not open yet — no coin is paid and no coin amount is shown. ' +
++  'A wax seal appears on the card only after acceptance is recorded; ' +
++  'a turn-in stamp appears only after the poster verifies the submitted proof. ' +
++  'Standing comes from recorded turn-ins only.';
++
++const EMPTY = {
++  basis: BASIS,
++  lanes: { easy: 0, medium: 0, hard: 0, legendary: 0 },
++  counts: {
++    openQuests: 0, openBounties: 0, inProgress: 0, resolved: 0, myPosted: 0,
++    myActiveClaims: 0, pendingMyVerification: 0, guilds: 0, myGuilds: 0,
++    adventurers: 0, verifiedTurnIns: 0,
++  },
++  quests: [], myPostedQuests: [], myClaims: [], pendingMine: [], guilds: [],
++  reputation: {
++    xp: 0, rank: 'Novice', completed: 0, posted: 0, streak: 0,
++    nextRank: 'Apprentice', xpToNextRank: 100,
++    basis: 'Standing comes from recorded turn-ins only.',
++  },
++};
++
++const QUEST = {
++  id: 'q1', kind: 'quest', title: 'Deliver letters to Old Town',
++  description: 'Carry the sealed bundle to the gatehouse.',
++  objectives: ['Collect the bundle', 'Reach the gatehouse'],
++  difficulty: 'medium', tags: [], maxClaimants: 2, seatsFilled: 0,
++  status: 'open', createdAt: '2026-12-24T00:00:00Z', guildId: null,
++  giverName: 'Scribe Ana', isMine: false, myClaimId: null,
++  myClaimStatus: null, sealed: false, claimCount: 0,
++};
++
++const POPULATED = {
++  ...EMPTY,
++  lanes: { easy: 1, medium: 1, hard: 0, legendary: 0 },
++  counts: {
++    ...EMPTY.counts, openQuests: 2, openBounties: 1, adventurers: 3, verifiedTurnIns: 1,
++  },
++  quests: [
++    QUEST,
++    { ...QUEST, id: 'q2', title: 'Patrol the garden wall', difficulty: 'easy', maxClaimants: 1 },
++    { ...QUEST, id: 'q3', title: 'Gather herbs', kind: 'bounty', difficulty: 'easy' },
++  ],
++  myClaims: [{
++    id: 'c1', questId: 'q9', questTitle: 'Survey the quarry edge', questKind: 'quest',
++    difficulty: 'hard', objectives: ['Reach the quarry'], objectivesDone: [0],
++    status: 'verified', sealed: true, stamped: true,
++    proofSummary: 'Survey notes delivered.', acceptedAt: '2026-12-23T00:00:00Z',
++    submittedAt: '2026-12-23T12:00:00Z', verifiedAt: '2026-12-24T00:00:00Z',
++    verdictNote: 'Seen.',
++  }],
++  reputation: {
++    ...EMPTY.reputation, xp: 200, rank: 'Apprentice', completed: 1, posted: 0, streak: 1,
++  },
++};
++
++const ACH = {
++  unlocked: [{ id: 'first-quest', name: 'First Steps', rarity: 'Common', unlockedAt: '2026-12-24T00:00:00Z' }],
++  locked: [{ id: 'five-quests', name: 'Adventurer', rarity: 'Common' }],
++  unlockedCount: 1, totalCount: 12,
++};
++
++function install(summary: unknown) {
++  lensRunMock.mockImplementation((...args: unknown[]) => {
++    const action = typeof args[0] === 'object' && args[0] !== null
++      ? (args[0] as { action?: string }).action
++      : (args[1] as string);
++    if (action === 'board-summary') return envelope(summary);
++    if (action === 'achievementShowcase') return envelope(ACH);
++    return envelope({ note: 'done' });
++  });
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('TownBoard', () => {
++  it('EMPTY: honest board, rooms once, rewards not open, no concept inventions', async () => {
++    install(EMPTY);
++    render(<TownBoard />);
++    await waitFor(() => expect(screen.getByText(/0 open quests — showing a few per lane/i)).toBeInTheDocument());
++    expect(screen.getAllByText(/Rewards not open yet — no coin is paid/i).length).toBeGreaterThan(0);
++    expect(screen.queryByText(/205 open quests/)).not.toBeInTheDocument();
++    expect(screen.queryByText(/Millwright Jon/)).not.toBeInTheDocument();
++    expect(screen.queryByText(/1\.2 km/)).not.toBeInTheDocument();
++    for (const room of ['Quests', 'Bounties', 'Party', 'Turn-in', 'Reputation']) {
++      expect(screen.getAllByRole('tab', { name: new RegExp(`^${room}`, 'i') })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Turn-in stamp appears only after a recorded turn-in/i)).toBeInTheDocument();
++  });
++
++  it('POPULATED: lanes reconcile, card honesty, objectives unchecked before acceptance, no seal', async () => {
++    install(POPULATED);
++    render(<TownBoard />);
++    await waitFor(() =>
++      expect(screen.getByText(/Lane counts reconcile: 1 \+ 1 \+ 0 \+ 0 = 2 open quests/i))
++        .toBeInTheDocument());
++    expect(screen.getAllByText(/Reward not open yet/i).length).toBeGreaterThan(0);
++    expect(screen.getAllByText(/Standing: recorded on turn-in/i).length).toBeGreaterThan(0);
++    // Selected quest objectives exist but are disabled/unchecked pre-acceptance.
++    const objective = screen.getByLabelText(/Objective 1: Collect the bundle/i) as HTMLInputElement;
++    expect(objective.checked).toBe(false);
++    expect(objective.disabled).toBe(true);
++    expect(screen.getByText(/Objectives stay unchecked until acceptance is recorded/i)).toBeInTheDocument();
++    expect(screen.queryByLabelText(/Wax seal — acceptance recorded/i)).not.toBeInTheDocument();
++    expect(screen.getByRole('button', { name: /Accept quest/i })).toBeEnabled();
++    // No coin amount anywhere on cards.
++    expect(screen.queryByText(/\b\d+\s*(QC|CC|coin)\b/i)).not.toBeInTheDocument();
++  });
++
++  it('TURN-IN + REPUTATION: stamp only on verified claim, standing from turn-ins', async () => {
++    install(POPULATED);
++    render(<TownBoard />);
++    await waitFor(() => expect(screen.getAllByText(/Deliver letters to Old Town/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^turn-in/i }));
++    await waitFor(() => expect(screen.getByText(/Survey the quarry edge/i)).toBeInTheDocument());
++    expect(screen.getByLabelText(/Turn-in stamp recorded/i)).toBeInTheDocument();
++    expect(screen.getByText(/No submitted proof awaiting your verdict/i)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('tab', { name: /^reputation/i }));
++    await waitFor(() => expect(screen.getAllByText(/Apprentice · 200 XP/i).length).toBeGreaterThan(0));
++    expect(screen.getAllByText(/1 recorded turn-in/i).length).toBeGreaterThan(0);
++    expect(screen.getAllByText(/Standing comes from recorded turn-ins only/i).length).toBeGreaterThan(0);
++    expect(screen.getByText(/First Steps/i)).toBeInTheDocument();
++  });
++
++  it('BOUNTIES + PARTY: bounty lane separate, guild empty honest, no invented roles', async () => {
++    install(POPULATED);
++    render(<TownBoard />);
++    await waitFor(() => expect(screen.getAllByText(/Deliver letters to Old Town/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^bounties/i }));
++    await waitFor(() => expect(screen.getByText(/1 open bounties — showing a few per lane/i)).toBeInTheDocument());
++    expect(screen.getAllByText(/Gather herbs/i).length).toBeGreaterThan(0);
++    fireEvent.click(screen.getByRole('tab', { name: /^party/i }));
++    await waitFor(() => expect(screen.getByText(/No guilds founded yet/i)).toBeInTheDocument());
++    expect(screen.getByText(/never invented Tank\/Healer counts/i)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/questmarket.md b/docs/lens-dossiers/questmarket.md
+index 3769dde84e..5969329829 100644
+--- a/docs/lens-dossiers/questmarket.md
++++ b/docs/lens-dossiers/questmarket.md
+@@ -1,53 +1,180 @@
+-# Lens Dossier — Questmarket
++# Lens dossier — Quest Market (The Quest Board)
+ 
+-_Walked live 2026-11-29 as builder05 (member) on the live build (frontend 9ff75eadd2, backend 8d54173acb). CB-1451 tickets on this lens: FIX-questmarket-003, FIX-questmarket-007, FIX-questmarket-009 — all VERIFIED WORKING; this dossier closes the lens for CB-1451._
++Redesign: The Quest Board, approved Ramaj 2026-12-22 13:06 ET
++(concept `concept-questboard.webp` in the approved-looks package;
++binary not in branch, Claude to attach/include in PR). Local held
++build 2026-12-24 on main `8b5226fda`. **Not ready** until push
++choice after Home/stack clears, Ramaj merges/deploys, and an
++independent live second walk passes (desktop + fresh-load 390px).
+ 
+ ## 1. Purpose
+ 
+-A quest board where members post tasks ("quests") for Quest Credits (QC), and other members accept, complete, and get them verified through an escrow lifecycle (accept → submit → verify). QC is local to Questmarket — the lens states plainly it is "not Concord Coin". Around the board sit reputation, achievements, guilds, and a planner.
++A wooden town board of pinned quests and bounties by difficulty:
++pin a quest with objectives and party size, accept to seal, check
++objectives on your recorded claim, turn in proof, and the giver's
++verdict records the stamp and XP standing. **Rewards are not open
++yet — no coin is paid and no coin amount is shown anywhere.**
++Standing comes from recorded turn-ins only. The legacy QC
++wallet/escrow/payout substrate from the old market surface still
++exists in the domain but is neither surfaced nor released by this
++board; it stays held until Ramaj's fee ruling.
+ 
+ ## 2. Layout map
+ 
+-- **Lens header**: title "Questmarket" with a "Live" indicator; "Export" button (top right); "Lens tools" icon button.
+-- **Tabs** (main navigation, all buttons): Quest Board · My Claims · Verify · Bounties · Achievements · Leaderboard · Economy · Guilds · Planner.
+-- **Stats strip** (top of the Quest Board view): Available Quest Credits (balance, QC) · In Escrow · Total · Open · To Verify · Escrowed · Paid Out · Guilds — each a labelled count.
+-- **Recent Escrow Ledger**: a list under the stats strip showing recent escrow movements (escrow lock / escrow refund), each with a QC amount and a time.
+-- **Filter bar**: free-text search input · difficulty select (All difficulty / Easy / Medium / Hard / Legendary) · status select (All status / Open / In Progress / Resolved / Cancelled) · tag select (populated from live quest tags) · reward range input · sort select (Recent / Reward / Difficulty) · "Mine" toggle button · **"Post Quest" button** (opens the quest-posting flow).
+-- **Quest list**: cards, one per quest, each showing title, description, difficulty, status, claim count (e.g. 0/1 claimed), reward (QC), author, date, and — on open quests — an **"Accept" button**.
+-- **"Post a quest" button**: a second, larger create control rendered beside the quest list below the filter bar.
+-- Standard shell furniture: marketplace workspace nav (Marketplace · Auction House · Retail · Black Market · Sponsorship · Marketing · Real Estate · Housing · Questmarket), sidebar, search, notifications, theme switch, user menu, cookie notice.
+-
+-## 3. Data
+-
+-- **Currency**: Quest Credits (QC), lens-local, explicitly not Concord Coin. Walk-time stats: balance 1,000 QC (the fresh member's starting balance), Total 33 quests, Open 9, To Verify 1, Escrowed 81 QC, Paid Out 110 QC, Guilds 3.
+-- **Quest records** (as rendered): title, description, difficulty (easy/medium/hard/legendary), status (open / in progress / resolved / cancelled), claimed count vs cap, reward in QC, author username, creation date, tags.
+-- **Escrow ledger entries**: kind (escrow lock / escrow refund), QC amount, timestamp.
+-- **Session/API**: the lens loads under a member session (`/api/auth/me` returned 200 for the walking account). The page rendered with zero console or page errors. Specific quest/escrow API routes were not probed in this walk — the data above is what the lens itself displays.
++Thin page shell (`app/lenses/questmarket/page.tsx`): LensShell,
++DepthBadge, CrossLensRecentsPanel, room hotkeys 1–5. Board:
++`components/questmarket/TownBoard.tsx` — wooden board, parchment
++pinned cards, sealing-wax-red sole primary (Accept quest).
++
++Rooms once: **Quests · Bounties · Party · Turn-in · Reputation**.
++
++- **Quests / Bounties**: four difficulty lanes (Easy · Moderate ·
++  Hard · Legendary) with aggregate counts that reconcile (lane sum
++  = open total, printed), 3 cards per lane + exact "+N more —
++  search to narrow", search + Solo/Party filters, pin-a-quest/
++  bounty form (title, description, objectives one per line,
++  difficulty, party size; no coin amount), pinned-by-you list with
++  select/file-to-Docs. Right rail: selected quest (objectives
++  unchecked/disabled before recorded acceptance, party fit as
++  seats filled from recorded claims, Accept quest, dashed seal
++  circle → wax seal after acceptance, own-quest file/take-down
++  with arm/confirm), Turn-in rail (ready/awaiting/stamped counts,
++  dashed stamp area), Reputation rail (own standing + guild
++  aggregate bars). Header chip "Rewards not open yet — no coin is
++  paid" with open/in-progress/resolved counts.
++- **Party**: guilds aggregate with search count of total, member
++  counts, recorded guild turn-ins, join/leave, found-a-guild form,
++  your live party seats. No role roster exists, so no
++  Tank/Healer fit is invented; party chat link-only.
++- **Turn-in**: your claims (seal/stamp state, objectives, proof
++  form, abandon arm/confirm, awaiting-verdict honesty) and
++  verdicts owed by you (claimant label, proof, objectives checked,
++  verdict note, verify/reject). Submitted is not stamped; standing
++  adds nothing until verified.
++- **Reputation**: own rank/XP/completed/posted/streak/next rank
++  with basis (XP by difficulty easy 25, medium 75, hard 200,
++  legendary 600), board-wide adventurer/verified-turn-in aggregates
++  (no raw account ids listed), achievements unlocked/locked,
++  export/import of pinned quests.
++- Next-step bar; ecosystem links link-only labelled (Society,
++  Expedition Journal, Wallet payments not open yet, Messages);
++  basis-and-limits disclosure naming held legacy substrate.
++
++## 3. Data and substrate
++
++Domain `server/domains/questmarket.js` (registered in
++`server/domains/index.js`, untouched). Existing lifecycle preserved
++and wired: `postQuest` (now stores objectives), `cancelQuest`,
++`updateQuest`, `listQuests`, `acceptQuest` (own-quest refused,
++capacity, one live claim), `submitProof`, `verifyClaim`
++(poster-only, XP/reputation/guild contribution/achievements),
++`abandonClaim`, `myClaims`, `questClaims`, `myReputation`,
++`reputationBoard` (aggregate only on board; raw ids not listed),
++`achievementShowcase`, guilds `createGuild`/`joinGuild`/
++`leaveGuild`/`listGuilds`/`guildDetail`, `marketStats` counts via
++board summary.
++
++New board macros: `board-summary` (basis, difficulty lanes,
++counts, open/in-progress quest views with giver labels/seats/seal
++state, my posted, my claims with sealed/stamped, pending verdicts,
++guilds aggregate, reputation with basis — no reward/wallet/escrow
++fields, no raw user ids), `board-post` (forces reward 0, refuses
++reward input, objectives), `objective-toggle` (claimant-only, live
++claim, index validated), `board-export`/`board-import` (kind
++`concord-quest-board`, pinned quests only, rewards stripped,
++dedupe by title+createdAt, claims/standing never imported, wrong
++kind refused), `quest-to-docs` (giver-only, dedupe by title,
++blocks carry objectives + rewards-not-open basis). `verifyClaim`
++gains a `rewardsNotOpen` guard: board verdicts on legacy escrow
++quests are refused rather than releasing payout.
++
++Unsurfaced named, do-not-rewire without fee ruling: `walletGet`,
++escrow/payout amounts, `rewardEconomics`, `balanceDifficulty`,
++`leaderboardRank`, `achievementUnlock` planner calculators,
++`guildScore`, external GitHub bounties feed; old panels
++(MarketHeader, QuestBoard, MyClaimsPanel, VerifyQueue,
++RewardsPanel, GuildsPanel, LeaderboardPanel, ReputationCard,
++AchievementShowcase, BountiesFeed, PlanningTools) unmounted, not
++deleted — deletion owed after import check. No place/distance/
++duration/role substrate exists; none is invented. Guild-bound
++posting exists in substrate; board form does not bind guild yet.
+ 
+ ## 4. Core actions
+ 
+-- **Browse and filter the quest board** — WORKING (walked 2026-11-29: list renders, filters and sort present and populated from live data, cards legible).
+-- **Read the escrow ledger and lens stats** — WORKING (walked: ledger entries and all stat counts render with real values).
+-- **Post a quest** — CONTROL PRESENT, FLOW NOT EXERCISED in this walk (two create controls on the main view: "Post Quest" in the filter bar and "Post a quest" beside the list; posting was not executed under the money-OFF walk discipline).
+-- **Accept a quest** — CONTROL PRESENT, FLOW NOT EXERCISED (an "Accept" button renders on every open card — 11 on the walked view; accepting commits the member into the escrow lifecycle and was not executed in this walk).
+-- **Track claims / verify submissions** — SURFACES PRESENT (My Claims and Verify tabs render in the tab bar; not exercised in this walk).
+-
+-## 5. Check specs
+-
+-- CS-questmarket-fix-questmarket-003 — route /lenses/questmarket; the lens loads clean as a member and renders tabs, stats, ledger, filters, and legible quest cards (filed with FIX-questmarket-003, VERIFIED).
+-- CS-questmarket-fix-questmarket-007 — route /lenses/questmarket; controls "Post Quest" / "Post a quest" present on the main view; no "Feed" control exists on the lens (filed with FIX-questmarket-007, VERIFIED).
+-- CS-questmarket-fix-questmarket-009 — route /lenses/questmarket; the "Post a quest" button and the Recent Escrow Ledger block have disjoint bounding boxes and both render fully legibly (filed with FIX-questmarket-009, VERIFIED).
+-
+-## 6. Known gaps
+-
+-- No open CB-1451 tickets remain on this lens.
+-- The posting and accept flows were observed at the control level only; their end-to-end exercise (post → accept → submit → verify with QC moving through escrow) has not been walked by a builder under the money-OFF discipline and remains unverified end-to-end.
+-- The live board carries many leftover QA/harness quests from earlier test passes (harness-value titles and tags); they are data litter, not defects, and they populate the tag filter with raw test values.
++Pin quest/bounty (no coin) → another adventurer accepts (seal
++records, quest leaves open lanes) → objectives check on the claim
++→ submit proof (awaiting, not stamped) → giver verifies (stamp +
++XP standing) or rejects (no standing, quest reopens if idle) →
++guild found/join/leave → file pinned quest to Docs (counted
++transfer, deduped) → export/import pinned quests (deduped, claims
++never imported).
++
++## 5. Check specs (honesty pins)
++
++`server/tests/questmarket-quest-board-honesty.test.js` (11 pins,
++pins-first 0/11 → 11/11): empty basis/lanes reconcile; board-post
++forces reward 0 and refuses reward input, objectives trimmed;
++own-accept refused, accepted leaves open lanes, sealed not
++stamped; objective-toggle claimant-only/index-validated; verify
++before proof refused, submitted not stamped/completed 0, verified
++payout 0 + XP 75 + completed 1; rejected earns nothing and quest
++reopens; legacy escrow board-verify refused with status unchanged;
++bounties separate, lane sum = open quests; guild aggregate without
++raw user ids; export strips rewards, import dedupes and never
++imports claims; quest-to-docs giver-only, basis blocks, dedupe.
++
++Frontend `tests/quest-board.test.tsx` (4): honest empty rooms
++once/no concept inventions, populated lane reconciliation + card
++honesty + objectives disabled pre-acceptance + no seal + no coin
++amounts, turn-in stamp + reputation standing, bounties/party
++honesty. No pre-existing questmarket page tests existed.
++
++Proof (2026-12-24, TEST giver/taker accounts): exact-final walk
++**19/19**, errors=[] — rooms/rewards chip → pin quest (own-accept
++refused, objectives disabled) → pin bounty → found guild → taker
++search/objectives disabled/no seal → accept seal + seats →
++objectives check → submit proof awaiting not stamped → reputation
++zero → giver verdict stamp + 75 XP no coin → taker standing +
++First Steps + stamp + verdict note → guild join 2 members → Docs
++transfer verified receiving + deduped → export verified (no
++rewards/claims) → import deduped → ecosystem link-only →
++fresh-load true-390 all 5 rooms overflow 0. Server **49/49**
++(10 suites: board honesty 11 + domain parity + export provider +
++post-escape). Frontend **4/4**. ESLint 0 errors/2 warnings.
++Screenshots + side-by-side + critique in `~/workspace/quest-build/`.
++
++## 6. Known gaps and held items
++
++- Manifest/Home label/tier/icon held; no shared menu/top/Home/
++  manifest/hooks touched; no new font. Concept binary not in
++  branch; Claude to attach in PR.
++- Rewards/wallet/escrow/payout held until fee ruling; legacy
++  escrow quests can be seen as cards with "Reward not open yet"
++  but board turn-in refuses to release payout — operator path for
++  legacy escrow is a Claude/Ramaj decision, named not hidden.
++- Old panels unmounted deletion owed; planning calculators,
++  leaderboard-by-account, external bounties feed unsurfaced.
++- No place/distance/duration/roles; guild-bound posting unbuilt
++  in board form; party chat link-only.
++- Shared board state by design; exact shared counts not asserted
++  in walk (unique TEST titles, relative assertions).
+ 
+ ## 7. Redesign notes
+ 
+-_No visual decisions here — look and feel is Ramaj's call._
+-
+-- Two create controls with near-identical labels ("Post Quest" in the filter bar, "Post a quest" beside the list) do the same job from two places; a first-time user has no way to know they are the same action.
+-- The tag filter exposes raw internal test tags, which reads as noise next to the otherwise plain-language filters.
+-- The stats strip mixes balances (QC available, escrowed, paid out) with counts (quests open, guilds) in one undifferentiated row; the escrow ledger sits directly under it, so the money story of the lens is present but takes work to read.
++Town-board identity distinct from Ledger's bound book and
++Expedition's field journal by difficulty lanes of pinned cards +
++seal/stamp state objects. Concept inventions not reproduced:
++wordmark, invented names/places/distances/times/counts, checked
++objective before acceptance, quest in two states, role-fit math,
++standing dots/avatars, level lanes (difficulty lanes instead),
++near-me/short filters. See `~/workspace/quest-build/CONCEPT-CRITIQUE.md`.
++
++## 8. Product Standard classification
++
++Stands alone: a quest board whose seals, stamps, seats, lane
++counts, guild membership, and standing are all recorded actions
++with printed basis; rewards honestly not open with no coin
++amounts; empty states honest; one counted ecosystem transfer
++(Docs) verified and deduped, rest link-only. Classification:
++**complete local held build, Not ready** — pending Home/manifest
++pass, merge/deploy by Ramaj, independent live second walk.
+diff --git a/docs/lens-handoffs/quest-handoff.md b/docs/lens-handoffs/quest-handoff.md
+new file mode 100644
+index 0000000000..830f90f1e1
+--- /dev/null
++++ b/docs/lens-handoffs/quest-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Quest · The Quest Board (`redesign/quest`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Quest
++- GitHub branch: `redesign/quest` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `ddc2245f2fc2a1491998cf9bb36a4d1f10526b1c`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/questmarket/APPROVED-LOOK.md`
++- Concept picture: `concept-questboard.webp` in `~/workspace/lens-redesign/questmarket/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/quest-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/questmarket/page.tsx` (M)
++- `concord-frontend/components/questmarket/TownBoard.tsx` (A)
++- `concord-frontend/tests/quest-board.test.tsx` (A)
++- `docs/lens-dossiers/questmarket.md` (M)
++- `server/domains/questmarket.js` (M)
++- `server/tests/questmarket-quest-board-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/quest-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Quest — The Quest Board (2026-12-24)
++- Branch `local/quest-held-20261224`, head `ddc2245f2f`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- Approved The Quest Board Ramaj 2026-12-22 13:06 ET. Rooms Quests · Bounties · Party · Turn-in · Reputation. 6 files: questmarket page thin shell (room hotkeys 1–5, DepthBadge/CrossLensRecents), `TownBoard.tsx` 1,124 lines, board test (4; no pre-existing page tests), domain additions, honesty test (11 pins, pins-first 0/11), dossier rewritten 8 sections. No shared menu/top/Home/manifest; no new font; money off — rewards not open yet.
++- Substrate: full existing lifecycle wired (post/cancel/update/list/accept/submit/verify/abandon/myClaims/questClaims/reputation/achievements/guilds); postQuest now stores objectives. New board-summary (lanes/counts/views/seal-stamp/guilds/reputation basis, no reward/wallet/escrow fields, no raw user ids), board-post (forces reward 0, refuses reward input), objective-toggle (claimant-only), board-export/import (pinned quests only, rewards stripped, claims/standing never imported), quest-to-docs; verifyClaim rewardsNotOpen guard refuses legacy escrow payout from board. Unsurfaced named do-not-rewire: walletGet/escrow/payout amounts, rewardEconomics/balanceDifficulty/leaderboardRank/achievementUnlock/guildScore calculators, external GitHub bounties feed; old panels unmounted not deleted (MarketHeader/QuestBoard/MyClaims/VerifyQueue/Rewards/Guilds/Leaderboard/ReputationCard/AchievementShowcase/BountiesFeed/PlanningTools), deletion owed after import check; no place/distance/duration/role substrate; guild-bound posting not in board form.
++- Honesty: no coin amounts anywhere, header chip rewards not open; seal only after recorded acceptance (own-accept refused, capacity seats from recorded claims); objectives unchecked/disabled before acceptance, check only on own live claim; one state per quest (accepted leaves open lanes); submitted is not stamped, standing/XP only on poster-verified turn-in (75 XP medium walked), rejected earns nothing and reopens; lane counts reconcile printed, showing/+N exact from filtered pool; party fit seats filled, no invented roles; reputation aggregate without raw ids. Concept inventions not reproduced: wordmark, invented names/places/distances/times/counts/reputation numbers, pre-checked objective, quest in two states, role-fit math, standing dots/avatars, level lanes (difficulty lanes), near-me/short filters (absence named).
++- Ecosystem: Docs pinned-quest counted transfer verified receiving blocks (objectives + rewards-not-open basis), deduped by title; Society/Expedition/Messages link-only, Wallet payments not open; export download content-verified (kind, no reward fields, provenance), import deduped.
++- Proof exact-final two-account TEST walk **19/19** giver `giver7283325` taker `taker7283325`, errors=[] — rooms/rewards chip/no coin amounts → pin quest own-accept refused objectives disabled → pin bounty → found guild → taker search narrows objectives disabled no seal → accept seal seats 1 of 2 → objectives check 2 of 2 → submit proof awaiting not stamped → reputation zero → giver verdict stamp 75 XP no coin → taker standing First Steps stamp verdict note → guild join 2 members → Docs verified/deduped → export verified → import deduped → ecosystem link-only → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected. Polish: optimistic objective checkboxes with rollback (walk-caught lag), room-correct selected rail; exact-final rewalk after polish.
++- Tests: server **49/49**, 10 suites (board honesty 11 + domain parity + export provider + post-escape); frontend **4/4**, 1 file; ESLint 0 errors/2 warnings; full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; legacy escrow operator path is Ramaj/Claude decision (board refuses payout, named); old-panel deletion owed; calculators/feed/leaderboard-by-account unsurfaced; guild-bound posting unbuilt in form; shared board state, exact shared counts not asserted. Evidence `~/workspace/quest-build/` screenshots 00 side-by-side + 01–08 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **48 of 50 done, 2 remaining**. Next: **Society**.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Quest: The Quest Board (held redesign, money off)`
++
++Body outline:
++- One app: Quest redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/questmarket.js b/server/domains/questmarket.js
+index 4b795f6842..2f8581ff9f 100644
+--- a/server/domains/questmarket.js
++++ b/server/domains/questmarket.js
+@@ -492,7 +492,7 @@ export default function registerQuestmarketActions(registerLensAction) {
+   // Posting a bounty locks the reward CC in escrow. Posting a quest with
+   // reward 0 escrows nothing.
+ 
+-  registerLensAction("questmarket", "postQuest", (ctx, _artifact, params = {}) => {
++  function postQuestImpl(ctx, params = {}) {
+   try {
+     const s = qmState();
+     if (!s) return { ok: false, error: "STATE unavailable" };
+@@ -528,6 +528,9 @@ export default function registerQuestmarketActions(registerLensAction) {
+     const quest = {
+       id, kind, title,
+       description: String(params.description || "").slice(0, 2000),
++      objectives: Array.isArray(params.objectives)
++        ? params.objectives.map((o) => String(o).trim().slice(0, 160)).filter(Boolean).slice(0, 8)
++        : [],
+       reward, difficulty, tags, maxClaimants,
+       poster: userId,
+       status: "open",          // open | in_progress | resolved | cancelled
+@@ -546,7 +549,22 @@ export default function registerQuestmarketActions(registerLensAction) {
+     qmSave();
+     return { ok: true, result: { quest, walletBalance: w.balance, escrowed: w.escrowed } };
+     } catch (e) { return handlerFailure(e); }
+-});
++  }
++  registerLensAction("questmarket", "postQuest", (ctx, _artifact, params = {}) => postQuestImpl(ctx, params));
++
++  // Quest Board posting: rewards are not open yet (approved look,
++  // Ramaj 2026-12-22) — board posts carry no coin, no escrow, and a
++  // reward in the input is refused rather than silently dropped.
++  registerLensAction("questmarket", "board-post", (ctx, _artifact, params = {}) => {
++    if (params.reward !== undefined && params.reward !== null
++      && String(params.reward).trim() !== "" && Number(params.reward) !== 0) {
++      return { ok: false, error: "rewards are not open yet — board quests carry no coin amount" };
++    }
++    const r = postQuestImpl(ctx, { ...params, reward: 0 });
++    if (!r.ok) return r;
++    const { walletBalance, escrowed, ...rest } = r.result;
++    return { ok: true, result: { ...rest, note: "Posted to the board. Reward not open yet — no coin is paid; standing is recorded on turn-in." } };
++  });
+ 
+   registerLensAction("questmarket", "cancelQuest", (ctx, _artifact, params = {}) => {
+     const s = qmState();
+@@ -682,6 +700,7 @@ export default function registerQuestmarketActions(registerLensAction) {
+     const claim = {
+       id, questId: quest.id, claimant: userId,
+       status: "accepted",      // accepted | submitted | verified | rejected | abandoned
++      objectivesDone: [],
+       proof: null,
+       acceptedAt: qmNow(),
+       submittedAt: null,
+@@ -731,6 +750,9 @@ export default function registerQuestmarketActions(registerLensAction) {
+     const quest = s.quests.get(claim.questId);
+     if (!quest) return { ok: false, error: "quest not found" };
+     if (quest.poster !== userId) return { ok: false, error: "only the quest poster can verify" };
++    if (params.rewardsNotOpen === true && quest.reward > 0 && !quest.escrowReleased) {
++      return { ok: false, error: "rewards are not open yet — this legacy quest carries escrow, so board turn-in cannot release a payout" };
++    }
+     if (claim.status !== "submitted") {
+       return { ok: false, error: `cannot verify — claim is ${claim.status}` };
+     }
+@@ -1119,4 +1141,262 @@ export default function registerQuestmarketActions(registerLensAction) {
+     };
+     } catch (e) { return handlerFailure(e); }
+ });
++
++  // ── Quest Board (approved redesign) ──
++  // Rewards not open: board surfaces never read wallet/escrow/payout
++  // amounts. Seal = recorded acceptance; stamp = recorded verified
++  // turn-in; standing from recorded turn-ins only.
++  const BOARD_BASIS = "Rewards not open yet — no coin is paid and no coin amount is shown. "
++    + "A wax seal appears on the card only after acceptance is recorded; "
++    + "a turn-in stamp appears only after the poster verifies the submitted proof. "
++    + "Standing comes from recorded turn-ins only. A quest lives in one state only: "
++    + "open, in progress, resolved, or cancelled.";
++  function boardQuestView(s, q, userId, label) {
++    const active = q.claims.map((cid) => s.claims.get(cid))
++      .filter((c) => c && (c.status === "accepted" || c.status === "submitted"));
++    const mine = q.claims.map((cid) => s.claims.get(cid))
++      .find((c) => c && c.claimant === userId && c.status !== "rejected" && c.status !== "abandoned");
++    return {
++      id: q.id, kind: q.kind, title: q.title, description: q.description,
++      objectives: Array.isArray(q.objectives) ? q.objectives : [],
++      difficulty: q.difficulty, tags: q.tags || [],
++      maxClaimants: q.maxClaimants, seatsFilled: active.length,
++      status: q.status, createdAt: q.createdAt, guildId: q.guildId || null,
++      giverName: label(q.poster), isMine: q.poster === userId,
++      myClaimId: mine ? mine.id : null,
++      myClaimStatus: mine ? mine.status : null,
++      sealed: Boolean(mine),
++      claimCount: q.claims.length,
++    };
++  }
++  registerLensAction("questmarket", "board-summary", (ctx, _artifact, _params = {}) => {
++    const s = qmState();
++    if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = qmActor(ctx);
++    const label = qmLabels(ctx, userId);
++    const quests = Array.from(s.quests.values());
++    const openQuests = quests.filter((q) => q.kind !== "bounty" && q.status === "open");
++    const lanes = { easy: 0, medium: 0, hard: 0, legendary: 0 };
++    for (const q of openQuests) if (lanes[q.difficulty] !== undefined) lanes[q.difficulty] += 1;
++    const myClaims = Array.from(s.claims.values())
++      .filter((c) => c.claimant === userId)
++      .sort((a, b) => new Date(b.acceptedAt) - new Date(a.acceptedAt))
++      .map((c) => {
++        const q = s.quests.get(c.questId);
++        return {
++          id: c.id, questId: c.questId,
++          questTitle: q ? q.title : "(deleted)",
++          questKind: q ? q.kind : "quest",
++          difficulty: q ? q.difficulty : null,
++          objectives: q && Array.isArray(q.objectives) ? q.objectives : [],
++          objectivesDone: Array.isArray(c.objectivesDone) ? c.objectivesDone : [],
++          status: c.status,
++          sealed: c.status !== "rejected" && c.status !== "abandoned",
++          stamped: c.status === "verified",
++          proofSummary: c.proof ? c.proof.summary : null,
++          acceptedAt: c.acceptedAt, submittedAt: c.submittedAt,
++          verifiedAt: c.verifiedAt, verdictNote: c.verdictNote,
++        };
++      });
++    const pendingMine = Array.from(s.claims.values()).filter((c) => {
++      if (c.status !== "submitted") return false;
++      const q = s.quests.get(c.questId);
++      return Boolean(q && q.poster === userId);
++    }).map((c) => {
++      const q = s.quests.get(c.questId);
++      return {
++        id: c.id, questId: c.questId, questTitle: q.title,
++        claimantName: label(c.claimant),
++        proofSummary: c.proof ? c.proof.summary : null,
++        submittedAt: c.submittedAt,
++        objectives: Array.isArray(q.objectives) ? q.objectives : [],
++        objectivesDone: Array.isArray(c.objectivesDone) ? c.objectivesDone : [],
++      };
++    });
++    const rep = qmRep(s, userId);
++    const next = nextRank(rep.xp);
++    const guilds = Array.from(s.guilds.values()).map((g) => {
++      const members = s.guildMembers.get(g.id) || new Map();
++      return {
++        id: g.id, name: g.name, description: g.description,
++        memberCount: members.size, isMember: members.has(userId),
++        myRole: members.get(userId)?.role || null,
++        questsCompleted: g.questsCompleted || 0,
++        createdAt: g.createdAt,
++      };
++    }).sort((a, b) => b.memberCount - a.memberCount);
++    return {
++      ok: true,
++      result: {
++        basis: BOARD_BASIS,
++        lanes,
++        counts: {
++          openQuests: openQuests.length,
++          openBounties: quests.filter((q) => q.kind === "bounty" && q.status === "open").length,
++          inProgress: quests.filter((q) => q.status === "in_progress").length,
++          resolved: quests.filter((q) => q.status === "resolved").length,
++          myPosted: quests.filter((q) => q.poster === userId).length,
++          myActiveClaims: myClaims.filter((c) => c.status === "accepted" || c.status === "submitted").length,
++          pendingMyVerification: pendingMine.length,
++          guilds: guilds.length,
++          myGuilds: guilds.filter((g) => g.isMember).length,
++          adventurers: s.reputation.size,
++          verifiedTurnIns: Array.from(s.claims.values()).filter((c) => c.status === "verified").length,
++        },
++        quests: quests
++          .filter((q) => q.status === "open" || q.status === "in_progress")
++          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
++          .map((q) => boardQuestView(s, q, userId, label)),
++        myPostedQuests: quests.filter((q) => q.poster === userId)
++          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
++          .map((q) => boardQuestView(s, q, userId, label)),
++        myClaims,
++        pendingMine,
++        guilds,
++        reputation: {
++          xp: rep.xp, rank: rep.rank, completed: rep.completed,
++          posted: rep.posted, streak: rep.streak,
++          nextRank: next ? next.name : null,
++          xpToNextRank: next ? next.min - rep.xp : 0,
++          basis: "Standing comes from recorded turn-ins only — verified claims add XP by difficulty (easy 25, medium 75, hard 200, legendary 600); rejected or abandoned claims add nothing.",
++        },
++      },
++    };
++  });
++
++  registerLensAction("questmarket", "objective-toggle", (ctx, _artifact, params = {}) => {
++    const s = qmState();
++    if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = qmActor(ctx);
++    const claim = s.claims.get(String(params.claimId || ""));
++    if (!claim) return { ok: false, error: "claim not found — objectives check only after acceptance is recorded" };
++    if (claim.claimant !== userId) return { ok: false, error: "not your claim" };
++    if (claim.status !== "accepted" && claim.status !== "submitted") {
++      return { ok: false, error: `objectives are closed — claim is ${claim.status}` };
++    }
++    const quest = s.quests.get(claim.questId);
++    const objectives = quest && Array.isArray(quest.objectives) ? quest.objectives : [];
++    const index = Number(params.index);
++    if (!Number.isInteger(index) || index < 0 || index >= objectives.length) {
++      return { ok: false, error: "objective index out of range" };
++    }
++    if (!Array.isArray(claim.objectivesDone)) claim.objectivesDone = [];
++    claim.objectivesDone = claim.objectivesDone.includes(index)
++      ? claim.objectivesDone.filter((i) => i !== index)
++      : [...claim.objectivesDone, index].sort((a, b) => a - b);
++    qmSave();
++    return {
++      ok: true,
++      result: {
++        claimId: claim.id, objectivesDone: claim.objectivesDone,
++        note: `${claim.objectivesDone.length} of ${objectives.length} objectives checked on your recorded claim.`,
++      },
++    };
++  });
++
++  registerLensAction("questmarket", "board-export", (ctx, _artifact, _params = {}) => {
++    const s = qmState();
++    if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = qmActor(ctx);
++    const quests = Array.from(s.quests.values())
++      .filter((q) => q.poster === userId)
++      .map((q) => ({
++        title: q.title, description: q.description,
++        objectives: Array.isArray(q.objectives) ? q.objectives : [],
++        kind: q.kind, difficulty: q.difficulty, tags: q.tags || [],
++        maxClaimants: q.maxClaimants, status: q.status, createdAt: q.createdAt,
++      }));
++    return {
++      ok: true,
++      result: {
++        kind: "concord-quest-board",
++        version: 1,
++        exportedAt: qmNow(),
++        provenance: "Quest Board export of quests you posted. Rewards not open yet — no coin amounts, wallet, or escrow records are included. Claims and standing are not exported: acceptance and turn-in stamps exist only as recorded actions on the board.",
++        records: { quests },
++      },
++    };
++  });
++
++  registerLensAction("questmarket", "board-import", (ctx, _artifact, params = {}) => {
++    const s = qmState();
++    if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = qmActor(ctx);
++    const payload = params.payload || params.data;
++    if (!payload || payload.kind !== "concord-quest-board") {
++      return { ok: false, error: "not a Quest Board export — nothing was imported" };
++    }
++    const rows = Array.isArray(payload.records?.quests) ? payload.records.quests : [];
++    let added = 0, deduped = 0;
++    for (const row of rows.slice(0, 200)) {
++      const title = String(row?.title || "").trim();
++      if (!title) { deduped += 1; continue; }
++      const exists = Array.from(s.quests.values()).some((q) =>
++        q.poster === userId && q.title === title && q.createdAt === row.createdAt);
++      if (exists) { deduped += 1; continue; }
++      const r = postQuestImpl(ctx, {
++        title,
++        description: row.description || "",
++        objectives: Array.isArray(row.objectives) ? row.objectives : [],
++        kind: row.kind === "bounty" ? "bounty" : "quest",
++        difficulty: row.difficulty,
++        tags: Array.isArray(row.tags) ? row.tags : [],
++        maxClaimants: row.maxClaimants,
++        reward: 0,
++      });
++      if (r.ok) {
++        // Preserve original posted date so re-import dedupes.
++        if (row.createdAt) r.result.quest.createdAt = String(row.createdAt);
++        added += 1;
++      } else deduped += 1;
++    }
++    qmSave();
++    return {
++      ok: true,
++      result: {
++        added, deduped,
++        note: added
++          ? `Imported ${added} quest(s) as open board posts with no coin amount; ${deduped} already present (deduped). Claims and standing were not imported.`
++          : "Nothing added — every quest was already present (deduped), nothing overwritten. Claims and standing were not imported.",
++      },
++    };
++  });
++
++  registerLensAction("questmarket", "quest-to-docs", async (ctx, _artifact, params = {}) => {
++    const s = qmState();
++    if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = qmActor(ctx);
++    const quest = s.quests.get(String(params.questId || ""));
++    if (!quest) return { ok: false, error: "quest not found" };
++    if (quest.poster !== userId) return { ok: false, error: "only the quest giver can file this quest to Docs" };
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Quest Board — ${quest.title}`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title)
++      : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id, note: "Already in Docs — second send created nothing (deduped by title)." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const objectives = Array.isArray(quest.objectives) ? quest.objectives : [];
++    const blocks = [
++      `Quest Board ${quest.kind}: ${quest.title}. ${quest.description || ""} Difficulty: ${quest.difficulty}. Party size up to ${quest.maxClaimants}. Status when filed: ${quest.status}. Objectives: ${objectives.length ? objectives.join("; ") : "none listed"}.`,
++      "Basis: Reward not open yet — no coin is paid and no coin amount exists on this quest. A wax seal appears only after acceptance is recorded; a turn-in stamp only after the giver verifies submitted proof. Standing comes from recorded turn-ins only. This Docs page is a snapshot; the board record stays the source.",
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId, note: "Quest filed to Docs with rewards-not-open basis." } };
++  });
+ }
+diff --git a/server/tests/questmarket-quest-board-honesty.test.js b/server/tests/questmarket-quest-board-honesty.test.js
+new file mode 100644
+index 0000000000..19947c3857
+--- /dev/null
++++ b/server/tests/questmarket-quest-board-honesty.test.js
+@@ -0,0 +1,201 @@
++// Quest Board honesty pins — rewards not open, seal/stamp only on
++// recorded acceptance/turn-in, one state per quest, standing from
++// recorded turn-ins only, lane counts reconcile.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerQuestmarketActions from "../domains/questmarket.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`questmarket.${name}`);
++  if (!fn) throw new Error(`questmarket.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerQuestmarketActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function postBoard(ctx = A, extra = {}) {
++  return call("board-post", ctx, {
++    title: "Deliver letters to Old Town",
++    description: "Carry the sealed bundle to the gatehouse.",
++    difficulty: "medium",
++    objectives: ["Collect the bundle", "Reach the gatehouse", "  "],
++    maxClaimants: 2,
++    ...extra,
++  });
++}
++
++describe("quest board honesty", () => {
++  it("empty board: rewards-not-open basis, lanes zero and reconcile, no seal/stamp", () => {
++    const r = call("board-summary", A);
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /Rewards not open yet — no coin is paid/);
++    assert.match(r.result.basis, /wax seal appears on the card only after acceptance is recorded/i);
++    assert.match(r.result.basis, /standing comes from recorded turn-ins only/i);
++    assert.deepEqual(r.result.lanes, { easy: 0, medium: 0, hard: 0, legendary: 0 });
++    assert.equal(r.result.counts.openQuests, 0);
++    assert.equal(r.result.counts.openBounties, 0);
++    assert.equal(r.result.myClaims.length, 0);
++    assert.equal(r.result.reputation.completed, 0);
++  });
++
++  it("board-post forces reward 0, rejects reward input, stores trimmed objectives", () => {
++    const bad = postBoard(A, { reward: 50 });
++    assert.equal(bad.ok, false);
++    assert.match(bad.error, /rewards are not open/i);
++    const r = postBoard(A);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.quest.reward, 0);
++    assert.deepEqual(r.result.quest.objectives, ["Collect the bundle", "Reach the gatehouse"]);
++    assert.match(r.result.note, /Reward not open yet/);
++    const s = call("board-summary", B);
++    assert.equal(s.result.lanes.medium, 1);
++    assert.equal(s.result.counts.openQuests, 1);
++  });
++
++  it("acceptance is the seal: own quest refused, accepted quest leaves open lanes", () => {
++    const q = postBoard(A).result.quest;
++    assert.equal(call("acceptQuest", A, { questId: q.id }).ok, false);
++    const acc = call("acceptQuest", B, { questId: q.id });
++    assert.equal(acc.ok, true);
++    const s = call("board-summary", B);
++    assert.equal(s.result.counts.openQuests, 0);
++    assert.equal(s.result.lanes.medium, 0);
++    assert.equal(s.result.myClaims.length, 1);
++    assert.equal(s.result.myClaims[0].status, "accepted");
++    assert.equal(s.result.myClaims[0].sealed, true);
++    assert.equal(s.result.myClaims[0].stamped, false);
++  });
++
++  it("objectives toggle only by claimant on a live claim, index validated", () => {
++    const q = postBoard(A).result.quest;
++    const claim = call("acceptQuest", B, { questId: q.id }).result.claim;
++    assert.equal(call("objective-toggle", A, { claimId: claim.id, index: 0 }).ok, false);
++    assert.equal(call("objective-toggle", B, { claimId: claim.id, index: 9 }).ok, false);
++    const on = call("objective-toggle", B, { claimId: claim.id, index: 0 });
++    assert.equal(on.ok, true);
++    assert.deepEqual(on.result.objectivesDone, [0]);
++    const off = call("objective-toggle", B, { claimId: claim.id, index: 0 });
++    assert.deepEqual(off.result.objectivesDone, []);
++  });
++
++  it("turn-in stamp only after poster verifies; standing + XP from verified only", () => {
++    const q = postBoard(A).result.quest;
++    const claim = call("acceptQuest", B, { questId: q.id }).result.claim;
++    // Cannot verify before proof is submitted.
++    assert.equal(call("verifyClaim", A, { claimId: claim.id, rewardsNotOpen: true }).ok, false);
++    call("submitProof", B, { claimId: claim.id, summary: "Bundle delivered, gatehouse signed." });
++    let s = call("board-summary", B);
++    assert.equal(s.result.myClaims[0].status, "submitted");
++    assert.equal(s.result.myClaims[0].stamped, false);
++    assert.equal(s.result.reputation.completed, 0);
++    const v = call("verifyClaim", A, { claimId: claim.id, rewardsNotOpen: true, note: "Seen and signed." });
++    assert.equal(v.ok, true);
++    assert.equal(v.result.payout, 0);
++    assert.equal(v.result.xpGain, 75);
++    s = call("board-summary", B);
++    assert.equal(s.result.myClaims[0].stamped, true);
++    assert.equal(s.result.reputation.completed, 1);
++    assert.equal(s.result.reputation.xp, 75);
++    assert.equal(s.result.counts.resolved, 1);
++    assert.equal(s.result.counts.openQuests, 0);
++  });
++
++  it("rejected turn-in earns no standing and quest reopens to one state", () => {
++    const q = postBoard(A).result.quest;
++    const claim = call("acceptQuest", B, { questId: q.id }).result.claim;
++    call("submitProof", B, { claimId: claim.id, summary: "Tried." });
++    const v = call("verifyClaim", A, { claimId: claim.id, approve: false, rewardsNotOpen: true });
++    assert.equal(v.ok, true);
++    const s = call("board-summary", B);
++    assert.equal(s.result.reputation.completed, 0);
++    assert.equal(s.result.reputation.xp, 0);
++    assert.equal(s.result.counts.openQuests, 1);
++    assert.equal(s.result.myClaims[0].stamped, false);
++  });
++
++  it("legacy escrow quest: board verify refuses payout path, status unchanged", () => {
++    const q = call("postQuest", A, { title: "Legacy bounty", kind: "bounty", reward: 100 }).result.quest;
++    const claim = call("acceptQuest", B, { questId: q.id }).result.claim;
++    call("submitProof", B, { claimId: claim.id, summary: "Done." });
++    const v = call("verifyClaim", A, { claimId: claim.id, rewardsNotOpen: true });
++    assert.equal(v.ok, false);
++    assert.match(v.error, /rewards are not open/i);
++    const s = call("board-summary", A);
++    assert.equal(s.result.counts.pendingMyVerification, 1);
++    assert.equal(s.result.counts.resolved, 0);
++  });
++
++  it("bounties counted separately; lane sum equals open quests", () => {
++    postBoard(A);
++    postBoard(A, { title: "Gather herbs", kind: "bounty", difficulty: "easy" });
++    postBoard(A, { title: "Hard road", difficulty: "hard" });
++    const s = call("board-summary", A);
++    assert.equal(s.result.counts.openQuests, 2);
++    assert.equal(s.result.counts.openBounties, 1);
++    const laneSum = Object.values(s.result.lanes).reduce((a, n) => a + n, 0);
++    assert.equal(laneSum, s.result.counts.openQuests);
++    assert.equal(s.result.counts.myPosted, 3);
++  });
++
++  it("guild party aggregate counts without raw user ids in summary", () => {
++    const g = call("createGuild", A, { name: "Gatehouse Company" }).result.guild;
++    call("joinGuild", B, { guildId: g.id });
++    const s = call("board-summary", B);
++    assert.equal(s.result.counts.guilds, 1);
++    assert.equal(s.result.counts.myGuilds, 1);
++    assert.ok(!JSON.stringify(s.result).includes("user_a"));
++    assert.ok(!JSON.stringify(s.result).includes("user_b"));
++  });
++
++  it("export strips rewards, import dedupes and never imports claims", () => {
++    postBoard(A);
++    const ex = call("board-export", A);
++    assert.equal(ex.ok, true);
++    assert.equal(ex.result.kind, "concord-quest-board");
++    assert.match(ex.result.provenance, /Rewards not open/);
++    assert.equal(ex.result.records.quests.length, 1);
++    assert.equal(ex.result.records.quests[0].reward, undefined);
++    const imp = call("board-import", A, { payload: ex.result });
++    assert.equal(imp.ok, true);
++    assert.equal(imp.result.added, 0);
++    assert.match(imp.result.note, /deduped/);
++    const impB = call("board-import", B, { payload: ex.result });
++    assert.equal(impB.result.added, 1);
++    const sB = call("board-summary", B);
++    assert.equal(sB.result.myClaims.length, 0);
++    assert.equal(call("board-import", B, { payload: { kind: "nope" } }).ok, false);
++  });
++
++  it("quest-to-docs: own posted quest filed with rewards-not-open basis, deduped", async () => {
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_ctx, _a, params) => {
++        const page = { id: `p${pages.length + 1}`, title: params.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_ctx, _a, params) => {
++        pages.find((p) => p.id === params.pageId).blocks.push(params.text);
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const q = postBoard(A).result.quest;
++    assert.equal((await call("quest-to-docs", B, { questId: q.id })).ok, false);
++    const r = await call("quest-to-docs", A, { questId: q.id });
++    assert.equal(r.ok, true);
++    assert.equal(pages.length, 1);
++    assert.match(pages[0].blocks.join(" "), /Reward not open yet — no coin is paid/);
++    assert.match(pages[0].blocks.join(" "), /Collect the bundle/);
++    const again = await call("quest-to-docs", A, { questId: q.id });
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++});

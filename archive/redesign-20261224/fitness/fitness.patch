@@ -1,0 +1,2220 @@
+diff --git a/concord-frontend/app/lenses/fitness/page.tsx b/concord-frontend/app/lenses/fitness/page.tsx
+index 18332688fa..21b10681ce 100644
+--- a/concord-frontend/app/lenses/fitness/page.tsx
++++ b/concord-frontend/app/lenses/fitness/page.tsx
+@@ -1,4 +1,9 @@
+ 'use client';
+ 
+-/** Thin shell — one ModeTab view-SM in components/fitness/FitnessApp.tsx */
+-export { default } from '@/components/fitness/FitnessApp';
++/**
++ * Fitness — The Platform (approved look 2026-12-22).
++ * Old FitnessApp panels remain in components/fitness/ unmounted;
++ * legacy BMI/streak/leaderboard/kudos/readiness macros stay
++ * unsurfaced (named in Platform footer + dossier). Do not rewire.
++ */
++export { default } from '@/components/fitness/Platform';
+diff --git a/concord-frontend/components/fitness/Platform.tsx b/concord-frontend/components/fitness/Platform.tsx
+new file mode 100644
+index 0000000000..8d6243da8a
+--- /dev/null
++++ b/concord-frontend/components/fitness/Platform.tsx
+@@ -0,0 +1,972 @@
++'use client';
++
++/**
++ * Fitness — The Platform (approved look 2026-12-22, Tier 1).
++ * Oak centre board between black rubber mats, chalk text, knurled
++ * steel panels, matte turquoise sole action ("Log set"). Judges'
++ * white lights light only after the server records a set; a refusal
++ * shows red lights + the reason and marks nothing done. Records,
++ * volume and week totals derive from logged sets/activities only;
++ * 1RM is a labelled Epley estimate. Body weight is shown "without a
++ * diet attached" — no BMI, diet or calorie language, no streaks, no
++ * leaderboard, no social feed. Legacy BMI/streak/nutrition/
++ * leaderboard/kudos/readiness/VO2max/race-predictor macros stay
++ * unsurfaced (named in the footer); old panels remain in tree
++ * unmounted — do not rewire them here.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'today' | 'lift' | 'activities' | 'plan' | 'body' | 'coach' | 'club';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'today', label: 'Today' }, { id: 'lift', label: 'Lift' },
++  { id: 'activities', label: 'Activities' }, { id: 'plan', label: 'Plan' },
++  { id: 'body', label: 'Body' }, { id: 'coach', label: 'Coach' },
++  { id: 'club', label: 'Club' },
++];
++const LB = 0.45359237;
++const ACT_TYPES = ['run', 'ride', 'swim', 'walk', 'hike', 'row', 'workout', 'yoga', 'ski', 'elliptical'];
++
++function localToday(): string {
++  const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
++}
++function fmtW(kg: number | null | undefined, unit: string): string {
++  if (kg == null || !Number.isFinite(kg)) return '—';
++  const v = unit === 'lb' ? kg / LB : kg;
++  return `${Math.round(v * 10) / 10} ${unit}`;
++}
++function fmtPace(secPerKm: number | null | undefined): string {
++  if (!secPerKm) return '—';
++  return `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')} /km`;
++}
++function fmtDur(sec: number): string {
++  const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.round(sec % 60);
++  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
++}
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('fitness', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++
++const steel = 'rounded-lg border border-[#3a3d42] bg-[#222429] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]';
++const inputCls = 'w-full rounded-md border border-[#45484f] bg-[#17181b] px-2.5 py-2 text-sm text-[#f2ede3] placeholder:text-[#8a8578] focus:border-[#2bb3a3] focus:outline-none';
++const labelCls = 'block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#b8b0a0]';
++const btnSteel = 'rounded-md border border-[#565a61] bg-[#2c2f34] px-3 py-2 text-sm font-medium text-[#f2ede3] hover:bg-[#35383f] disabled:opacity-50';
++const btnQuiet = 'rounded-md px-2 py-1 text-xs text-[#b8b0a0] underline-offset-2 hover:text-[#f2ede3] hover:underline disabled:opacity-50';
++
++function Lights({ state }: { state: 'idle' | 'saved' | 'refused' }) {
++  const color = state === 'saved' ? '#f5f2e8' : state === 'refused' ? '#b23a2e' : '#3a3d42';
++  return (
++    <span className="inline-flex items-center gap-1.5" aria-label={
++      state === 'saved' ? 'Three white lights — saved, recorded'
++        : state === 'refused' ? 'Red lights — refused, nothing marked done' : 'Judges lights unlit'}>
++      {[0, 1, 2].map((i) => (
++        <span key={i} className="inline-block h-3.5 w-3.5 rounded-full border border-black/50"
++          style={{ backgroundColor: color }} />
++      ))}
++    </span>
++  );
++}
++
++function BodyChart({ points, unit, height = 90 }: { points: any[]; unit: string; height?: number }) {
++  if (!points.length) return <p className="text-sm text-[#b8b0a0]">No weigh-ins recorded yet. The chart draws only points you record.</p>;
++  const vals = points.map((p) => p.weightKg);
++  const min = Math.min(...vals); const max = Math.max(...vals);
++  const span = Math.max(max - min, 1);
++  const W = 320; const H = height; const pad = 14;
++  const xy = points.map((p, i) => [
++    pad + (points.length === 1 ? (W - 2 * pad) / 2 : (i / (points.length - 1)) * (W - 2 * pad)),
++    H - pad - ((p.weightKg - min) / span) * (H - 2 * pad),
++  ]);
++  return (
++    <div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
++        aria-label={`Body weight chart, ${points.length} recorded points, latest ${fmtW(points[points.length - 1].weightKg, unit)}`}>
++        {points.length > 1 && (
++          <polyline fill="none" stroke="#e8e0cc" strokeWidth="2"
++            points={xy.map(([x, y]) => `${x},${y}`).join(' ')} />
++        )}
++        {xy.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.5" fill="#2bb3a3" />)}
++      </svg>
++      <p className="text-xs text-[#b8b0a0]">
++        {points.length} recorded point{points.length === 1 ? '' : 's'} · {points[0].date} → {points[points.length - 1].date} · latest {fmtW(points[points.length - 1].weightKg, unit)}
++      </p>
++    </div>
++  );
++}
++
++type ExDraft = { name: string; sets: number; targetWeight: string; targetReps: string };
++
++export default function Platform() {
++  const [room, setRoom] = useState<Room>('lift');
++  const [board, setBoard] = useState<any>(null);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [lights, setLights] = useState<'idle' | 'saved' | 'refused'>('idle');
++  const [busy, setBusy] = useState(false);
++  const today = useMemo(() => localToday(), []);
++  const unit: string = board?.settings?.unit || 'kg';
++
++  // set entry
++  const [weight, setWeight] = useState('');
++  const [reps, setReps] = useState('');
++  const [rpe, setRpe] = useState('');
++  const [pain, setPain] = useState(false);
++  // rest timer — one state at a time: resting XOR next set current
++  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
++  const [restLeft, setRestLeft] = useState(0);
++  const [restPaused, setRestPaused] = useState<number | null>(null);
++  const restSec = 90;
++
++  // session draft
++  const [draftTitle, setDraftTitle] = useState('');
++  const [draftDate, setDraftDate] = useState(today);
++  const [draftEx, setDraftEx] = useState<ExDraft[]>([{ name: 'Back squat', sets: 4, targetWeight: '', targetReps: '5' }]);
++
++  // activity draft
++  const [act, setAct] = useState({ type: 'run', name: '', date: today, distanceKm: '', minutes: '', source: 'manual', sourceLabel: '' });
++  const [actSearch, setActSearch] = useState('');
++  // body draft
++  const [bodyW, setBodyW] = useState('');
++  const [bodyDate, setBodyDate] = useState(today);
++  // coach
++  const [group, setGroup] = useState({ name: '', focus: '', athleteCount: '' });
++  const [coachQ, setCoachQ] = useState('');
++  const [coachGroups, setCoachGroups] = useState<any[] | null>(null);
++  const [sugEx, setSugEx] = useState('');
++  const [sugPain, setSugPain] = useState(false);
++  const [suggestion, setSuggestion] = useState<any>(null);
++  // club
++  const [clubName, setClubName] = useState('');
++  const fileRef = useRef<HTMLInputElement>(null);
++
++  const refresh = useCallback(async () => {
++    try {
++      const b = await run('platform-board', { today });
++      setBoard(b); setError('');
++    } catch (e: any) {
++      setError(e?.message || 'Could not load The Platform.');
++    } finally { setLoading(false); }
++  }, [today]);
++  useEffect(() => { void refresh(); }, [refresh]);
++
++  useEffect(() => {
++    if (!restEndsAt) return;
++    const tick = () => {
++      const left = Math.max(0, Math.ceil((restEndsAt - Date.now()) / 1000));
++      setRestLeft(left);
++      if (left <= 0) { setRestEndsAt(null); setNotice('Rest done. Next set is current when you are.'); }
++    };
++    tick();
++    const id = setInterval(tick, 250);
++    return () => clearInterval(id);
++  }, [restEndsAt]);
++
++  const resting = restEndsAt !== null || restPaused !== null;
++
++  async function act2(fn: () => Promise<string>) {
++    setBusy(true);
++    try {
++      const msg = await fn();
++      setNotice(msg); setError('');
++      await refresh();
++    } catch (e: any) {
++      setError(e?.message || 'That did not save.');
++    } finally { setBusy(false); }
++  }
++
++  const session = board?.activeSession || null;
++  const current = useMemo(() => {
++    if (!session) return null;
++    for (let ei = 0; ei < session.exercises.length; ei++) {
++      const si = session.exercises[ei].sets.findIndex((s: any) => !s.done);
++      if (si >= 0) return { ei, si, ex: session.exercises[ei], set: session.exercises[ei].sets[si] };
++    }
++    return null;
++  }, [session]);
++
++  useEffect(() => {
++    if (current) {
++      setWeight(current.set.targetWeightKg
++        ? String(Math.round((unit === 'lb' ? current.set.targetWeightKg / LB : current.set.targetWeightKg) * 10) / 10) : '');
++      setReps(String(current.set.targetReps || ''));
++      setRpe(''); setPain(false);
++    }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [session?.id, current?.ei, current?.si]);
++
++  async function logSet() {
++    if (!session || !current) return;
++    setBusy(true);
++    try {
++      const r = await run('platform-set-log', {
++        sessionId: session.id, exerciseIndex: current.ei, setIndex: current.si,
++        weight: Number(weight), unit, reps: Number(reps),
++        rpe: rpe === '' ? null : Number(rpe), pain,
++      });
++      setLights('saved');
++      setError('');
++      setNotice(`${r.note} ${current.ex.name} set ${current.si + 1}: ${fmtW(r.set.logged.weightKg, unit)} × ${r.set.logged.reps}${r.painNote ? ` ${r.painNote}` : ''} Rest timer running — next set becomes current when it ends or you skip it.`);
++      setRestPaused(null);
++      setRestEndsAt(Date.now() + restSec * 1000);
++      await refresh();
++    } catch (e: any) {
++      setLights('refused');
++      setError(e?.message || 'Refused — nothing was marked done.');
++      setNotice('');
++    } finally { setBusy(false); }
++  }
++
++  async function createSession(planned: boolean) {
++    await act2(async () => {
++      const exercises = draftEx.map((ex) => ({
++        name: ex.name,
++        sets: Array.from({ length: Math.max(1, Math.min(10, ex.sets || 1)) }, () => ({
++          targetWeight: Number(ex.targetWeight) || 0,
++          targetReps: Number(ex.targetReps) || 5,
++        })),
++      }));
++      const r = await run('platform-session-create', {
++        title: draftTitle, date: draftDate, today, unit, exercises,
++        status: planned ? 'planned' : undefined,
++      });
++      setLights('idle');
++      if (r.session.status === 'active') setRoom('lift');
++      return r.session.status === 'planned'
++        ? `Planned: ${r.session.title} on ${r.session.date}. It is a plan, not recorded training.`
++        : `Session open: ${r.session.title}. Log each set as you do it — lights light only when the server records it.`;
++    });
++  }
++
++  function loadTemplate(sess: any) {
++    setDraftTitle(sess.title);
++    setDraftDate(today);
++    setDraftEx(sess.exercises.map((ex: any) => ({
++      name: ex.name, sets: ex.sets.length,
++      targetWeight: ex.sets[0]?.targetWeightKg
++        ? String(Math.round((unit === 'lb' ? ex.sets[0].targetWeightKg / LB : ex.sets[0].targetWeightKg) * 10) / 10) : '',
++      targetReps: String(ex.sets[0]?.targetReps || 5),
++    })));
++    setRoom('plan');
++    setNotice(`Template loaded from your recorded “${sess.title}” (${sess.date}). Targets are yours to edit — nothing is planned until you save it.`);
++  }
++
++  async function exportData() {
++    await act2(async () => {
++      const data = await run('platform-export');
++      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++      const url = URL.createObjectURL(blob);
++      const a = document.createElement('a');
++      a.href = url; a.download = 'concord-fitness-platform.json'; a.click();
++      URL.revokeObjectURL(url);
++      return `Exported ${data.sessions.length} sessions, ${data.activities.length} activities, ${data.body.length} weigh-ins. ${data.provenance}`;
++    });
++  }
++
++  async function importFile(file: File) {
++    await act2(async () => {
++      const text = await file.text();
++      let data: any;
++      try { data = JSON.parse(text); } catch { throw new Error('That file is not JSON — nothing was imported.'); }
++      const r = await run('platform-import', { data, today });
++      const rej = r.rejected?.length
++        ? ` Rejected ${r.rejected.length}: ${r.rejected.map((x: any) => `${x.kind} #${x.index + 1} (${x.reason})`).join('; ')}.`
++        : '';
++      return `Imported ${r.imported.sessions} sessions, ${r.imported.activities} activities, ${r.imported.body} weigh-ins. ${r.duplicates} duplicates skipped.${rej}`;
++    });
++  }
++
++  if (loading) return <div className="min-h-full bg-[#17181a] p-6 text-[#f2ede3]">Chalking the board…</div>;
++  if (!board) return <div className="min-h-full bg-[#17181a] p-6 text-[#f2ede3]"><p role="alert">{error || 'Could not load The Platform.'}</p><button className={btnSteel} onClick={refresh}>Try again</button></div>;
++
++  const sessionForm = (planned: boolean) => (
++    <div className={`${steel} p-4`}>
++      <h3 className="mb-3 font-semibold text-[#f2ede3]">{planned ? 'Plan a session' : 'Start a session'}</h3>
++      <div className="grid gap-3 sm:grid-cols-2">
++        <div><label className={labelCls} htmlFor={planned ? 'plan-title' : 'lift-title'}>Session title</label>
++          <input id={planned ? 'plan-title' : 'lift-title'} className={inputCls} value={draftTitle}
++            onChange={(e) => setDraftTitle(e.target.value)} placeholder="e.g. Squat day" /></div>
++        <div><label className={labelCls} htmlFor={planned ? 'plan-date' : 'lift-date'}>Date</label>
++          <input id={planned ? 'plan-date' : 'lift-date'} type="date" className={inputCls} value={draftDate}
++            onChange={(e) => setDraftDate(e.target.value)} /></div>
++      </div>
++      <datalist id="known-exercises">
++        {(board.knownExercises || []).map((n: string) => <option key={n} value={n} />)}
++      </datalist>
++      {draftEx.map((ex, i) => (
++        <div key={i} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_70px_110px_90px_auto]">
++          <div><label className={labelCls}>Exercise</label>
++            <input className={inputCls} list="known-exercises" value={ex.name} aria-label={`Exercise ${i + 1} name`}
++              onChange={(e) => setDraftEx(draftEx.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
++          <div><label className={labelCls}>Sets</label>
++            <input className={inputCls} type="number" min={1} max={10} value={ex.sets} aria-label={`Exercise ${i + 1} sets`}
++              onChange={(e) => setDraftEx(draftEx.map((x, j) => j === i ? { ...x, sets: Number(e.target.value) } : x))} /></div>
++          <div><label className={labelCls}>Target {unit}</label>
++            <input className={inputCls} type="number" min={0} step="0.5" value={ex.targetWeight} aria-label={`Exercise ${i + 1} target weight`}
++              onChange={(e) => setDraftEx(draftEx.map((x, j) => j === i ? { ...x, targetWeight: e.target.value } : x))} /></div>
++          <div><label className={labelCls}>Target reps</label>
++            <input className={inputCls} type="number" min={1} max={100} value={ex.targetReps} aria-label={`Exercise ${i + 1} target reps`}
++              onChange={(e) => setDraftEx(draftEx.map((x, j) => j === i ? { ...x, targetReps: e.target.value } : x))} /></div>
++          <div className="flex items-end">
++            <button className={btnQuiet} disabled={draftEx.length === 1}
++              onClick={() => setDraftEx(draftEx.filter((_, j) => j !== i))}>Remove</button>
++          </div>
++        </div>
++      ))}
++      <div className="mt-3 flex flex-wrap gap-2">
++        <button className={btnSteel} disabled={draftEx.length >= 12}
++          onClick={() => setDraftEx([...draftEx, { name: '', sets: 3, targetWeight: '', targetReps: '5' }])}>Add exercise</button>
++        <button className={btnSteel} disabled={busy} onClick={() => createSession(planned)}>
++          {planned ? 'Save plan' : 'Open session'}</button>
++      </div>
++      <p className="mt-2 text-xs text-[#b8b0a0]">Targets are a plan. Only sets you log count as training, volume or records.</p>
++    </div>
++  );
++
++  const recordsBoard = (
++    <section className={`${steel} p-4`} aria-label="Records board">
++      <h3 className="mb-2 font-semibold tracking-wide text-[#f2ede3]">Records <span className="text-xs font-normal text-[#b8b0a0]">chalk board</span></h3>
++      {board.records.length === 0 && board.activityRecords.length === 0 ? (
++        <p className="text-sm text-[#b8b0a0]">No records yet — they appear from sets and activities you actually log, with dates. Nothing is seeded.</p>
++      ) : (
++        <ul className="space-y-1.5 text-sm">
++          {board.records.map((r: any) => (
++            <li key={r.exercise} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[#45484f] pb-1">
++              <span className="text-[#f2ede3]">{r.exercise}</span>
++              <span className="text-[#e8e0cc]">{fmtW(r.weightKg, unit)} × {r.reps} <span className="text-[#b8b0a0]">· {r.date}</span></span>
++            </li>
++          ))}
++          {board.activityRecords.map((r: any) => (
++            <li key={r.label} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[#45484f] pb-1">
++              <span className="text-[#f2ede3]">{r.label}</span>
++              <span className="text-[#e8e0cc]">{r.display} <span className="text-[#b8b0a0]">· {r.date}</span></span>
++            </li>
++          ))}
++        </ul>
++      )}
++      <p className="mt-2 text-xs text-[#b8b0a0]">Heaviest set logged on The Platform per exercise; activity records from recorded activities.</p>
++    </section>
++  );
++
++  return (
++    <div className="min-h-full bg-[#17181a] text-[#f2ede3]"
++      style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.045) 1px, transparent 0)', backgroundSize: '14px 14px' }}>
++      <div className="mx-auto max-w-[1500px] px-3 pb-8 pt-3 sm:px-5">
++        {/* rooms once — no masthead */}
++        <nav aria-label="Fitness rooms" className="flex flex-wrap items-center gap-1 border-b border-[#3a3d42] pb-2">
++          {ROOMS.map((r) => (
++            <button key={r.id} onClick={() => setRoom(r.id)} aria-current={room === r.id ? 'page' : undefined}
++              className={`rounded-md px-3 py-2 text-sm font-medium ${room === r.id
++                ? 'bg-[#2c2f34] text-[#f2ede3] shadow-[inset_0_-2px_0_#2bb3a3]'
++                : 'text-[#b8b0a0] hover:text-[#f2ede3]'}`}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-auto flex items-center gap-2 text-sm">
++            <span className="text-[#b8b0a0]">Weights in</span>
++            {(['kg', 'lb'] as const).map((u) => (
++              <button key={u} aria-pressed={unit === u} disabled={busy}
++                className={`rounded px-2 py-1 ${unit === u ? 'bg-[#f2ede3] font-semibold text-[#17181a]' : 'border border-[#565a61] text-[#b8b0a0]'}`}
++                onClick={() => act2(async () => {
++                  await run('platform-settings', { unit: u });
++                  return `Weights now shown in ${u}. Stored in kg (1 lb = 0.45359237 kg); your setting, not guessed from locale.`;
++                })}>{u}</button>
++            ))}
++          </span>
++        </nav>
++
++        {error && (
++          <div role="alert" className="mt-3 flex items-center gap-3 rounded-md border border-[#7a2d24] bg-[#2a1713] px-3 py-2 text-sm">
++            <Lights state="refused" /><span>{error}</span>
++          </div>
++        )}
++        {notice && !error && (
++          <div role="status" className="mt-3 flex items-center gap-3 rounded-md border border-[#3a3d42] bg-[#222429] px-3 py-2 text-sm">
++            {lights === 'saved' && <Lights state="saved" />}<span>{notice}</span>
++          </div>
++        )}
++
++        {room === 'today' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[300px_1fr_340px]">
++            <section className={`${steel} p-4`} aria-label="This week">
++              <h3 className="mb-2 font-semibold">This week</h3>
++              <p className="text-3xl font-bold">{board.week.sessions} <span className="text-base font-normal text-[#b8b0a0]">sessions</span></p>
++              <p className="mt-1 text-sm text-[#e8e0cc]">{board.week.liftSessions} lift · {board.week.activities} activities</p>
++              <p className="mt-2 text-sm">Volume <strong>{fmtW(board.week.volumeKg, unit)}</strong></p>
++              <p className="mt-2 text-xs text-[#b8b0a0]">{board.week.basis}</p>
++              <p className="mt-3 text-sm text-[#b8b0a0]">No streak is kept. A quiet week is just a quiet week — nothing is broken.</p>
++              {board.nextPlanned && (
++                <div className="mt-4 border-t border-[#3a3d42] pt-3">
++                  <p className={labelCls}>Next planned</p>
++                  <p className="mt-1 font-medium">{board.nextPlanned.title}</p>
++                  <p className="text-sm text-[#b8b0a0]">{board.nextPlanned.date} · {board.nextPlanned.totalSets} sets planned</p>
++                  <button className={`${btnSteel} mt-2`} onClick={() => setRoom('plan')}>Open Plan</button>
++                </div>
++              )}
++              {session && (
++                <div className="mt-4 border-t border-[#3a3d42] pt-3">
++                  <p className={labelCls}>Session open</p>
++                  <p className="mt-1 font-medium">{session.title}</p>
++                  <p className="text-sm text-[#b8b0a0]">{session.loggedSets} of {session.totalSets} sets recorded</p>
++                  <button className={`${btnSteel} mt-2`} onClick={() => setRoom('lift')}>Back to the bar</button>
++                </div>
++              )}
++            </section>
++
++            <section className="rounded-lg border border-[#6e5233] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]"
++              style={{ background: 'repeating-linear-gradient(90deg, rgba(60,38,16,0.10) 0 2px, transparent 2px 160px), repeating-linear-gradient(0deg, rgba(255,230,190,0.05) 0 3px, transparent 3px 9px), linear-gradient(180deg,#b98a56,#a97c50 55%,#9a6f45)' }} aria-label="Recent training">
++              <h3 className="mb-3 font-semibold text-[#241708]">Recent recorded training</h3>
++              {board.recentDone.length === 0 && board.activities.length === 0 ? (
++                <div className="rounded-md bg-[#17181a]/85 p-4 text-sm">
++                  <p>Nothing recorded yet. Open a session in Lift, or log an activity — the board fills from what you actually do.</p>
++                  <button className={`${btnSteel} mt-3`} onClick={() => setRoom('lift')}>Go to Lift</button>
++                </div>
++              ) : (
++                <ul className="space-y-2">
++                  {board.recentDone.map((s: any) => (
++                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#17181a]/85 px-3 py-2 text-sm">
++                      <span><strong>{s.title}</strong> <span className="text-[#b8b0a0]">· {s.date} · {s.loggedSets} sets · volume {fmtW(s.volumeKg, unit)}</span></span>
++                      <button className={btnQuiet} onClick={() => loadTemplate(s)}>Use as template</button>
++                    </li>
++                  ))}
++                  {board.activities.slice(0, 5).map((a: any) => (
++                    <li key={a.id} className="rounded-md bg-[#17181a]/85 px-3 py-2 text-sm">
++                      <strong>{a.name}</strong> <span className="text-[#b8b0a0]">· {a.date} · {a.distanceKm ? `${a.distanceKm} km · ` : ''}{fmtDur(a.durationSec)}{a.paceSecPerKm ? ` · ${fmtPace(a.paceSecPerKm)}` : ''} · {a.source}{a.sourceLabel ? ` (${a.sourceLabel})` : ''}</span>
++                    </li>
++                  ))}
++                </ul>
++              )}
++              {board.legacyWorkouts.count > 0 && (
++                <p className="mt-3 rounded-md bg-[#17181a]/70 px-3 py-2 text-xs text-[#d8d0bc]">
++                  {board.legacyWorkouts.count} earlier workout record{board.legacyWorkouts.count === 1 ? '' : 's'} kept from before The Platform
++                  {board.legacyWorkouts.recent.length ? `: ${board.legacyWorkouts.recent.map((w: any) => `${w.title}${w.date ? ` (${w.date})` : ''}`).join(' · ')}` : ''}.
++                  They stay in your record and export; Platform records above count sets logged here.
++                </p>
++              )}
++            </section>
++
++            <div className="space-y-4">
++              {recordsBoard}
++              <section className={`${steel} p-4`} aria-label="Body weight">
++                <h3 className="mb-1 font-semibold">Body weight</h3>
++                <p className="mb-2 text-xs text-[#b8b0a0]">Without a diet attached.</p>
++                <BodyChart points={board.body.points} unit={unit} height={80} />
++                <button className={`${btnQuiet} mt-1`} onClick={() => setRoom('body')}>Log a weigh-in</button>
++              </section>
++            </div>
++          </div>
++        )}
++
++        {room === 'lift' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[300px_1fr_340px]">
++            <div className="space-y-4">
++              <section className={`${steel} p-4`} aria-label="Week so far">
++                <h3 className="mb-2 font-semibold">Week so far</h3>
++                <p className="text-sm">{board.week.sessions} sessions · volume {fmtW(board.week.volumeKg, unit)}</p>
++                <p className="mt-1 text-xs text-[#b8b0a0]">{board.week.basis}</p>
++                {board.nextPlanned && <p className="mt-3 text-sm text-[#b8b0a0]">Next planned: <span className="text-[#f2ede3]">{board.nextPlanned.title}</span> · {board.nextPlanned.date}</p>}
++              </section>
++              <section className={`${steel} p-4`} aria-label="Easy activity">
++                <h3 className="mb-2 font-semibold">Latest activity</h3>
++                {board.activities[0] ? (
++                  <p className="text-sm">{board.activities[0].name}<br />
++                    <span className="text-[#b8b0a0]">{board.activities[0].date} · {board.activities[0].distanceKm ? `${board.activities[0].distanceKm} km · ` : ''}{fmtDur(board.activities[0].durationSec)}{board.activities[0].paceSecPerKm ? ` · ${fmtPace(board.activities[0].paceSecPerKm)}` : ''}</span></p>
++                ) : <p className="text-sm text-[#b8b0a0]">No activities recorded yet.</p>}
++                <button className={`${btnQuiet} mt-1`} onClick={() => setRoom('activities')}>Log an activity</button>
++              </section>
++            </div>
++
++            <section className="rounded-lg border border-[#6e5233] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]"
++              style={{ background: 'repeating-linear-gradient(90deg, rgba(60,38,16,0.10) 0 2px, transparent 2px 160px), repeating-linear-gradient(0deg, rgba(255,230,190,0.05) 0 3px, transparent 3px 9px), linear-gradient(180deg,#b98a56,#a97c50 55%,#9a6f45)' }} aria-label="Lift session">
++              {!session ? (
++                <div>
++                  <div className="rounded-md bg-[#17181a]/90 p-1">{sessionForm(false)}</div>
++                  <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md bg-[#17181a]/85 px-3 py-2 text-sm">
++                    <Lights state="idle" />
++                    <span>Three judges&apos; lights, unlit. They light white only when the server records a set —
++                      a refused set shows red with the reason and marks nothing done.</span>
++                  </div>
++                </div>
++              ) : (
++                <div className="rounded-md bg-[#17181a]/90 p-4">
++                  <div className="flex flex-wrap items-center justify-between gap-2">
++                    <div>
++                      <h3 className="text-lg font-semibold">{session.title}</h3>
++                      <p className="text-sm text-[#b8b0a0]">{session.date} · {session.loggedSets} of {session.totalSets} sets recorded · volume so far {fmtW(session.volumeKg, unit)}</p>
++                    </div>
++                    <span className="flex items-center gap-2 text-sm">
++                      <Lights state={lights} />
++                      <span className="text-[#b8b0a0]">{lights === 'saved' ? 'Saved — recorded' : lights === 'refused' ? 'Refused — nothing marked done' : 'Lights unlit until a set is recorded'}</span>
++                    </span>
++                  </div>
++
++                  {session.exercises.map((ex: any, ei: number) => (
++                    <div key={ei} className="mt-4 overflow-x-auto">
++                      <h4 className="mb-1 font-semibold">{ex.name}</h4>
++                      <table className="w-full min-w-[520px] text-left text-sm">
++                        <thead>
++                          <tr className="border-b border-[#45484f] text-[11px] uppercase tracking-[0.14em] text-[#b8b0a0]">
++                            <th className="py-1 pr-2">Set</th><th className="py-1 pr-2">Target</th>
++                            <th className="py-1 pr-2">Weight ({unit})</th><th className="py-1 pr-2">Reps</th>
++                            <th className="py-1 pr-2">RPE</th><th className="py-1">State</th>
++                          </tr>
++                        </thead>
++                        <tbody>
++                          {ex.sets.map((set: any, si: number) => {
++                            const isCurrent = current?.ei === ei && current?.si === si && !resting;
++                            const isNext = current?.ei === ei && current?.si === si && resting;
++                            return (
++                              <tr key={si} className={`border-b border-[#2c2f34] ${isCurrent ? 'bg-[#23262b]' : ''}`}>
++                                <td className="py-2 pr-2">{si + 1}</td>
++                                <td className="py-2 pr-2 text-[#b8b0a0]">{fmtW(set.targetWeightKg, unit)} × {set.targetReps}</td>
++                                {set.done ? (
++                                  <>
++                                    <td className="py-2 pr-2">{fmtW(set.logged.weightKg, unit)}</td>
++                                    <td className="py-2 pr-2">{set.logged.reps}</td>
++                                    <td className="py-2 pr-2">{set.logged.rpe ?? '—'}</td>
++                                    <td className="py-2 text-[#e8e0cc]">Recorded · vol {fmtW(set.volumeKg, unit)}
++                                      <span className="block text-xs text-[#b8b0a0]" title={set.estimateBasis}>est. 1RM {fmtW(set.estimatedOneRepMaxKg, unit)} (Epley estimate)</span>
++                                    </td>
++                                  </>
++                                ) : isCurrent ? (
++                                  <>
++                                    <td className="py-1 pr-2"><input aria-label="Set weight" className={`${inputCls} max-w-[110px]`} type="number" min={0} step="0.5" value={weight} onChange={(e) => setWeight(e.target.value)} /></td>
++                                    <td className="py-1 pr-2"><input aria-label="Set reps" className={`${inputCls} max-w-[80px]`} type="number" min={1} max={100} value={reps} onChange={(e) => setReps(e.target.value)} /></td>
++                                    <td className="py-1 pr-2"><input aria-label="Set RPE (optional, 1 to 10)" className={`${inputCls} max-w-[80px]`} type="number" min={1} max={10} step="0.5" value={rpe} onChange={(e) => setRpe(e.target.value)} placeholder="—" /></td>
++                                    <td className="py-1 text-[#e8e0cc]">Current set</td>
++                                  </>
++                                ) : (
++                                  <>
++                                    <td className="py-2 pr-2 text-[#8a8578]">—</td>
++                                    <td className="py-2 pr-2 text-[#8a8578]">—</td>
++                                    <td className="py-2 pr-2 text-[#8a8578]">—</td>
++                                    <td className="py-2 text-[#b8b0a0]">{isNext ? 'Next — after rest' : 'Planned'}</td>
++                                  </>
++                                )}
++                              </tr>
++                            );
++                          })}
++                        </tbody>
++                      </table>
++                    </div>
++                  ))}
++
++                  {resting ? (
++                    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-[#45484f] bg-[#222429] px-3 py-2" role="timer" aria-label="Rest timer">
++                      <span className="text-2xl font-bold tabular-nums">{fmtDur(restPaused ?? restLeft)}</span>
++                      <span className="text-sm text-[#b8b0a0]">Resting. The next set is not in progress until this ends or you skip it.</span>
++                      {restPaused === null ? (
++                        <button className={btnSteel} onClick={() => { setRestPaused(restLeft); setRestEndsAt(null); }}>Pause rest</button>
++                      ) : (
++                        <button className={btnSteel} onClick={() => { setRestEndsAt(Date.now() + restPaused * 1000); setRestPaused(null); }}>Resume rest</button>
++                      )}
++                      <button className={btnSteel} onClick={() => { setRestEndsAt(null); setRestPaused(null); setNotice('Rest skipped by you. Next set is current.'); }}>Skip rest</button>
++                    </div>
++                  ) : current ? (
++                    <div className="mt-4 flex flex-wrap items-center gap-3">
++                      <button disabled={busy} onClick={logSet}
++                        className="rounded-md bg-[#2bb3a3] px-5 py-2.5 font-semibold text-[#0b2420] hover:bg-[#35c4b2] disabled:opacity-50">
++                        Log set
++                      </button>
++                      <label className="flex items-center gap-2 text-sm text-[#b8b0a0]">
++                        <input type="checkbox" checked={pain} onChange={(e) => setPain(e.target.checked)} />
++                        Pain on this set
++                      </label>
++                      <span className="text-xs text-[#b8b0a0]">RPE is your call, 1–10, or leave blank. Flagging pain stops any progression suggestion from this set.</span>
++                    </div>
++                  ) : (
++                    <p className="mt-4 text-sm text-[#e8e0cc]">Every planned set is recorded. Finish to chalk it up — or leave it open and come back.</p>
++                  )}
++
++                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#3a3d42] pt-3">
++                    <button className={btnSteel} disabled={busy || session.loggedSets < 1}
++                      onClick={() => act2(async () => {
++                        const r = await run('platform-session-finish', { sessionId: session.id });
++                        setLights('saved'); setRestEndsAt(null); setRestPaused(null);
++                        const recs = r.newRecords?.length
++                          ? ` New record${r.newRecords.length === 1 ? '' : 's'}: ${r.newRecords.map((x: any) => `${x.exercise} ${fmtW(x.weightKg, unit)}`).join(', ')}.`
++                          : '';
++                        return `Finished and recorded: ${r.session.title}, volume ${fmtW(r.session.volumeKg, unit)} from ${r.session.loggedSets} logged sets.${recs}`;
++                      })}>
++                      Finish session</button>
++                    <button className={btnQuiet} disabled={busy}
++                      onClick={() => act2(async () => {
++                        await run('platform-session-delete', { sessionId: session.id });
++                        setLights('idle'); setRestEndsAt(null); setRestPaused(null);
++                        return 'Open session discarded. Nothing from it was recorded as training.';
++                      })}>
++                      Discard open session</button>
++                    <span className="text-xs text-[#b8b0a0]">Finishing needs at least one logged set. Unlogged planned sets never count.</span>
++                  </div>
++                </div>
++              )}
++            </section>
++
++            <div className="space-y-4">
++              {recordsBoard}
++              <section className={`${steel} p-4`} aria-label="Coach aggregate">
++                <h3 className="mb-2 font-semibold">Coach groups</h3>
++                {board.coachGroups.length === 0
++                  ? <p className="text-sm text-[#b8b0a0]">No coach groups recorded. Aggregate counts only — no per-person wall.</p>
++                  : <ul className="space-y-1 text-sm">{board.coachGroups.map((g: any) => (
++                      <li key={g.id} className="flex justify-between gap-2"><span>{g.name}</span><span className="text-[#b8b0a0]">{g.athleteCount} athletes</span></li>
++                    ))}</ul>}
++                <button className={`${btnQuiet} mt-1`} onClick={() => setRoom('coach')}>Open Coach</button>
++              </section>
++              <section className={`${steel} p-4`} aria-label="Next planned">
++                <h3 className="mb-2 font-semibold">Plan</h3>
++                {board.nextPlanned
++                  ? <p className="text-sm">{board.nextPlanned.title}<br /><span className="text-[#b8b0a0]">{board.nextPlanned.date} · {board.nextPlanned.totalSets} sets planned</span></p>
++                  : <p className="text-sm text-[#b8b0a0]">Nothing planned. Planning is optional — recorded work is what counts.</p>}
++                <button className={`${btnQuiet} mt-1`} onClick={() => setRoom('plan')}>Open Plan</button>
++              </section>
++            </div>
++          </div>
++        )}
++
++        {room === 'activities' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[380px_1fr]">
++            <section className={`${steel} h-fit p-4`} aria-label="Log activity">
++              <h3 className="mb-3 font-semibold">Log an activity</h3>
++              <div className="grid gap-3">
++                <div><label className={labelCls} htmlFor="act-type">Type</label>
++                  <select id="act-type" className={inputCls} value={act.type} onChange={(e) => setAct({ ...act, type: e.target.value })}>
++                    {ACT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
++                  </select></div>
++                <div><label className={labelCls} htmlFor="act-name">Name</label>
++                  <input id="act-name" className={inputCls} value={act.name} onChange={(e) => setAct({ ...act, name: e.target.value })} placeholder="Easy run" /></div>
++                <div className="grid grid-cols-2 gap-2">
++                  <div><label className={labelCls} htmlFor="act-date">Date</label>
++                    <input id="act-date" type="date" className={inputCls} value={act.date} max={today} onChange={(e) => setAct({ ...act, date: e.target.value })} /></div>
++                  <div><label className={labelCls} htmlFor="act-min">Minutes</label>
++                    <input id="act-min" type="number" min={0} step="0.5" className={inputCls} value={act.minutes} onChange={(e) => setAct({ ...act, minutes: e.target.value })} /></div>
++                  <div><label className={labelCls} htmlFor="act-dist">Distance (km, optional)</label>
++                    <input id="act-dist" type="number" min={0} step="0.01" className={inputCls} value={act.distanceKm} onChange={(e) => setAct({ ...act, distanceKm: e.target.value })} /></div>
++                  <div><label className={labelCls} htmlFor="act-source">Source</label>
++                    <select id="act-source" className={inputCls} value={act.source} onChange={(e) => setAct({ ...act, source: e.target.value })}>
++                      <option value="manual">Recorded by me</option>
++                      <option value="wearable">Wearable export</option>
++                      <option value="file-import">File import</option>
++                    </select></div>
++                </div>
++                {act.source !== 'manual' && (
++                  <div><label className={labelCls} htmlFor="act-srclabel">Device or file it came from</label>
++                    <input id="act-srclabel" className={inputCls} value={act.sourceLabel} onChange={(e) => setAct({ ...act, sourceLabel: e.target.value })}
++                      placeholder="e.g. watch export, 23 Dec" />
++                    <p className="mt-1 text-xs text-[#b8b0a0]">Concord does not claim a live sync or GPS track it did not record.</p></div>
++                )}
++                <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                  const r = await run('platform-activity-create', {
++                    type: act.type, name: act.name, date: act.date, today,
++                    distanceKm: act.distanceKm === '' ? null : Number(act.distanceKm),
++                    durationSec: Math.round(Number(act.minutes) * 60),
++                    source: act.source, sourceLabel: act.sourceLabel,
++                  });
++                  return `Recorded: ${r.activity.name}, ${r.activity.date}${r.activity.paceSecPerKm ? `, pace ${fmtPace(r.activity.paceSecPerKm)} computed from distance and time` : ''}. Source: ${r.activity.source}${r.activity.sourceLabel ? ` (${r.activity.sourceLabel})` : ''}.`;
++                })}>Record activity</button>
++                <p className="text-xs text-[#b8b0a0]">Pace is computed from the distance and time you record. Same date/type/distance/duration is refused as a duplicate. No calorie figure is stored or shown.</p>
++              </div>
++            </section>
++            <section className={`${steel} p-4`} aria-label="Recorded activities">
++              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
++                <h3 className="font-semibold">Recorded activities <span className="text-sm font-normal text-[#b8b0a0]">({board.activityCount})</span></h3>
++                <input aria-label="Search activities" className={`${inputCls} max-w-[220px]`} placeholder="Search name or type"
++                  value={actSearch} onChange={(e) => setActSearch(e.target.value)} />
++              </div>
++              {board.activities.length === 0
++                ? <p className="text-sm text-[#b8b0a0]">None recorded yet.</p>
++                : <ul className="divide-y divide-[#2c2f34]">
++                    {board.activities
++                      .filter((a: any) => !actSearch || `${a.name} ${a.type}`.toLowerCase().includes(actSearch.toLowerCase()))
++                      .map((a: any) => (
++                        <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
++                          <span><strong>{a.name}</strong> <span className="text-[#b8b0a0]">· {a.type} · {a.date} · {a.distanceKm ? `${a.distanceKm} km · ` : ''}{fmtDur(a.durationSec)}{a.paceSecPerKm ? ` · ${fmtPace(a.paceSecPerKm)}` : ''} · {a.source}{a.sourceLabel ? ` (${a.sourceLabel})` : ''}</span></span>
++                          <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                            await run('platform-activity-delete', { id: a.id });
++                            return `Deleted recorded activity “${a.name}” (${a.date}).`;
++                          })}>Delete</button>
++                        </li>
++                      ))}
++                  </ul>}
++              {board.activityCount > board.activities.length && (
++                <p className="mt-2 text-xs text-[#b8b0a0]">Showing latest {board.activities.length} of {board.activityCount}. Export carries all of them.</p>
++              )}
++            </section>
++          </div>
++        )}
++
++        {room === 'plan' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
++            {sessionForm(true)}
++            <section className={`${steel} h-fit p-4`} aria-label="Planned sessions">
++              <h3 className="mb-3 font-semibold">Planned sessions</h3>
++              {board.planned.length === 0
++                ? <p className="text-sm text-[#b8b0a0]">Nothing planned. A plan is not training until sets are logged.</p>
++                : <ul className="divide-y divide-[#2c2f34]">
++                    {board.planned.map((s: any) => (
++                      <li key={s.id} className="py-3 text-sm">
++                        <p><strong>{s.title}</strong> <span className="text-[#b8b0a0]">· {s.date} · {s.exercises.map((e: any) => `${e.name} ${e.sets.length}×${e.sets[0]?.targetReps}`).join(' · ')}</span></p>
++                        <div className="mt-2 flex flex-wrap gap-2">
++                          <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                            await run('platform-session-start', { sessionId: s.id });
++                            setRoom('lift');
++                            return `Session open: ${s.title}. Log sets as you do them.`;
++                          })}>Start now</button>
++                          <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                            const r = await run('platform-calendar-reminder', {
++                              sessionId: s.id,
++                              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
++                            });
++                            return r.note;
++                          })}>Add to Calendar</button>
++                          <button className={btnQuiet} onClick={() => loadTemplate(s)}>Use as template</button>
++                          <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                            await run('platform-session-delete', { sessionId: s.id });
++                            return `Plan removed: ${s.title} (${s.date}). Any Calendar event already added stays in Calendar.`;
++                          })}>Remove plan</button>
++                        </div>
++                      </li>
++                    ))}
++                  </ul>}
++              {board.recentDone.length > 0 && (
++                <div className="mt-4 border-t border-[#3a3d42] pt-3">
++                  <h4 className="mb-2 text-sm font-semibold">Templates from your recorded sessions</h4>
++                  <ul className="space-y-1 text-sm">
++                    {board.recentDone.map((s: any) => (
++                      <li key={s.id} className="flex flex-wrap justify-between gap-2">
++                        <span>{s.title} <span className="text-[#b8b0a0]">· {s.date}</span></span>
++                        <button className={btnQuiet} onClick={() => loadTemplate(s)}>Use as template</button>
++                      </li>
++                    ))}
++                  </ul>
++                </div>
++              )}
++            </section>
++          </div>
++        )}
++
++        {room === 'body' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[380px_1fr]">
++            <section className={`${steel} h-fit p-4`} aria-label="Log weigh-in">
++              <h3 className="mb-1 font-semibold">Log a weigh-in</h3>
++              <p className="mb-3 text-sm text-[#b8b0a0]">Your recorded weight, without a diet attached. Private to your account — no BMI, no goal line, no judgement, and nothing here is medical advice.</p>
++              <div className="grid gap-3">
++                <div><label className={labelCls} htmlFor="body-date">Date</label>
++                  <input id="body-date" type="date" className={inputCls} value={bodyDate} max={today} onChange={(e) => setBodyDate(e.target.value)} /></div>
++                <div><label className={labelCls} htmlFor="body-weight">Weight ({unit})</label>
++                  <input id="body-weight" type="number" min={0} step="0.1" className={inputCls} value={bodyW} onChange={(e) => setBodyW(e.target.value)} /></div>
++                <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                  const r = await run('platform-body-log', { date: bodyDate, weight: Number(bodyW), unit, today });
++                  setBodyW('');
++                  return `Recorded ${fmtW(r.entry.weightKg, unit)} on ${r.entry.date}. It appears in your private chart and export only.`;
++                })}>Record weigh-in</button>
++              </div>
++            </section>
++            <section className={`${steel} p-4`} aria-label="Weight chart">
++              <h3 className="mb-2 font-semibold">Recorded weight</h3>
++              <BodyChart points={board.body.points} unit={unit} height={160} />
++              <p className="mt-2 text-xs text-[#b8b0a0]">{board.body.note}</p>
++              {board.body.points.length > 0 && (
++                <ul className="mt-3 divide-y divide-[#2c2f34]">
++                  {[...board.body.points].reverse().slice(0, 12).map((p: any) => (
++                    <li key={p.id} className="flex items-center justify-between py-1.5 text-sm">
++                      <span>{p.date} · {fmtW(p.weightKg, unit)}</span>
++                      <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                        await run('platform-body-delete', { id: p.id });
++                        return `Deleted weigh-in ${p.date}.`;
++                      })}>Delete</button>
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </section>
++          </div>
++        )}
++
++        {room === 'coach' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-2">
++            <section className={`${steel} h-fit p-4`} aria-label="Coach groups">
++              <h3 className="mb-1 font-semibold">Coach groups</h3>
++              <p className="mb-3 text-sm text-[#b8b0a0]">Aggregate counts you record. No per-person wall, no names kept here, nobody ranked.</p>
++              <div className="grid gap-3">
++                <div><label className={labelCls} htmlFor="grp-name">Group name</label>
++                  <input id="grp-name" className={inputCls} value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} placeholder="Morning lifters" /></div>
++                <div className="grid grid-cols-2 gap-2">
++                  <div><label className={labelCls} htmlFor="grp-focus">Focus</label>
++                    <input id="grp-focus" className={inputCls} value={group.focus} onChange={(e) => setGroup({ ...group, focus: e.target.value })} placeholder="Squat" /></div>
++                  <div><label className={labelCls} htmlFor="grp-count">Athletes (count)</label>
++                    <input id="grp-count" type="number" min={0} className={inputCls} value={group.athleteCount} onChange={(e) => setGroup({ ...group, athleteCount: e.target.value })} /></div>
++                </div>
++                <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                  const r = await run('platform-coach-group-create', {
++                    name: group.name, focus: group.focus, athleteCount: Number(group.athleteCount),
++                  });
++                  setGroup({ name: '', focus: '', athleteCount: '' });
++                  setCoachGroups(null);
++                  return `Group recorded: ${r.group.name}, ${r.group.athleteCount} athletes (aggregate count only).`;
++                })}>Record group</button>
++              </div>
++              <div className="mt-4 flex gap-2">
++                <input aria-label="Search coach groups" className={inputCls} placeholder="Search groups or focus"
++                  value={coachQ} onChange={(e) => setCoachQ(e.target.value)} />
++                <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                  const r = await run('platform-coach-groups', { q: coachQ });
++                  setCoachGroups(r.groups);
++                  return `${r.count} group${r.count === 1 ? '' : 's'} match. ${r.basis}`;
++                })}>Search</button>
++              </div>
++              <ul className="mt-3 divide-y divide-[#2c2f34]">
++                {(coachGroups ?? board.coachGroups).map((g: any) => (
++                  <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
++                    <span><strong>{g.name}</strong>{g.focus ? <span className="text-[#b8b0a0]"> · {g.focus}</span> : null}
++                      <span className="text-[#b8b0a0]"> · {g.athleteCount} athletes</span></span>
++                    <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                      await run('platform-coach-group-delete', { id: g.id });
++                      setCoachGroups(null);
++                      return `Group removed: ${g.name}.`;
++                    })}>Remove</button>
++                  </li>
++                ))}
++              </ul>
++              {(coachGroups ?? board.coachGroups).length === 0 && (
++                <p className="mt-2 text-sm text-[#b8b0a0]">No groups recorded{coachQ ? ' matching that search' : ''}.</p>
++              )}
++            </section>
++
++            <section className={`${steel} h-fit p-4`} aria-label="Progression suggestion">
++              <h3 className="mb-1 font-semibold">Next-weight suggestion</h3>
++              <p className="mb-3 text-sm text-[#b8b0a0]">
++                General training information from your own recorded sets — not medical advice.
++                Nothing changes until you confirm it on the bar. With pain or injury flagged, no suggestion is made:
++                stop and seek a qualified professional.
++              </p>
++              <div className="grid gap-3">
++                <div><label className={labelCls} htmlFor="sug-ex">Exercise</label>
++                  <input id="sug-ex" className={inputCls} list="known-exercises" value={sugEx}
++                    onChange={(e) => setSugEx(e.target.value)} placeholder="Back squat" /></div>
++                <label className="flex items-center gap-2 text-sm text-[#b8b0a0]">
++                  <input type="checkbox" checked={sugPain} onChange={(e) => setSugPain(e.target.checked)} />
++                  Pain or injury on this lift
++                </label>
++                <button className={btnSteel} disabled={busy} onClick={async () => {
++                  setBusy(true); setSuggestion(null);
++                  try {
++                    const r = await run('platform-suggestion', { exercise: sugEx, pain: sugPain });
++                    setSuggestion(r.suggestion); setError(''); setNotice('');
++                  } catch (e: any) {
++                    setError(e?.message || 'No suggestion.');
++                  } finally { setBusy(false); }
++                }}>Suggest from my record</button>
++                {suggestion && (
++                  <div className="rounded-md border border-[#45484f] bg-[#17181b] p-3 text-sm">
++                    <p className="text-lg"><strong>{suggestion.exercise}: {fmtW(suggestion.suggestedWeightKg, unit)}</strong>
++                      <span className="text-[#b8b0a0]"> ({suggestion.rule})</span></p>
++                    <p className="mt-1 text-[#b8b0a0]">{suggestion.basis}</p>
++                    <p className="mt-1 text-[#b8b0a0]">{suggestion.note}</p>
++                  </div>
++                )}
++              </div>
++            </section>
++          </div>
++        )}
++
++        {room === 'club' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[380px_1fr]">
++            <section className={`${steel} h-fit p-4`} aria-label="Create club">
++              <h3 className="mb-1 font-semibold">Clubs</h3>
++              <p className="mb-3 text-sm text-[#b8b0a0]">
++                Club totals are aggregate only, consent-based, and hidden until at least 3 members opt in —
++                so nobody can be picked out of a small group. No leaderboard, no per-person rows.
++              </p>
++              <div className="grid gap-3">
++                <div><label className={labelCls} htmlFor="club-name">New club name</label>
++                  <input id="club-name" className={inputCls} value={clubName} onChange={(e) => setClubName(e.target.value)} placeholder="Platform Club" /></div>
++                <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                  const r = await run('club-create', { name: clubName, sport: 'workout' });
++                  setClubName('');
++                  return `Club created: ${r.club.name}. You are its first member; totals stay hidden until 3 members opt in.`;
++                })}>Create club</button>
++              </div>
++            </section>
++            <section className={`${steel} p-4`} aria-label="Club list">
++              {board.clubs.length === 0
++                ? <p className="text-sm text-[#b8b0a0]">No clubs yet. Create one, or join when one exists.</p>
++                : <ul className="divide-y divide-[#2c2f34]">
++                    {board.clubs.map((c: any) => (
++                      <li key={c.id} className="py-3 text-sm">
++                        <p><strong>{c.name}</strong> <span className="text-[#b8b0a0]">· {c.sport} · {c.memberCount} member{c.memberCount === 1 ? '' : 's'}{c.isOwner ? ' · yours' : ''}</span></p>
++                        {c.joined && c.aggregate && (
++                          <p className="mt-1 text-[#b8b0a0]">
++                            {c.aggregate.suppressed
++                              ? `Totals hidden: ${c.aggregate.optedIn} of ${c.memberCount} members opted in (need 3). ${c.aggregate.basis}`
++                              : `This week (opted-in members): ${c.aggregate.sessionsThisWeek} sessions · volume ${fmtW(c.aggregate.volumeKg, unit)}. ${c.aggregate.basis}`}
++                          </p>
++                        )}
++                        <div className="mt-2 flex flex-wrap gap-2">
++                          {!c.joined && (
++                            <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                              await run('club-join', { id: c.id });
++                              return `Joined ${c.name}. Your training is not in its totals until you opt in.`;
++                            })}>Join</button>
++                          )}
++                          {c.joined && (
++                            <>
++                              <button className={btnSteel} disabled={busy} onClick={() => act2(async () => {
++                                const r = await run('platform-club-consent', { clubId: c.id, optIn: !c.myConsent });
++                                return r.optIn
++                                  ? `Opted in: your recorded sessions count toward ${c.name} aggregate totals only.`
++                                  : `Opted out: your training no longer counts toward ${c.name} totals.`;
++                              })}>{c.myConsent ? 'Opt out of totals' : 'Opt in to totals'}</button>
++                              <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                                await run('club-join', { id: c.id, leave: true });
++                                return `Left ${c.name}.`;
++                              })}>Leave</button>
++                              {c.isOwner && (
++                                <button className={btnQuiet} disabled={busy} onClick={() => act2(async () => {
++                                  await run('club-delete', { id: c.id });
++                                  return `Club deleted: ${c.name}. Members' own records are untouched.`;
++                                })}>Delete club</button>
++                              )}
++                            </>
++                          )}
++                        </div>
++                      </li>
++                    ))}
++                  </ul>}
++            </section>
++          </div>
++        )}
++
++        <footer className="mt-6 border-t border-[#3a3d42] pt-3 text-xs leading-relaxed text-[#b8b0a0]">
++          <p className="flex flex-wrap gap-x-4 gap-y-1">
++            <Link className="underline-offset-2 hover:underline" href="/lenses/calendar">Review date in Calendar</Link>
++            <Link className="underline-offset-2 hover:underline" href="/lenses/hr">People in HR</Link>
++            <Link className="underline-offset-2 hover:underline" href="/lenses/daily">Notes in Daily</Link>
++            <span>Files on your computer via export below — links only, nothing shared automatically.</span>
++          </p>
++          <p className="mt-2 flex flex-wrap items-center gap-2">
++            <button className={btnSteel} disabled={busy} onClick={exportData}>Export my record (JSON)</button>
++            <button className={btnSteel} disabled={busy} onClick={() => fileRef.current?.click()}>Import a Platform export</button>
++            <input ref={fileRef} type="file" accept="application/json" className="hidden" aria-label="Import file"
++              onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; }} />
++            <span>Import dedupes sessions, activities and weigh-ins; rejected rows are named with reasons.</span>
++          </p>
++          <p className="mt-2">
++            Not medical advice. Pain or injury: stop and seek a qualified professional.
++            Unsurfaced on purpose, records preserved: BMI/body-composition judgement, attendance streaks,
++            generated plans with nutrition copy, segment/challenge leaderboards, kudos/comments feed,
++            readiness/body-battery/VO2max/race-predictor estimates, GPS/wearable live sync claims.
++            Manifest label/tier update is held for the Home/PR pass.
++          </p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/fitness-platform.test.tsx b/concord-frontend/tests/fitness-platform.test.tsx
+new file mode 100644
+index 0000000000..a17b863305
+--- /dev/null
++++ b/concord-frontend/tests/fitness-platform.test.tsx
+@@ -0,0 +1,100 @@
++import React from 'react';
++import { fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import Platform from '@/components/fitness/Platform';
++
++const today = (() => {
++  const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
++})();
++
++const session = {
++  id: 'ps1', title: 'TEST Squat day', date: today, status: 'active',
++  loggedSets: 1, totalSets: 2, volumeKg: 500,
++  exercises: [{
++    name: 'Back squat',
++    sets: [
++      { targetWeightKg: 100, targetReps: 5, done: true,
++        logged: { weightKg: 100, reps: 5, rpe: 8 }, volumeKg: 500, estimatedOneRepMaxKg: 116.7 },
++      { targetWeightKg: 100, targetReps: 5, done: false, logged: null, volumeKg: null, estimatedOneRepMaxKg: null },
++    ],
++  }],
++};
++const board = {
++  today, settings: { unit: 'kg' }, activeSession: session, planned: [], nextPlanned: null,
++  recentDone: [], week: { weekStart: today, weekEnd: today, sessions: 1, liftSessions: 1, activities: 0, volumeKg: 500, basis: 'Recorded done lift sessions + activities.' },
++  records: [{ exercise: 'Back squat', weightKg: 100, reps: 5, date: today }],
++  activityRecords: [], activities: [], activityCount: 0,
++  body: { points: [], latest: null, note: 'Your recorded weight, without a diet attached.' },
++  coachGroups: [], clubs: [], legacyWorkouts: { count: 0, recent: [] },
++  knownExercises: ['Back squat'],
++};
++
++function mockAll() {
++  lensRun.mockImplementation(async (_d: string, name: string, params: any) => {
++    if (name === 'platform-board') return { data: { ok: true, result: board } };
++    if (name === 'platform-set-log') {
++      if (Number(params.weight) <= 0) {
++        return { data: { ok: false, error: 'Weight must be above 0 — nothing was marked done.' } };
++      }
++      return { data: { ok: true, result: {
++        note: 'Saved — recorded.',
++        set: { done: true, logged: { weightKg: 100, reps: 5, rpe: 8 }, volumeKg: 500 },
++        session,
++      } } };
++    }
++    return { data: { ok: true, result: {} } };
++  });
++}
++
++describe('Fitness Platform', () => {
++  beforeEach(() => { lensRun.mockReset(); mockAll(); });
++
++  it('rooms once, set table aligned, records with dates, no diet/streak/leaderboard copy', async () => {
++    render(<Platform />);
++    for (const room of ['Today', 'Lift', 'Activities', 'Plan', 'Body', 'Coach', 'Club']) {
++      expect(await screen.findByRole('button', { name: room })).toBeTruthy();
++    }
++    expect(await screen.findByText('TEST Squat day')).toBeTruthy();
++    expect(screen.getByText(/1 of 2 sets recorded/)).toBeTruthy();
++    expect(screen.getByText(/est\. 1RM 116\.7 kg \(Epley estimate\)/)).toBeTruthy();
++    expect(screen.getByText('Current set')).toBeTruthy();
++    // records board carries the date
++    expect(screen.getAllByText(new RegExp(today)).length).toBeGreaterThan(0);
++    const text = document.body.textContent || '';
++    expect(text).not.toMatch(/calorie|BMI category|streak of|leaderboard rank/i);
++    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
++    expect(await screen.findByText(/Without a diet attached/)).toBeTruthy();
++    expect(text).toMatch(/Not medical advice/);
++  });
++
++  it('refusal shows red-light reason and marks nothing; valid log lights saved + rest state', async () => {
++    render(<Platform />);
++    const weight = await screen.findByLabelText('Set weight');
++    fireEvent.change(weight, { target: { value: '-5' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Log set' }));
++    expect(await screen.findByText(/nothing was marked done/)).toBeTruthy();
++    expect(screen.getByText(/Refused — nothing marked done/)).toBeTruthy();
++
++    fireEvent.change(weight, { target: { value: '100' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Log set' }));
++    await waitFor(() => expect(screen.getAllByText(/Saved — recorded/).length).toBeGreaterThan(0));
++    // one state only: resting, next set not current, Log set gone until rest ends/skipped
++    expect(await screen.findByText(/Resting\. The next set is not in progress/)).toBeTruthy();
++    expect(screen.queryByRole('button', { name: 'Log set' })).toBeNull();
++    fireEvent.click(screen.getByRole('button', { name: 'Skip rest' }));
++    expect(await screen.findByRole('button', { name: 'Log set' })).toBeTruthy();
++  });
++
++  it('body room: weight without diet, no BMI/goal fields', async () => {
++    render(<Platform />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Body' }));
++    expect((await screen.findAllByText(/without a diet attached/i)).length).toBeGreaterThan(0);
++    expect(screen.getByLabelText(/Weight \(kg\)/)).toBeTruthy();
++    expect(screen.queryByLabelText(/BMI|goal weight|calories/i)).toBeNull();
++  });
++});
+diff --git a/docs/lens-dossiers/fitness.md b/docs/lens-dossiers/fitness.md
+new file mode 100644
+index 0000000000..5c59987063
+--- /dev/null
++++ b/docs/lens-dossiers/fitness.md
+@@ -0,0 +1,112 @@
++# Fitness — The Platform
++
++## 1. Identity
++Oak centre board between black rubber mats, chalk-white text, knurled
++steel panels, matte turquoise sole action ("Log set"). Rooms Today ·
++Lift · Activities · Plan · Body · Coach · Club once, Lift first.
++Judges' three white lights light only after the server records a set
++("Saved — recorded"); a refusal shows red lights + the reason and
++marks nothing done. No masthead, no streaks, no diet/calorie
++language, no leaderboard, no social feed. Approved look 2026-12-22
++(Ramaj); concept `concept-platform.webp` in the approved-looks
++package (snapshot transport is text-only — include/reference the
++picture in the PR when it opens). Distinct from Daily Five-Year
++Diary (rubber/oak/steel, no paper/cloth/cream).
++
++## 2. Substrate
++Existing `fitness.*` records preserved: workouts, activities, plans,
++clubs, goals, gear, segments, challenges, recovery/HRV rows.
++Platform layer adds `platform-board/settings/session-create/start/
++delete/set-log/session-finish/activity-create/delete/body-log/
++delete/suggestion/coach-group-create/groups/delete/club-consent/
++club-aggregate/calendar-reminder/export/import` over the same STATE
++(activities and clubs are the existing stores; finishing a session
++writes through to legacy `workouts`). Earlier workout records are
++counted and named on Today and stay in export reach; Platform
++records count sets logged on The Platform, basis stated.
++
++## 3. Honesty rules
++- One set, one aligned row: target, logged weight/reps/RPE each
++  appear once. Plan targets never count as training; volume is
++  logged weight × reps only; PRs are the heaviest logged set per
++  exercise with its date. Estimated 1RM is Epley, labelled an
++  estimate with its basis, never a tested max.
++- Refusals (weight ≤ 0 or > 1000 kg equiv., reps not whole 1–100,
++  RPE outside 1–10, planned/finished session, already-recorded set)
++  mark nothing done and say why. A recorded set is never silently
++  overwritten. Finishing needs ≥ 1 logged set.
++- Rest timer is one state: while resting, the next set is "next —
++  after rest", not in progress; Log set returns when rest ends,
++  is paused/resumed honestly, or is skipped by the lifter.
++- Units are a user setting (kg/lb), never locale-guessed; stored kg
++  with exact 1 lb = 0.45359237 kg.
++- Activities: pace recomputed from recorded distance/time; source
++  recorded (manual / wearable / file-import), non-manual must name
++  the device/file — no live sync, GPS or HR claim. Calories are
++  never stored or shown in this layer. Future dates refused;
++  same date/type/distance/duration refused as duplicate.
++- Body: weight only, private per-user, chart from recorded points
++  "without a diet attached". No BMI, goal line, diet or
++  weight-loss copy anywhere in the rooms; BMI/goal/calorie fields
++  in input are not read or stored.
++- Coach: groups are aggregate counts recorded by the coach, search
++  by name/focus, no per-person wall or names. Progression
++  suggestion derives from the lifter's own last recorded top set +
++  RPE with basis stated, labelled general training information,
++  user confirms; pain/injury flag refuses the suggestion with
++  "stop and seek a qualified professional". No recorded history →
++  no invented suggestion. Not medical advice, stated in Coach
++  and footer.
++- Club: totals consent-based, suppressed under 3 opted-in members
++  so nobody can be picked out of a small group; aggregate
++  sessions/volume for the Mon–Sun week, opted-in members only, no
++  per-person rows, no leaderboard. Non-members cannot read totals
++  or consent. Joining alone does not put training in totals.
++- Week aggregate reconciles: done lift sessions + activities,
++  Mon–Sun basis stated. No streak is kept or shown.
++- Per-user isolation on sessions/body/coach/export; another user
++  cannot log into, finish, or read them.
++- Export carries provenance, strips calories/kudos/comments;
++  import dedupes sessions/activities/weigh-ins and names rejected
++  rows with reasons.
++
++## 4. Ecosystem
++Calendar planned-session reminder is the one real handoff: existing
++`calendar.events-create` dispatch, deduped per session+date,
++server-confirmed copy, in-app only (no push claimed); absent/failed
++dispatch says record-only. Calendar / HR / Daily footer links are
++link-only, labelled nothing shared automatically. Files via
++export/import JSON on the user's computer.
++
++## 5. Unsurfaced (named, records preserved)
++`bodyCompReport` BMI category judgement; `attendanceReport`
++streaks; `workout-plan-generate`/`generate-program` nutrition and
++calorie copy; segment/challenge leaderboards; kudos/comments
++social feed; readiness / body-battery / VO2max / race-predictor
++estimates; GPS beacon/track and wearable live-sync claims;
++relative-effort scores as a headline. Old panels
++(`FitnessApp.tsx` and friends) remain in tree unmounted — do not
++re-wire into the Platform page.
++
++## 6. Held for Home/PR pass
++Manifest label/tier for fitness (shared file, untouched per Claude
++scope); concept picture inclusion in PR (binary; reference
++approved-looks package/Mac zip); any shared menu/top/Home change.
++No new font (system stack), so no `tests/setup.ts` change.
++
++## 7. Proof
++Server honesty pins `fitness-platform-honesty.test.js` (12) +
++existing fitness suites; frontend `fitness-platform.test.tsx` (3).
++Live walk + fresh-load 390 evidence in
++`~/workspace/fitness-build/screenshots/` with CONCEPT-CRITIQUE.md.
++Exact counts in the build report; readiness Not ready until push →
++merge → deploy → independent live second walk.
++
++## 8. Product Standard
++Stands alone as a lifting platform: plan a session, log sets
++against targets with judges' lights on server record, rest, finish
++to volume/records, log activities and body weight privately, coach
++groups in aggregate, club totals by consent. Every number traces
++to a recorded set/activity/weigh-in or a labelled estimate with its
++formula. Empty states are honest; nothing is seeded, streaked,
++ranked, or diet-attached.
+diff --git a/docs/lens-handoffs/fitness-handoff.md b/docs/lens-handoffs/fitness-handoff.md
+new file mode 100644
+index 0000000000..1ee6bc71f7
+--- /dev/null
++++ b/docs/lens-handoffs/fitness-handoff.md
+@@ -0,0 +1,59 @@
++# Handoff — Fitness (`redesign/fitness`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Fitness
++- GitHub branch: `redesign/fitness` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `3eaffa0f6e4748ef4b7afe18dd3ae99696b09092`
++- Base main: `a5c968ea03d23e413f1c331253254d1997bc4e8c`
++- Approved look: `~/workspace/lens-redesign/fitness/APPROVED-LOOK.md`
++- Concept picture: `concept-platform.webp` in `~/workspace/lens-redesign/fitness/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/fitness-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/fitness/page.tsx` (M)
++- `concord-frontend/components/fitness/Platform.tsx` (A)
++- `concord-frontend/tests/fitness-platform.test.tsx` (A)
++- `docs/lens-dossiers/fitness.md` (A)
++- `server/domains/fitness.js` (M)
++- `server/tests/fitness-platform-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/fitness-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++Pre-queue held build (before the 2026-12-24 overnight queue). Full build record is in the lens dossier on this branch and the evidence folder `~/workspace/fitness-build/`; overnight log section does not exist for this lens.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Fitness: redesign (held redesign, money off)`
++
++Body outline:
++- One app: Fitness redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/fitness.js b/server/domains/fitness.js
+index e202f00321..7f9601a4d1 100644
+--- a/server/domains/fitness.js
++++ b/server/domains/fitness.js
+@@ -2804,6 +2804,655 @@ Generate the plan.`;
+     }
+     return { ok: true, result: { source: "wger-exercises", items: feedLibraryList(s) } };
+   });
++  // ─── The Platform (approved look 2026-12-22, Tier 1) ────────────────
++  // Oak board / rubber / chalk / steel. Honesty contract: white lights
++  // only after a server-recorded set; a refusal marks nothing done.
++  // Volume/PRs derive from logged sets only; 1RM is a labelled Epley
++  // estimate. No streaks, diet/calorie language, BMI judgement,
++  // leaderboards or social feed in this layer — bodyCompReport,
++  // attendanceReport, workout-plan-generate nutrition copy,
++  // segment/challenge leaderboards, kudos/comments, readiness/
++  // body-battery/VO2max/race-predictor stay unsurfaced (named in UI
++  // footer + dossier). Club totals are consent-based and suppressed
++  // under 3 opted-in members. Calories are never stored here.
++  const PF_LB = 0.45359237;
++  const pfRound2 = (n) => Math.round(n * 100) / 100;
++  const pfToKg = (w, unit) => pfRound2(unit === "lb" ? w * PF_LB : w);
++  function pfState() {
++    const s = getFitState2(); if (!s) return null;
++    for (const k of ["platformSessions", "platformBody", "platformSettings",
++      "platformCoachGroups", "platformClubConsent", "platformReminders"]) {
++      if (!(s[k] instanceof Map)) s[k] = new Map();
++    }
++    return s;
++  }
++  function pfValidDay(v) {
++    const d = String(v || "").slice(0, 10);
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
++    const dt = new Date(d + "T00:00:00Z");
++    return !isNaN(dt) && dt.toISOString().slice(0, 10) === d ? d : null;
++  }
++  function pfWeekStart(day) {
++    const dt = new Date(day + "T00:00:00Z");
++    const dow = (dt.getUTCDay() + 6) % 7;
++    dt.setUTCDate(dt.getUTCDate() - dow);
++    return dt.toISOString().slice(0, 10);
++  }
++  function pfAddDays(day, n) {
++    const dt = new Date(day + "T00:00:00Z");
++    dt.setUTCDate(dt.getUTCDate() + n);
++    return dt.toISOString().slice(0, 10);
++  }
++  const pfSessions = (s, u) => s.platformSessions.get(u) || [];
++  const pfFindSession = (s, u, id) => pfSessions(s, u).find((x) => x.id === String(id || ""));
++  function pfSetView(set) {
++    if (!set.done || !set.logged) return { ...set, volumeKg: null, estimatedOneRepMaxKg: null };
++    const { weightKg, reps } = set.logged;
++    return {
++      ...set,
++      volumeKg: pfRound2(weightKg * reps),
++      estimatedOneRepMaxKg: Math.round(weightKg * (1 + reps / 30) * 10) / 10,
++      estimateBasis: "Epley estimate from this logged set — an estimate, not a tested max",
++    };
++  }
++  function pfSessionView(sess) {
++    const exercises = sess.exercises.map((ex) => ({ ...ex, sets: ex.sets.map(pfSetView) }));
++    const volumeKg = pfRound2(exercises.reduce((sum, ex) =>
++      sum + ex.sets.reduce((a, st) => a + (st.volumeKg || 0), 0), 0));
++    const loggedSets = exercises.reduce((a, ex) => a + ex.sets.filter((st) => st.done).length, 0);
++    const totalSets = exercises.reduce((a, ex) => a + ex.sets.length, 0);
++    return { ...sess, exercises, volumeKg, loggedSets, totalSets };
++  }
++  function pfRecords(s, u) {
++    const best = new Map();
++    for (const sess of pfSessions(s, u)) {
++      if (sess.status !== "done") continue;
++      for (const ex of sess.exercises) {
++        for (const set of ex.sets) {
++          if (!set.done || !set.logged) continue;
++          const cur = best.get(ex.name);
++          if (!cur || set.logged.weightKg > cur.weightKg) {
++            best.set(ex.name, {
++              exercise: ex.name, weightKg: set.logged.weightKg, reps: set.logged.reps,
++              date: sess.date, sessionId: sess.id,
++              basis: "heaviest set logged on The Platform",
++            });
++          }
++        }
++      }
++    }
++    return [...best.values()].sort((a, b) => b.weightKg - a.weightKg);
++  }
++  function pfCleanExercises(raw, unit) {
++    if (!Array.isArray(raw) || !raw.length || raw.length > 12) return null;
++    const out = [];
++    for (const ex of raw) {
++      const name = String(ex?.name || "").trim().slice(0, 80);
++      if (!name || !Array.isArray(ex.sets) || !ex.sets.length || ex.sets.length > 10) return null;
++      const sets = [];
++      for (const st of ex.sets) {
++        const tw = Number(st?.targetWeightKg ?? st?.targetWeight ?? 0);
++        const tr = Number(st?.targetReps ?? 5);
++        if (!Number.isFinite(tw) || tw < 0 || tw > 2000) return null;
++        if (!Number.isInteger(tr) || tr < 1 || tr > 100) return null;
++        const logged = st?.done && st?.logged
++          && Number.isFinite(Number(st.logged.weightKg)) && Number(st.logged.weightKg) > 0
++          && Number.isInteger(Number(st.logged.reps)) && Number(st.logged.reps) >= 1
++          ? { weightKg: pfRound2(Number(st.logged.weightKg)), reps: Number(st.logged.reps),
++              rpe: st.logged.rpe != null && Number(st.logged.rpe) >= 1 && Number(st.logged.rpe) <= 10
++                ? Number(st.logged.rpe) : null,
++              at: String(st.logged.at || fnow()) }
++          : null;
++        sets.push({
++          targetWeightKg: st?.targetWeightKg != null ? pfRound2(tw) : pfToKg(tw, unit),
++          targetReps: tr, done: Boolean(logged), logged,
++        });
++      }
++      out.push({ name, sets });
++    }
++    return out;
++  }
++
++  registerLensAction("fitness", "platform-settings", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const cur = s.platformSettings.get(u) || { unit: "kg" };
++    if (params.unit !== undefined) {
++      if (!["kg", "lb"].includes(params.unit)) return { ok: false, error: "unit must be kg or lb — your setting, never guessed from locale" };
++      cur.unit = params.unit;
++      s.platformSettings.set(u, cur);
++      saveStateIfAvailable();
++    }
++    return { ok: true, result: { settings: cur } };
++  });
++
++  registerLensAction("fitness", "platform-session-create", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const title = String(params.title || "").trim().slice(0, 120);
++    if (!title) return { ok: false, error: "Give the session a title first — nothing was recorded." };
++    const date = pfValidDay(params.date);
++    if (!date) return { ok: false, error: "That is not a real calendar date — nothing was recorded." };
++    const unit = ["kg", "lb"].includes(params.unit) ? params.unit
++      : (s.platformSettings.get(u)?.unit || "kg");
++    const exercises = pfCleanExercises(params.exercises, unit);
++    if (!exercises) return { ok: false, error: "Each exercise needs a name and 1–10 sets with a target weight and whole reps (1–100) — nothing was recorded." };
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    const status = params.status === "planned" || date > today ? "planned" : "active";
++    const sess = {
++      id: fid("psess"), title, date, status, exercises,
++      createdAt: fnow(), finishedAt: null, source: "platform",
++    };
++    flistB(s.platformSessions, u).push(sess);
++    saveStateIfAvailable();
++    return { ok: true, result: { session: pfSessionView(sess) } };
++  });
++
++  registerLensAction("fitness", "platform-session-start", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const sess = pfFindSession(s, faid(ctx), params.sessionId);
++    if (!sess) return { ok: false, error: "session not found" };
++    if (sess.status === "done") return { ok: false, error: "That session is already finished and recorded." };
++    sess.status = "active";
++    saveStateIfAvailable();
++    return { ok: true, result: { session: pfSessionView(sess) } };
++  });
++
++  registerLensAction("fitness", "platform-session-delete", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const arr = pfSessions(s, u);
++    const i = arr.findIndex((x) => x.id === String(params.sessionId || ""));
++    if (i < 0) return { ok: false, error: "session not found" };
++    if (arr[i].status === "done") return { ok: false, error: "A finished session is part of your record — it is not deleted from here." };
++    const [removed] = arr.splice(i, 1);
++    saveStateIfAvailable();
++    return { ok: true, result: { deleted: removed.id } };
++  });
++
++  registerLensAction("fitness", "platform-set-log", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const sess = pfFindSession(s, u, params.sessionId);
++    if (!sess) return { ok: false, error: "session not found — nothing was marked done." };
++    if (sess.status === "planned") return { ok: false, error: "Start the session first — nothing was marked done." };
++    if (sess.status === "done") return { ok: false, error: "That session is finished — nothing was changed." };
++    const ex = sess.exercises[Number(params.exerciseIndex)];
++    const set = ex?.sets?.[Number(params.setIndex)];
++    if (!set) return { ok: false, error: "That set is not on this session — nothing was marked done." };
++    if (set.done) return { ok: false, error: "That set is already recorded. A recorded set is not overwritten." };
++    const unit = ["kg", "lb"].includes(params.unit) ? params.unit
++      : (s.platformSettings.get(u)?.unit || "kg");
++    const weight = Number(params.weight);
++    const reps = Number(params.reps);
++    const rpe = params.rpe === undefined || params.rpe === null || params.rpe === ""
++      ? null : Number(params.rpe);
++    if (!Number.isFinite(weight) || weight <= 0 || pfToKg(weight, unit) > 1000) {
++      return { ok: false, error: `Weight must be above 0 and at most 1000 kg equivalent — nothing was marked done.` };
++    }
++    if (!Number.isInteger(reps) || reps < 1 || reps > 100) {
++      return { ok: false, error: "Reps must be a whole number from 1 to 100 — nothing was marked done." };
++    }
++    if (rpe !== null && (!Number.isFinite(rpe) || rpe < 1 || rpe > 10)) {
++      return { ok: false, error: "RPE is your call from 1 to 10, or leave it blank — nothing was marked done." };
++    }
++    set.done = true;
++    set.logged = {
++      weightKg: pfToKg(weight, unit), enteredWeight: weight, enteredUnit: unit,
++      reps, rpe, pain: params.pain === true, at: fnow(),
++    };
++    saveStateIfAvailable();
++    return { ok: true, result: {
++      set: pfSetView(set), session: pfSessionView(sess),
++      note: "Saved — recorded.",
++      painNote: params.pain === true
++        ? "Pain flagged on this set. Stop and seek a qualified professional if it persists — no progression will be suggested from a painful set."
++        : null,
++    } };
++  });
++
++  registerLensAction("fitness", "platform-session-finish", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const sess = pfFindSession(s, u, params.sessionId);
++    if (!sess) return { ok: false, error: "session not found" };
++    if (sess.status === "done") return { ok: false, error: "That session is already finished and recorded." };
++    const view = pfSessionView(sess);
++    if (view.loggedSets < 1) return { ok: false, error: "Log at least one set before finishing — an empty session is not recorded as training." };
++    const prior = new Map(pfRecords(s, u).map((r) => [r.exercise, r.weightKg]));
++    sess.status = "done";
++    sess.finishedAt = fnow();
++    const newRecords = pfRecords(s, u)
++      .filter((r) => r.sessionId === sess.id && r.weightKg > (prior.get(r.exercise) || 0));
++    // Write through to legacy workouts so existing surfaces keep the record.
++    const legacy = flistB(s.workouts, u);
++    if (!legacy.some((w) => w.id === `${sess.id}_wo`)) {
++      legacy.push({
++        id: `${sess.id}_wo`, title: sess.title, startedAt: sess.date, source: "platform",
++        exercises: sess.exercises.map((ex) => ({
++          name: ex.name,
++          sets: ex.sets.filter((st) => st.done).map((st) => ({
++            reps: st.logged.reps, weight: st.logged.weightKg, done: true, rpe: st.logged.rpe,
++          })),
++        })).filter((ex) => ex.sets.length),
++      });
++    }
++    saveStateIfAvailable();
++    return { ok: true, result: { session: pfSessionView(sess), newRecords } };
++  });
++
++  registerLensAction("fitness", "platform-activity-create", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const type = String(params.type || "").toLowerCase();
++    if (!ACTIVITY_TYPES.includes(type)) return { ok: false, error: `type required (${ACTIVITY_TYPES.join("/")}) — nothing was recorded.` };
++    const date = pfValidDay(params.date);
++    if (!date) return { ok: false, error: "That is not a real calendar date — nothing was recorded." };
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    if (date > today) return { ok: false, error: "That date is in the future. Plan it in Plan; record it after it happens." };
++    const durationSec = Number(params.durationSec);
++    if (!Number.isFinite(durationSec) || durationSec < 1 || durationSec > 86400) {
++      return { ok: false, error: "Duration must be 1 second to 24 hours — nothing was recorded." };
++    }
++    const distanceKm = params.distanceKm === undefined || params.distanceKm === "" || params.distanceKm === null
++      ? 0 : Number(params.distanceKm);
++    if (!Number.isFinite(distanceKm) || distanceKm < 0 || distanceKm > 1000) {
++      return { ok: false, error: "Distance must be 0–1000 km — nothing was recorded." };
++    }
++    const source = ["manual", "wearable", "file-import"].includes(params.source) ? params.source : "manual";
++    const sourceLabel = String(params.sourceLabel || "").trim().slice(0, 120) || null;
++    if (source !== "manual" && !sourceLabel) {
++      return { ok: false, error: "Name the device or file this came from — Concord does not claim a sync it did not do." };
++    }
++    const acts = flistB(s.activities, u);
++    const dupe = acts.find((a) => a.date === date && a.type === type
++      && Math.round(fnum(a.distanceKm) * 1000) === Math.round(distanceKm * 1000)
++      && Math.round(fnum(a.durationSec)) === Math.round(durationSec));
++    if (dupe) return { ok: false, error: "That activity is already recorded (same date, type, distance and duration) — not recorded twice." };
++    const act = {
++      id: fid("act"), type,
++      name: String(params.name || "").trim().slice(0, 120) || `${type[0].toUpperCase()}${type.slice(1)} activity`,
++      distanceKm: Math.round(distanceKm * 1000) / 1000,
++      durationSec: Math.round(durationSec),
++      elevationGainM: Math.max(0, Math.round(fnum(params.elevationGainM))),
++      avgHr: Math.max(0, Math.round(fnum(params.avgHr))),
++      maxHr: Math.max(0, Math.round(fnum(params.maxHr))),
++      // calories deliberately never stored in the Platform layer
++      date, gearId: null, kudos: [], comments: [],
++      source, sourceLabel, createdAt: fnow(),
++    };
++    act.relativeEffort = relativeEffort(act);
++    act.paceSecPerKm = distanceKm > 0 ? Math.round(durationSec / distanceKm) : null;
++    act.speedKmh = distanceKm > 0 ? Math.round((distanceKm / (durationSec / 3600)) * 100) / 100 : null;
++    acts.push(act);
++    saveStateIfAvailable();
++    const { kudos, comments, ...pub } = act;
++    return { ok: true, result: { activity: pub } };
++  });
++
++  registerLensAction("fitness", "platform-activity-delete", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const arr = s.activities.get(faid(ctx)) || [];
++    const i = arr.findIndex((a) => a.id === String(params.id || ""));
++    if (i < 0) return { ok: false, error: "activity not found" };
++    const [removed] = arr.splice(i, 1);
++    saveStateIfAvailable();
++    return { ok: true, result: { deleted: removed.id } };
++  });
++
++  registerLensAction("fitness", "platform-body-log", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const date = pfValidDay(params.date);
++    if (!date) return { ok: false, error: "That is not a real calendar date — nothing was recorded." };
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    if (date > today) return { ok: false, error: "That date is in the future — nothing was recorded." };
++    const unit = ["kg", "lb"].includes(params.unit) ? params.unit
++      : (s.platformSettings.get(u)?.unit || "kg");
++    const weight = Number(params.weight);
++    const weightKg = Number.isFinite(weight) ? pfToKg(weight, unit) : NaN;
++    if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500) {
++      return { ok: false, error: "Weight must be 20–500 kg equivalent — nothing was recorded." };
++    }
++    // Weight only: no BMI, no diet, no goal weight is read or stored.
++    const entry = { id: fid("body"), date, weightKg, enteredWeight: weight, enteredUnit: unit, at: fnow() };
++    flistB(s.platformBody, u).push(entry);
++    saveStateIfAvailable();
++    return { ok: true, result: { entry } };
++  });
++
++  registerLensAction("fitness", "platform-body-delete", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const arr = s.platformBody.get(faid(ctx)) || [];
++    const i = arr.findIndex((e) => e.id === String(params.id || ""));
++    if (i < 0) return { ok: false, error: "entry not found" };
++    const [removed] = arr.splice(i, 1);
++    saveStateIfAvailable();
++    return { ok: true, result: { deleted: removed.id } };
++  });
++
++  registerLensAction("fitness", "platform-suggestion", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    if (params.pain === true || params.injury === true) {
++      return { ok: false, error: "No suggestion with pain or injury flagged. Stop and seek a qualified professional — this board does not diagnose or treat." };
++    }
++    const exercise = String(params.exercise || "").trim();
++    if (!exercise) return { ok: false, error: "Name the exercise." };
++    let last = null;
++    for (const sess of pfSessions(s, faid(ctx))) {
++      if (sess.status !== "done") continue;
++      for (const ex of sess.exercises) {
++        if (ex.name.toLowerCase() !== exercise.toLowerCase()) continue;
++        for (const set of ex.sets) {
++          if (set.done && set.logged && !set.logged.pain
++              && (!last || sess.date >= last.date)) {
++            if (!last || sess.date > last.date || set.logged.weightKg >= last.weightKg) {
++              last = { date: sess.date, weightKg: set.logged.weightKg, reps: set.logged.reps, rpe: set.logged.rpe };
++            }
++          }
++        }
++      }
++    }
++    if (!last) return { ok: false, error: `No recorded ${exercise} sets yet — no suggestion is invented without your own history.` };
++    let suggested = last.weightKg;
++    let rule = "same weight — repeat and own it";
++    if (last.rpe !== null && last.rpe <= 7) { suggested = pfRound2(last.weightKg + 2.5); rule = "+2.5 kg"; }
++    else if (last.rpe !== null && last.rpe >= 9.5) { suggested = pfRound2(last.weightKg * 0.95); rule = "−5%"; }
++    return { ok: true, result: { suggestion: {
++      exercise, suggestedWeightKg: suggested, rule,
++      basis: `Last recorded top set ${last.weightKg} kg × ${last.reps} on ${last.date}${last.rpe !== null ? ` at RPE ${last.rpe}` : " (no RPE recorded)"}.`,
++      note: "General training information from your own recorded sets, not medical advice. You confirm any change before it goes on the bar.",
++    } } };
++  });
++
++  registerLensAction("fitness", "platform-coach-group-create", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const name = String(params.name || "").trim().slice(0, 100);
++    if (!name) return { ok: false, error: "Group name required." };
++    const athleteCount = Number(params.athleteCount);
++    if (!Number.isInteger(athleteCount) || athleteCount < 0 || athleteCount > 10000) {
++      return { ok: false, error: "Athlete count is a whole number you record for the group (0–10000). No per-person list is kept here." };
++    }
++    const group = {
++      id: fid("cgrp"), name,
++      focus: String(params.focus || "").trim().slice(0, 100) || null,
++      athleteCount, createdAt: fnow(),
++    };
++    flistB(s.platformCoachGroups, faid(ctx)).push(group);
++    saveStateIfAvailable();
++    return { ok: true, result: { group } };
++  });
++
++  registerLensAction("fitness", "platform-coach-groups", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    let groups = [...(s.platformCoachGroups.get(faid(ctx)) || [])];
++    const q = String(params.q || "").trim().toLowerCase();
++    const totalAthletes = groups.reduce((a, g) => a + g.athleteCount, 0);
++    if (q) groups = groups.filter((g) => `${g.name} ${g.focus || ""}`.toLowerCase().includes(q));
++    return { ok: true, result: {
++      groups, count: groups.length, totalAthletes,
++      basis: "Aggregate counts recorded by you. No per-person wall, no names kept here.",
++    } };
++  });
++
++  registerLensAction("fitness", "platform-coach-group-delete", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const arr = s.platformCoachGroups.get(faid(ctx)) || [];
++    const i = arr.findIndex((g) => g.id === String(params.id || ""));
++    if (i < 0) return { ok: false, error: "group not found" };
++    const [removed] = arr.splice(i, 1);
++    saveStateIfAvailable();
++    return { ok: true, result: { deleted: removed.id } };
++  });
++
++  function pfClubAggregate(s, club, today) {
++    const consent = s.platformClubConsent.get(club.id) || {};
++    const optedInMembers = club.members.filter((m) => consent[m] === true);
++    const weekStart = pfWeekStart(today);
++    const weekEnd = pfAddDays(weekStart, 6);
++    if (optedInMembers.length < 3) {
++      return {
++        clubId: club.id, memberCount: club.members.length, optedIn: optedInMembers.length,
++        suppressed: true, sessionsThisWeek: null, volumeKg: null, weekStart,
++        basis: "Totals show only when at least 3 members opt in, so nobody can be picked out of a small group.",
++      };
++    }
++    let sessions = 0; let volumeKg = 0;
++    for (const m of optedInMembers) {
++      for (const sess of pfSessions(s, m)) {
++        if (sess.status === "done" && sess.date >= weekStart && sess.date <= weekEnd) {
++          sessions++; volumeKg += pfSessionView(sess).volumeKg;
++        }
++      }
++      for (const a of (s.activities.get(m) || [])) {
++        if (a.date >= weekStart && a.date <= weekEnd) sessions++;
++      }
++    }
++    return {
++      clubId: club.id, memberCount: club.members.length, optedIn: optedInMembers.length,
++      suppressed: false, sessionsThisWeek: sessions, volumeKg: pfRound2(volumeKg), weekStart,
++      basis: `Recorded sessions + activities Mon ${weekStart} to Sun ${weekEnd}, opted-in members only. Aggregate only — no per-person rows, no leaderboard.`,
++    };
++  }
++
++  registerLensAction("fitness", "platform-club-consent", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const club = s.clubs.get(String(params.clubId || ""));
++    if (!club) return { ok: false, error: "club not found" };
++    const u = faid(ctx);
++    if (!club.members.includes(u)) return { ok: false, error: "Only club members can opt in or out of its totals." };
++    if (!s.platformClubConsent.has(club.id)) s.platformClubConsent.set(club.id, {});
++    s.platformClubConsent.get(club.id)[u] = params.optIn === true;
++    saveStateIfAvailable();
++    return { ok: true, result: { clubId: club.id, optIn: params.optIn === true } };
++  });
++
++  registerLensAction("fitness", "platform-club-aggregate", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const club = s.clubs.get(String(params.clubId || ""));
++    if (!club) return { ok: false, error: "club not found" };
++    if (!club.members.includes(faid(ctx))) return { ok: false, error: "Club totals are for members only." };
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    return { ok: true, result: pfClubAggregate(s, club, today) };
++  });
++
++  registerLensAction("fitness", "platform-calendar-reminder", async (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const sess = pfFindSession(s, u, params.sessionId);
++    if (!sess) return { ok: false, error: "session not found" };
++    const key = `${sess.id}|${sess.date}`;
++    const sent = flistB(s.platformReminders, u);
++    const prior = sent.find((r) => r.key === key && r.calendarConfirmed);
++    if (prior) return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: prior.eventId, note: "Already in Calendar for this session and date — not sent twice." } };
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof create !== "function") {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this is a record only, no reminder was sent." } };
++    }
++    try {
++      const r = await create(ctx, { data: {} }, {
++        title: `Platform: ${sess.title}`,
++        description: `Planned in Fitness — The Platform. Open /lenses/fitness`,
++        start: sess.date, end: pfAddDays(sess.date, 1), allDay: true,
++        tz: params.timezone ? String(params.timezone).slice(0, 60) : undefined,
++      });
++      if (r?.ok === false) throw new Error(r.error || "calendar refused");
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      sent.push({ key, sessionId: sess.id, eventId, calendarConfirmed: true, at: fnow() });
++      saveStateIfAvailable();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "In Calendar for the session date. In-app reminder only — no push notification is claimed." } };
++    } catch (e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: `Calendar did not confirm (${String(e?.message || e).slice(0, 120)}) — no reminder was sent.` } };
++    }
++  });
++
++  registerLensAction("fitness", "platform-board", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    const weekStart = pfWeekStart(today);
++    const weekEnd = pfAddDays(weekStart, 6);
++    const sessions = pfSessions(s, u).map(pfSessionView);
++    const done = sessions.filter((x) => x.status === "done");
++    const planned = sessions.filter((x) => x.status === "planned")
++      .sort((a, b) => a.date.localeCompare(b.date));
++    const active = sessions.filter((x) => x.status === "active")
++      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
++    const acts = [...(s.activities.get(u) || [])]
++      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
++    const weekDone = done.filter((x) => x.date >= weekStart && x.date <= weekEnd);
++    const weekActs = acts.filter((a) => a.date >= weekStart && a.date <= weekEnd);
++    const bodyPoints = [...(s.platformBody.get(u) || [])]
++      .sort((a, b) => a.date.localeCompare(b.date) || String(a.at).localeCompare(String(b.at)));
++    const runs = acts.filter((a) => a.type === "run" && a.distanceKm >= 1 && a.paceSecPerKm);
++    const activityRecords = [];
++    if (runs.length) {
++      const fastest = runs.reduce((m, a) => (a.paceSecPerKm < m.paceSecPerKm ? a : m));
++      activityRecords.push({ label: "Fastest run pace", display: `${paceStr(fastest.paceSecPerKm)} /km`, date: fastest.date, basis: "from recorded runs of 1 km or more" });
++      const longest = acts.reduce((m, a) => (fnum(a.distanceKm) > fnum(m?.distanceKm ?? -1) ? a : m), null);
++      if (longest && longest.distanceKm > 0) {
++        activityRecords.push({ label: "Longest activity", display: `${longest.distanceKm} km`, date: longest.date, basis: "from recorded activities" });
++      }
++    }
++    const clubs = [...s.clubs.values()].map((c) => ({
++      id: c.id, name: c.name, sport: c.sport, description: c.description,
++      memberCount: c.members.length, joined: c.members.includes(u),
++      isOwner: c.ownerUserId === u,
++      myConsent: c.members.includes(u)
++        ? (s.platformClubConsent.get(c.id) || {})[u] === true : null,
++      aggregate: c.members.includes(u) ? pfClubAggregate(s, c, today) : null,
++    }));
++    const legacy = (s.workouts.get(u) || []).filter((w) => w.source !== "platform");
++    const knownExercises = [...new Set([
++      ...sessions.flatMap((x) => x.exercises.map((e) => e.name)),
++      ...legacy.flatMap((w) => (w.exercises || []).map((e) => String(e.name || "")).filter(Boolean)),
++    ])].sort();
++    return { ok: true, result: {
++      today,
++      settings: s.platformSettings.get(u) || { unit: "kg" },
++      activeSession: active,
++      planned,
++      nextPlanned: planned.find((x) => x.date >= today) || planned[0] || null,
++      recentDone: done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10),
++      week: {
++        weekStart, weekEnd,
++        sessions: weekDone.length + weekActs.length,
++        liftSessions: weekDone.length, activities: weekActs.length,
++        volumeKg: pfRound2(weekDone.reduce((a, x) => a + x.volumeKg, 0)),
++        basis: `Recorded done lift sessions + activities, Mon ${weekStart} to Sun ${weekEnd}. Volume is logged weight × reps.`,
++      },
++      records: pfRecords(s, u),
++      activityRecords,
++      activities: acts.slice(0, 30).map(({ kudos, comments, calories, ...a }) => a),
++      activityCount: acts.length,
++      body: {
++        points: bodyPoints,
++        latest: bodyPoints[bodyPoints.length - 1] || null,
++        note: "Your recorded weight, without a diet attached. Private to your account; no BMI, no goal line, no judgement.",
++      },
++      coachGroups: s.platformCoachGroups.get(u) || [],
++      clubs,
++      legacyWorkouts: {
++        count: legacy.length,
++        recent: [...legacy].reverse().slice(0, 5).map((w) => ({
++          id: w.id, title: String(w.title || "Workout"), date: String(w.startedAt || "").slice(0, 10) || null,
++          exercises: Array.isArray(w.exercises) ? w.exercises.length : 0,
++        })),
++      },
++      knownExercises,
++    } };
++  });
++
++  registerLensAction("fitness", "platform-export", (ctx, _a, _params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    return { ok: true, result: {
++      format: "concord-fitness-platform", version: 1, exportedAt: fnow(),
++      provenance: "Recorded on The Platform in your account. Weights stored in kg (1 lb = 0.45359237 kg). No calories, kudos or comments are carried.",
++      settings: s.platformSettings.get(u) || { unit: "kg" },
++      sessions: pfSessions(s, u).map(pfSessionView),
++      activities: (s.activities.get(u) || []).map(({ kudos, comments, calories, gearId, ...a }) => a),
++      body: s.platformBody.get(u) || [],
++      coachGroups: s.platformCoachGroups.get(u) || [],
++    } };
++  });
++
++  registerLensAction("fitness", "platform-import", (ctx, _a, params = {}) => {
++    const s = pfState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = faid(ctx);
++    const data = params.data;
++    if (!data || typeof data !== "object") return { ok: false, error: "import data required" };
++    const today = pfValidDay(params.today) || pfValidDay(fnow());
++    const imported = { sessions: 0, activities: 0, body: 0 };
++    const rejected = [];
++    let duplicates = 0;
++    const sessSig = (x) => `${x.date}|${String(x.title).toLowerCase()}|${x.exercises.map((e) =>
++      `${e.name}:${e.sets.map((st) => st.done && st.logged ? `${st.logged.weightKg}x${st.logged.reps}` : `${st.targetWeightKg}x${st.targetReps}`).join(",")}`).join(";")}`;
++    const existingSigs = new Set(pfSessions(s, u).map(sessSig));
++    for (const [i, row] of (Array.isArray(data.sessions) ? data.sessions : []).entries()) {
++      const title = String(row?.title || "").trim();
++      const date = pfValidDay(row?.date);
++      const exercises = pfCleanExercises(row?.exercises, "kg");
++      if (!title || !date || !exercises) { rejected.push({ kind: "session", index: i, reason: "needs a title, a real date, and exercises with valid sets" }); continue; }
++      const hasLogged = exercises.some((e) => e.sets.some((st) => st.done));
++      const sess = {
++        id: fid("psess"), title: title.slice(0, 120), date,
++        status: row.status === "done" && hasLogged ? "done" : (date > today ? "planned" : "planned"),
++        exercises, createdAt: fnow(), finishedAt: row.status === "done" && hasLogged ? fnow() : null,
++        source: "import",
++      };
++      if (existingSigs.has(sessSig(sess))) { duplicates++; continue; }
++      existingSigs.add(sessSig(sess));
++      flistB(s.platformSessions, u).push(sess);
++      imported.sessions++;
++    }
++    for (const [i, row] of (Array.isArray(data.activities) ? data.activities : []).entries()) {
++      const date = pfValidDay(row?.date);
++      const type = String(row?.type || "").toLowerCase();
++      const durationSec = Number(row?.durationSec);
++      const distanceKm = Number(row?.distanceKm ?? 0);
++      if (!date || date > today) { rejected.push({ kind: "activity", index: i, reason: "date must be a real day, not in the future" }); continue; }
++      if (!ACTIVITY_TYPES.includes(type)) { rejected.push({ kind: "activity", index: i, reason: `unknown type "${type}"` }); continue; }
++      if (!Number.isFinite(durationSec) || durationSec < 1 || durationSec > 86400
++          || !Number.isFinite(distanceKm) || distanceKm < 0 || distanceKm > 1000) {
++        rejected.push({ kind: "activity", index: i, reason: "duration/distance out of range" }); continue;
++      }
++      const acts = flistB(s.activities, u);
++      if (acts.some((a) => a.date === date && a.type === type
++          && Math.round(fnum(a.distanceKm) * 1000) === Math.round(distanceKm * 1000)
++          && Math.round(fnum(a.durationSec)) === Math.round(durationSec))) { duplicates++; continue; }
++      const act = {
++        id: fid("act"), type,
++        name: String(row.name || "").trim().slice(0, 120) || `${type} activity`,
++        distanceKm: Math.round(distanceKm * 1000) / 1000, durationSec: Math.round(durationSec),
++        elevationGainM: Math.max(0, Math.round(fnum(row.elevationGainM))),
++        avgHr: Math.max(0, Math.round(fnum(row.avgHr))), maxHr: Math.max(0, Math.round(fnum(row.maxHr))),
++        date, gearId: null, kudos: [], comments: [],
++        source: ["manual", "wearable", "file-import"].includes(row.source) ? row.source : "file-import",
++        sourceLabel: String(row.sourceLabel || "Imported file").slice(0, 120),
++        createdAt: fnow(),
++      };
++      act.relativeEffort = relativeEffort(act);
++      act.paceSecPerKm = distanceKm > 0 ? Math.round(durationSec / distanceKm) : null;
++      act.speedKmh = distanceKm > 0 ? Math.round((distanceKm / (durationSec / 3600)) * 100) / 100 : null;
++      acts.push(act);
++      imported.activities++;
++    }
++    for (const [i, row] of (Array.isArray(data.body) ? data.body : []).entries()) {
++      const date = pfValidDay(row?.date);
++      const weightKg = Number(row?.weightKg);
++      if (!date || date > today || !Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500) {
++        rejected.push({ kind: "body", index: i, reason: "needs a real past date and weight 20–500 kg" }); continue;
++      }
++      const arr = flistB(s.platformBody, u);
++      if (arr.some((e) => e.date === date && e.weightKg === pfRound2(weightKg))) { duplicates++; continue; }
++      arr.push({ id: fid("body"), date, weightKg: pfRound2(weightKg), enteredWeight: pfRound2(weightKg), enteredUnit: "kg", at: fnow() });
++      imported.body++;
++    }
++    saveStateIfAvailable();
++    return { ok: true, result: { imported, duplicates, rejected } };
++  });
++
+ };
+ 
+ function extractJsonFit(text) {
+diff --git a/server/tests/fitness-platform-honesty.test.js b/server/tests/fitness-platform-honesty.test.js
+new file mode 100644
+index 0000000000..431346763f
+--- /dev/null
++++ b/server/tests/fitness-platform-honesty.test.js
+@@ -0,0 +1,271 @@
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerFitnessActions from "../domains/fitness.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`fitness.${name}`);
++  assert.ok(fn, `fitness.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerFitnessActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++const TODAY = "2026-12-23";
++
++function makeSession(ctx = A, extra = {}) {
++  const r = call("platform-session-create", ctx, {
++    title: "TEST Squat day", date: TODAY, today: TODAY,
++    exercises: [{ name: "Back squat", sets: [
++      { targetWeight: 100, targetReps: 5 }, { targetWeight: 100, targetReps: 5 },
++      { targetWeight: 100, targetReps: 5 }, { targetWeight: 100, targetReps: 5 },
++    ] }],
++    ...extra,
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.session;
++}
++
++describe("fitness platform honesty", () => {
++  it("set log: refusal marks nothing done; valid log is server-recorded with traceable volume/1RM", () => {
++    const s = makeSession();
++    const bad = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: -5, reps: 5, rpe: 8 });
++    assert.equal(bad.ok, false);
++    const badReps = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 0 });
++    assert.equal(badReps.ok, false);
++    const badRpe = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5, rpe: 42 });
++    assert.equal(badRpe.ok, false);
++    let board = call("platform-board", A, { today: TODAY }).result;
++    assert.equal(board.activeSession.exercises[0].sets[0].done, false);
++    const ok = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, unit: "kg", reps: 5, rpe: 8 });
++    assert.equal(ok.ok, true, JSON.stringify(ok));
++    assert.equal(ok.result.set.done, true);
++    assert.equal(ok.result.set.volumeKg, 500);
++    // Epley estimate labelled, formula stated
++    assert.equal(ok.result.set.estimatedOneRepMaxKg, Math.round(100 * (1 + 5 / 30) * 10) / 10);
++    assert.match(ok.result.set.estimateBasis, /Epley.*estimate/i);
++    // double-logging the same set is refused, not overwritten silently
++    const again = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 110, reps: 5 });
++    assert.equal(again.ok, false);
++    board = call("platform-board", A, { today: TODAY }).result;
++    assert.equal(board.activeSession.exercises[0].sets[0].logged.weightKg, 100);
++  });
++
++  it("units: lb converts with exact factor, stored kg; unit is a user setting, not locale", () => {
++    const s = makeSession();
++    const r = call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 220, unit: "lb", reps: 3 });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.set.logged.weightKg, Math.round(220 * 0.45359237 * 100) / 100);
++    assert.equal(call("platform-settings", A, { unit: "lb" }).result.settings.unit, "lb");
++    assert.equal(call("platform-board", A, { today: TODAY }).result.settings.unit, "lb");
++    assert.equal(call("platform-board", B, { today: TODAY }).result.settings.unit, "kg");
++    assert.equal(call("platform-settings", A, { unit: "stone" }).ok, false);
++  });
++
++  it("finish: needs a logged set; volume + PR derived from logged sets; legacy workout preserved", () => {
++    const s = makeSession();
++    assert.equal(call("platform-session-finish", A, { sessionId: s.id }).ok, false);
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5, rpe: 8 });
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 1, weight: 105, reps: 3, rpe: 9 });
++    const fin = call("platform-session-finish", A, { sessionId: s.id });
++    assert.equal(fin.ok, true, JSON.stringify(fin));
++    assert.equal(fin.result.session.volumeKg, 100 * 5 + 105 * 3);
++    assert.equal(fin.result.session.status, "done");
++    assert.ok(fin.result.newRecords.some((r) => r.exercise === "Back squat" && r.weightKg === 105));
++    const board = call("platform-board", A, { today: TODAY }).result;
++    const rec = board.records.find((r) => r.exercise === "Back squat");
++    assert.equal(rec.weightKg, 105);
++    assert.equal(rec.date, TODAY);
++    // written through to legacy workouts so existing records stay visible
++    assert.equal(call("workout-list", A, {}).result.workouts.length, 1);
++    // write-through copy is not double-counted as a pre-Platform legacy record
++    assert.equal(board.legacyWorkouts.count, 0);
++    // finishing twice refused
++    assert.equal(call("platform-session-finish", A, { sessionId: s.id }).ok, false);
++  });
++
++  it("isolation: another user cannot see, log into, finish, or export your session/body", () => {
++    const s = makeSession();
++    assert.equal(call("platform-set-log", B, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5 }).ok, false);
++    assert.equal(call("platform-session-finish", B, { sessionId: s.id }).ok, false);
++    assert.equal(call("platform-board", B, { today: TODAY }).result.activeSession, null);
++    call("platform-body-log", A, { date: TODAY, weight: 80, unit: "kg", today: TODAY });
++    assert.equal(call("platform-board", B, { today: TODAY }).result.body.points.length, 0);
++    const expB = call("platform-export", B, {}).result;
++    assert.equal(expB.sessions.length, 0);
++    assert.equal(expB.body.length, 0);
++  });
++
++  it("body: weight only, no BMI/diet fields, future + absurd refused, private", () => {
++    const r = call("platform-body-log", A, { date: TODAY, weight: 176, unit: "lb", today: TODAY, bmi: 24, calories: 2000, goalWeight: 70 });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.equal(r.result.entry.weightKg, Math.round(176 * 0.45359237 * 100) / 100);
++    const flat = JSON.stringify(r.result.entry);
++    assert.doesNotMatch(flat, /bmi|calorie|goal/i);
++    assert.equal(call("platform-body-log", A, { date: "2027-01-01", weight: 80, today: TODAY }).ok, false);
++    assert.equal(call("platform-body-log", A, { date: TODAY, weight: 5, today: TODAY }).ok, false);
++    assert.equal(call("platform-body-log", A, { date: "2026-02-30", weight: 80, today: TODAY }).ok, false);
++  });
++
++  it("activity: pace recomputed, source recorded, calories never stored, dedupe, future refused", () => {
++    const r = call("platform-activity-create", A, {
++      type: "run", name: "TEST easy run", date: TODAY, today: TODAY,
++      distanceKm: 5, durationSec: 1500, source: "manual", calories: 400,
++    });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.equal(r.result.activity.paceSecPerKm, 300);
++    assert.equal(r.result.activity.source, "manual");
++    assert.equal("calories" in r.result.activity, false);
++    const dup = call("platform-activity-create", A, {
++      type: "run", name: "TEST easy run again", date: TODAY, today: TODAY,
++      distanceKm: 5, durationSec: 1500, source: "manual",
++    });
++    assert.equal(dup.ok, false);
++    assert.match(dup.error, /already recorded/i);
++    assert.equal(call("platform-activity-create", A, {
++      type: "run", date: "2027-01-01", today: TODAY, distanceKm: 5, durationSec: 1500,
++    }).ok, false);
++    assert.equal(call("platform-activity-create", A, {
++      type: "run", date: TODAY, today: TODAY, distanceKm: 5, durationSec: 0,
++    }).ok, false);
++    // no fake sync: wearable source must name the device/file it came from
++    assert.equal(call("platform-activity-create", A, {
++      type: "ride", date: TODAY, today: TODAY, distanceKm: 20, durationSec: 3600, source: "wearable",
++    }).ok, false);
++    const w = call("platform-activity-create", A, {
++      type: "ride", date: TODAY, today: TODAY, distanceKm: 20, durationSec: 3600,
++      source: "wearable", sourceLabel: "TEST watch export file",
++    });
++    assert.equal(w.ok, true);
++    assert.equal(w.result.activity.sourceLabel, "TEST watch export file");
++  });
++
++  it("coach suggestion: basis stated, user confirms, pain refuses with professional copy", () => {
++    const s = makeSession();
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5, rpe: 7 });
++    call("platform-session-finish", A, { sessionId: s.id });
++    const sug = call("platform-suggestion", A, { exercise: "Back squat" });
++    assert.equal(sug.ok, true, JSON.stringify(sug));
++    assert.equal(sug.result.suggestion.suggestedWeightKg, 102.5);
++    assert.match(sug.result.suggestion.basis, /RPE 7/);
++    assert.match(sug.result.suggestion.note, /general training information/i);
++    assert.match(sug.result.suggestion.note, /you confirm/i);
++    const pain = call("platform-suggestion", A, { exercise: "Back squat", pain: true });
++    assert.equal(pain.ok, false);
++    assert.match(pain.error, /stop/i);
++    assert.match(pain.error, /qualified professional/i);
++    // no recorded history → no invented suggestion
++    assert.equal(call("platform-suggestion", A, { exercise: "Deadlift" }).ok, false);
++  });
++
++  it("club aggregate: consent-based, suppressed under 3 opted-in, no per-person rows", () => {
++    const club = call("club-create", A, { name: "TEST Platform Club", sport: "run" }).result.club;
++    call("club-join", B, { id: club.id });
++    const C = { actor: { userId: "user_c" }, userId: "user_c" };
++    call("club-join", C, { id: club.id });
++    // nobody opted in yet
++    let agg = call("platform-club-aggregate", A, { clubId: club.id, today: TODAY }).result;
++    assert.equal(agg.suppressed, true);
++    assert.equal(agg.sessionsThisWeek, null);
++    call("platform-club-consent", A, { clubId: club.id, optIn: true });
++    call("platform-club-consent", B, { clubId: club.id, optIn: true });
++    agg = call("platform-club-aggregate", A, { clubId: club.id, today: TODAY }).result;
++    assert.equal(agg.suppressed, true); // only 2 opted in
++    assert.equal(agg.optedIn, 2);
++    call("platform-club-consent", C, { clubId: club.id, optIn: true });
++    // A records a session this week
++    const s = makeSession();
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 60, reps: 5 });
++    call("platform-session-finish", A, { sessionId: s.id });
++    agg = call("platform-club-aggregate", A, { clubId: club.id, today: TODAY }).result;
++    assert.equal(agg.suppressed, false);
++    assert.equal(agg.sessionsThisWeek, 1);
++    assert.equal(agg.memberCount, 3);
++    assert.doesNotMatch(JSON.stringify(agg), /user_a|user_b|user_c/);
++    // non-member cannot read aggregate or consent
++    const D = { actor: { userId: "user_d" }, userId: "user_d" };
++    assert.equal(call("platform-club-aggregate", D, { clubId: club.id, today: TODAY }).ok, false);
++    assert.equal(call("platform-club-consent", D, { clubId: club.id, optIn: true }).ok, false);
++  });
++
++  it("export/import: provenance, dedupe with rejected reasons, no calories/kudos carried", () => {
++    const s = makeSession();
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5, rpe: 8 });
++    call("platform-session-finish", A, { sessionId: s.id });
++    call("platform-activity-create", A, { type: "run", name: "TEST run", date: TODAY, today: TODAY, distanceKm: 5, durationSec: 1500, calories: 400 });
++    call("platform-body-log", A, { date: TODAY, weight: 80, today: TODAY });
++    const exp = call("platform-export", A, {}).result;
++    assert.match(exp.provenance, /recorded/i);
++    assert.doesNotMatch(JSON.stringify(exp), /"calories"|"kudos"|"comments"/i);
++    // re-import into same account: all deduped
++    const again = call("platform-import", A, { data: exp, today: TODAY }).result;
++    assert.equal(again.imported.sessions + again.imported.activities + again.imported.body, 0);
++    assert.ok(again.duplicates >= 3);
++    // import into B works once, junk rows rejected with reasons
++    const dirty = JSON.parse(JSON.stringify(exp));
++    dirty.sessions.push({ title: "", date: "not-a-date", exercises: [] });
++    dirty.activities.push({ type: "run", date: "2027-05-01", distanceKm: 5, durationSec: 100 });
++    const intoB = call("platform-import", B, { data: dirty, today: TODAY }).result;
++    assert.equal(intoB.imported.sessions, 1);
++    assert.equal(intoB.imported.activities, 1);
++    assert.equal(intoB.imported.body, 1);
++    assert.ok(intoB.rejected.length >= 2);
++    assert.ok(intoB.rejected.every((r) => r.reason));
++  });
++
++  it("plan + calendar reminder: deduped, honest when dispatch absent", async () => {
++    const s = makeSession(A, { date: "2026-12-28", status: "planned" });
++    assert.equal(s.status, "planned");
++    const board = call("platform-board", A, { today: TODAY }).result;
++    assert.equal(board.nextPlanned.id, s.id);
++    const noDispatch = await call("platform-calendar-reminder", A, { sessionId: s.id });
++    assert.equal(noDispatch.ok, true);
++    assert.equal(noDispatch.result.calendarConfirmed, false);
++    assert.match(noDispatch.result.note, /record only|not available/i);
++    let creates = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => {
++      creates++;
++      return { ok: true, result: { event: { id: "ev1" } } };
++    }]]);
++    const first = await call("platform-calendar-reminder", A, { sessionId: s.id });
++    assert.equal(first.result.calendarConfirmed, true);
++    const second = await call("platform-calendar-reminder", A, { sessionId: s.id });
++    assert.equal(second.result.deduped, true);
++    assert.equal(creates, 1);
++  });
++
++  it("board aggregates reconcile: week sessions/volume from recorded done work only", () => {
++    // 2026-12-23 is a Wednesday; week Mon 2026-12-21 .. Sun 2026-12-27
++    const s = makeSession();
++    call("platform-set-log", A, { sessionId: s.id, exerciseIndex: 0, setIndex: 0, weight: 100, reps: 5 });
++    call("platform-session-finish", A, { sessionId: s.id });
++    call("platform-activity-create", A, { type: "run", name: "TEST run", date: "2026-12-22", today: TODAY, distanceKm: 5, durationSec: 1500 });
++    call("platform-activity-create", A, { type: "run", name: "TEST old run", date: "2026-12-01", today: TODAY, distanceKm: 5, durationSec: 1500 });
++    const board = call("platform-board", A, { today: TODAY }).result;
++    assert.equal(board.week.sessions, 2);
++    assert.equal(board.week.volumeKg, 500);
++    assert.equal(board.week.weekStart, "2026-12-21");
++    assert.match(board.week.basis, /recorded/i);
++    assert.equal(board.activeSession, null);
++  });
++
++  it("coach groups: aggregate counts recorded by coach, search, isolation", () => {
++    const g = call("platform-coach-group-create", A, { name: "TEST Morning lifters", focus: "Squat", athleteCount: 6 });
++    assert.equal(g.ok, true, JSON.stringify(g));
++    call("platform-coach-group-create", A, { name: "TEST Evening runners", focus: "5 km", athleteCount: 4 });
++    const all = call("platform-coach-groups", A, {}).result;
++    assert.equal(all.groups.length, 2);
++    assert.equal(all.totalAthletes, 10);
++    const found = call("platform-coach-groups", A, { q: "squat" }).result;
++    assert.equal(found.groups.length, 1);
++    assert.equal(call("platform-coach-groups", B, {}).result.groups.length, 0);
++    assert.equal(call("platform-coach-group-create", A, { name: "X", athleteCount: -1 }).ok, false);
++    assert.doesNotMatch(JSON.stringify(all), /athleteNames|members/i);
++  });
++});

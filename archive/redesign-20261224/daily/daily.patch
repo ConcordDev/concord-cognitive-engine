@@ -1,0 +1,1831 @@
+diff --git a/concord-frontend/app/lenses/daily/page.tsx b/concord-frontend/app/lenses/daily/page.tsx
+index 9e65870086..5d2d84b435 100644
+--- a/concord-frontend/app/lenses/daily/page.tsx
++++ b/concord-frontend/app/lenses/daily/page.tsx
+@@ -1,135 +1,24 @@
+ 'use client';
+ 
+-import { useState } from 'react';
+-import { BookOpen, PenLine, Quote } from 'lucide-react';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { useAuth } from '@/hooks/useAuth';
+-import { titleCaseDisplayName } from '@/components/chat/claudeCleanGreeting';
+-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { DailyTodayPanel } from '@/components/daily/DailyTodayPanel';
+-import { JournalStudio } from '@/components/daily/JournalStudio';
+-import { DailyInspiration } from '@/components/daily/DailyInspiration';
++import FiveYearDiary from '@/components/daily/FiveYearDiary';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { calendarDateKey, formatDateKey, profileTimeZone, resolveCalendarTimeZone } from '@/lib/calendar-date';
+-import { cn } from '@/lib/utils';
+-
+-type DailyView = 'journal' | 'studio' | 'inspiration';
+-
+-const TABS: { id: DailyView; label: string; hint: string; icon: typeof BookOpen; keys: string }[] = [
+-  { id: 'journal', label: 'Today', hint: 'Mood, habits, reminders and the day journal', icon: BookOpen, keys: 'j' },
+-  { id: 'studio', label: 'Studio', hint: 'Journal studio', icon: PenLine, keys: 's' },
+-  { id: 'inspiration', label: 'Inspiration', hint: 'Quotes and prompts', icon: Quote, keys: 'i' },
+-];
+ 
++/**
++ * Daily — The Five-Year Diary (approved look 2026-12-22, Tier 1).
++ * One date page, five year slots, blank years blank, no streak.
++ * Entries are private to the account, stored on Concord's server,
++ * not encrypted; the passcode hides on this device only. Older
++ * Today/Studio entries read back in the same slots; habits, focus
++ * sessions, reminders, quotes and AI reflection are unsurfaced here
++ * (saved records still export from Settings) — do not re-wire the
++ * old Today/Studio/Inspiration panels into this page.
++ */
+ export default function DailyLensPage() {
+   useLensNav('daily');
+-  useLensIdentity('daily');
+-  const reduceMotion = useReducedMotion();
+-  const { isLive, lastUpdated } = useRealtimeLens('daily');
+-  const { user } = useAuth();
+-  const who = titleCaseDisplayName(user?.username);
+-  const [view, setView] = useState<DailyView>('journal');
+-  const timeZone = resolveCalendarTimeZone(profileTimeZone(user));
+-  const dateTitle = formatDateKey(calendarDateKey(new Date(), timeZone));
+-
+-  useLensCommand(
+-    [
+-      ...TABS.map((t) => ({
+-        id: `goto-${t.id}`,
+-        keys: t.keys,
+-        description: t.label,
+-        category: 'navigation' as const,
+-        action: () => setView(t.id),
+-      })),
+-      { id: 'daily-write', keys: 'w', description: 'Write today', category: 'actions' as const, action: () => setView('studio') },
+-    ],
+-    { lensId: 'daily' },
+-  );
+-
+   return (
+-    <LensShell lensId="daily" asMain={false}>
+-
+-      <DepthBadge lensId="daily" size="sm" className="ml-2" />
+-      <div data-lens-theme="daily" className="relative flex h-[calc(100vh-4rem)] flex-col overflow-hidden text-white">
+-        <header className="shrink-0 px-8 pt-6">
+-          <div className="flex items-start justify-between gap-4">
+-            <div className="min-w-0">
+-              <p className="text-[14px] text-zinc-500">Daily</p>
+-              <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">{view === 'journal' ? dateTitle : 'Daily'}</h1>
+-            </div>
+-            <div className="flex shrink-0 items-center gap-3 pt-2">
+-              {who && <span className="hidden text-[13px] text-zinc-500 sm:inline">{who}</span>}
+-              <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-              <DTUExportButton domain="daily" data={{}} compact />
+-            </div>
+-          </div>
+-          <nav aria-label="Daily views" className="mb-4 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1">
+-            {TABS.map((t) => {
+-              const Icon = t.icon;
+-              const active = view === t.id;
+-              return (
+-                <button
+-                  key={t.id}
+-                  type="button"
+-                  onClick={() => setView(t.id)}
+-                  aria-current={active ? 'page' : undefined}
+-                  title={`${t.hint} (${t.keys})`}
+-                  className={cn(
+-                    'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                    active ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                  )}
+-                >
+-                  <Icon className="h-3.5 w-3.5" />
+-                  {t.label}
+-                  <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{t.keys}</kbd>
+-                </button>
+-              );
+-            })}
+-          </nav>
+-        </header>
+-        <AnimatePresence mode="wait">
+-          <motion.div
+-            key={view}
+-            className="flex-1 min-h-0 overflow-hidden"
+-            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+-            animate={{ opacity: 1, y: 0 }}
+-            exit={reduceMotion ? undefined : { opacity: 0 }}
+-            transition={{ duration: 0.18 }}
+-          >
+-            {view === 'journal' && <DailyTodayPanel />}
+-            {view === 'studio' && (
+-              <div className="h-full overflow-y-auto px-8 py-2">
+-                <JournalStudio />
+-              </div>
+-            )}
+-            {view === 'inspiration' && (
+-              <div className="h-full max-w-3xl overflow-y-auto px-8 py-2">
+-                <DailyInspiration />
+-              </div>
+-            )}
+-          </motion.div>
+-        </AnimatePresence>
+-        <div className="shrink-0 px-8 py-2">
+-          <CrossLensRecentsPanel lensId="daily" sinceDays={7} limit={6} hideWhenEmpty />
+-        </div>
+-
+-        <button
+-          type="button"
+-          onClick={() => setView('studio')}
+-          title="Write today (W)"
+-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 min-h-[44px] max-w-[calc(100vw-6.5rem)] px-4 py-2.5 sm:px-6 sm:py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 lg:right-8"
+-        >
+-          <PenLine className="h-4 w-4" />
+-          Write
+-        </button>
+-      </div>
++    <LensShell lensId="daily" asMain={false} disableAgentFab={true}>
++      <FiveYearDiary />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/daily/FiveYearDiary.tsx b/concord-frontend/components/daily/FiveYearDiary.tsx
+new file mode 100644
+index 0000000000..4d5043d7a2
+--- /dev/null
++++ b/concord-frontend/components/daily/FiveYearDiary.tsx
+@@ -0,0 +1,829 @@
++'use client';
++
++/**
++ * Daily — The Five-Year Diary (approved look 2026-12-22, Tier 1).
++ * One date page, five ruled year slots: writing today means reading
++ * the same date in earlier years. Blank years stay blank — no streak,
++ * no score. Entries are private to the account and stored on Concord's
++ * server, not encrypted; the passcode is hide-on-this-device only.
++ * Photos/voice upload real bytes via /api/artifact/upload; a pasted
++ * https URL is a recorded link, contents unverified. Place is typed
++ * by the writer (opt-in, never tracked); weather is the writer's own
++ * words unless a named source + read time is recorded server-side.
++ * Unsurfaced while this ships local: habits/focus sessions/reminders
++ * (Productivity's), quotes/feed, AI reflection. Saved records from
++ * those surfaces still export via export-journal in Settings.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
++import Link from 'next/link';
++import {
++  BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, ImagePlus,
++  Loader2, Lock, MapPin, Mic, Search, Square, Trash2, Upload, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++import { useAuth } from '@/hooks/useAuth';
++import {
++  calendarDateKey, formatDateKey, profileTimeZone, resolveCalendarTimeZone, shiftDateKey,
++} from '@/lib/calendar-date';
++import { cn } from '@/lib/utils';
++
++interface MediaItem { id?: string; kind: string; url: string; caption?: string; source?: string }
++interface Entry {
++  id: string; journalId?: string | null; title: string; body: string; mood: number | null;
++  tags: string[]; media: MediaItem[]; template?: string | null; date: string;
++  weather?: string | null; weatherSource?: string | null; weatherAt?: string | null;
++  location?: string | null; placeSource?: string | null; source?: string;
++  createdAt: string; updatedAt: string;
++}
++interface Slot { year: number; date: string; adjusted: boolean; entries: Entry[] }
++interface DiaryPage {
++  date: string; timezone: string | null; slots: Slot[];
++  daysWrittenThisMonth: { written: number; totalDays: number; dates: string[] };
++  privacy: string;
++}
++interface Journal { id: string; name: string; color: string; entryCount: number }
++interface Template { id: string; name: string; description: string; tags: string[]; body: string }
++
++type Room = 'today' | 'browse' | 'year' | 'settings';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'today', label: 'Today' }, { id: 'browse', label: 'Browse' },
++  { id: 'year', label: 'Year' }, { id: 'settings', label: 'Settings' },
++];
++const MOODS = ['Difficult', 'Low', 'Neutral', 'Good', 'Great'];
++const SERIF = { fontFamily: 'Georgia, "Times New Roman", serif' } as const;
++const RULED = {
++  backgroundImage: 'repeating-linear-gradient(transparent, transparent 31px, rgba(120,130,150,0.28) 32px)',
++  lineHeight: '32px',
++} as const;
++
++function csrf(): Record<string, string> {
++  const m = typeof document !== 'undefined' ? document.cookie.match(/csrf_token=([^;]+)/) : null;
++  return m ? { 'X-CSRF-Token': decodeURIComponent(m[1]) } : {};
++}
++async function uploadBytes(file: Blob, filename: string, title: string): Promise<string> {
++  const res = await fetch('/api/artifact/upload', {
++    method: 'POST', credentials: 'include',
++    headers: {
++      'Content-Type': file.type || 'application/octet-stream',
++      'X-Filename': encodeURIComponent(filename),
++      'X-Title': encodeURIComponent(title.slice(0, 120)),
++      'X-Domain': 'daily', ...csrf(),
++    },
++    body: file,
++  });
++  const body = (await res.json().catch(() => ({}))) as { dtuId?: string; error?: string };
++  if (!res.ok || !body.dtuId) throw new Error(body.error || `Upload failed (${res.status})`);
++  return `/api/artifact/${body.dtuId}/stream`;
++}
++function download(filename: string, content: string, type: string) {
++  const blob = new Blob([content], { type });
++  const a = document.createElement('a');
++  a.href = URL.createObjectURL(blob);
++  a.download = filename;
++  a.click();
++  URL.revokeObjectURL(a.href);
++}
++
++export default function FiveYearDiary() {
++  const { user } = useAuth();
++  const timeZone = resolveCalendarTimeZone(profileTimeZone(user));
++  const todayKey = calendarDateKey(new Date(), timeZone);
++  // Date resolves on the client (profile/browser zone); rendering the
++  // server's UTC day first caused a hydration mismatch and could head
++  // the page with tomorrow. Until mount the date is empty; afterwards
++  // it follows today (a late profile timezone re-anchors it) until the
++  // writer picks a day, which pins the override.
++  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
++  const [room, setRoom] = useState<Room>('today');
++  const [dateOverride, setDateOverride] = useState<string | null>(null);
++  const date = dateOverride ?? (mounted ? todayKey : '');
++  const [page, setPage] = useState<DiaryPage | null>(null);
++  const [entries, setEntries] = useState<Entry[]>([]);
++  const [journals, setJournals] = useState<Journal[]>([]);
++  const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
++  const [templates, setTemplates] = useState<Template[]>([]);
++  const [prompt, setPrompt] = useState('');
++  const [promptDismissed, setPromptDismissed] = useState(false);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++
++  // editor
++  const [editId, setEditId] = useState<string | null>(null);
++  const [title, setTitle] = useState('');
++  const [body, setBody] = useState('');
++  const [mood, setMood] = useState<number | null>(null);
++  const [tagText, setTagText] = useState('');
++  const [media, setMedia] = useState<MediaItem[]>([]);
++  const [place, setPlace] = useState('');
++  const [placeOpen, setPlaceOpen] = useState(false);
++  const [weather, setWeather] = useState('');
++  const [saving, setSaving] = useState(false);
++  const [savedAt, setSavedAt] = useState<string | null>(null);
++  const [dirty, setDirty] = useState(false);
++  const [uploading, setUploading] = useState(false);
++  const [photoLink, setPhotoLink] = useState('');
++  const [recording, setRecording] = useState(false);
++  const recorderRef = useRef<MediaRecorder | null>(null);
++  const chunksRef = useRef<Blob[]>([]);
++  const photoRef = useRef<HTMLInputElement | null>(null);
++  const audioRef = useRef<HTMLInputElement | null>(null);
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  // browse / year / settings
++  const [search, setSearch] = useState('');
++  const [results, setResults] = useState<Entry[] | null>(null);
++  const [tagFilter, setTagFilter] = useState<string | null>(null);
++  const [monthFilter, setMonthFilter] = useState('');
++  const [yearOverride, setYearOverride] = useState<number | null>(null);
++  const year = yearOverride ?? (todayKey ? Number(todayKey.slice(0, 4)) : 0);
++  const [journalName, setJournalName] = useState('');
++  const [journalId, setJournalId] = useState('');
++  const [lock, setLock] = useState<{ locked: boolean; hint: string | null; note?: string } | null>(null);
++  const [lockCode, setLockCode] = useState('');
++  const [hidden, setHidden] = useState(false);
++  const [importReport, setImportReport] = useState<string | null>(null);
++
++  const draftKey = `daily-diary-draft-${date}`;
++  const refresh = useCallback(async () => {
++    if (!date) return;
++    const [pg, el, jl, tg, tp, pr, lk] = await Promise.all([
++      lensRun<DiaryPage>('daily', 'diary-page', { date, today: todayKey, timezone: timeZone }),
++      lensRun<{ entries: Entry[] }>('daily', 'entry-list', {}),
++      lensRun<{ journals: Journal[] }>('daily', 'journal-list', {}),
++      lensRun<{ tags: { tag: string; count: number }[] }>('daily', 'tags-list', {}),
++      lensRun<{ templates: Template[] }>('daily', 'templates-list', {}),
++      lensRun<{ prompt: string }>('daily', 'prompt-today', {}),
++      lensRun<{ locked: boolean; hint: string | null; note?: string }>('daily', 'lock-status', {}),
++    ]);
++    if (pg?.data?.ok) setPage(pg.data.result); else setError(pg?.data?.error || 'Could not load your diary page.');
++    setEntries(el?.data?.result?.entries || []);
++    setJournals(jl?.data?.result?.journals || []);
++    setTags(tg?.data?.result?.tags || []);
++    setTemplates(tp?.data?.result?.templates || []);
++    setPrompt(pr?.data?.result?.prompt || '');
++    setLock(lk?.data?.result || null);
++    setLoading(false);
++  }, [date, todayKey, timeZone]);
++
++  useEffect(() => { void refresh(); }, [refresh]);
++
++  // Restore an unsaved draft for this date from this device only.
++  useEffect(() => {
++    if (editId) return;
++    try {
++      const raw = localStorage.getItem(draftKey);
++      if (raw) {
++        const d = JSON.parse(raw) as { title?: string; body?: string };
++        if (d.body) { setTitle(d.title || ''); setBody(d.body); setDirty(true); setNotice('Draft restored from this device — not saved yet.'); }
++      }
++    } catch { /* draft is best-effort */ }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [date]);
++
++  const markDirty = (nextBody: string, nextTitle = title) => {
++    setDirty(true); setSavedAt(null);
++    try { localStorage.setItem(draftKey, JSON.stringify({ title: nextTitle, body: nextBody })); } catch { /* ignore */ }
++  };
++
++  const resetEditor = (clearDraft = false) => {
++    setEditId(null); setTitle(''); setBody(''); setMood(null); setTagText('');
++    setMedia([]); setPlace(''); setWeather(''); setPlaceOpen(false); setDirty(false);
++    // Date navigation preserves this date's on-device draft; only a
++    // confirmed save/delete clears it.
++    if (clearDraft) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
++  };
++
++  const save = async () => {
++    if (!body.trim() || saving) return;
++    setSaving(true); setError(null);
++    const payload = {
++      title: title.trim(), body: body.trim(), mood,
++      tags: tagText.split(',').map((t) => t.trim()).filter(Boolean),
++      media, location: place.trim() || undefined,
++      weather: weather.trim() || undefined,
++      weatherSource: weather.trim() ? 'user-recorded' : undefined,
++      date, today: todayKey, journalId: editId ? undefined : (journalId || undefined),
++    };
++    const r = editId
++      ? await lensRun('daily', 'entry-update', { id: editId, ...payload })
++      : await lensRun('daily', 'entry-create', payload);
++    setSaving(false);
++    if (!r.data?.ok) { setError(r.data?.error || 'Could not save. Your draft is still on this device.'); return; }
++    const when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
++    resetEditor(true);
++    setSavedAt(when);
++    setNotice(`Saved ${when} — inked into the ${date.slice(0, 4)} slot.`);
++    await refresh();
++  };
++
++  const startEdit = (e: Entry) => {
++    setEditId(e.id); setDateOverride(e.date); setTitle(e.title || ''); setBody(e.body);
++    setMood(e.mood); setTagText((e.tags || []).join(', ')); setMedia(e.media || []);
++    setPlace(e.location || ''); setPlaceOpen(!!e.location); setWeather(e.weather || '');
++    setRoom('today'); setDirty(false); setSavedAt(null); setNotice('Editing a saved entry — Save entry writes the change.');
++  };
++
++  const remove = async (e: Entry) => {
++    if (!window.confirm(`Delete the entry from ${e.date}? This really deletes it.`)) return;
++    const r = await lensRun('daily', 'entry-delete', { id: e.id });
++    if (!r.data?.ok) { setError(r.data?.error || 'Could not delete.'); return; }
++    if (editId === e.id) resetEditor(true);
++    setNotice('Entry deleted.');
++    await refresh();
++  };
++
++  const addPhotoFile = async (file: File | undefined) => {
++    if (!file) return;
++    if (!file.type.startsWith('image/')) { setError('Choose an image file for a photo.'); return; }
++    if (file.size > 10 * 1024 * 1024) { setError('Photo must be under 10 MB.'); return; }
++    setUploading(true); setError(null);
++    try {
++      const url = await uploadBytes(file, file.name, `Diary photo ${date}`);
++      setMedia((m) => [...m, { kind: 'image', url, caption: file.name.slice(0, 80), source: 'uploaded' }].slice(0, 12));
++      setDirty(true);
++    } catch (err) { setError(err instanceof Error ? err.message : 'Photo did not upload.'); }
++    setUploading(false);
++  };
++  const addAudioFile = async (file: Blob | undefined, filename: string) => {
++    if (!file) return;
++    if (file.size > 25 * 1024 * 1024) { setError('Voice note must be under 25 MB.'); return; }
++    setUploading(true); setError(null);
++    try {
++      const url = await uploadBytes(file, filename, `Diary voice note ${date}`);
++      setMedia((m) => [...m, { kind: 'audio', url, caption: 'Voice note', source: 'uploaded' }].slice(0, 12));
++      setDirty(true);
++    } catch (err) { setError(err instanceof Error ? err.message : 'Voice note did not upload.'); }
++    setUploading(false);
++  };
++  const toggleRecord = async () => {
++    if (recording) { recorderRef.current?.stop(); return; }
++    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
++      setError('Recording is not available in this browser — add an audio file instead.');
++      return;
++    }
++    try {
++      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
++      const rec = new MediaRecorder(stream);
++      chunksRef.current = [];
++      rec.ondataavailable = (ev) => { if (ev.data.size) chunksRef.current.push(ev.data); };
++      rec.onstop = () => {
++        stream.getTracks().forEach((t) => t.stop());
++        setRecording(false);
++        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
++        void addAudioFile(blob, `voice-note-${date}.webm`);
++      };
++      recorderRef.current = rec;
++      rec.start();
++      setRecording(true);
++    } catch { setError('Microphone was not allowed — add an audio file instead.'); }
++  };
++
++  const runSearch = async () => {
++    if (!search.trim()) { setResults(null); return; }
++    const r = await lensRun<{ entries: Entry[] }>('daily', 'entry-search', { query: search.trim() });
++    // Search returns excerpts; hydrate from the loaded union where possible.
++    const byId = new Map(entries.map((e) => [e.id, e]));
++    setResults((r.data?.result?.entries || []).map((e) => byId.get(e.id) || { ...e, body: (e as Entry & { excerpt?: string }).excerpt || e.body, media: [], tags: [], createdAt: '', updatedAt: '' }));
++  };
++
++  const doExport = async (format: 'json' | 'markdown') => {
++    const r = await lensRun<{ content: string; filename: string; warning: string }>('daily', 'diary-export', { format, today: todayKey });
++    if (!r.data?.ok || !r.data.result) { setError(r.data?.error || 'Export failed.'); return; }
++    download(r.data.result.filename, r.data.result.content, format === 'json' ? 'application/json' : 'text/markdown');
++    setNotice(`Exported. ${r.data.result.warning}`);
++  };
++  const exportEverything = async () => {
++    const r = await lensRun<{ markdown: string; filename: string }>('daily', 'export-journal', {});
++    if (!r.data?.ok || !r.data.result) { setError(r.data?.error || 'Export failed.'); return; }
++    download(r.data.result.filename, r.data.result.markdown, 'text/markdown');
++    setNotice('Exported everything, including older Today/habit/reminder records. This file contains your diary text.');
++  };
++
++  const doImport = async (file: File | undefined) => {
++    if (!file) return;
++    try {
++      const parsed = JSON.parse(await file.text()) as unknown;
++      const raw = Array.isArray(parsed) ? parsed
++        : Array.isArray((parsed as { entries?: unknown[] }).entries) ? (parsed as { entries: unknown[] }).entries : null;
++      if (!raw) { setError('Import needs a JSON file with an entries list (a Concord diary export works).'); return; }
++      const rows = raw.map((row) => {
++        const r = row as Record<string, unknown>;
++        const creation = typeof r.creationDate === 'string' ? r.creationDate.slice(0, 10) : undefined;
++        return {
++          title: typeof r.title === 'string' ? r.title : '',
++          body: typeof r.body === 'string' ? r.body : typeof r.text === 'string' ? r.text : '',
++          date: typeof r.date === 'string' ? r.date.slice(0, 10) : creation,
++          tags: Array.isArray(r.tags) ? r.tags : [],
++          media: Array.isArray(r.media) ? r.media : [],
++          location: typeof r.location === 'string' ? r.location : undefined,
++        };
++      });
++      const r = await lensRun<{ imported: number; deduped: number; rejected: { index: number; reason: string }[] }>(
++        'daily', 'diary-import', { entries: rows, today: todayKey });
++      if (!r.data?.ok || !r.data.result) { setError(r.data?.error || 'Import failed.'); return; }
++      const { imported, deduped, rejected } = r.data.result;
++      setImportReport(`Imported ${imported} · already here ${deduped} · not imported ${rejected.length}`
++        + (rejected.length ? ` (${rejected.slice(0, 4).map((x) => `#${x.index + 1} ${x.reason}`).join('; ')})` : ''));
++      await refresh();
++    } catch { setError('That file could not be read as diary JSON. Nothing was imported.'); }
++  };
++
++  const browseShown = useMemo(() => {
++    let list = results ?? entries;
++    if (tagFilter) list = list.filter((e) => (e.tags || []).includes(tagFilter));
++    if (monthFilter) list = list.filter((e) => e.date.startsWith(monthFilter));
++    return [...list].sort((a, b) => b.date.localeCompare(a.date));
++  }, [results, entries, tagFilter, monthFilter]);
++
++  const yearEntries = useMemo(() => entries.filter((e) => e.date.startsWith(String(year))), [entries, year]);
++  const yearDays = useMemo(() => new Set(yearEntries.map((e) => e.date)), [yearEntries]);
++  const monthCounts = useMemo(() => Array.from({ length: 12 }, (_, m) => {
++    const prefix = `${year}-${String(m + 1).padStart(2, '0')}`;
++    const inMonth = yearEntries.filter((e) => e.date.startsWith(prefix));
++    return { month: m, entries: inMonth.length, days: new Set(inMonth.map((e) => e.date)).size };
++  }), [yearEntries, year]);
++  const maxMonth = Math.max(1, ...monthCounts.map((m) => m.entries));
++
++  const entryCard = (e: Entry, compact = false) => (
++    <article key={e.id} className="group">
++      {e.title && <p className="font-semibold text-[#3d3428]" style={SERIF}>{e.title}</p>}
++      <p className={cn('whitespace-pre-wrap text-[#3d3428]', compact ? 'text-[15px]' : 'text-base')} style={{ ...SERIF, ...RULED }}>{e.body}</p>
++      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#7a6f5c]">
++        <span>{e.date}</span>
++        {e.source === 'today' && <span className="rounded bg-[#e4ecf7] px-1.5 py-0.5">from the older Today panel</span>}
++        {e.source === 'import' && <span className="rounded bg-[#eef0e2] px-1.5 py-0.5">imported</span>}
++        {e.mood != null && <span>Mood recorded: {MOODS[e.mood - 1]}</span>}
++        {e.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{e.location} · recorded by you</span>}
++        {e.weather && <span>{e.weather} · {e.weatherSource === 'user-recorded' || !e.weatherSource ? 'recorded by you' : `${e.weatherSource}${e.weatherAt ? ` ${e.weatherAt.slice(0, 16).replace('T', ' ')}` : ''}`}</span>}
++        {(e.tags || []).map((t) => <span key={t}>#{t}</span>)}
++        {e.source !== 'today' && (
++          <span className="ml-auto inline-flex gap-2">
++            <button type="button" onClick={() => startEdit(e)} className="underline underline-offset-2 hover:text-[#3d3428]">Edit</button>
++            <button type="button" onClick={() => void remove(e)} className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-red-800">
++              <Trash2 className="h-3 w-3" />Delete
++            </button>
++          </span>
++        )}
++      </div>
++      {(e.media || []).length > 0 && (
++        <div className="mt-2 flex flex-wrap gap-3">
++          {e.media.map((m, i) => m.kind === 'audio' ? (
++            <span key={i} className="inline-flex flex-col gap-1">
++              {/* Real uploaded/recorded audio only — no drawn waveform. */}
++              <audio controls src={m.url} className="h-9 max-w-[260px]" />
++              <span className="text-[11px] text-[#7a6f5c]">{m.caption || 'Voice note'} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, contents unverified'}</span>
++            </span>
++          ) : m.kind === 'image' ? (
++            <figure key={i} className="max-w-[220px]">
++              {/* eslint-disable-next-line @next/next/no-img-element */}
++              <img src={m.url} alt={m.caption || 'Diary photo'} className="max-h-44 w-full rounded border border-[#d8cdb4] object-cover" />
++              <figcaption className="mt-1 text-[11px] text-[#7a6f5c]">{m.caption || 'Photo'} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, contents unverified'}</figcaption>
++            </figure>
++          ) : (
++            <a key={i} href={m.url} target="_blank" rel="noreferrer" className="text-sm text-[#49688f] underline">{m.caption || m.url}</a>
++          ))}
++        </div>
++      )}
++    </article>
++  );
++
++  const saveButton = (className: string) => (
++    <button type="button" onClick={() => void save()} disabled={!body.trim() || saving}
++      className={cn('min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#5c7444] px-5 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#4e6539] disabled:cursor-not-allowed disabled:opacity-40', className)}>
++      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
++      {editId ? 'Save changes' : 'Save entry'}
++    </button>
++  );
++
++  if (hidden) {
++    return (
++      <div className="flex min-h-[60vh] items-center justify-center bg-[#e9e2d2] p-6 text-[#3d3428]">
++        <div className="max-w-sm rounded-xl bg-[#fbf7ea] p-6 text-center shadow">
++          <Lock className="mx-auto mb-3 h-6 w-6 text-[#5c7444]" />
++          <h2 className="text-lg font-semibold" style={SERIF}>Diary hidden on this device</h2>
++          <p className="mt-2 text-sm text-[#7a6f5c]">This hide is not encryption. Entries stay private to your account on Concord&apos;s server, not encrypted.</p>
++          <input type="password" value={lockCode} onChange={(e) => setLockCode(e.target.value)} placeholder="Passcode"
++            className="mt-4 w-full rounded border border-[#d8cdb4] bg-white px-3 py-2 text-sm" />
++          <button type="button" className="mt-3 w-full rounded-lg bg-[#5c7444] px-4 py-2.5 font-semibold text-white"
++            onClick={async () => {
++              const r = await lensRun<{ unlocked: boolean }>('daily', 'lock-verify', { passcode: lockCode });
++              if (r.data?.result?.unlocked) { setHidden(false); setLockCode(''); } else setError('Passcode did not match.');
++            }}>Show my diary</button>
++          {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
++        </div>
++      </div>
++    );
++  }
++
++  return (
++    <div className="min-h-full bg-[#e9e2d2] text-[#3d3428]">
++      <div className="mx-auto max-w-[1440px] px-3 py-3 sm:px-5 sm:py-5">
++        <nav aria-label="Daily rooms" className="mb-4 flex flex-wrap items-center gap-1 rounded-full bg-[#f4eedd] p-1 shadow-sm w-fit max-w-full overflow-x-auto">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" onClick={() => { setRoom(r.id); setNotice(null); }} aria-current={room === r.id ? 'page' : undefined}
++              className={cn('min-h-[40px] shrink-0 rounded-full px-4 py-2 text-sm font-medium transition',
++                room === r.id ? 'bg-white text-[#3d3428] shadow-sm' : 'text-[#7a6f5c] hover:text-[#3d3428]')}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-2 hidden items-center gap-1.5 pr-3 text-xs text-[#7a6f5c] md:inline-flex">
++            <Lock className="h-3.5 w-3.5" /> Private to you · stored on Concord&apos;s server, not encrypted · {mounted ? timeZone : 'your timezone'}
++          </span>
++        </nav>
++
++        {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-900">{error}</p>}
++        {notice && <p aria-live="polite" className="mb-3 rounded-lg bg-[#eef0e2] px-4 py-2.5 text-sm text-[#43552f]">{notice}</p>}
++        {loading && <p className="flex items-center gap-2 py-10 text-[#7a6f5c]"><Loader2 className="h-4 w-4 animate-spin" /> Opening your diary…</p>}
++
++        {!loading && room === 'today' && page && (
++          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
++            <section aria-label="Diary page" className="rounded-[18px] bg-[#6d93c4] p-2 shadow-[inset_0_0_0_1px_rgba(50,80,120,.35),0_18px_45px_rgba(80,70,40,.25)] sm:p-3"
++              style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 2px, transparent 2px 4px), repeating-linear-gradient(90deg, rgba(30,60,100,.08) 0 2px, transparent 2px 4px), linear-gradient(135deg,#7ba0cd,#5f86b8)' }}>
++              <div className="relative rounded-[10px] bg-[#fbf7ea] px-4 py-5 shadow-[inset_0_0_35px_rgba(160,135,80,.18)] sm:px-8 sm:py-7"
++                style={{ backgroundImage: 'radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.8), transparent 55%)' }}>
++                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ddd2b8] pb-4">
++                  <div>
++                    <h1 className="text-3xl leading-tight sm:text-4xl" style={SERIF}>{formatDateKey(date, { year: true })}</h1>
++                    <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#77804f]">Line a day · five years · {mounted ? timeZone : 'your timezone'}</p>
++                  </div>
++                  <div className="flex items-center gap-1">
++                    <button type="button" aria-label="Previous day" onClick={() => { resetEditor(); setDateOverride(shiftDateKey(date, -1)); }}
++                      className="rounded-full border border-[#d8cdb4] bg-white/70 p-2 hover:bg-white"><ChevronLeft className="h-4 w-4" /></button>
++                    <input type="date" value={date} max={todayKey} aria-label="Diary date"
++                      onChange={(e) => { if (e.target.value && e.target.value <= todayKey) { resetEditor(); setDateOverride(e.target.value); } }}
++                      className="rounded border border-[#d8cdb4] bg-white/80 px-2 py-1.5 text-sm" />
++                    <button type="button" aria-label="Next day" disabled={date >= todayKey}
++                      onClick={() => { resetEditor(); setDateOverride(shiftDateKey(date, 1)); }}
++                      className="rounded-full border border-[#d8cdb4] bg-white/70 p-2 hover:bg-white disabled:opacity-35"><ChevronRight className="h-4 w-4" /></button>
++                    {date !== todayKey && (
++                      <button type="button" onClick={() => { resetEditor(); setDateOverride(todayKey); }} className="ml-1 text-sm font-medium text-[#49688f] underline underline-offset-2">Back to today</button>
++                    )}
++                  </div>
++                </div>
++
++                {page.slots.map((slot, idx) => (
++                  <div key={slot.year} className="grid gap-2 border-b border-[#e3d9c2] py-4 last:border-b-0 sm:grid-cols-[92px_minmax(0,1fr)] sm:gap-5">
++                    <div>
++                      <p className="text-2xl" style={SERIF}>{slot.year}</p>
++                      {idx === 0 && date === todayKey
++                        ? <p className="mt-1 text-[11px] font-bold uppercase tracking-widest text-[#77804f]">● Today</p>
++                        : <p className="mt-1 text-[11px] uppercase tracking-widest text-[#a2937a]">{slot.adjusted ? 'Feb 28, for Feb 29' : slot.date.slice(5)}</p>}
++                    </div>
++                    <div className="min-w-0">
++                      {slot.entries.length > 0 && (
++                        <div className="space-y-4">{slot.entries.map((e) => entryCard(e, true))}</div>
++                      )}
++                      {idx === 0 && (
++                        <div className={slot.entries.length ? 'mt-4 border-t border-dashed border-[#d8cdb4] pt-3' : ''}>
++                          {!promptDismissed && prompt && !editId && (
++                            <p className="mb-2 flex items-start justify-between gap-3 text-sm italic text-[#7a6f5c]" style={SERIF}>
++                              <span>{prompt} <span className="not-italic text-xs">(a prompt only — nothing is sent anywhere)</span></span>
++                              <button type="button" onClick={() => setPromptDismissed(true)} aria-label="Dismiss prompt" className="shrink-0 rounded p-1 hover:bg-[#f0e8d2]"><X className="h-3.5 w-3.5" /></button>
++                            </p>
++                          )}
++                          <input value={title} maxLength={160} placeholder="Title (optional)" aria-label="Entry title"
++                            onChange={(e) => { setTitle(e.target.value); markDirty(body, e.target.value); }}
++                            className="w-full bg-transparent text-lg font-semibold placeholder:font-normal placeholder:text-[#b3a888] focus:outline-none" style={SERIF} />
++                          <textarea value={body} rows={slot.entries.length && !editId ? 2 : 4} aria-label="Diary entry"
++                            placeholder={slot.entries.length && !editId ? 'Add another line for today?' : 'What do you want to remember about today?'}
++                            onChange={(e) => { setBody(e.target.value); markDirty(e.target.value); }}
++                            className="w-full resize-y bg-transparent text-[17px] text-[#3d3428] placeholder:italic placeholder:text-[#b3a888] focus:outline-none"
++                            style={{ ...SERIF, ...RULED }} />
++                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#7a6f5c]">
++                            <span aria-live="polite">
++                              {saving ? 'Saving…' : dirty ? 'Draft on this device — not saved yet' : savedAt ? `Saved ${savedAt}` : editId ? 'Editing a saved entry' : 'Nothing written in this slot yet'}
++                            </span>
++                            <span className="ml-auto inline-flex flex-wrap items-center gap-1.5">
++                              <span>Mood (optional):</span>
++                              {MOODS.map((m, i) => (
++                                <button key={m} type="button" onClick={() => { setMood(mood === i + 1 ? null : i + 1); setDirty(true); }}
++                                  aria-pressed={mood === i + 1}
++                                  className={cn('rounded-full border px-2 py-1', mood === i + 1 ? 'border-[#5c7444] bg-[#eef0e2] font-semibold text-[#43552f]' : 'border-[#d8cdb4] bg-white/60')}>
++                                  {m}
++                                </button>
++                              ))}
++                            </span>
++                          </div>
++                          <input value={tagText} onChange={(e) => { setTagText(e.target.value); setDirty(true); }}
++                            placeholder="Tags, comma separated (optional)" aria-label="Entry tags"
++                            className="mt-2 w-full rounded border border-[#e0d5ba] bg-white/70 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8aa06a]" />
++                          {saveButton('mt-3 flex w-full xl:hidden')}
++                        </div>
++                      )}
++                      {idx > 0 && slot.entries.length === 0 && (
++                        <p className="py-3 text-center text-[15px] italic text-[#a2937a]" style={SERIF}>A blank line is fine — nothing is broken.</p>
++                      )}
++                    </div>
++                  </div>
++                ))}
++                <p className="pt-3 text-right text-[11px] uppercase tracking-[0.2em] text-[#b3a888]">Five years · one page · {date.slice(5)}</p>
++              </div>
++            </section>
++
++            <aside className="space-y-4">
++              <section aria-label="Add to today" className="rounded-xl bg-[#fbf7ea] p-4 shadow-sm">
++                <h2 className="mb-3 text-base font-semibold" style={SERIF}>Add to {date === todayKey ? 'today' : 'this day'}</h2>
++                <div className="space-y-2">
++                  <input ref={photoRef} type="file" accept="image/*" className="hidden"
++                    onChange={(e) => { void addPhotoFile(e.target.files?.[0]); e.target.value = ''; }} />
++                  <button type="button" disabled={uploading} onClick={() => photoRef.current?.click()}
++                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm hover:bg-[#f6efdb] disabled:opacity-50">
++                    <ImagePlus className="h-4 w-4 text-[#49688f]" /> Add a photo <span className="ml-auto text-xs text-[#a2937a]">uploads</span>
++                  </button>
++                  <div className="flex gap-1.5">
++                    <input value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="…or paste a photo link (https://)"
++                      aria-label="Photo link"
++                      className="min-w-0 flex-1 rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2 text-sm" />
++                    <button type="button" disabled={!photoLink.trim().startsWith('https://')}
++                      onClick={() => { setMedia((m) => [...m, { kind: 'image', url: photoLink.trim(), caption: 'Linked photo', source: 'recorded-link' }].slice(0, 12)); setPhotoLink(''); setDirty(true); }}
++                      className="rounded-lg border border-[#d8cdb4] bg-white px-3 text-sm disabled:opacity-40">Link</button>
++                  </div>
++                  <p className="-mt-1 text-[11px] text-[#a2937a]">A linked photo is a recorded link — Concord does not verify its contents.</p>
++                  <input ref={audioRef} type="file" accept="audio/*" className="hidden"
++                    onChange={(e) => { const f = e.target.files?.[0]; void addAudioFile(f, f?.name || 'voice-note'); e.target.value = ''; }} />
++                  <div className="flex gap-1.5">
++                    <button type="button" onClick={() => void toggleRecord()} disabled={uploading}
++                      className={cn('flex min-h-[44px] flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50',
++                        recording ? 'border-red-300 bg-red-50 text-red-900' : 'border-[#d8cdb4] bg-white hover:bg-[#f6efdb]')}>
++                      {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#49688f]" />}
++                      {recording ? 'Stop recording' : 'Voice note'}
++                    </button>
++                    <button type="button" disabled={uploading} onClick={() => audioRef.current?.click()}
++                      className="rounded-lg border border-[#d8cdb4] bg-white px-3 text-sm disabled:opacity-50">Audio file</button>
++                  </div>
++                  {!placeOpen && !place ? (
++                    <button type="button" onClick={() => setPlaceOpen(true)}
++                      className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm hover:bg-[#f6efdb]">
++                      <MapPin className="h-4 w-4 text-[#49688f]" /> Add a place <span className="ml-auto text-xs text-[#a2937a]">opt-in, typed by you</span>
++                    </button>
++                  ) : (
++                    <div className="rounded-lg border border-[#d8cdb4] bg-white p-2.5">
++                      <label className="text-xs font-medium text-[#7a6f5c]">Place — recorded by you, never tracked
++                        <input value={place} onChange={(e) => { setPlace(e.target.value); setDirty(true); }} placeholder="Home, the coast, Mum's kitchen…"
++                          className="mt-1 w-full rounded border border-[#e0d5ba] px-2 py-1.5 text-sm" />
++                      </label>
++                      <label className="mt-2 block text-xs font-medium text-[#7a6f5c]">Weather — your own words (optional)
++                        <input value={weather} onChange={(e) => { setWeather(e.target.value); setDirty(true); }} placeholder="Cold and clear"
++                          className="mt-1 w-full rounded border border-[#e0d5ba] px-2 py-1.5 text-sm" />
++                      </label>
++                      <button type="button" onClick={() => { setPlace(''); setWeather(''); setPlaceOpen(false); setDirty(true); }}
++                        className="mt-2 text-xs text-[#7a6f5c] underline underline-offset-2">Remove place and weather</button>
++                    </div>
++                  )}
++                  {journals.length > 1 && !editId && (
++                    <label className="block text-xs font-medium text-[#7a6f5c]">Journal for a new entry
++                      <select aria-label="Journal" value={journalId} onChange={(e) => setJournalId(e.target.value)}
++                        className="mt-1 w-full rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2 text-sm text-[#3d3428]">
++                        <option value="">{journals[0]?.name || 'Journal'} (first journal)</option>
++                        {journals.slice(1).map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
++                      </select>
++                    </label>
++                  )}
++                  {templates.length > 0 && (
++                    <label className="block text-xs font-medium text-[#7a6f5c]">Start from a template (fills the page, never saves by itself)
++                      <select aria-label="Entry template" defaultValue=""
++                        onChange={(e) => {
++                          const tpl = templates.find((t) => t.id === e.target.value);
++                          if (tpl) { setBody(tpl.body); setTagText(tpl.tags.join(', ')); markDirty(tpl.body); }
++                          e.target.value = '';
++                        }}
++                        className="mt-1 w-full rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2 text-sm text-[#3d3428]">
++                        <option value="">Choose a template…</option>
++                        {templates.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.description}</option>)}
++                      </select>
++                    </label>
++                  )}
++                </div>
++                {media.length > 0 && (
++                  <ul className="mt-3 space-y-2">
++                    {media.map((m, i) => (
++                      <li key={i} className="flex items-center gap-2 rounded-lg bg-white p-2 text-xs">
++                        {m.kind === 'image'
++                          // eslint-disable-next-line @next/next/no-img-element
++                          ? <img src={m.url} alt={m.caption || 'Attached photo'} className="h-11 w-14 rounded object-cover" />
++                          : <audio controls src={m.url} className="h-9 max-w-[190px]" />}
++                        <span className="min-w-0 flex-1 truncate">{m.caption || m.kind} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, unverified'}</span>
++                        <button type="button" aria-label="Remove attachment" onClick={() => { setMedia(media.filter((_, j) => j !== i)); setDirty(true); }}
++                          className="rounded p-1 hover:bg-[#f0e8d2]"><X className="h-3.5 w-3.5" /></button>
++                      </li>
++                    ))}
++                  </ul>
++                )}
++                {uploading && <p className="mt-2 flex items-center gap-2 text-xs text-[#7a6f5c]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading…</p>}
++              </section>
++
++              <div className="hidden xl:block">
++                {saveButton('flex w-full')}
++                <p className="mt-1.5 text-center text-xs text-[#7a6f5c]">Your line inks into this year&apos;s slot when saved.</p>
++              </div>
++              <section aria-label="Days written" className="rounded-xl bg-[#fbf7ea] p-4 shadow-sm">
++                <div className="flex items-baseline justify-between">
++                  <h2 className="text-sm font-semibold">Days written this month</h2>
++                  <span className="text-xs text-[#a2937a]">{new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, 1, 12)))}</span>
++                </div>
++                <div className="mt-3 grid grid-cols-10 gap-1" aria-hidden="true">
++                  {Array.from({ length: page.daysWrittenThisMonth.totalDays }, (_, i) => {
++                    const key = `${date.slice(0, 7)}-${String(i + 1).padStart(2, '0')}`;
++                    const written = page.daysWrittenThisMonth.dates.includes(key);
++                    return <span key={key} title={key} className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[9px]',
++                      written ? 'bg-[#77804f] font-semibold text-white' : 'border border-[#ddd2b8] text-[#b3a888]',
++                      key === date && 'ring-2 ring-[#49688f] ring-offset-1 ring-offset-[#fbf7ea]')}>{i + 1}</span>;
++                  })}
++                </div>
++                <p className="mt-2.5 text-xs text-[#7a6f5c]">
++                  {page.daysWrittenThisMonth.written} of {page.daysWrittenThisMonth.totalDays} days so far. No streak to keep — just your days.
++                </p>
++              </section>
++
++              <section aria-label="Take it with you" className="rounded-xl bg-[#eef2f8] p-4 shadow-sm">
++                <h2 className="text-base font-semibold" style={SERIF}>Take it with you</h2>
++                <p className="mt-1 text-xs text-[#5c6b80]">Exports contain your diary text — keep the file somewhere private.</p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" onClick={() => void doExport('json')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#b9c8dd] bg-white px-3 py-2 text-sm font-medium hover:bg-[#f6f9fd]">
++                    <Download className="h-4 w-4" /> Export JSON
++                  </button>
++                  <button type="button" onClick={() => void doExport('markdown')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#b9c8dd] bg-white px-3 py-2 text-sm font-medium hover:bg-[#f6f9fd]">
++                    <Download className="h-4 w-4" /> Export Markdown
++                  </button>
++                  <input ref={importRef} type="file" accept="application/json,.json" className="hidden"
++                    onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = ''; }} />
++                  <button type="button" onClick={() => importRef.current?.click()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[#49688f] underline underline-offset-2">
++                    <Upload className="h-4 w-4" /> Import diary JSON
++                  </button>
++                </div>
++                {importReport && <p aria-live="polite" className="mt-2 text-xs text-[#43552f]">{importReport}</p>}
++              </section>
++
++            </aside>
++          </div>
++        )}
++
++        {!loading && room === 'browse' && (
++          <section aria-label="Browse entries" className="rounded-xl bg-[#fbf7ea] p-4 shadow-sm sm:p-6">
++            <h2 className="text-2xl" style={SERIF}>Browse your days</h2>
++            <div className="mt-4 flex flex-wrap gap-2">
++              <label className="relative min-w-[220px] flex-1">
++                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a2937a]" />
++                <input value={search} onChange={(e) => setSearch(e.target.value)}
++                  onKeyDown={(e) => { if (e.key === 'Enter') void runSearch(); }}
++                  placeholder="Search your words…" aria-label="Search entries"
++                  className="w-full rounded-lg border border-[#d8cdb4] bg-white py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#8aa06a]" />
++              </label>
++              <button type="button" onClick={() => void runSearch()} className="rounded-lg border border-[#d8cdb4] bg-white px-4 py-2.5 text-sm font-medium">Search</button>
++              {results && <button type="button" onClick={() => { setSearch(''); setResults(null); }} className="px-2 text-sm underline underline-offset-2">Clear search</button>}
++              <input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} aria-label="Filter by month"
++                className="rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2.5 text-sm" />
++            </div>
++            {tags.length > 0 && (
++              <div className="mt-3 flex flex-wrap gap-1.5">
++                {tags.slice(0, 20).map((t) => (
++                  <button key={t.tag} type="button" onClick={() => setTagFilter(tagFilter === t.tag ? null : t.tag)}
++                    className={cn('rounded-full border px-2.5 py-1 text-xs', tagFilter === t.tag ? 'border-[#5c7444] bg-[#eef0e2] font-semibold' : 'border-[#d8cdb4] bg-white')}>
++                    #{t.tag} {t.count}
++                  </button>
++                ))}
++              </div>
++            )}
++            <p className="mt-4 text-xs text-[#7a6f5c]">Showing {browseShown.length} of {entries.length} entries{results ? ` matching “${search}”` : ''}{tagFilter ? ` tagged #${tagFilter}` : ''}{monthFilter ? ` in ${monthFilter}` : ''}.</p>
++            <div className="mt-3 divide-y divide-[#e3d9c2]">
++              {browseShown.length === 0
++                ? <p className="py-10 text-center italic text-[#a2937a]" style={SERIF}>{entries.length === 0 ? 'No entries yet. Next year, this page will show what you write today.' : 'Nothing matches — clear a filter and the days come back.'}</p>
++                : browseShown.map((e) => (
++                  <div key={e.id} className="py-4">
++                    <button type="button" onClick={() => { setDateOverride(e.date); setRoom('today'); }}
++                      className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#49688f] underline-offset-2 hover:underline">
++                      <CalendarDays className="h-3.5 w-3.5" /> Open {formatDateKey(e.date, { year: true })}
++                    </button>
++                    {entryCard(e)}
++                  </div>
++                ))}
++            </div>
++          </section>
++        )}
++
++        {!loading && room === 'year' && (
++          <section aria-label="Year view" className="rounded-xl bg-[#fbf7ea] p-4 shadow-sm sm:p-6">
++            <div className="flex flex-wrap items-center gap-3">
++              <h2 className="text-2xl" style={SERIF}>Your year, gently</h2>
++              <span className="ml-auto inline-flex items-center gap-1">
++                <button type="button" aria-label="Previous year" onClick={() => setYearOverride(year - 1)} className="rounded-full border border-[#d8cdb4] bg-white p-2"><ChevronLeft className="h-4 w-4" /></button>
++                <span className="min-w-16 text-center text-lg font-semibold" style={SERIF}>{year}</span>
++                <button type="button" aria-label="Next year" disabled={year >= Number(todayKey.slice(0, 4))} onClick={() => setYearOverride(year + 1)}
++                  className="rounded-full border border-[#d8cdb4] bg-white p-2 disabled:opacity-35"><ChevronRight className="h-4 w-4" /></button>
++              </span>
++            </div>
++            <p className="mt-2 text-sm text-[#7a6f5c]">
++              {yearEntries.length} {yearEntries.length === 1 ? 'entry' : 'entries'} on {yearDays.size} {yearDays.size === 1 ? 'day' : 'days'} in {year} — counted from your saved entries only. Blank months are just blank.
++            </p>
++            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++              {monthCounts.map((m) => (
++                <button key={m.month} type="button"
++                  onClick={() => { setMonthFilter(`${year}-${String(m.month + 1).padStart(2, '0')}`); setResults(null); setRoom('browse'); }}
++                  className="rounded-lg border border-[#e0d5ba] bg-white/70 p-3 text-left hover:bg-white">
++                  <span className="flex items-baseline justify-between">
++                    <span className="font-semibold" style={SERIF}>{new Date(Date.UTC(year, m.month, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })}</span>
++                    <span className="text-xs text-[#7a6f5c]">{m.days} {m.days === 1 ? 'day' : 'days'} · {m.entries} {m.entries === 1 ? 'entry' : 'entries'}</span>
++                  </span>
++                  <span className="mt-2 block h-2 overflow-hidden rounded-full bg-[#eee5cf]">
++                    <span className="block h-full rounded-full bg-[#77804f]" style={{ width: `${Math.round((m.entries / maxMonth) * 100)}%` }} />
++                  </span>
++                </button>
++              ))}
++            </div>
++            {tags.length > 0 && (
++              <p className="mt-5 text-sm text-[#7a6f5c]">Most-used tags, all years: {tags.slice(0, 8).map((t) => `#${t.tag} (${t.count})`).join(' · ')}</p>
++            )}
++          </section>
++        )}
++
++        {!loading && room === 'settings' && (
++          <section aria-label="Diary settings" className="grid gap-4 lg:grid-cols-2">
++            <div className="rounded-xl bg-[#fbf7ea] p-5 shadow-sm">
++              <h2 className="text-xl" style={SERIF}>Privacy, plainly</h2>
++              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#5c5342]">
++                <li>Entries are private to your account. Other accounts cannot read, search or export them.</li>
++                <li>They are stored on Concord&apos;s server, <strong>not encrypted</strong>. We will not call it encryption until it is.</li>
++                <li>The passcode below hides the diary on this device only. It does not encrypt anything.</li>
++                <li>Exports contain your diary text. Keep export files somewhere private.</li>
++                <li>Prompts are fixed words shown on the page — your entry text is not sent to a model here.</li>
++                <li>Deleting an entry really deletes it. There is no undo and no hidden copy in this lens.</li>
++              </ul>
++              <div className="mt-4 flex flex-wrap gap-2">
++                <button type="button" onClick={() => void doExport('json')} className="rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm font-medium">Export JSON</button>
++                <button type="button" onClick={() => void doExport('markdown')} className="rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm font-medium">Export Markdown</button>
++                <button type="button" onClick={() => void exportEverything()} className="rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm font-medium">Export everything incl. older records</button>
++              </div>
++            </div>
++            <div className="space-y-4">
++              <div className="rounded-xl bg-[#fbf7ea] p-5 shadow-sm">
++                <h2 className="text-xl" style={SERIF}>Journals</h2>
++                <ul className="mt-3 space-y-1.5 text-sm">
++                  {journals.map((j) => (
++                    <li key={j.id} className="flex items-center gap-2">
++                      <span className="h-3 w-3 rounded-full" style={{ background: j.color }} aria-hidden="true" />
++                      <span className="font-medium">{j.name}</span>
++                      <span className="text-[#a2937a]">{j.entryCount} {j.entryCount === 1 ? 'entry' : 'entries'}</span>
++                    </li>
++                  ))}
++                </ul>
++                <div className="mt-3 flex gap-1.5">
++                  <input value={journalName} onChange={(e) => setJournalName(e.target.value)} placeholder="New journal name" aria-label="New journal name"
++                    className="min-w-0 flex-1 rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2 text-sm" />
++                  <button type="button" disabled={!journalName.trim()}
++                    onClick={async () => {
++                      const r = await lensRun('daily', 'journal-create', { name: journalName.trim() });
++                      if (r.data?.ok) { setJournalName(''); setNotice('Journal added — pick it under Add to today for new entries.'); await refresh(); }
++                      else setError(r.data?.error || 'Could not add journal.');
++                    }}
++                    className="rounded-lg border border-[#d8cdb4] bg-white px-3 text-sm font-medium disabled:opacity-40">Add journal</button>
++                </div>
++              </div>
++              <div className="rounded-xl bg-[#fbf7ea] p-5 shadow-sm">
++                <h2 className="text-xl" style={SERIF}>Hide on this device</h2>
++                <p className="mt-2 text-sm text-[#5c5342]">{lock?.note || 'Hide on this device only — this is not encryption.'}</p>
++                <p className="mt-1 text-sm">{lock?.locked ? `Passcode is set${lock.hint ? ` · hint: ${lock.hint}` : ''}.` : 'No passcode set.'}</p>
++                <div className="mt-3 flex flex-wrap gap-1.5">
++                  <input type="password" value={lockCode} onChange={(e) => setLockCode(e.target.value)}
++                    placeholder={lock?.locked ? 'Current passcode' : 'New passcode (4+ characters)'} aria-label="Diary passcode"
++                    className="min-w-[200px] flex-1 rounded-lg border border-[#d8cdb4] bg-white px-2.5 py-2 text-sm" />
++                  {!lock?.locked && (
++                    <button type="button" disabled={lockCode.length < 4}
++                      onClick={async () => {
++                        const r = await lensRun('daily', 'lock-set', { passcode: lockCode });
++                        if (r.data?.ok) { setLockCode(''); setNotice('Passcode set. It hides the diary on this device; it does not encrypt entries.'); await refresh(); }
++                        else setError(r.data?.error || 'Could not set passcode.');
++                      }}
++                      className="rounded-lg border border-[#d8cdb4] bg-white px-3 text-sm font-medium disabled:opacity-40">Set passcode</button>
++                  )}
++                  {lock?.locked && (
++                    <>
++                      <button type="button" onClick={() => setHidden(true)} className="rounded-lg border border-[#d8cdb4] bg-white px-3 py-2 text-sm font-medium">Hide now</button>
++                      <button type="button" disabled={!lockCode}
++                        onClick={async () => {
++                          const r = await lensRun('daily', 'lock-remove', { passcode: lockCode });
++                          if (r.data?.ok) { setLockCode(''); setNotice('Passcode removed.'); await refresh(); }
++                          else setError(r.data?.error || 'Passcode did not match.');
++                        }}
++                        className="rounded-lg border border-[#d8cdb4] bg-white px-3 text-sm font-medium disabled:opacity-40">Remove passcode</button>
++                    </>
++                  )}
++                </div>
++              </div>
++            </div>
++          </section>
++        )}
++
++        <footer className="mt-5 flex flex-wrap gap-x-6 gap-y-2 rounded-xl bg-[#f4eedd] px-4 py-3 text-sm text-[#5c5342]">
++          <span className="inline-flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-[#77804f]" />
++            <Link href="/lenses/mind" className="font-medium underline-offset-2 hover:underline">Mind journal</Link> · link only, nothing shared automatically</span>
++          <Link href="/lenses/calendar" className="font-medium underline-offset-2 hover:underline">Calendar</Link>
++          <Link href="/lenses/photos" className="font-medium underline-offset-2 hover:underline">Darkroom photos</Link>
++          <Link href="/lenses/docs" className="font-medium underline-offset-2 hover:underline">Files on your computer</Link>
++          <span className="text-xs text-[#a2937a]">Unsurfaced here: habits, focus sessions, reminders, quotes and AI reflection — saved records still export from Settings.</span>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/daily-fiveyeardiary.test.tsx b/concord-frontend/tests/daily-fiveyeardiary.test.tsx
+new file mode 100644
+index 0000000000..90ea2cbe57
+--- /dev/null
++++ b/concord-frontend/tests/daily-fiveyeardiary.test.tsx
+@@ -0,0 +1,85 @@
++/**
++ * Daily Five-Year Diary — rooms, five slots, blank years, privacy copy,
++ * save inks only on server confirm. Mocked lensRun in the real shape.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++vi.mock('@/hooks/useAuth', () => ({
++  useAuth: () => ({ user: { id: 'u1', username: 'tester', timezone: 'America/New_York' }, isLoading: false, isAuthenticated: true }),
++}));
++
++import FiveYearDiary from '@/components/daily/FiveYearDiary';
++
++function setup() {
++  lensRun.mockImplementation((_d: string, name: string, params: Record<string, string> = {}) => {
++    if (name === 'diary-page') {
++      const date = params.date || '2026-12-23';
++      const year = Number(date.slice(0, 4));
++      const slots = [0, 1, 2, 3, 4].map((back) => ({
++        year: year - back,
++        date: `${year - back}${date.slice(4)}`,
++        adjusted: false,
++        entries: back === 1 ? [{
++          id: 'e-old', title: '', body: 'TEST last year line', mood: null, tags: [], media: [],
++          date: `${year - 1}${date.slice(4)}`, createdAt: '', updatedAt: '',
++        }] : [],
++      }));
++      return Promise.resolve({ data: { ok: true, result: {
++        date, timezone: 'America/New_York', slots,
++        daysWrittenThisMonth: { written: 1, totalDays: 31, dates: [`${date.slice(0, 7)}-01`] },
++        privacy: "Private to you. Stored on Concord's server, not encrypted.",
++      } } });
++    }
++    if (name === 'entry-list') return Promise.resolve({ data: { ok: true, result: { entries: [], count: 0 } } });
++    if (name === 'journal-list') return Promise.resolve({ data: { ok: true, result: { journals: [{ id: 'j1', name: 'Journal', color: '#6d93c4', entryCount: 0 }] } } });
++    if (name === 'tags-list') return Promise.resolve({ data: { ok: true, result: { tags: [] } } });
++    if (name === 'templates-list') return Promise.resolve({ data: { ok: true, result: { templates: [] } } });
++    if (name === 'prompt-today') return Promise.resolve({ data: { ok: true, result: { prompt: 'What went well?' } } });
++    if (name === 'lock-status') return Promise.resolve({ data: { ok: true, result: { locked: false, hint: null, note: 'Hide on this device only — this is not encryption.' } } });
++    if (name === 'entry-create') return Promise.resolve({ data: { ok: true, result: { entry: { id: 'e-new' } } } });
++    return Promise.resolve({ data: { ok: true, result: {} } });
++  });
++}
++beforeEach(() => { lensRun.mockReset(); localStorage.clear(); });
++
++describe('Five-Year Diary', () => {
++  it('renders four rooms, five slots, blank years, privacy and no-streak copy', async () => {
++    setup();
++    const { findByText, getByRole, getByText, getAllByText, queryByText } = render(<FiveYearDiary />);
++    expect(await findByText('TEST last year line')).toBeTruthy();
++    for (const r of ['Today', 'Browse', 'Year', 'Settings']) expect(getByRole('button', { name: r })).toBeTruthy();
++    expect(getAllByText('A blank line is fine — nothing is broken.').length).toBeGreaterThan(0);
++    expect(getAllByText(/not encrypted/).length).toBeGreaterThan(0);
++    expect(getByText(/1 of 31 days so far\. No streak to keep/)).toBeTruthy();
++    expect(queryByText(/current streak|day streak|🔥/i)).toBeNull();
++    expect(queryByText(/Lisbon|Mum|Lina|NO\. 132/)).toBeNull();
++  });
++
++  it('save sends entry-create for the page date and only then says Saved', async () => {
++    setup();
++    const { findByText, getByLabelText, getAllByRole } = render(<FiveYearDiary />);
++    await findByText('TEST last year line');
++    fireEvent.change(getByLabelText('Diary entry'), { target: { value: 'TEST today line' } });
++    expect(await findByText(/Draft on this device — not saved yet/)).toBeTruthy();
++    fireEvent.click(getAllByRole('button', { name: /Save entry/ })[0]);
++    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[1] === 'entry-create')).toBe(true));
++    const call = lensRun.mock.calls.find((c) => c[1] === 'entry-create');
++    expect(call[2].body).toBe('TEST today line');
++    expect(call[2].today).toBe(call[2].date);
++    expect(await findByText(/inked into the \d{4} slot/)).toBeTruthy();
++  });
++
++  it('settings states hide-on-device is not encryption', async () => {
++    setup();
++    const { findByText, getByRole, getByText, getAllByText } = render(<FiveYearDiary />);
++    await findByText('TEST last year line');
++    fireEvent.click(getByRole('button', { name: 'Settings' }));
++    expect(await findByText('Privacy, plainly')).toBeTruthy();
++    expect(getAllByText(/not encryption/).length).toBeGreaterThan(0);
++    expect(getByText(/Deleting an entry really deletes it/)).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/lenses/daily-local-date.test.tsx b/concord-frontend/tests/lenses/daily-local-date.test.tsx
+index dbb63d6de9..94369d4173 100644
+--- a/concord-frontend/tests/lenses/daily-local-date.test.tsx
++++ b/concord-frontend/tests/lenses/daily-local-date.test.tsx
+@@ -1,151 +1,92 @@
+ /// <reference types="@testing-library/jest-dom/vitest" />
+ /**
+- * Daily "today" is the browser calendar day.
+- * 2026-10-10 21:58 America/New_York is 2026-10-11 01:58 UTC — the old
+- * toISOString().slice(0, 10) path labeled that evening Sunday and saved
+- * the entry under a day the local calendar never highlighted.
++ * Daily "today" is the browser/profile calendar day.
++ * 2026-10-10 21:58 America/New_York is 2026-10-11 01:58 UTC — the diary
++ * page must head Saturday Oct 10, save under 2026-10-10, and show that
++ * entry in the 2026 slot after reload.
+  */
+ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+-import { render, screen, fireEvent } from '@testing-library/react';
+-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+ import React from 'react';
+ 
+ const FIXED = new Date('2026-10-11T01:58:00.000Z');
+ const ORIGINAL_TZ = process.env.TZ;
+ 
+-const { entryStore, createEntry } = vi.hoisted(() => ({
+-  entryStore: { items: [] as Array<Record<string, unknown>> },
+-  createEntry: vi.fn(),
++const { store, lensRun } = vi.hoisted(() => ({
++  store: { entries: [] as Array<Record<string, unknown>> },
++  lensRun: vi.fn(),
+ }));
+ 
+ vi.mock('@/hooks/useAuth', () => ({
+-  useAuth: () => ({ user: { username: 'tester' } }),
+-}));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
+-  useRunArtifact: () => vi.fn(),
+-}));
+-vi.mock('@/lib/api/client', () => ({
+-  api: {
+-    get: vi.fn(async () => ({ data: { media: [] } })),
+-    post: vi.fn(async () => ({ data: { ok: true } })),
+-  },
+-  apiHelpers: {
+-    daily: {
+-      list: vi.fn(async () => ({ data: [] })),
+-      digest: vi.fn(async () => ({ data: {} })),
+-      createReminder: vi.fn(async () => ({ data: {} })),
+-      completeReminder: vi.fn(async () => ({ data: {} })),
+-    },
+-  },
+-  lensRun: vi.fn(),
+-}));
+-vi.mock('@/lib/hooks/use-lens-data', () => ({
+-  useLensData: (_domain: string, type: string) => ({
+-    isLoading: false,
+-    isError: false,
+-    error: null,
+-    refetch: vi.fn(),
+-    items: type === 'entry' ? entryStore.items : [],
+-    create: type === 'entry' ? createEntry : vi.fn(),
+-  }),
++  useAuth: () => ({ user: { id: 'u1', username: 'tester', timezone: 'America/New_York' } }),
+ }));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
+-vi.mock('@/components/daily/QuotablePanel', () => ({ QuotablePanel: () => null }));
+-vi.mock('@/components/lens/DraftedTextarea', () => ({
+-  DraftedTextarea: ({
+-    initial,
+-    onValueChange,
+-    placeholder,
+-  }: {
+-    initial?: string;
+-    onValueChange?: (value: string) => void;
+-    placeholder?: string;
+-  }) => (
+-    <textarea
+-      placeholder={placeholder}
+-      defaultValue={initial ?? ''}
+-      onChange={(event) => onValueChange?.(event.target.value)}
+-    />
+-  ),
+-}));
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
+ 
+ import DailyLensPage from '@/app/lenses/daily/page';
+ 
+-function renderDaily() {
+-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+-  return render(
+-    <QueryClientProvider client={client}>
+-      <DailyLensPage />
+-    </QueryClientProvider>,
+-  );
++function mockMacros() {
++  lensRun.mockImplementation((_d: string, name: string, params: Record<string, string> = {}) => {
++    if (name === 'diary-page') {
++      const date = params.date;
++      const year = Number(date.slice(0, 4));
++      return Promise.resolve({ data: { ok: true, result: {
++        date, timezone: params.timezone,
++        slots: [0, 1, 2, 3, 4].map((back) => ({
++          year: year - back, date: `${year - back}${date.slice(4)}`, adjusted: false,
++          entries: store.entries.filter((e) => e.date === `${year - back}${date.slice(4)}`),
++        })),
++        daysWrittenThisMonth: { written: store.entries.length ? 1 : 0, totalDays: 31, dates: store.entries.length ? [date] : [] },
++        privacy: "Private to you. Stored on Concord's server, not encrypted.",
++      } } });
++    }
++    if (name === 'entry-create') {
++      const entry = { id: 'e1', title: params.title || '', body: params.body, mood: null, tags: [], media: [], date: params.date, createdAt: '', updatedAt: '' };
++      store.entries = [entry];
++      return Promise.resolve({ data: { ok: true, result: { entry } } });
++    }
++    if (name === 'entry-list') return Promise.resolve({ data: { ok: true, result: { entries: store.entries } } });
++    if (name === 'journal-list') return Promise.resolve({ data: { ok: true, result: { journals: [{ id: 'j1', name: 'Journal', color: '#6d93c4', entryCount: store.entries.length }] } } });
++    if (name === 'lock-status') return Promise.resolve({ data: { ok: true, result: { locked: false, hint: null, note: 'Hide on this device only — this is not encryption.' } } });
++    return Promise.resolve({ data: { ok: true, result: { tags: [], templates: [], prompt: '' } } });
++  });
+ }
+ 
+ describe('Daily lens local calendar day', () => {
+   beforeEach(() => {
+     process.env.TZ = 'America/New_York';
+     vi.useFakeTimers({ toFake: ['Date'], now: FIXED });
+-    entryStore.items = [];
+-    createEntry.mockReset();
++    store.entries = [];
++    lensRun.mockReset();
++    localStorage.clear();
++    mockMacros();
+   });
+-
+   afterEach(() => {
+     vi.useRealTimers();
+     if (ORIGINAL_TZ === undefined) delete process.env.TZ;
+     else process.env.TZ = ORIGINAL_TZ;
+   });
+ 
+-  it('headers Saturday Oct 10, saves 2026-10-10, and shows that entry after reload', () => {
+-    const first = renderDaily();
+-
+-    expect(screen.getByRole('heading', { level: 1, name: (name) => name === 'Saturday, October 10' })).toBeInTheDocument();
+-    expect(screen.getByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
+-    const day = screen.getByRole('button', { name: '10' });
+-    expect(day.className).toContain('bg-neon-cyan/30');
++  it('heads Saturday Oct 10 2026, saves 2026-10-10, shows it after reload', async () => {
++    const first = render(<DailyLensPage />);
++    expect(await screen.findByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
++    const pageCall = lensRun.mock.calls.find((c) => c[1] === 'diary-page');
++    expect(pageCall[2].date).toBe('2026-10-10');
++    expect(pageCall[2].today).toBe('2026-10-10');
+ 
+-    fireEvent.change(screen.getByPlaceholderText('How did your day go?'), {
+-      target: { value: 'Saturday night notes' },
+-    });
+-    fireEvent.click(screen.getByRole('button', { name: 'Save Entry' }));
+-
+-    expect(createEntry).toHaveBeenCalledTimes(1);
+-    expect(createEntry.mock.calls[0][0]).toMatchObject({
+-      title: '2026-10-10',
+-      data: { date: '2026-10-10', notes: 'Saturday night notes' },
+-    });
++    fireEvent.change(screen.getByLabelText('Diary entry'), { target: { value: 'Saturday night notes' } });
++    fireEvent.click(screen.getAllByRole('button', { name: /Save entry/ })[0]);
++    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[1] === 'entry-create')).toBe(true));
++    const create = lensRun.mock.calls.find((c) => c[1] === 'entry-create');
++    expect(create[2]).toMatchObject({ date: '2026-10-10', today: '2026-10-10', body: 'Saturday night notes' });
++    expect(await screen.findByText(/inked into the 2026 slot/)).toBeInTheDocument();
+ 
+     first.unmount();
+-    entryStore.items = [{
+-      id: 'ent-saturday',
+-      title: '2026-10-10',
+-      data: {
+-        date: '2026-10-10',
+-        mood: null,
+-        notes: 'Saturday night notes',
+-        workedOn: '',
+-        learned: '',
+-        goals: '',
+-      },
+-      meta: { tags: [], status: 'active', visibility: 'private' },
+-      createdAt: FIXED.toISOString(),
+-      updatedAt: FIXED.toISOString(),
+-      version: 1,
+-    }];
+-
+-    renderDaily();
+-    expect(screen.getByRole('heading', { level: 1, name: (name) => name === 'Saturday, October 10' })).toBeInTheDocument();
+-    expect(screen.getByPlaceholderText('How did your day go?')).toHaveValue('Saturday night notes');
+-    expect(screen.getByRole('button', { name: '10' }).className).toContain('bg-neon-cyan/30');
++    render(<DailyLensPage />);
++    expect(await screen.findByText('Saturday night notes')).toBeInTheDocument();
++    expect(screen.getByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
+   });
+ });
+diff --git a/docs/lens-dossiers/daily.md b/docs/lens-dossiers/daily.md
+new file mode 100644
+index 0000000000..446df72aa0
+--- /dev/null
++++ b/docs/lens-dossiers/daily.md
+@@ -0,0 +1,71 @@
++# Daily — lens dossier
++
++## 1. What it is
++A private line-a-day diary: one date page with five ruled year slots, so
++writing today means reading the same date in earlier years. Rooms:
++Today · Browse · Year · Settings.
++
++## 2. Identity
++The Five-Year Diary (approved 2026-12-22): cornflower cloth cover,
++cream deckle-edged page, sepia ink, brass-toned details, moss green as
++the sole action colour (Save entry). No streak, no score, no quote wall.
++
++## 3. Data and provenance
++Entries are the caller's own records from both legacy stores (Studio
++`dailyLens.entries` + Today-panel lens artifacts), read as one union and
++labelled by source. Photos/voice upload real bytes via
++`/api/artifact/upload` and are referenced as `/api/artifact/<id>/stream`
++(source: uploaded); a pasted https URL is a recorded link, contents
++unverified. Place is typed by the writer (opt-in, never tracked).
++Weather is the writer's own words, or a named external source with the
++time it was read — unsourced external weather is refused server-side.
++Future and impossible dates are refused; Feb 29 pages read Feb 28 in
++non-leap years, labelled.
++
++## 4. Privacy, plainly
++Private to the account; other accounts cannot read, search or export
++entries (pinned). Stored on Concord's server, **not encrypted**. The
++passcode hides the diary on this device only and is never called
++encryption. Exports carry a diary-text warning and provenance. Prompts
++are fixed words; entry text is not sent to a model in this lens.
++Deleting an entry really deletes it.
++
++## 5. Connections
++Mind journal, Calendar, Darkroom photos and Files are link-only from
++this surface and labelled as such; nothing is shared automatically.
++Export JSON/Markdown downloads the writer's own entries; import accepts
++a Concord diary export (or entries array), dedupes exact
++date+title+body, and reports rejected rows with reasons.
++
++## 6. Unsurfaced, named
++Habits, focus sessions and reminders (Productivity's; saved records
++still export via Settings → Export everything), quotes/ZenQuotes feed,
++AI reflection/summaries, mood trend chart (recorded moods still show on
++entries), journal rename/delete, delete-everything, Day One zip import
++(JSON entries import works; photos inside a zip do not), printed books.
++
++## 7. Held for PR/Home pass
++Manifest/shared files untouched in this local build per Claude scope:
++manifest label/tier and depth-badge caption still describe the older
++Today/Studio/Inspiration surface and are owed in the Home/PR pass.
++Concept picture to include in the PR when it opens (snapshot transport
++is text-only; reference the approved-looks package / Mac zip).
++
++## 8. Redesign record
++Five-Year Diary built local-only 2026-12-23 (Tier 1 #1, PR held until
++Home merges and the open stack thins to 3–4). Server diary layer:
++`diary-page` (five slots, days-written dots reconciling, no streak),
++`diary-import` (dedupe + rejected reasons), `diary-export` (JSON/
++Markdown with provenance + warning), media URL validation with
++uploaded/recorded-link provenance, place/weather provenance, future/
++impossible-date refusal, heatmap anchored on the client's today,
++lock-status honesty note. Proof on the exact final local code
++(2026-12-23): server Daily suites 60/60 (10 new honesty pins), frontend
++Daily suites 25/25, ESLint 0 errors on touched files, live dev-server
++walk 23/23 with labelled TEST data (import/dedupe/rejects, draft
++restore, photo+audio upload, save/edit/search/year, export download
++content-verified, lock hide/unlock, journal create, delete, fresh-load
++390px every room overflow 0, zero page errors). Full-repo `tsc` OOMed
++at a 3 GB heap cap and is not claimed. Readiness stays Not ready until
++push (after stack clears), merge/deploy and an independent live second
++walk.
+diff --git a/docs/lens-handoffs/daily-handoff.md b/docs/lens-handoffs/daily-handoff.md
+new file mode 100644
+index 0000000000..e20531d1a6
+--- /dev/null
++++ b/docs/lens-handoffs/daily-handoff.md
+@@ -0,0 +1,60 @@
++# Handoff — Daily (`redesign/daily`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Daily
++- GitHub branch: `redesign/daily` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `31dacba2018a7333304156f28e4d51edcf00416b`
++- Base main: `a5c968ea03d23e413f1c331253254d1997bc4e8c`
++- Approved look: `~/workspace/lens-redesign/daily/APPROVED-LOOK.md`
++- Concept picture: `concept-fiveyeardiary.webp` in `~/workspace/lens-redesign/daily/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/daily-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/daily/page.tsx` (M)
++- `concord-frontend/components/daily/FiveYearDiary.tsx` (A)
++- `concord-frontend/tests/daily-fiveyeardiary.test.tsx` (A)
++- `concord-frontend/tests/lenses/daily-local-date.test.tsx` (M)
++- `docs/lens-dossiers/daily.md` (A)
++- `server/domains/daily.js` (M)
++- `server/tests/daily-fiveyeardiary-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/daily-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++Pre-queue held build (before the 2026-12-24 overnight queue). Full build record is in the lens dossier on this branch and the evidence folder `~/workspace/daily-build/`; overnight log section does not exist for this lens.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Daily: redesign (held redesign, money off)`
++
++Body outline:
++- One app: Daily redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/daily.js b/server/domains/daily.js
+index f361234661..7b54202990 100644
+--- a/server/domains/daily.js
++++ b/server/domains/daily.js
+@@ -150,6 +150,43 @@ export default function registerDailyActions(registerLensAction) {
+   const dyList = (m, k) => { if (!m.has(k)) m.set(k, []); return m.get(k); };
+   // Read-only twin: never creates the caller's bucket, so read paths (weeklyReview) do not mutate persisted STATE.
+   const dyPeek = (m, k) => m.get(k) || [];
++  // Real calendar day only (2026-02-30 is not a day a diary can hold).
++  const dyValidDay = (value) => {
++    if (!dyExplicitDay(value)) return null;
++    const [y, m, d] = value.split("-").map(Number);
++    const dt = new Date(Date.UTC(y, m - 1, d));
++    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? value : null;
++  };
++  // Media provenance: uploaded bytes live behind /api/artifact/<id>/stream;
++  // an https URL is a recorded link (contents unverified); a data: image/audio
++  // is a legacy inline attachment. Anything else (javascript:, data:text/html,
++  // plain http) is dropped, never stored.
++  const dyMediaClean = (media) => (Array.isArray(media) ? media.map((m) => {
++    const url = String(m?.url || "").trim();
++    const kind = ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image";
++    let source = null;
++    if (/^\/api\/artifact\/[A-Za-z0-9_-]+\/(stream|thumbnail)$/.test(url)) source = "uploaded";
++    else if (/^https:\/\/[^\s]+$/.test(url) && url.length <= 600) source = "recorded-link";
++    else if (/^data:(image\/(png|jpeg|webp|gif)|audio\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=]+$/i.test(url) && url.length <= 3_000_000) source = "inline-legacy";
++    if (!source) return null;
++    return { id: dyClean(m?.id, 40) || dyId("md"), kind, url, caption: dyClean(m?.caption, 200), source };
++  }).filter(Boolean).slice(0, 12) : []);
++  // Place is always the writer's own record (opt-in, never tracked). Weather
++  // is either user-recorded words or a named external source WITH the time it
++  // was read — an unsourced "18C rain" presented as fact is refused.
++  const dyPlaceWeather = (params) => {
++    const location = dyClean(params.location ?? params.place, 80) || null;
++    const weather = dyClean(params.weather, 80) || null;
++    let weatherSource = dyClean(params.weatherSource, 60) || null;
++    let weatherAt = null;
++    if (weather && !weatherSource) weatherSource = "user-recorded";
++    if (weather && weatherSource !== "user-recorded") {
++      const at = params.weatherAt ? new Date(params.weatherAt) : null;
++      if (!at || Number.isNaN(at.getTime())) return { error: "weather from an external source needs the time it was read (weatherAt)" };
++      weatherAt = at.toISOString();
++    }
++    return { location, placeSource: location ? "user-recorded" : null, weather, weatherSource: weather ? weatherSource : null, weatherAt };
++  };
+   // Deterministic non-reversible hash for passcode locks (no crypto import needed
+   // in the macro layer; this is a soft client-side privacy gate, not a secret store).
+   function dyHash(str) {
+@@ -271,7 +308,11 @@ export default function registerDailyActions(registerLensAction) {
+     const journal = askedJournal ? journals.find((j) => j.id === params.journalId) : null;
+     if (askedJournal && !journal) return { ok: false, error: "journal not found" };
+     const journalId = journal ? journal.id : journals[0].id;
+-    const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : dyToday();
++    const date = params.date == null || params.date === "" ? dyClientToday(params) : dyValidDay(params.date);
++    if (!date) return { ok: false, error: "date must be a real calendar day (YYYY-MM-DD)" };
++    if (date > dyClientToday(params)) return { ok: false, error: "future entries are not saved — a diary page fills when the day arrives" };
++    const pw = dyPlaceWeather(params);
++    if (pw.error) return { ok: false, error: pw.error };
+     const mood = params.mood != null && Number.isFinite(Number(params.mood))
+       ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
+     const entry = {
+@@ -281,18 +322,14 @@ export default function registerDailyActions(registerLensAction) {
+       body,
+       mood,
+       tags: Array.isArray(params.tags) ? params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10) : [],
+-      media: Array.isArray(params.media)
+-        ? params.media.map((m) => ({
+-            id: dyId("md"),
+-            kind: ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image",
+-            url: dyClean(m?.url, 600),
+-            caption: dyClean(m?.caption, 200),
+-          })).filter((m) => m.url).slice(0, 12)
+-        : [],
++      media: dyMediaClean(params.media),
+       template: dyClean(params.template, 40) || null,
+       date,
+-      weather: dyClean(params.weather, 40) || null,
+-      location: dyClean(params.location, 80) || null,
++      weather: pw.weather,
++      weatherSource: pw.weatherSource,
++      weatherAt: pw.weatherAt,
++      location: pw.location,
++      placeSource: pw.placeSource,
+       createdAt: dyNow(),
+       updatedAt: dyNow(),
+     };
+@@ -337,13 +374,23 @@ export default function registerDailyActions(registerLensAction) {
+     if (params.title != null) entry.title = dyClean(params.title, 160);
+     if (params.mood != null) entry.mood = Number.isFinite(Number(params.mood)) ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
+     if (Array.isArray(params.tags)) entry.tags = params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10);
+-    if (Array.isArray(params.media)) {
+-      entry.media = params.media.map((m) => ({
+-        id: dyClean(m?.id, 40) || dyId("md"),
+-        kind: ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image",
+-        url: dyClean(m?.url, 600),
+-        caption: dyClean(m?.caption, 200),
+-      })).filter((m) => m.url).slice(0, 12);
++    if (Array.isArray(params.media)) entry.media = dyMediaClean(params.media);
++    if (params.date != null) {
++      const nd = dyValidDay(params.date);
++      if (!nd) return { ok: false, error: "date must be a real calendar day (YYYY-MM-DD)" };
++      if (nd > dyClientToday(params)) return { ok: false, error: "future entries are not saved — a diary page fills when the day arrives" };
++      entry.date = nd;
++    }
++    if (params.location != null || params.place != null || params.weather != null) {
++      const pw = dyPlaceWeather({
++        location: params.location ?? params.place ?? entry.location,
++        weather: params.weather ?? entry.weather,
++        weatherSource: params.weatherSource ?? entry.weatherSource,
++        weatherAt: params.weatherAt ?? entry.weatherAt,
++      });
++      if (pw.error) return { ok: false, error: pw.error };
++      entry.location = pw.location; entry.placeSource = pw.placeSource;
++      entry.weather = pw.weather; entry.weatherSource = pw.weatherSource; entry.weatherAt = pw.weatherAt;
+     }
+     entry.updatedAt = dyNow();
+     saveDaily();
+@@ -506,8 +553,9 @@ export default function registerDailyActions(registerLensAction) {
+     }
+     const cells = [];
+     let writtenDays = 0;
++    const anchor = dyClientToday(params);
+     for (let i = days - 1; i >= 0; i--) {
+-      const date = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
++      const date = dyShiftDay(anchor, -i);
+       const d = byDate[date];
+       if (d) writtenDays += 1;
+       cells.push({
+@@ -653,7 +701,7 @@ export default function registerDailyActions(registerLensAction) {
+   registerLensAction("daily", "lock-status", (ctx, _a, _params = {}) => {
+     const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
+     const lock = s.locks.get(dyActor(ctx));
+-    return { ok: true, result: { locked: !!lock, hint: lock?.hint || null } };
++    return { ok: true, result: { locked: !!lock, hint: lock?.hint || null, note: "Hide on this device only — this is not encryption. Entries are private to your account and stored on Concord's server, not encrypted." } };
+   });
+ 
+   registerLensAction("daily", "lock-set", (ctx, _a, params = {}) => {
+@@ -823,6 +871,101 @@ export default function registerDailyActions(registerLensAction) {
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
+ 
++  // ─── Five-Year Diary page / import / export ─────────────────────────────
++  // One date page, five year slots. Blank years stay blank; days-written
++  // dots count distinct written days in the month and reconcile with the
++  // caption. No streak is computed or returned here.
++
++  registerLensAction("daily", "diary-page", (ctx, _a, params = {}) => {
++    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const date = dyValidDay(params.date) || dyClientToday(params);
++    if (date > dyClientToday(params)) return { ok: false, error: "that day has not arrived yet — a diary page fills when the day comes" };
++    const [year, month, day] = date.split("-").map(Number);
++    const entries = dyUnionEntries(dyActor(ctx));
++    const slots = [];
++    for (let back = 0; back < 5; back++) {
++      const y = year - back;
++      let slotDate = `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
++      let adjusted = false;
++      if (!dyValidDay(slotDate)) { slotDate = `${y}-02-28`; adjusted = true; } // Feb 29 -> Feb 28, labelled
++      slots.push({
++        year: y, date: slotDate, adjusted,
++        entries: entries.filter((e) => e.date === slotDate)
++          .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))),
++      });
++    }
++    const monthPrefix = date.slice(0, 7);
++    const writtenDates = [...new Set(entries.filter((e) => e.date.startsWith(monthPrefix)).map((e) => e.date))].sort();
++    const totalDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
++    return { ok: true, result: {
++      date, timezone: dyClean(params.timezone, 60) || null, slots,
++      daysWrittenThisMonth: { written: writtenDates.length, totalDays, dates: writtenDates },
++      privacy: "Private to you. Stored on Concord's server, not encrypted.",
++    } };
++  });
++
++  registerLensAction("daily", "diary-import", (ctx, _a, params = {}) => {
++    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = dyActor(ctx);
++    const rows = Array.isArray(params.entries) ? params.entries.slice(0, 2000) : null;
++    if (!rows) return { ok: false, error: "entries array required" };
++    const today = dyClientToday(params);
++    const journals = ensureDefaultJournal(s, userId);
++    const mine = dyList(s.entries, userId);
++    const keyOf = (e) => `${e.date}\n${e.title || ""}\n${e.body}`;
++    const seen = new Set(dyUnionEntries(userId).map(keyOf));
++    let imported = 0, deduped = 0;
++    const rejected = [];
++    rows.forEach((row, index) => {
++      const body = dyClean(row?.body ?? row?.text, 20000);
++      const date = dyValidDay(row?.date);
++      if (!body) { rejected.push({ index, reason: "no entry text" }); return; }
++      if (!date) { rejected.push({ index, reason: "date is not a real calendar day" }); return; }
++      if (date > today) { rejected.push({ index, reason: "future date" }); return; }
++      const title = dyClean(row?.title, 160);
++      const key = keyOf({ date, title, body });
++      if (seen.has(key)) { deduped += 1; return; }
++      const pw = dyPlaceWeather(row || {});
++      if (pw.error) { rejected.push({ index, reason: pw.error }); return; }
++      seen.add(key);
++      mine.push({
++        id: dyId("en"), journalId: journals[0].id, title, body,
++        mood: row?.mood != null && Number.isFinite(Number(row.mood)) ? Math.max(1, Math.min(5, Math.round(Number(row.mood)))) : null,
++        tags: Array.isArray(row?.tags) ? row.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10) : [],
++        media: dyMediaClean(row?.media), template: null, date,
++        weather: pw.weather, weatherSource: pw.weatherSource, weatherAt: pw.weatherAt,
++        location: pw.location, placeSource: pw.placeSource,
++        source: "import", createdAt: dyNow(), updatedAt: dyNow(),
++      });
++      imported += 1;
++    });
++    saveDaily();
++    return { ok: true, result: { imported, deduped, rejected } };
++  });
++
++  registerLensAction("daily", "diary-export", (ctx, _a, params = {}) => {
++    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const entries = dyUnionEntries(dyActor(ctx))
++      .sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt)));
++    const warning = "This file contains your diary text. Keep it somewhere private.";
++    const provenance = { source: "Concord Daily — your own records", exportedAt: dyNow(), entryCount: entries.length };
++    if (params.format === "markdown") {
++      const lines = ["# Five-Year Diary", "", warning, "Private to you. Stored on Concord's server, not encrypted.", ""];
++      for (const e of entries) {
++        lines.push(`## ${e.date}${e.title ? ` — ${e.title}` : ""}`, "", e.body, "");
++        if (e.location) lines.push(`Place (recorded by you): ${e.location}`, "");
++        if (e.weather) lines.push(`Weather (${e.weatherSource || "user-recorded"}${e.weatherAt ? `, ${e.weatherAt}` : ""}): ${e.weather}`, "");
++        for (const m of e.media || []) lines.push(`- [${m.kind} · ${m.source || "recorded"}] ${m.caption || ""} ${m.url}`.trim());
++        if ((e.tags || []).length) lines.push("", `Tags: ${e.tags.map((t) => `#${t}`).join(" ")}`);
++        lines.push("", "---", "");
++      }
++      const content = lines.join("\n");
++      return { ok: true, result: { format: "markdown", filename: `five-year-diary-${dyClientToday(params)}.md`, content, entryCount: entries.length, warning, provenance, bytes: Buffer.byteLength(content, "utf8") } };
++    }
++    const content = JSON.stringify({ provenance, warning, entries }, null, 2);
++    return { ok: true, result: { format: "json", filename: `five-year-diary-${dyClientToday(params)}.json`, content, entryCount: entries.length, warning, provenance, bytes: Buffer.byteLength(content, "utf8") } };
++  });
++
+   // feed — ingest inspirational quotes (ZenQuotes) as visible DTUs.
+   registerLensAction("daily", "feed", async (ctx, _a, params = {}) => {
+     const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
+diff --git a/server/tests/daily-fiveyeardiary-honesty.test.js b/server/tests/daily-fiveyeardiary-honesty.test.js
+new file mode 100644
+index 0000000000..0b0116c455
+--- /dev/null
++++ b/server/tests/daily-fiveyeardiary-honesty.test.js
+@@ -0,0 +1,153 @@
++// Daily Five-Year Diary honesty pins (Tier 1 #1, local build).
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerDailyActions from "../domains/daily.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`daily.${name}`);
++  assert.ok(fn, `daily.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerDailyActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map(), lensArtifacts: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++const TODAY = "2026-12-23";
++
++describe("daily diary honesty", () => {
++  it("refuses future and impossible dates, accepts backdated real dates", () => {
++    assert.equal(call("entry-create", A, { body: "x", date: "2026-12-24", today: TODAY }).ok, false);
++    assert.equal(call("entry-create", A, { body: "x", date: "2026-02-30", today: TODAY }).ok, false);
++    assert.equal(call("entry-create", A, { body: "x", date: "not-a-date", today: TODAY }).ok, false);
++    const ok = call("entry-create", A, { body: "earlier", date: "2024-12-23", today: TODAY });
++    assert.equal(ok.ok, true);
++    assert.equal(ok.result.entry.date, "2024-12-23");
++  });
++
++  it("media: unsafe URLs dropped, uploaded vs recorded-link provenance kept", () => {
++    const e = call("entry-create", A, {
++      body: "day", date: TODAY, today: TODAY,
++      media: [
++        { kind: "image", url: "javascript:alert(1)", caption: "bad" },
++        { kind: "image", url: "/api/artifact/abc123/stream", caption: "uploaded" },
++        { kind: "image", url: "https://example.com/p.jpg", caption: "linked" },
++        { kind: "audio", url: "/api/artifact/voice1/stream", caption: "voice" },
++        { kind: "image", url: "data:text/html;base64,AAAA", caption: "bad2" },
++      ],
++    }).result.entry;
++    assert.equal(e.media.length, 3);
++    assert.equal(e.media[0].source, "uploaded");
++    assert.equal(e.media[1].source, "recorded-link");
++    assert.equal(e.media[2].kind, "audio");
++  });
++
++  it("place is user-recorded; external weather needs source + timestamp", () => {
++    const bad = call("entry-create", A, { body: "x", date: TODAY, today: TODAY, weather: "18C rain", weatherSource: "Open-Meteo" });
++    assert.equal(bad.ok, false);
++    const ok = call("entry-create", A, {
++      body: "x", date: TODAY, today: TODAY, location: "Home",
++      weather: "Cold and clear", weatherSource: "user-recorded",
++    }).result.entry;
++    assert.equal(ok.placeSource, "user-recorded");
++    assert.equal(ok.weatherSource, "user-recorded");
++    const sourced = call("entry-create", A, {
++      body: "y", date: TODAY, today: TODAY, weather: "2C", weatherSource: "Open-Meteo", weatherAt: "2026-12-23T12:00:00Z",
++    }).result.entry;
++    assert.equal(sourced.weatherAt, "2026-12-23T12:00:00.000Z");
++  });
++
++  it("diary-page: five slots same date, blank years blank, dots reconcile, no streak", () => {
++    call("entry-create", A, { body: "today line", date: TODAY, today: TODAY });
++    call("entry-create", A, { body: "last year line", date: "2025-12-23", today: TODAY });
++    call("entry-create", A, { body: "december other", date: "2026-12-01", today: TODAY });
++    const r = call("diary-page", A, { date: TODAY, today: TODAY, timezone: "America/New_York" });
++    assert.equal(r.ok, true);
++    assert.deepEqual(r.result.slots.map((s) => s.year), [2026, 2025, 2024, 2023, 2022]);
++    assert.equal(r.result.slots[0].entries[0].body, "today line");
++    assert.equal(r.result.slots[1].entries[0].body, "last year line");
++    assert.equal(r.result.slots[2].entries.length, 0);
++    assert.equal(r.result.daysWrittenThisMonth.written, 2);
++    assert.equal(r.result.daysWrittenThisMonth.totalDays, 31);
++    assert.equal(r.result.daysWrittenThisMonth.dates.length, 2);
++    assert.equal(JSON.stringify(r.result).toLowerCase().includes("streak"), false);
++    assert.match(r.result.privacy, /not encrypted/i);
++    // isolation
++    const other = call("diary-page", B, { date: TODAY, today: TODAY });
++    assert.equal(other.result.slots.every((s) => s.entries.length === 0), true);
++  });
++
++  it("diary-page Feb 29 reads Feb 28 in non-leap years, labelled", () => {
++    call("entry-create", A, { body: "leap eve", date: "2025-02-28", today: "2028-02-29" });
++    const r = call("diary-page", A, { date: "2028-02-29", today: "2028-02-29" });
++    const slot2025 = r.result.slots.find((s) => s.year === 2025);
++    assert.equal(slot2025.date, "2025-02-28");
++    assert.equal(slot2025.adjusted, true);
++    assert.equal(slot2025.entries[0].body, "leap eve");
++  });
++
++  it("import dedupes exact entries and reports rejected rows with reasons", () => {
++    call("entry-create", A, { body: "already here", title: "T", date: "2025-01-02", today: TODAY });
++    const r = call("diary-import", A, {
++      today: TODAY,
++      entries: [
++        { body: "already here", title: "T", date: "2025-01-02" },
++        { body: "new one", date: "2025-01-03", tags: ["Walk"] },
++        { body: "future", date: "2027-01-01" },
++        { body: "", date: "2025-01-04" },
++        { body: "bad date", date: "2025-13-01" },
++      ],
++    });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.imported, 1);
++    assert.equal(r.result.deduped, 1);
++    assert.equal(r.result.rejected.length, 3);
++    assert.ok(r.result.rejected.every((x) => x.reason));
++    // re-import same file: everything dedupes, nothing doubles
++    const again = call("diary-import", A, { today: TODAY, entries: [{ body: "new one", date: "2025-01-03" }] });
++    assert.equal(again.result.imported, 0);
++    assert.equal(again.result.deduped, 1);
++  });
++
++  it("export carries provenance + diary-text warning, own entries only", () => {
++    call("entry-create", A, { body: "secret line", date: TODAY, today: TODAY });
++    call("entry-create", B, { body: "other person", date: TODAY, today: TODAY });
++    const j = call("diary-export", A, { format: "json" });
++    assert.equal(j.ok, true);
++    assert.match(j.result.warning, /diary text/i);
++    assert.equal(j.result.entryCount, 1);
++    assert.match(j.result.content, /secret line/);
++    assert.doesNotMatch(j.result.content, /other person/);
++    const parsed = JSON.parse(j.result.content);
++    assert.equal(parsed.provenance.source, "Concord Daily — your own records");
++    const md = call("diary-export", A, { format: "markdown" });
++    assert.match(md.result.content, /secret line/);
++    assert.match(md.result.content, /not encrypted/i);
++  });
++
++  it("cross-user detail/search/delete refused; delete really deletes", () => {
++    const e = call("entry-create", A, { body: "private words", date: TODAY, today: TODAY }).result.entry;
++    assert.equal(call("entry-detail", B, { id: e.id }).ok, false);
++    assert.equal(call("entry-search", B, { query: "private" }).result.count, 0);
++    assert.equal(call("entry-delete", B, { id: e.id }).ok, false);
++    assert.equal(call("entry-delete", A, { id: e.id }).ok, true);
++    assert.equal(call("entry-detail", A, { id: e.id }).ok, false);
++  });
++
++  it("lock is hide-on-device, never claimed as encryption", () => {
++    const st = call("lock-status", A, {});
++    assert.match(st.result.note, /not encryption/i);
++    assert.match(st.result.note, /hide/i);
++  });
++
++  it("heatmap anchors on client today, not UTC", () => {
++    call("entry-create", A, { body: "x", date: TODAY, today: TODAY });
++    const h = call("entry-heatmap", A, { days: 7, today: TODAY });
++    assert.equal(h.result.cells[h.result.cells.length - 1].date, TODAY);
++    assert.equal(h.result.cells[h.result.cells.length - 1].count, 1);
++  });
++});

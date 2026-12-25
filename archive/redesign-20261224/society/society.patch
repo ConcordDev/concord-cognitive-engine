@@ -1,0 +1,2667 @@
+diff --git a/concord-frontend/app/lenses/society/page.tsx b/concord-frontend/app/lenses/society/page.tsx
+index 2b9a26d07e..f3702ff0e5 100644
+--- a/concord-frontend/app/lenses/society/page.tsx
++++ b/concord-frontend/app/lenses/society/page.tsx
+@@ -1,344 +1,55 @@
+ 'use client';
+ 
+ /**
+- * Society Lens — surfaces the 6 NPC-society macro domains that registered
+- * via Ghost Fleet but had no UI: culture (16 macros), entity_economy (13),
+- * autonomy (11), conflict (11), teaching (11), persona (9).
++ * Society — The Guild Hall (approved Ramaj 2026-12-22).
+  *
+- * Phase 3.4 wire-the-Lost. Market parallels: Civ AI / Crusader Kings
+- * (culture), Dwarf Fortress economy + Anaplan (entity_economy),
+- * LangGraph / AutoGen (autonomy), online dispute resolution (conflict),
+- * Khan / Coursera (teaching), Twilio Segment / mParticle (persona).
+- *
+- * Each tab is observation-first (metrics + list view); action-form depth
+- * is deferred to follow-on commits per domain.
++ * Thin shell: five rooms + hotkeys. The board owns the banner wall
++ * of houses, faction stance, hall events with one recorded RSVP
++ * state, standing from recorded acts only (formula printed), and
++ * source-labelled news with real publish times. No coin amounts;
++ * rewards stay not-open. The World Bank DataExplorer and society
++ * action panel are preserved in Standing ("Society in numbers");
++ * NPC-society observation tabs from the old surface are unsurfaced
++ * here, their domains untouched.
++ * Hotkeys: 1–5 rooms.
+  */
+-// Error handling: LensErrorBoundary (auto-mounted by LensShell) catches render/effect errors. Local fetch errors caught with try/catch where shown.
+ 
+-import { useLensNav } from '@/hooks/useLensNav';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useQuery } from '@tanstack/react-query';
+-import { apiHelpers } from '@/lib/api/client';
+-import { useState } from 'react';
+-import dynamic from 'next/dynamic';
+-
+-// Absorbed UX component — agent authoring UI for the society autonomy
+-// substrate. Mounted in the autonomy tab so authoring sits next to
+-// monitoring (refusal/dissent counts, sovereign overrides).
+-const AgentBuilder = dynamic(
+-  () => import('@/components/world-lens/AgentBuilder'),
+-  { ssr: false },
+-);
+ import {
+-  Users, Coins, Scale, GraduationCap, Gavel, Sparkles, Loader2,
+-  Database, Wrench, RefreshCw,
+-  type LucideIcon,
+-} from 'lucide-react';
+-import { DataExplorer } from '@/components/society/DataExplorer';
+-import { SocietyActionPanel } from '@/components/society/SocietyActionPanel';
+-import { PipingProvider } from '@/components/panel-polish';
+-
+-type TabKey = 'culture' | 'economy' | 'autonomy' | 'conflict' | 'teaching' | 'persona' | 'explorer' | 'actions';
+-
++  GuildHallBoard,
++  HALL_ROOMS,
++  type HallRoom,
++} from '@/components/society/GuildHallBoard';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
+ 
+ export default function SocietyLensPage() {
+   useLensNav('society');
+-  const [activeTab, setActiveTab] = useState<TabKey>('culture');
++  const [room, setRoom] = useState<HallRoom>('houses');
+ 
+-  // Lens-scoped keyboard commands.
+   useLensCommand(
+-    [
+-      { id: 'tab-culture', keys: 'c', description: 'Culture', category: 'navigation', action: () => setActiveTab('culture') },
+-      { id: 'tab-economy', keys: 'e', description: 'Economy', category: 'navigation', action: () => setActiveTab('economy') },
+-      { id: 'tab-autonomy', keys: 'a', description: 'Autonomy', category: 'navigation', action: () => setActiveTab('autonomy') },
+-      { id: 'tab-conflict', keys: 'x', description: 'Conflict', category: 'navigation', action: () => setActiveTab('conflict') },
+-      { id: 'tab-teaching', keys: 't', description: 'Teaching', category: 'navigation', action: () => setActiveTab('teaching') },
+-      { id: 'tab-persona', keys: 'p', description: 'Persona', category: 'navigation', action: () => setActiveTab('persona') },
+-      { id: 'tab-explorer', keys: 'd', description: 'Data explorer', category: 'navigation', action: () => setActiveTab('explorer') },
+-      { id: 'tab-actions', keys: 'g', description: 'Society actions', category: 'navigation', action: () => setActiveTab('actions') },
+-    ],
+-    { lensId: 'society' }
++    HALL_ROOMS.map((r, i) => ({
++      id: `gh-room-${r.id}`,
++      keys: String(i + 1),
++      description: `Guild Hall ${r.label}`,
++      category: 'navigation',
++      action: () => setRoom(r.id),
++    })),
++    { lensId: 'society' },
+   );
+ 
+-  const culture = useQuery({
+-    queryKey: ['society-culture'],
+-    queryFn: async () => {
+-      const r = await apiHelpers.lens.runDomain('culture', 'list_traditions', { status: 'active' });
+-      return (r.data?.result ?? r.data) as { traditions?: Array<{ id: string; type?: string; adherence?: number; status?: string }> };
+-    },
+-  });
+-
+-  const economy = useQuery({
+-    queryKey: ['society-economy'],
+-    queryFn: async () => {
+-      const m = await apiHelpers.lens.runDomain('entity_economy', 'metrics', {});
+-      const w = await apiHelpers.lens.runDomain('entity_economy', 'wealth', {});
+-      const a = await apiHelpers.lens.runDomain('entity_economy', 'list_accounts', {});
+-      return {
+-        metrics: (m.data?.result ?? m.data) as Record<string, unknown>,
+-        wealth: (w.data?.result ?? w.data) as { gini?: number; topPercent?: unknown[]; bottomPercent?: unknown[] },
+-        accounts: (a.data?.result ?? a.data) as { accounts?: Array<{ entityId: string; resources?: Record<string, number> }> },
+-      };
+-    },
+-    refetchInterval: 60_000,
+-  });
+-
+-  const autonomy = useQuery({
+-    queryKey: ['society-autonomy'],
+-    queryFn: async () => {
+-      const r = await apiHelpers.lens.runDomain('autonomy', 'metrics', {});
+-      return (r.data?.result ?? r.data) as { totalRefusals?: number; activeRefusals?: number; activeDissents?: number; sovereignOverrides?: number };
+-    },
+-    refetchInterval: 60_000,
+-  });
+-
+-  const conflict = useQuery({
+-    queryKey: ['society-conflict'],
+-    queryFn: async () => {
+-      const r = await apiHelpers.lens.runDomain('conflict', 'list_disputes', { limit: 30 });
+-      return (r.data?.result ?? r.data) as { disputes?: Array<{ id: string; partyA?: string; partyB?: string; status?: string; createdAt?: string }> };
+-    },
+-    refetchInterval: 60_000,
+-  });
+-
+-  const teaching = useQuery({
+-    queryKey: ['society-teaching'],
+-    queryFn: async () => {
+-      const m = await apiHelpers.lens.runDomain('teaching', 'metrics', {});
+-      const list = await apiHelpers.lens.runDomain('teaching', 'list_mentorships', { limit: 30 });
+-      return {
+-        metrics: (m.data?.result ?? m.data) as Record<string, unknown>,
+-        mentorships: (list.data?.result ?? list.data) as { mentorships?: Array<{ id: string; mentorId?: string; studentId?: string; status?: string; domain?: string }> },
+-      };
+-    },
+-  });
+-
+-  const persona = useQuery({
+-    queryKey: ['society-persona'],
+-    queryFn: async () => {
+-      // Personas live in the persona domain — try a "list" / "metrics" macro.
+-      // Fall back to a stub if neither exists yet.
+-      try {
+-        const r = await apiHelpers.lens.runDomain('persona', 'list', {});
+-        return (r.data?.result ?? r.data) as { personas?: Array<{ id: string; name?: string; tags?: string[] }> };
+-      } catch { return { personas: [] }; }
+-    },
+-  });
+-
+-  const tabs: { key: TabKey; label: string; icon: LucideIcon; keys: string; count?: number }[] = [
+-    { key: 'culture',   label: 'Culture',   icon: Users,       keys: 'c', count: culture.data?.traditions?.length },
+-    { key: 'economy',   label: 'Economy',   icon: Coins,       keys: 'e', count: economy.data?.accounts?.accounts?.length },
+-    { key: 'autonomy',  label: 'Autonomy',  icon: Scale,       keys: 'a', count: autonomy.data?.activeRefusals },
+-    { key: 'conflict',  label: 'Conflict',  icon: Gavel,       keys: 'x', count: conflict.data?.disputes?.length },
+-    { key: 'teaching',  label: 'Teaching',  icon: GraduationCap, keys: 't', count: teaching.data?.mentorships?.mentorships?.length },
+-    { key: 'persona',   label: 'Personas',  icon: Sparkles,    keys: 'p', count: persona.data?.personas?.length },
+-    { key: 'explorer',  label: 'Data explorer', icon: Database, keys: 'd' },
+-    { key: 'actions',   label: 'Actions',   icon: Wrench,      keys: 'g' },
+-  ];
+-
+-  const refreshAll = () => {
+-    void Promise.all([culture.refetch(), economy.refetch(), autonomy.refetch(), conflict.refetch(), teaching.refetch(), persona.refetch()]);
+-  };
+-
+   return (
+     <LensShell lensId="society" asMain={false}>
+-
+-      <DepthBadge lensId="society" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="society"
+-        crumb="Society"
+-        subtitle="Culture, entity economy, autonomy, conflict, teaching and personas across the NPC society."
+-        tabs={tabs.map((t) => ({ id: t.key, label: t.count != null ? `${t.label} ${t.count}` : t.label, icon: t.icon, keys: t.keys }))}
+-        activeTab={activeTab}
+-        onTab={(id) => setActiveTab(id as TabKey)}
+-        tabsLabel="Society sections"
+-        cta={{ label: 'Refresh society', icon: RefreshCw, onClick: refreshAll, title: 'Re-read every society domain' }}
+-      >
+-        <div className="space-y-5">
+-          {activeTab === 'culture' && <SectionCulture data={culture.data} loading={culture.isLoading} />}
+-          {activeTab === 'economy' && <SectionEconomy data={economy.data} loading={economy.isLoading} />}
+-          {activeTab === 'autonomy' && <SectionAutonomy data={autonomy.data} loading={autonomy.isLoading} />}
+-          {activeTab === 'conflict' && <SectionConflict data={conflict.data} loading={conflict.isLoading} />}
+-          {activeTab === 'teaching' && <SectionTeaching data={teaching.data} loading={teaching.isLoading} />}
+-          {activeTab === 'persona' && <SectionPersona data={persona.data} loading={persona.isLoading} />}
+-          {activeTab === 'explorer' && (
+-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4"><DataExplorer /></section>
+-          )}
+-          {activeTab === 'actions' && (
+-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <PipingProvider><SocietyActionPanel /></PipingProvider>
+-            </section>
+-          )}
++      <div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 sm:p-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <DepthBadge lensId="society" size="sm" />
++          <CrossLensRecentsPanel lensId="society" />
+         </div>
+-      </NorthStarFrame>
+-    </LensShell>
+-  );
+-}
+-
+-// ─── Sections ───────────────────────────────────────────────────────────────
+-
+-function SectionWrap({ children }: { children: React.ReactNode; k: TabKey }) {
+-  return <section className="rounded-2xl border border-white/10 bg-[#111] p-4">{children}</section>;
+-}
+-
+-function SectionCulture({ data, loading }: { data?: { traditions?: Array<{ id: string; type?: string; adherence?: number; status?: string }> }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="culture"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  const list = data?.traditions ?? [];
+-  return (
+-    <SectionWrap k="culture">
+-      <h2 className="mb-3 text-base font-semibold text-zinc-100">Active traditions</h2>
+-      {list.length === 0 ? <Empty>No active traditions yet — culture-drift heartbeat will surface them as NPCs accrue behaviours.</Empty> : (
+-        <ul className="space-y-1">
+-          {list.map(t => (
+-            <li key={t.id} className="flex items-center gap-3 rounded border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+-              <span className="font-mono text-teal-300">{t.id}</span>
+-              {t.type && <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-teal-300">{t.type}</span>}
+-              {t.adherence != null && <span className="text-zinc-400">{(t.adherence * 100).toFixed(0)}% adherence</span>}
+-              <span className="ml-auto text-[10px] text-lattice-muted">{t.status}</span>
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </SectionWrap>
+-  );
+-}
+-
+-function SectionEconomy({ data, loading }: { data?: { metrics: Record<string, unknown>; wealth: { gini?: number }; accounts: { accounts?: Array<{ entityId: string; resources?: Record<string, number> }> } }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="economy"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  const acc = data?.accounts.accounts ?? [];
+-  return (
+-    <SectionWrap k="economy">
+-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+-        <Stat label="Accounts" value={acc.length} />
+-        <Stat label="Gini" value={data?.wealth.gini != null ? data.wealth.gini.toFixed(2) : '—'} />
+-        <Stat label="Total resources" value={
+-          acc.reduce((s, a) => s + Object.values(a.resources ?? {}).reduce((sub, v) => sub + (Number(v) || 0), 0), 0)
+-        } />
+-      </div>
+-      <h3 className="mb-2 text-sm font-semibold text-teal-300">Accounts</h3>
+-      {acc.length === 0 ? <Empty>No entity accounts yet — initialised on first earn/spend macro call.</Empty> : (
+-        <ul className="space-y-1">
+-          {acc.slice(0, 30).map(a => (
+-            <li key={a.entityId} className="flex items-center gap-3 rounded border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+-              <span className="font-mono text-teal-300">{a.entityId}</span>
+-              {Object.entries(a.resources ?? {}).slice(0, 4).map(([k, v]) => (
+-                <span key={k} className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">{k}: {Number(v).toFixed(0)}</span>
+-              ))}
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </SectionWrap>
+-  );
+-}
+-
+-function SectionAutonomy({ data, loading }: { data?: { totalRefusals?: number; activeRefusals?: number; activeDissents?: number; sovereignOverrides?: number }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="autonomy"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  return (
+-    <SectionWrap k="autonomy">
+-      <h2 className="mb-3 text-base font-semibold text-zinc-100">NPC autonomy</h2>
+-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+-        <Stat label="Total refusals" value={data?.totalRefusals ?? 0} />
+-        <Stat label="Active refusals" value={data?.activeRefusals ?? 0} />
+-        <Stat label="Active dissents" value={data?.activeDissents ?? 0} />
+-        <Stat label="Sovereign overrides" value={data?.sovereignOverrides ?? 0} />
++        <GuildHallBoard room={room} onRoomChange={setRoom} />
+       </div>
+-      <p className="mt-4 text-xs text-lattice-muted">
+-        NPCs file refusals when asked to do something against their declared rights; dissents when they object to a council decision; sovereign overrides bypass the rights gate with explicit justification.
+-      </p>
+-
+-      <h3 className="mt-6 mb-2 text-sm font-semibold text-zinc-100">Author a new agent</h3>
+-      <p className="mb-3 text-xs text-lattice-muted">
+-        Author a custom NPC agent — declare its archetype, rights, refusal triggers, and starting beliefs. The agent joins the world's NPC roster and is governed by the same autonomy substrate above.
+-      </p>
+-      <AgentBuilder />
+-    </SectionWrap>
+-  );
+-}
+-
+-function SectionConflict({ data, loading }: { data?: { disputes?: Array<{ id: string; partyA?: string; partyB?: string; status?: string; createdAt?: string }> }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="conflict"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  const d = data?.disputes ?? [];
+-  return (
+-    <SectionWrap k="conflict">
+-      <h2 className="mb-3 text-base font-semibold text-zinc-100">Active disputes</h2>
+-      {d.length === 0 ? <Empty>No disputes filed.</Empty> : (
+-        <ul className="space-y-1">
+-          {d.map(x => (
+-            <li key={x.id} className="flex items-center gap-3 rounded border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+-              <span className="font-mono text-teal-300">{x.id}</span>
+-              <span className="font-mono text-zinc-100">{x.partyA}</span>
+-              <span className="text-lattice-muted">vs</span>
+-              <span className="font-mono text-zinc-100">{x.partyB}</span>
+-              <span className="ml-auto rounded bg-white/10 px-1.5 py-0.5 text-[10px]">{x.status}</span>
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </SectionWrap>
+-  );
+-}
+-
+-function SectionTeaching({ data, loading }: { data?: { metrics: Record<string, unknown>; mentorships: { mentorships?: Array<{ id: string; mentorId?: string; studentId?: string; status?: string; domain?: string }> } }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="teaching"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  const m = data?.mentorships.mentorships ?? [];
+-  return (
+-    <SectionWrap k="teaching">
+-      <h2 className="mb-3 text-base font-semibold text-zinc-100">Mentorships</h2>
+-      {m.length === 0 ? <Empty>No mentorships yet — these emerge as NPCs gain teaching profiles.</Empty> : (
+-        <ul className="space-y-1">
+-          {m.map(x => (
+-            <li key={x.id} className="flex items-center gap-3 rounded border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+-              <span className="font-mono text-teal-300">{x.mentorId}</span>
+-              <span className="text-lattice-muted">→</span>
+-              <span className="font-mono text-teal-300">{x.studentId}</span>
+-              {x.domain && <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">{x.domain}</span>}
+-              <span className="ml-auto text-[10px] text-lattice-muted">{x.status}</span>
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </SectionWrap>
+-  );
+-}
+-
+-function SectionPersona({ data, loading }: { data?: { personas?: Array<{ id: string; name?: string; tags?: string[] }> }; loading: boolean }) {
+-  if (loading) return <SectionWrap k="persona"><Loader2 className="h-4 w-4 animate-spin text-zinc-400" /></SectionWrap>;
+-  const list = data?.personas ?? [];
+-  return (
+-    <SectionWrap k="persona">
+-      <h2 className="mb-3 text-base font-semibold text-zinc-100">Personas</h2>
+-      {list.length === 0 ? <Empty>No personas surfaced yet.</Empty> : (
+-        <ul className="space-y-1">
+-          {list.map(p => (
+-            <li key={p.id} className="flex items-center gap-3 rounded border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+-              <span className="font-mono text-teal-300">{p.id}</span>
+-              {p.name && <span className="text-zinc-100">{p.name}</span>}
+-              {p.tags && p.tags.length > 0 && (
+-                <span className="ml-auto flex gap-1">
+-                  {p.tags.slice(0, 3).map(t => <span key={t} className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">{t}</span>)}
+-                </span>
+-              )}
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </SectionWrap>
+-  );
+-}
+-
+-function Stat({ label, value }: { label: string; value: number | string }) {
+-  return (
+-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-zinc-100">
+-      <div className="mb-1 text-[11px] uppercase tracking-wider text-lattice-muted">{label}</div>
+-      <div className="font-mono text-xl font-semibold">{value}</div>
+-    </div>
++    </LensShell>
+   );
+ }
+-
+-function Empty({ children }: { children: React.ReactNode }) {
+-  return <p className="rounded border border-white/10 bg-white/[0.03] px-4 py-6 text-center text-xs text-lattice-muted">{children}</p>;
+-}
+diff --git a/concord-frontend/components/society/GuildHallBoard.tsx b/concord-frontend/components/society/GuildHallBoard.tsx
+new file mode 100644
+index 0000000000..198a22e27e
+--- /dev/null
++++ b/concord-frontend/components/society/GuildHallBoard.tsx
+@@ -0,0 +1,991 @@
++'use client';
++
++/**
++ * The Guild Hall — Society's approved identity (Ramaj, 2026-12-22).
++ * Banner-wall hero of houses with aggregate members, standing meter
++ * (fill encodes the same value as number/label), active-this-week
++ * from recorded acts. Factions stance shares defined, events week
++ * strip with one recorded RSVP state, standing from recorded acts
++ * only with printed formula, news source-labelled with real publish
++ * times. No coin amounts. The World Bank DataExplorer and society
++ * action panel are preserved in Standing ("Society in numbers").
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++import { DataExplorer } from './DataExplorer';
++import { SocietyActionPanel } from './SocietyActionPanel';
++
++export type HallRoom = 'houses' | 'factions' | 'events' | 'standing' | 'news';
++export const HALL_ROOMS: { id: HallRoom; label: string; hint: string }[] = [
++  { id: 'houses', label: 'Houses', hint: 'Banner wall of houses' },
++  { id: 'factions', label: 'Factions', hint: 'Recorded stance between houses' },
++  { id: 'events', label: 'Events', hint: 'Hall calendar and RSVP' },
++  { id: 'standing', label: 'Standing', hint: 'Recorded acts and society in numbers' },
++  { id: 'news', label: 'News', hint: 'Source-labelled hall news' },
++];
++
++interface House {
++  id: string; name: string; region: string; colour: string; motto: string;
++  foundedAt: string; founderName: string; members: number;
++  standing: number; standingPct: number; standingLabel: string;
++  activeThisWeek: number; isMine: boolean; isFounder: boolean; acts: number;
++}
++interface FactionRow {
++  houseId: string; name: string; colour: string; members: number;
++  incoming: { allied: number; neutral: number; rival: number };
++  outgoing: { allied: number; neutral: number; rival: number };
++  stanceTotal: number; myStanceToward: string | null;
++}
++interface HallEvent {
++  id: string; title: string; place: string; startsAt: string;
++  houseId: string | null; houseName: string | null; hostName: string;
++  isMine: boolean; going: number; myRsvp: string | null; createdAt: string;
++}
++interface NewsItem {
++  id: string; headline: string; body: string; source: string;
++  authorName: string; houseName: string | null; publishedAt: string; isMine: boolean;
++}
++interface Act {
++  id: string; type: string; label: string; points: number; at: string;
++  actorName: string; houseName: string | null;
++}
++interface Summary {
++  basis: string; stanceBasis: string;
++  houses: House[]; myHouse: House | null; factions: FactionRow[];
++  events: HallEvent[]; nextEvent: HallEvent | null; news: NewsItem[];
++  recentActs: Act[];
++  counts: {
++    houses: number; members: number; events: number; upcomingEvents: number;
++    news: number; acts: number; stances: number;
++  };
++}
++
++const COLOURS: Record<string, string> = {
++  oxblood: 'linear-gradient(180deg,#6d1f24,#4a1216)',
++  forest: 'linear-gradient(180deg,#24452e,#16291c)',
++  indigo: 'linear-gradient(180deg,#2c2a72,#1b1a4a)',
++  ochre: 'linear-gradient(180deg,#b07d1e,#7d570f)',
++  slate: 'linear-gradient(180deg,#4a6076,#2f4256)',
++};
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#8a6a2f]/50 bg-[#fbf3df] px-3 py-2 text-sm font-medium text-[#3d2c1e] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b07d1e] disabled:cursor-not-allowed disabled:opacity-50';
++const gold = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b07d1e] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#96690f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b07d1e] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#8a6a2f]/40 bg-white/95 px-3 py-2 text-sm text-[#3d2c1e] placeholder:text-[#8a6a2f]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b07d1e]';
++const card = 'rounded-2xl border border-[#8a6a2f]/30 bg-[#fbf3df]/95 p-4 shadow-[0_6px_18px_rgba(61,44,30,.12)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#8a6a2f]';
++
++function fmtDate(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
++    : 'not recorded';
++}
++function fmtDateTime(value: string): string {
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleString(undefined, {
++      weekday: 'short', month: 'short', day: 'numeric',
++      hour: 'numeric', minute: '2-digit',
++    })
++    : 'not recorded';
++}
++function downloadJson(filename: string, data: unknown) {
++  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  setTimeout(() => URL.revokeObjectURL(url), 4000);
++}
++
++export function GuildHallBoard({
++  room: controlledRoom,
++  onRoomChange,
++}: {
++  room?: HallRoom;
++  onRoomChange?: (room: HallRoom) => void;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<HallRoom>('houses');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: HallRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [loading, setLoading] = useState(true);
++  const [summary, setSummary] = useState<Summary | null>(null);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++  const [sort, setSort] = useState<'standing' | 'members' | 'name'>('standing');
++  const [housesShown, setHousesShown] = useState(5);
++  const [armLeave, setArmLeave] = useState(false);
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const [houseName, setHouseName] = useState('');
++  const [houseRegion, setHouseRegion] = useState('');
++  const [houseColour, setHouseColour] = useState('oxblood');
++  const [houseMotto, setHouseMotto] = useState('');
++  const [eventTitle, setEventTitle] = useState('');
++  const [eventPlace, setEventPlace] = useState('');
++  const [eventWhen, setEventWhen] = useState('');
++  const [newsHeadline, setNewsHeadline] = useState('');
++  const [newsBody, setNewsBody] = useState('');
++  const [newsSource, setNewsSource] = useState('');
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'society', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) {
++      throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    }
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async () => {
++    setLoading(true);
++    try {
++      setSummary(await run<Summary>('hall-summary'));
++      setLoadError(null);
++    } catch {
++      setSummary(null);
++      setLoadError('The Guild Hall records did not load — no houses, standing, or news are invented in their place.');
++    }
++    setLoading(false);
++  }, [run]);
++
++  useEffect(() => { void load(); }, [load]);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (err) {
++      setActionError(err instanceof Error ? err.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const q = search.trim().toLowerCase();
++  const houses = useMemo(() => {
++    const filtered = (summary?.houses || []).filter((h) =>
++      !q || `${h.name} ${h.region} ${h.motto}`.toLowerCase().includes(q));
++    return [...filtered].sort((a, b) =>
++      sort === 'members' ? b.members - a.members
++        : sort === 'name' ? a.name.localeCompare(b.name)
++          : b.standing - a.standing || b.members - a.members);
++  }, [summary, q, sort]);
++  const factions = (summary?.factions || []).filter((f) => !q || f.name.toLowerCase().includes(q));
++  const events = (summary?.events || []).filter((e) =>
++    !q || `${e.title} ${e.place} ${e.houseName || ''}`.toLowerCase().includes(q));
++  const news = (summary?.news || []).filter((n) =>
++    !q || `${n.headline} ${n.body} ${n.source}`.toLowerCase().includes(q));
++  const nextEvent = summary?.nextEvent || null;
++
++  const weekDays = useMemo(() => {
++    const now = new Date();
++    const monday = new Date(now);
++    const dow = (now.getDay() + 6) % 7;
++    monday.setDate(now.getDate() - dow);
++    monday.setHours(0, 0, 0, 0);
++    return Array.from({ length: 7 }, (_, i) => {
++      const day = new Date(monday);
++      day.setDate(monday.getDate() + i);
++      const dayEvents = (summary?.events || []).filter((e) => {
++        const t = new Date(e.startsAt);
++        return t.getFullYear() === day.getFullYear()
++          && t.getMonth() === day.getMonth() && t.getDate() === day.getDate();
++      });
++      return { day, events: dayEvents, isToday: i === dow };
++    });
++  }, [summary]);
++
++  const foundHouse = () => act('found', async () => {
++    const r = await run<{ note: string }>('house-found', {
++      name: houseName.trim(), region: houseRegion.trim(),
++      colour: houseColour, motto: houseMotto.trim(),
++    });
++    setHouseName(''); setHouseRegion(''); setHouseMotto('');
++    await load();
++    return r.note;
++  });
++
++  const joinHouse = (house: House) => act(`join-${house.id}`, async () => {
++    const r = await run<{ note: string }>('house-join', { houseId: house.id });
++    await load();
++    return r.note;
++  });
++
++  const leaveHouse = () => act('leave', async () => {
++    const r = await run<{ note: string }>('house-leave');
++    setArmLeave(false);
++    await load();
++    return r.note;
++  });
++
++  const setStance = (faction: FactionRow, stance: string) =>
++    act(`stance-${faction.houseId}`, async () => {
++      const r = await run<{ note: string }>('stance-set', {
++        towardHouseId: faction.houseId, stance,
++      });
++      await load();
++      return r.note;
++    });
++
++  const createEvent = () => act('event-create', async () => {
++    const when = eventWhen ? new Date(eventWhen) : null;
++    if (!when || Number.isNaN(when.getTime())) {
++      throw new Error('Pick a real date and time for the event.');
++    }
++    const r = await run<{ note: string }>('event-create', {
++      title: eventTitle.trim(), place: eventPlace.trim(),
++      startsAt: when.toISOString(),
++      houseId: summary?.myHouse?.id || undefined,
++    });
++    setEventTitle(''); setEventPlace(''); setEventWhen('');
++    await load();
++    return r.note;
++  });
++
++  const rsvp = (event: HallEvent, state: 'going' | 'not-going') =>
++    act(`rsvp-${event.id}`, async () => {
++      const r = await run<{ note: string }>('event-rsvp', { eventId: event.id, state });
++      await load();
++      return r.note;
++    });
++
++  const publishNews = () => act('news', async () => {
++    const r = await run<{ note: string }>('news-publish', {
++      headline: newsHeadline.trim(), body: newsBody.trim(), source: newsSource.trim(),
++    });
++    setNewsHeadline(''); setNewsBody(''); setNewsSource('');
++    await load();
++    return r.note;
++  });
++
++  const fileCharter = (house: House) => act(`docs-${house.id}`, async () => {
++    const r = await run<{ note: string }>('house-to-docs', { houseId: house.id });
++    return r.note;
++  });
++
++  const exportHall = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('hall-export');
++    downloadJson('concord-guild-hall.json', data);
++    return 'Guild Hall export downloaded — your house, hosted events, and news; standing and membership not included.';
++  });
++
++  const importHall = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ note: string }>('hall-import', { payload: parsed });
++      await load();
++      return r.note;
++    });
++  };
++
++  const banner = (house: House) => (
++    <li key={house.id} className="min-w-0">
++      <article
++        aria-label={`${house.name} banner`}
++        className="relative flex h-full flex-col items-center px-4 pb-10 pt-8 text-center text-[#f7ecd2] shadow-[0_14px_30px_rgba(61,44,30,.35)]"
++        style={{
++          background: COLOURS[house.colour] || COLOURS.oxblood,
++          clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 34px), 50% 100%, 0 calc(100% - 34px))',
++        }}>
++        <span aria-hidden className="flex h-16 w-16 rotate-45 items-center justify-center border-2 border-[#d8b25c]">
++          <span className="block h-8 w-8 border border-[#d8b25c]" />
++        </span>
++        <h3 className="mt-6 font-serif text-2xl uppercase leading-tight tracking-wide">{house.name}</h3>
++        {house.isMine && (
++          <span className="mt-2 rounded-full bg-[#d8b25c] px-3 py-1 text-xs font-bold text-[#3d2c1e]">
++            ✓ Your house
++          </span>
++        )}
++        {house.region && <p className="mt-2 text-sm text-[#f7ecd2]/85">{house.region}</p>}
++        {house.motto && <p className="mt-1 text-sm italic text-[#f7ecd2]/75">{house.motto}</p>}
++        <p className="mt-5 text-lg">
++          <strong>{house.members}</strong> member{house.members === 1 ? '' : 's'}
++        </p>
++        <div className="mt-3 w-full max-w-[220px]">
++          <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25">
++            <div className="h-full bg-[#d8b25c]" style={{ width: `${house.standingPct}%` }} />
++          </div>
++          <p className="mt-1 text-xs">
++            Standing {house.standingLabel} · {house.standing} of 100
++          </p>
++        </div>
++        <p className="mt-3 text-sm text-[#f7ecd2]/85">
++          • {house.activeThisWeek} active this week
++        </p>
++        <p className="mt-1 text-xs text-[#f7ecd2]/70">
++          Founded {fmtDate(house.foundedAt)} by {house.founderName} · {house.acts} recorded acts
++        </p>
++        <div className="mt-4 flex flex-wrap justify-center gap-2 pb-2">
++          {house.isMine ? (
++            <>
++              <button type="button" className={btn} disabled={busy === `docs-${house.id}`}
++                aria-label={`File ${house.name} charter to Docs`}
++                onClick={() => void fileCharter(house)}>
++                File charter to Docs
++              </button>
++              {armLeave ? (
++                <>
++                  <button type="button" aria-label={`Confirm leave ${house.name}`}
++                    className="inline-flex min-h-11 items-center rounded-lg bg-[#7a1f1f] px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
++                    disabled={busy === 'leave'} onClick={() => void leaveHouse()}>
++                    Confirm leave
++                  </button>
++                  <button type="button" className={btn} onClick={() => setArmLeave(false)}>Stay</button>
++                </>
++              ) : (
++                <button type="button" className={btn}
++                  aria-label={`Leave ${house.name}`}
++                  onClick={() => setArmLeave(true)}>
++                  Leave house
++                </button>
++              )}
++            </>
++          ) : (
++            <button type="button" className={btn} disabled={busy === `join-${house.id}`}
++              aria-label={`Join ${house.name}`}
++              onClick={() => void joinHouse(house)}>
++              Join {house.name}
++            </button>
++          )}
++        </div>
++        {house.isMine && armLeave && (
++          <p className="pb-2 text-sm text-[#ffd9d9]">
++            Leaving ends your membership; recorded acts and standing stay with the house.
++          </p>
++        )}
++      </article>
++    </li>
++  );
++
++  const weekStrip = (
++    <div>
++      <div className="grid grid-cols-7 gap-1.5" aria-label="This week calendar">
++        {weekDays.map(({ day, events: dayEvents, isToday }) => (
++          <div key={day.toISOString()}
++            className={`rounded-lg px-1 py-2 text-center ${isToday ? 'bg-[#3d2c1e] text-white' : 'bg-white/70'}`}>
++            <span className="block text-xs">
++              {day.toLocaleDateString(undefined, { weekday: 'short' })}
++            </span>
++            <span className="block font-serif text-lg">{day.getDate()}</span>
++            <span className="block text-[11px]">
++              {dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : '—'}
++            </span>
++          </div>
++        ))}
++      </div>
++      <p className="mt-2 text-xs text-[#8a6a2f]">
++        Week of {fmtDate(weekDays[0].day.toISOString())} · today highlighted ·
++        counts from recorded events only.
++      </p>
++    </div>
++  );
++
++  const eventCard = (event: HallEvent) => (
++    <li key={event.id} className="rounded-xl border border-[#8a6a2f]/30 bg-white/80 px-4 py-3">
++      <div className="flex flex-wrap items-start justify-between gap-2">
++        <span>
++          <strong className="font-serif text-lg">{event.title}</strong>
++          <span className="block text-sm text-[#6b543a]">
++            {fmtDateTime(event.startsAt)}
++            {event.place ? ` · ${event.place}` : ''}
++            {event.houseName ? ` · hosted by ${event.houseName}` : ''}
++            {' '}· host {event.hostName}
++          </span>
++        </span>
++        <span className="text-sm font-semibold">{event.going} going</span>
++      </div>
++      <div className="mt-3 flex flex-wrap items-center gap-2">
++        {event.myRsvp === 'going' ? (
++          <>
++            <span className="inline-flex min-h-11 items-center rounded-lg bg-[#2f4f2f] px-3 py-2 text-sm font-bold text-white">
++              Going ✓
++            </span>
++            <button type="button" className={btn} disabled={busy === `rsvp-${event.id}`}
++              aria-label={`Change RSVP to not going for ${event.title}`}
++              onClick={() => void rsvp(event, 'not-going')}>
++              Change to not going
++            </button>
++          </>
++        ) : (
++          <>
++            <button type="button" className={btn} disabled={busy === `rsvp-${event.id}`}
++              aria-label={`RSVP going to ${event.title}`}
++              onClick={() => void rsvp(event, 'going')}>
++              RSVP going
++            </button>
++            {event.myRsvp === 'not-going' && (
++              <span className="text-sm font-semibold">Recorded: not going</span>
++            )}
++          </>
++        )}
++      </div>
++    </li>
++  );
++
++  const stanceBar = (faction: FactionRow) => {
++    if (faction.stanceTotal === 0) {
++      return <p className="mt-2 text-sm">No recorded stances toward this house yet — no bar shown.</p>;
++    }
++    const pct = (n: number) => Math.round((n / faction.stanceTotal) * 100);
++    return (
++      <div>
++        <div aria-hidden className="mt-2 flex h-3 overflow-hidden rounded-full bg-[#e8dcc0]">
++          <span className="bg-[#2f4f2f]" style={{ width: `${pct(faction.incoming.allied)}%` }} />
++          <span className="bg-[#9a8a6a]" style={{ width: `${pct(faction.incoming.neutral)}%` }} />
++          <span className="bg-[#9c2b2b]" style={{ width: `${pct(faction.incoming.rival)}%` }} />
++        </div>
++        <p className="mt-1 text-xs text-[#6b543a]">
++          Allied {faction.incoming.allied} ({pct(faction.incoming.allied)}%) ·
++          Neutral {faction.incoming.neutral} ({pct(faction.incoming.neutral)}%) ·
++          Rival {faction.incoming.rival} ({pct(faction.incoming.rival)}%) of{' '}
++          {faction.stanceTotal} recorded stance{faction.stanceTotal === 1 ? '' : 's'} toward {faction.name}
++        </p>
++      </div>
++    );
++  };
++
++  const yourHouseCard = (
++    <div className={card}>
++      <h3 className="font-serif text-xl">Your house</h3>
++      {!summary?.myHouse ? (
++        <p className="mt-2 text-sm leading-6">
++          You belong to no house yet. Join a banner or found your own — standing
++          starts only from recorded acts, never from a pre-filled score.
++        </p>
++      ) : (
++        <>
++          <p className="mt-2 font-serif text-2xl">
++            {summary.myHouse.name} · {summary.myHouse.standingLabel}
++          </p>
++          <p className="mt-1 text-sm">
++            <strong>{summary.myHouse.standing}</strong> of 100 · {summary.myHouse.members} members ·
++            {' '}{summary.myHouse.activeThisWeek} active this week
++          </p>
++          <div aria-hidden className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#e8dcc0]">
++            <div className="h-full bg-[#b07d1e]" style={{ width: `${summary.myHouse.standingPct}%` }} />
++          </div>
++          <p className="mt-2 text-xs text-[#8a6a2f]">
++            Standing comes from recorded acts only — meter fill is the same value
++            as the number.
++          </p>
++          <h4 className="mt-4 font-serif text-lg">Recent recorded acts</h4>
++          {summary.recentActs.length === 0 ? (
++            <p className="mt-1 text-sm">No recorded acts yet.</p>
++          ) : (
++            <ul className="mt-2 space-y-2 text-sm">
++              {summary.recentActs.slice(0, 6).map((a) => (
++                <li key={a.id} className="flex items-baseline justify-between gap-2 rounded-lg border border-[#8a6a2f]/25 bg-white/70 px-3 py-2">
++                  <span>
++                    <strong>{a.label}</strong>
++                    <span className="block text-xs text-[#8a6a2f]">
++                      {a.actorName} · +{a.points} standing
++                    </span>
++                  </span>
++                  <span className="text-xs">{fmtDate(a.at)}</span>
++                </li>
++              ))}
++            </ul>
++          )}
++        </>
++      )}
++    </div>
++  );
++
++  const nextStep = !summary
++    ? 'Next: recheck the hall — records did not load.'
++    : nextEvent
++      ? nextEvent.myRsvp === 'going'
++        ? `Next: ${nextEvent.title} ${fmtDateTime(nextEvent.startsAt)} — you're going, ${nextEvent.going} going in all.`
++        : `Next: ${nextEvent.title} ${fmtDateTime(nextEvent.startsAt)} — ${nextEvent.going} going. RSVP records one state.`
++      : summary.counts.houses === 0
++        ? 'Next: found the first house and raise its banner. No houses or standing are pre-filled.'
++        : 'Next: put an event on the hall calendar, or publish source-labelled news.';
++
++  return (
++    <section aria-label="The Guild Hall" className="min-w-0 rounded-[1.75rem] border border-[#8a6a2f]/40 bg-[#f3ead6] p-3 text-[#3d2c1e] shadow-[0_18px_50px_rgba(61,44,30,.20)] sm:p-5">
++      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#8a6a2f]">Society · guild hall</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Guild Hall</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#6b543a]">
++            Houses under their banners, faction stance as recorded, hall events with
++            one RSVP state, standing from recorded acts only, and source-labelled
++            news with real publish times. No coin amounts.
++          </p>
++        </div>
++        <div className="max-w-xl rounded-2xl border border-[#8a6a2f]/35 bg-[#fbf3df]/90 px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {loading ? 'Opening the hall…' : summary
++              ? `${summary.counts.houses} houses · ${summary.counts.members} members · ${summary.counts.upcomingEvents} upcoming events · ${summary.counts.news} news`
++              : 'Hall counts unavailable — nothing invented.'}
++          </p>
++          <p className="mt-1 text-[#6b543a]">
++            {summary?.myHouse
++              ? `Your house: ${summary.myHouse.name} · standing ${summary.myHouse.standing} of 100 (${summary.myHouse.standingLabel})`
++              : 'You belong to no house yet.'}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load()} disabled={loading}>
++            Recheck hall
++          </button>
++        </div>
++      </div>
++
++      {loadError && <p role="alert" className="mt-4 rounded-xl border border-amber-700/40 bg-amber-50 px-4 py-3 text-sm">{loadError}</p>}
++      {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-800/25 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">{notice}</p>}
++      {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-800/25 bg-red-50 px-4 py-3 text-sm text-red-950">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Guild Hall rooms">
++        {HALL_ROOMS.map((r) => (
++          <button key={r.id} type="button" role="tab" aria-selected={room === r.id} title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b07d1e] ${
++              room === r.id ? 'border-[#b07d1e] bg-[#b07d1e] text-white'
++                : 'border-[#8a6a2f]/50 bg-white/65 hover:bg-white'}`}>
++            {r.label}
++          </button>
++        ))}
++        <label className="min-w-[200px] flex-1 sm:max-w-xs">
++          <span className="sr-only">Search houses, factions, events, news</span>
++          <input aria-label="Search houses, factions, events, news" className={inputCls} value={search}
++            onChange={(e) => { setSearch(e.target.value); setHousesShown(5); }}
++            placeholder="Search houses or factions…" />
++        </label>
++        <label>
++          <span className="sr-only">Sort houses</span>
++          <select aria-label="Sort houses" className={`${inputCls} min-h-11 w-auto`} value={sort}
++            onChange={(e) => setSort(e.target.value as typeof sort)}>
++            <option value="standing">Standing: high to low</option>
++            <option value="members">Members: high to low</option>
++            <option value="name">Name A–Z</option>
++          </select>
++        </label>
++      </div>
++
++      {room === 'houses' && (
++        <div className="mt-4 space-y-4">
++          <div className="rounded-2xl border-4 border-[#4a3220] bg-[linear-gradient(180deg,#e9dcc0,#dcc9a3)] p-3 shadow-inner sm:p-4">
++            <div aria-hidden className="mb-3 h-3 rounded bg-[linear-gradient(180deg,#6b4a2c,#4a3220)]" />
++            {houses.length === 0 ? (
++              <p className="rounded-xl border border-dashed border-[#8a6a2f]/60 bg-[#fbf3df]/80 px-4 py-8 text-center text-sm leading-6">
++                No house banners hang here{search ? ' for this search' : ' yet'}.
++                Found the first house below — no house names, members, or standing
++                are pre-filled.
++              </p>
++            ) : (
++              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
++                {houses.slice(0, housesShown).map(banner)}
++              </ul>
++            )}
++            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
++              <p>
++                {Math.min(housesShown, houses.length)} houses shown of {houses.length}
++                {search ? ` matching search (${summary?.counts.houses || 0} in the hall)` : ''}
++                {' '}· sorted by {sort}
++              </p>
++              {houses.length > housesShown && (
++                <button type="button" className={btn}
++                  onClick={() => setHousesShown((n) => n + 5)}>
++                  +{houses.length - housesShown} more houses — search to narrow
++                </button>
++              )}
++            </div>
++          </div>
++
++          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
++            <div className={card}>
++              <div className="flex items-baseline justify-between gap-2">
++                <h3 className="font-serif text-xl">This week</h3>
++                <button type="button" className="min-h-11 text-sm font-semibold text-[#96690f] underline-offset-2 hover:underline"
++                  onClick={() => setRoom('events')}>
++                  View calendar →
++                </button>
++              </div>
++              <div className="mt-3">{weekStrip}</div>
++              {events.filter((e) => Date.parse(e.startsAt) >= Date.now() - 3600000).length === 0 ? (
++                <p className="mt-3 text-sm">No upcoming events on the calendar yet.</p>
++              ) : (
++                <ul className="mt-3 space-y-3">
++                  {events.filter((e) => Date.parse(e.startsAt) >= Date.now() - 3600000)
++                    .slice(0, 3).map(eventCard)}
++                </ul>
++              )}
++            </div>
++            <div className="space-y-4">
++              <div className={card}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="font-serif text-xl">Factions</h3>
++                  <button type="button" className="min-h-11 text-sm font-semibold text-[#96690f] underline-offset-2 hover:underline"
++                    onClick={() => setRoom('factions')}>
++                    View all →
++                  </button>
++                </div>
++                {factions.length === 0 ? (
++                  <p className="mt-2 text-sm">No houses, so no faction stance is recorded.</p>
++                ) : (
++                  <ul className="mt-3 space-y-3 text-sm">
++                    {factions.slice(0, 3).map((f) => (
++                      <li key={f.houseId}>
++                        <span className="flex items-baseline justify-between gap-2">
++                          <strong>{f.name}</strong>
++                          <span>{f.members} members</span>
++                        </span>
++                        {stanceBar(f)}
++                      </li>
++                    ))}
++                  </ul>
++                )}
++              </div>
++              {yourHouseCard}
++            </div>
++            <div className={card}>
++              <div className="flex items-baseline justify-between gap-2">
++                <h3 className="font-serif text-xl">News</h3>
++                <button type="button" className="min-h-11 text-sm font-semibold text-[#96690f] underline-offset-2 hover:underline"
++                  onClick={() => setRoom('news')}>
++                  All news →
++                </button>
++              </div>
++              {news.length === 0 ? (
++                <p className="mt-2 text-sm">No hall news published yet.</p>
++              ) : (
++                <ul className="mt-3 space-y-3 text-sm">
++                  {news.slice(0, 3).map((n) => (
++                    <li key={n.id} className="border-b border-[#8a6a2f]/20 pb-3 last:border-0">
++                      <span className="rounded bg-[#e8dcc0] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">
++                        {n.source}
++                      </span>
++                      <strong className="mt-1 block">{n.headline}</strong>
++                      <span className="text-xs text-[#8a6a2f]">
++                        {n.authorName}{n.houseName ? ` · ${n.houseName}` : ''} · {fmtDateTime(n.publishedAt)}
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </div>
++          </div>
++
++          <form className={card} onSubmit={(e) => { e.preventDefault(); void foundHouse(); }}>
++            <h3 className="font-serif text-xl">Found a house</h3>
++            <p className="mt-1 text-sm leading-6">
++              One house at a time: founding or joining leaves your previous house.
++              Standing starts from the recorded founding act (+10).
++            </p>
++            <div className="mt-3 grid gap-3 md:grid-cols-2">
++              <label><span className={labelCls}>House name</span>
++                <input aria-label="House name" className={inputCls} value={houseName}
++                  onChange={(e) => setHouseName(e.target.value)}
++                  placeholder="e.g. House Emberfall" required /></label>
++              <label><span className={labelCls}>Region or hall</span>
++                <input aria-label="House region" className={inputCls} value={houseRegion}
++                  onChange={(e) => setHouseRegion(e.target.value)}
++                  placeholder="e.g. North Hall" /></label>
++              <label><span className={labelCls}>Banner colour</span>
++                <select aria-label="Banner colour" className={`${inputCls} min-h-11`}
++                  value={houseColour} onChange={(e) => setHouseColour(e.target.value)}>
++                  <option value="oxblood">Oxblood</option>
++                  <option value="forest">Forest</option>
++                  <option value="indigo">Indigo</option>
++                  <option value="ochre">Ochre</option>
++                  <option value="slate">Slate</option>
++                </select></label>
++              <label><span className={labelCls}>Motto</span>
++                <input aria-label="House motto" className={inputCls} value={houseMotto}
++                  onChange={(e) => setHouseMotto(e.target.value)}
++                  placeholder="e.g. Letters kept, roads open." /></label>
++            </div>
++            <button type="submit" className={`${btn} mt-3`} disabled={busy === 'found'}>
++              Found house — raise banner
++            </button>
++          </form>
++        </div>
++      )}
++
++      {room === 'factions' && (
++        <div className="mt-4">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Factions ({factions.length} of {summary?.counts.houses || 0} houses)</h3>
++            <p className="mt-1 text-sm leading-6">{summary?.stanceBasis}</p>
++            <p className="mt-1 text-sm leading-6">
++              {summary?.myHouse
++                ? `You set stance as a member of ${summary.myHouse.name}. Changing stance updates the one recorded stance; standing credit is once per house pair.`
++                : 'Join a house to set its stance toward others.'}
++            </p>
++            {factions.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#8a6a2f]/50 px-4 py-5 text-sm">
++                No houses yet — faction stance begins when houses stand in the hall.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {factions.map((f) => (
++                  <li key={f.houseId} className="rounded-xl border border-[#8a6a2f]/30 bg-white/75 px-4 py-3">
++                    <div className="flex flex-wrap items-baseline justify-between gap-2">
++                      <strong className="font-serif text-lg">{f.name}</strong>
++                      <span className="text-sm">
++                        {f.members} members · outgoing allied {f.outgoing.allied} ·
++                        neutral {f.outgoing.neutral} · rival {f.outgoing.rival}
++                      </span>
++                    </div>
++                    {stanceBar(f)}
++                    {summary?.myHouse && summary.myHouse.id !== f.houseId && (
++                      <div className="mt-3 flex flex-wrap items-center gap-2">
++                        <span className="text-sm font-semibold">
++                          Your house stance{f.myStanceToward ? `: ${f.myStanceToward}` : ' not set'} —
++                        </span>
++                        {(['allied', 'neutral', 'rival'] as const).map((stance) => (
++                          <button key={stance} type="button" className={btn}
++                            aria-pressed={f.myStanceToward === stance}
++                            aria-label={`Set stance toward ${f.name} to ${stance}`}
++                            disabled={busy === `stance-${f.houseId}`}
++                            onClick={() => void setStance(f, stance)}>
++                            {stance[0].toUpperCase() + stance.slice(1)}
++                          </button>
++                        ))}
++                      </div>
++                    )}
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++        </div>
++      )}
++
++      {room === 'events' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Hall calendar</h3>
++            <div className="mt-3">{weekStrip}</div>
++            <h4 className="mt-5 font-serif text-xl">
++              Events ({events.length} of {summary?.counts.events || 0})
++            </h4>
++            {events.length === 0 ? (
++              <p className="mt-3 rounded-xl border border-dashed border-[#8a6a2f]/50 px-4 py-5 text-sm">
++                No events on the calendar{search ? ' for this search' : ' yet'}.
++                Put the first assembly beside this calendar.
++              </p>
++            ) : (
++              <ul className="mt-3 space-y-3">{events.map(eventCard)}</ul>
++            )}
++            <p className="mt-3 text-sm text-[#6b543a]">
++              RSVP going counts are recorded responses only. Changing RSVP updates
++              the one recorded state — the primary action and the card always agree.
++            </p>
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void createEvent(); }}>
++              <h3 className="font-serif text-xl">Put an event on the calendar</h3>
++              <p className="mt-1 text-sm leading-6">
++                {summary?.myHouse
++                  ? `Hosted in ${summary.myHouse.name}'s name (+10 standing recorded act).`
++                  : 'Hosted in your own name — join a house for the hosting act to credit its standing.'}
++              </p>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Event title</span>
++                  <input aria-label="Event title" className={inputCls} value={eventTitle}
++                    onChange={(e) => setEventTitle(e.target.value)}
++                    placeholder="e.g. Assembly" required /></label>
++                <label><span className={labelCls}>Place</span>
++                  <input aria-label="Event place" className={inputCls} value={eventPlace}
++                    onChange={(e) => setEventPlace(e.target.value)}
++                    placeholder="e.g. Guild Hall" /></label>
++                <label><span className={labelCls}>Date and time</span>
++                  <input aria-label="Event date and time" type="datetime-local" className={inputCls}
++                    value={eventWhen} onChange={(e) => setEventWhen(e.target.value)} required /></label>
++                <button type="submit" className={btn} disabled={busy === 'event-create'}>
++                  Add event to calendar
++                </button>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      {room === 'standing' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Standing of the houses</h3>
++              <p className="mt-1 text-sm leading-6">{summary?.basis}</p>
++              {(summary?.houses || []).length === 0 ? (
++                <p className="mt-4 rounded-xl border border-dashed border-[#8a6a2f]/50 px-4 py-5 text-sm">
++                  No houses, no standing. Standing is never pre-filled.
++                </p>
++              ) : (
++                <ul className="mt-4 space-y-3">
++                  {houses.map((house) => (
++                    <li key={house.id} className="rounded-xl border border-[#8a6a2f]/30 bg-white/75 px-4 py-3">
++                      <div className="flex flex-wrap items-baseline justify-between gap-2">
++                        <strong className="font-serif text-lg">
++                          {house.name}{house.isMine ? ' · your house' : ''}
++                        </strong>
++                        <span className="text-sm">
++                          {house.standingLabel} · {house.standing} of 100 · {house.members} members ·
++                          {' '}{house.acts} recorded acts · {house.activeThisWeek} active this week
++                        </span>
++                      </div>
++                      <div aria-hidden className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#e8dcc0]">
++                        <div className="h-full bg-[#b07d1e]" style={{ width: `${house.standingPct}%` }} />
++                      </div>
++                    </li>
++                  ))}
++                </ul>
++              )}
++              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#8a6a2f]/25 pt-4">
++                <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportHall()}>
++                  Export my hall records JSON
++                </button>
++                <button type="button" className={btn} disabled={busy === 'import'}
++                  onClick={() => importRef.current?.click()}>
++                  Import Guild Hall export
++                </button>
++                <input ref={importRef} type="file" accept="application/json,.json"
++                  aria-label="Import Guild Hall export file" className="sr-only"
++                  onChange={(e) => {
++                    const file = e.target.files?.[0];
++                    e.target.value = '';
++                    if (file) void importHall(file);
++                  }} />
++              </div>
++              <p className="mt-2 text-xs leading-5 text-[#8a6a2f]">
++                Export carries your house, hosted events, and published news.
++                Membership, RSVPs, and standing are not exported or imported —
++                they exist only as recorded acts.
++              </p>
++            </div>
++            <aside className="min-w-0">{yourHouseCard}</aside>
++          </div>
++          <section aria-label="Society in numbers preserved" className="rounded-3xl border border-[#8a6a2f]/35 bg-[#171a21] p-3 text-stone-100 sm:p-4">
++            <h3 className="font-serif text-2xl text-[#fbf3df]">Society in numbers — preserved World Bank explorer</h3>
++            <p className="mb-3 mt-1 text-sm leading-6 text-stone-300">
++              Existing substrate preserved: World Bank indicators with source and
++              year on every value, chart/bubble/map/dashboard/rankings/saved views,
++              CSV export, and the society action panel. External values are the
++              World Bank's, labelled as such; when the source does not answer the
++              panels refuse plainly and invent nothing. Separate from hall standing.
++            </p>
++            <DataExplorer />
++            <div className="mt-4">
++              <SocietyActionPanel />
++            </div>
++          </section>
++        </div>
++      )}
++
++      {room === 'news' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Hall news ({news.length} of {summary?.counts.news || 0})</h3>
++            <p className="mt-1 text-sm leading-6">
++              Every item carries the publisher's stated source label and its real
++              publish time. The label is not independent verification.
++            </p>
++            {news.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#8a6a2f]/50 px-4 py-5 text-sm">
++                No news published{search ? ' for this search' : ' yet'}.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {news.map((n) => (
++                  <li key={n.id} className="rounded-xl border border-[#8a6a2f]/30 bg-white/80 px-4 py-3">
++                    <span className="rounded bg-[#e8dcc0] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">
++                      {n.source}
++                    </span>
++                    <strong className="mt-2 block font-serif text-lg">{n.headline}</strong>
++                    <p className="mt-1 text-sm leading-6">{n.body}</p>
++                    <p className="mt-2 text-xs text-[#8a6a2f]">
++                      {n.authorName}{n.houseName ? ` · ${n.houseName}` : ''} · published {fmtDateTime(n.publishedAt)}
++                    </p>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void publishNews(); }}>
++              <h3 className="font-serif text-xl">Publish hall news</h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Headline</span>
++                  <input aria-label="News headline" className={inputCls} value={newsHeadline}
++                    onChange={(e) => setNewsHeadline(e.target.value)}
++                    placeholder="e.g. Council votes on road repairs" required /></label>
++                <label><span className={labelCls}>What happened</span>
++                  <textarea aria-label="News body" className={inputCls} rows={4} value={newsBody}
++                    onChange={(e) => setNewsBody(e.target.value)}
++                    placeholder="e.g. A proposal to repair the north road passed. Work begins next week." required /></label>
++                <label><span className={labelCls}>Source label</span>
++                  <input aria-label="News source label" className={inputCls} value={newsSource}
++                    onChange={(e) => setNewsSource(e.target.value)}
++                    placeholder="e.g. Council Notice" required /></label>
++                <button type="submit" className={btn} disabled={busy === 'news'}>
++                  Publish with source label
++                </button>
++                <p className="text-xs leading-5 text-[#8a6a2f]">
++                  Publish time is recorded by the server. Publishing credits your
++                  house +3 standing as a recorded act.
++                </p>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8a6a2f]/40 bg-[#fbf3df] px-4 py-3">
++        <p className="max-w-3xl text-sm font-semibold leading-6">{nextStep}</p>
++        <div className="flex flex-wrap gap-2">
++          {nextEvent && (
++            nextEvent.myRsvp === 'going' ? (
++              <span className="inline-flex min-h-11 items-center rounded-lg bg-[#2f4f2f] px-4 py-2 text-sm font-bold text-white">
++                You're going to {nextEvent.title} ✓
++              </span>
++            ) : (
++              <button type="button" className={gold} disabled={busy === `rsvp-${nextEvent.id}`}
++                aria-label={`RSVP to ${nextEvent.title}`}
++                onClick={() => void rsvp(nextEvent, 'going')}>
++                RSVP to {nextEvent.title} →
++              </button>
++            )
++          )}
++          <nav aria-label="Guild Hall ecosystem" className="flex flex-wrap gap-2 text-sm">
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a2f]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/council">
++              Vote in Council · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a2f]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/calendar">
++              Events in Calendar · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a2f]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/message">
++              Chat in Messages · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a2f]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/questmarket">
++              Quests on the Quest Board · link only
++            </Link>
++          </nav>
++        </div>
++      </div>
++      {summary && (
++        <details className="mt-3 rounded-xl border border-[#8a6a2f]/35 bg-[#fbf3df]/80 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this hall</summary>
++          <p className="mt-2">{summary.basis}</p>
++          <p className="mt-2">{summary.stanceBasis}</p>
++          <p className="mt-2">
++            NPC-society observation tabs from the old surface (culture, entity
++            economy, autonomy, conflict, teaching, persona) are unsurfaced here;
++            their domains are untouched. The World Bank explorer is preserved in
++            Standing.
++          </p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/guild-hall-board.test.tsx b/concord-frontend/tests/guild-hall-board.test.tsx
+new file mode 100644
+index 0000000000..e92036fa03
+--- /dev/null
++++ b/concord-frontend/tests/guild-hall-board.test.tsx
+@@ -0,0 +1,160 @@
++/**
++ * The Guild Hall board — Society redesign contract.
++ * Pins: honest empty, banner aggregate with standing meter = value,
++ * RSVP primary/card state agree, stance shares defined, news
++ * source + real time, no concept inventions or coin amounts.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++vi.mock('@/components/society/DataExplorer', () => ({
++  DataExplorer: () => React.createElement('div', null, 'World Bank explorer preserved'),
++}));
++vi.mock('@/components/society/SocietyActionPanel', () => ({
++  SocietyActionPanel: () => React.createElement('div', null, 'Society action panel preserved'),
++}));
++
++import { GuildHallBoard } from '@/components/society/GuildHallBoard';
++
++function envelope(result: unknown) {
++  return Promise.resolve({ data: { ok: true, result, error: null } });
++}
++
++const BASIS =
++  'Standing comes from recorded acts only: founded 10, event hosted 10, ' +
++  'RSVP going 5, news published 3, joined 2, stance set 1 — summed per house and capped at 100.';
++const STANCE_BASIS =
++  "Faction bars show each house's share of recorded stances toward it " +
++  '(allied / neutral / rival counts divided by total recorded stances toward that house).';
++
++const EMPTY = {
++  basis: BASIS, stanceBasis: STANCE_BASIS,
++  houses: [], myHouse: null, factions: [], events: [], nextEvent: null,
++  news: [], recentActs: [],
++  counts: { houses: 0, members: 0, events: 0, upcomingEvents: 0, news: 0, acts: 0, stances: 0 },
++};
++
++const HOUSE = {
++  id: 'h1', name: 'House Emberfall', region: 'North Hall', colour: 'oxblood',
++  motto: 'Letters kept, roads open.', foundedAt: '2026-12-24T00:00:00Z',
++  founderName: 'ana', members: 2, standing: 25, standingPct: 25,
++  standingLabel: 'Rising', activeThisWeek: 2, isMine: true, isFounder: true, acts: 4,
++};
++const EVENT = {
++  id: 'e1', title: 'Assembly', place: 'Guild Hall',
++  startsAt: new Date(Date.now() + 86400000).toISOString(),
++  houseId: 'h1', houseName: 'House Emberfall', hostName: 'ana',
++  isMine: true, going: 1, myRsvp: 'going', createdAt: '2026-12-24T00:00:00Z',
++};
++const POPULATED = {
++  ...EMPTY,
++  houses: [HOUSE, {
++    ...HOUSE, id: 'h2', name: 'House Thornvale', colour: 'forest', region: 'West Vale',
++    members: 1, standing: 10, standingPct: 10, standingLabel: 'New',
++    activeThisWeek: 1, isMine: false, isFounder: false, acts: 1,
++  }],
++  myHouse: HOUSE,
++  factions: [
++    {
++      houseId: 'h1', name: 'House Emberfall', colour: 'oxblood', members: 2,
++      incoming: { allied: 1, neutral: 0, rival: 0 },
++      outgoing: { allied: 0, neutral: 0, rival: 1 },
++      stanceTotal: 1, myStanceToward: null,
++    },
++    {
++      houseId: 'h2', name: 'House Thornvale', colour: 'forest', members: 1,
++      incoming: { allied: 0, neutral: 0, rival: 1 },
++      outgoing: { allied: 1, neutral: 0, rival: 0 },
++      stanceTotal: 1, myStanceToward: 'rival',
++    },
++  ],
++  events: [EVENT], nextEvent: EVENT,
++  news: [{
++    id: 'n1', headline: 'Council votes on road repairs',
++    body: 'A proposal to repair the north road passed.',
++    source: 'Council Notice', authorName: 'ana', houseName: 'House Emberfall',
++    publishedAt: '2026-12-24T12:00:00Z', isMine: true,
++  }],
++  recentActs: [{
++    id: 'a1', type: 'event-hosted', label: 'Event hosted: Assembly', points: 10,
++    at: '2026-12-24T00:00:00Z', actorName: 'ana', houseName: 'House Emberfall',
++  }],
++  counts: { houses: 2, members: 3, events: 1, upcomingEvents: 1, news: 1, acts: 5, stances: 2 },
++};
++
++function install(summary: unknown) {
++  lensRunMock.mockImplementation((...args: unknown[]) => {
++    const action = typeof args[0] === 'object' && args[0] !== null
++      ? (args[0] as { action?: string }).action
++      : (args[1] as string);
++    if (action === 'hall-summary') return envelope(summary);
++    return envelope({ note: 'done' });
++  });
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('GuildHallBoard', () => {
++  it('EMPTY: honest hall, rooms once, no invented houses/standing', async () => {
++    install(EMPTY);
++    render(<GuildHallBoard />);
++    await waitFor(() => expect(screen.getByText(/No house banners hang here yet/i)).toBeInTheDocument());
++    expect(screen.queryByText(/284 members/)).not.toBeInTheDocument();
++    expect(screen.queryByText(/78 of 100/)).not.toBeInTheDocument();
++    expect(screen.getAllByText(/You belong to no house yet/i).length).toBeGreaterThan(0);
++    for (const room of ['Houses', 'Factions', 'Events', 'Standing', 'News']) {
++      expect(screen.getAllByRole('tab', { name: new RegExp(`^${room}$`, 'i') })).toHaveLength(1);
++    }
++  });
++
++  it('POPULATED: banners aggregate, standing meter value, RSVP state agrees everywhere', async () => {
++    install(POPULATED);
++    render(<GuildHallBoard />);
++    await waitFor(() => expect(screen.getAllByText(/House Emberfall/i).length).toBeGreaterThan(0));
++    expect(screen.getByText(/2 houses shown of 2/i)).toBeInTheDocument();
++    expect(screen.getAllByText(/Standing Rising · 25 of 100/i).length).toBeGreaterThan(0);
++    expect(screen.getByText(/✓ Your house/i)).toBeInTheDocument();
++    expect(screen.getAllByText(/2 active this week/i).length).toBeGreaterThan(0);
++    // Card and sole gold primary agree: going everywhere, no RSVP-to prompt.
++    expect(screen.getAllByText(/Going ✓/i).length).toBeGreaterThan(0);
++    expect(screen.getByText(/You're going to Assembly ✓/i)).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: /^RSVP to Assembly/i })).not.toBeInTheDocument();
++    expect(screen.queryByText(/\b\d+\s*(QC|CC|coin)\b/i)).not.toBeInTheDocument();
++  });
++
++  it('FACTIONS + NEWS: stance shares defined, source label with real time', async () => {
++    install(POPULATED);
++    render(<GuildHallBoard />);
++    await waitFor(() => expect(screen.getAllByText(/House Emberfall/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^factions$/i }));
++    await waitFor(() =>
++      expect(screen.getByText(/Allied 1 \(100%\) · Neutral 0 \(0%\) · Rival 0 \(0%\) of 1 recorded stance toward House Emberfall/i))
++        .toBeInTheDocument());
++    expect(screen.getByText(/Your house stance: rival/i)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('tab', { name: /^news$/i }));
++    await waitFor(() => expect(screen.getByText(/Council votes on road repairs/i)).toBeInTheDocument());
++    expect(screen.getAllByText(/Council Notice/i).length).toBeGreaterThan(0);
++    expect(screen.getByText(/label is not independent verification/i)).toBeInTheDocument();
++  });
++
++  it('STANDING: formula, recent acts, preserved World Bank explorer', async () => {
++    install(POPULATED);
++    render(<GuildHallBoard />);
++    await waitFor(() => expect(screen.getAllByText(/House Emberfall/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^standing$/i }));
++    await waitFor(() =>
++      expect(screen.getAllByText(/Standing comes from recorded acts only: founded 10/i).length).toBeGreaterThan(0));
++    expect(screen.getByText(/Event hosted: Assembly/i)).toBeInTheDocument();
++    expect(screen.getByText(/World Bank explorer preserved/i)).toBeInTheDocument();
++    expect(screen.getByText(/Society action panel preserved/i)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/society.md b/docs/lens-dossiers/society.md
+index cdc9cd505b..01bbe9c9bb 100644
+--- a/docs/lens-dossiers/society.md
++++ b/docs/lens-dossiers/society.md
+@@ -1,98 +1,183 @@
+-# Society lens — dossier (CB-1467)
++# Lens dossier — Society (The Guild Hall)
++
++Redesign: The Guild Hall, approved Ramaj 2026-12-22 13:10 ET
++(concept `concept-guildhall.webp` in the approved-looks package;
++binary not in branch, Claude to attach/include in PR). Local held
++build 2026-12-24 on main `8b5226fda`. **Not ready** until push
++choice after Home/stack clears, Ramaj merges/deploys, and an
++independent live second walk passes (desktop + fresh-load 390px).
+ 
+ ## 1. Purpose
+-Society explores the platform's NPC society and real-world country data side by
+-side: culture, economy, autonomy, conflict, teaching and personas across the NPC
+-society, plus a World Bank data explorer (about 1,400 indicators) for plotting,
+-comparing and ranking country series, with actions to share findings (DM a data
+-brief, publish a visualisation, mint a private World Bank DTU).
++
++Houses under their banners in a shared guild hall: found or join a
++house (one at a time), record faction stance between houses, put
++events on the hall calendar with one recorded RSVP state, publish
++source-labelled news with real publish times, and read standing
++that comes from recorded acts only with the formula printed. No
++coin amounts; rewards stay not-open. Society in numbers — the
++existing World Bank indicator explorer — is preserved in the
++Standing room, clearly separate from hall standing.
+ 
+ ## 2. Layout map
+-Eight views in the lens nav:
+-- **Culture** — NPC-society culture surface.
+-- **Economy** — NPC-society economy surface.
+-- **Autonomy** — NPC-society autonomy surface (the AgentBuilder's schedules live
+-  in the agents domain and surface here by ownership; see §3).
+-- **Conflict** — NPC-society conflict surface.
+-- **Teaching** — NPC-society teaching surface.
+-- **Personas** — the society's NPC personas (system NPCs, not user records).
+-- **Data explorer** — World Bank explorer. Tabs: Chart · Bubble · Map · Country ·
+-  Rankings · Saved. Controls: Country select (19 named countries, USA default);
+-  Indicator text input (accepts indicator keys such as `population`,
+-  `gdpPerCapita`, `lifeExpectancy`); "Search indicator catalog" input;
+-  line/bar/area chart-type buttons; transform checkboxes "per-capita" and
+-  "inflation-adjusted (USD 2024)" (enabled or disabled per indicator — see §4);
+-  Plot button. A plotted series shows a header ("USA — population", point count,
+-  year span) with CSV download and Share link actions. Map tab has a "Render
+-  map" action; Rankings tab has a "Rank regions" action.
+-- **Actions** — action cards: Indicator (wb-indicator series) · Country
+-  (wb-country profile) · Compare (wb-compare multi) · Catalog (indicator
+-  aliases) · Mint (Private WB DTU) · DM (Send data brief) · Publish (Public viz)
+-  · Insight (Agent: trend + policy). The DM card opens a form with a "DM
+-  recipient" picker field and a "Note to include with the DM" field.
+-Header: lens title, data-tier line ("DATA.WORLDBANK.ORG · ~1400 INDICATORS" in
+-the explorer), and the shared Export button (Export as JSON / Export as CSV).
+-
+-## 3. Data
+-- **World Bank open data** — indicator series per country, read live through the
+-  explorer (the walked series: USA population 1960 = 180,671,000 → 2025 =
+-  341,784,857; USA gdpPerCapita 2025 = 90,026.5).
+-- **Saved charts** — the caller's own charts in the society chart store
+-  (wb-save-chart / wb-list-charts / wb-delete-chart), shown under the explorer's
+-  Saved tab.
+-- **Agent schedules** — created in the agents domain (createSchedule /
+-  listSchedules / deleteSchedule over STATE.agentsLens.schedules, caller-scoped);
+-  the society export provider reads them from there.
+-- **Export** — the lens export provider (society.js, societyExportRows) emits the
+-  caller's saved charts as type "chart" and their agent schedules as type
+-  "agent-schedule"; the shell Export dialog downloads the bundle as JSON or CSV,
+-  or states "Nothing to export yet." when the caller holds neither.
++
++Thin page shell (`app/lenses/society/page.tsx`): LensShell,
++DepthBadge, CrossLensRecentsPanel, room hotkeys 1–5. Board:
++`components/society/GuildHallBoard.tsx` — banner wall, parchment,
++sole gold primary (RSVP to next event, becomes "You're going ✓").
++
++Rooms once: **Houses · Factions · Events · Standing · News**.
++
++- **Houses**: banner wall (5 shown of N, exact "+N more houses —
++  search to narrow", search + standing/members/name sort), each
++  banner aggregate members, standing meter (single fill =
++  standing/100, label + number beside it), active-this-week
++  (distinct members with recorded acts in 7 days), founded
++  date/founder/act count, Your-house chip, join / leave
++  (arm/confirm) / file charter to Docs. Below: This week strip
++  (Mon–Sun, today highlighted, recorded event counts) + upcoming
++  event cards, Factions preview, Your house card with recent
++  recorded acts, News preview. Found-a-house form (name, region,
++  banner colour, motto).
++- **Factions**: per-house incoming stance segmented bar defined as
++  share of recorded stances toward that house with counts/
++  percentages/denominator legend (no stances, no bar), outgoing
++  counts, set-stance controls for members (allied/neutral/rival,
++  one recorded stance per house pair).
++- **Events**: week strip, all events with going counts and RSVP
++  going / change-to-not-going from one recorded state, create
++  event form (title, place, real date/time; hosted in your
++  house's name when a member).
++- **Standing**: houses ranked with meter = value, basis formula,
++  export/import, Your house card; below, preserved "Society in
++  numbers" World Bank DataExplorer (chart/bubble/map/dashboard/
++  rankings/saved, CSV) + SocietyActionPanel, source-labelled,
++  plain refusal when the source does not answer.
++- **News**: source-labelled items with author/house and real
++  server publish time, search; publish form requires headline,
++  body, and source label, named as publisher-stated not verified.
++- Next-step bar with sole gold RSVP primary agreeing with card
++  state; ecosystem links link-only (Council, Calendar, Messages,
++  Quest Board); basis-and-limits disclosure.
++
++## 3. Data and substrate
++
++Domain `server/domains/society.js` (registered in
++`server/domains/index.js`, untouched). Existing World Bank macros
++preserved unchanged (17 wb-* macros: indicator/country/compare/
++common-indicators/chart-series/bubble-frames/choropleth/
++indicator-search/country-dashboard/export-csv/save-load-list-
++delete-chart/region-rankings/aggregate-codes/transform-series),
++mounted via DataExplorer + SocietyActionPanel in Standing.
++
++No houses/factions/events substrate existed; new shared Guild Hall
++records in-domain (`STATE.guildHall`: houses, members
++one-house-at-a-time, stances, events, rsvps, news, acts,
++once-credited set): `hall-summary` (basis + stance basis, house
++views with members/standing/active-this-week, factions incoming/
++outgoing, events with going/myRsvp, nextEvent, news, recent acts,
++counts), `house-found` (unique name, colour set, founding act),
++`house-join` (switches house, joined act credited once per
++user-house), `house-leave`, `stance-set` (member-only, not toward
++own house, stance act once per pair), `event-create` (real
++date/time, own-house hosting only, hosted act), `event-rsvp`
++(going/not-going one state, going act credited once per
++user-event), `news-publish` (source label required, server publish
++time, news act), `hall-export`/`hall-import` (kind
++`concord-guild-hall`, own house/events/news, global dedupe,
++membership/RSVP/standing never imported), `house-to-docs`
++(member-only, dedupe by title, charter blocks with standing
++basis). Anonymous writes explicitly refused on every hall write.
++
++Standing formula, printed everywhere it appears: founded 10,
++event hosted 10, RSVP going 5, news published 3, joined 2, stance
++set 1 — summed per house, capped at 100; labels Strong ≥70,
++Steady ≥40, Rising ≥15, else New; meter fill is standing/100.
++
++Unsurfaced named: NPC-society observation tabs (culture, entity
++economy, autonomy, conflict, teaching, persona) and AgentBuilder
++from the old surface — domains untouched, not rewired here;
++officers/roles, treasury, bespoke crests, news moderation do not
++exist and are not claimed. Old page tab code replaced; components
++DataExplorer/SocietyActionPanel preserved mounted,
++WorldBankExplorer unmounted (superseded by DataExplorer),
++deletion owed after import check.
+ 
+ ## 4. Core actions
+-- **Plot a country series with transforms — WORKING.** USA population plots from
+-  the live series; with population plotted, both the per-capita and the
+-  inflation-adjusted toggles are disabled (the FIX-society-008 expected). On
+-  gdpPerCapita the toggles are enabled and the transforms run (CSV-verified).
+-- **Rank regions — WORKING.** "Rank regions" returns a ranked table (11 regions
+-  with current-year values) plus a CSV export; no timeout (FIX-society-010).
+-- **Render the world map — WORKING.** "Render map" renders the indicator as a
+-  bubble map labelled with a plausible country count ("lifeExpectancy · 211
+-  countries · range 54.6–86.5") (FIX-society-010).
+-- **DM a data brief — WORKING.** The DM form has a recipient picker (typing a
+-  name fragment returns real-user suggestions, name + @handle) and a note/body
+-  field (FIX-society-011).
+-- **Export your charts and agent schedules — WORKING.** A saved chart and a
+-  seeded agent schedule each ride the Export JSON bundle under their own record
+-  types (FIX-society-012, both legs exercised live).
+-
+-## 5. Check specs
+-- CS-society-fix-society-008 — plot USA population; both transform toggles
+-  disabled; CSV values match the World Bank series.
+-- CS-society-fix-society-010 — Rankings returns the ranked region table; Map
+-  renders with a plausible country count (211 walked).
+-- CS-society-fix-society-011 — DM form offers a resolving recipient picker and a
+-  note field.
+-- CS-society-fix-society-012 — with a saved chart and an agent schedule present,
+-  Export JSON carries a "chart" record and an "agent-schedule" record.
+-
+-## 6. Known gaps
+-- On gdpPerCapita (an already-per-capita indicator) the per-capita toggle stays
+-  enabled and divides by population again (2025: 90,026.5 → 0.000263,
+-  CSV-verified). FIX-society-008's repro was population, where the toggles are
+-  correctly disabled; whether the disable rule should widen to per-capita-native
+-  indicators is a desk call, recorded here rather than filed as a failure.
+-- The explorer's catalog search returned no options in the 2026-11-30 walk
+-  passes; typing the indicator key into the Indicator input is the working
+-  selection path.
+-- FIX-society-009 is not part of this seating (it carries another seat's
+-  post-queue build) and is not covered by this dossier.
+-- Personas are system NPCs; there is no user-created persona record to export.
++
++Found house (banner, +10) → join/switch house (+2 once) → set
++faction stance (+1 once per pair) → create event (+10 hosted) →
++RSVP going (+5 once, one state, primary/card agree) → publish
++source-labelled news (+3) → standing aggregates from acts →
++file house charter to Docs (counted transfer, deduped) →
++export/import hall records (deduped, standing not imported).
++
++## 5. Check specs (honesty pins)
++
++`server/tests/society-guild-hall-honesty.test.js` (9 pins,
++pins-first 0/9 → 9/9): empty basis/counts; anon refused, founding
++standing/label, duplicate name refused; one-house switching with
++member counts reconciling and joined standing; stance member-only/
++own-house/invalid refused, aggregate incoming/outgoing + basis;
++event date validation, RSVP idempotent one state going count,
++host standing, active-this-week; news source required, real
++publish time, no raw author id, news standing; standing cap 100
++label/meter same value; export/import dedupe global, membership/
++standing not imported; house-to-docs member-only, basis blocks,
++dedupe. Existing macro-count contract updated 17 → 28 naming the
++11 hall macros.
++
++Frontend `tests/guild-hall-board.test.tsx` (4): honest empty
++rooms once/no inventions, populated banners/standing/RSVP
++agreement/no coin amounts, factions shares + news source/time,
++standing formula/acts/preserved explorer. Existing
++`society-lens-states.test.tsx` (5, DataExplorer saved charts)
++unchanged and passing.
++
++Proof (2026-12-24, TEST founder/member accounts): exact-final
++walk **15/15**, errors=[] — rooms/no inventions → found Emberfall
++banner standing 10 → event calendar going 0 → news source/time →
++second house Thornvale → gold RSVP going 1 state agrees → stance
++allied share 100% → founder rival + RSVP going 2 → join switches
++members 2 standing 31 → standing formula/acts/preserved explorer
++→ Docs charter verified receiving (31 of 100) + deduped → export
++verified → import deduped → ecosystem link-only → fresh-load
++true-390 all 5 rooms overflow 0. Server **69/69** (22 suites:
++guild-hall honesty 9 + domain macros/parity/export/wb-refusal/
++catalog). Frontend **9/9** (2 files). ESLint 0 errors/3 warnings.
++Screenshots + side-by-side + critique in `~/workspace/society-build/`.
++
++## 6. Known gaps and held items
++
++- Manifest/Home label/tier/icon held; no shared menu/top/Home/
++  manifest/hooks touched; no new font. Concept binary not in
++  branch; Claude to attach in PR.
++- World Bank external-answer second walk owed (panels preserved
++  with source labels and plain refusal; walk proved presence/
++  framing, not a live answered series).
++- NPC-society tabs/AgentBuilder unsurfaced; WorldBankExplorer
++  unmounted deletion owed after import check.
++- One geometric crest for all banners; bespoke heraldry, officers,
++  treasury, moderation unbuilt and unclaimed.
++- Shared hall state by design; exact shared counts not asserted
++  in walk (unique TEST names, relative assertions).
+ 
+ ## 7. Redesign notes
+-- The explorer's two-step actions (Rank regions, Render map) sit idle-looking
+-  until pressed; a first-time user can read the empty tabs as broken. Surfacing
+-  what each tab will do before the press would help. (No visual decisions —
+-  Ramaj decides look and feel.)
+-- The Actions cards mix data tools (Indicator, Compare, Catalog) with sharing
+-  tools (DM, Publish, Mint) in one undifferentiated list; grouping by intent
+-  would make the DM path easier to find.
++
++Banner-wall identity distinct from Quest Board's pinned cards and
++Ledger's bound book by aggregate house banners + stance shares +
++recorded-acts standing. Concept inventions not reproduced:
++pre-filled houses/counts/standing/events/news/dates, RSVP
++disagreement, meter/label inconsistency, unexplained stance
++segments, segmented your-house bar, illustrative news timestamps.
++See `~/workspace/society-build/CONCEPT-CRITIQUE.md`.
++
++## 8. Product Standard classification
++
++Stands alone: a guild hall whose banners, members, stance,
++events, RSVPs, news, and standing are all recorded acts with
++printed formula and basis; empty states honest; one counted
++ecosystem transfer (Docs charter) verified and deduped, rest
++link-only; preserved World Bank explorer source-labelled.
++Classification: **complete local held build, Not ready** —
++pending Home/manifest pass, merge/deploy by Ramaj, independent
++live second walk.
+diff --git a/docs/lens-handoffs/society-handoff.md b/docs/lens-handoffs/society-handoff.md
+new file mode 100644
+index 0000000000..b930319147
+--- /dev/null
++++ b/docs/lens-handoffs/society-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Society · The Guild Hall (`redesign/society`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Society
++- GitHub branch: `redesign/society` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `d69fb020d8f0eaeea4d82912c084d34e9afade5d`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/society/APPROVED-LOOK.md`
++- Concept picture: `concept-guildhall.webp` in `~/workspace/lens-redesign/society/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/society-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/society/page.tsx` (M)
++- `concord-frontend/components/society/GuildHallBoard.tsx` (A)
++- `concord-frontend/tests/guild-hall-board.test.tsx` (A)
++- `docs/lens-dossiers/society.md` (M)
++- `server/domains/society.js` (M)
++- `server/tests/society-domain-macros.test.js` (M)
++- `server/tests/society-guild-hall-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/society-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Society — The Guild Hall (2026-12-24)
++- Branch `local/society-held-20261224`, head `d69fb020d8`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- Approved The Guild Hall Ramaj 2026-12-22 13:10 ET. Rooms Houses · Factions · Events · Standing · News. 7 files: society page thin shell (room hotkeys 1–5, DepthBadge/CrossLensRecents), `GuildHallBoard.tsx` 991 lines (DataExplorer + SocietyActionPanel preserved mounted in Standing), board test (4), domain additions, honesty test (9 pins, pins-first 0/9), macro-count contract updated 17→28 naming 11 hall macros, dossier rewritten 8 sections. No shared menu/top/Home/manifest; no new font; no coin amounts, rewards not-open.
++- Substrate: 17 World Bank wb-* macros preserved unchanged and mounted via preserved panels. No houses/factions/events substrate existed; new shared hall records in-domain (houses, one-house membership, stances, events, rsvps, news, acts, once-credited set): hall-summary/house-found/house-join/house-leave/stance-set/event-create/event-rsvp/news-publish/hall-export/hall-import/house-to-docs; anonymous writes explicitly refused. Unsurfaced named: NPC-society tabs (culture/entity_economy/autonomy/conflict/teaching/persona) + AgentBuilder domains untouched; WorldBankExplorer unmounted deletion owed; officers/treasury/bespoke crests/moderation do not exist.
++- Honesty: standing from recorded acts only, formula printed (founded 10, hosted 10, RSVP going 5, news 3, joined 2, stance 1, cap 100; labels Strong≥70/Steady≥40/Rising≥15/New), meter fill = standing/100 same value as number/label; active-this-week distinct members with acts in 7 days; one house at a time switching named; stance share bar defined with counts/percentages/denominator, no stances no bar; RSVP one recorded state, gold primary and card agree, going counts recorded only, credit once per user-event; news source label required publisher-stated not verification, real server publish time, no raw author ids; import global dedupe, membership/RSVP/standing never imported. Concept inventions not reproduced: pre-filled houses/counts/standing/events/news/dates, RSVP disagreement, meter/label inconsistency, unexplained stance segments, segmented your-house bar, illustrative timestamps.
++- Ecosystem: Docs house charter counted transfer verified receiving blocks (standing 31 of 100 + basis), deduped by title, member-only; Council/Calendar/Messages/Quest Board link-only; export download content-verified (kind, provenance), import deduped.
++- Proof exact-final two-account TEST walk **15/15** founder `founder25124485` member `member25124485`, errors=[] — rooms/no inventions/no coin amounts → found Emberfall banner standing 10 active 1 → event calendar going 0 → news source/time → Thornvale founded shared hall → gold RSVP going 1 state agrees → stance allied share 100% defined → founder rival + RSVP going 2 → join switches members 2 standing 31 Rising → standing formula/recent acts/preserved World Bank explorer → Docs charter verified/deduped → export verified → import deduped → ecosystem link-only → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected. Fixes: explicit anon refusal (generic verb guard missed hall verbs), global import dedupe; both pinned before exact-final walk.
++- Tests: server **69/69**, 22 suites (guild-hall honesty 9 + domain macros/parity/export/wb-refusal/catalog); frontend **9/9**, 2 files (board 4 + society-lens-states 5 unchanged); ESLint 0 errors/3 warnings; full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; World Bank external-answer second walk owed (presence/framing/refusal preserved, live answered series not walked); NPC tabs/AgentBuilder unsurfaced, WorldBankExplorer deletion owed; one crest mark all banners; shared hall state, exact shared counts not asserted. Evidence `~/workspace/society-build/` screenshots 00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **49 of 50 done, 1 remaining**. Next: **Mind of Concord** (final lens, then final audit + branch-handoff pass).
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Society: The Guild Hall (held redesign, money off)`
++
++Body outline:
++- One app: Society redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/society.js b/server/domains/society.js
+index dfebed75e3..d49ce2098f 100644
+--- a/server/domains/society.js
++++ b/server/domains/society.js
+@@ -16,6 +16,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
+ import { cachedFetchJson } from "../lib/external-fetch.js";
+ import { registerLensExportProvider } from "../lib/lens-export.js";
+ import { searchIndicatorCatalog, latestPerKey } from "../lib/wb-catalog-search.js";
++import { lookupUserIdentity } from "../lib/user-identity.js";
+ 
+ const WB_BASE = "https://api.worldbank.org/v2";
+ const WB_TTL = 30 * 60 * 1000; // 30-min cache — WB data is annual
+@@ -816,4 +817,527 @@ export default function registerSocietyActions(register) {
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++
++  // ── The Guild Hall (approved redesign) ──
++  // Houses, factions stance, events with RSVP, standing, and news as
++  // shared recorded acts. Standing comes from recorded acts only,
++  // with the formula printed in every summary. No coin amounts.
++  const HALL_BASIS = "Standing comes from recorded acts only: founded 10, event hosted 10, "
++    + "RSVP going 5, news published 3, joined 2, stance set 1 — summed per house and capped at 100. "
++    + "The meter fill encodes the same standing value as the number and label. "
++    + "RSVP state is one recorded state per person per event. News carries the publisher's "
++    + "stated source label and real publish time; the label is not independent verification. "
++    + "No coin or price amounts are shown; rewards stay not-open.";
++  const STANCE_BASIS = "Faction bars show each house's share of recorded stances toward it "
++    + "(allied / neutral / rival counts divided by total recorded stances toward that house). "
++    + "A house with no recorded stances shows no bar.";
++  const HOUSE_COLOURS = ["oxblood", "forest", "indigo", "ochre", "slate"];
++  function hallState() {
++    const STATE = globalThis._concordSTATE;
++    if (!STATE) return null;
++    if (!STATE.guildHall) {
++      STATE.guildHall = {
++        houses: new Map(), members: new Map(), stances: new Map(),
++        events: new Map(), rsvps: new Map(), news: new Map(), acts: [],
++        credited: new Set(),
++      };
++    }
++    const h = STATE.guildHall;
++    // Revived-from-disk shapes may be plain objects; normalise.
++    for (const key of ["houses", "members", "stances", "events", "rsvps", "news"]) {
++      if (!(h[key] instanceof Map)) h[key] = new Map(Object.entries(h[key] || {}));
++    }
++    if (!Array.isArray(h.acts)) h.acts = [];
++    if (!(h.credited instanceof Set)) h.credited = new Set(h.credited || []);
++    return h;
++  }
++  function hallSave() {
++    if (typeof globalThis._concordSaveStateDebounced === "function") {
++      try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
++    }
++  }
++  function hallActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
++  function hallAnon(ctx) {
++    return hallActor(ctx) === "anon"
++      ? { ok: false, error: "sign in to act in the Guild Hall — anonymous writes are refused" }
++      : null;
++  }
++  function hallName(ctx, userId) {
++    const ident = lookupUserIdentity(ctx?.db, userId);
++    const display = typeof ident?.displayName === "string" ? ident.displayName.trim() : "";
++    const handle = typeof ident?.username === "string" ? ident.username.trim() : "";
++    if (display && display !== userId) return display;
++    if (handle && handle !== userId) return handle;
++    if (userId === hallActor(ctx)) {
++      const own = ctx?.actor?.username || ctx?.actor?.displayName;
++      if (own && own !== userId) return String(own);
++      return "You";
++    }
++    return "Member";
++  }
++  function hallId(prefix) { return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
++  const ACT_POINTS = { founded: 10, "event-hosted": 10, "rsvp-going": 5, "news-published": 3, joined: 2, "stance-set": 1 };
++  function recordAct(h, ctx, houseId, type, label) {
++    if (!houseId || !h.houses.has(houseId)) return null;
++    const act = {
++      id: hallId("act"), houseId, userId: hallActor(ctx),
++      actorName: hallName(ctx, hallActor(ctx)),
++      type, label, points: ACT_POINTS[type] || 0,
++      at: new Date().toISOString(),
++    };
++    h.acts.push(act);
++    return act;
++  }
++  function standingOf(h, houseId) {
++    const sum = h.acts.filter((a) => a.houseId === houseId)
++      .reduce((acc, a) => acc + (a.points || 0), 0);
++    return Math.min(100, sum);
++  }
++  function standingLabel(value) {
++    if (value >= 70) return "Strong";
++    if (value >= 40) return "Steady";
++    if (value >= 15) return "Rising";
++    return "New";
++  }
++  function houseView(h, house, userId) {
++    const members = Array.from(h.members.entries()).filter(([, hid]) => hid === house.id).length;
++    const standing = standingOf(h, house.id);
++    const weekAgo = Date.now() - 7 * 86400000;
++    const activeThisWeek = new Set(h.acts
++      .filter((a) => a.houseId === house.id && Date.parse(a.at) >= weekAgo)
++      .map((a) => a.userId)).size;
++    return {
++      id: house.id, name: house.name, region: house.region, colour: house.colour,
++      motto: house.motto, foundedAt: house.foundedAt, founderName: house.founderName,
++      members, standing, standingPct: standing, standingLabel: standingLabel(standing),
++      activeThisWeek, isMine: h.members.get(userId) === house.id,
++      isFounder: house.founder === userId,
++      acts: h.acts.filter((a) => a.houseId === house.id).length,
++    };
++  }
++  function eventView(h, event, userId) {
++    const rsvps = h.rsvps.get(event.id) || new Map();
++    const going = Array.from(rsvps.values()).filter((v) => v === "going").length;
++    const house = event.houseId ? h.houses.get(event.houseId) : null;
++    return {
++      id: event.id, title: event.title, place: event.place,
++      startsAt: event.startsAt, houseId: event.houseId,
++      houseName: house ? house.name : null,
++      hostName: event.hostName, isMine: event.host === userId,
++      going, myRsvp: rsvps.get(userId) || null,
++      createdAt: event.createdAt,
++    };
++  }
++
++  registerLensAction("society", "hall-summary", (ctx, _artifact, _params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const userId = hallActor(ctx);
++    const houses = Array.from(h.houses.values())
++      .map((house) => houseView(h, house, userId))
++      .sort((a, b) => b.standing - a.standing || b.members - a.members);
++    const myHouseId = h.members.get(userId) || null;
++    const events = Array.from(h.events.values())
++      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
++      .map((e) => eventView(h, e, userId));
++    const now = Date.now();
++    const nextEvent = events.find((e) => Date.parse(e.startsAt) >= now - 3600000) || null;
++    const factions = houses.map((house) => {
++      const incoming = { allied: 0, neutral: 0, rival: 0 };
++      const outgoing = { allied: 0, neutral: 0, rival: 0 };
++      for (const stance of h.stances.values()) {
++        if (stance.towardHouseId === house.id && incoming[stance.stance] !== undefined) incoming[stance.stance] += 1;
++        if (stance.fromHouseId === house.id && outgoing[stance.stance] !== undefined) outgoing[stance.stance] += 1;
++      }
++      return {
++        houseId: house.id, name: house.name, colour: house.colour,
++        members: house.members, incoming, outgoing,
++        stanceTotal: incoming.allied + incoming.neutral + incoming.rival,
++        myStanceToward: myHouseId
++          ? (h.stances.get(`${myHouseId}>${house.id}`)?.stance || null)
++          : null,
++      };
++    });
++    const news = Array.from(h.news.values())
++      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
++      .map((n) => ({
++        id: n.id, headline: n.headline, body: n.body, source: n.source,
++        authorName: n.authorName, houseName: n.houseId ? h.houses.get(n.houseId)?.name || null : null,
++        publishedAt: n.publishedAt, isMine: n.author === userId,
++      }));
++    const recentActs = (myHouseId
++      ? h.acts.filter((a) => a.houseId === myHouseId)
++      : h.acts)
++      .slice(-12).reverse()
++      .map((a) => ({
++        id: a.id, type: a.type, label: a.label, points: a.points, at: a.at,
++        actorName: a.actorName,
++        houseName: h.houses.get(a.houseId)?.name || null,
++      }));
++    return {
++      ok: true,
++      result: {
++        basis: HALL_BASIS,
++        stanceBasis: STANCE_BASIS,
++        houses,
++        myHouse: houses.find((x) => x.id === myHouseId) || null,
++        factions,
++        events,
++        nextEvent,
++        news,
++        recentActs,
++        counts: {
++          houses: houses.length,
++          members: h.members.size,
++          events: events.length,
++          upcomingEvents: events.filter((e) => Date.parse(e.startsAt) >= now - 3600000).length,
++          news: news.length,
++          acts: h.acts.length,
++          stances: h.stances.size,
++        },
++      },
++    };
++  });
++
++  registerLensAction("society", "house-found", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const name = String(params.name || "").trim().slice(0, 80);
++    if (!name) return { ok: false, error: "house name required" };
++    if (Array.from(h.houses.values()).some((x) => x.name.toLowerCase() === name.toLowerCase())) {
++      return { ok: false, error: "a house with that name already stands in the hall" };
++    }
++    const colour = HOUSE_COLOURS.includes(params.colour) ? params.colour : "oxblood";
++    const house = {
++      id: hallId("house"), name,
++      region: String(params.region || "").trim().slice(0, 80),
++      colour,
++      motto: String(params.motto || "").trim().slice(0, 200),
++      founder: userId, founderName: hallName(ctx, userId),
++      foundedAt: new Date().toISOString(),
++    };
++    h.houses.set(house.id, house);
++    h.members.set(userId, house.id);
++    recordAct(h, ctx, house.id, "founded", `${name} founded`);
++    hallSave();
++    return {
++      ok: true,
++      result: {
++        house: houseView(h, house, userId),
++        note: `${name} founded — banner raised, you are its first member. Standing starts from the recorded founding act.`,
++      },
++    };
++  });
++
++  registerLensAction("society", "house-join", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const house = h.houses.get(String(params.houseId || ""));
++    if (!house) return { ok: false, error: "house not found" };
++    const previous = h.members.get(userId);
++    if (previous === house.id) return { ok: false, error: "already a member of this house" };
++    h.members.set(userId, house.id);
++    const creditKey = `joined:${userId}:${house.id}`;
++    if (!h.credited.has(creditKey)) {
++      h.credited.add(creditKey);
++      recordAct(h, ctx, house.id, "joined", `Joined ${house.name}`);
++    }
++    hallSave();
++    return {
++      ok: true,
++      result: {
++        house: houseView(h, house, userId),
++        note: previous
++          ? `You left your previous house and joined ${house.name} — one house at a time, membership recorded.`
++          : `Joined ${house.name} — membership recorded.`,
++      },
++    };
++  });
++
++  registerLensAction("society", "house-leave", (ctx, _artifact, _params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const houseId = h.members.get(userId);
++    if (!houseId) return { ok: false, error: "you belong to no house" };
++    h.members.delete(userId);
++    hallSave();
++    return {
++      ok: true,
++      result: { left: houseId, note: "You left your house. Recorded acts and standing stay with the house." },
++    };
++  });
++
++  registerLensAction("society", "stance-set", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const fromHouseId = h.members.get(userId);
++    if (!fromHouseId) return { ok: false, error: "join a house before setting its stance" };
++    const toward = h.houses.get(String(params.towardHouseId || ""));
++    if (!toward) return { ok: false, error: "house not found" };
++    if (toward.id === fromHouseId) return { ok: false, error: "a house sets no stance toward itself" };
++    const stance = String(params.stance || "");
++    if (!["allied", "neutral", "rival"].includes(stance)) {
++      return { ok: false, error: "stance must be allied, neutral, or rival" };
++    }
++    const key = `${fromHouseId}>${toward.id}`;
++    const first = !h.stances.has(key);
++    h.stances.set(key, {
++      fromHouseId, towardHouseId: toward.id, stance,
++      setBy: userId, setByName: hallName(ctx, userId),
++      at: new Date().toISOString(),
++    });
++    if (first) recordAct(h, ctx, fromHouseId, "stance-set", `Stance toward ${toward.name}: ${stance}`);
++    hallSave();
++    return {
++      ok: true,
++      result: { stance, towardHouseId: toward.id, note: `Your house stance toward ${toward.name} is recorded as ${stance}.` },
++    };
++  });
++
++  registerLensAction("society", "event-create", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const title = String(params.title || "").trim().slice(0, 120);
++    if (!title) return { ok: false, error: "event title required" };
++    const startsMs = Date.parse(String(params.startsAt || ""));
++    if (!Number.isFinite(startsMs)) return { ok: false, error: "event needs a real date and time" };
++    const houseId = params.houseId ? String(params.houseId) : (h.members.get(userId) || null);
++    if (houseId && h.members.get(userId) !== houseId) {
++      return { ok: false, error: "you can host in your own house's name only" };
++    }
++    const event = {
++      id: hallId("event"), title,
++      place: String(params.place || "").trim().slice(0, 120),
++      startsAt: new Date(startsMs).toISOString(),
++      houseId, host: userId, hostName: hallName(ctx, userId),
++      createdAt: new Date().toISOString(),
++    };
++    h.events.set(event.id, event);
++    if (houseId) recordAct(h, ctx, houseId, "event-hosted", `Event hosted: ${title}`);
++    hallSave();
++    return {
++      ok: true,
++      result: {
++        event: eventView(h, event, userId),
++        note: `“${title}” is on the hall calendar. RSVP going counts from recorded responses only.`,
++      },
++    };
++  });
++
++  registerLensAction("society", "event-rsvp", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const event = h.events.get(String(params.eventId || ""));
++    if (!event) return { ok: false, error: "event not found" };
++    const state = String(params.state || "");
++    if (!["going", "not-going"].includes(state)) {
++      return { ok: false, error: "RSVP state must be going or not-going" };
++    }
++    if (!h.rsvps.has(event.id)) h.rsvps.set(event.id, new Map());
++    const rsvps = h.rsvps.get(event.id);
++    if (!(rsvps instanceof Map)) h.rsvps.set(event.id, new Map(Object.entries(rsvps || {})));
++    h.rsvps.get(event.id).set(userId, state);
++    if (state === "going") {
++      const creditKey = `rsvp:${userId}:${event.id}`;
++      const myHouseId = h.members.get(userId);
++      if (myHouseId && !h.credited.has(creditKey)) {
++        h.credited.add(creditKey);
++        recordAct(h, ctx, myHouseId, "rsvp-going", `RSVP going: ${event.title}`);
++      }
++    }
++    hallSave();
++    const view = eventView(h, event, userId);
++    return {
++      ok: true,
++      result: {
++        event: view,
++        note: state === "going"
++          ? `You're going to “${event.title}” — RSVP recorded, ${view.going} going.`
++          : `RSVP recorded as not going to “${event.title}” — ${view.going} going.`,
++      },
++    };
++  });
++
++  registerLensAction("society", "news-publish", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const headline = String(params.headline || "").trim().slice(0, 160);
++    const body = String(params.body || "").trim().slice(0, 2000);
++    const source = String(params.source || "").trim().slice(0, 80);
++    if (!headline) return { ok: false, error: "headline required" };
++    if (!body) return { ok: false, error: "news body required" };
++    if (!source) return { ok: false, error: "source label required — state where this comes from" };
++    const houseId = h.members.get(userId) || null;
++    const item = {
++      id: hallId("news"), headline, body, source,
++      author: userId, authorName: hallName(ctx, userId),
++      houseId, publishedAt: new Date().toISOString(),
++    };
++    h.news.set(item.id, item);
++    if (houseId) recordAct(h, ctx, houseId, "news-published", `News published: ${headline}`);
++    hallSave();
++    return {
++      ok: true,
++      result: {
++        news: { ...item, author: undefined },
++        note: `Published with source label “${source}” and real publish time. The label is your stated source, not independent verification.`,
++      },
++    };
++  });
++
++  registerLensAction("society", "hall-export", (ctx, _artifact, _params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const userId = hallActor(ctx);
++    const myHouseId = h.members.get(userId);
++    const houses = Array.from(h.houses.values())
++      .filter((house) => house.founder === userId || house.id === myHouseId)
++      .map((house) => ({
++        name: house.name, region: house.region, colour: house.colour,
++        motto: house.motto, foundedAt: house.foundedAt,
++      }));
++    const events = Array.from(h.events.values())
++      .filter((e) => e.host === userId)
++      .map((e) => ({ title: e.title, place: e.place, startsAt: e.startsAt, createdAt: e.createdAt }));
++    const news = Array.from(h.news.values())
++      .filter((n) => n.author === userId)
++      .map((n) => ({ headline: n.headline, body: n.body, source: n.source, publishedAt: n.publishedAt }));
++    return {
++      ok: true,
++      result: {
++        kind: "concord-guild-hall",
++        version: 1,
++        exportedAt: new Date().toISOString(),
++        provenance: "Guild Hall export of your house, hosted events, and published news. Standing comes from recorded acts only and is not exported; membership and RSVPs are not exported — they exist only as recorded actions in the hall.",
++        records: { houses, events, news },
++      },
++    };
++  });
++
++  registerLensAction("society", "hall-import", (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const payload = params.payload || params.data;
++    if (!payload || payload.kind !== "concord-guild-hall") {
++      return { ok: false, error: "not a Guild Hall export — nothing was imported" };
++    }
++    let added = 0, deduped = 0;
++    for (const row of (payload.records?.houses || []).slice(0, 100)) {
++      const name = String(row?.name || "").trim();
++      if (!name || Array.from(h.houses.values()).some((x) => x.name.toLowerCase() === name.toLowerCase())) {
++        deduped += 1; continue;
++      }
++      const house = {
++        id: hallId("house"), name: name.slice(0, 80),
++        region: String(row.region || "").slice(0, 80),
++        colour: HOUSE_COLOURS.includes(row.colour) ? row.colour : "oxblood",
++        motto: String(row.motto || "").slice(0, 200),
++        founder: userId, founderName: hallName(ctx, userId),
++        foundedAt: row.foundedAt || new Date().toISOString(),
++      };
++      h.houses.set(house.id, house);
++      added += 1;
++    }
++    for (const row of (payload.records?.events || []).slice(0, 200)) {
++      const title = String(row?.title || "").trim();
++      const startsMs = Date.parse(String(row?.startsAt || ""));
++      if (!title || !Number.isFinite(startsMs)
++        || Array.from(h.events.values()).some((e) => e.title === title && e.startsAt === new Date(startsMs).toISOString())) {
++        deduped += 1; continue;
++      }
++      const event = {
++        id: hallId("event"), title: title.slice(0, 120),
++        place: String(row.place || "").slice(0, 120),
++        startsAt: new Date(startsMs).toISOString(),
++        houseId: null, host: userId, hostName: hallName(ctx, userId),
++        createdAt: row.createdAt || new Date().toISOString(),
++      };
++      h.events.set(event.id, event);
++      added += 1;
++    }
++    for (const row of (payload.records?.news || []).slice(0, 200)) {
++      const headline = String(row?.headline || "").trim();
++      if (!headline || !row?.source
++        || Array.from(h.news.values()).some((n) => n.headline === headline && n.publishedAt === row.publishedAt)) {
++        deduped += 1; continue;
++      }
++      const item = {
++        id: hallId("news"), headline: headline.slice(0, 160),
++        body: String(row.body || "").slice(0, 2000),
++        source: String(row.source).slice(0, 80),
++        author: userId, authorName: hallName(ctx, userId),
++        houseId: h.members.get(userId) || null,
++        publishedAt: row.publishedAt || new Date().toISOString(),
++      };
++      h.news.set(item.id, item);
++      added += 1;
++    }
++    hallSave();
++    return {
++      ok: true,
++      result: {
++        added, deduped,
++        note: added
++          ? `Imported ${added} record(s); ${deduped} already present (deduped). Membership, RSVPs, and standing were not imported.`
++          : "Nothing added — every record was already present (deduped), nothing overwritten. Membership, RSVPs, and standing were not imported.",
++      },
++    };
++  });
++
++  registerLensAction("society", "house-to-docs", async (ctx, _artifact, params = {}) => {
++    const h = hallState();
++    if (!h) return { ok: false, error: "STATE unavailable" };
++    const anonRefusal = hallAnon(ctx); if (anonRefusal) return anonRefusal;
++    const userId = hallActor(ctx);
++    const house = h.houses.get(String(params.houseId || ""));
++    if (!house) return { ok: false, error: "house not found" };
++    if (h.members.get(userId) !== house.id) {
++      return { ok: false, error: "only a member can file this house charter to Docs" };
++    }
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Guild Hall — ${house.name} charter`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title)
++      : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id, note: "Already in Docs — second send created nothing (deduped by title)." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const view = houseView(h, house, userId);
++    const pageId = created.result.page.id;
++    const blocks = [
++      `${house.name}${house.region ? ` of ${house.region}` : ""}. ${house.motto || ""} Founded ${house.foundedAt} by ${house.founderName}. Members when filed: ${view.members}. Standing when filed: ${view.standing} of 100 (${view.standingLabel}).`,
++      `Basis: ${HALL_BASIS} This Docs page is a charter snapshot; the hall record stays the source.`,
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId, note: "House charter filed to Docs with standing basis." } };
++  });
+ }
+diff --git a/server/tests/society-domain-macros.test.js b/server/tests/society-domain-macros.test.js
+index 460e9ddf8f..d6b1bbbea7 100644
+--- a/server/tests/society-domain-macros.test.js
++++ b/server/tests/society-domain-macros.test.js
+@@ -43,7 +43,7 @@ const ctxB = { actor: { userId: "user_b" } };
+ 
+ const XSS = "<script>alert(1)</script>";
+ 
+-describe("society — registration (canonical convention, all 17 macros visible)", () => {
++describe("society — registration (canonical convention, all 28 macros visible)", () => {
+   it("registers every wb-* macro the lens components call", () => {
+     for (const m of [
+       "wb-indicator", "wb-country", "wb-compare", "wb-common-indicators",
+@@ -54,7 +54,14 @@ describe("society — registration (canonical convention, all 17 macros visible)
+     ]) {
+       assert.equal(typeof ACTIONS.get(m), "function", `missing society.${m}`);
+     }
+-    assert.equal(ACTIONS.size, 17);
++    for (const m of [
++      "hall-summary", "house-found", "house-join", "house-leave", "stance-set",
++      "event-create", "event-rsvp", "news-publish", "hall-export", "hall-import",
++      "house-to-docs",
++    ]) {
++      assert.equal(typeof ACTIONS.get(m), "function", `missing society.${m}`);
++    }
++    assert.equal(ACTIONS.size, 28);
+   });
+ 
+   it("a handler receives the canonical (ctx, input) call and reads input fields", () => {
+diff --git a/server/tests/society-guild-hall-honesty.test.js b/server/tests/society-guild-hall-honesty.test.js
+new file mode 100644
+index 0000000000..e999a86a68
+--- /dev/null
++++ b/server/tests/society-guild-hall-honesty.test.js
+@@ -0,0 +1,194 @@
++// Guild Hall honesty pins — standing from recorded acts only with
++// printed formula, RSVP one recorded state, stance aggregate defined,
++// news source-labelled with real publish times, no invented houses.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerSocietyActions from "../domains/society.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`society.${name}`);
++  if (!fn) throw new Error(`society.${name} not registered`);
++  return fn(ctx, params);
++}
++before(() => { registerSocietyActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a", username: "ana" }, userId: "user_a" };
++const B = { actor: { userId: "user_b", username: "bo" }, userId: "user_b" };
++const ANON = { actor: { userId: "anon" }, userId: "anon" };
++
++function found(ctx = A, extra = {}) {
++  return call("house-found", ctx, {
++    name: "House Emberfall", region: "North Hall", colour: "oxblood",
++    motto: "Letters kept, roads open.", ...extra,
++  });
++}
++
++describe("guild hall honesty", () => {
++  it("empty hall: basis printed, zero counts, no invented houses or standing", () => {
++    const r = call("hall-summary", A);
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /Standing comes from recorded acts only/);
++    assert.match(r.result.basis, /founded 10, event hosted 10, RSVP going 5, news published 3, joined 2, stance set 1/);
++    assert.equal(r.result.counts.houses, 0);
++    assert.equal(r.result.counts.events, 0);
++    assert.equal(r.result.counts.news, 0);
++    assert.equal(r.result.myHouse, null);
++    assert.equal(r.result.nextEvent, null);
++  });
++
++  it("anonymous writes refused; founding records member + standing from act", () => {
++    assert.equal(found(ANON).ok, false);
++    const r = found(A);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.house.members, 1);
++    assert.equal(r.result.house.standing, 10);
++    assert.equal(r.result.house.standingLabel, "New");
++    assert.equal(found(A).ok, false); // duplicate name
++    const s = call("hall-summary", A);
++    assert.equal(s.result.myHouse.name, "House Emberfall");
++    assert.equal(s.result.counts.houses, 1);
++    assert.equal(s.result.recentActs[0].type, "founded");
++    assert.equal(s.result.recentActs[0].points, 10);
++  });
++
++  it("one house at a time: joining switches, member counts reconcile", () => {
++    const h1 = found(A).result.house;
++    const h2 = found(B, { name: "House Thornvale", colour: "forest" }).result.house;
++    call("house-join", B, { houseId: h1.id });
++    let s = call("hall-summary", B);
++    assert.equal(s.result.myHouse.id, h1.id);
++    const byId = Object.fromEntries(s.result.houses.map((h) => [h.id, h]));
++    assert.equal(byId[h1.id].members, 2);
++    assert.equal(byId[h2.id].members, 0);
++    assert.equal(s.result.counts.members, 2);
++    // Joined act adds standing to the joined house.
++    assert.equal(byId[h1.id].standing, 12);
++    call("house-leave", B, {});
++    s = call("hall-summary", B);
++    assert.equal(s.result.myHouse, null);
++    assert.equal(s.result.counts.members, 1);
++  });
++
++  it("stance: member-only, toward other house, aggregate shares defined", () => {
++    const h1 = found(A).result.house;
++    const h2 = found(B, { name: "House Thornvale", colour: "forest" }).result.house;
++    assert.equal(call("stance-set", B, { towardHouseId: h1.id, stance: "allied" }).ok, true);
++    // A is in h1, stance toward h2 rival.
++    assert.equal(call("stance-set", A, { towardHouseId: h2.id, stance: "rival" }).ok, true);
++    assert.equal(call("stance-set", A, { towardHouseId: h1.id, stance: "allied" }).ok, false);
++    assert.equal(call("stance-set", A, { towardHouseId: h2.id, stance: "friends" }).ok, false);
++    const s = call("hall-summary", A);
++    const row = s.result.factions.find((f) => f.houseId === h1.id);
++    assert.equal(row.incoming.allied, 1);
++    assert.equal(row.outgoing.rival, 1);
++    assert.equal(row.stanceTotal, 1);
++    assert.match(s.result.stanceBasis, /share of recorded stances/);
++  });
++
++  it("events + RSVP one recorded state, going count, next event, standing act", () => {
++    const h1 = found(A).result.house;
++    const when = new Date(Date.now() + 86400000).toISOString();
++    const ev = call("event-create", A, {
++      title: "Assembly", place: "Guild Hall", startsAt: when, houseId: h1.id,
++    });
++    assert.equal(ev.ok, true);
++    assert.equal(call("event-create", A, { title: "Bad", startsAt: "not-a-date" }).ok, false);
++    let s = call("hall-summary", B);
++    assert.equal(s.result.nextEvent.title, "Assembly");
++    assert.equal(s.result.nextEvent.going, 0);
++    assert.equal(s.result.nextEvent.myRsvp, null);
++    call("event-rsvp", B, { eventId: ev.result.event.id, state: "going" });
++    call("event-rsvp", B, { eventId: ev.result.event.id, state: "going" }); // idempotent
++    s = call("hall-summary", B);
++    assert.equal(s.result.nextEvent.going, 1);
++    assert.equal(s.result.nextEvent.myRsvp, "going");
++    call("event-rsvp", B, { eventId: ev.result.event.id, state: "not-going" });
++    s = call("hall-summary", B);
++    assert.equal(s.result.nextEvent.going, 0);
++    assert.equal(s.result.nextEvent.myRsvp, "not-going");
++    // Host act standing: founded 10 + hosted 10 = 20. RSVP act was B's,
++    // credited to B's house (none) so h1 unchanged by it.
++    const house = s.result.houses.find((h) => h.id === h1.id);
++    assert.equal(house.standing, 20);
++    assert.equal(house.activeThisWeek, 1);
++  });
++
++  it("news requires source label, real publish time, author not raw id", () => {
++    found(A);
++    assert.equal(call("news-publish", A, { headline: "Roads open", body: "Work begins." }).ok, false);
++    const r = call("news-publish", A, {
++      headline: "Council votes on road repairs",
++      body: "A proposal to repair the north road passed.",
++      source: "Council Notice",
++    });
++    assert.equal(r.ok, true);
++    assert.ok(Math.abs(Date.parse(r.result.news.publishedAt) - Date.now()) < 60000);
++    const s = call("hall-summary", B);
++    assert.equal(s.result.news.length, 1);
++    assert.equal(s.result.news[0].source, "Council Notice");
++    assert.ok(!JSON.stringify(s.result.news).includes("user_a"));
++    // News act credited to author's house: 10 + 3 = 13.
++    assert.equal(s.result.houses[0].standing, 13);
++  });
++
++  it("standing label encodes same value as meter; cap 100", () => {
++    const h = found(A).result.house;
++    for (let i = 0; i < 12; i++) {
++      call("event-create", A, {
++        title: `Assembly ${i}`, startsAt: new Date(Date.now() + (i + 1) * 86400000).toISOString(),
++        houseId: h.id,
++      });
++    }
++    const s = call("hall-summary", A);
++    assert.equal(s.result.myHouse.standing, 100);
++    assert.equal(s.result.myHouse.standingLabel, "Strong");
++    assert.equal(s.result.myHouse.standingPct, 100);
++  });
++
++  it("export/import dedupes houses, membership and standing not imported", () => {
++    found(A);
++    call("news-publish", A, { headline: "Roads open", body: "Work begins.", source: "Guild Hall" });
++    const ex = call("hall-export", A);
++    assert.equal(ex.ok, true);
++    assert.equal(ex.result.kind, "concord-guild-hall");
++    assert.match(ex.result.provenance, /Standing comes from recorded acts only/);
++    const imp = call("hall-import", A, { payload: ex.result });
++    assert.equal(imp.result.added, 0);
++    assert.match(imp.result.note, /deduped/);
++    const impB = call("hall-import", B, { payload: ex.result });
++    assert.equal(impB.ok, true);
++    // House name already exists in shared hall, so nothing duplicates.
++    assert.equal(impB.result.added, 0);
++    assert.equal(call("hall-import", B, { payload: { kind: "nope" } }).ok, false);
++  });
++
++  it("house-to-docs: member files charter with standing basis, deduped", async () => {
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_ctx, _a, params) => {
++        const page = { id: `p${pages.length + 1}`, title: params.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_ctx, _a, params) => {
++        pages.find((p) => p.id === params.pageId).blocks.push(params.text);
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const h = found(A).result.house;
++    assert.equal((await call("house-to-docs", B, { houseId: h.id })).ok, false);
++    const r = await call("house-to-docs", A, { houseId: h.id });
++    assert.equal(r.ok, true);
++    assert.match(pages[0].blocks.join(" "), /Standing comes from recorded acts only/);
++    assert.match(pages[0].blocks.join(" "), /10 of 100/);
++    const again = await call("house-to-docs", A, { houseId: h.id });
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++});

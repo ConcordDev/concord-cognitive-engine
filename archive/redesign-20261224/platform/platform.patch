@@ -1,0 +1,2550 @@
+diff --git a/concord-frontend/app/lenses/platform/page.tsx b/concord-frontend/app/lenses/platform/page.tsx
+index e3f684e6f2..553d5069da 100644
+--- a/concord-frontend/app/lenses/platform/page.tsx
++++ b/concord-frontend/app/lenses/platform/page.tsx
+@@ -1,20 +1,28 @@
+ 'use client';
+ 
++/**
++ * Platform — The Engine Room (approved Ramaj 2026-12-22).
++ *
++ * Thin shell: room state (persisted, legacy tab ids mapped), hotkeys,
++ * and preserved panels slotted into rooms. The board owns gauges and
++ * record actions. Nothing from the old Overview/Console/Pipeline/
++ * Nerve/Empirical/Scope/Events/Analysis surface was dropped:
++ *   Health = gauges + Nerve + Empirical
++ *   Jobs = deployment/metric/alert records + Pipeline + Console
++ *   Storage = counts/domains/env metadata + Repos reference
++ *   Limits = quota model + Scope controls
++ *   Incidents = incident records/audit + Analysis + Live Events
++ */
++
+ import React, { useState, useMemo } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+ import { PlatformRepos } from '@/components/platform/PlatformRepos';
++import { EngineRoomBoard, ENGINE_ROOMS, type EngineRoom } from '@/components/platform/EngineRoomBoard';
+ import { useLensNav } from '@/hooks/useLensNav';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useQuery } from '@tanstack/react-query';
+-import { api, apiHelpers } from '@/lib/api/client';
+-import {
+-  Activity, Brain, FlaskConical, Layers, Radio,
+-  BarChart3, Zap, Shield, Database,
+-  Heart, Clock, CheckCircle, AlertTriangle,
+-  ChevronDown, ChevronRight, Eye, Gauge, Rocket,
+-} from 'lucide-react';
++import { Radio, Zap, ChevronDown, ChevronRight } from 'lucide-react';
+ import PipelineMonitor from '@/components/platform/PipelineMonitor';
+ import NerveCenter from '@/components/platform/NerveCenter';
+ import EmpiricalGatesPanel from '@/components/platform/EmpiricalGatesPanel';
+@@ -29,18 +37,10 @@ import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+ import { useLensStatePersistence } from '@/lib/lens-state-persistence';
+ 
+-type Tab = 'overview' | 'console' | 'pipeline' | 'nerve' | 'empirical' | 'scope' | 'events' | 'analysis';
+-
+-const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: string; size?: number | string }>; desc: string }[] = [
+-  { id: 'overview', label: 'Overview', icon: BarChart3, desc: 'System-wide dashboard' },
+-  { id: 'console', label: 'Console', icon: Rocket, desc: 'Deploy, metrics, config, domains, alerts, cost, audit' },
+-  { id: 'pipeline', label: 'Pipeline', icon: Activity, desc: 'Autogen pipeline monitor' },
+-  { id: 'nerve', label: 'Nerve Center', icon: Brain, desc: 'Beacon, strategy, hypothesis' },
+-  { id: 'empirical', label: 'Empirical', icon: FlaskConical, desc: 'Math, units, constants' },
+-  { id: 'scope', label: 'Scopes', icon: Layers, desc: 'Global/Local/Marketplace' },
+-  { id: 'events', label: 'Live Events', icon: Radio, desc: 'Real-time event stream' },
+-  { id: 'analysis', label: 'Analysis', icon: Gauge, desc: 'SLA, capacity planning, incident timeline, dependency map' },
+-];
++const LEGACY_ROOM: Record<string, EngineRoom> = {
++  overview: 'health', console: 'jobs', pipeline: 'jobs', nerve: 'health',
++  empirical: 'health', scope: 'limits', events: 'incidents', analysis: 'incidents',
++};
+ 
+ function EventStreamPanel({ events = [], connected }: { events?: Array<{ type: string; data: Record<string, unknown>; timestamp: string }>; connected: boolean }) {
+   const [filterType, setFilterType] = useState('');
+@@ -139,243 +139,76 @@ function EventStreamPanel({ events = [], connected }: { events?: Array<{ type: s
+   );
+ }
+ 
+-function OverviewDashboard() {
+-  const { data: statusData, isLoading: statusLoading, isError: statusError } = useQuery({
+-    queryKey: ['platform-status'],
+-    queryFn: () => api.get('/api/status').then(r => r.data),
+-    refetchInterval: 15_000,
+-  });
+-
+-  const { data: healthData, isLoading: healthLoading, isError: healthError } = useQuery({
+-    queryKey: ['platform-health'],
+-    queryFn: () => apiHelpers.guidance.health().then(r => r.data),
+-    refetchInterval: 15_000,
+-  });
+-
+-  const isLoading = statusLoading || healthLoading;
+-  const isError = statusError || healthError;
+-  const status = statusData || {};
+-  const health = healthData || {};
+-
+-  const dtuCount = status.dtuCount || status.totalDTUs || health.dtuCount || 0;
+-  const shadowCount = status.shadowCount || health.shadowCount || 0;
+-  const organCount = status.organCount || 0;
+-  const uptime = status.uptime || health.uptime || 0;
+-  const pipelineRuns = status.pipelineRuns || health.pipelineRuns || 0;
+-  const healthScore = health.score || health.healthScore || null;
+-
+-  const formatUptime = (seconds: number) => {
+-    if (!seconds) return '—';
+-    const h = Math.floor(seconds / 3600);
+-    const m = Math.floor((seconds % 3600) / 60);
+-    if (h > 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+-    return `${h}h ${m}m`;
+-  };
+-
+-  return (
+-    <div className="space-y-6">
+-      {(isError || isLoading) && (
+-        <div className="flex items-center gap-2 text-xs" role="status" aria-live="polite">
+-          {isError && <span className="text-red-400">Failed to load some data</span>}
+-          {isLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-teal-300 border-t-transparent" />}
+-        </div>
+-      )}
+-
+-      {/* Metric Cards */}
+-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          <Database className="w-5 h-5 text-neon-blue mx-auto mb-2" />
+-          <p className="text-2xl font-bold font-mono">{dtuCount}</p>
+-          <p className="text-xs text-gray-400">DTUs</p>
+-        </div>
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          <Eye className="w-5 h-5 text-neon-purple mx-auto mb-2" />
+-          <p className="text-2xl font-bold font-mono">{shadowCount}</p>
+-          <p className="text-xs text-gray-400">Shadows</p>
+-        </div>
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          <Heart className="w-5 h-5 text-neon-pink mx-auto mb-2" />
+-          <p className="text-2xl font-bold font-mono">{organCount}</p>
+-          <p className="text-xs text-gray-400">Organs</p>
+-        </div>
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          <Activity className="w-5 h-5 text-neon-green mx-auto mb-2" />
+-          <p className="text-2xl font-bold font-mono">{pipelineRuns}</p>
+-          <p className="text-xs text-gray-400">Runs</p>
+-        </div>
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          <Clock className="w-5 h-5 text-neon-yellow mx-auto mb-2" />
+-          <p className="text-2xl font-bold font-mono">{formatUptime(uptime)}</p>
+-          <p className="text-xs text-gray-400">Uptime</p>
+-        </div>
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4 text-center">
+-          {healthScore !== null ? (
+-            <>
+-              {healthScore >= 0.8 ? (
+-                <CheckCircle className="w-5 h-5 text-neon-green mx-auto mb-2" />
+-              ) : healthScore >= 0.5 ? (
+-                <AlertTriangle className="w-5 h-5 text-neon-yellow mx-auto mb-2" />
+-              ) : (
+-                <AlertTriangle className="w-5 h-5 text-red-400 mx-auto mb-2" />
+-              )}
+-              <p className="text-2xl font-bold font-mono">
+-                {typeof healthScore === 'number' ? `${(healthScore * 100).toFixed(0)}%` : healthScore}
+-              </p>
+-              <p className="text-xs text-gray-400">Health</p>
+-            </>
+-          ) : (
+-            <>
+-              <Shield className="w-5 h-5 text-gray-400 mx-auto mb-2" />
+-              <p className="text-2xl font-bold font-mono">—</p>
+-              <p className="text-xs text-gray-400">Health</p>
+-            </>
+-          )}
+-        </div>
+-      </div>
+-
+-      {/* Sub-dashboards */}
+-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+-        <div className="space-y-6">
+-          <PipelineMonitor />
+-        </div>
+-        <div className="space-y-6">
+-          <NerveCenter />
+-        </div>
+-      </div>
+-
+-      {/* System Info */}
+-      {(status.version || status.nodeVersion || status.platform) && (
+-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-          <h3 className="text-sm font-semibold text-gray-400 mb-3">System Information</h3>
+-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+-            {status.version && (
+-              <div>
+-                <span className="text-xs text-gray-400">Version</span>
+-                <p className="font-mono">{status.version}</p>
+-              </div>
+-            )}
+-            {status.nodeVersion && (
+-              <div>
+-                <span className="text-xs text-gray-400">Node.js</span>
+-                <p className="font-mono">{status.nodeVersion}</p>
+-              </div>
+-            )}
+-            {status.platform && (
+-              <div>
+-                <span className="text-xs text-gray-400">Platform</span>
+-                <p className="font-mono">{status.platform}</p>
+-              </div>
+-            )}
+-            {status.memoryUsage && (
+-              <div>
+-                <span className="text-xs text-gray-400">Memory</span>
+-                <p className="font-mono">
+-                  {typeof status.memoryUsage === 'object'
+-                    ? `${Math.round((status.memoryUsage.heapUsed || 0) / 1024 / 1024)}MB`
+-                    : status.memoryUsage}
+-                </p>
+-              </div>
+-            )}
+-          </div>
+-        </div>
+-      )}
+-    </div>
+-  );
+-}
+-
+ export default function PlatformPage() {
+   useLensNav('platform');
+   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('platform');
+-  // FIX-platform-005: the selected view is restored on reload instead of
+-  // resetting to Overview — the shared lens UI-state store, following the
+-  // ConsultingWorkspace restore idiom. Merged writes keep PlatformRepos'
+-  // topic key (same lens entry) intact.
++  // FIX-platform-005 preserved: selected room restores on reload through
++  // the shared lens UI-state store; legacy tab ids map to Engine Rooms.
+   const { restore, persist } = useLensStatePersistence('platform');
+   const [initialState] = useState(() => restore());
+-  const [activeTab, setActiveTabState] = useState<Tab>(() => {
++  const [room, setRoomState] = useState<EngineRoom>(() => {
+     const saved = initialState?.activeTab;
+-    return typeof saved === 'string' && TABS.some((t) => t.id === saved) ? (saved as Tab) : 'overview';
++    if (typeof saved === 'string') {
++      if (ENGINE_ROOMS.some((r) => r.id === saved)) return saved as EngineRoom;
++      if (LEGACY_ROOM[saved]) return LEGACY_ROOM[saved];
++    }
++    return 'health';
+   });
+-  const setActiveTab = (next: Tab) => {
+-    setActiveTabState(next);
++  const setRoom = (next: EngineRoom) => {
++    setRoomState(next);
+     persist({ ...(restore() ?? {}), activeTab: next });
+   };
+-
+-  // Lens-scoped keyboard commands (auto-wired by codemod).
+   useLensCommand(
+-    [
+-      { id: 'tab-overview', keys: 'o', description: 'Overview', category: 'navigation', action: () => setActiveTab('overview') },
+-      { id: 'tab-console', keys: 'c', description: 'Console', category: 'navigation', action: () => setActiveTab('console') },
+-      { id: 'tab-pipeline', keys: 'p', description: 'Pipeline', category: 'navigation', action: () => setActiveTab('pipeline') },
+-      { id: 'tab-nerve', keys: 'n', description: 'Nerve', category: 'navigation', action: () => setActiveTab('nerve') },
+-      { id: 'tab-empirical', keys: 'e', description: 'Empirical', category: 'navigation', action: () => setActiveTab('empirical') },
+-      { id: 'tab-scope', keys: 's', description: 'Scope', category: 'navigation', action: () => setActiveTab('scope') },
+-      { id: 'tab-events', keys: 'v', description: 'Events', category: 'navigation', action: () => setActiveTab('events') },
+-      { id: 'tab-analysis', keys: 'g', description: 'Analysis', category: 'navigation', action: () => setActiveTab('analysis') },
+-    ],
+-    { lensId: 'platform' }
++    ENGINE_ROOMS.map((r, i) => ({
++      id: `platform-room-${r.id}`,
++      keys: String(i + 1),
++      description: `${r.label} — ${r.hint}`,
++      category: 'navigation' as const,
++      action: () => setRoom(r.id),
++    })),
++    { lensId: 'platform' },
+   );
+   const { events, connected } = usePlatformEvents();
+ 
+-  const current = TABS.find((t) => t.id === activeTab)!;
+-  const KEYS: Record<Tab, string> = { overview: 'o', console: 'c', pipeline: 'p', nerve: 'n', empirical: 'e', scope: 's', events: 'v', analysis: 'g' };
+-
+   return (
+     <LensShell lensId="platform" asMain={false}>
+-
+-      <DepthBadge lensId="platform" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="platform"
+-        crumb="Platform"
+-        subtitle={current.desc}
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="platform" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
++      <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
++        <DepthBadge lensId="platform" size="sm" />
++        <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
++        {realtimeAlerts.length > 0 && (
++          <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">
++            {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
++          </span>
++        )}
++        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs ${connected ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-zinc-400'}`}>
++          <span className={`h-2 w-2 rounded-full ${connected ? 'animate-pulse bg-emerald-400' : 'bg-zinc-500'}`} />
++          {connected ? 'Event stream connected' : 'Event stream polling'}
++          {events.length > 0 && <span className="text-[10px] text-zinc-400">({events.length} events)</span>}
++        </span>
++        <span className="ml-auto">
++          <DTUExportButton domain="platform" data={realtimeData || {}} compact />
++        </span>
++      </div>
++      <div data-testid="active-view" className="sr-only">{room}</div>
++      <EngineRoomBoard
++        room={room}
++        onRoomChange={setRoom}
++        healthSlot={(<div className="space-y-6"><NerveCenter /><EmpiricalGatesPanel /></div>)}
++        jobsSlot={(<div className="space-y-6"><PipelineMonitor /><PlatformConsole /></div>)}
++        storageSlot={(<section className="rounded-2xl border border-white/10 bg-[#111] p-4"><PlatformRepos /></section>)}
++        limitsSlot={<ScopeControls />}
++        incidentsSlot={(
++          <div className="space-y-6">
++            <PlatformAnalysisPanel />
++            <EventStreamPanel events={events} connected={connected} />
++            {realtimeData && (
++              <RealtimeDataPanel domain="platform" data={realtimeData} isLive={isLive}
++                lastUpdated={lastUpdated} insights={realtimeInsights} compact />
+             )}
+-            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs ${connected ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-zinc-400'}`}>
+-              <span className={`h-2 w-2 rounded-full ${connected ? 'animate-pulse bg-emerald-400' : 'bg-zinc-500'}`} />
+-              {connected ? 'Live' : 'Polling'}
+-              {events.length > 0 && <span className="text-[10px] text-zinc-400">({events.length} events)</span>}
+-            </span>
+-          </>
+-        }
+-        tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, keys: KEYS[t.id], hint: t.desc }))}
+-        activeTab={activeTab}
+-        onTab={(id) => setActiveTab(id as Tab)}
+-        tabsLabel="Platform views"
+-        cta={{ label: 'Open console', icon: Rocket, onClick: () => setActiveTab('console'), title: 'Deploy, metrics, config, domains, alerts, cost, audit (C)' }}
+-      >
+-        <div className="space-y-6" id="platform-skip">
+-          {activeTab === 'overview' && <OverviewDashboard />}
+-          {activeTab === 'console' && <PlatformConsole />}
+-          {activeTab === 'pipeline' && <PipelineMonitor />}
+-          {activeTab === 'nerve' && <NerveCenter />}
+-          {activeTab === 'empirical' && <EmpiricalGatesPanel />}
+-          {activeTab === 'scope' && <ScopeControls />}
+-          {activeTab === 'events' && <EventStreamPanel events={events} connected={connected} />}
+-          {activeTab === 'analysis' && <PlatformAnalysisPanel />}
+-
+-          {realtimeData && (
+-            <RealtimeDataPanel
+-              domain="platform"
+-              data={realtimeData}
+-              isLive={isLive}
+-              lastUpdated={lastUpdated}
+-              insights={realtimeInsights}
+-              compact
+-            />
+-          )}
+-
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-            <PlatformRepos />
+-          </section>
+-        </div>
+-      </NorthStarFrame>
++          </div>
++        )}
++      />
++      <CrossLensRecentsPanel lensId="platform" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/platform/EngineRoomBoard.tsx b/concord-frontend/components/platform/EngineRoomBoard.tsx
+new file mode 100644
+index 0000000000..9c3cc9a727
+--- /dev/null
++++ b/concord-frontend/components/platform/EngineRoomBoard.tsx
+@@ -0,0 +1,1085 @@
++'use client';
++
++/**
++ * The Engine Room — Platform's approved identity (Ramaj, 2026-12-22).
++ *
++ * Six analogue gauges aggregated by system group, never one per server.
++ * Every reading names its source and check time; stale or missing
++ * readings are hatched and labelled, never smoothed into a blanket
++ * "live" or "all normal" claim. Deployments are record-only release
++ * entries, usage quotas are a stated plan model (not a bill, money
++ * off), env secret values are never rendered, and incidents are
++ * operator records with a real lifecycle.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++import { csrfFetch } from '@/lib/api/csrf-fetch';
++
++export type EngineRoom = 'health' | 'jobs' | 'storage' | 'limits' | 'incidents';
++
++export const ENGINE_ROOMS: { id: EngineRoom; label: string; hint: string }[] = [
++  { id: 'health', label: 'Health', hint: 'Gauge wall from real checks, per-reading freshness' },
++  { id: 'jobs', label: 'Jobs', hint: 'Deployment records, ingested metrics, alert rules' },
++  { id: 'storage', label: 'Storage', hint: 'Record counts, domains, masked env metadata' },
++  { id: 'limits', label: 'Limits', hint: 'Quota model in plain words — not a bill' },
++  { id: 'incidents', label: 'Incidents', hint: 'Operator incident records and audit trail' },
++];
++
++interface Deployment {
++  id: string; service: string; ref: string; environment: string; sha: string | null;
++  message: string; status: string; buildSeconds: number | null; active: boolean;
++  rolledBack?: boolean; createdAt: string; logLines?: number;
++}
++interface Incident {
++  id: string; title: string; severity: string; service: string | null;
++  status: 'open' | 'watching' | 'resolved'; openedAt: string; updatedAt: string;
++  resolvedAt: string | null; notes: { at: string; text: string }[];
++}
++interface AlertRule {
++  id: string; metric: string; op: string; threshold: number; service: string;
++  severity: string; enabled: boolean; triggered: boolean; lastEvaluatedAt: string | null;
++}
++interface EngineSummary {
++  basis: string;
++  counts: {
++    deployments: number; activeDeployments: number; domains: number; verifiedDomains: number;
++    envVars: number; secretEnvVars: number; alerts: number; firingAlerts: number; channels: number;
++    metricServices: number; metricPoints: number; latestMetricAt: string | null;
++    incidents: { total: number; open: number; watching: number; resolved: number };
++    auditEntries: number;
++  };
++  recentDeployments: Deployment[];
++  recentIncidents: Incident[];
++  recentAudit: { id: string; action: string; target: string; at: string }[];
++}
++interface Usage {
++  plan: string;
++  lineItems: { label: string; used: number; included: number; overage: number }[];
++  quotaUsage: { label: string; percentUsed: number }[];
++  counts: { deployments: number; domains: number; envVars: number };
++  basis: string;
++}
++
++function fmtDate(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  if (!Number.isFinite(ms)) return 'not recorded';
++  return new Date(ms).toLocaleString(undefined, {
++    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
++  });
++}
++function ageLabel(iso: string | null, now: number): string {
++  if (!iso) return 'no sample yet';
++  const mins = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
++  if (mins < 1) return 'under a minute ago';
++  if (mins < 60) return `${mins} min ago`;
++  const h = Math.floor(mins / 60);
++  return h < 48 ? `${h}h ${mins % 60}m ago` : `${Math.floor(h / 24)}d ago`;
++}
++function uptimeLabel(seconds: number): string {
++  if (!Number.isFinite(seconds) || seconds <= 0) return 'not reported';
++  const h = Math.floor(seconds / 3600);
++  const m = Math.floor((seconds % 3600) / 60);
++  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h ${m}m`;
++}
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#d8c9a3]/50 bg-white/10 px-3 py-2 text-sm font-medium text-[#f3ead2] transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#d8c9a3]/40 bg-[#0d2b23] px-3 py-2 text-sm text-[#f3ead2] placeholder:text-[#d8c9a3]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
++const card = 'rounded-2xl border border-[#d8c9a3]/30 bg-[#123a2f]/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.08)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#d8c9a3]';
++
++function Gauge({
++  group, title, value, min, max, printed, detail, source, stale, danger,
++}: {
++  group: string; title: string; value: number | null; min: number; max: number;
++  printed: string; detail: string; source: string; stale?: boolean; danger?: boolean;
++}) {
++  const frac = value == null || max <= min ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min)));
++  const angle = -90 + frac * 180;
++  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => {
++    const a = ((-90 + f * 180) * Math.PI) / 180;
++    const label = Math.round((min + f * (max - min)) * 10) / 10;
++    return {
++      x1: 100 + 72 * Math.sin(a), y1: 96 - 72 * Math.cos(a),
++      x2: 100 + 82 * Math.sin(a), y2: 96 - 82 * Math.cos(a),
++      lx: 100 + 60 * Math.sin(a), ly: 100 - 60 * Math.cos(a),
++      label: Number.isInteger(label) ? String(label) : label.toFixed(1),
++    };
++  });
++  return (
++    <figure
++      aria-label={`${title} gauge: ${printed}. ${detail} Source: ${source}${stale ? '. Stale or no data.' : ''}`}
++      className={`relative overflow-hidden rounded-2xl border ${danger ? 'border-red-400/60' : 'border-[#b8862f]/60'} bg-[#f7f0df] p-3 text-[#21352c] shadow-[0_10px_24px_rgba(0,0,0,.35)]`}
++    >
++      <figcaption className="flex items-baseline justify-between gap-2">
++        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#8a6a42]">{group}</span>
++        <span className="font-serif text-lg font-bold">{title}</span>
++      </figcaption>
++      <svg viewBox="0 0 200 118" className="mx-auto mt-1 w-full max-w-[240px]" role="img" aria-hidden>
++        <path d="M 18 96 A 82 82 0 0 1 182 96" fill="none" stroke="#b8862f" strokeWidth="5" />
++        <path d="M 28 96 A 72 72 0 0 1 172 96" fill="none" stroke="#d8c9a3" strokeWidth="1.5" />
++        {ticks.map((t, i) => (
++          <g key={i}>
++            <line x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke="#21352c" strokeWidth="2" />
++            <text x={t.lx} y={t.ly} textAnchor="middle" fontSize="10" fill="#5b4a2f">{t.label}</text>
++          </g>
++        ))}
++        <g transform={`rotate(${angle} 100 96)`}>
++          <line x1="100" y1="96" x2="100" y2="30" stroke={danger ? '#b91c1c' : '#0d2b23'} strokeWidth="3.5" strokeLinecap="round" />
++        </g>
++        <circle cx="100" cy="96" r="7" fill="#b8862f" stroke="#5b4a2f" strokeWidth="2" />
++      </svg>
++      <p className={`text-center font-mono text-xl font-bold ${danger ? 'text-red-800' : ''}`}>{printed}</p>
++      <p className="mt-1 min-h-10 text-center text-xs leading-5 text-[#5b4a2f]">{detail}</p>
++      <p className="mt-1 text-center text-[11px] uppercase tracking-wide text-[#8a6a42]">{source}</p>
++      {stale && (
++        <span className="absolute right-2 top-2 rotate-3 rounded border border-stone-500 bg-[repeating-linear-gradient(45deg,#e7e5e4_0,#e7e5e4_5px,#d6d3d1_5px,#d6d3d1_10px)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest text-stone-700">
++          {value == null ? 'No data' : 'Stale'}
++        </span>
++      )}
++    </figure>
++  );
++}
++
++export function EngineRoomBoard({
++  room: controlledRoom,
++  onRoomChange,
++  healthSlot,
++  jobsSlot,
++  storageSlot,
++  limitsSlot,
++  incidentsSlot,
++}: {
++  room?: EngineRoom;
++  onRoomChange?: (room: EngineRoom) => void;
++  healthSlot?: ReactNode;
++  jobsSlot?: ReactNode;
++  storageSlot?: ReactNode;
++  limitsSlot?: ReactNode;
++  incidentsSlot?: ReactNode;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<EngineRoom>('health');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: EngineRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [loading, setLoading] = useState(true);
++  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
++  const [status, setStatus] = useState<Record<string, unknown> | null>(null);
++  const [statusError, setStatusError] = useState<string | null>(null);
++  const [health, setHealth] = useState<Record<string, unknown> | null>(null);
++  const [healthError, setHealthError] = useState<string | null>(null);
++  const [summary, setSummary] = useState<EngineSummary | null>(null);
++  const [deployments, setDeployments] = useState<Deployment[]>([]);
++  const [incidents, setIncidents] = useState<Incident[]>([]);
++  const [alerts, setAlerts] = useState<AlertRule[]>([]);
++  const [alertBasis, setAlertBasis] = useState<string | null>(null);
++  const [usage, setUsage] = useState<Usage | null>(null);
++  const [plan, setPlan] = useState('pro');
++  const [envVars, setEnvVars] = useState<{ id: string; key: string; secret: boolean; targets: string[] }[]>([]);
++  const [domains, setDomains] = useState<{ id: string; host: string; verified: boolean; sslStatus?: string }[]>([]);
++  const [recordsError, setRecordsError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++  const [showAllJobs, setShowAllJobs] = useState(false);
++  const [armRollback, setArmRollback] = useState<string | null>(null);
++
++  const [depService, setDepService] = useState('');
++  const [depRef, setDepRef] = useState('');
++  const [depEnv, setDepEnv] = useState('production');
++  const [metricService, setMetricService] = useState('');
++  const [metricCpu, setMetricCpu] = useState('');
++  const [metricMemory, setMetricMemory] = useState('');
++  const [metricLatency, setMetricLatency] = useState('');
++  const [alertMetric, setAlertMetric] = useState('cpu');
++  const [alertThreshold, setAlertThreshold] = useState('');
++  const [incidentTitle, setIncidentTitle] = useState('');
++  const [incidentSeverity, setIncidentSeverity] = useState('warning');
++  const [incidentService, setIncidentService] = useState('');
++  const [incidentNote, setIncidentNote] = useState('');
++  const [domainHost, setDomainHost] = useState('');
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'platform', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async (nextPlan = plan) => {
++    setLoading(true);
++    const [statusRes, healthRes, summaryRes, depRes, incRes, alertRes, usageRes, envRes, domainRes] =
++      await Promise.allSettled([
++        csrfFetch('/api/status'),
++        csrfFetch('/api/health'),
++        run<EngineSummary>('engine-summary'),
++        run<{ deployments: Deployment[] }>('deploy-list'),
++        run<{ incidents: Incident[] }>('incident-list'),
++        run<{ alerts: AlertRule[]; basis: string }>('alert-list'),
++        run<Usage>('usage-summary', { plan: nextPlan }),
++        run<{ vars: { id: string; key: string; secret: boolean; targets: string[] }[] }>('env-list'),
++        run<{ domains: { id: string; host: string; verified: boolean; sslStatus?: string }[] }>('domain-list'),
++      ]);
++    if (statusRes.status === 'fulfilled' && statusRes.value.ok) {
++      setStatus(await statusRes.value.json().catch(() => null));
++      setStatusError(null);
++    } else {
++      setStatus(null);
++      setStatusError('The /api/status check did not answer — API and storage gauges show no reading rather than a remembered one.');
++    }
++    if (healthRes.status === 'fulfilled' && healthRes.value.ok) {
++      setHealth(await healthRes.value.json().catch(() => null));
++      setHealthError(null);
++    } else {
++      setHealth(null);
++      setHealthError('The /health check did not answer — worker and database gauges show no reading rather than a remembered one.');
++    }
++    const recordFailures: string[] = [];
++    if (summaryRes.status === 'fulfilled' && summaryRes.value?.counts) setSummary(summaryRes.value); else recordFailures.push('engine summary');
++    if (depRes.status === 'fulfilled') setDeployments(depRes.value.deployments || []); else recordFailures.push('deployment records');
++    if (incRes.status === 'fulfilled') setIncidents(incRes.value.incidents || []); else recordFailures.push('incidents');
++    if (alertRes.status === 'fulfilled') {
++      setAlerts(alertRes.value.alerts || []);
++      setAlertBasis(alertRes.value.basis || null);
++    } else recordFailures.push('alert rules');
++    if (usageRes.status === 'fulfilled' && Array.isArray(usageRes.value?.lineItems)) setUsage(usageRes.value); else recordFailures.push('usage model');
++    if (envRes.status === 'fulfilled') {
++      // Strip values at the boundary: the board renders metadata only.
++      setEnvVars((envRes.value.vars || []).map((v) => ({ id: v.id, key: v.key, secret: v.secret, targets: v.targets })));
++    } else recordFailures.push('env metadata');
++    if (domainRes.status === 'fulfilled') setDomains(domainRes.value.domains || []); else recordFailures.push('domains');
++    setRecordsError(recordFailures.length
++      ? `Unavailable right now: ${recordFailures.join(', ')}. Those panels show no invented counts.`
++      : null);
++    setCheckedAt(new Date());
++    setLoading(false);
++  }, [plan, run]);
++
++  useEffect(() => { void load(); }, [load]);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (e) {
++      setActionError(e instanceof Error ? e.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const checks = (health?.checks || {}) as Record<string, unknown>;
++  const brains = (checks.brains || {}) as Record<string, { enabled?: boolean; model?: string }>;
++  const brainNames = Object.keys(brains);
++  const brainsEnabled = brainNames.filter((n) => brains[n]?.enabled).length;
++  const memory = (checks.memoryMB || {}) as { heapUsedPct?: number; used?: number; heapLimit?: number };
++  const counts = (status?.counts || {}) as Record<string, number>;
++  const uptimeSec = typeof status?.uptime === 'number' ? status.uptime : typeof health?.uptime === 'number' ? health.uptime : null;
++  const dtuCount = typeof counts.dtus === 'number' ? counts.dtus : null;
++  const storageScale = dtuCount == null ? 100 : Math.max(100, Math.ceil((dtuCount + 1) / 100) * 100);
++  const dbChecksPassed = health ? [checks.server === true, checks.database === true].filter(Boolean).length : null;
++  const jobsTotal = summary?.counts.deployments ?? deployments.length;
++  const jobsActive = summary?.counts.activeDeployments ?? deployments.filter((d) => d.active).length;
++  const highestQuota = usage?.quotaUsage?.length
++    ? usage.quotaUsage.reduce((a, b) => (b.percentUsed > a.percentUsed ? b : a))
++    : null;
++  const openIncidents = incidents.filter((i) => i.status === 'open');
++  const firing = alerts.filter((a) => a.enabled && a.triggered);
++  const now = checkedAt?.getTime() || 0;
++  const metricStale = !summary?.counts.latestMetricAt
++    || now - Date.parse(summary.counts.latestMetricAt) > 60 * 60000;
++
++  const plainSummary = (() => {
++    if (!health && !status) return 'Live server checks did not answer, so this room will not summarise system health. Record panels below still show your own records.';
++    const parts: string[] = [];
++    parts.push(checks.database === true
++      ? 'API and database checks pass at the last check.'
++      : 'The database check did not pass at the last check — treat storage readings as suspect.');
++    if (brainNames.length) {
++      parts.push(brainsEnabled === brainNames.length
++        ? `All ${brainNames.length} brains report enabled.`
++        : `${brainsEnabled} of ${brainNames.length} brains report enabled — deterministic fallbacks carry the rest, so answers may be plainer than usual.`);
++    }
++    if (openIncidents.length) parts.push(`${openIncidents.length} operator incident${openIncidents.length === 1 ? ' is' : 's are'} open.`);
++    if (firing.length) parts.push(`${firing.length} alert rule${firing.length === 1 ? ' is' : 's are'} firing at last evaluation.`);
++    if (!openIncidents.length && !firing.length) parts.push('No open operator incidents and no firing alert rules at last evaluation.');
++    if (metricStale) parts.push('Ingested service metrics are stale or absent — job gauges rest on records, not live samples.');
++    return parts.join(' ');
++  })();
++
++  const nextStep = openIncidents.length
++    ? `Next: work the open incident “${openIncidents[0].title}” — update it in Incidents as facts change.`
++    : firing.length
++      ? `Next: check the firing ${firing[0].metric} alert for ${firing[0].service} against a fresh metric sample.`
++      : metricStale
++        ? 'Next: ingest a fresh metric sample for a service, or record the release you just shipped.'
++        : 'Next: file an Engine Room snapshot to Docs, or review the highest quota-model bar in Limits.';
++
++  const filteredDeployments = useMemo(() => {
++    const q = search.trim().toLowerCase();
++    if (!q) return deployments;
++    return deployments.filter((d) => `${d.service} ${d.ref} ${d.environment} ${d.message}`.toLowerCase().includes(q));
++  }, [deployments, search]);
++  const shownDeployments = showAllJobs ? filteredDeployments : filteredDeployments.slice(0, 6);
++  const hiddenJobs = filteredDeployments.length - shownDeployments.length;
++
++  const createDeployment = () => act('deploy', async () => {
++    const r = await run<{ deployment: Deployment; note: string }>('deploy-create', {
++      service: depService.trim(), ref: depRef.trim(), environment: depEnv,
++    });
++    setDepRef('');
++    await load();
++    return `${r.deployment.service} @ ${r.deployment.ref} recorded for ${r.deployment.environment}. ${r.note}`;
++  });
++
++  const rollback = (d: Deployment) => act(`rollback-${d.id}`, async () => {
++    await run('deploy-rollback', { id: d.id });
++    setArmRollback(null);
++    await load();
++    return `${d.service} @ ${d.ref} is marked the current release record. Redeploy it in your own pipeline — Concord only tracks the record.`;
++  });
++
++  const ingestMetric = () => act('metrics', async () => {
++    const sample: Record<string, unknown> = { t: new Date().toISOString() };
++    if (metricCpu !== '') sample.cpu = Number(metricCpu);
++    if (metricMemory !== '') sample.memory = Number(metricMemory);
++    if (metricLatency !== '') sample.latencyMs = Number(metricLatency);
++    const r = await run<{ accepted: number; total: number }>('metrics-ingest', {
++      service: metricService.trim() || 'default', samples: [sample],
++    });
++    await load();
++    return `Metric sample accepted for ${metricService.trim() || 'default'} (${r.accepted} sample, ${r.total} stored). Alert evaluation can now use it as the latest snapshot.`;
++  });
++
++  const createAlert = () => act('alert', async () => {
++    await run('alert-create', {
++      metric: alertMetric, op: '>', threshold: Number(alertThreshold),
++      service: metricService.trim() || 'default', severity: 'warning',
++    });
++    setAlertThreshold('');
++    await load();
++    return `Alert rule recorded: ${alertMetric} > ${alertThreshold} for ${metricService.trim() || 'default'}. It fires only when evaluated against a metrics snapshot — no background pager is claimed.`;
++  });
++
++  const evaluateAlerts = () => act('evaluate', async () => {
++    const service = metricService.trim() || deployments[0]?.service || 'default';
++    const history = await run<{ current: Record<string, number> | null; basis?: string; note?: string }>(
++      'metrics-history', { service },
++    );
++    if (!history.current) {
++      throw new Error(`No ingested metrics for ${service} yet, so alerts cannot be evaluated. Ingest a sample first; nothing was marked firing or clear.`);
++    }
++    const snapshot: Record<string, number> = {};
++    for (const k of ['cpu', 'memory', 'requests', 'latencyMs', 'errorRate']) {
++      if (typeof history.current[k] === 'number') snapshot[k] = history.current[k];
++    }
++    const r = await run<{ firing: number; basis: string }>('alert-list', { metrics: snapshot });
++    await load();
++    return `Alerts evaluated against the latest ${service} sample: ${r.firing} firing. ${r.basis}`;
++  });
++
++  const createIncident = () => act('incident', async () => {
++    const r = await run<{ incident: Incident; note: string }>('incident-create', {
++      title: incidentTitle.trim(), severity: incidentSeverity, service: incidentService.trim(),
++    });
++    setIncidentTitle('');
++    await load();
++    return `Incident opened: “${r.incident.title}”. ${r.note}`;
++  });
++
++  const updateIncident = (incident: Incident, status: string) => act(`incident-${incident.id}`, async () => {
++    const r = await run<{ incident: Incident }>('incident-update', {
++      id: incident.id, status, note: incidentNote.trim(),
++    });
++    setIncidentNote('');
++    await load();
++    return `Incident “${r.incident.title}” is now ${r.incident.status}${r.incident.resolvedAt ? ` (resolved ${fmtDate(r.incident.resolvedAt)})` : ''}.`;
++  });
++
++  const attachDomain = () => act('domain', async () => {
++    const r = await run<{ domain: { host: string; verified: boolean } }>('domain-attach', { host: domainHost.trim() });
++    setDomainHost('');
++    await load();
++    return `${r.domain.host} attached as unverified. Verification needs the DNS TXT record from the console panel; SSL is not managed here and is not claimed.`;
++  });
++
++  const exportEngine = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('engine-export');
++    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = 'concord-platform-engine-room.json';
++    a.click();
++    URL.revokeObjectURL(url);
++    return 'Engine Room export downloaded. Env vars are excluded entirely; domain verification values and env names in audit targets are withheld.';
++  });
++
++  const importEngine = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ added: number; deduped: number; note: string }>('engine-import', { data: parsed });
++      await load();
++      return r.note;
++    });
++  };
++
++  const fileToDocs = () => act('docs', async () => {
++    const r = await run<{ deduped: boolean; note: string }>('engine-to-docs');
++    return r.note;
++  });
++
++  const slotSection = (title: string, slot: ReactNode, blurb: string) => slot ? (
++    <section aria-label={title} className="min-w-0 rounded-3xl border border-[#d8c9a3]/25 bg-[#0d2b23] p-3 sm:p-4">
++      <h3 className="font-serif text-2xl text-[#f3ead2]">{title}</h3>
++      <p className="mb-3 mt-1 text-sm leading-6 text-[#d8c9a3]/85">{blurb}</p>
++      {slot}
++    </section>
++  ) : null;
++
++  return (
++    <section aria-label="The Engine Room" className="min-w-0 rounded-[1.75rem] border-4 border-[#b8862f]/50 bg-[linear-gradient(180deg,#14532d,#0d2b23)] p-3 text-[#f3ead2] shadow-[0_18px_50px_rgba(0,0,0,.35)] sm:p-5">
++      <div className="flex flex-wrap items-start justify-between gap-3">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#d8c9a3]">Platform · aggregated, not per-server</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Engine Room</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#e8dcbc]">
++            Six gauges aggregated by system group. Freshness is per-reading: live checks carry their check
++            time, ingested metrics their sample time, and stale readings are hatched and labelled.
++          </p>
++        </div>
++        <div className="rounded-2xl border border-[#d8c9a3]/35 bg-black/25 px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {summary
++              ? `${summary.counts.deployments} deployment records · ${summary.counts.incidents.open} open incidents · ${summary.counts.firingAlerts} firing alerts`
++              : 'Record counts unavailable'}
++          </p>
++          <p className="mt-1 text-[#d8c9a3]">
++            {loading ? 'Checking…' : checkedAt
++              ? `Live checks at ${checkedAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })} — older is stale.`
++              : 'Not checked yet.'}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load()} disabled={loading}>
++            Recheck gauges
++          </button>
++        </div>
++      </div>
++
++      <p role="status" className="mt-4 rounded-2xl border border-[#d8c9a3]/35 bg-[#f7f0df] px-4 py-3 text-sm font-medium leading-6 text-[#21352c]">
++        {plainSummary}
++      </p>
++      {(statusError || healthError || recordsError) && (
++        <p role="alert" className="mt-3 rounded-xl border border-amber-300/50 bg-amber-950/60 px-4 py-3 text-sm leading-6 text-amber-100">
++          {[statusError, healthError, recordsError].filter(Boolean).join(' ')}
++        </p>
++      )}
++      {notice && <p role="status" className="mt-3 rounded-xl border border-emerald-300/40 bg-emerald-950/60 px-4 py-3 text-sm leading-6">{notice}</p>}
++      {actionError && <p role="alert" className="mt-3 rounded-xl border border-red-300/50 bg-red-950/70 px-4 py-3 text-sm leading-6">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Engine Room rooms">
++        {ENGINE_ROOMS.map((r) => (
++          <button
++            key={r.id}
++            type="button"
++            role="tab"
++            aria-selected={room === r.id}
++            title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
++              room === r.id
++                ? 'border-amber-400 bg-amber-400 text-[#21352c]'
++                : 'border-[#d8c9a3]/50 bg-black/25 text-[#f3ead2] hover:bg-white/15'
++            }`}
++          >
++            {r.label}
++            {r.id === 'incidents' && openIncidents.length > 0 ? ` (${openIncidents.length} open)` : ''}
++          </button>
++        ))}
++        <label className="min-w-[220px] flex-1 sm:max-w-sm">
++          <span className="sr-only">Search deployment records</span>
++          <input aria-label="Search deployment records" className={inputCls} value={search}
++            onChange={(e) => setSearch(e.target.value)} placeholder="Search deployment records…" />
++        </label>
++      </div>
++
++      {room === 'health' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
++          <div>
++            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++              <Gauge group="Traffic" title="API" min={0} max={1440}
++                value={uptimeSec == null ? null : Math.min(1440, uptimeSec / 60)}
++                printed={uptimeSec == null ? 'No reading' : uptimeLabel(uptimeSec)}
++                detail={`Process uptime on a 0–24h dial${uptimeSec != null && uptimeSec > 86400 ? ' (needle capped at 24h; printed value is exact)' : ''}. Version ${String(status?.version || health?.version || 'not reported')}.`}
++                source="Source /api/status + /health" stale={!status && !health} />
++              <Gauge group="Execution" title="Workers" min={0} max={Math.max(1, brainNames.length)}
++                value={brainNames.length ? brainsEnabled : null}
++                printed={brainNames.length ? `${brainsEnabled} of ${brainNames.length} brains` : 'No reading'}
++                detail={brainNames.length
++                  ? brainNames.map((n) => `${n} ${brains[n]?.enabled ? 'enabled' : 'off'}`).join(' · ')
++                  : 'Brain availability was not in the health response.'}
++                source="Source /health checks.brains" stale={!health || !brainNames.length}
++                danger={brainNames.length > 0 && brainsEnabled === 0} />
++              <Gauge group="Data" title="Database" min={0} max={2}
++                value={dbChecksPassed}
++                printed={dbChecksPassed == null ? 'No reading' : `${dbChecksPassed} of 2 checks`}
++                detail={`Server + database liveness checks. Postgres: ${String((checks.postgres as { status?: string } | undefined)?.status || 'not reported')}; Redis: ${String((checks.redis as { status?: string } | undefined)?.status || 'not reported')}; save failures ${String(checks.saveFailures ?? 'not reported')}. Heap ${memory.heapUsedPct != null ? `${memory.heapUsedPct}% of limit` : 'not reported'}.`}
++                source="Source /health checks" stale={!health}
++                danger={health != null && checks.database !== true} />
++              <Gauge group="Data" title="Storage" min={0} max={storageScale}
++                value={dtuCount}
++                printed={dtuCount == null ? 'No reading' : `${dtuCount} DTUs`}
++                detail={`Record count on a 0–${storageScale} display scale — a dial scale, not a capacity limit; no storage capacity is claimed. Wrappers ${counts.wrappers ?? '—'}, layers ${counts.layers ?? '—'}, events ${counts.events ?? '—'}.`}
++                source="Source /api/status counts" stale={!status} />
++              <Gauge group="Execution" title="Jobs" min={0} max={Math.max(1, jobsTotal)}
++                value={summary ? jobsActive : null}
++                printed={summary ? `${jobsActive} active of ${jobsTotal}` : 'No reading'}
++                detail={summary
++                  ? `Active deployment records of all records you filed. Record-only: Concord does not run these jobs. Latest metric sample ${ageLabel(summary.counts.latestMetricAt, now)}.`
++                  : 'Deployment record summary unavailable.'}
++                source="Source your platform records" stale={!summary || metricStale} />
++              <Gauge group="Limits" title="Limits" min={0} max={100}
++                value={highestQuota ? highestQuota.percentUsed : null}
++                printed={highestQuota ? `${highestQuota.percentUsed}%` : 'No reading'}
++                detail={highestQuota
++                  ? `Highest quota-model bar: ${highestQuota.label} on the ${usage?.plan} model. A stated model, not a bill; capacity does not reset on a date.`
++                  : 'Usage model unavailable.'}
++                source="Source usage-summary model" stale={!usage}
++                danger={(highestQuota?.percentUsed || 0) >= 90} />
++            </div>
++            <p className="mt-3 text-sm text-[#d8c9a3]">
++              Aggregated by system group — Traffic / Execution / Data — never one gauge per server.
++              Status from real checks only; stale readings are labelled.
++            </p>
++            <div className="mt-4 space-y-4">
++              {slotSection('Nerve Center & empirical gates — preserved', healthSlot,
++                'Beacon/strategy/hypothesis and math/units/constants panels keep their existing data paths under the gauge wall.')}
++            </div>
++          </div>
++          <aside className="min-w-0 space-y-4">
++            <div className={card}>
++              <h3 className="font-serif text-xl">Incidents</h3>
++              {incidents.length === 0 ? (
++                <p className="mt-2 text-sm leading-6">No operator incidents recorded. Firing alerts do not auto-open one — opening an incident is your judgement call.</p>
++              ) : (
++                <ul className="mt-2 space-y-2 text-sm leading-6">
++                  {incidents.slice(0, 5).map((i) => (
++                    <li key={i.id} className={i.status === 'open' ? 'text-red-200' : ''}>
++                      <strong>{i.status}</strong> · {i.title} <span className="text-[#d8c9a3]">({fmtDate(i.openedAt)})</span>
++                    </li>
++                  ))}
++                </ul>
++              )}
++              <button type="button" className={`${btn} mt-3`} onClick={() => setRoom('incidents')}>
++                Review incidents
++              </button>
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Limits in plain words</h3>
++              {usage ? (
++                <ul className="mt-2 space-y-3 text-sm">
++                  {usage.quotaUsage.map((q) => (
++                    <li key={q.label}>
++                      <div className="flex justify-between gap-2">
++                        <span>{q.label}</span><strong>{q.percentUsed}%</strong>
++                      </div>
++                      <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-black/40" aria-hidden>
++                        <div className={`h-full ${q.percentUsed >= 90 ? 'bg-red-400' : 'bg-amber-400'}`}
++                          style={{ width: `${Math.min(100, q.percentUsed)}%` }} />
++                      </div>
++                    </li>
++                  ))}
++                </ul>
++              ) : <p className="mt-2 text-sm">Usage model unavailable — no bars invented.</p>}
++              <p className="mt-2 text-xs leading-5 text-[#d8c9a3]">
++                {usage?.plan} plan model allowances. Not a bill; no reset date is claimed for capacity.
++              </p>
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Jobs aggregate</h3>
++              <p className="mt-2 text-sm leading-6">
++                {jobsActive} active · {Math.max(0, jobsTotal - jobsActive)} superseded or non-production ·{' '}
++                {firing.length} firing alert{firing.length === 1 ? '' : 's'} at last evaluation.
++                Counts are deployment <em>records</em> — running/queued/failed job states are not claimed
++                because Concord does not run these jobs.
++              </p>
++              {hiddenJobs > 0 && search.trim() === '' && (
++                <p className="mt-1 text-sm text-[#d8c9a3]">+{hiddenJobs} more records — search to narrow.</p>
++              )}
++              <button type="button" className={`${btn} mt-3`} onClick={() => setRoom('jobs')}>
++                Open job records
++              </button>
++            </div>
++          </aside>
++        </div>
++      )}
++
++      {room === 'jobs' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Deployment records</h3>
++              <p className="mt-1 text-sm leading-6 text-[#e8dcbc]">
++                Record-only release entries: Concord does not build, host, or run these services.
++                “Active” marks the current record for a service/environment; rollback only moves that mark —
++                redeploy in your own pipeline.
++              </p>
++              {search.trim() && (
++                <p className="mt-2 text-sm">Search shows {filteredDeployments.length} of {deployments.length} deployment records.</p>
++              )}
++              {filteredDeployments.length === 0 ? (
++                <p className="mt-4 rounded-xl bg-black/25 px-4 py-5 text-sm leading-6">
++                  {deployments.length === 0
++                    ? 'No deployment records yet. Record a release you shipped and it will hang here with its ref and environment — nothing is simulated to fill the board.'
++                    : 'No deployment records match that search.'}
++                </p>
++              ) : (
++                <ul className="mt-4 space-y-3">
++                  {shownDeployments.map((d) => (
++                    <li key={d.id} className="rounded-xl border border-[#d8c9a3]/25 bg-black/25 p-4">
++                      <div className="flex flex-wrap items-start justify-between gap-3">
++                        <div className="min-w-0">
++                          <p className="break-words font-bold">
++                            {d.service} @ {d.ref}{' '}
++                            <span className={d.active ? 'text-amber-300' : 'text-[#d8c9a3]'}>
++                              {d.active ? '· active record' : '· superseded record'}
++                            </span>
++                          </p>
++                          <p className="mt-1 text-sm text-[#e8dcbc]">
++                            {d.environment} · status {d.status} · recorded {fmtDate(d.createdAt)}
++                            {d.buildSeconds != null ? ` · build ${d.buildSeconds}s as reported by your CI` : ' · build time not reported'}
++                            {d.rolledBack ? ' · rolled-back mark' : ''}
++                          </p>
++                          <p className="mt-1 break-words text-sm">{d.message}</p>
++                        </div>
++                        {!d.active && (armRollback === d.id ? (
++                          <div className="flex flex-wrap gap-2">
++                            <button type="button" aria-label={`Confirm mark ${d.service} ${d.ref} current`}
++                              className="inline-flex min-h-11 items-center rounded-lg bg-amber-400 px-3 py-2 text-sm font-bold text-[#21352c] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:opacity-50"
++                              disabled={busy === `rollback-${d.id}`} onClick={() => void rollback(d)}>
++                              Confirm mark current
++                            </button>
++                            <button type="button" className={btn} onClick={() => setArmRollback(null)}>Keep current</button>
++                          </div>
++                        ) : (
++                          <button type="button" aria-label={`Mark ${d.service} ${d.ref} as current release record`}
++                            className={btn} onClick={() => setArmRollback(d.id)}>
++                            Mark current (rollback record)
++                          </button>
++                        ))}
++                      </div>
++                      {armRollback === d.id && (
++                        <p className="mt-2 text-sm text-amber-100">
++                          This only moves the current-release mark in Concord. It does not redeploy anything —
++                          run the rollback in your own pipeline.
++                        </p>
++                      )}
++                    </li>
++                  ))}
++                </ul>
++              )}
++              {hiddenJobs > 0 && (
++                <button type="button" className={`${btn} mt-3`} onClick={() => setShowAllJobs(true)}>
++                  +{hiddenJobs} more — show all records
++                </button>
++              )}
++              {showAllJobs && filteredDeployments.length > 6 && (
++                <button type="button" className={`${btn} mt-3`} onClick={() => setShowAllJobs(false)}>
++                  Show fewer records
++                </button>
++              )}
++            </div>
++            <aside className="space-y-4">
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void createDeployment(); }}>
++                <h3 className="font-serif text-xl">Record a release</h3>
++                <div className="mt-3 grid gap-3">
++                  <label><span className={labelCls}>Service</span>
++                    <input aria-label="Deployment service" className={inputCls} value={depService}
++                      onChange={(e) => setDepService(e.target.value)} placeholder="e.g. TEST-api" required /></label>
++                  <label><span className={labelCls}>Ref / version</span>
++                    <input aria-label="Deployment ref" className={inputCls} value={depRef}
++                      onChange={(e) => setDepRef(e.target.value)} placeholder="e.g. v1.2.3" required /></label>
++                  <label><span className={labelCls}>Environment</span>
++                    <select aria-label="Deployment environment" className={`${inputCls} min-h-11`} value={depEnv}
++                      onChange={(e) => setDepEnv(e.target.value)}>
++                      <option value="production">production</option>
++                      <option value="preview">preview</option>
++                      <option value="development">development</option>
++                    </select></label>
++                  <button type="submit" className={btn} disabled={busy === 'deploy'}>
++                    {busy === 'deploy' ? 'Recording…' : 'Record release (record-only)'}
++                  </button>
++                </div>
++              </form>
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void ingestMetric(); }}>
++                <h3 className="font-serif text-xl">Ingest a metric sample</h3>
++                <p className="mt-1 text-sm leading-6">
++                  Samples you report from your service/agent. Latest sample:{' '}
++                  {summary?.counts.latestMetricAt ? `${fmtDate(summary.counts.latestMetricAt)} (${ageLabel(summary.counts.latestMetricAt, now)})` : 'none yet — gauges resting on samples are stale until one lands.'}
++                </p>
++                <div className="mt-3 grid gap-3">
++                  <label><span className={labelCls}>Service</span>
++                    <input aria-label="Metric service" className={inputCls} value={metricService}
++                      onChange={(e) => setMetricService(e.target.value)} placeholder="e.g. TEST-api" /></label>
++                  <div className="grid grid-cols-3 gap-2">
++                    <label><span className={labelCls}>CPU %</span>
++                      <input aria-label="Metric CPU percent" className={inputCls} inputMode="decimal" value={metricCpu}
++                        onChange={(e) => setMetricCpu(e.target.value)} placeholder="42" /></label>
++                    <label><span className={labelCls}>Memory %</span>
++                      <input aria-label="Metric memory percent" className={inputCls} inputMode="decimal" value={metricMemory}
++                        onChange={(e) => setMetricMemory(e.target.value)} placeholder="55" /></label>
++                    <label><span className={labelCls}>Latency ms</span>
++                      <input aria-label="Metric latency milliseconds" className={inputCls} inputMode="decimal" value={metricLatency}
++                        onChange={(e) => setMetricLatency(e.target.value)} placeholder="180" /></label>
++                  </div>
++                  <button type="submit" className={btn} disabled={busy === 'metrics'}>
++                    {busy === 'metrics' ? 'Ingesting…' : 'Ingest sample'}
++                  </button>
++                </div>
++              </form>
++              <div className={card}>
++                <h3 className="font-serif text-xl">Alert rules</h3>
++                {alertBasis && <p className="mt-1 text-xs leading-5 text-[#d8c9a3]">{alertBasis}</p>}
++                {alerts.length === 0 ? (
++                  <p className="mt-2 text-sm leading-6">No alert rules recorded. A rule fires only when evaluated against an ingested snapshot.</p>
++                ) : (
++                  <ul className="mt-2 space-y-2 text-sm leading-6">
++                    {alerts.map((a) => (
++                      <li key={a.id} className={a.enabled && a.triggered ? 'text-red-200' : ''}>
++                        <strong>{a.enabled && a.triggered ? 'FIRING' : 'watching'}</strong> · {a.service} {a.metric} {a.op} {a.threshold}
++                        {' '}· last evaluated {a.lastEvaluatedAt ? fmtDate(a.lastEvaluatedAt) : 'never'}
++                      </li>
++                    ))}
++                  </ul>
++                )}
++                <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); void createAlert(); }}>
++                  <div className="grid grid-cols-2 gap-2">
++                    <label><span className={labelCls}>Metric</span>
++                      <select aria-label="Alert metric" className={`${inputCls} min-h-11`} value={alertMetric}
++                        onChange={(e) => setAlertMetric(e.target.value)}>
++                        <option value="cpu">cpu</option>
++                        <option value="memory">memory</option>
++                        <option value="latencyMs">latencyMs</option>
++                        <option value="errorRate">errorRate</option>
++                        <option value="requests">requests</option>
++                      </select></label>
++                    <label><span className={labelCls}>Threshold (&gt;)</span>
++                      <input aria-label="Alert threshold" className={inputCls} inputMode="decimal" value={alertThreshold}
++                        onChange={(e) => setAlertThreshold(e.target.value)} placeholder="90" required /></label>
++                  </div>
++                  <button type="submit" className={btn} disabled={busy === 'alert'}>Record alert rule</button>
++                </form>
++                <button type="button" className={`${btn} mt-2 w-full`} disabled={busy === 'evaluate'}
++                  onClick={() => void evaluateAlerts()}>
++                  {busy === 'evaluate' ? 'Evaluating…' : 'Evaluate alerts on latest sample'}
++                </button>
++              </div>
++            </aside>
++          </div>
++          {slotSection('Pipeline & platform console — preserved', jobsSlot,
++            'Autogen pipeline monitor plus deploy/metrics/config/domains/alerts/cost/audit console keep their existing records and actions. Env secret values stay masked there; reveal flows are not used by this board.')}
++        </div>
++      )}
++
++      {room === 'storage' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid gap-4 xl:grid-cols-3">
++            <div className={card}>
++              <h3 className="font-serif text-xl">Record counts</h3>
++              {status ? (
++                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-6">
++                  <dt className="font-semibold">DTUs</dt><dd>{counts.dtus ?? 'not reported'}</dd>
++                  <dt className="font-semibold">Wrappers</dt><dd>{counts.wrappers ?? 'not reported'}</dd>
++                  <dt className="font-semibold">Layers</dt><dd>{counts.layers ?? 'not reported'}</dd>
++                  <dt className="font-semibold">Personas</dt><dd>{counts.personas ?? 'not reported'}</dd>
++                  <dt className="font-semibold">Events</dt><dd>{counts.events ?? 'not reported'}</dd>
++                  <dt className="font-semibold">Emergents</dt><dd>{counts.emergents ?? 'not reported'}</dd>
++                </dl>
++              ) : <p className="mt-2 text-sm">Status check unavailable — counts are not remembered or invented.</p>}
++              <p className="mt-2 text-xs leading-5 text-[#d8c9a3]">
++                Counts only. No disk capacity, region, or reset date is reported by this substrate, so none is shown.
++              </p>
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Custom domains</h3>
++              {domains.length === 0 ? (
++                <p className="mt-2 text-sm leading-6">No domains attached on your records.</p>
++              ) : (
++                <ul className="mt-2 space-y-2 text-sm leading-6">
++                  {domains.map((d) => (
++                    <li key={d.id}>
++                      <strong>{d.host}</strong> · {d.verified ? 'DNS verified' : 'unverified'} · SSL {d.sslStatus || 'not managed'}
++                    </li>
++                  ))}
++                </ul>
++              )}
++              <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); void attachDomain(); }}>
++                <label><span className={labelCls}>Domain host</span>
++                  <input aria-label="Domain host" className={inputCls} value={domainHost}
++                    onChange={(e) => setDomainHost(e.target.value)} placeholder="e.g. app.example.com" required /></label>
++                <button type="submit" className={btn} disabled={busy === 'domain'}>Attach domain (unverified)</button>
++              </form>
++              <p className="mt-2 text-xs leading-5 text-[#d8c9a3]">
++                Verification is a real DNS TXT lookup in the console; a failed lookup stays unverified with the reason named.
++              </p>
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Env metadata</h3>
++              <p className="mt-1 text-sm leading-6">
++                {envVars.length} env var{envVars.length === 1 ? '' : 's'} · {envVars.filter((v) => v.secret).length} secret.
++                Names, targets, and secret flags only — values are stripped before rendering and never exported.
++              </p>
++              {envVars.length === 0 ? (
++                <p className="mt-2 text-sm">No env vars on your records. Manage them in the preserved console under Jobs.</p>
++              ) : (
++                <ul className="mt-2 space-y-1 text-sm leading-6">
++                  {envVars.map((v) => (
++                    <li key={v.id}><code>{v.key}</code> · {v.secret ? 'secret (value withheld)' : 'config'} · {v.targets.join(', ')}</li>
++                  ))}
++                </ul>
++              )}
++            </div>
++          </div>
++          {slotSection('Platform tooling reference — preserved', storageSlot,
++            'External platform-engineering reference feed with its cached-results labelling; unavailable stays plain.')}
++        </div>
++      )}
++
++      {room === 'limits' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++            <div className={card}>
++              <div className="flex flex-wrap items-center justify-between gap-3">
++                <h3 className="font-serif text-2xl">Quota model in plain words</h3>
++                <label>
++                  <span className="sr-only">Model plan assumption</span>
++                  <select aria-label="Model plan assumption" className={`${inputCls} min-h-11`} value={plan}
++                    onChange={(e) => { setPlan(e.target.value); void load(e.target.value); }}>
++                    <option value="hobby">hobby model</option>
++                    <option value="pro">pro model</option>
++                    <option value="enterprise">enterprise model</option>
++                  </select>
++                </label>
++              </div>
++              {usage ? (
++                <>
++                  <ul className="mt-4 space-y-4">
++                    {usage.lineItems.map((item) => {
++                      const pct = usage.quotaUsage.find((q) => q.label === item.label)?.percentUsed ?? 0;
++                      return (
++                        <li key={item.label}>
++                          <div className="flex flex-wrap justify-between gap-2 text-sm">
++                            <strong>{item.label}</strong>
++                            <span>{item.used} used of {item.included} included · {pct}%{item.overage > 0 ? ` · ${item.overage} over the model allowance` : ''}</span>
++                          </div>
++                          <div className="mt-1 h-3 overflow-hidden rounded-full bg-black/40" aria-hidden>
++                            <div className={`h-full ${pct >= 90 ? 'bg-red-400' : 'bg-amber-400'}`}
++                              style={{ width: `${Math.min(100, pct)}%` }} />
++                          </div>
++                        </li>
++                      );
++                    })}
++                  </ul>
++                  <details className="mt-4 rounded-xl border border-[#d8c9a3]/30 bg-black/25 p-3 text-sm leading-6">
++                    <summary className="min-h-11 cursor-pointer font-semibold">Basis: model, not a bill</summary>
++                    <p className="mt-2">{usage.basis}</p>
++                  </details>
++                </>
++              ) : <p className="mt-3 text-sm">Usage model unavailable — no bars or allowances invented.</p>}
++            </div>
++            <aside className={card}>
++              <h3 className="font-serif text-xl">What counts toward it</h3>
++              <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-6">
++                <li>Build minutes: only build seconds you reported on deployment records.</li>
++                <li>Bandwidth: only GB in metric samples you ingested.</li>
++                <li>Deployments and domains: your record counts.</li>
++                <li>Nothing here charges you; dollar model estimates are deliberately not shown as amounts owed.</li>
++                <li>Capacity allowances do not reset on Jan 1 or any date in this model.</li>
++              </ul>
++            </aside>
++          </div>
++          {slotSection('Scope controls — preserved', limitsSlot,
++            'Global/Local/Marketplace scope controls keep their existing behaviour under the quota model.')}
++        </div>
++      )}
++
++      {room === 'incidents' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Incident timeline</h3>
++              <p className="mt-1 text-sm leading-6">
++                {summary
++                  ? `${summary.counts.incidents.open} open · ${summary.counts.incidents.watching} watching · ${summary.counts.incidents.resolved} resolved of ${summary.counts.incidents.total} operator-recorded incidents.`
++                  : 'Incident counts unavailable.'}{' '}
++                Firing alerts ({firing.length} at last evaluation) do not auto-open incidents.
++              </p>
++              {incidents.length === 0 ? (
++                <p className="mt-4 rounded-xl bg-black/25 px-4 py-5 text-sm leading-6">
++                  No incidents recorded. When something needs attention, open one with the amber action —
++                  it records your judgement and timeline; it does not page anyone or change a service.
++                </p>
++              ) : (
++                <ul className="mt-4 space-y-3">
++                  {incidents.map((incident) => (
++                    <li key={incident.id} className={`rounded-xl border p-4 ${incident.status === 'open' ? 'border-red-400/60 bg-red-950/40' : 'border-[#d8c9a3]/25 bg-black/25'}`}>
++                      <p className="break-words font-bold">
++                        {incident.title}{' '}
++                        <span className={incident.status === 'open' ? 'text-red-300' : 'text-[#d8c9a3]'}>
++                          · {incident.status} · {incident.severity}{incident.service ? ` · ${incident.service}` : ''}
++                        </span>
++                      </p>
++                      <p className="mt-1 text-sm text-[#e8dcbc]">
++                        Opened {fmtDate(incident.openedAt)} · updated {fmtDate(incident.updatedAt)}
++                        {incident.resolvedAt ? ` · resolved ${fmtDate(incident.resolvedAt)}` : ''}
++                      </p>
++                      {incident.notes.length > 0 && (
++                        <ul className="mt-2 space-y-1 text-sm leading-6">
++                          {incident.notes.map((n, i) => (
++                            <li key={i}><span className="text-[#d8c9a3]">{fmtDate(n.at)} —</span> {n.text}</li>
++                          ))}
++                        </ul>
++                      )}
++                      {incident.status !== 'resolved' && (
++                        <div className="mt-3 flex flex-wrap gap-2">
++                          {incident.status === 'open' && (
++                            <button type="button" aria-label={`Watch incident ${incident.title}`} className={btn}
++                              disabled={busy === `incident-${incident.id}`}
++                              onClick={() => void updateIncident(incident, 'watching')}>
++                              Move to watching
++                            </button>
++                          )}
++                          {incident.status === 'watching' && (
++                            <button type="button" aria-label={`Reopen incident ${incident.title}`} className={btn}
++                              disabled={busy === `incident-${incident.id}`}
++                              onClick={() => void updateIncident(incident, 'open')}>
++                              Reopen
++                            </button>
++                          )}
++                          <button type="button" aria-label={`Resolve incident ${incident.title}`} className={btn}
++                            disabled={busy === `incident-${incident.id}`}
++                            onClick={() => void updateIncident(incident, 'resolved')}>
++                            Resolve with note below
++                          </button>
++                        </div>
++                      )}
++                    </li>
++                  ))}
++                </ul>
++              )}
++              <label className="mt-4 block">
++                <span className={labelCls}>Note for the next incident update</span>
++                <input aria-label="Incident update note" className={inputCls} value={incidentNote}
++                  onChange={(e) => setIncidentNote(e.target.value)}
++                  placeholder="e.g. Queue draining, watching error rate" />
++              </label>
++              {summary && summary.recentAudit.length > 0 && (
++                <div className="mt-5">
++                  <h4 className="font-serif text-lg">Recent audit entries</h4>
++                  <ul className="mt-2 space-y-1 text-sm leading-6">
++                    {summary.recentAudit.map((e) => (
++                      <li key={e.id}><span className="text-[#d8c9a3]">{fmtDate(e.at)} —</span> {e.action} {e.target}</li>
++                    ))}
++                  </ul>
++                </div>
++              )}
++            </div>
++            <aside className="space-y-4">
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void createIncident(); }}>
++                <h3 className="font-serif text-xl">Open an incident</h3>
++                <div className="mt-3 grid gap-3">
++                  <label><span className={labelCls}>Title</span>
++                    <input id="engine-incident-title" aria-label="Incident title" className={inputCls}
++                      value={incidentTitle} onChange={(e) => setIncidentTitle(e.target.value)}
++                      placeholder="e.g. TEST export queue delayed" required /></label>
++                  <label><span className={labelCls}>Severity</span>
++                    <select aria-label="Incident severity" className={`${inputCls} min-h-11`} value={incidentSeverity}
++                      onChange={(e) => setIncidentSeverity(e.target.value)}>
++                      <option value="info">info</option>
++                      <option value="warning">warning</option>
++                      <option value="critical">critical</option>
++                    </select></label>
++                  <label><span className={labelCls}>Service (optional)</span>
++                    <input aria-label="Incident service" className={inputCls} value={incidentService}
++                      onChange={(e) => setIncidentService(e.target.value)} placeholder="e.g. TEST-api" /></label>
++                  <button type="submit" disabled={busy === 'incident'}
++                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-[#21352c] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:opacity-50">
++                    {busy === 'incident' ? 'Opening…' : 'Open incident'}
++                  </button>
++                  <p className="text-xs leading-5 text-[#d8c9a3]">
++                    Sole amber action in the room. Records your judgement and timeline; pages nobody.
++                  </p>
++                </div>
++              </form>
++              <div className={card}>
++                <h3 className="font-serif text-xl">Snapshot and takeout</h3>
++                <p className="mt-2 text-sm leading-6">
++                  File a non-secret Engine Room snapshot to Docs, or export/import records.
++                  Env vars are excluded entirely from exports.
++                </p>
++                <div className="mt-3 grid gap-2">
++                  <button type="button" className={btn} disabled={busy === 'docs'} onClick={() => void fileToDocs()}>
++                    {busy === 'docs' ? 'Filing…' : 'File snapshot to Docs'}
++                  </button>
++                  <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportEngine()}>
++                    {busy === 'export' ? 'Exporting…' : 'Export records (no env secrets)'}
++                  </button>
++                  <button type="button" className={btn} disabled={busy === 'import'} onClick={() => importRef.current?.click()}>
++                    {busy === 'import' ? 'Importing…' : 'Import Engine Room export'}
++                  </button>
++                  <input ref={importRef} type="file" accept="application/json,.json"
++                    aria-label="Import Engine Room export file" className="sr-only"
++                    onChange={(e) => {
++                      const file = e.target.files?.[0];
++                      e.target.value = '';
++                      if (file) void importEngine(file);
++                    }} />
++                </div>
++              </div>
++            </aside>
++          </div>
++          {slotSection('Analysis & live events — preserved', incidentsSlot,
++            'SLA, capacity, incident-timeline and dependency analyses over supplied data with basis, plus the realtime event stream. Correlations are not causes.')}
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d8c9a3]/35 bg-black/35 px-4 py-3">
++        <p className="text-sm font-semibold leading-6">{nextStep}</p>
++        <div className="flex flex-wrap gap-2">
++          <button type="button"
++            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-[#21352c] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
++            onClick={() => {
++              setRoom('incidents');
++              window.setTimeout(() => document.getElementById('engine-incident-title')?.focus(), 60);
++            }}>
++            Open incident
++          </button>
++          <nav aria-label="Engine Room ecosystem" className="flex flex-wrap gap-2 text-sm">
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#d8c9a3]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/analytics">
++              Analyse in Analytics · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#d8c9a3]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/docs">
++              Runbook in Docs · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#d8c9a3]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/calendar">
++              Maintenance in Calendar · link only
++            </Link>
++          </nav>
++        </div>
++      </div>
++      {summary && (
++        <details className="mt-3 rounded-xl border border-[#d8c9a3]/30 bg-black/25 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this Engine Room</summary>
++          <p className="mt-2">{summary.basis}</p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/platform-a11y-bundle.test.tsx b/concord-frontend/tests/platform-a11y-bundle.test.tsx
+index 254f95152d..b39ca953f8 100644
+--- a/concord-frontend/tests/platform-a11y-bundle.test.tsx
++++ b/concord-frontend/tests/platform-a11y-bundle.test.tsx
+@@ -118,6 +118,8 @@ describe('FIX-platform-008 — platform a11y bundle', () => {
+         i = j + tag.length;
+       }
+     }
+-    expect(count).toBe(14);
++    // 14 pre-Engine-Room selects + 4 EngineRoomBoard selects
++    // (environment, alert metric, model plan, incident severity).
++    expect(count).toBe(18);
+   });
+ });
+diff --git a/concord-frontend/tests/platform-engine-room-board.test.tsx b/concord-frontend/tests/platform-engine-room-board.test.tsx
+new file mode 100644
+index 0000000000..a9cd675ba9
+--- /dev/null
++++ b/concord-frontend/tests/platform-engine-room-board.test.tsx
+@@ -0,0 +1,183 @@
++/**
++ * The Engine Room board: gauges from real check shapes with per-reading
++ * freshness, plain summary never all-normal over open incidents/down
++ * brains, record-only deployments, quota model not a bill, incident
++ * lifecycle, env values stripped.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const csrfFetchMock = vi.hoisted(() => vi.fn());
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/csrf-fetch', () => ({ csrfFetch: (...a: unknown[]) => csrfFetchMock(...a) }));
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
++    React.createElement('a', { href, className }, children),
++}));
++
++import { EngineRoomBoard } from '@/components/platform/EngineRoomBoard';
++
++function res(body: unknown, status = 200) {
++  return { ok: status >= 200 && status < 300, status, json: async () => body };
++}
++
++const summary = {
++  basis: 'Aggregated from your own platform records. Deployments are record-only. Usage quotas are a stated plan model, not a bill. Env secret values are never shown. Freshness is per-reading; stale labelled.',
++  counts: {
++    deployments: 2, activeDeployments: 1, domains: 1, verifiedDomains: 0,
++    envVars: 1, secretEnvVars: 1, alerts: 1, firingAlerts: 1, channels: 0,
++    metricServices: 1, metricPoints: 2, latestMetricAt: new Date().toISOString(),
++    incidents: { total: 1, open: 1, watching: 0, resolved: 0 }, auditEntries: 3,
++  },
++  recentDeployments: [],
++  recentIncidents: [],
++  recentAudit: [{ id: 'a1', action: 'incident.open', target: 'TEST export delay', at: new Date().toISOString() }],
++};
++const deployments = [
++  { id: 'd2', service: 'TEST-api', ref: 'v2', environment: 'production', sha: null, message: 'Release v2', status: 'recorded', buildSeconds: 60, active: true, createdAt: new Date().toISOString() },
++  { id: 'd1', service: 'TEST-api', ref: 'v1', environment: 'production', sha: null, message: 'Release v1', status: 'recorded', buildSeconds: 120, active: false, createdAt: new Date().toISOString() },
++];
++let incidents = [
++  { id: 'i1', title: 'TEST export delay', severity: 'warning', service: 'TEST-api', status: 'open', openedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), resolvedAt: null, notes: [] },
++];
++
++function install() {
++  incidents = [
++    { id: 'i1', title: 'TEST export delay', severity: 'warning', service: 'TEST-api', status: 'open', openedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), resolvedAt: null, notes: [] },
++  ];
++  csrfFetchMock.mockImplementation(async (url: string) => {
++    if (url === '/api/status') return res({ ok: true, version: '1.0.0', uptime: 7200, counts: { dtus: 18, wrappers: 0, layers: 0, personas: 0, events: 9, emergents: 3 } });
++    if (url === '/api/health') return res({
++      status: 'healthy', version: '1.0.0', uptime: 7200,
++      checks: {
++        server: true, database: true, saveFailures: 0,
++        memoryMB: { heapUsedPct: 24.5 },
++        postgres: { status: 'sqlite-primary' }, redis: { status: 'in-memory-fallback' },
++        brains: { conscious: { enabled: false }, utility: { enabled: true } },
++      },
++    });
++    return res({ ok: false }, 404);
++  });
++  lensRunMock.mockImplementation(async (spec: { action: string; input?: Record<string, unknown> }) => {
++    const ok = (result: unknown) => ({ data: { ok: true, result, error: null } });
++    switch (spec.action) {
++      case 'engine-summary': return ok(summary);
++      case 'deploy-list': return ok({ deployments, services: ['TEST-api'], count: 2 });
++      case 'incident-list': return ok({ incidents, counts: { total: incidents.length, open: incidents.filter((i) => i.status === 'open').length, watching: 0, resolved: incidents.filter((i) => i.status === 'resolved').length } });
++      case 'incident-create': {
++        const incident = { id: 'i2', title: String(spec.input?.title), severity: 'warning', service: null, status: 'open', openedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), resolvedAt: null, notes: [] };
++        incidents = [incident, ...incidents];
++        return ok({ incident, note: 'Operator-recorded incident.' });
++      }
++      case 'incident-update': {
++        incidents = incidents.map((i) => i.id === spec.input?.id
++          ? { ...i, status: String(spec.input?.status), resolvedAt: spec.input?.status === 'resolved' ? new Date().toISOString() : null, notes: spec.input?.note ? [...i.notes, { at: new Date().toISOString(), text: String(spec.input.note) }] : i.notes }
++          : i);
++        return ok({ incident: incidents.find((i) => i.id === spec.input?.id) });
++      }
++      case 'alert-list': return ok({
++        alerts: [{ id: 'al1', metric: 'cpu', op: '>', threshold: 90, service: 'TEST-api', severity: 'critical', enabled: true, triggered: true, lastEvaluatedAt: new Date().toISOString() }],
++        firing: 1, basis: 'Alert rules evaluated against the supplied metrics snapshot (cpu).',
++      });
++      case 'usage-summary': return ok({
++        plan: spec.input?.plan || 'pro',
++        lineItems: [
++          { label: 'Build minutes', used: 3, included: 24000, overage: 0 },
++          { label: 'Deployments', used: 2, included: 1000, overage: 0 },
++        ],
++        quotaUsage: [
++          { label: 'Build minutes', percentUsed: 0 },
++          { label: 'Deployments', percentUsed: 0.2 },
++        ],
++        counts: { deployments: 2, domains: 1, envVars: 1 },
++        basis: 'Quota model only, pro plan. This is not a bill, no charge is made, money off.',
++      });
++      case 'env-list': return ok({ vars: [{ id: 'e1', key: 'TEST_SECRET', secret: true, targets: ['production'], value: 'su••••ue' }] });
++      case 'domain-list': return ok({ domains: [{ id: 'dom1', host: 'test.example.com', verified: false, sslStatus: 'not_managed' }] });
++      case 'engine-to-docs': return ok({ deduped: false, note: 'Engine Room snapshot filed to Docs with record counts and record-only/model caveats.' });
++      default: return ok({});
++    }
++  });
++}
++
++describe('EngineRoomBoard', () => {
++  beforeEach(() => {
++    csrfFetchMock.mockReset();
++    lensRunMock.mockReset();
++  });
++
++  it('gauges print exact values, summary names down brains and open incident', async () => {
++    install();
++    render(React.createElement(EngineRoomBoard));
++    expect(await screen.findByText('2h 0m')).toBeTruthy();
++    expect(screen.getByText('1 of 2 brains')).toBeTruthy();
++    expect(screen.getByText('2 of 2 checks')).toBeTruthy();
++    expect(screen.getByText('18 DTUs')).toBeTruthy();
++    expect(screen.getByText('1 active of 2')).toBeTruthy();
++    expect(screen.getByText(/1 of 2 brains report enabled/)).toBeTruthy();
++    expect(screen.getByText(/1 operator incident is open/)).toBeTruthy();
++    expect(screen.queryByText(/Everything is running|All systems normal/)).toBeNull();
++    expect(screen.getByText(/Aggregated by system group/)).toBeTruthy();
++    expect(screen.getByText(/display scale — a dial scale, not a capacity limit/)).toBeTruthy();
++  });
++
++  it('jobs are record-only with rollback arm, alerts firing labelled', async () => {
++    install();
++    render(React.createElement(EngineRoomBoard));
++    await screen.findByText('2h 0m');
++    fireEvent.click(screen.getByRole('tab', { name: 'Jobs' }));
++    expect(await screen.findByText(/Record-only release entries/)).toBeTruthy();
++    expect(screen.getByText(/TEST-api @ v2/)).toBeTruthy();
++    expect(screen.getByText(/FIRING/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: /Mark TEST-api v1 as current/ }));
++    expect(screen.getByText(/only moves the current-release mark/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Keep current' }));
++  });
++
++  it('storage strips env values; limits model not a bill', async () => {
++    install();
++    render(React.createElement(EngineRoomBoard));
++    await screen.findByText('2h 0m');
++    fireEvent.click(screen.getByRole('tab', { name: 'Storage' }));
++    expect(await screen.findByText(/secret \(value withheld\)/)).toBeTruthy();
++    expect(screen.queryByText(/su••••ue/)).toBeNull();
++    expect(screen.getByText(/test\.example\.com/)).toBeTruthy();
++    expect(screen.getByText(/No disk capacity, region, or reset date/)).toBeTruthy();
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Limits' }));
++    expect(await screen.findByText(/Quota model in plain words/)).toBeTruthy();
++    expect(screen.getByText(/3 used of 24000 included/)).toBeTruthy();
++    expect(screen.getByText(/Capacity allowances do not reset on Jan 1/)).toBeTruthy();
++  });
++
++  it('incident lifecycle through the board and Docs snapshot', async () => {
++    install();
++    render(React.createElement(EngineRoomBoard));
++    await screen.findByText('2h 0m');
++    fireEvent.click(screen.getByRole('tab', { name: /Incidents/ }));
++    expect(await screen.findByText(/1 open · 0 watching · 0 resolved of 1/)).toBeTruthy();
++    fireEvent.change(screen.getByLabelText('Incident update note'), { target: { value: 'Drained and verified' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Resolve incident TEST export delay' }));
++    expect(await screen.findByText(/is now resolved/)).toBeTruthy();
++    await waitFor(() => expect(screen.getByText(/Drained and verified/)).toBeTruthy());
++
++    fireEvent.change(screen.getByLabelText('Incident title'), { target: { value: 'TEST new incident' } });
++    fireEvent.click(screen.getAllByRole('button', { name: 'Open incident' })[0]);
++    expect(await screen.findByText(/Incident opened: “TEST new incident”/)).toBeTruthy();
++
++    fireEvent.click(screen.getByRole('button', { name: 'File snapshot to Docs' }));
++    expect(await screen.findByText(/Engine Room snapshot filed to Docs/)).toBeTruthy();
++  });
++
++  it('unavailable checks show no reading, never a remembered gauge', async () => {
++    csrfFetchMock.mockResolvedValue(res({ ok: false }, 503));
++    lensRunMock.mockResolvedValue({ data: { ok: false, result: null, error: 'down' } });
++    render(React.createElement(EngineRoomBoard));
++    expect(await screen.findByText(/Live server checks did not answer/)).toBeTruthy();
++    expect(screen.getAllByText('No reading').length).toBeGreaterThanOrEqual(4);
++    expect(screen.getAllByText('No data').length).toBeGreaterThanOrEqual(4);
++    expect(screen.queryByText(/Everything is running|All systems normal/)).toBeNull();
++  });
++});
+diff --git a/concord-frontend/tests/platform-view-restore.test.tsx b/concord-frontend/tests/platform-view-restore.test.tsx
+index f5219637be..04b284debb 100644
+--- a/concord-frontend/tests/platform-view-restore.test.tsx
++++ b/concord-frontend/tests/platform-view-restore.test.tsx
+@@ -6,8 +6,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+ vi.mock('@/lib/api/client', () => ({
+   api: { get: vi.fn(async () => ({ data: {} })) },
+   apiHelpers: { guidance: { health: vi.fn(async () => ({ data: {} })) } },
+-  lensRun: vi.fn(async () => ({ data: { ok: true, result: {} } })),
++  lensRun: vi.fn(async () => ({ data: { ok: false, result: null, error: 'down' } })),
+ }));
++vi.mock('@/lib/api/csrf-fetch', () => ({
++  csrfFetch: vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })),
++}));
++vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+ vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+ vi.mock('@/components/lens/NorthStarFrame', () => ({
+   NorthStarFrame: ({ tabs, activeTab, onTab, children }: {
+@@ -62,24 +66,24 @@ beforeEach(() => {
+ // Overview on every reload. It now persists through the shared lens
+ // UI-state store and is restored on mount.
+ describe('FIX-platform-005 — selected view survives a reload', () => {
+-  it('switching views persists the choice, and a remount restores it instead of Overview', async () => {
++  it('switching rooms persists the choice, and a remount restores it instead of Health', async () => {
+     const first = renderPage();
+-    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('overview'));
++    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('health'));
+ 
+-    fireEvent.click(screen.getByRole('button', { name: 'Console' }));
+-    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('console'));
+-    expect(getLensState('platform')?.activeTab).toBe('console');
++    fireEvent.click(screen.getByRole('tab', { name: 'Jobs' }));
++    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('jobs'));
++    expect(getLensState('platform')?.activeTab).toBe('jobs');
+ 
+     first.unmount();
+     renderPage();
+-    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('console'));
++    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('jobs'));
+   });
+ 
+-  it('an unknown persisted view falls back to Overview', async () => {
++  it('an unknown persisted view falls back to Health', async () => {
+     window.localStorage.setItem('concord-lens-ui-state', JSON.stringify({
+       platform: { state: { activeTab: 'not-a-view' }, savedAt: Date.now() },
+     }));
+     renderPage();
+-    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('overview'));
++    await waitFor(() => expect(screen.getByTestId('active-view').textContent).toBe('health'));
+   });
+ });
+diff --git a/docs/lens-dossiers/platform.md b/docs/lens-dossiers/platform.md
+index 6c8f155d1a..1e4feec349 100644
+--- a/docs/lens-dossiers/platform.md
++++ b/docs/lens-dossiers/platform.md
+@@ -1,78 +1,159 @@
+-# Lens Dossier — Platform
+-
+-## Purpose
+-The Platform lens is Concord's DTU scope and platform-operations surface: it shows the
+-viewer's DTU corpus distributed across scopes (Global / National / Regional /
+-Marketplace / Local), lets the viewer browse the corpus by scope filter, manage listed
+-DTUs (edit title/tags, delete with an in-app confirm), and export the lens's own panel
+-records (audit, channels, deployments).
+-
+-## Layout map
+-- Header: "Platform" · "Global/Local/Marketplace" · data-tier line ("Live. Real, polled
+-  live from an external source.").
+-- "Scope Controls" section: the "DTU Scope Distribution" card (total + per-scope counts
+-  with scope captions) and the "Showing:" filter row (All / Global / Marketplace /
+-  Local), above the paginated DTU card list (50 per page, Previous/Next).
+-- Listed DTU cards: title, scope badge, freshness, tags; Edit opens an inline form
+-  (title + tags, Save changes / Cancel); Delete is a two-step in-app confirm
+-  (Delete → Confirm delete / Cancel — no native dialog).
+-- Export surface for the lens's panel records (JSON / CSV download).
+-
+-## Data
+-- DTU list: GET /api/dtus, served from the Rust DTU sidecar merged source
+-  (top-level _source "dtu-sidecar" since PR #2698). Items carry scope, visibility,
+-  source and freshness fields.
+-- Scope distribution counters: a separate corpus read (see Known gaps for its history).
+-- Panel-record export: the lens's own STATE.platformLens records — audit ×12,
+-  channels ×1, deployments ×2 in the verified sample (FIX-platform-006). Scopes DTUs
+-  are registry items and are NOT part of that export.
+-
+-## Core actions — marked with evidence
+-- Browse DTUs by scope filter (All / Global / Marketplace / Local) — WORKING
+-  (closing re-walks, 2026-12-02/03, live builds through 921a2342c5): a private DTU
+-  created by the viewer (probes dtu_9ded2882855b52f7fe8b · dtu_fc00b580a0a9244234ab)
+-  renders under All and Local and is correctly absent under Global and Marketplace
+-  (FIX-platform-001, cured by PRs #2640 / #2678 / #2689 / #2698).
+-- Paginate the All list — WORKING (PR #2732): page 2 renders its cards with controls
+-  intact, stable on repeat.
+-- Scope counters agree with the rendered lists — WORKING (PR #2741, closing re-walk
+-  2026-12-03 on live 921a2342c5): counters equal the filter totals and sum to the All
+-  total (77 = Global 42 + National 0 + Regional 0 + Marketplace 1 + Local 34), and
+-  the rendered lists agree per scope.
+-- Edit a listed DTU (inline title/tags form) — WORKING on listed cards (draw-1 check,
+-  2026-12-02; inspected without saving on a Council-approved item, correctly not
+-  exercised to save).
+-- Delete a listed DTU (two-step in-app confirm) — WORKING on listed cards (draw-1
+-  check; same inspection basis as Edit).
+-- Export panel records as JSON / CSV — WORKING (FIX-platform-006 VERIFIED: both
+-  formats download; the JSON was read literally at the checker seat — 15 typed rows).
+-
+-## Check specs
+-- CS-platform-fix-platform-001 — the scope-visibility spec: a viewer's fresh private
+-  DTU appears under All and Local, never under Global/Marketplace; All is a superset;
+-  list totals and distribution counters agree.
+-- CS-platform-fix-platform-006 — export spec: both formats download the lens's panel
+-  records, read literally.
+-
+-## Known gaps
+-- FIX-platform-009 — NAMED-HELD on the office shell queue (bottom-reserve geometry;
+-  the shell leg is the shell queue's, with its blocker and owner of record). The lens
+-  counts as decided with this leg held, per the founder completion bar's held form.
+-- The distribution counters historically read a different corpus than the list
+-  (counts of 866–904 against list totals of 1–85 across the cure cycles). Resolved
+-  by the closing leg-2 cure (PR #2741): counters, filter totals and rendered lists
+-  now read the same corpus and agree per scope (closing re-walk 2026-12-03).
+-- Poll-lag observation (closing re-walk, 2026-12-03): while autonomous DTUs were
+-  being created live, the distribution counters polled one cycle ahead of the
+-  rendered lists until a reload; after reload every scope agreed. An observation,
+-  not a defect filing.
+-- Probe fixture integrity: probe 1's detail content was observed overwritten by a
+-  live feed process during the 2026-12-02 walks (id and ownership unaffected);
+-  filed as an observation, not a ticket.
+-
+-## Redesign notes
+-- No visual decisions recorded — look and feel are the founder's call.
+-- Functional note only: the filter row offers All / Global / Marketplace / Local
+-  while the distribution card also counts National and Regional (both 0 in every
+-  observed walk); whether those scopes need filter buttons is a product question,
+-  not a defect.
++# Lens dossier — Platform (The Engine Room)
++
++Approved look: The Engine Room, Platform A picked 2026-12-22 12:50 ET,
++approved Ramaj 2026-12-22 12:51 ET
++(`~/workspace/lens-redesign/platform/APPROVED-LOOK.md`,
++`concept-engineroom.webp`). Rooms: Health · Jobs · Storage · Limits ·
++Incidents. Sole amber action: **Open incident**; red only for open
++incident / firing alert / failed check.
++
++## 1. Purpose
++
++Platform answers "is Concord healthy, what have I shipped, what are my
++limits, and what needs attention?" from real checks and the operator's
++own records. Six analogue gauges aggregated by system group
++(Traffic / Execution / Data), never one per server, each naming its
++source and freshness. The room's first job is not to invent: no stock
++services, availability percentages, regions, disk capacities, reset
++dates, or all-normal claims over down brains/open incidents.
++
++## 2. Layout map
++
++- **Health** — gauge wall: API (process uptime on a 0–24h dial,
++  printed exact), Workers (brains enabled/total by name), Database
++  (server+database checks, postgres/redis mode, save failures, heap
++  %), Storage (DTU record count on a labelled display scale, not a
++  capacity limit), Jobs (active/total deployment records, latest
++  metric sample age), Limits (highest quota-model bar). Plain summary
++  strip derived from those same readings; right rail incidents,
++  limits bars, jobs aggregate with search/+N. Preserved Nerve Center
++  + Empirical gates below.
++- **Jobs** — deployment records (active/superseded, record-only
++  wording, rollback = mark-current with arm/confirm), record-a-release
++  form, metric-sample ingest with latest-sample age, alert rules with
++  snapshot evaluation and firing state. Preserved Pipeline monitor +
++  Platform console (deploy/metrics/config/domains/alerts/cost/audit).
++- **Storage** — record counts from `/api/status`, custom domains
++  (attach unverified; DNS TXT verify in console; SSL not managed and
++  not claimed), env metadata (names/targets/secret flags; values
++  stripped before rendering). Preserved PlatformRepos reference.
++- **Limits** — quota model in plain words with plan-assumption
++  selector (hobby/pro/enterprise), used/included/percent bars, basis
++  disclosure: model, not a bill, no charge, no capacity reset date,
++  dollar estimates not shown as owed. Preserved Scope controls.
++- **Incidents** — operator incident records open/watching/resolved
++  with notes and timestamps, audit trail (env names withheld),
++  snapshot/export/import. Preserved Analysis panel (SLA/capacity/
++  timeline/dependency with basis) + live event stream + realtime.
++- Header record counts + live-check timestamp (older = stale), rooms
++  once, one deployment search, state-driven next-step bar, ecosystem
++  links labelled link-only (Analytics, Docs runbook, Calendar).
++
++## 3. Data and substrate
++
++- Live checks: `GET /api/status` (version, uptime, record counts) and
++  `GET /api/health` → `/health` (server/database checks, memory,
++  postgres/redis mode, save failures, per-brain enabled flags). A
++  failed check shows NO DATA hatched gauges, never remembered values.
++- Records: `server/domains/platform.js` per-user deployments, envs,
++  domains, alerts, channels, audit, metrics, and new incidents.
++  Deployments are record-only release entries — Concord does not
++  build/host/run them; build seconds only as reported by the caller's
++  CI; rollback only marks the current record. Metrics are only
++  samples the operator ingested; alerts fire only when evaluated
++  against a supplied/latest snapshot, with lastEvaluatedAt and stale
++  wording otherwise. Env secret values are masked in env-list and
++  stripped by the board; exports exclude env vars entirely and
++  withhold env audit-target names and domain DNS verification values.
++- New macros: `engine-summary`, `incident-create/list/update`,
++  `engine-export/import`, `engine-to-docs`. Basis added to slaCompute
++  (supplied incidents, overlap caveat), capacityPlan (linear
++  projection), incidentTimeline (correlation ≠ cause), dependencyMap
++  (declared graph, heuristic score), metrics-history (sample
++  freshness), alert-list (snapshot vs stale), usage-summary (quota
++  model, not a bill, money off), deploy-create (record-only note).
++- Unsurfaced, named: no job runner/host/pager exists to surface;
++  alert channels are records (in-app default; external targets are
++  stored, delivery is not claimed by this board); domain SSL is
++  `not_managed`; dx-platform is a separate lens, untouched. Money
++  off: quota dollars are model estimates, never charges.
++
++## 4. Core actions
++
++- Recheck gauges; read the plain summary; search deployment records.
++- Record releases, mark a prior release current (rollback record),
++  ingest metric samples, record alert rules, evaluate them on the
++  latest sample and see firing/watching with evaluation time.
++- Attach domains (unverified until real DNS TXT verify), review env
++  metadata without values, switch the quota-model plan assumption.
++- Open incidents (sole amber), move open → watching → resolved with
++  notes, reopen from watching; resolved is terminal.
++- File an Engine Room snapshot to Docs (deduped, caveats carried),
++  export/import records (deduped, wrong kind refused, env excluded).
++
++## 5. Check specs (honesty pins)
++
++Server `platform-engine-room-honesty.test.js` (10, first 0/10):
++empty summary basis (record-only/model/no-secrets/per-reading
++freshness/aggregated); counts derive and reconcile incl. incident
++status sum; incident lifecycle with notes/timestamps/terminal
++resolved; deploy record-only + rollback wording; usage model basis
++with plan named; alert snapshot vs stale basis; analysis bases;
++export excludes env values/names and DNS verification values, import
++dedupe/wrong-kind/cross-user; Docs snapshot deduped with counts and
++caveats; isolation. The export pin caught env-name and DNS-value
++leaks, fixed by redaction before commit.
++
++Frontend `platform-engine-room-board.test.tsx` (5): exact gauge
++values, summary naming down brains + open incident, no all-normal,
++record-only jobs + rollback arm, firing alerts, env value stripped,
++limits model/no-reset, incident lifecycle + Docs, unavailable checks
++show No reading/No data. View-restore test updated to Engine Rooms
++(legacy tab ids map: console/pipeline→Jobs, scope→Limits,
++events/analysis→Incidents, overview/nerve/empirical→Health);
++a11y select sweep count 14→18 with new selects named/floored.
++
++## 6. Known gaps and held items
++
++- No runner/host/pager/disk-meter substrate; anything shaped like one
++  is a labelled record or model, never a live claim.
++- Brains down is the normal state on this VM (0 of 5); the summary
++  says deterministic fallbacks carry those paths.
++- Alert delivery to external channels is not proven by this board;
++  rules and evaluation are real, sending is the console/channel
++  substrate's claim to prove separately.
++- Preserved panels keep dark skins inside rooms; re-skin,
++  manifest/Home placement, concept binary held for Claude/Home.
++- PlatformRepos external feed success rides its cached-reference
++  behaviour; unavailable stays plain.
++
++## 7. Redesign notes
++
++The old page was eight tabs (Overview/Console/Pipeline/Nerve/
++Empirical/Scope/Events/Analysis) with metric cards that defaulted
++missing values to 0. The Engine Room keeps every panel mounted in a
++room, replaces cards with sourced gauges, and adds the missing
++operator layer (incidents, aggregate summary, snapshot/export) over
++records the domain already owned. Proof (2026-12-24): exact-final
++walk 12/12, TEST `engine7639250`, errors=[] — empty gauges with
++brains named → record v1/v2 → ingest cpu 95 → alert cpu>90 evaluate
++firing → search + rollback mark → storage domain unverified → limits
++hobby model → incident open/watching/resolved with note → Docs
++snapshot verified in receiving page + deduped → export withheld
++values verified → import deduped → health aggregate → fresh-load
++true-390 all 5 rooms overflow 0, desktop+mobile inspected. Server
++108/108 (22 suites), frontend 22/22 (5 files), ESLint 0 errors/1
++warning. Evidence `~/workspace/platform-build/` (screenshots 00
++side-by-side + 01–08 + concept + export.json, CONCEPT-CRITIQUE.md,
++walk/logs). No visual decisions beyond the approved look.
++
++## 8. Product Standard classification
++
++Standalone for someone who never heard of Concord: an engine room
++for "is it healthy, what shipped, what are my limits, what needs
++attention" — real checks, operator records, honest stale/no-data
++states, counts reconciled, secrets never shown, model-vs-bill and
++record-vs-runner boundaries stated on the surface, money off.
++Classification: **complete first draft, Not ready** — readiness waits
++on push choice after Home/stack clears, Ramaj merge/deploy, and an
++independent live second walk on desktop plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/platform-handoff.md b/docs/lens-handoffs/platform-handoff.md
+new file mode 100644
+index 0000000000..f10bf05b1e
+--- /dev/null
++++ b/docs/lens-handoffs/platform-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Platform · The Engine Room (`redesign/platform`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Platform
++- GitHub branch: `redesign/platform` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `6c0a78a518d7084a780931a399af716a1f0ea8e3`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/platform/APPROVED-LOOK.md`
++- Concept picture: `concept-engineroom.webp` in `~/workspace/lens-redesign/platform/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/platform-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/platform/page.tsx` (M)
++- `concord-frontend/components/platform/EngineRoomBoard.tsx` (A)
++- `concord-frontend/tests/platform-a11y-bundle.test.tsx` (M)
++- `concord-frontend/tests/platform-engine-room-board.test.tsx` (A)
++- `concord-frontend/tests/platform-view-restore.test.tsx` (M)
++- `docs/lens-dossiers/platform.md` (M)
++- `server/domains/platform.js` (M)
++- `server/tests/platform-engine-room-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/platform-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Platform — The Engine Room (2026-12-24)
++- Branch `local/platform-held-20261224`, head `6c0a78a518d7084a780931a399af716a1f0ea8e3`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy.
++- Approved Ramaj 2026-12-22 12:51 ET. Rooms Health · Jobs · Storage · Limits · Incidents. 8 files: platform page thin shell (persisted room, legacy tab ids mapped, hotkeys 1–5), `EngineRoomBoard.tsx` 1,085 lines, board test, view-restore + a11y tests updated, domain, honesty test, dossier rewritten 8 sections. Preserved mounted: Nerve+Empirical (Health), Pipeline+Console (Jobs), Repos (Storage), Scope (Limits), Analysis+Events+Realtime (Incidents) — nothing dropped.
++- Substrate: live `/api/status` + `/api/health` checks (uptime, brains enabled/total, database/postgres/redis/save-failures/heap, record counts) + per-user platform records (deployments/envs/domains/alerts/channels/audit/metrics). Server additions `engine-summary`, `incident-create/list/update`, `engine-export/import`, `engine-to-docs`; basis on SLA/capacity/timeline/dependency/metrics/alert-list/usage/deploy-create. Unsurfaced named: no runner/host/pager/disk-meter substrate; alert channel delivery not claimed; domain SSL not_managed; dx-platform separate untouched.
++- Honesty: six gauges aggregated by group, needles generated from real ranges matching printed values, tick labels computed; freshness per-reading with check/sample/evaluation times, stale/no-data hatched labelled, failed checks show No reading never remembered values; summary names down brains/open incidents/firing alerts, no all-normal; deployments record-only everywhere, rollback only marks record; running/queued/failed job states not claimed; storage count on labelled display scale not capacity; quota plan model not a bill, no dollars owed shown, no Jan 1 reset; env values stripped before render, exports exclude env entirely and withhold env audit names + DNS verification values (pin caught both leaks, fixed); incidents operator records, firing alerts do not auto-open, resolved terminal.
++- Ecosystem: Docs Engine Room snapshot counted transfer — counts + record-only/model/no-secrets caveats via existing dispatch, verified receiving blocks, deduped by title. Analytics/Docs runbook/Calendar link-only labelled not counted; export/import records content-verified/deduped, wrong kind refused.
++- Proof exact-final populated TEST walk **12/12** `engine7639250`, errors=[] — empty gauges brains 0/5 named → record release v1/v2 active/superseded → ingest cpu95 sample → alert cpu>90 evaluate firing snapshot basis → search reconciles → rollback mark moves record-only → storage domain unverified/env metadata → limits hobby model bars no dollars → incident open/watching/resolved note+audit → Docs send+dedupe+receiving verified → export withheld values → import deduped → health aggregate 1 active of 2 → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected.
++- Tests: server **108/108**, 22 suites (engine-room honesty 10, first 0/10; parity/export/gate/001 forms+legs/viewer/sidecar/provider/budget/slot-pin); frontend **22/22**, 5 files (board 5 + view-restore/a11y/repos-restore/chrome); ESLint 0 errors/1 warning (load effect); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; no runner/host/pager/disk substrate; alert external delivery unproven; preserved panels dark re-skin held; Repos external-answer second walk owed. Evidence `~/workspace/platform-build/` screenshots 00 side-by-side + 01–08 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **44 of 50 done, 6 remaining**. Next: **Strategic Adds**. Quality checkpoint 9 due after Expedition, before Ledger.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Platform: The Engine Room (held redesign, money off)`
++
++Body outline:
++- One app: Platform redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/platform.js b/server/domains/platform.js
+index c9cffaa7c5..b394bb3ecb 100644
+--- a/server/domains/platform.js
++++ b/server/domains/platform.js
+@@ -19,7 +19,7 @@ export default function registerPlatformActions(registerLensAction) {
+     if (!STATE) return null;
+     if (!STATE.platformLens) STATE.platformLens = {};
+     const s = STATE.platformLens;
+-    for (const k of ["deployments", "envs", "domains", "alerts", "channels", "audit", "metrics"]) {
++    for (const k of ["deployments", "envs", "domains", "alerts", "channels", "audit", "metrics", "incidents"]) {
+       if (!(s[k] instanceof Map)) s[k] = new Map();
+     }
+     return s;
+@@ -140,6 +140,7 @@ export default function registerPlatformActions(registerLensAction) {
+         mttr, mtbf,
+         totalIncidents: incidents.length,
+         serviceBreakdown,
++        basis: "SLA arithmetic over the supplied incidents clamped to the stated period. Incidents you did not supply are not counted; overlapping incidents double-count downtime across services in the total, so per-service rows are the safer read.",
+       },
+     };
+     } catch (e) { return handlerFailure(e); }
+@@ -241,6 +242,7 @@ export default function registerPlatformActions(registerLensAction) {
+           ...Object.entries(analysis).filter(([, a]) => a.alert === "warning").map(([r]) => `${r} approaching capacity — plan scaling within 1-2 weeks`),
+           ...Object.entries(analysis).filter(([, a]) => a.thresholds?.days_to_90pct < 30).map(([r, a]) => `${r} projected to hit 90% in ${a.thresholds.days_to_90pct} days`),
+         ],
++        basis: "Linear-regression projection over the supplied metric points, extrapolated at the observed points-per-day. A projection assuming the recent trend continues — not a measurement, and it breaks if load changes shape.",
+       },
+     };
+     } catch (e) { return handlerFailure(e); }
+@@ -361,6 +363,7 @@ export default function registerPlatformActions(registerLensAction) {
+         severityDistribution: severityHist,
+         serviceFrequency: serviceFreq,
+         noisiest: Object.entries(serviceFreq).sort((a, b) => b[1] - a[1])[0]?.[0],
++        basis: "Phases, correlations and cascades derived from the supplied events only. Co-occurrence within the window is correlation, not proof of cause; events you did not supply cannot appear.",
+       },
+     };
+     } catch (e) { return handlerFailure(e); }
+@@ -477,6 +480,7 @@ export default function registerPlatformActions(registerLensAction) {
+         orphanServices: orphans,
+         tierDistribution: tierCounts,
+         healthScore: Math.round(Math.max(0, 100 - spofs.length * 15 - circulars.length * 20 - (maxDepth > 5 ? 10 : 0))),
++        basis: "Graph analysis over the declared/supplied service dependencies only. Undeclared dependencies are invisible here, and the health score is a simple penalty heuristic (SPOFs, cycles, depth), not a measured reliability figure.",
+       },
+     };
+     } catch (e) { return handlerFailure(e); }
+@@ -524,7 +528,7 @@ export default function registerPlatformActions(registerLensAction) {
+       if (list.length > 100) list.length = 100;
+       pfAudit(s, userId, "deploy.create", `${service}@${ref}`, { sha, environment });
+       savePlatformState();
+-      return { ok: true, result: { deployment } };
++      return { ok: true, result: { deployment, note: "Record-only release entry: Concord does not run builds or host this service; this tracks what you shipped, from your own pipeline." } };
+     } catch (e) {
+       return { ok: false, error: e instanceof Error ? e.message : String(e) };
+     }
+@@ -671,6 +675,7 @@ export default function registerPlatformActions(registerLensAction) {
+           service, series, points: series.length, current: last, summary,
+           health: (last.cpu ?? 0) > 85 || (last.memory ?? 0) > 90 ? "critical"
+             : (last.cpu ?? 0) > 70 || (last.memory ?? 0) > 78 ? "warning" : "healthy",
++          basis: "Only samples ingested for this service; the latest sample timestamp is the freshness of this reading — older than your ingest cadence means stale, not current.",
+         },
+       };
+     } catch (e) {
+@@ -987,6 +992,9 @@ export default function registerPlatformActions(registerLensAction) {
+           alerts, count: alerts.length,
+           firing: alerts.filter((a) => a.triggered).length,
+           channels, metrics: ALERT_METRICS, ops: ALERT_OPS,
++          basis: snapshot
++            ? `Alert rules evaluated against the supplied metrics snapshot (${Object.keys(snapshot).join(", ")}); firing means the snapshot crossed the threshold at evaluation time.`
++            : "No metrics snapshot supplied, so triggered flags are the last evaluated state and may be stale; each alert carries lastEvaluatedAt. Nothing was re-evaluated by this read.",
+         },
+       };
+     } catch (e) {
+@@ -1079,6 +1087,7 @@ export default function registerPlatformActions(registerLensAction) {
+           counts: { deployments: deployments.length, domains: domains.length, envVars: envs.length },
+           billingPeriod: { start: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+             end: new Date().toISOString().slice(0, 10) },
++          basis: `Quota model only: used counts derive from your recorded deployments, ingested bandwidth samples, and attached domains, compared against the stated ${plan} plan allowances in this file. This is not a bill, no charge is made, and money is off — dollar figures are model estimates at stated rates, not amounts owed. Capacity limits do not reset on a billing date; the 30-day window is the model's accounting window only.`,
+         },
+       };
+     } catch (e) {
+@@ -1143,4 +1152,225 @@ export default function registerPlatformActions(registerLensAction) {
+     for (const e of s.audit.get(userId) || []) push("audit", e, `${e.action} ${e.target || ""}`.trim());
+     return rows;
+   });
++  // ── Engine Room summary / incidents / export / Docs ───────────────
++  const ENGINE_BASIS = "Aggregated from your own platform records only — never one gauge per server and never another user's records. Deployments are record-only release entries (Concord does not build or host your services; rollback only marks the current record). Usage quotas are a stated plan model, not a bill; no charge is made and money is off. Env secret values are never shown or exported — counts and masked metadata only. Freshness is per-reading: live server checks carry their check time, ingested metrics carry their latest sample time, and anything older is stale, not a blanket live claim.";
++  function incidentCounts(list) {
++    return {
++      total: list.length,
++      open: list.filter((i) => i.status === "open").length,
++      watching: list.filter((i) => i.status === "watching").length,
++      resolved: list.filter((i) => i.status === "resolved").length,
++    };
++  }
++  function engineSummary(ctx) {
++    const s = getPlatformState();
++    const userId = pfAid(ctx);
++    const deployments = s ? (s.deployments.get(userId) || []) : [];
++    const domains = s ? (s.domains.get(userId) || []) : [];
++    const envs = s ? (s.envs.get(envKey(userId)) || []) : [];
++    const alerts = s ? (s.alerts.get(userId) || []) : [];
++    const channels = s ? (s.channels.get(userId) || []) : [];
++    const incidents = s ? (s.incidents.get(userId) || []) : [];
++    const audit = s ? (s.audit.get(userId) || []) : [];
++    let metricServices = 0, metricPoints = 0, latestMetricAt = null;
++    if (s) {
++      for (const [k, pts] of s.metrics) {
++        if (!k.startsWith(`${userId}::`) || !pts.length) continue;
++        metricServices++;
++        metricPoints += pts.length;
++        for (const p of pts) {
++          if (!latestMetricAt || Date.parse(p.t) > Date.parse(latestMetricAt)) latestMetricAt = p.t;
++        }
++      }
++    }
++    return {
++      basis: ENGINE_BASIS,
++      counts: {
++        deployments: deployments.length,
++        activeDeployments: deployments.filter((d) => d.active).length,
++        domains: domains.length,
++        verifiedDomains: domains.filter((d) => d.verified).length,
++        envVars: envs.length,
++        secretEnvVars: envs.filter((e) => e.secret).length,
++        alerts: alerts.length,
++        firingAlerts: alerts.filter((a) => a.enabled && a.triggered).length,
++        channels: channels.length,
++        metricServices, metricPoints, latestMetricAt,
++        incidents: incidentCounts(incidents),
++        auditEntries: audit.length,
++      },
++      recentDeployments: deployments.slice(0, 8).map(({ logs, ...rest }) => ({ ...rest, logLines: (logs || []).length })),
++      recentIncidents: incidents.slice(0, 8),
++      recentAudit: audit.slice(0, 8).map((e) => e.action.startsWith("env.")
++        ? { ...e, target: "(env var name withheld)" } : e),
++    };
++  }
++  registerLensAction("platform", "engine-summary", (ctx) => {
++    try { return { ok: true, result: engineSummary(ctx) }; }
++    catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("platform", "incident-create", (ctx, _a, params = {}) => {
++    try {
++      const s = getPlatformState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = pfAid(ctx);
++      const title = pfClean(params.title, 200);
++      if (!title) return { ok: false, error: "incident title required" };
++      const incident = {
++        id: pfId("inc"), title,
++        severity: ["info", "warning", "critical"].includes(params.severity) ? params.severity : "warning",
++        service: pfClean(params.service, 80) || null,
++        status: "open",
++        openedAt: pfNow(), updatedAt: pfNow(), resolvedAt: null,
++        notes: pfClean(params.note, 500)
++          ? [{ at: pfNow(), text: pfClean(params.note, 500) }] : [],
++      };
++      const list = pfList(s.incidents, userId);
++      list.unshift(incident);
++      if (list.length > 200) list.length = 200;
++      pfAudit(s, userId, "incident.open", title, { severity: incident.severity, service: incident.service });
++      savePlatformState();
++      return { ok: true, result: { incident,
++        note: "Operator-recorded incident. Opening it records your judgement that something needs attention; it does not page anyone or change any service." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("platform", "incident-list", (ctx) => {
++    try {
++      const s = getPlatformState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const incidents = (s.incidents.get(pfAid(ctx)) || []).slice();
++      return { ok: true, result: { incidents, counts: incidentCounts(incidents),
++        basis: "Your operator-recorded incidents only. Firing alert rules are evaluated separately against ingested metrics; an alert firing does not auto-open an incident here." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("platform", "incident-update", (ctx, _a, params = {}) => {
++    try {
++      const s = getPlatformState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = pfAid(ctx);
++      const incident = (s.incidents.get(userId) || []).find((i) => i.id === pfClean(params.id, 60));
++      if (!incident) return { ok: false, error: "incident not found" };
++      const next = pfClean(params.status, 20);
++      const allowed = { open: ["watching", "resolved"], watching: ["open", "resolved"], resolved: [] };
++      if (!allowed[incident.status]?.includes(next)) {
++        return { ok: false, error: `incident is ${incident.status}; it cannot move to ${next || "(no status)"}` };
++      }
++      incident.status = next;
++      incident.updatedAt = pfNow();
++      if (next === "resolved") incident.resolvedAt = pfNow();
++      if (next === "open") incident.resolvedAt = null;
++      const note = pfClean(params.note, 500);
++      if (note) incident.notes.push({ at: pfNow(), text: note });
++      pfAudit(s, userId, `incident.${next}`, incident.title, note ? { note } : null);
++      savePlatformState();
++      return { ok: true, result: { incident } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("platform", "engine-export", (ctx) => {
++    const s = getPlatformState();
++    const userId = pfAid(ctx);
++    const strip = (rows) => (rows || []).map(({ logs, ...rest }) => ({ ...rest, logLines: (logs || []).length }));
++    return { ok: true, result: {
++      kind: "concord-platform-engine-room", version: 1,
++      exportedAt: pfNow(),
++      provenance: "Your deployment records, domains, alert rules/channels, operator incidents and audit entries. Env vars are excluded entirely — secret values and config values never ride in an export. Deployments are record-only entries, not hosted services.",
++      records: {
++        deployments: s ? strip(s.deployments.get(userId)) : [],
++        domains: s ? (s.domains.get(userId) || []).map((d) => ({
++          ...d,
++          dnsRecords: (d.dnsRecords || []).map((r) => ({ type: r.type, name: r.name, value: "(verification value withheld)" })),
++        })) : [],
++        alerts: s ? (s.alerts.get(userId) || []) : [],
++        channels: s ? (s.channels.get(userId) || []) : [],
++        incidents: s ? (s.incidents.get(userId) || []) : [],
++        audit: s ? (s.audit.get(userId) || []).slice(0, 200).map((e) => e.action.startsWith("env.")
++          ? { ...e, target: "(env var name withheld)" } : e) : [],
++      },
++    } };
++  });
++
++  registerLensAction("platform", "engine-import", (ctx, _a, params = {}) => {
++    try {
++      const data = params.data || {};
++      if (data.kind !== "concord-platform-engine-room" || !data.records) {
++        return { ok: false, error: "not a concord-platform-engine-room export" };
++      }
++      const s = getPlatformState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = pfAid(ctx);
++      let added = 0, deduped = 0;
++      const merge = (map, rows, keyOf, clean) => {
++        const list = pfList(map, userId);
++        for (const row of (Array.isArray(rows) ? rows : [])) {
++          if (!row || typeof row !== "object") continue;
++          const key = keyOf(row);
++          if (!key) continue;
++          if (list.some((r) => keyOf(r) === key)) { deduped++; continue; }
++          list.push(clean(row));
++          added++;
++        }
++      };
++      merge(s.deployments, data.records.deployments,
++        (d) => d.service && d.ref ? `${d.service}|${d.ref}|${d.environment || ""}|${d.createdAt || ""}` : "",
++        (d) => ({ ...d, id: d.id || pfId("dep"), logs: Array.isArray(d.logs) ? d.logs : [] }));
++      merge(s.domains, data.records.domains,
++        (d) => d.host || "",
++        (d) => ({ ...d, id: d.id || pfId("dom") }));
++      merge(s.alerts, data.records.alerts,
++        (a) => a.metric ? `${a.metric}|${a.op}|${a.threshold}|${a.service || ""}` : "",
++        (a) => ({ ...a, id: a.id || pfId("alr") }));
++      merge(s.channels, data.records.channels,
++        (c) => c.kind ? `${c.kind}|${c.label || ""}|${c.target || ""}` : "",
++        (c) => ({ ...c, id: c.id || pfId("chn") }));
++      merge(s.incidents, data.records.incidents,
++        (i) => i.title ? `${i.title}|${i.openedAt || ""}` : "",
++        (i) => ({ ...i, id: i.id || pfId("inc"), notes: Array.isArray(i.notes) ? i.notes : [] }));
++      savePlatformState();
++      return { ok: true, result: { added, deduped,
++        note: added ? `Imported ${added} record(s); ${deduped} already present (deduped). Env vars are never imported from an export.`
++          : "Nothing added — every record was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
++  });
++
++  registerLensAction("platform", "engine-to-docs", async (ctx) => {
++    const summary = engineSummary(ctx);
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const c = summary.counts;
++    const title = `Engine Room snapshot — ${new Date().toISOString().slice(0, 10)} · ${c.deployments} deployments · ${c.incidents.open} open incidents`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const blocks = [
++      `Engine Room snapshot filed from Platform. ${c.deployments} deployment record(s) (${c.activeDeployments} active), ${c.domains} domain(s) (${c.verifiedDomains} verified), ${c.envVars} env var(s) (${c.secretEnvVars} secret, values never shown), ${c.alerts} alert rule(s) (${c.firingAlerts} firing at last evaluation), ${c.metricPoints} ingested metric point(s) across ${c.metricServices} service(s)${c.latestMetricAt ? `, latest sample ${c.latestMetricAt}` : ""}.`,
++      `Incidents (operator-recorded): ${c.incidents.open} open, ${c.incidents.watching} watching, ${c.incidents.resolved} resolved of ${c.incidents.total}. Recent: ${summary.recentIncidents.length ? summary.recentIncidents.map((i) => `${i.title} [${i.status}]`).join("; ") : "none recorded"}.`,
++      "Deployments are record-only release entries — Concord does not build or host these services, and rollback only marks the current record. Usage quotas in the Engine Room are a stated plan model, not a bill; no charge is made and money is off.",
++      "Freshness is per-reading: live server checks carry their check time and ingested metrics their latest sample time; anything older is stale. Env secret values are never in this page.",
++      "Provenance: Platform engine-summary over the caller's own records; originals stay in the Engine Room, this page is a snapshot — re-send of the same snapshot is deduped by title.",
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Engine Room snapshot filed to Docs with record counts and record-only/model caveats." } };
++  });
++
+ }
+diff --git a/server/tests/platform-engine-room-honesty.test.js b/server/tests/platform-engine-room-honesty.test.js
+new file mode 100644
+index 0000000000..f21c611560
+--- /dev/null
++++ b/server/tests/platform-engine-room-honesty.test.js
+@@ -0,0 +1,212 @@
++// Engine Room honesty pins: aggregates derive from the caller's own
++// records, deployments are record-only, usage quotas are a stated model
++// (not a bill), env secret values never leave, incidents are operator
++// records with a real lifecycle, stale/no-data is named.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerPlatformActions from "../domains/platform.js";
++import { peelRedundantArtifactWrapper } from "../lib/lens-input-normalize.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "platform");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`platform.${name} not registered`);
++  const rest = peelRedundantArtifactWrapper(input);
++  return fn(ctx, { id: null, domain: "platform", type: "domain_action", data: rest, meta: {} }, rest);
++}
++const ctxA = { actor: { userId: "engine-a", name: "Engine A" } };
++const ctxB = { actor: { userId: "engine-b", name: "Engine B" } };
++
++before(() => registerPlatformActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function seed(ctx = ctxA) {
++  assert.equal(call("deploy-create", ctx, { service: "TEST-api", ref: "v1", environment: "production", buildSeconds: 120 }).ok, true);
++  assert.equal(call("deploy-create", ctx, { service: "TEST-api", ref: "v2", environment: "production", buildSeconds: 60 }).ok, true);
++  assert.equal(call("metrics-ingest", ctx, { service: "TEST-api", samples: [
++    { t: new Date(Date.now() - 60000).toISOString(), cpu: 40, memory: 50, latencyMs: 120, errorRate: 0.5, bandwidthGB: 2 },
++    { t: new Date().toISOString(), cpu: 95, memory: 60, latencyMs: 300, errorRate: 2, bandwidthGB: 3 },
++  ] }).ok, true);
++  assert.equal(call("alert-create", ctx, { metric: "cpu", op: ">", threshold: 90, service: "TEST-api", severity: "critical" }).ok, true);
++  assert.equal(call("env-set", ctx, { key: "TEST_SECRET", value: "supersecretvalue", secret: true, targets: ["production"] }).ok, true);
++  assert.equal(call("domain-attach", ctx, { host: "test-engine.example.com" }).ok, true);
++}
++
++describe("engine room honesty", () => {
++  it("empty summary reconciles and states record-only/model/no-secrets basis", () => {
++    const r = call("engine-summary", ctxA);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.counts.deployments, 0);
++    assert.equal(r.result.counts.incidents.open, 0);
++    assert.match(r.result.basis, /record-only|tracks.*record/i);
++    assert.match(r.result.basis, /model|not a bill/i);
++    assert.match(r.result.basis, /secret.*never|never.*secret/i);
++    assert.match(r.result.basis, /stale|last checked|per-reading/i);
++    assert.match(r.result.basis, /aggregat/i);
++  });
++
++  it("summary counts derive from records and reconcile", () => {
++    seed();
++    const inc = call("incident-create", ctxA, { title: "TEST export delay", severity: "warning", service: "TEST-api" });
++    assert.equal(inc.ok, true);
++    const r = call("engine-summary", ctxA);
++    assert.equal(r.result.counts.deployments, 2);
++    assert.equal(r.result.counts.activeDeployments, 1);
++    assert.equal(r.result.counts.domains, 1);
++    assert.equal(r.result.counts.envVars, 1);
++    assert.equal(r.result.counts.secretEnvVars, 1);
++    assert.equal(r.result.counts.alerts, 1);
++    assert.equal(r.result.counts.metricServices, 1);
++    assert.equal(r.result.counts.metricPoints, 2);
++    assert.equal(r.result.counts.incidents.total, 1);
++    assert.equal(
++      r.result.counts.incidents.open + r.result.counts.incidents.watching + r.result.counts.incidents.resolved,
++      r.result.counts.incidents.total,
++    );
++    assert.doesNotMatch(JSON.stringify(r.result), /supersecretvalue/);
++  });
++
++  it("incident lifecycle open to watching to resolved with notes and timestamps", () => {
++    const created = call("incident-create", ctxA, { title: "TEST queue backed up", severity: "critical" });
++    assert.equal(created.result.incident.status, "open");
++    assert.ok(created.result.incident.openedAt);
++    const id = created.result.incident.id;
++    const watching = call("incident-update", ctxA, { id, status: "watching", note: "Queue draining" });
++    assert.equal(watching.result.incident.status, "watching");
++    const resolved = call("incident-update", ctxA, { id, status: "resolved", note: "Drained and verified" });
++    assert.equal(resolved.result.incident.status, "resolved");
++    assert.ok(resolved.result.incident.resolvedAt);
++    assert.equal(resolved.result.incident.notes.length, 2);
++    assert.equal(call("incident-update", ctxA, { id, status: "open" }).ok, false);
++    assert.equal(call("incident-create", ctxA, { title: "" }).ok, false);
++    const list = call("incident-list", ctxA);
++    assert.equal(list.result.counts.resolved, 1);
++  });
++
++  it("deploy create is record-only and rollback only marks the record", () => {
++    const first = call("deploy-create", ctxA, { service: "TEST-web", ref: "v1" });
++    assert.match(first.result.note, /record-only|does not run builds|tracks what you shipped/i);
++    assert.equal(first.result.deployment.status, "recorded");
++    call("deploy-create", ctxA, { service: "TEST-web", ref: "v2" });
++    const rolled = call("deploy-rollback", ctxA, { id: first.result.deployment.id });
++    assert.equal(rolled.ok, true);
++    assert.match(JSON.stringify(rolled.result), /only tracks the record|redeploy.*own pipeline/i);
++  });
++
++  it("usage summary is a stated quota model, not a bill, money off", () => {
++    seed();
++    const r = call("usage-summary", ctxA, { plan: "hobby" });
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /model/i);
++    assert.match(r.result.basis, /not a bill|no charge|money off/i);
++    assert.match(r.result.basis, /hobby/);
++    assert.equal(r.result.counts.deployments, 2);
++  });
++
++  it("alert evaluation basis names snapshot and stale last evaluation", () => {
++    seed();
++    const beforeEval = call("alert-list", ctxA);
++    assert.match(beforeEval.result.basis, /snapshot|last evaluated|stale/i);
++    const evaluated = call("alert-list", ctxA, { metrics: { cpu: 95 } });
++    assert.equal(evaluated.result.firing, 1);
++    assert.match(evaluated.result.basis, /cpu/);
++  });
++
++  it("analysis macros carry supplied-data basis", () => {
++    const sla = call("slaCompute", ctxA, {
++      incidents: [{ start: "2026-12-01T00:00:00Z", end: "2026-12-01T01:00:00Z", service: "api", severity: "major" }],
++      period: { start: "2026-12-01T00:00:00Z", end: "2026-12-31T00:00:00Z" },
++      target: 99.9,
++    });
++    assert.match(sla.result.basis, /supplied incidents/i);
++    const cap = call("capacityPlan", ctxA, {
++      metrics: [
++        { timestamp: "2026-12-01T00:00:00Z", cpu: 40, memory: 50 },
++        { timestamp: "2026-12-02T00:00:00Z", cpu: 50, memory: 55 },
++        { timestamp: "2026-12-03T00:00:00Z", cpu: 60, memory: 60 },
++      ],
++      forecastDays: 7,
++    });
++    assert.match(cap.result.basis, /linear|projection|supplied/i);
++    const timeline = call("incidentTimeline", ctxA, {
++      events: [
++        { timestamp: "2026-12-01T00:00:00Z", type: "alert", service: "api", message: "cpu high", severity: "major" },
++        { timestamp: "2026-12-01T00:05:00Z", type: "error", service: "web", message: "500s", severity: "major" },
++      ],
++    });
++    assert.match(timeline.result.basis, /supplied events|correlation.*not.*cause|co-occurrence/i);
++    const deps = call("dependencyMap", ctxA, {
++      services: [
++        { name: "web", dependencies: ["api"] },
++        { name: "api", dependencies: ["db"] },
++        { name: "db", dependencies: [] },
++      ],
++    });
++    assert.match(deps.result.basis, /declared|supplied/i);
++  });
++
++  it("export excludes env values and secrets; import dedupes", () => {
++    seed();
++    call("incident-create", ctxA, { title: "TEST incident export" });
++    const exp = call("engine-export", ctxA);
++    assert.equal(exp.ok, true);
++    assert.equal(exp.result.kind, "concord-platform-engine-room");
++    assert.equal(exp.result.records.deployments.length, 2);
++    assert.equal(exp.result.records.incidents.length, 1);
++    assert.doesNotMatch(JSON.stringify(exp.result), /supersecretvalue|TEST_SECRET/);
++    assert.match(exp.result.provenance, /secret|env/i);
++    const imp = call("engine-import", ctxA, { data: exp.result });
++    assert.equal(imp.result.added, 0);
++    assert.ok(imp.result.deduped >= 3);
++    assert.equal(call("engine-import", ctxA, { data: { kind: "nope", records: {} } }).ok, false);
++    const impB = call("engine-import", ctxB, { data: exp.result });
++    assert.ok(impB.result.added >= 3);
++    assert.equal(call("engine-summary", ctxB).result.counts.deployments, 2);
++  });
++
++  it("docs snapshot deduped with counts and caveats, no secrets", async () => {
++    seed();
++    call("incident-create", ctxA, { title: "TEST docs incident" });
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_c, _a, p) => {
++        const page = { id: `p${pages.length + 1}`, title: p.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_c, _a, p) => {
++        pages.find((pg) => pg.id === p.pageId).blocks.push({ text: p.text });
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const sent = await call("engine-to-docs", ctxA, {});
++    assert.equal(sent.ok, true, JSON.stringify(sent));
++    const blocks = pages[0].blocks.map((b) => b.text).join(" | ");
++    assert.match(blocks, /Engine Room/);
++    assert.match(blocks, /2 deployment record/);
++    assert.match(blocks, /record-only/i);
++    assert.match(blocks, /not a bill/i);
++    assert.doesNotMatch(blocks, /supersecretvalue/);
++    const again = await call("engine-to-docs", ctxA, {});
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++
++  it("isolation: other user sees no records and cannot update incidents", () => {
++    seed();
++    const inc = call("incident-create", ctxA, { title: "TEST private incident" });
++    assert.equal(call("engine-summary", ctxB).result.counts.deployments, 0);
++    assert.equal(call("incident-list", ctxB).result.incidents.length, 0);
++    assert.equal(call("incident-update", ctxB, { id: inc.result.incident.id, status: "resolved", note: "nope" }).ok, false);
++    assert.equal(call("deploy-list", ctxB).result.count, 0);
++  });
++});

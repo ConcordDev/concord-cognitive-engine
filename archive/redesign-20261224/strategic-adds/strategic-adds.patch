@@ -1,0 +1,2512 @@
+diff --git a/concord-frontend/app/lenses/strategic-adds/page.tsx b/concord-frontend/app/lenses/strategic-adds/page.tsx
+index a25e77ae58..306c1bc8d6 100644
+--- a/concord-frontend/app/lenses/strategic-adds/page.tsx
++++ b/concord-frontend/app/lenses/strategic-adds/page.tsx
+@@ -1,13 +1,32 @@
+ 'use client';
+ 
++/**
++ * Strategic Adds — The Drawing Board (approved Ramaj 2026-12-22).
++ *
++ * Thin shell: five rooms, hotkeys, and the eight pre-existing
++ * strategic-add tracks preserved mounted below the lanes in
++ * Proposals. Nothing from the old hub was dropped:
++ *   1 Sovereign API Hub      DataControlsPanel + ConnectorCatalog
++ *   2 Burnout + Focus        FocusToolkit
++ *   3 Adaptive Learning Twin SrsWorkbench
++ *   4 Disaster Hazard Suite  SeismicHazardPanel + FireIncidents
++ *   5 Labor/Career Forecast  BlsSeriesExplorer + BlsWageForecast
++ *   6 Provenance Shield      ClaimVerificationPanel + FactGroundingWorkbench
++ *   7 Contact + Preference   ContactPreferenceGraph
++ *   8 Go-live Platform       DX/integrations links + DevToolingPulse
++ * Track panels keep their own substrate; pinning a track on the
++ * board only adds a proposal card with no estimates attached.
++ */
++
+ import { useState } from 'react';
+ import Link from 'next/link';
+ import dynamic from 'next/dynamic';
+-import { Layers, Shield, Brain, GraduationCap, AlertTriangle, Briefcase, BadgeCheck, Users, Rocket } from 'lucide-react';
++import { Shield, Brain, GraduationCap, AlertTriangle, Briefcase, BadgeCheck, Users, Rocket } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+ import { LensErrorBoundary } from '@/components/lens/LensErrorBoundary';
++import { DrawingBoardBoard, BOARD_ROOMS, type BoardRoom } from '@/components/strategic-adds/DrawingBoardBoard';
+ import { useLensNav } from '@/hooks/useLensNav';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+ 
+@@ -34,7 +53,7 @@ const ContactPreferenceGraph = dynamic(() => import('@/components/strategic-adds
+ 
+ type AddTab = 'api' | 'burnout' | 'learning' | 'hazard' | 'labor' | 'misinfo' | 'contacts' | 'golive';
+ 
+-const TABS: Array<{ id: AddTab; label: string; icon: typeof Layers }> = [
++const TABS: Array<{ id: AddTab; label: string; icon: typeof Shield }> = [
+   { id: 'api', label: '1) Sovereign API Hub', icon: Shield },
+   { id: 'burnout', label: '2) Burnout + Focus', icon: Brain },
+   { id: 'learning', label: '3) Adaptive Learning Twin', icon: GraduationCap },
+@@ -45,116 +64,127 @@ const TABS: Array<{ id: AddTab; label: string; icon: typeof Layers }> = [
+   { id: 'golive', label: '8) Go-live Platform', icon: Rocket },
+ ];
+ 
++function PreservedTracks() {
++  const [tab, setTab] = useState<AddTab>('api');
++  return (
++    <div className="min-w-0">
++      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Strategic add tracks">
++        {TABS.map(({ id, label, icon: Icon }) => (
++          <button
++            key={id}
++            type="button"
++            role="tab"
++            aria-selected={tab === id}
++            onClick={() => setTab(id)}
++            className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
++              tab === id
++                ? 'border-amber-200 bg-amber-100 text-stone-900'
++                : 'border-white/20 bg-white/[0.04] text-stone-100 hover:bg-white/[0.09]'
++            }`}
++          >
++            <Icon className="h-4 w-4 shrink-0" aria-hidden />
++            {label}
++          </button>
++        ))}
++      </div>
++      <LensErrorBoundary key={tab} lensId="strategic-adds">
++        <div className="mt-4 min-w-0">
++          {tab === 'api' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Config UX + consent scope management for personal sovereign APIs.</p>
++              <DataControlsPanel />
++              <ConnectorCatalog />
++            </section>
++          )}
++          {tab === 'burnout' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Daily focus/recovery flow using real attention + productivity substrate.</p>
++              <FocusToolkit />
++            </section>
++          )}
++          {tab === 'learning' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Dedicated adaptive learning loop over the real SRS engine.</p>
++              <SrsWorkbench />
++            </section>
++          )}
++          {tab === 'hazard' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Unified seismic + wildfire hazard views with live feeds and deterministic scoring. Feeds that do not answer say so plainly.</p>
++              <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
++                <SeismicHazardPanel />
++              </div>
++              <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
++                <FireIncidents />
++              </div>
++            </section>
++          )}
++          {tab === 'labor' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">BLS time-series + forecast workflows for labor and opportunity scanning.</p>
++              <BlsSeriesExplorer />
++              <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
++                <BlsWageForecast />
++              </div>
++            </section>
++          )}
++          {tab === 'misinfo' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Claim verification and evidence aggregation workflows at operator scale.</p>
++              <ClaimVerificationPanel />
++              <FactGroundingWorkbench />
++            </section>
++          )}
++          {tab === 'contacts' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">Your contact + preference network, drawn from your Social connections.</p>
++              {/* FIX-strategic-adds-002: the graph renders the caller's
++                  follow network (mutual / following / follower) from
++                  the social substrate; its empty state explains how
++                  the graph fills in. */}
++              <ContactPreferenceGraph />
++            </section>
++          )}
++          {tab === 'golive' && (
++            <section className="space-y-4">
++              <p className="text-sm text-zinc-300">MCP/IDE rollout hardening with onboarding and live telemetry.</p>
++              <div className="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-3">
++                <Link className="min-h-11 py-2 text-amber-200 underline" href="/lenses/dx-platform">DX onboarding flow</Link>
++                <Link className="min-h-11 py-2 text-amber-200 underline" href="/lenses/integrations">Connector registry and workflows</Link>
++              </div>
++              <DevToolingPulse />
++            </section>
++          )}
++        </div>
++      </LensErrorBoundary>
++    </div>
++  );
++}
++
+ export default function StrategicAddsPage() {
+   useLensNav('strategic-adds');
+-  const [tab, setTab] = useState<AddTab>('api');
++  const [room, setRoom] = useState<BoardRoom>('proposals');
+ 
+   useLensCommand(
+-    [
+-      { id: 'sa-api', keys: '1', description: 'Sovereign API Hub', category: 'navigation', action: () => setTab('api') },
+-      { id: 'sa-burnout', keys: '2', description: 'Burnout + Focus', category: 'navigation', action: () => setTab('burnout') },
+-      { id: 'sa-learning', keys: '3', description: 'Adaptive Learning Twin', category: 'navigation', action: () => setTab('learning') },
+-      { id: 'sa-hazard', keys: '4', description: 'Disaster Hazard Suite', category: 'navigation', action: () => setTab('hazard') },
+-      { id: 'sa-labor', keys: '5', description: 'Labor/Career Forecasting', category: 'navigation', action: () => setTab('labor') },
+-      { id: 'sa-misinfo', keys: '6', description: 'Provenance Shield', category: 'navigation', action: () => setTab('misinfo') },
+-      { id: 'sa-contacts', keys: '7', description: 'Contact + Preference Network', category: 'navigation', action: () => setTab('contacts') },
+-      { id: 'sa-golive', keys: '8', description: 'Go-live Platform', category: 'navigation', action: () => setTab('golive') },
+-    ],
+-    { lensId: 'strategic-adds' }
++    BOARD_ROOMS.map((r, i) => ({
++      id: `sa-room-${r.id}`,
++      keys: String(i + 1),
++      description: `Drawing Board ${r.label}`,
++      category: 'navigation',
++      action: () => setRoom(r.id),
++    })),
++    { lensId: 'strategic-adds' },
+   );
+ 
+   return (
+     <LensShell lensId="strategic-adds" asMain={false}>
+-
+-      <DepthBadge lensId="strategic-adds" size="sm" className="ml-2" />
+-
+-      <NorthStarFrame
+-        lensId="strategic-adds"
+-        theme="command"
+-        crumb="Strategic adds"
+-        subtitle="Productized hub for the eight next adds. Each tab is wired to real substrate already in the repo."
+-        tabs={TABS.map(({ id, label, icon }, i) => ({ id, label, icon, keys: String(i + 1) }))}
+-        activeTab={tab}
+-        onTab={(id) => setTab(id as AddTab)}
+-        tabsLabel="Strategic add tracks"
+-        cta={{ label: 'Go-live platform', icon: Rocket, onClick: () => setTab('golive') }}
+-      >
+-        <LensErrorBoundary key={tab} lensId="strategic-adds">
+-        {tab === 'api' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Config UX + consent scope management for personal sovereign APIs.</p>
+-            <DataControlsPanel />
+-            <ConnectorCatalog />
+-          </section>
+-        )}
+-
+-        {tab === 'burnout' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Daily focus/recovery flow using real attention + productivity substrate.</p>
+-            <FocusToolkit />
+-          </section>
+-        )}
+-
+-        {tab === 'learning' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Dedicated adaptive learning loop over the real SRS engine.</p>
+-            <SrsWorkbench />
+-          </section>
+-        )}
+-
+-        {tab === 'hazard' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Unified seismic + wildfire hazard views with live feeds and deterministic scoring.</p>
+-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <SeismicHazardPanel />
+-            </div>
+-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <FireIncidents />
+-            </div>
+-          </section>
+-        )}
+-
+-        {tab === 'labor' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">BLS time-series + forecast workflows for labor and opportunity scanning.</p>
+-            <BlsSeriesExplorer />
+-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <BlsWageForecast />
+-            </div>
+-          </section>
+-        )}
+-
+-        {tab === 'misinfo' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Claim verification and evidence aggregation workflows at operator scale.</p>
+-            <ClaimVerificationPanel />
+-            <FactGroundingWorkbench />
+-          </section>
+-        )}
+-
+-        {tab === 'contacts' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">Your contact + preference network, drawn from your Social connections.</p>
+-            {/* FIX-strategic-adds-002: the graph is built — it renders the
+-                caller's follow network (mutual / following / follower)
+-                from the social substrate; its empty state explains how
+-                the graph fills in. */}
+-            <ContactPreferenceGraph />
+-          </section>
+-        )}
+-
+-        {tab === 'golive' && (
+-          <section className="space-y-4">
+-            <p className="text-sm text-zinc-300">MCP/IDE rollout hardening with onboarding and live telemetry.</p>
+-            <div className="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-3">
+-              <Link className="underline text-cyan-300" href="/lenses/dx-platform">DX onboarding flow</Link>
+-              <Link className="underline text-cyan-300" href="/lenses/integrations">Connector registry and workflows</Link>
+-            </div>
+-            <DevToolingPulse />
+-          </section>
+-        )}
+-        </LensErrorBoundary>
+-      </NorthStarFrame>
++      <div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 sm:p-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <DepthBadge lensId="strategic-adds" size="sm" />
++          <CrossLensRecentsPanel lensId="strategic-adds" />
++        </div>
++        <DrawingBoardBoard room={room} onRoomChange={setRoom} tracksSlot={<PreservedTracks />} />
++      </div>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/strategic-adds/DrawingBoardBoard.tsx b/concord-frontend/components/strategic-adds/DrawingBoardBoard.tsx
+new file mode 100644
+index 0000000000..1d0254c0e6
+--- /dev/null
++++ b/concord-frontend/components/strategic-adds/DrawingBoardBoard.tsx
+@@ -0,0 +1,1014 @@
++'use client';
++
++/**
++ * The Drawing Board — Strategic Adds' approved identity
++ * (Ramaj, 2026-12-22). Cream proposal cards pinned with brass pins on
++ * a pale beech board, five stage lanes with reconciled counts,
++ * vermilion sole primary action / selected pin. Estimates stay
++ * labelled estimates with named sources; approval exists only as a
++ * recorded decision; selected card, annotation, oldest marker, and
++ * detail rail all read from one selected-proposal state.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++export type BoardRoom = 'proposals' | 'impact' | 'cost' | 'roadmap' | 'decisions';
++export const BOARD_ROOMS: { id: BoardRoom; label: string; hint: string }[] = [
++  { id: 'proposals', label: 'Proposals', hint: 'Five stage lanes, oldest first' },
++  { id: 'impact', label: 'Impact', hint: 'Labelled estimates, never measured claims' },
++  { id: 'cost', label: 'Cost', hint: 'Plain-words cost estimates with costed-by source' },
++  { id: 'roadmap', label: 'Roadmap', hint: 'Now / Next / Later placement' },
++  { id: 'decisions', label: 'Decisions', hint: 'Recorded decisions only, stamps attached' },
++];
++
++type Stage = 'proposed' | 'costing' | 'ready' | 'approved' | 'building' | 'declined';
++const LANES: { id: Exclude<Stage, 'declined'>; label: string }[] = [
++  { id: 'proposed', label: 'Proposed' },
++  { id: 'costing', label: 'Being costed' },
++  { id: 'ready', label: 'Ready to decide' },
++  { id: 'approved', label: 'Approved' },
++  { id: 'building', label: 'Building' },
++];
++
++interface Proposal {
++  id: string; title: string; what: string; impactLine: string; stage: Stage;
++  source: string; roadmap: string; owner: string;
++  impact: { peopleHelped: number; timeSaved: number; risk: number; estimator: string; estimatedAt: string } | null;
++  cost: { weeks: number; size: string; costedBy: string; costedAt: string; label: string } | null;
++  notes: { at: string; by: string; text: string }[];
++  decisions: { decision: string; by: string; at: string; rationale: string }[];
++  progress: { percent: number; note: string; reportedBy: string; reportedAt: string } | null;
++  createdAt: string; updatedAt: string; stageChangedAt: string; notesCount: number;
++}
++interface Summary {
++  basis: string; owner: string;
++  counts: {
++    total: number; lanes: Record<string, number>; declined: number;
++    needsCosting: number; decisions: number;
++  };
++  nextReady: Proposal | null;
++  recentDecisions: { decision: string; by: string; at: string; rationale: string; proposalId: string; proposalTitle: string }[];
++}
++
++function fmtDate(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
++    : 'not recorded';
++}
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#8a6a42]/50 bg-white/70 px-3 py-2 text-sm font-medium text-[#3d3428] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] disabled:cursor-not-allowed disabled:opacity-50';
++const vermilion = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#c73e1d] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#a93418] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#8a6a42]/40 bg-white/90 px-3 py-2 text-sm text-[#3d3428] placeholder:text-[#8a6a42]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d]';
++const card = 'rounded-2xl border border-[#8a6a42]/30 bg-[#fffaf0]/95 p-4 shadow-[0_6px_18px_rgba(61,52,40,.10)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#8a6a42]';
++
++function ImpactBars({ proposal }: { proposal: Proposal }) {
++  if (!proposal.impact) {
++    return <p className="text-sm leading-6 text-[#6b5d49]">No impact estimate recorded yet — no bars are claimed for this proposal.</p>;
++  }
++  const rows: [string, number][] = [
++    ['People helped', proposal.impact.peopleHelped],
++    ['Time saved', proposal.impact.timeSaved],
++    ['Risk', proposal.impact.risk],
++  ];
++  return (
++    <div>
++      <ul className="space-y-2">
++        {rows.map(([label, value]) => (
++          <li key={label} className="text-sm">
++            <div className="flex justify-between gap-2"><span>{label}</span><strong>{value}/5</strong></div>
++            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#e8dcc3]" aria-hidden>
++              <div className={`h-full ${label === 'Risk' ? 'bg-[#8a6a42]' : 'bg-[#4c7a57]'}`}
++                style={{ width: `${(value / 5) * 100}%` }} />
++            </div>
++          </li>
++        ))}
++      </ul>
++      <p className="mt-2 text-xs leading-5 text-[#6b5d49]">
++        Estimate — labelled, not measured. Estimated by {proposal.impact.estimator} on {fmtDate(proposal.impact.estimatedAt)}.
++      </p>
++    </div>
++  );
++}
++
++export function DrawingBoardBoard({
++  room: controlledRoom,
++  onRoomChange,
++  tracksSlot,
++}: {
++  room?: BoardRoom;
++  onRoomChange?: (room: BoardRoom) => void;
++  tracksSlot?: ReactNode;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<BoardRoom>('proposals');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: BoardRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [loading, setLoading] = useState(true);
++  const [summary, setSummary] = useState<Summary | null>(null);
++  const [proposals, setProposals] = useState<Proposal[]>([]);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++  const [filter, setFilter] = useState<'all' | 'needs-costing' | 'ready' | 'mine'>('all');
++  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [armDelete, setArmDelete] = useState<string | null>(null);
++
++  const [newTitle, setNewTitle] = useState('');
++  const [newWhat, setNewWhat] = useState('');
++  const [newImpactLine, setNewImpactLine] = useState('');
++  const [peopleHelped, setPeopleHelped] = useState('3');
++  const [timeSaved, setTimeSaved] = useState('3');
++  const [risk, setRisk] = useState('2');
++  const [estimator, setEstimator] = useState('');
++  const [costWeeks, setCostWeeks] = useState('2');
++  const [costSize, setCostSize] = useState('small');
++  const [costedBy, setCostedBy] = useState('');
++  const [noteText, setNoteText] = useState('');
++  const [decision, setDecision] = useState('approve');
++  const [rationale, setRationale] = useState('');
++  const [progressPercent, setProgressPercent] = useState('0');
++  const [progressNote, setProgressNote] = useState('');
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'strategic-adds', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async () => {
++    setLoading(true);
++    const [summaryRes, listRes] = await Promise.allSettled([
++      run<Summary>('board-summary'),
++      run<{ proposals: Proposal[] }>('proposal-list'),
++    ]);
++    if (summaryRes.status === 'fulfilled' && summaryRes.value?.counts) {
++      setSummary(summaryRes.value);
++    } else setSummary(null);
++    if (listRes.status === 'fulfilled') {
++      setProposals(listRes.value.proposals || []);
++    } else setProposals([]);
++    setLoadError(summaryRes.status === 'rejected' || listRes.status === 'rejected'
++      ? 'The drawing board records did not load — lanes show no invented proposals or counts.'
++      : null);
++    setLoading(false);
++  }, [run]);
++
++  useEffect(() => { void load(); }, [load]);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (e) {
++      setActionError(e instanceof Error ? e.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const filtered = useMemo(() => {
++    const q = search.trim().toLowerCase();
++    return proposals.filter((p) => {
++      if (filter === 'needs-costing' && !(p.stage === 'proposed' || p.stage === 'costing')) return false;
++      if (filter === 'ready' && p.stage !== 'ready') return false;
++      if (filter === 'mine' && summary && p.owner !== summary.owner) return false;
++      if (q && !`${p.title} ${p.what} ${p.impactLine}`.toLowerCase().includes(q)) return false;
++      return true;
++    });
++  }, [proposals, search, filter, summary]);
++
++  const selected = useMemo(
++    () => proposals.find((p) => p.id === selectedId)
++      || (summary?.nextReady ? proposals.find((p) => p.id === summary.nextReady?.id) : null)
++      || proposals.find((p) => p.stage !== 'declined')
++      || proposals[0]
++      || null,
++    [proposals, selectedId, summary],
++  );
++  const nextReady = summary?.nextReady
++    ? proposals.find((p) => p.id === summary.nextReady?.id) || summary.nextReady
++    : null;
++  const laneProposals = (stage: Stage) => filtered.filter((p) => p.stage === stage);
++  const showingCount = filtered.filter((p) => p.stage !== 'declined')
++    .reduce((n, p) => n + (expanded[p.stage] || laneProposals(p.stage).indexOf(p) < 4 ? 1 : 0), 0);
++
++  const createProposal = () => act('create', async () => {
++    const r = await run<{ proposal: Proposal }>('proposal-create', {
++      title: newTitle.trim(), what: newWhat.trim(), impactLine: newImpactLine.trim(),
++    });
++    setNewTitle(''); setNewWhat(''); setNewImpactLine('');
++    setSelectedId(r.proposal.id);
++    await load();
++    return `Pinned “${r.proposal.title}” to Proposed. No estimate or cost is attached until someone records one.`;
++  });
++
++  const pinTracks = () => act('pin', async () => {
++    const r = await run<{ added: number; deduped: number; note: string }>('pin-existing-tracks');
++    await load();
++    return r.note;
++  });
++
++  const update = (proposal: Proposal, input: Record<string, unknown>, done: string) =>
++    act(`update-${proposal.id}`, async () => {
++      await run('proposal-update', { id: proposal.id, ...input });
++      await load();
++      return done;
++    });
++
++  const saveImpact = (proposal: Proposal) => act('impact', async () => {
++    await run('proposal-update', {
++      id: proposal.id,
++      impact: {
++        peopleHelped: Number(peopleHelped), timeSaved: Number(timeSaved),
++        risk: Number(risk), estimator: estimator.trim(),
++      },
++    });
++    await load();
++    return `Impact estimate recorded for “${proposal.title}” by ${estimator.trim()} — labelled estimate, not measured.`;
++  });
++
++  const saveCost = (proposal: Proposal) => act('cost', async () => {
++    const r = await run<{ proposal: Proposal }>('proposal-update', {
++      id: proposal.id,
++      cost: { weeks: Number(costWeeks), size: costSize, costedBy: costedBy.trim() },
++    });
++    await load();
++    return `Cost estimate recorded: ${r.proposal.cost?.label}, costed by ${costedBy.trim()}. Plain-words estimate, not a quote or bill.`;
++  });
++
++  const addNote = (proposal: Proposal) => act('note', async () => {
++    await run('proposal-note', { id: proposal.id, text: noteText.trim() });
++    setNoteText('');
++    await load();
++    return `Pencil note added to “${proposal.title}”.`;
++  });
++
++  const recordDecision = (proposal: Proposal) => act('decision', async () => {
++    const r = await run<{ proposal: Proposal; note: string }>('decision-record', {
++      id: proposal.id, decision, rationale: rationale.trim(),
++    });
++    setRationale('');
++    await load();
++    return r.note;
++  });
++
++  const deleteProposal = (proposal: Proposal) => act('delete', async () => {
++    await run('proposal-delete', { id: proposal.id });
++    setArmDelete(null);
++    setSelectedId(null);
++    await load();
++    return `Removed “${proposal.title}” from the board, with its notes and decision records.`;
++  });
++
++  const exportBoard = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('board-export');
++    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = 'concord-strategic-adds-drawing-board.json';
++    a.click();
++    URL.revokeObjectURL(url);
++    return 'Drawing Board export downloaded with estimate labels and recorded decisions.';
++  });
++
++  const importBoard = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ note: string }>('board-import', { data: parsed });
++      await load();
++      return r.note;
++    });
++  };
++
++  const fileToDocs = (proposal: Proposal) => act('docs', async () => {
++    const r = await run<{ note: string }>('proposal-to-docs', { id: proposal.id });
++    return r.note;
++  });
++
++  const nextStep = nextReady
++    ? `Next: ${summary?.counts.lanes.ready || 0} proposal${(summary?.counts.lanes.ready || 0) === 1 ? ' is' : 's are'} ready to decide — start with the oldest, “${nextReady.title}”.`
++    : summary && summary.counts.needsCosting > 0
++      ? `Next: ${summary.counts.needsCosting} proposal${summary.counts.needsCosting === 1 ? ' needs' : 's need'} costing and a labelled impact estimate before a decision can be recorded.`
++      : summary && summary.counts.total === 0
++        ? 'Next: pin a first proposal, or pin the eight existing tracks as proposed cards with no estimates attached.'
++        : 'Next: review Building progress reports, or pin the next proposal.';
++
++  const stageActions = (proposal: Proposal) => (
++    <div className="flex flex-wrap gap-2">
++      {proposal.stage === 'proposed' && (
++        <button type="button" className={btn} disabled={busy === `update-${proposal.id}`}
++          onClick={() => void update(proposal, { stage: 'costing' }, `“${proposal.title}” moved to Being costed.`)}>
++          Start costing
++        </button>
++      )}
++      {proposal.stage === 'costing' && (
++        <>
++          <button type="button" className={btn} disabled={busy === `update-${proposal.id}`}
++            onClick={() => void update(proposal, { stage: 'ready' }, `“${proposal.title}” is Ready to decide — oldest ready drains first.`)}>
++            Mark ready to decide
++          </button>
++          <button type="button" className={btn} disabled={busy === `update-${proposal.id}`}
++            onClick={() => void update(proposal, { stage: 'proposed' }, `“${proposal.title}” moved back to Proposed.`)}>
++            Back to Proposed
++          </button>
++        </>
++      )}
++      {proposal.stage === 'ready' && (
++        <button type="button" className={btn} onClick={() => setRoom('decisions')}>
++          Record a decision
++        </button>
++      )}
++      {proposal.stage === 'approved' && (
++        <button type="button" className={btn} disabled={busy === `update-${proposal.id}`}
++          onClick={() => void update(proposal, { stage: 'building', progressPercent: 0, progressNote: 'Work started.' },
++            `“${proposal.title}” moved to Building at 0% operator-reported. Update progress as work lands.`)}>
++          Start building (0% reported)
++        </button>
++      )}
++      {proposal.stage === 'declined' && (
++        <button type="button" className={btn} disabled={busy === `update-${proposal.id}`}
++          onClick={() => void update(proposal, { stage: 'proposed' }, `“${proposal.title}” re-pinned to Proposed; its decline decision stays on record.`)}>
++          Re-pin to Proposed
++        </button>
++      )}
++    </div>
++  );
++
++  const detailRail = selected ? (
++    <aside className="min-w-0 space-y-4" aria-live="polite">
++      <div className={`${card} relative`}>
++        <span aria-hidden className="absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rounded-full border border-[#7a1f0e] bg-[radial-gradient(circle_at_35%_35%,#ff8a70,#c73e1d)] shadow" />
++        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a6a42]">
++          Selected proposal{nextReady && selected.id === nextReady.id ? ' · ready — oldest first' : ''}
++        </p>
++        <h3 className="mt-1 break-words font-serif text-2xl leading-tight">{selected.title}</h3>
++        <p className="mt-1 text-sm text-[#6b5d49]">
++          {LANES.find((l) => l.id === selected.stage)?.label || 'Declined'} · pinned {fmtDate(selected.createdAt)} by {selected.owner}
++          {selected.source === 'existing-track' ? ' · from an existing track' : ''}
++          {' '}· roadmap {selected.roadmap}
++        </p>
++        <h4 className="mt-4 font-bold">What it does</h4>
++        <p className="mt-1 text-sm leading-6">{selected.what || 'Not written yet — add it before costing so deciders read plain words, not a title.'}</p>
++        {selected.impactLine && <p className="mt-1 text-sm leading-6"><strong>Plain impact:</strong> {selected.impactLine}</p>}
++        <h4 className="mt-4 font-bold">Impact</h4>
++        <div className="mt-2"><ImpactBars proposal={selected} /></div>
++        <h4 className="mt-4 font-bold">Cost in plain words</h4>
++        {selected.cost ? (
++          <p className="mt-1 text-sm leading-6">
++            <span className="rounded-full border border-[#8a6a42]/40 bg-white px-2.5 py-1 font-semibold">{selected.cost.label}</span>{' '}
++            Costed by {selected.cost.costedBy} on {fmtDate(selected.cost.costedAt)}. Estimate, not a quote or bill.
++          </p>
++        ) : (
++          <p className="mt-1 text-sm leading-6 text-[#6b5d49]">Not costed yet — no figure is claimed. Cost it in the Cost room with a costed-by source.</p>
++        )}
++        {selected.stage === 'building' && (
++          <>
++            <h4 className="mt-4 font-bold">In-build progress</h4>
++            {selected.progress ? (
++              <div className="mt-1 text-sm leading-6">
++                <div className="h-3 overflow-hidden rounded-full bg-[#e8dcc3]" aria-hidden>
++                  <div className="h-full bg-[#4c7a57]" style={{ width: `${selected.progress.percent}%` }} />
++                </div>
++                <p className="mt-1">
++                  {selected.progress.percent}% operator-reported by {selected.progress.reportedBy} on{' '}
++                  {fmtDate(selected.progress.reportedAt)}{selected.progress.note ? ` — ${selected.progress.note}` : ''}.
++                </p>
++              </div>
++            ) : <p className="mt-1 text-sm">No progress reported yet.</p>}
++            <form className="mt-3 grid gap-2" onSubmit={(e) => {
++              e.preventDefault();
++              void update(selected, { progressPercent: Number(progressPercent), progressNote },
++                `Progress on “${selected.title}” reported at ${progressPercent}%.`);
++            }}>
++              <div className="grid grid-cols-[110px_1fr] gap-2">
++                <label><span className={labelCls}>Percent</span>
++                  <input aria-label="Build progress percent" className={inputCls} inputMode="numeric"
++                    value={progressPercent} onChange={(e) => setProgressPercent(e.target.value)} /></label>
++                <label><span className={labelCls}>Progress note</span>
++                  <input aria-label="Build progress note" className={inputCls} value={progressNote}
++                    onChange={(e) => setProgressNote(e.target.value)} placeholder="e.g. Parser done, UI next" /></label>
++              </div>
++              <button type="submit" className={btn}>Report progress</button>
++            </form>
++          </>
++        )}
++        <div className="mt-4">{stageActions(selected)}</div>
++        <h4 className="mt-5 font-bold">Decisions</h4>
++        {selected.decisions.length === 0 ? (
++          <p className="mt-1 rounded-xl border border-dashed border-[#8a6a42]/50 px-3 py-3 text-sm leading-6 text-[#6b5d49]">
++            No decision recorded yet for this proposal. Decision stamps appear only after a decision is recorded.
++          </p>
++        ) : (
++          <ul className="mt-2 space-y-2">
++            {selected.decisions.map((d, i) => (
++              <li key={i} className="rounded-xl border border-[#8a6a42]/30 bg-white/80 p-3 text-sm leading-6">
++                <span className={`inline-block -rotate-2 rounded border-2 px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-widest ${
++                  d.decision === 'approve' ? 'border-[#4c7a57] text-[#2f5d3a]'
++                    : d.decision === 'decline' ? 'border-[#c73e1d] text-[#a93418]'
++                      : 'border-[#8a6a42] text-[#6b5d49]'}`}>
++                  {d.decision} — recorded
++                </span>
++                <p className="mt-1">By {d.by} on {fmtDate(d.at)} — {d.rationale}</p>
++              </li>
++            ))}
++          </ul>
++        )}
++        <h4 className="mt-5 font-bold">Pencil notes ({selected.notesCount})</h4>
++        {selected.notes.length > 0 && (
++          <ul className="mt-1 space-y-1 text-sm leading-6 text-[#4a4033]">
++            {selected.notes.map((n, i) => (
++              <li key={i}><span className="text-[#8a6a42]">{n.by}, {fmtDate(n.at)} —</span> {n.text}</li>
++            ))}
++          </ul>
++        )}
++        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void addNote(selected); }}>
++          <label className="flex-1">
++            <span className="sr-only">Add a pencil note</span>
++            <input aria-label="Add a pencil note" className={inputCls} value={noteText}
++              onChange={(e) => setNoteText(e.target.value)} placeholder="Pencil note…" required />
++          </label>
++          <button type="submit" className={btn} disabled={busy === 'note'}>Add note</button>
++        </form>
++        <div className="mt-4 flex flex-wrap gap-2">
++          <button type="button" className={btn} disabled={busy === 'docs'} onClick={() => void fileToDocs(selected)}>
++            File spec to Docs
++          </button>
++          {armDelete === selected.id ? (
++            <>
++              <button type="button" aria-label={`Confirm remove ${selected.title}`}
++                className="inline-flex min-h-11 items-center rounded-lg bg-[#a93418] px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d]"
++                disabled={busy === 'delete'} onClick={() => void deleteProposal(selected)}>
++                Confirm remove card
++              </button>
++              <button type="button" className={btn} onClick={() => setArmDelete(null)}>Keep card</button>
++            </>
++          ) : (
++            <button type="button" aria-label={`Remove ${selected.title} from board`} className={btn}
++              onClick={() => setArmDelete(selected.id)}>
++              Remove card
++            </button>
++          )}
++        </div>
++        {armDelete === selected.id && (
++          <p className="mt-2 text-sm text-[#a93418]">
++            Removing deletes this proposal with its notes and decision records from your board. Export first if you need the trail.
++          </p>
++        )}
++      </div>
++    </aside>
++  ) : (
++    <aside className={card}>
++      <h3 className="font-serif text-xl">No proposal selected</h3>
++      <p className="mt-2 text-sm leading-6">
++        The board is empty. Pin a proposal or the eight existing tracks; estimates, costs, and decisions
++        stay blank until someone records them.
++      </p>
++    </aside>
++  );
++
++  return (
++    <section aria-label="The Drawing Board" className="min-w-0 rounded-[1.75rem] border-4 border-[#8a6a42]/50 bg-[linear-gradient(180deg,#f3e2c2,#ecd9b4)] p-3 text-[#3d3428] shadow-[0_18px_50px_rgba(61,52,40,.22)] sm:p-5">
++      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#8a6a42]">Strategic Adds · proposals on the board</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Drawing Board</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#6b5d49]">
++            Cream cards pinned by stage, oldest first so the ready queue drains fairly. Impact and cost are
++            labelled estimates with named sources; approval exists only as a recorded decision.
++          </p>
++        </div>
++        <div className="max-w-xl rounded-2xl border border-[#8a6a42]/35 bg-[#fffaf0]/90 px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {summary
++              ? `${summary.counts.total} proposals = ${LANES.map((l) => `${summary.counts.lanes[l.id] || 0} ${l.label.toLowerCase()}`).join(' + ')} + ${summary.counts.declined} declined`
++              : 'Board counts unavailable'}
++          </p>
++          <p className="mt-1 text-[#6b5d49]">
++            {loading ? 'Reading the board…' : `Showing ${showingCount} cards on the lanes of ${filtered.length} matching proposals.`}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load()} disabled={loading}>
++            Recheck board
++          </button>
++        </div>
++      </div>
++
++      {loadError && <p role="alert" className="mt-4 rounded-xl border border-amber-700/40 bg-amber-50 px-4 py-3 text-sm">{loadError}</p>}
++      {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-800/25 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">{notice}</p>}
++      {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-800/25 bg-red-50 px-4 py-3 text-sm text-red-950">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Drawing Board rooms">
++        {BOARD_ROOMS.map((r) => (
++          <button key={r.id} type="button" role="tab" aria-selected={room === r.id} title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] ${
++              room === r.id ? 'border-[#3d3428] bg-[#3d3428] text-[#fffaf0]'
++                : 'border-[#8a6a42]/50 bg-white/65 hover:bg-white'}`}>
++            {r.label}
++          </button>
++        ))}
++        <label className="min-w-[200px] flex-1 sm:max-w-xs">
++          <span className="sr-only">Search proposals</span>
++          <input aria-label="Search proposals" className={inputCls} value={search}
++            onChange={(e) => setSearch(e.target.value)} placeholder="Search proposals…" />
++        </label>
++        {(['all', 'needs-costing', 'ready', 'mine'] as const).map((f) => (
++          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
++            className={`min-h-11 rounded-full border px-3 py-2 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] ${
++              filter === f ? 'border-[#c73e1d] bg-[#c73e1d]/10 text-[#a93418]' : 'border-[#8a6a42]/45 bg-white/60'}`}>
++            {f === 'all' ? 'All' : f === 'needs-costing' ? 'Needs costing' : f === 'ready' ? 'Ready' : 'Mine'}
++          </button>
++        ))}
++      </div>
++      <p className="mt-2 text-sm text-[#6b5d49]">
++        Sort: oldest first. Filter shows {filtered.length} of {proposals.length} proposals
++        {filter === 'mine' && summary ? ` owned by ${summary.owner}` : ''}.
++      </p>
++
++      {room === 'proposals' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_308px]">
++          <div className="min-w-0">
++            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
++              {LANES.map((lane) => {
++                const cards = laneProposals(lane.id);
++                const shown = expanded[lane.id] ? cards : cards.slice(0, 4);
++                const hidden = cards.length - shown.length;
++                return (
++                  <section key={lane.id} aria-label={`${lane.label} lane`}
++                    className="min-w-0 rounded-2xl border border-[#8a6a42]/35 bg-[#fffaf0]/55 bg-[repeating-linear-gradient(0deg,transparent_0,transparent_27px,rgba(138,106,66,.10)_27px,rgba(138,106,66,.10)_28px),repeating-linear-gradient(90deg,transparent_0,transparent_27px,rgba(138,106,66,.10)_27px,rgba(138,106,66,.10)_28px)] p-3">
++                    <div className="flex items-baseline justify-between gap-2 border-b-2 border-[#8a6a42]/50 pb-2">
++                      <h3 className="font-serif text-base leading-5">{lane.label}</h3>
++                      <span className="rounded-full bg-[#3d3428] px-2 py-0.5 font-mono text-xs font-bold text-[#fffaf0]">
++                        {summary?.counts.lanes[lane.id] ?? cards.length}
++                      </span>
++                    </div>
++                    {cards.length === 0 ? (
++                      <p className="py-5 text-sm text-[#6b5d49]">No cards in this lane{search || filter !== 'all' ? ' for this filter' : ''}.</p>
++                    ) : (
++                      <div className="mt-3 space-y-3">
++                        {shown.map((p) => {
++                          const isSelected = selected?.id === p.id;
++                          const isNext = nextReady?.id === p.id;
++                          return (
++                            <button key={p.id} type="button"
++                              aria-label={`Select proposal ${p.title}, ${lane.label}${isNext ? ', oldest ready' : ''}`}
++                              aria-pressed={isSelected}
++                              onClick={() => setSelectedId(p.id)}
++                              className={`relative block w-full rounded-lg border bg-[#fffdf7] px-3 pb-3 pt-4 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] ${
++                                isSelected ? 'border-[#c73e1d] outline outline-2 outline-[#c73e1d]/50' : 'border-[#8a6a42]/35'}`}>
++                              <span aria-hidden className={`absolute -top-1.5 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full border shadow ${
++                                isSelected
++                                  ? 'border-[#7a1f0e] bg-[radial-gradient(circle_at_35%_35%,#ff8a70,#c73e1d)]'
++                                  : 'border-[#8a6a42] bg-[radial-gradient(circle_at_35%_35%,#ffe9a8,#b8862f)]'}`} />
++                              <span className="block break-words font-bold leading-5">{p.title}</span>
++                              {p.impactLine && <span className="mt-1 block text-sm leading-5 text-[#6b5d49]">{p.impactLine}</span>}
++                              <span className="mt-2 flex flex-wrap gap-1.5 text-xs">
++                                <span className="rounded-full border border-[#8a6a42]/40 bg-white px-2 py-0.5">
++                                  {p.cost ? p.cost.label : 'Not costed yet'}
++                                </span>
++                                <span className="rounded-full border border-[#8a6a42]/40 bg-white px-2 py-0.5">
++                                  {p.notesCount} note{p.notesCount === 1 ? '' : 's'}
++                                </span>
++                                <span className="rounded-full border border-[#8a6a42]/40 bg-white px-2 py-0.5">{lane.label}</span>
++                              </span>
++                              {p.stage === 'building' && p.progress && (
++                                <span className="mt-2 block text-xs text-[#4a4033]">
++                                  {p.progress.percent}% reported {fmtDate(p.progress.reportedAt)} by {p.progress.reportedBy}
++                                </span>
++                              )}
++                              {p.stage === 'approved' && p.decisions.some((d) => d.decision === 'approve') && (
++                                <span className="mt-2 block text-xs text-[#2f5d3a]">
++                                  Approved by recorded decision {fmtDate(p.decisions.find((d) => d.decision === 'approve')?.at)}
++                                </span>
++                              )}
++                              {isNext && (
++                                <span className="mt-2 block -rotate-1 font-serif text-sm italic text-[#4a4033]">
++                                  ready — oldest first
++                                </span>
++                              )}
++                              <span className="mt-1 block text-xs text-[#8a6a42]">Pinned {fmtDate(p.createdAt)}</span>
++                            </button>
++                          );
++                        })}
++                      </div>
++                    )}
++                    {hidden > 0 && (
++                      <button type="button" className={`${btn} mt-3 w-full`}
++                        onClick={() => setExpanded((s) => ({ ...s, [lane.id]: true }))}>
++                        +{hidden} more — search to narrow
++                      </button>
++                    )}
++                    {expanded[lane.id] && cards.length > 4 && (
++                      <button type="button" className={`${btn} mt-3 w-full`}
++                        onClick={() => setExpanded((s) => ({ ...s, [lane.id]: false }))}>
++                        Show fewer in {lane.label}
++                      </button>
++                    )}
++                  </section>
++                );
++              })}
++            </div>
++
++            <div className="mt-4 grid gap-4 lg:grid-cols-2">
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void createProposal(); }}>
++                <h3 className="font-serif text-xl">Pin a proposal</h3>
++                <div className="mt-3 grid gap-3">
++                  <label><span className={labelCls}>Plain title</span>
++                    <input aria-label="Proposal title" className={inputCls} value={newTitle}
++                      onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g. TEST meeting notes to actions" required /></label>
++                  <label><span className={labelCls}>What it does</span>
++                    <input aria-label="Proposal what it does" className={inputCls} value={newWhat}
++                      onChange={(e) => setNewWhat(e.target.value)} placeholder="One plain sentence" /></label>
++                  <label><span className={labelCls}>One-line plain impact</span>
++                    <input aria-label="Proposal impact line" className={inputCls} value={newImpactLine}
++                      onChange={(e) => setNewImpactLine(e.target.value)} placeholder="e.g. Saves follow-up chasing" /></label>
++                  <button type="submit" className={btn} disabled={busy === 'create'}>
++                    {busy === 'create' ? 'Pinning…' : 'Pin to Proposed'}
++                  </button>
++                </div>
++              </form>
++              <div className={card}>
++                <h3 className="font-serif text-xl">Existing tracks</h3>
++                <p className="mt-2 text-sm leading-6">
++                  The eight strategic-add tracks already wired in this lens can be pinned as Proposed cards —
++                  titles and plain descriptions only, no estimates, costs, or dates invented for them.
++                  Their panels stay preserved below.
++                </p>
++                <button type="button" className={`${btn} mt-3`} disabled={busy === 'pin'} onClick={() => void pinTracks()}>
++                  {busy === 'pin' ? 'Pinning…' : 'Pin the eight existing tracks'}
++                </button>
++                {summary && summary.counts.declined > 0 && (
++                  <p className="mt-3 text-sm">
++                    {summary.counts.declined} declined proposal{summary.counts.declined === 1 ? '' : 's'} off-lane —
++                    find {summary.counts.declined === 1 ? 'it' : 'them'} in Decisions with the recorded rationale.
++                  </p>
++                )}
++              </div>
++            </div>
++            {tracksSlot && (
++              <section aria-label="Existing strategic-add tracks preserved"
++                className="mt-4 min-w-0 rounded-3xl border border-[#8a6a42]/35 bg-[#2b2118] p-3 text-stone-100 sm:p-4">
++                <h3 className="font-serif text-2xl text-[#fffaf0]">Existing tracks — preserved panels</h3>
++                <p className="mb-3 mt-1 text-sm leading-6 text-stone-300">
++                  Sovereign API, focus, learning, hazard, labor, provenance, contacts, and go-live panels keep
++                  their real substrate. Pinning a track above only adds a proposal card; it changes no panel.
++                </p>
++                {tracksSlot}
++              </section>
++            )}
++          </div>
++          {detailRail}
++        </div>
++      )}
++
++      {room === 'impact' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Impact estimates</h3>
++            <p className="mt-1 text-sm leading-6">
++              Bars are estimates on 0–5 scales — labelled, not measured — each with a named estimator and date.
++              A proposal without an estimate shows no bars.
++            </p>
++            {proposals.length === 0 ? (
++              <p className="mt-4 text-sm">No proposals yet. Pin one in Proposals first.</p>
++            ) : (
++              <ul className="mt-4 space-y-4">
++                {filtered.map((p) => (
++                  <li key={p.id} className="rounded-xl border border-[#8a6a42]/30 bg-white/70 p-4">
++                    <button type="button" className="font-bold underline-offset-2 hover:underline"
++                      aria-label={`Select proposal ${p.title} for impact`}
++                      onClick={() => setSelectedId(p.id)}>
++                      {p.title}
++                    </button>
++                    <span className="text-sm text-[#6b5d49]"> · {p.stage}</span>
++                    <div className="mt-2"><ImpactBars proposal={p} /></div>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <aside className="space-y-4">
++            {selected && (
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void saveImpact(selected); }}>
++                <h3 className="font-serif text-xl">Estimate impact — {selected.title}</h3>
++                <div className="mt-3 grid gap-3">
++                  {([
++                    ['People helped estimate', peopleHelped, setPeopleHelped],
++                    ['Time saved estimate', timeSaved, setTimeSaved],
++                    ['Risk estimate', risk, setRisk],
++                  ] as const).map(([label, value, setter]) => (
++                    <label key={label}><span className={labelCls}>{label} (0–5)</span>
++                      <input aria-label={label} className={inputCls} inputMode="decimal" value={value}
++                        onChange={(e) => setter(e.target.value)} /></label>
++                  ))}
++                  <label><span className={labelCls}>Estimator (named source)</span>
++                    <input aria-label="Impact estimator" className={inputCls} value={estimator}
++                      onChange={(e) => setEstimator(e.target.value)} placeholder="e.g. platform team" required /></label>
++                  <button type="submit" className={btn} disabled={busy === 'impact'}>
++                    Record labelled estimate
++                  </button>
++                </div>
++              </form>
++            )}
++            {detailRail}
++          </aside>
++        </div>
++      )}
++
++      {room === 'cost' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Cost in plain words</h3>
++            <p className="mt-1 text-sm leading-6">
++              “About N weeks · small/medium/large”, costed by a named source on a recorded date.
++              Estimates, not quotes or bills; uncosted proposals say so.
++            </p>
++            {proposals.length === 0 ? (
++              <p className="mt-4 text-sm">No proposals yet. Pin one in Proposals first.</p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {filtered.map((p) => (
++                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#8a6a42]/30 bg-white/70 p-4">
++                    <div className="min-w-0">
++                      <button type="button" className="font-bold underline-offset-2 hover:underline"
++                        aria-label={`Select proposal ${p.title} for costing`}
++                        onClick={() => setSelectedId(p.id)}>
++                        {p.title}
++                      </button>
++                      <p className="text-sm text-[#6b5d49]">{p.stage} · pinned {fmtDate(p.createdAt)}</p>
++                    </div>
++                    {p.cost ? (
++                      <p className="text-sm">
++                        <span className="rounded-full border border-[#8a6a42]/40 bg-white px-2.5 py-1 font-semibold">{p.cost.label}</span>{' '}
++                        costed by {p.cost.costedBy}, {fmtDate(p.cost.costedAt)}
++                      </p>
++                    ) : <p className="text-sm font-semibold text-[#a93418]">Needs costing</p>}
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <aside className="space-y-4">
++            {selected && (
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void saveCost(selected); }}>
++                <h3 className="font-serif text-xl">Cost it — {selected.title}</h3>
++                <div className="mt-3 grid gap-3">
++                  <label><span className={labelCls}>About how many weeks</span>
++                    <input aria-label="Cost weeks estimate" className={inputCls} inputMode="decimal" value={costWeeks}
++                      onChange={(e) => setCostWeeks(e.target.value)} /></label>
++                  <label><span className={labelCls}>Size</span>
++                    <select aria-label="Cost size" className={`${inputCls} min-h-11`} value={costSize}
++                      onChange={(e) => setCostSize(e.target.value)}>
++                      <option value="small">small</option>
++                      <option value="medium">medium</option>
++                      <option value="large">large</option>
++                    </select></label>
++                  <label><span className={labelCls}>Costed by (named source)</span>
++                    <input aria-label="Costed by" className={inputCls} value={costedBy}
++                      onChange={(e) => setCostedBy(e.target.value)} placeholder="e.g. platform team" required /></label>
++                  <button type="submit" className={btn} disabled={busy === 'cost'}>
++                    Record cost estimate
++                  </button>
++                  {selected.stage === 'proposed' && (
++                    <button type="button" className={btn}
++                      onClick={() => void update(selected, { stage: 'costing' }, `“${selected.title}” moved to Being costed.`)}>
++                      Move to Being costed
++                    </button>
++                  )}
++                  {selected.stage === 'costing' && (
++                    <button type="button" className={btn}
++                      onClick={() => void update(selected, { stage: 'ready' }, `“${selected.title}” is Ready to decide.`)}>
++                      Mark ready to decide
++                    </button>
++                  )}
++                </div>
++              </form>
++            )}
++            {detailRail}
++          </aside>
++        </div>
++      )}
++
++      {room === 'roadmap' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className="grid gap-3 md:grid-cols-3">
++            {(['now', 'next', 'later'] as const).map((slot) => {
++              const cards = filtered.filter((p) => p.roadmap === slot && p.stage !== 'declined');
++              return (
++                <section key={slot} aria-label={`Roadmap ${slot}`}
++                  className="rounded-2xl border border-[#8a6a42]/35 bg-[#fffaf0]/60 p-3">
++                  <h3 className="border-b-2 border-[#8a6a42]/50 pb-2 font-serif text-xl capitalize">
++                    {slot} <span className="font-mono text-sm">({cards.length})</span>
++                  </h3>
++                  {cards.length === 0 ? (
++                    <p className="py-4 text-sm text-[#6b5d49]">Nothing placed {slot} yet.</p>
++                  ) : (
++                    <ul className="mt-3 space-y-2">
++                      {cards.map((p) => (
++                        <li key={p.id}>
++                          <button type="button" aria-label={`Select roadmap proposal ${p.title}`}
++                            onClick={() => setSelectedId(p.id)}
++                            className={`block w-full rounded-lg border bg-[#fffdf7] px-3 py-2 text-left text-sm shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c73e1d] ${
++                              selected?.id === p.id ? 'border-[#c73e1d]' : 'border-[#8a6a42]/35'}`}>
++                            <strong>{p.title}</strong>
++                            <span className="block text-xs text-[#6b5d49]">
++                              {p.stage}{p.cost ? ` · ${p.cost.label}` : ' · not costed'}
++                            </span>
++                          </button>
++                        </li>
++                      ))}
++                    </ul>
++                  )}
++                </section>
++              );
++            })}
++          </div>
++          <aside className="space-y-4">
++            {selected && (
++              <div className={card}>
++                <h3 className="font-serif text-xl">Place “{selected.title}”</h3>
++                <p className="mt-1 text-sm leading-6">
++                  Placement is a recorded intention, not a date. Roadmap dates belong in Calendar (link below).
++                </p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  {(['now', 'next', 'later', 'unplaced'] as const).map((slot) => (
++                    <button key={slot} type="button" aria-pressed={selected.roadmap === slot}
++                      aria-label={`Place selected proposal ${slot}`}
++                      className={selected.roadmap === slot ? vermilion : btn}
++                      onClick={() => void update(selected, { roadmap: slot },
++                        `“${selected.title}” placed ${slot === 'unplaced' ? 'off the roadmap' : slot}.`)}>
++                      {slot === 'unplaced' ? 'Unplaced' : slot[0].toUpperCase() + slot.slice(1)}
++                    </button>
++                  ))}
++                </div>
++                {filtered.some((p) => p.roadmap === 'unplaced' && p.stage !== 'declined') && (
++                  <p className="mt-3 text-sm">
++                    {filtered.filter((p) => p.roadmap === 'unplaced' && p.stage !== 'declined').length} proposal(s) unplaced —
++                    select one in Proposals and place it here.
++                  </p>
++                )}
++              </div>
++            )}
++            {detailRail}
++          </aside>
++        </div>
++      )}
++
++      {room === 'decisions' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Decisions log</h3>
++            <p className="mt-1 text-sm leading-6">
++              Recorded decisions only. A stamp attaches to the specific decision it belongs to and can never
++              read as a different proposal being approved. Council voting lives in Council (link below).
++            </p>
++            {summary && summary.recentDecisions.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#8a6a42]/50 px-4 py-5 text-sm leading-6">
++                No decision recorded yet on this board. Decision stamps appear only after a decision is recorded
++                on a Ready proposal.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {(summary?.recentDecisions || []).map((d, i) => (
++                  <li key={i} className="rounded-xl border border-[#8a6a42]/30 bg-white/80 p-4 text-sm leading-6">
++                    <span className={`inline-block -rotate-2 rounded border-2 px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-widest ${
++                      d.decision === 'approve' ? 'border-[#4c7a57] text-[#2f5d3a]'
++                        : d.decision === 'decline' ? 'border-[#c73e1d] text-[#a93418]'
++                          : 'border-[#8a6a42] text-[#6b5d49]'}`}>
++                      {d.decision} — recorded
++                    </span>
++                    <p className="mt-2">
++                      <button type="button" className="font-bold underline-offset-2 hover:underline"
++                        aria-label={`Select decided proposal ${d.proposalTitle}`}
++                        onClick={() => setSelectedId(d.proposalId)}>
++                        {d.proposalTitle}
++                      </button>{' '}
++                      · by {d.by} on {fmtDate(d.at)} — {d.rationale}
++                    </p>
++                  </li>
++                ))}
++              </ul>
++            )}
++            {proposals.some((p) => p.stage === 'declined') && (
++              <div className="mt-5">
++                <h4 className="font-serif text-lg">Declined, off-lane</h4>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {proposals.filter((p) => p.stage === 'declined').map((p) => (
++                    <li key={p.id}>
++                      <button type="button" className="font-semibold underline-offset-2 hover:underline"
++                        aria-label={`Select declined proposal ${p.title}`}
++                        onClick={() => setSelectedId(p.id)}>
++                        {p.title}
++                      </button>{' '}
++                      <span className="text-[#6b5d49]">— re-pin from its detail card if circumstances change.</span>
++                    </li>
++                  ))}
++                </ul>
++              </div>
++            )}
++            <div className="mt-5 flex flex-wrap gap-2">
++              <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportBoard()}>
++                Export board JSON
++              </button>
++              <button type="button" className={btn} disabled={busy === 'import'} onClick={() => importRef.current?.click()}>
++                Import board export
++              </button>
++              <input ref={importRef} type="file" accept="application/json,.json"
++                aria-label="Import Drawing Board export file" className="sr-only"
++                onChange={(e) => {
++                  const file = e.target.files?.[0];
++                  e.target.value = '';
++                  if (file) void importBoard(file);
++                }} />
++            </div>
++          </div>
++          <aside className="space-y-4">
++            {selected && (
++              <form className={card} onSubmit={(e) => { e.preventDefault(); void recordDecision(selected); }}>
++                <h3 className="font-serif text-xl">Decide — {selected.title}</h3>
++                {selected.stage !== 'ready' ? (
++                  <p className="mt-2 text-sm leading-6">
++                    This proposal is {selected.stage}. Decisions are recorded only on Ready proposals —
++                    cost it, estimate impact, and mark it ready first. The oldest ready proposal is
++                    {nextReady ? <> “{nextReady.title}”</> : ' none yet'}.
++                  </p>
++                ) : (
++                  <div className="mt-3 grid gap-3">
++                    <label><span className={labelCls}>Decision</span>
++                      <select aria-label="Decision" className={`${inputCls} min-h-11`} value={decision}
++                        onChange={(e) => setDecision(e.target.value)}>
++                        <option value="approve">Approve</option>
++                        <option value="defer">Defer (stays Ready)</option>
++                        <option value="decline">Decline (leaves lanes)</option>
++                      </select></label>
++                    <label><span className={labelCls}>Rationale in plain words</span>
++                      <input aria-label="Decision rationale" className={inputCls} value={rationale}
++                        onChange={(e) => setRationale(e.target.value)}
++                        placeholder="e.g. Oldest ready, small cost, clear impact" required /></label>
++                    <button type="submit" className={btn} disabled={busy === 'decision'}>
++                      Record decision
++                    </button>
++                    <p className="text-xs leading-5 text-[#6b5d49]">
++                      Recorded with your name and date. Approve moves it to Approved; building still waits
++                      until work actually starts.
++                    </p>
++                  </div>
++                )}
++              </form>
++            )}
++            {detailRail}
++          </aside>
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8a6a42]/40 bg-[#fffaf0] px-4 py-3">
++        <p className="text-sm font-semibold leading-6">{nextStep}</p>
++        <div className="flex flex-wrap gap-2">
++          <button type="button" className={vermilion} disabled={!nextReady}
++            onClick={() => {
++              if (nextReady) {
++                setSelectedId(nextReady.id);
++                setRoom('decisions');
++              }
++            }}>
++            Review next proposal
++          </button>
++          <nav aria-label="Drawing Board ecosystem" className="flex flex-wrap gap-2 text-sm">
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a42]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/council">
++              Vote in Council · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a42]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/docs">
++              Spec in Docs · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a42]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/calendar">
++              Roadmap dates in Calendar · link only
++            </Link>
++            <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#8a6a42]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/analytics">
++              Cost data in Analytics · link only
++            </Link>
++          </nav>
++        </div>
++      </div>
++      {summary && (
++        <details className="mt-3 rounded-xl border border-[#8a6a42]/35 bg-[#fffaf0]/80 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this board</summary>
++          <p className="mt-2">{summary.basis}</p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/strategic-adds-drawing-board.test.tsx b/concord-frontend/tests/strategic-adds-drawing-board.test.tsx
+new file mode 100644
+index 0000000000..fbd307722d
+--- /dev/null
++++ b/concord-frontend/tests/strategic-adds-drawing-board.test.tsx
+@@ -0,0 +1,125 @@
++/**
++ * The Drawing Board: reconciled lane counts, selected card = detail
++ * rail, oldest-ready review-next, labelled estimates, recorded-only
++ * decision stamps, no concept-invented proposals/counts.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
++    React.createElement('a', { href, className }, children),
++}));
++
++import { DrawingBoardBoard } from '@/components/strategic-adds/DrawingBoardBoard';
++
++const now = new Date().toISOString();
++function proposal(over: Record<string, unknown>) {
++  return {
++    id: 'p1', title: 'TEST oldest ready', what: 'Turn notes into actions.',
++    impactLine: 'Saves follow-up chasing', stage: 'ready', source: 'operator',
++    roadmap: 'now', owner: 'Board A',
++    impact: { peopleHelped: 4, timeSaved: 3, risk: 2, estimator: 'Board A', estimatedAt: now },
++    cost: { weeks: 1, size: 'small', costedBy: 'platform team', costedAt: now, label: 'About 1 week · small' },
++    notes: [], decisions: [], progress: null,
++    createdAt: '2026-12-20T12:00:00.000Z', updatedAt: now, stageChangedAt: now, notesCount: 0,
++    ...over,
++  };
++}
++const proposals = [
++  proposal({}),
++  proposal({
++    id: 'p2', title: 'TEST newer ready', createdAt: '2026-12-22T12:00:00.000Z',
++    impact: null, cost: null, roadmap: 'unplaced',
++  }),
++  proposal({
++    id: 'p3', title: 'TEST proposed idea', stage: 'proposed', impact: null, cost: null,
++    createdAt: '2026-12-23T12:00:00.000Z', roadmap: 'later',
++  }),
++  proposal({
++    id: 'p4', title: 'TEST declined idea', stage: 'declined', roadmap: 'unplaced',
++    decisions: [{ decision: 'decline', by: 'Board A', at: now, rationale: 'Too broad for now.' }],
++  }),
++];
++const summary = {
++  basis: 'Your own proposal records. Impact and cost are labelled estimates with named sources, not measurements, quotes, or bills. Approval exists only as a recorded decision.',
++  owner: 'Board A',
++  counts: {
++    total: 4,
++    lanes: { proposed: 1, costing: 0, ready: 2, approved: 0, building: 0 },
++    declined: 1, needsCosting: 1, decisions: 1,
++  },
++  nextReady: proposals[0],
++  recentDecisions: [{
++    decision: 'decline', by: 'Board A', at: now, rationale: 'Too broad for now.',
++    proposalId: 'p4', proposalTitle: 'TEST declined idea',
++  }],
++};
++
++function install(list = proposals, sum: unknown = summary) {
++  lensRunMock.mockImplementation(async (spec: { action: string }) => {
++    const ok = (result: unknown) => ({ data: { ok: true, result, error: null } });
++    if (spec.action === 'board-summary') return ok(sum);
++    if (spec.action === 'proposal-list') return ok({ proposals: list, count: list.length });
++    return ok({});
++  });
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('DrawingBoardBoard', () => {
++  it('reconciles counts, selects oldest ready, rail matches card, estimates labelled', async () => {
++    install();
++    render(<DrawingBoardBoard tracksSlot={<div>Preserved tracks slot</div>} />);
++    await screen.findByText(/4 proposals = 1 proposed \+ 0 being costed \+ 2 ready to decide \+ 0 approved \+ 0 building \+ 1 declined/);
++    expect(screen.getByText(/Showing 3 cards on the lanes of 4 matching proposals/)).toBeTruthy();
++    expect(screen.getAllByText('TEST oldest ready').length).toBeGreaterThan(1);
++    expect(screen.getAllByText(/ready — oldest first/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/Estimate — labelled, not measured\. Estimated by Board A/)).toBeTruthy();
++    expect(screen.getAllByText('About 1 week · small').length).toBeGreaterThan(0);
++    expect(screen.getByText(/Costed by platform team/)).toBeTruthy();
++    expect(screen.getByText(/No decision recorded yet for this proposal/)).toBeTruthy();
++    expect(screen.queryByText(/128|245|Scale 1:1|Updated from 5 lenses/)).toBeNull();
++    expect(screen.getByText('Preserved tracks slot')).toBeTruthy();
++    // Sole vermilion primary is Review next proposal.
++    const review = screen.getByRole('button', { name: 'Review next proposal' });
++    expect(review.className).toContain('bg-[#c73e1d]');
++    fireEvent.click(review);
++    await screen.findByText('Decisions log');
++    expect(screen.getByText(/Decide — TEST oldest ready/)).toBeTruthy();
++    expect(screen.getByText(/decline — recorded/i)).toBeTruthy();
++    expect(screen.getAllByText(/TEST declined idea/).length).toBeGreaterThan(0);
++  });
++
++  it('empty board invents nothing and review-next is disabled', async () => {
++    install([], {
++      ...summary,
++      counts: { total: 0, lanes: { proposed: 0, costing: 0, ready: 0, approved: 0, building: 0 }, declined: 0, needsCosting: 0, decisions: 0 },
++      nextReady: null, recentDecisions: [],
++    });
++    render(<DrawingBoardBoard />);
++    await screen.findByText(/0 proposals = 0 proposed/);
++    expect(screen.getByText('No proposal selected')).toBeTruthy();
++    expect((screen.getByRole('button', { name: 'Review next proposal' }) as HTMLButtonElement).disabled).toBe(true);
++    fireEvent.click(screen.getByRole('tab', { name: 'Decisions' }));
++    await screen.findByText(/No decision recorded yet on this board/);
++  });
++
++  it('uncosted/unestimated proposals show honest blanks in Impact and Cost rooms', async () => {
++    install();
++    render(<DrawingBoardBoard />);
++    await screen.findByText(/4 proposals = 1 proposed/);
++    fireEvent.click(screen.getByRole('button', { name: /Select proposal TEST proposed idea/ }));
++    await waitFor(() => expect(screen.getByText(/No impact estimate recorded yet/)).toBeTruthy());
++    expect(screen.getByText(/Not costed yet — no figure is claimed/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('tab', { name: 'Cost' }));
++    await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Cost in plain words' }).length).toBeGreaterThan(1));
++    expect(screen.getAllByText('Needs costing').length).toBeGreaterThan(0);
++    fireEvent.click(screen.getByRole('tab', { name: 'Roadmap' }));
++    await screen.findByText(/Place “TEST proposed idea”/);
++    expect(screen.getByRole('button', { name: 'Place selected proposal later' }).getAttribute('aria-pressed')).toBe('true');
++  });
++});
+diff --git a/concord-frontend/tests/strategic-adds-page.test.tsx b/concord-frontend/tests/strategic-adds-page.test.tsx
+index fcf305e843..1c4b7c7115 100644
+--- a/concord-frontend/tests/strategic-adds-page.test.tsx
++++ b/concord-frontend/tests/strategic-adds-page.test.tsx
+@@ -9,6 +9,24 @@ vi.mock('@/components/lens/LensShell', () => ({
+ }));
+ vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+ vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
++vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
++vi.mock('@/lib/api/client', () => ({
++  lensRun: async (spec: { action: string }) => ({
++    data: {
++      ok: true,
++      error: null,
++      result: spec.action === 'board-summary'
++        ? {
++            basis: 'Labelled estimates; recorded decisions only.',
++            owner: 'Board A',
++            counts: { total: 0, lanes: { proposed: 0, costing: 0, ready: 0, approved: 0, building: 0 }, declined: 0, needsCosting: 0, decisions: 0 },
++            nextReady: null,
++            recentDecisions: [],
++          }
++        : { proposals: [], count: 0 },
++    },
++  }),
++}));
+ 
+ vi.mock('@/components/privacy/DataControlsPanel', () => ({ DataControlsPanel: () => <div>DataControlsPanel</div> }));
+ vi.mock('@/components/integrations/ConnectorCatalog', () => ({ ConnectorCatalog: () => <div>ConnectorCatalog</div> }));
+@@ -29,6 +47,13 @@ describe('/lenses/strategic-adds', () => {
+   it('renders all eight tracks and Track 7 mounts the real contact graph (no deferred-state note)', async () => {
+     const { getByText, findByText, queryByText } = render(<StrategicAddsPage />);
+ 
++    await findByText('The Drawing Board');
++    getByText('Proposals');
++    getByText('Impact');
++    getByText('Cost');
++    getByText('Roadmap');
++    getByText('Decisions');
++    getByText('Existing tracks — preserved panels');
+     getByText('1) Sovereign API Hub');
+     getByText('2) Burnout + Focus');
+     getByText('3) Adaptive Learning Twin');
+diff --git a/docs/lens-dossiers/strategic-adds.md b/docs/lens-dossiers/strategic-adds.md
+index d86e8fcb0d..f788d41593 100644
+--- a/docs/lens-dossiers/strategic-adds.md
++++ b/docs/lens-dossiers/strategic-adds.md
+@@ -1,96 +1,200 @@
+-# Lens dossier — Strategic Adds
++# Lens dossier — Strategic Adds (The Drawing Board)
++
++Approved look: The Drawing Board, Strategic A picked 2026-12-22
++12:52 ET, approved Ramaj 2026-12-22 12:54 ET
++(`~/workspace/lens-redesign/strategic-adds/APPROVED-LOOK.md`,
++`concept-drawingboard.webp`). Rooms: Proposals · Impact · Cost ·
++Roadmap · Decisions. Sole vermilion primary action: **Review next
++proposal** (plus the selected card's pin). Money off.
+ 
+ ## 1. Purpose
+-Strategic Adds is a productized hub for eight "next adds" — eight
+-tracks, each wired to real substrate already in the repo (sovereign
+-APIs, focus/attention, learning, hazard data, labor data, provenance,
+-contacts, and a go-live platform reading live GitHub data).
++
++Strategic Adds answers "what should we add next, what will it cost in
++plain words, and what was actually decided?" Cream proposal cards are
++pinned by stage on a pale beech board, oldest first so the ready
++queue drains fairly. The board's first job is not to invent: no stock
++proposals, counts, dates, percentages, or approvals. Impact and cost
++are labelled estimates with named sources; approval exists only as a
++recorded decision with decider, date, and rationale. The eight
++pre-existing strategic-add tracks stay preserved mounted with their
++real substrate; pinning one adds a proposal card with no estimates
++attached.
+ 
+ ## 2. Layout map
+-- **Track strip** — a horizontally scrollable nav of 8 track buttons:
+-  1) Sovereign API Hub · 2) Burnout + Focus · 3) Adaptive Learning
+-  Twin · 4) Disaster Hazard Suite · 5) Labor/Career Forecasting ·
+-  6) Provenance Shield · 7) Contact + Preference Network ·
+-  8) Go-live Platform. Arrow keys move focus between tracks and the
+-  panel follows the focused track.
+-- **Track 1 (Sovereign API Hub)** — "Search apps" connector catalog
+-  with per-app consent/request lists (Accept / Reject rows), sharing
+-  flows and DTU/session summaries.
+-- **Track 2 (Burnout + Focus)** — Focus Timer, Daily Attention
+-  Planner, Do-Not-Disturb / Focus Mode, Reserved Focus Blocks,
+-  Distraction Log, Focus Analytics.
+-- **Track 5 (Labor/Career Forecasting)** — BLS labor indicators,
+-  unemployment rate, labor & wage forecast panels.
+-- **Track 6 (Provenance Shield)** — "Quick claim verification" and a
+-  fact-grounding workbench.
+-- **Track 8 (Go-live Platform)** — live GitHub pull for a topic
+-  ("developer-tools"): REPOS / TOTAL STARS / OPEN ISSUES stat cards
+-  and a repo list, plus "Save as DTU".
+-- **Lens tools** — Assistant (⌘/), Agent mode, and Cross-domain
+-  connections dialogs; all three close on Escape.
+-- **Shell chrome** — the shared "Go-live platform" floating button
+-  (bottom-right) and Help button ride over the lens at phone widths.
+-
+-## 3. Data
+-Each track reads its own substrate through the lens-run layer: the
+-connector catalog and consent state (Track 1), the attention/focus
+-stores (Track 2), BLS labor series (Track 5), provenance/claim
+-records (Track 6), and a live GitHub topic pull (Track 8 — walked
+-live: 25 repos, 2,055,647 total stars, 22,971 open issues for
+-"developer-tools"). No DTUs were created during the closing walk.
++
++- **Proposals** — five lanes Proposed / Being costed / Ready to
++  decide / Approved / Building with aggregate counts, four cards per
++  lane plus exact "+N more — search to narrow", search + All / Needs
++  costing / Ready / Mine chips, oldest-first sort stated, showing and
++  filter counts from the same filtered query. Header equation prints
++  total = lane sum + declined. Pin-a-proposal form, pin-the-eight-
++  existing-tracks action, declined count named off-lane. Preserved
++  track panels below the lanes in a labelled dark section with a
++  wrapping track selector (no phone scroll strip hiding tracks).
++- **Impact** — per-proposal bars People helped / Time saved / Risk
++  (0–5) only where an estimate exists, labelled "Estimate —
++  labelled, not measured" with estimator + date; unestimated
++  proposals show an honest blank. Estimate form requires a named
++  estimator.
++- **Cost** — plain-words cost ("About 1 week · small") with costed-by
++  source + date, needs-costing list oldest first, cost form requiring
++  costed-by. Estimates, not quotes or bills.
++- **Roadmap** — Now / Next / Later columns from recorded placement,
++  unplaced count named, placement controls for the selected proposal.
++  Placement is intention, not a date; dates live in Calendar
++  (link-only).
++- **Decisions** — recorded decisions log only, stamps attached to the
++  specific decision (approve / defer / decline), declined off-lane
++  list with re-pin path, decision form only on Ready proposals,
++  export/import. Empty state: "No decision recorded yet for this
++  proposal. Decision stamps appear only after a decision is
++  recorded."
++- Detail rail in every room from one selected state: what it does,
++  plain impact, impact bars, cost chip, building progress
++  operator-reported with reporter + date, stage actions, decision
++  stamps, pencil notes with author + date, File spec to Docs,
++  remove card with arm/confirm naming the consequence.
++- Next-step bar state-driven (ready count + oldest title, or
++  needs-costing count, or empty-board prompt) with the sole vermilion
++  Review next proposal selecting the oldest ready into Decisions.
++  Ecosystem links labelled link-only: Vote in Council, Spec in Docs,
++  Roadmap dates in Calendar, Cost data in Analytics.
++
++## 3. Data and substrate
++
++- New app-owned domain `server/domains/strategic-adds.js` (no
++  proposal substrate existed; the old page was a hub of eight tracks
++  wired elsewhere). Registered in `server/domains/index.js` with one
++  import + one array entry — the minimal shared-hook exception for
++  the domain to dispatch at all, named here and in the handoff.
++- Per-user proposals (`STATE.strategicAddsLens.proposals`): title,
++  what, impactLine, stage (proposed/costing/ready/approved/building/
++  declined), source (operator/existing-track), roadmap
++  (now/next/later/unplaced), owner = caller, impact estimate
++  (0–5 scales + estimator + date), cost estimate (weeks + size +
++  costedBy + date + server label), notes (author/time), decisions
++  (decision/decider/date/rationale), progress (percent/note/reporter/
++  date), timestamps.
++- Macros: `board-summary` (basis, owner, counts total/lanes/declined/
++  needsCosting/decisions, nextReady oldest, recentDecisions),
++  `proposal-create`, `pin-existing-tracks` (eight tracks once,
++  deduped, `source: "existing-track"`, no estimates),
++  `proposal-list` (stage/query filter, oldest first, count from same
++  query), `proposal-update` (estimate/cost/roadmap validation, stage
++  guards), `proposal-note`, `decision-record`, `proposal-delete`,
++  `board-export` (kind `concord-strategic-adds-drawing-board`,
++  provenance: estimates not measurements, approval only where a
++  decision record says so), `board-import` (wrong kind refused,
++  dedupe by title+createdAt, stage sanitised, cost label recomputed),
++  `proposal-to-docs` (Docs page-list/create/block-add via
++  `__concordLensActions`, dedupe by title, blocks carry stage/
++  roadmap/what/estimate label/cost label/decisions/progress/notes/
++  provenance; block field `text`).
++- Lifecycle guards server-side: proposed→costing; costing→proposed/
++  ready (ready requires impact + cost); ready→costing;
++  approved→building (requires recorded approve decision); declined→
++  proposed (decline stays on record). Direct stage edit to approved
++  refused; approval only via `decision-record` on a Ready proposal
++  with rationale. Defer stays Ready; decline leaves the lanes.
++- Preserved tracks, all mounted: Sovereign API Hub
++  (DataControlsPanel + ConnectorCatalog), Burnout + Focus
++  (FocusToolkit), Adaptive Learning Twin (SrsWorkbench), Disaster
++  Hazard Suite (SeismicHazardPanel + FireIncidents), Labor/Career
++  Forecasting (BlsSeriesExplorer + BlsWageForecast), Provenance
++  Shield (ClaimVerificationPanel + FactGroundingWorkbench), Contact +
++  Preference Network (ContactPreferenceGraph), Go-live Platform
++  (DX/integrations links + DevToolingPulse). Dynamic imports,
++  skeletons, and LensErrorBoundary behaviour preserved. Track
++  hotkeys 1–8 superseded by room hotkeys 1–5; tracks remain one
++  click away in Proposals.
++- Unsurfaced, named: no Council vote tally, Calendar date sync, or
++  Analytics cost feed is pulled in (link-only until a populated
++  transfer exists); no cross-account/shared board substrate exists
++  and none is faked — the board is the caller's own; preserved panel
++  internals keep their own data contracts untouched.
+ 
+ ## 4. Core actions
+-All walked live 2026-11-29 (Tester desktop; 390×844 legs on
+-builder09 via Playwright):
+-- **Type without hotkey theft** — WORKING: typing in Track 1's Search
+-  apps field, then Ctrl+J / Ctrl+N / Ctrl+/ with the field focused,
+-  opened nothing and the text survived (CS-strategic-adds-009).
+-- **Escape closes the lens dialogs** — WORKING on all three:
+-  Assistant, Agent mode, Cross-domain (CS-strategic-adds-010).
+-- **Move between tracks by keyboard** — WORKING: Right Arrow moved
+-  focus Track 1 → Track 2 and the panel followed
+-  (CS-strategic-adds-011).
+-- **Read the small print** — WORKING: muted labels and hints across
+-  Tracks 2 and 8 and the sidebar all legible, desktop and at 2×
+-  (CS-strategic-adds-012).
+-- **Use it at phone width** — WORKING (qualified): the track strip is
+-  overflow-x auto and scrolls fully (scrollLeft max 1,372 at 390px);
+-  Track 8's button lands fully in view; no page-level horizontal
+-  overflow; the Go-live FAB covers no field or action at rest on
+-  Track 1 or Track 8 (CS-strategic-adds-013).
+-- **Switch tracks by tap at phone width** — WORKING: Track 5's panel
+-  is Labor; tapping Track 6 switches to Provenance
+-  (CS-strategic-adds-014).
+-- **Track 8 live refresh** — WORKING: the pull auto-started and
+-  completed with no rate-limit error; stats and the 25-repo list
+-  populated (CS-strategic-adds-015).
+-
+-## 5. Check specs
+-CS-strategic-adds-fix-strategic-adds-009 ·
+-CS-strategic-adds-fix-strategic-adds-010 ·
+-CS-strategic-adds-fix-strategic-adds-011 ·
+-CS-strategic-adds-fix-strategic-adds-012 ·
+-CS-strategic-adds-fix-strategic-adds-013 ·
+-CS-strategic-adds-fix-strategic-adds-014 ·
+-CS-strategic-adds-fix-strategic-adds-015 (filed with this seat's
+-CB-1451 slice-2 dossier lines, 2026-11-29). Sibling tickets
+-FIX-strategic-adds-004 and -006 were closed VERIFIED by B7's
+-hand-walk the same day.
+-
+-## 6. Known gaps
+-- Residual observation (filed with 013, routed to the shell family):
+-  an unnamed fixed bottom-left shell button overlaps the top 11px of
+-  Track 1's "Reject" content button at rest at 390×844; the button
+-  stays 75% visible. Not a failure of 013's claims as stated.
+-- Tracks 3, 4 and 7 were not exercised in this closing walk beyond
+-  the strip and panel switching; their ticketed claims, if any,
+-  stand with their own seats.
++
++Pin proposal → start costing → record labelled impact estimate +
++plain-words cost → mark ready → place on roadmap → add pencil notes →
++Review next proposal (oldest ready) → record decision
++(approve/defer/decline with rationale) → start building → report
++progress → file spec to Docs (counted transfer, deduped) → export
++board JSON → import deduped. Pin existing tracks once. Remove card
++arm/confirm. Search/chips narrow with reconciled counts. Every
++button walked populated end-to-end in one TEST account.
++
++## 5. Check specs (honesty pins)
++
++`server/tests/strategic-adds-drawing-board-honesty.test.js` (10/10;
++pins-first red on missing domain): empty board lane counts + declined
++reconcile to total, basis labels estimates not measured and recorded
++decisions, oldest first, no invented proposals; lifecycle guards
++(no jump to ready/approved/building, ready needs costing, building
++needs approval); approval only via recorded decision with decider/
++rationale/date, progress operator-reported with reporter/date; defer
++stays ready, decline off-lane and cannot be re-approved via
++decision-record; impact requires named estimator and 0–5 scales,
++cost requires costedBy/positive weeks/size, label grammar "About 1
++week · small"; oldest-ready ordering and lane reconciliation; notes
++append author/time, roadmap values constrained; eight existing
++tracks pinned once deduped with no cost/impact; export/import dedupe
++and wrong-kind refusal, Docs spec deduped with estimate label, cost
++label, recorded approval; isolation between users and delete.
++Frontend board test pins reconciled counts, selected card = rail,
++oldest-ready review-next, labelled estimates, honest blanks, empty
++board with review-next disabled, no concept counts/titles, sole
++vermilion primary. Page test pins all eight tracks reachable and
++Track 7 graph mounted with no deferred-state note.
++
++## 6. Known gaps and held items
++
++- Manifest/Home held: shell breadcrumb reads "Strategic Adds in HR";
++  `strategic-adds` is not in LENS_MANIFESTS (ESLint warning, 0
++  errors). Label/tier/icon and any Board fold are Claude/Home work;
++  shared menu/top/Home/manifest untouched. One shared exception:
++  domain registration in `server/domains/index.js` (import + entry).
++- Concept binary not in branch (snapshot transport); include the
++  concept picture in the PR from the approved-looks package.
++- Preserved track panels keep their dark skin; re-skin held.
++  External feeds inside preserved panels (hazard, BLS, dev pulse)
++  answer or refuse in their own panels; this walk verified track
++  reachability, contacts, and go-live links, not every feed's live
++  answer — sourced second walk owed where feeds answer.
++- Council/Calendar/Analytics link-only; Docs spec is the counted
++  transfer. No shared/multi-user board, no vote tally, no date sync.
++- No new font; `concord-frontend/tests/setup.ts` untouched.
++- Money off: cost estimates are plain-words effort, never quotes,
++  bills, prices, or payouts.
+ 
+ ## 7. Redesign notes
+-No visual decisions here (Ramaj decides look and feel). Friction
+-worth his eye: eight full products share one lens behind a tab
+-strip — at phone width the strip is a 1,728px scroll to reach
+-Track 8, so the later tracks are effectively hidden until scrolled;
+-and the lens's own name collides with Track 8's ("Go-live platform"
+-is both a track and the shell's floating button label), which makes
+-directions like "open Go-live" ambiguous.
++
++Built from the approved concept, not the old hub: beech board,
++drafting-grid lanes, brass pins, vermilion sole action, graphite
++"ready — oldest first" annotation. Concept nits not reproduced:
++selection disagreement, showing-count mismatch, approval stamp beside
++empty decision state, invented counts/titles/percentages, "Updated
++from 5 lenses", "Scale 1:1", "About 1 weeks". First-build screenshot
++fix: lanes 2-across at 1440px with Ready below the fold → five lanes
++across, 308px rail, header count beside title; exact-final rewalk
++after polish. Proof: exact-final walk 17/17, TEST user
++board54587128, errors=[]; fresh-load true-390 every room overflow 0;
++server 40/40 (honesty 10 + all-domain-parity + all-export-provider,
++7 suites); frontend 9/9 across 4 files (board, page, graph,
++ContactPreferenceGraph); ESLint 0 errors / 2 warnings (manifest
++held + set-state-in-effect pattern). Screenshots and critique in
++`~/workspace/strategic-adds-build/` (outside repo), side-by-side
++`00-concept-vs-build.png`. Not ready until later push choice after
++Home/stack clears, Ramaj merges/deploys, and an independent live
++second walk passes desktop + fresh-load 390.
++
++## 8. Product Standard classification
++
++Standalone product for someone who never heard of Concord: a
++proposal drawing board with stage lanes, labelled impact/cost
++estimates, roadmap placement, and a recorded-decisions log, plus the
++eight preserved strategic-add tracks. Classification: **complete
++first draft, Not ready** — real records and guards end to end, honest
++empty/estimate/decision states, counted Docs transfer; held items
++above (manifest/Home, concept binary in PR, panel re-skin, feed
++second walk, link-only ecosystem) named for Claude's PR pass.
+diff --git a/docs/lens-handoffs/strategic-adds-handoff.md b/docs/lens-handoffs/strategic-adds-handoff.md
+new file mode 100644
+index 0000000000..2095d126ae
+--- /dev/null
++++ b/docs/lens-handoffs/strategic-adds-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Strategic Adds · The Drawing Board (`redesign/strategic-adds`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Strategic Adds
++- GitHub branch: `redesign/strategic-adds` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `0b78c29d0c31985a7d80462d41da8760bc7ff6a9`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/strategic-adds/APPROVED-LOOK.md`
++- Concept picture: `concept-drawingboard.webp` in `~/workspace/lens-redesign/strategic-adds/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/strategic-adds-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/strategic-adds/page.tsx` (M)
++- `concord-frontend/components/strategic-adds/DrawingBoardBoard.tsx` (A)
++- `concord-frontend/tests/strategic-adds-drawing-board.test.tsx` (A)
++- `concord-frontend/tests/strategic-adds-page.test.tsx` (M)
++- `docs/lens-dossiers/strategic-adds.md` (M)
++- `server/domains/index.js` (M)
++- `server/domains/strategic-adds.js` (A)
++- `server/tests/strategic-adds-drawing-board-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/strategic-adds-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Strategic Adds — The Drawing Board (2026-12-24)
++- Branch `local/strategic-adds-held-20261224`, head `0b78c29d0c31985a7d80462d41da8760bc7ff6a9`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- Approved The Drawing Board Ramaj 2026-12-22 12:54 ET. Rooms Proposals · Impact · Cost · Roadmap · Decisions. 8 files: strategic-adds page thin shell (room hotkeys 1–5, DepthBadge/CrossLensRecents preserved, eight track panels preserved mounted below lanes with wrapping selector), `DrawingBoardBoard.tsx` 1,014 lines, board test (3), page test updated (rooms + eight tracks + Track 7 graph assertions preserved), new `server/domains/strategic-adds.js` (no proposal substrate existed), `server/domains/index.js` +2 lines registration (minimal shared-hook exception, named), honesty test (10 pins, pins-first red on missing domain), dossier rewritten 8 sections. No shared menu/top/Home/manifest; no new font; money off.
++- Substrate: per-user proposals with stage lifecycle guards server-side (proposed→costing→ready requires impact+cost; approved only via recorded decision on Ready; building requires approve decision; defer stays Ready; decline off-lane, re-pin keeps decline on record). Macros board-summary/proposal-create/pin-existing-tracks (eight tracks once deduped, no estimates)/proposal-list oldest-first/proposal-update/proposal-note/decision-record/proposal-delete/board-export/import/proposal-to-docs. Preserved tracks: DataControlsPanel+ConnectorCatalog, FocusToolkit, SrsWorkbench, SeismicHazardPanel+FireIncidents, BlsSeriesExplorer+BlsWageForecast, ClaimVerificationPanel+FactGroundingWorkbench, ContactPreferenceGraph, DX/integrations links+DevToolingPulse. Unsurfaced named: no Council tally/Calendar sync/Analytics feed (link-only), no shared multi-user board substrate, preserved panel internals untouched.
++- Honesty: header equation total = lane sum + declined; showing/filter/+N counts from same filtered query; selected card/pin/oldest annotation/rail one state; impact bars only with named estimator+date labelled "Estimate — labelled, not measured", unestimated honest blank; cost plain words "About 1 week · small" grammar pinned, costed-by+date, estimate not quote/bill; decision stamps attach to specific records, empty dashed state verbatim; progress operator-reported reporter+date; roadmap placement intention not date; concept inventions not reproduced (128/46/18/32/21/245, selection disagreement, showing mismatch, stamp beside empty state, Updated from 5 lenses, Scale 1:1, About 1 weeks).
++- Ecosystem: Docs spec counted transfer — proposal with stage/roadmap/estimate label/cost label/decisions/progress/notes/provenance via existing dispatch, verified receiving page blocks (page-detail), deduped by title second send created nothing. Council/Calendar/Analytics link-only labelled not counted; export download content-verified (kind + 10 proposals + provenance), import own export deduped nothing overwritten.
++- Proof exact-final populated TEST walk **17/17** `board54587128`, errors=[] — empty board rooms once counts reconcile no concept inventions → pin eight tracks blank estimates +4 more arithmetic → expand showing 8/8 → re-pin deduped → A costing/impact/cost About 1 week/ready → B ready, two ready oldest marker on A → search/chips counts reconcile → roadmap Now + pencil note → Review next selects oldest A, empty decision state → defer stamp stays Ready → approve stamp rationale/decider → building 40% operator-reported → decline B off-lane counts reconcile → Docs send+dedupe+receiving verified → export verified → import deduped → eight tracks reachable, contacts + go-live links → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected. Screenshot polish before exact-final: lanes 2-across → five across + 308px rail, header count beside title; rewalked exact-final.
++- Tests: server **40/40**, 7 suites (drawing-board honesty 10 + all-domain-parity + all-export-provider); frontend **9/9**, 4 files (board 3 + page 1 + graph + ContactPreferenceGraph; board+page 4/4 rerun after polish, full log preserved); ESLint 0 errors/2 warnings (manifest held + load effect); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home (breadcrumb "Strategic Adds in HR", lensId not in LENS_MANIFESTS)/concept binary; preserved panels dark re-skin held; preserved-panel external feeds (hazard/BLS/dev pulse) live-answer second walk owed — walk verified reachability/contacts/go-live, not every feed; Council/Calendar/Analytics link-only; no shared board. Evidence `~/workspace/strategic-adds-build/` screenshots 00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **45 of 50 done, 5 remaining**. Next: **Expedition**. Quality checkpoint 9 due after Expedition, before Ledger.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Strategic Adds: The Drawing Board (held redesign, money off)`
++
++Body outline:
++- One app: Strategic Adds redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/index.js b/server/domains/index.js
+index 06fa902611..623f85bf9e 100644
+--- a/server/domains/index.js
++++ b/server/domains/index.js
+@@ -51,6 +51,7 @@ import quantum from './quantum.js';
+ import art from './art.js';
+ import answers from './answers.js';
+ import platform from './platform.js';
++import strategicAdds from './strategic-adds.js';
+ import neuro from './neuro.js';
+ import physics from './physics.js';
+ import chem from './chem.js';
+@@ -391,6 +392,7 @@ export default [
+   quantum,
+   art,
+   platform,
++  strategicAdds,
+   neuro,
+   physics,
+   chem,
+diff --git a/server/domains/strategic-adds.js b/server/domains/strategic-adds.js
+new file mode 100644
+index 0000000000..959f1708ef
+--- /dev/null
++++ b/server/domains/strategic-adds.js
+@@ -0,0 +1,430 @@
++// server/domains/strategic-adds.js
++// The Drawing Board: operator proposal records for strategic adds.
++// Stages proposed -> costing -> ready -> approved -> building, with
++// declined held off-lane. Approval exists only as a recorded decision;
++// impact/cost figures are labelled estimates with a named estimator /
++// costed-by source; building progress is operator-reported with date.
++// Nothing here invents proposals, votes, dates, or measured impact —
++// Council voting, Docs specs, and Calendar dates live in those lenses.
++
++import { guardAnonWrites } from "../lib/lens-authz.js";
++import { registerLensExportProvider } from "../lib/lens-export.js";
++
++const STAGES = ["proposed", "costing", "ready", "approved", "building"];
++const ROADMAP = ["now", "next", "later", "unplaced"];
++const SIZES = ["small", "medium", "large"];
++const EXISTING_TRACKS = [
++  { title: "Sovereign API Hub", what: "Config UX and consent scope management for personal sovereign APIs (existing track 1 panels)." },
++  { title: "Burnout + Focus", what: "Daily focus/recovery flow over attention and productivity substrate (existing track 2 panels)." },
++  { title: "Adaptive Learning Twin", what: "Adaptive learning loop over the SRS engine (existing track 3 panels)." },
++  { title: "Disaster Hazard Suite", what: "Unified seismic and wildfire hazard views with live feeds (existing track 4 panels)." },
++  { title: "Labor/Career Forecasting", what: "BLS time-series and forecast workflows for labor scanning (existing track 5 panels)." },
++  { title: "Provenance Shield", what: "Claim verification and evidence aggregation workflows (existing track 6 panels)." },
++  { title: "Contact + Preference Network", what: "Contact and preference network drawn from Social connections (existing track 7 panels)." },
++  { title: "Go-live Platform", what: "MCP/IDE rollout hardening with onboarding and telemetry (existing track 8 panels)." },
++];
++
++export default function registerStrategicAddsActions(registerLensAction) {
++  registerLensAction = guardAnonWrites(registerLensAction);
++
++  function getState() {
++    const STATE = globalThis._concordSTATE;
++    if (!STATE) return null;
++    if (!STATE.strategicAddsLens) STATE.strategicAddsLens = {};
++    const s = STATE.strategicAddsLens;
++    if (!(s.proposals instanceof Map)) s.proposals = new Map();
++    return s;
++  }
++  function save() {
++    if (typeof globalThis._concordSaveStateDebounced === "function") {
++      try { globalThis._concordSaveStateDebounced(); } catch { /* best effort */ }
++    }
++  }
++  const uidOf = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
++  const nameOf = (ctx) => String(ctx?.actor?.name || ctx?.actor?.username || uidOf(ctx)).slice(0, 80);
++  const clean = (v, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
++  const now = () => new Date().toISOString();
++  const newId = () => `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
++  const listFor = (s, userId) => {
++    if (!s.proposals.has(userId)) s.proposals.set(userId, []);
++    return s.proposals.get(userId);
++  };
++  const findOwn = (ctx, id) => {
++    const s = getState();
++    if (!s) return { error: "STATE unavailable" };
++    const proposal = listFor(s, uidOf(ctx)).find((p) => p.id === clean(id, 80));
++    if (!proposal) return { error: "proposal not found in your board" };
++    return { s, proposal };
++  };
++  const costLabel = (cost) => cost
++    ? `About ${cost.weeks} week${cost.weeks === 1 ? "" : "s"} · ${cost.size}`
++    : null;
++  const publicProposal = (p) => ({
++    ...p,
++    cost: p.cost ? { ...p.cost, label: costLabel(p.cost) } : null,
++    notesCount: (p.notes || []).length,
++  });
++
++  const BASIS = "Only proposals recorded on your board appear — no invented proposals, counts, dates, votes, or build percentages. Lane counts plus declined reconcile to the total; showing counts come from the same filtered query. Impact bars and cost chips are estimates, labelled not measured, each with a named estimator or costed-by source and date. A proposal is approved only when a decision is recorded with decider, date, and rationale; the stamp attaches to that decision. Building progress is operator-reported with reporter and date. Ready proposals drain oldest first. Council votes, Docs specs, and Calendar dates live in those lenses and are link-only here.";
++
++  function boardSummary(ctx) {
++    const s = getState();
++    const proposals = s ? listFor(s, uidOf(ctx)) : [];
++    const lanes = Object.fromEntries(STAGES.map((stage) => [
++      stage, proposals.filter((p) => p.stage === stage).length,
++    ]));
++    const ready = proposals
++      .filter((p) => p.stage === "ready")
++      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
++    return {
++      basis: BASIS,
++      owner: nameOf(ctx),
++      counts: {
++        total: proposals.length,
++        lanes,
++        declined: proposals.filter((p) => p.stage === "declined").length,
++        needsCosting: proposals.filter((p) => p.stage === "proposed" || p.stage === "costing").length,
++        decisions: proposals.reduce((n, p) => n + (p.decisions || []).length, 0),
++      },
++      nextReady: ready.length ? publicProposal(ready[0]) : null,
++      recentDecisions: proposals
++        .flatMap((p) => (p.decisions || []).map((d) => ({ ...d, proposalId: p.id, proposalTitle: p.title })))
++        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
++        .slice(0, 8),
++    };
++  }
++
++  registerLensAction("strategic-adds", "board-summary", (ctx) => {
++    try { return { ok: true, result: boardSummary(ctx) }; }
++    catch (e) { return { ok: false, error: e?.message || "board-summary failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-create", (ctx, _a, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const title = clean(params.title, 200);
++      if (!title) return { ok: false, error: "proposal title required" };
++      const proposal = {
++        id: newId(), title,
++        what: clean(params.what, 1000),
++        impactLine: clean(params.impactLine, 300),
++        stage: "proposed",
++        source: params.source === "existing-track" ? "existing-track" : "operator",
++        impact: null, cost: null, roadmap: "unplaced",
++        notes: [], decisions: [], progress: null,
++        owner: nameOf(ctx),
++        createdAt: now(), updatedAt: now(), stageChangedAt: now(),
++      };
++      listFor(s, uidOf(ctx)).push(proposal);
++      save();
++      return { ok: true, result: { proposal: publicProposal(proposal) } };
++    } catch (e) { return { ok: false, error: e?.message || "proposal-create failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "pin-existing-tracks", (ctx) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const list = listFor(s, uidOf(ctx));
++      let added = 0, deduped = 0;
++      for (const track of EXISTING_TRACKS) {
++        if (list.some((p) => p.source === "existing-track" && p.title === track.title)) {
++          deduped++;
++          continue;
++        }
++        list.push({
++          id: newId(), title: track.title, what: track.what, impactLine: "",
++          stage: "proposed", source: "existing-track",
++          impact: null, cost: null, roadmap: "unplaced",
++          notes: [], decisions: [], progress: null, owner: nameOf(ctx),
++          createdAt: now(), updatedAt: now(), stageChangedAt: now(),
++        });
++        added++;
++      }
++      save();
++      return { ok: true, result: { added, deduped,
++        note: added
++          ? `Pinned ${added} existing track(s) as proposed cards with no estimates attached — cost and impact stay blank until someone estimates them.`
++          : "All eight existing tracks are already pinned; nothing duplicated." } };
++    } catch (e) { return { ok: false, error: e?.message || "pin-existing-tracks failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-list", (ctx, _a, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      let proposals = listFor(s, uidOf(ctx)).slice();
++      const stage = clean(params.stage, 20);
++      if (stage) proposals = proposals.filter((p) => p.stage === stage);
++      const q = clean(params.query, 120).toLowerCase();
++      if (q) {
++        proposals = proposals.filter((p) =>
++          `${p.title} ${p.what} ${p.impactLine}`.toLowerCase().includes(q));
++      }
++      // Oldest first so the ready queue drains fairly.
++      proposals.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
++      return { ok: true, result: {
++        proposals: proposals.map(publicProposal),
++        count: proposals.length,
++        basis: "Oldest first within the filtered query; showing counts come from this same query.",
++      } };
++    } catch (e) { return { ok: false, error: e?.message || "proposal-list failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-update", (ctx, _a, params = {}) => {
++    try {
++      const { s, proposal, error } = findOwn(ctx, params.id);
++      if (error) return { ok: false, error };
++
++      if (params.impact != null) {
++        const impact = params.impact || {};
++        const estimator = clean(impact.estimator, 80);
++        if (!estimator) return { ok: false, error: "impact estimate needs a named estimator — estimates are labelled, not measured" };
++        const read = (v) => {
++          const n = Number(v);
++          return Number.isFinite(n) && n >= 0 && n <= 5 ? Math.round(n * 10) / 10 : null;
++        };
++        const peopleHelped = read(impact.peopleHelped);
++        const timeSaved = read(impact.timeSaved);
++        const risk = read(impact.risk);
++        if (peopleHelped == null || timeSaved == null || risk == null) {
++          return { ok: false, error: "impact estimates are 0–5 scales (people helped, time saved, risk)" };
++        }
++        proposal.impact = { peopleHelped, timeSaved, risk, estimator, estimatedAt: now() };
++      }
++
++      if (params.cost != null) {
++        const cost = params.cost || {};
++        const costedBy = clean(cost.costedBy, 80);
++        if (!costedBy) return { ok: false, error: "cost estimate needs a costed-by source" };
++        const weeks = Number(cost.weeks);
++        if (!Number.isFinite(weeks) || weeks <= 0 || weeks > 260) {
++          return { ok: false, error: "cost weeks must be a positive estimate (up to 260)" };
++        }
++        const size = SIZES.includes(cost.size) ? cost.size : null;
++        if (!size) return { ok: false, error: `cost size must be one of ${SIZES.join(", ")}` };
++        proposal.cost = { weeks: Math.round(weeks * 10) / 10, size, costedBy, costedAt: now() };
++      }
++
++      if (params.roadmap != null) {
++        if (!ROADMAP.includes(params.roadmap)) {
++          return { ok: false, error: `roadmap placement must be one of ${ROADMAP.join(", ")}` };
++        }
++        proposal.roadmap = params.roadmap;
++      }
++      if (params.title != null) {
++        const title = clean(params.title, 200);
++        if (!title) return { ok: false, error: "proposal title required" };
++        proposal.title = title;
++      }
++      if (params.what != null) proposal.what = clean(params.what, 1000);
++      if (params.impactLine != null) proposal.impactLine = clean(params.impactLine, 300);
++
++      if (params.progressPercent != null || params.progressNote != null) {
++        if (proposal.stage !== "building" && params.stage !== "building") {
++          return { ok: false, error: "build progress can only be reported once the proposal is building (approved first, by recorded decision)" };
++        }
++        const percent = Number(params.progressPercent);
++        if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
++          return { ok: false, error: "progress percent must be 0–100, operator-reported" };
++        }
++        proposal.progress = {
++          percent: Math.round(percent),
++          note: clean(params.progressNote, 500),
++          reportedBy: nameOf(ctx),
++          reportedAt: now(),
++        };
++      }
++
++      if (params.stage != null && params.stage !== proposal.stage) {
++        const next = clean(params.stage, 20);
++        const allowed = {
++          proposed: ["costing"],
++          costing: ["proposed", "ready"],
++          ready: ["costing"],
++          approved: ["building"],
++          building: [],
++          declined: ["proposed"],
++        };
++        if (next === "approved") {
++          return { ok: false, error: "approval only happens by recording a decision (decision-record) — a stage edit cannot approve a proposal" };
++        }
++        if (!allowed[proposal.stage]?.includes(next)) {
++          return { ok: false, error: `proposal is ${proposal.stage}; it cannot move directly to ${next || "(no stage)"}` };
++        }
++        if (next === "ready" && (!proposal.cost || !proposal.impact)) {
++          return { ok: false, error: "ready to decide needs both a labelled impact estimate and a costed-by cost estimate first" };
++        }
++        if (next === "building" && !proposal.decisions.some((d) => d.decision === "approve")) {
++          return { ok: false, error: "building needs a recorded approve decision first" };
++        }
++        proposal.stage = next;
++        proposal.stageChangedAt = now();
++      }
++
++      proposal.updatedAt = now();
++      save();
++      return { ok: true, result: { proposal: publicProposal(proposal) } };
++    } catch (e) { return { ok: false, error: e?.message || "proposal-update failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-note", (ctx, _a, params = {}) => {
++    try {
++      const { proposal, error } = findOwn(ctx, params.id);
++      if (error) return { ok: false, error };
++      const text = clean(params.text, 1000);
++      if (!text) return { ok: false, error: "note text required" };
++      proposal.notes.push({ at: now(), by: nameOf(ctx), text });
++      proposal.updatedAt = now();
++      save();
++      return { ok: true, result: { proposal: publicProposal(proposal) } };
++    } catch (e) { return { ok: false, error: e?.message || "proposal-note failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "decision-record", (ctx, _a, params = {}) => {
++    try {
++      const { proposal, error } = findOwn(ctx, params.id);
++      if (error) return { ok: false, error };
++      const decision = clean(params.decision, 20);
++      if (!["approve", "decline", "defer"].includes(decision)) {
++        return { ok: false, error: "decision must be approve, decline, or defer" };
++      }
++      if (proposal.stage !== "ready") {
++        return { ok: false, error: `decisions are recorded on ready proposals; this one is ${proposal.stage}` };
++      }
++      const rationale = clean(params.rationale, 1000);
++      if (!rationale) return { ok: false, error: "a recorded decision needs its rationale in plain words" };
++      const record = { decision, by: nameOf(ctx), at: now(), rationale };
++      proposal.decisions.push(record);
++      if (decision === "approve") proposal.stage = "approved";
++      if (decision === "decline") proposal.stage = "declined";
++      // defer: stays ready, decision stamp attaches to this record only.
++      proposal.stageChangedAt = now();
++      proposal.updatedAt = now();
++      save();
++      return { ok: true, result: { proposal: publicProposal(proposal), decision: record,
++        note: decision === "approve"
++          ? "Approved by recorded decision. It can move to Building when work actually starts; progress will be operator-reported."
++          : decision === "decline"
++            ? "Declined by recorded decision. The card leaves the lanes; the decision and rationale stay on record."
++            : "Deferred by recorded decision. The proposal stays Ready; the stamp belongs to this deferral, not an approval." } };
++    } catch (e) { return { ok: false, error: e?.message || "decision-record failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-delete", (ctx, _a, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const list = listFor(s, uidOf(ctx));
++      const idx = list.findIndex((p) => p.id === clean(params.id, 80));
++      if (idx === -1) return { ok: false, error: "proposal not found in your board" };
++      const [removed] = list.splice(idx, 1);
++      save();
++      return { ok: true, result: { deleted: removed.id, title: removed.title } };
++    } catch (e) { return { ok: false, error: e?.message || "proposal-delete failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "board-export", (ctx) => {
++    const s = getState();
++    const proposals = s ? listFor(s, uidOf(ctx)) : [];
++    return { ok: true, result: {
++      kind: "concord-strategic-adds-drawing-board", version: 1,
++      exportedAt: now(),
++      provenance: "Your proposal records with stages, labelled impact/cost estimates (estimator and costed-by sources), notes, recorded decisions, roadmap placement, and operator-reported progress. Estimates are not measurements; approval exists only where a decision record says so.",
++      records: { proposals: proposals.map(publicProposal) },
++    } };
++  });
++
++  registerLensAction("strategic-adds", "board-import", (ctx, _a, params = {}) => {
++    try {
++      const data = params.data || {};
++      if (data.kind !== "concord-strategic-adds-drawing-board" || !data.records) {
++        return { ok: false, error: "not a concord-strategic-adds-drawing-board export" };
++      }
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const list = listFor(s, uidOf(ctx));
++      let added = 0, deduped = 0;
++      for (const row of (Array.isArray(data.records.proposals) ? data.records.proposals : [])) {
++        if (!row || !clean(row.title, 200)) continue;
++        const key = `${clean(row.title, 200)}|${row.createdAt || ""}`;
++        if (list.some((p) => `${p.title}|${p.createdAt}` === key)) { deduped++; continue; }
++        const { cost, notesCount, ...rest } = row;
++        list.push({
++          ...rest,
++          id: row.id || newId(),
++          title: clean(row.title, 200),
++          stage: [...STAGES, "declined"].includes(row.stage) ? row.stage : "proposed",
++          cost: cost ? { weeks: cost.weeks, size: cost.size, costedBy: cost.costedBy, costedAt: cost.costedAt } : null,
++          notes: Array.isArray(row.notes) ? row.notes : [],
++          decisions: Array.isArray(row.decisions) ? row.decisions : [],
++        });
++        added++;
++      }
++      save();
++      return { ok: true, result: { added, deduped,
++        note: added ? `Imported ${added} proposal(s); ${deduped} already present (deduped).`
++          : "Nothing added — every proposal was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: e?.message || "board-import failed" }; }
++  });
++
++  registerLensAction("strategic-adds", "proposal-to-docs", async (ctx, _a, params = {}) => {
++    const { proposal, error } = findOwn(ctx, params.id);
++    if (error) return { ok: false, error };
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Proposal spec — ${proposal.title}`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const blocks = [
++      `Proposal spec filed from Strategic Adds (The Drawing Board): ${proposal.title}. Stage: ${proposal.stage}. Roadmap: ${proposal.roadmap}. Recorded ${proposal.createdAt} by ${proposal.owner}${proposal.source === "existing-track" ? " (pinned from an existing track)" : ""}.`,
++      `What it does: ${proposal.what || "not written yet"}. Plain impact: ${proposal.impactLine || "not written yet"}.`,
++      proposal.impact
++        ? `Estimate — labelled, not measured (impact): people helped ${proposal.impact.peopleHelped}/5, time saved ${proposal.impact.timeSaved}/5, risk ${proposal.impact.risk}/5, estimated by ${proposal.impact.estimator} on ${proposal.impact.estimatedAt}.`
++        : "Impact: no estimate recorded yet — no bars are claimed.",
++      proposal.cost
++        ? `Cost estimate: ${costLabel(proposal.cost)}, costed by ${proposal.cost.costedBy} on ${proposal.cost.costedAt}. An estimate in plain words, not a quote or a bill.`
++        : "Cost: not costed yet — no figure is claimed.",
++      proposal.decisions.length
++        ? `Recorded decisions: ${proposal.decisions.map((d) => `${d.decision} by ${d.by} on ${d.at} — ${d.rationale}`).join("; ")}.`
++        : "Decisions: none recorded yet. Decision stamps appear only after a decision is recorded.",
++      proposal.progress
++        ? `Build progress ${proposal.progress.percent}% operator-reported by ${proposal.progress.reportedBy} on ${proposal.progress.reportedAt}: ${proposal.progress.note || "no note"}.`
++        : "Build progress: none reported.",
++      `Notes (${proposal.notes.length}): ${proposal.notes.length ? proposal.notes.map((n) => `${n.by}: ${n.text}`).join("; ") : "none"}. Provenance: Strategic Adds proposal ${proposal.id}; original stays on the Drawing Board, this page is a snapshot — re-send is deduped by title. Council votes and Calendar dates live in those lenses.`,
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Proposal spec filed to Docs with estimate labels and recorded decisions." } };
++  });
++
++  registerLensExportProvider("strategic-adds", (ctx) => {
++    const s = getState();
++    if (!s) return [];
++    return listFor(s, uidOf(ctx)).map((p) => ({
++      id: `proposal:${p.id}`,
++      type: "proposal",
++      title: p.title,
++      createdAt: p.createdAt,
++      data: publicProposal(p),
++    }));
++  });
++}
+diff --git a/server/tests/strategic-adds-drawing-board-honesty.test.js b/server/tests/strategic-adds-drawing-board-honesty.test.js
+new file mode 100644
+index 0000000000..f5fa06fdb3
+--- /dev/null
++++ b/server/tests/strategic-adds-drawing-board-honesty.test.js
+@@ -0,0 +1,209 @@
++// Drawing Board honesty pins: lane counts reconcile, estimates stay
++// labelled estimates, approval only via a recorded decision, building
++// only from approved, progress operator-reported, no invented proposals.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerStrategicAddsActions from "../domains/strategic-adds.js";
++import { peelRedundantArtifactWrapper } from "../lib/lens-input-normalize.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "strategic-adds");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`strategic-adds.${name} not registered`);
++  const rest = peelRedundantArtifactWrapper(input);
++  return fn(ctx, { id: null, domain: "strategic-adds", type: "domain_action", data: rest, meta: {} }, rest);
++}
++const ctxA = { actor: { userId: "board-a", name: "Board A" } };
++const ctxB = { actor: { userId: "board-b", name: "Board B" } };
++
++before(() => registerStrategicAddsActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function create(ctx = ctxA, title = "TEST meeting notes to actions") {
++  const r = call("proposal-create", ctx, {
++    title, what: "Turn meeting notes into an action list.",
++    impactLine: "Saves follow-up chasing.",
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.proposal;
++}
++function costAndReady(id, ctx = ctxA) {
++  const costed = call("proposal-update", ctx, {
++    id, stage: "costing",
++    impact: { peopleHelped: 4, timeSaved: 3, risk: 2, estimator: "Board A" },
++    cost: { weeks: 2, size: "small", costedBy: "platform team" },
++  });
++  assert.equal(costed.ok, true, JSON.stringify(costed));
++  const ready = call("proposal-update", ctx, { id, stage: "ready" });
++  assert.equal(ready.ok, true, JSON.stringify(ready));
++  return ready.result.proposal;
++}
++
++describe("drawing board honesty", () => {
++  it("empty board reconciles, basis estimates/decisions/no invented proposals", () => {
++    const r = call("board-summary", ctxA);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.counts.total, 0);
++    const laneSum = Object.values(r.result.counts.lanes).reduce((a, b) => a + b, 0);
++    assert.equal(laneSum + r.result.counts.declined, r.result.counts.total);
++    assert.match(r.result.basis, /estimate.*not measured|labelled/i);
++    assert.match(r.result.basis, /decision.*recorded|recorded decision/i);
++    assert.match(r.result.basis, /oldest first/i);
++    assert.match(r.result.basis, /no.*invented|only.*record/i);
++  });
++
++  it("proposal lifecycle stages guard costing and approval", () => {
++    const p = create();
++    assert.equal(p.stage, "proposed");
++    assert.equal(call("proposal-update", ctxA, { id: p.id, stage: "ready" }).ok, false);
++    assert.equal(call("proposal-update", ctxA, { id: p.id, stage: "approved" }).ok, false);
++    assert.equal(call("proposal-update", ctxA, { id: p.id, stage: "building" }).ok, false);
++    const ready = costAndReady(p.id);
++    assert.equal(ready.stage, "ready");
++    assert.ok(ready.cost.costedAt);
++    assert.equal(call("proposal-update", ctxA, { id: p.id, stage: "building" }).ok, false);
++  });
++
++  it("approval only via recorded decision with decider and rationale", () => {
++    const p = costAndReady(create().id);
++    const decided = call("decision-record", ctxA, {
++      id: p.id, decision: "approve", rationale: "Oldest ready, small cost, clear impact.",
++    });
++    assert.equal(decided.ok, true, JSON.stringify(decided));
++    assert.equal(decided.result.proposal.stage, "approved");
++    assert.equal(decided.result.decision.by, "Board A");
++    assert.ok(decided.result.decision.at);
++    const building = call("proposal-update", ctxA, {
++      id: p.id, stage: "building", progressPercent: 40, progressNote: "Parser done, UI next.",
++    });
++    assert.equal(building.ok, true);
++    assert.equal(building.result.proposal.progress.percent, 40);
++    assert.equal(building.result.proposal.progress.reportedBy, "Board A");
++    assert.ok(building.result.proposal.progress.reportedAt);
++  });
++
++  it("decline and defer decisions move or hold stage honestly", () => {
++    const a = costAndReady(create(ctxA, "TEST decline me").id);
++    const deferred = call("decision-record", ctxA, { id: a.id, decision: "defer", rationale: "Wait for costing detail." });
++    assert.equal(deferred.result.proposal.stage, "ready");
++    const declined = call("decision-record", ctxA, { id: a.id, decision: "decline", rationale: "Duplicates existing track." });
++    assert.equal(declined.result.proposal.stage, "declined");
++    const summary = call("board-summary", ctxA);
++    assert.equal(summary.result.counts.declined, 1);
++    assert.equal(summary.result.counts.total, 1);
++    assert.equal(call("decision-record", ctxA, { id: a.id, decision: "approve", rationale: "again" }).ok, false);
++  });
++
++  it("estimates require estimator and cost requires costedBy; ranges clamped/refused", () => {
++    const p = create();
++    assert.equal(call("proposal-update", ctxA, {
++      id: p.id, impact: { peopleHelped: 9, timeSaved: 3, risk: 2, estimator: "Board A" },
++    }).ok, false);
++    assert.equal(call("proposal-update", ctxA, {
++      id: p.id, impact: { peopleHelped: 4, timeSaved: 3, risk: 2 },
++    }).ok, false);
++    assert.equal(call("proposal-update", ctxA, {
++      id: p.id, cost: { weeks: 2, size: "small" },
++    }).ok, false);
++    assert.equal(call("proposal-update", ctxA, {
++      id: p.id, cost: { weeks: -1, size: "small", costedBy: "platform team" },
++    }).ok, false);
++    const okCost = call("proposal-update", ctxA, {
++      id: p.id, cost: { weeks: 1, size: "small", costedBy: "platform team" },
++    });
++    assert.equal(okCost.result.proposal.cost.label, "About 1 week · small");
++  });
++
++  it("oldest ready first ordering and lane counts reconcile", () => {
++    const first = costAndReady(create(ctxA, "TEST oldest ready").id);
++    const second = costAndReady(create(ctxA, "TEST newer ready").id);
++    create(ctxA, "TEST still proposed");
++    const summary = call("board-summary", ctxA);
++    assert.equal(summary.result.counts.total, 3);
++    assert.equal(summary.result.counts.lanes.ready, 2);
++    assert.equal(summary.result.counts.lanes.proposed, 1);
++    assert.equal(summary.result.nextReady.id, first.id);
++    assert.notEqual(summary.result.nextReady.id, second.id);
++    const list = call("proposal-list", ctxA, { stage: "ready" });
++    assert.equal(list.result.proposals[0].id, first.id);
++  });
++
++  it("notes append with author and time; roadmap placement recorded", () => {
++    const p = create();
++    const noted = call("proposal-note", ctxA, { id: p.id, text: "Check Council overlap first." });
++    assert.equal(noted.result.proposal.notes.length, 1);
++    assert.equal(noted.result.proposal.notes[0].by, "Board A");
++    const placed = call("proposal-update", ctxA, { id: p.id, roadmap: "next" });
++    assert.equal(placed.result.proposal.roadmap, "next");
++    assert.equal(call("proposal-update", ctxA, { id: p.id, roadmap: "someday" }).ok, false);
++  });
++
++  it("pin existing tracks creates labelled records once, deduped", () => {
++    const pinned = call("pin-existing-tracks", ctxA);
++    assert.equal(pinned.ok, true);
++    assert.equal(pinned.result.added, 8);
++    assert.match(pinned.result.note, /existing track/i);
++    const again = call("pin-existing-tracks", ctxA);
++    assert.equal(again.result.added, 0);
++    assert.equal(again.result.deduped, 8);
++    const summary = call("board-summary", ctxA);
++    assert.equal(summary.result.counts.total, 8);
++    assert.equal(summary.result.counts.lanes.proposed, 8);
++    const list = call("proposal-list", ctxA);
++    assert.ok(list.result.proposals.every((p) => p.source === "existing-track" && !p.cost && !p.impact));
++  });
++
++  it("export/import dedupe and docs spec transfer with caveats", async () => {
++    const p = costAndReady(create().id);
++    call("decision-record", ctxA, { id: p.id, decision: "approve", rationale: "Ship the small version." });
++    const exp = call("board-export", ctxA);
++    assert.equal(exp.result.kind, "concord-strategic-adds-drawing-board");
++    assert.equal(exp.result.records.proposals.length, 1);
++    assert.match(exp.result.provenance, /estimate/i);
++    const imp = call("board-import", ctxA, { data: exp.result });
++    assert.equal(imp.result.added, 0);
++    assert.equal(call("board-import", ctxA, { data: { kind: "nope", records: {} } }).ok, false);
++
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_c, _a, params) => {
++        const page = { id: `p${pages.length + 1}`, title: params.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_c, _a, params) => {
++        pages.find((pg) => pg.id === params.pageId).blocks.push({ text: params.text });
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const sent = await call("proposal-to-docs", ctxA, { id: p.id });
++    assert.equal(sent.ok, true, JSON.stringify(sent));
++    const blocks = pages[0].blocks.map((b) => b.text).join(" | ");
++    assert.match(blocks, /TEST meeting notes/);
++    assert.match(blocks, /Estimate — labelled, not measured/);
++    assert.match(blocks, /About 2 weeks · small/);
++    assert.match(blocks, /approve.*Board A|Board A.*approve/i);
++    const again = await call("proposal-to-docs", ctxA, { id: p.id });
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++
++  it("isolation and delete", () => {
++    const p = create();
++    assert.equal(call("board-summary", ctxB).result.counts.total, 0);
++    assert.equal(call("proposal-update", ctxB, { id: p.id, stage: "costing" }).ok, false);
++    assert.equal(call("decision-record", ctxB, { id: p.id, decision: "approve", rationale: "no" }).ok, false);
++    assert.equal(call("proposal-delete", ctxB, { id: p.id }).ok, false);
++    assert.equal(call("proposal-delete", ctxA, { id: p.id }).ok, true);
++    assert.equal(call("board-summary", ctxA).result.counts.total, 0);
++  });
++});

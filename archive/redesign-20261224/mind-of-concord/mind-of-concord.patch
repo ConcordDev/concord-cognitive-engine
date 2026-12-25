@@ -1,0 +1,2193 @@
+diff --git a/concord-frontend/app/lenses/mind-of-concord/page.tsx b/concord-frontend/app/lenses/mind-of-concord/page.tsx
+new file mode 100644
+index 0000000000..77c9f699e8
+--- /dev/null
++++ b/concord-frontend/app/lenses/mind-of-concord/page.tsx
+@@ -0,0 +1,55 @@
++'use client';
++
++/**
++ * Mind of Concord — The Open Caseback (approved Ramaj 2026-12-22).
++ *
++ * Thin shell: six rooms + hotkeys. The board owns the movement
++ * hero, recorded answer turns with trace spans and sources,
++ * learned/understands aggregates, council brains status and
++ * deliberation records, the honest model card, and the bench
++ * (corrections, regulator, service record). Balance wheel ticks
++ * only when an answer is recorded; failed turns stop it with no
++ * jewel; regulator moves one notch only when a correction is
++ * stored. Not a live feed or claim of certainty.
++ * Hotkeys: 1–6 rooms. Manifest/Home entry held for Claude/Home.
++ */
++
++import { useState } from 'react';
++import { LensShell } from '@/components/lens/LensShell';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import { DepthBadge } from '@/components/lens/DepthBadge';
++import {
++  CasebackBoard,
++  CASE_ROOMS,
++  type CaseRoom,
++} from '@/components/mind-of-concord/CasebackBoard';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
++
++export default function MindOfConcordPage() {
++  useLensNav('mind-of-concord');
++  const [room, setRoom] = useState<CaseRoom>('why');
++
++  useLensCommand(
++    CASE_ROOMS.map((r, i) => ({
++      id: `case-room-${r.id}`,
++      keys: String(i + 1),
++      description: `Open Caseback ${r.label}`,
++      category: 'navigation',
++      action: () => setRoom(r.id),
++    })),
++    { lensId: 'mind-of-concord' },
++  );
++
++  return (
++    <LensShell lensId="mind-of-concord" asMain={false}>
++      <div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 sm:p-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <DepthBadge lensId="mind-of-concord" size="sm" />
++          <CrossLensRecentsPanel lensId="mind-of-concord" />
++        </div>
++        <CasebackBoard room={room} onRoomChange={setRoom} />
++      </div>
++    </LensShell>
++  );
++}
+diff --git a/concord-frontend/components/mind-of-concord/CasebackBoard.tsx b/concord-frontend/components/mind-of-concord/CasebackBoard.tsx
+new file mode 100644
+index 0000000000..f6132f3bdc
+--- /dev/null
++++ b/concord-frontend/components/mind-of-concord/CasebackBoard.tsx
+@@ -0,0 +1,1021 @@
++'use client';
++
++/**
++ * The Open Caseback — Mind of Concord's approved identity (Ramaj,
++ * 2026-12-22). Rhodium Geneva stripes, pale nickel, charcoal bench
++ * mat, muted dusty salmon sole action, no gold/brass. Balance wheel
++ * ticks only when an answer is recorded; a failed turn stops it and
++ * earns no jewel; regulator moves one notch only when a correction
++ * is stored, with a service-record line. A record of reasoning tied
++ * to checkable sources — not a live feed or claim of certainty.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++export type CaseRoom = 'why' | 'learned' | 'understands' | 'council' | 'card' | 'bench';
++export const CASE_ROOMS: { id: CaseRoom; label: string; hint: string }[] = [
++  { id: 'why', label: 'Why', hint: 'Selected answer turn and trace' },
++  { id: 'learned', label: 'Learned', hint: 'Topics and source groups in the record' },
++  { id: 'understands', label: 'Understands', hint: 'Recorded coverage, not a score' },
++  { id: 'council', label: 'Council', hint: 'Brains status and deliberation records' },
++  { id: 'card', label: 'Card', hint: 'Honest model card' },
++  { id: 'bench', label: 'Bench', hint: 'Corrections, regulator, service record' },
++];
++
++interface Source { label: string; kind: string }
++interface TraceSpan { label: string; detail: string; at: string }
++interface Turn {
++  id: string; question: string; answer: string; why: string; topic: string;
++  sources: Source[]; sourceCount: number; status: string; jewel: boolean;
++  failureReason: string | null; createdAt: string; finishedAt: string | null;
++  trace: TraceSpan[];
++}
++interface TopicRow {
++  topic: string; turns: number; recorded: number; failed: number;
++  sources: number; corrections: number; lastAt: string | null;
++}
++interface CouncilRecord {
++  id: string; question: string;
++  positions: { voice: string; position: string; dissent: boolean }[];
++  outcome: string; at: string;
++}
++interface Summary {
++  basis: string; understandsBasis: string;
++  counts: {
++    turns: number; recorded: number; failed: number; sources: number;
++    corrections: number; council: number; topics: number;
++  };
++  wheel: { state: 'still' | 'ticking' | 'stopped'; basis: string };
++  selectedTurn: Turn | null;
++  turns: Turn[];
++  sourcesByKind: { kind: string; count: number }[];
++  sourceSearch: { count: number; total: number; sources: (Source & { turnId: string; topic: string })[] };
++  learned: { topics: TopicRow[]; fromKinds: { kind: string; count: number }[]; basis: string };
++  regulator: { position: number; scale: string };
++  serviceRecord: {
++    id: string; line: string; text: string; direction: number;
++    topic: string | null; positionAfter: number; at: string;
++  }[];
++  corrections: { id: string; text: string; direction: number; topic: string | null; at: string }[];
++  council: CouncilRecord[];
++  card: { whatItIs: string[]; whatItIsNot: string[] };
++}
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#9aa3ad]/50 bg-[#23272e] px-3 py-2 text-sm font-medium text-[#e8ebee] transition hover:bg-[#2c313a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86] disabled:cursor-not-allowed disabled:opacity-50';
++const salmon = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#c97f68] px-4 py-2 text-sm font-bold text-[#1d1512] shadow-sm transition hover:bg-[#d99a86] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#9aa3ad]/40 bg-[#171a1f] px-3 py-2 text-sm text-[#e8ebee] placeholder:text-[#9aa3ad]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86]';
++const card = 'rounded-2xl border border-[#9aa3ad]/25 bg-[#1d2127]/95 p-4 shadow-[0_6px_18px_rgba(0,0,0,.35)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#9aa3ad]';
++
++function fmtTime(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleString(undefined, {
++      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
++    })
++    : 'not recorded';
++}
++function downloadJson(filename: string, data: unknown) {
++  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  setTimeout(() => URL.revokeObjectURL(url), 4000);
++}
++
++function Movement({ state, position }: { state: string; position: number }) {
++  const ticking = state === 'ticking';
++  return (
++    <div className="relative overflow-hidden rounded-2xl border border-[#9aa3ad]/30 bg-[#14171c] p-4"
++      role="img"
++      aria-label={`Watch movement illustration. Balance wheel ${state}. Regulator at ${position}.`}>
++      <style>{`
++        @keyframes caseback-oscillate { 0%,100% { transform: rotate(-38deg);} 50% { transform: rotate(38deg);} }
++        @keyframes caseback-turn { from { transform: rotate(0deg);} to { transform: rotate(360deg);} }
++        .caseback-balance { transform-origin: center; transform-box: fill-box; }
++        .caseback-ticking { animation: caseback-oscillate 1.1s ease-in-out infinite; }
++        .caseback-gear { transform-origin: center; transform-box: fill-box; }
++        .caseback-gear-ticking { animation: caseback-turn 14s linear infinite; }
++        .caseback-gear-rev { animation-direction: reverse; }
++        @media (prefers-reduced-motion: reduce) {
++          .caseback-ticking, .caseback-gear-ticking { animation: none; }
++        }
++      `}</style>
++      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-25"
++        style={{
++          background: 'repeating-linear-gradient(100deg, #2c313a 0 26px, #1d2127 26px 52px)',
++        }} />
++      <svg viewBox="0 0 520 460" className="relative mx-auto w-full max-w-[560px]" aria-hidden>
++        <circle cx="260" cy="225" r="205" fill="#20242b" stroke="#9aa3ad" strokeWidth="3" />
++        <circle cx="260" cy="225" r="182" fill="none" stroke="#565e68" strokeWidth="10" strokeDasharray="4 7" />
++        <g className={`caseback-gear ${ticking ? 'caseback-gear-ticking' : ''}`}>
++          <circle cx="205" cy="180" r="72" fill="#2c313a" stroke="#c7ccd2" strokeWidth="16" strokeDasharray="10 8" />
++          <circle cx="205" cy="180" r="42" fill="none" stroke="#9aa3ad" strokeWidth="3" />
++          <circle cx="205" cy="180" r="9" fill="#a4133c" stroke="#e8ebee" strokeWidth="2" />
++        </g>
++        <g className={`caseback-gear caseback-gear-rev ${ticking ? 'caseback-gear-ticking' : ''}`}>
++          <circle cx="330" cy="165" r="52" fill="#262b33" stroke="#aab2bb" strokeWidth="13" strokeDasharray="9 7" />
++          <circle cx="330" cy="165" r="28" fill="none" stroke="#9aa3ad" strokeWidth="3" />
++          <circle cx="330" cy="165" r="8" fill="#a4133c" stroke="#e8ebee" strokeWidth="2" />
++        </g>
++        <g className={`caseback-gear ${ticking ? 'caseback-gear-ticking' : ''}`}>
++          <circle cx="180" cy="300" r="46" fill="#262b33" stroke="#aab2bb" strokeWidth="12" strokeDasharray="8 7" />
++          <circle cx="180" cy="300" r="8" fill="#a4133c" stroke="#e8ebee" strokeWidth="2" />
++        </g>
++        {/* Balance wheel */}
++        <g className={`caseback-balance ${ticking ? 'caseback-ticking' : ''}`}>
++          <circle cx="345" cy="315" r="58" fill="none" stroke="#d7dce1" strokeWidth="7" />
++          <line x1="287" y1="315" x2="403" y2="315" stroke="#d7dce1" strokeWidth="5" />
++          <line x1="345" y1="257" x2="345" y2="373" stroke="#9aa3ad" strokeWidth="3" />
++          <circle cx="345" cy="315" r="20" fill="none" stroke="#9aa3ad" strokeWidth="2" strokeDasharray="3 4" />
++        </g>
++        <circle cx="345" cy="315" r="10" fill="#a4133c" stroke="#e8ebee" strokeWidth="2" />
++        {/* Regulator arm: -4..+4 mapped to -36..+36 degrees */}
++        <g transform={`rotate(${position * 9} 345 315)`}>
++          <line x1="345" y1="315" x2="345" y2="238" stroke="#d99a86" strokeWidth="5" strokeLinecap="round" />
++          <circle cx="345" cy="238" r="7" fill="#d99a86" />
++        </g>
++        {[-4, -2, 0, 2, 4].map((n) => (
++          <text key={n} x={345 + n * 22} y={228} fill="#9aa3ad" fontSize="13" textAnchor="middle">
++            {n > 0 ? `+${n}` : n}
++          </text>
++        ))}
++        <text x="260" y="452" fill="#9aa3ad" fontSize="13" textAnchor="middle" letterSpacing="3">
++          OPEN CASEBACK · TURNED OVER
++        </text>
++      </svg>
++      <div className="relative mt-2 grid gap-2 text-sm sm:grid-cols-3">
++        <p><span className="text-[#9aa3ad]">01</span> <strong>Balance wheel</strong><br />
++          <span className="text-[#c7ccd2]">Oscillates only when an answer is recorded. Now: {state}.</span></p>
++        <p><span className="text-[#9aa3ad]">02</span> <strong>Regulator</strong><br />
++          <span className="text-[#c7ccd2]">Fine adjustment, −4 to +4. Now at {position > 0 ? `+${position}` : position}; moves one notch per stored correction.</span></p>
++        <p><span className="text-[#9aa3ad]">03</span> <strong>Jewel</strong><br />
++          <span className="text-[#c7ccd2]">Ruby bearing. A turn earns its jewel only on the recorded finish span.</span></p>
++      </div>
++    </div>
++  );
++}
++
++export function CasebackBoard({
++  room: controlledRoom,
++  onRoomChange,
++}: {
++  room?: CaseRoom;
++  onRoomChange?: (room: CaseRoom) => void;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<CaseRoom>('why');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: CaseRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [loading, setLoading] = useState(true);
++  const [summary, setSummary] = useState<Summary | null>(null);
++  const [brains, setBrains] = useState<{ name: string; enabled: boolean }[] | null>(null);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++  const [sourcesShown, setSourcesShown] = useState(5);
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const [question, setQuestion] = useState('');
++  const [answer, setAnswer] = useState('');
++  const [why, setWhy] = useState('');
++  const [topic, setTopic] = useState('');
++  const [sourcesText, setSourcesText] = useState('');
++  const [outcome, setOutcome] = useState<'recorded' | 'failed'>('recorded');
++  const [failureReason, setFailureReason] = useState('');
++  const [correction, setCorrection] = useState('');
++  const [direction, setDirection] = useState<-1 | 1>(-1);
++  const [councilQuestion, setCouncilQuestion] = useState('');
++  const [councilPositions, setCouncilPositions] = useState('');
++  const [councilOutcome, setCouncilOutcome] = useState('');
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'mind-of-concord', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) {
++      throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    }
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async (searchValue = search) => {
++    setLoading(true);
++    try {
++      const s = await run<Summary>('case-summary', { sourceQuery: searchValue });
++      setSummary(s);
++      setSelectedId((cur) => cur && s.turns.some((t) => t.id === cur)
++        ? cur : s.selectedTurn?.id || null);
++      setLoadError(null);
++    } catch {
++      setSummary(null);
++      setLoadError('The caseback record did not load — no turns, sources, or standing are invented in its place.');
++    }
++    setLoading(false);
++  }, [run, search]);
++
++  useEffect(() => { void load(''); }, [load]);
++
++  useEffect(() => {
++    let cancelled = false;
++    (async () => {
++      try {
++        const r = await fetch('/api/health');
++        const j = await r.json().catch(() => ({}));
++        const raw = (j.checks?.brains || {}) as Record<string, { enabled?: boolean }>;
++        if (!cancelled) {
++          setBrains(Object.keys(raw).map((name) => ({ name, enabled: Boolean(raw[name]?.enabled) })));
++        }
++      } catch {
++        if (!cancelled) setBrains(null);
++      }
++    })();
++    return () => { cancelled = true; };
++  }, []);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (err) {
++      setActionError(err instanceof Error ? err.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const selected = summary?.turns.find((t) => t.id === selectedId)
++    || summary?.selectedTurn || null;
++  const wheelState = !selected ? 'still' : selected.status === 'failed' ? 'stopped' : 'ticking';
++  const q = search.trim().toLowerCase();
++  const topics = (summary?.learned.topics || []).filter((t) =>
++    !q || t.topic.toLowerCase().includes(q));
++  const maxTopicTurns = Math.max(1, ...(summary?.learned.topics || []).map((t) => t.turns));
++
++  const recordTurn = () => act('turn', async () => {
++    const sources = sourcesText.split('\n').map((line) => {
++      const [label, kind] = line.split('|').map((x) => x.trim());
++      return { label, kind: kind || 'source' };
++    }).filter((s) => s.label);
++    const r = await run<{ turn: Turn; note: string }>('turn-record', {
++      question: question.trim(), answer: answer.trim(), why: why.trim(),
++      topic: topic.trim(), sources, outcome,
++      failureReason: failureReason.trim(),
++    });
++    setQuestion(''); setAnswer(''); setWhy(''); setTopic(''); setSourcesText(''); setFailureReason('');
++    await load('');
++    setSearch('');
++    setSelectedId(r.turn.id);
++    return r.note;
++  });
++
++  const storeCorrection = () => act('correction', async () => {
++    const r = await run<{ note: string }>('correction-store', {
++      text: correction.trim(), direction,
++      topic: selected?.topic || topic.trim() || undefined,
++      turnId: selected?.id,
++    });
++    setCorrection('');
++    await load('');
++    return r.note;
++  });
++
++  const recordCouncil = () => act('council', async () => {
++    const positions = councilPositions.split('\n').map((line) => {
++      const dissent = /\(dissent\)\s*$/i.test(line);
++      const cleaned = line.replace(/\(dissent\)\s*$/i, '').trim();
++      const [voice, ...rest] = cleaned.split(':');
++      return { voice: (voice || '').trim(), position: rest.join(':').trim(), dissent };
++    }).filter((p) => p.voice && p.position);
++    const r = await run<{ note: string }>('council-record', {
++      question: councilQuestion.trim(), positions,
++      outcome: councilOutcome.trim(),
++    });
++    setCouncilQuestion(''); setCouncilPositions(''); setCouncilOutcome('');
++    await load('');
++    return r.note;
++  });
++
++  const exportCase = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('case-export');
++    downloadJson('concord-open-caseback.json', data);
++    return 'Caseback export downloaded — recorded turns, corrections, and council records with provenance.';
++  });
++
++  const importCase = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ note: string }>('case-import', { payload: parsed });
++      await load('');
++      return r.note;
++    });
++  };
++
++  const fileCard = () => act('docs', async () => {
++    const r = await run<{ note: string }>('card-to-docs');
++    return r.note;
++  });
++
++  // Source search filters the recorded set already in the summary —
++  // count and total always come from the same set, no per-keystroke
++  // request race can land a stale narrowing.
++  const searchSources = (value: string) => {
++    setSearch(value);
++    setSourcesShown(5);
++  };
++  const matchedSources = (summary?.sourceSearch.sources || []).filter((s) =>
++    !q || `${s.label} ${s.kind} ${s.topic}`.toLowerCase().includes(q));
++
++  const correctPanel = (
++    <form className={card} onSubmit={(e) => { e.preventDefault(); void storeCorrection(); }}>
++      <div className="flex items-baseline justify-between gap-2">
++        <h3 className="font-serif text-xl">Correct it</h3>
++        <span className="text-xs uppercase tracking-[0.14em] text-[#9aa3ad]">
++          Regulator {summary ? (summary.regulator.position > 0 ? `+${summary.regulator.position}` : summary.regulator.position) : '—'}
++        </span>
++      </div>
++      <div aria-hidden className="relative mt-4 h-2 rounded-full bg-[#2c313a]">
++        <span className="absolute top-1/2 h-5 w-2 -translate-x-1/2 -translate-y-1/2 rounded bg-[#d99a86]"
++          style={{ left: `${(((summary?.regulator.position || 0) + 4) / 8) * 100}%` }} />
++      </div>
++      <div aria-hidden className="mt-1 flex justify-between text-xs text-[#9aa3ad]">
++        <span>−4 more cautious</span><span>0</span><span>+4 more direct</span>
++      </div>
++      <div className="mt-3 grid gap-3">
++        <label><span className={labelCls}>Correction in plain words</span>
++          <input aria-label="Correction in plain words" className={inputCls} value={correction}
++            onChange={(e) => setCorrection(e.target.value)}
++            placeholder="e.g. Be more cautious about water resistance after opening." required /></label>
++        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Regulator direction">
++          <button type="button" aria-pressed={direction === -1}
++            aria-label="One notch more cautious"
++            onClick={() => setDirection(-1)}
++            className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86] ${
++              direction === -1 ? 'border-[#d99a86] bg-[#d99a86]/15' : 'border-[#9aa3ad]/40'}`}>
++            −1 more cautious
++          </button>
++          <button type="button" aria-pressed={direction === 1}
++            aria-label="One notch more direct"
++            onClick={() => setDirection(1)}
++            className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86] ${
++              direction === 1 ? 'border-[#d99a86] bg-[#d99a86]/15' : 'border-[#9aa3ad]/40'}`}>
++            +1 more direct
++          </button>
++        </div>
++        <button type="submit" className={salmon} disabled={busy === 'correction'}>
++          Store correction
++        </button>
++        <p className="text-xs leading-5 text-[#9aa3ad]">
++          The regulator moves one notch only when a correction is stored, and a
++          service-record line is added. Nothing moves on typing alone.
++        </p>
++      </div>
++    </form>
++  );
++
++  const modelCard = (
++    <div className={card}>
++      <div className="flex items-baseline justify-between gap-2">
++        <h3 className="font-serif text-xl">Model card</h3>
++        <span className="text-xs uppercase tracking-[0.14em] text-[#9aa3ad]">Honest certificate</span>
++      </div>
++      <p className="mt-2 text-sm">
++        {summary
++          ? `${summary.counts.recorded} recorded turn${summary.counts.recorded === 1 ? '' : 's'} · ${summary.counts.failed} failed · ${summary.counts.sources} sources · ${summary.counts.corrections} corrections · regulator ${summary.regulator.position > 0 ? '+' : ''}${summary.regulator.position}`
++          : 'Record unavailable — nothing invented.'}
++      </p>
++      <h4 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[#d99a86]">What it is</h4>
++      <ul className="mt-1 space-y-1 text-sm">
++        {(summary?.card.whatItIs || []).map((line) => <li key={line}>✓ {line}</li>)}
++      </ul>
++      <h4 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[#d99a86]">What it is not</h4>
++      <ul className="mt-1 space-y-1 text-sm">
++        {(summary?.card.whatItIsNot || []).map((line) => <li key={line}>✓ {line}</li>)}
++      </ul>
++      <div className="mt-4 flex flex-wrap gap-2">
++        <button type="button" className={btn} disabled={busy === 'docs'} onClick={() => void fileCard()}>
++          File card to Docs
++        </button>
++        <button type="button" className={btn} onClick={() => setRoom('card')}>
++          View card →
++        </button>
++      </div>
++    </div>
++  );
++
++  const sourcesPanel = (
++    <div className={card}>
++      <div className="flex items-baseline justify-between gap-2">
++        <h3 className="font-serif text-xl">What it drew on</h3>
++        <span className="text-sm text-[#9aa3ad]">
++          {summary ? `${matchedSources.length} of ${summary.sourceSearch.total} sources` : ''}
++        </span>
++      </div>
++      {(summary?.sourcesByKind || []).length === 0 ? (
++        <p className="mt-2 text-sm leading-6">
++          No sources in the record yet. Attach sources when recording a turn;
++          an answer with none stands unchecked and says so in its trace.
++        </p>
++      ) : (
++        <>
++          <ul className="mt-3 space-y-2 text-sm">
++            {(summary?.sourcesByKind || []).map((row) => (
++              <li key={row.kind} className="flex items-baseline justify-between gap-2 rounded-lg border border-[#9aa3ad]/25 bg-[#171a1f] px-3 py-2">
++                <span>{row.kind}</span>
++                <strong>{row.count}</strong>
++              </li>
++            ))}
++          </ul>
++          <ul className="mt-3 space-y-2 text-sm">
++            {matchedSources.slice(0, sourcesShown).map((s, i) => (
++              <li key={`${s.label}-${i}`} className="rounded-lg border border-[#9aa3ad]/20 px-3 py-2">
++                <strong>{s.label}</strong>
++                <span className="block text-xs text-[#9aa3ad]">{s.kind} · {s.topic}</span>
++              </li>
++            ))}
++          </ul>
++          {matchedSources.length > sourcesShown && (
++            <button type="button" className={`${btn} mt-3`}
++              onClick={() => setSourcesShown((n) => n + 5)}>
++              +{matchedSources.length - sourcesShown} more — search to narrow
++            </button>
++          )}
++          <p className="mt-3 text-xs leading-5 text-[#9aa3ad]">
++            Aggregated across sources by kind; the shown count and the total come
++            from the same recorded set. Search narrows the set.
++          </p>
++        </>
++      )}
++    </div>
++  );
++
++  const learnedPanel = (
++    <div className={card}>
++      <div className="flex items-baseline justify-between gap-2">
++        <h3 className="font-serif text-xl">What it has learned</h3>
++        <span className="text-xs uppercase tracking-[0.14em] text-[#9aa3ad]">By topic</span>
++      </div>
++      {topics.length === 0 ? (
++        <p className="mt-2 text-sm">No topics in the record yet — learned aggregates recorded turns only.</p>
++      ) : (
++        <ul className="mt-3 space-y-3 text-sm">
++          {topics.slice(0, 6).map((t) => (
++            <li key={t.topic}>
++              <span className="flex items-baseline justify-between gap-2">
++                <strong>{t.topic}</strong>
++                <span>{t.turns} turn{t.turns === 1 ? '' : 's'}</span>
++              </span>
++              <span aria-hidden className="mt-1 block h-2 overflow-hidden rounded-full bg-[#2c313a]">
++                <span className="block h-full bg-[#9aa3ad]"
++                  style={{ width: `${(t.turns / maxTopicTurns) * 100}%` }} />
++              </span>
++              <span className="text-xs text-[#9aa3ad]">
++                {t.recorded} recorded · {t.failed} failed · {t.sources} sources · {t.corrections} corrections
++              </span>
++            </li>
++          ))}
++        </ul>
++      )}
++      <p className="mt-3 border-t border-[#9aa3ad]/20 pt-2 text-xs leading-5 text-[#9aa3ad]">
++        Learned from source groups: {(summary?.learned.fromKinds || [])
++          .map((k) => `${k.kind} · ${k.count}`).join(' · ') || 'none yet'}.
++        Groups, not individuals. No per-person wall.
++      </p>
++    </div>
++  );
++
++  const nextStep = !summary
++    ? 'Next: recheck the caseback — the record did not load.'
++    : summary.counts.turns === 0
++      ? 'Next: record the first answer turn with its sources — the wheel stays still until the finish span is stored.'
++      : selected?.status === 'failed'
++        ? 'Next: read why this turn stopped, then record a corrected turn or store a correction on the Bench.'
++        : 'Next: check the sources behind this answer, then store a correction if the regulator should move.';
++
++  return (
++    <section aria-label="The Open Caseback" className="min-w-0 rounded-[1.75rem] border border-[#9aa3ad]/30 bg-[#14171c] p-3 text-[#e8ebee] shadow-[0_18px_50px_rgba(0,0,0,.45)] sm:p-5">
++      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#9aa3ad]">Mind of Concord · open caseback</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">Why this answer?</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#c7ccd2]">
++            The movement turned over: recorded answer turns, the sources they drew
++            on, corrections on the bench, and an honest model card. Nothing moves
++            without the server's word.
++          </p>
++        </div>
++        <div className="max-w-xl rounded-2xl border border-[#9aa3ad]/30 bg-[#1d2127] px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {loading ? 'Opening the caseback…' : summary
++              ? `${summary.counts.recorded} recorded · ${summary.counts.failed} failed · ${summary.counts.sources} sources · regulator ${summary.regulator.position > 0 ? '+' : ''}${summary.regulator.position}`
++              : 'Caseback counts unavailable — nothing invented.'}
++          </p>
++          <p className="mt-1 text-[#c7ccd2]">
++            Balance wheel: {wheelState}. {summary?.wheel.basis || ''}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load('')} disabled={loading}>
++            Recheck caseback
++          </button>
++        </div>
++      </div>
++
++      {loadError && <p role="alert" className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">{loadError}</p>}
++      {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">{notice}</p>}
++      {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Open Caseback rooms">
++        {CASE_ROOMS.map((r) => (
++          <button key={r.id} type="button" role="tab" aria-selected={room === r.id} title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a86] ${
++              room === r.id ? 'border-[#d99a86] bg-[#d99a86]/15 text-white'
++                : 'border-[#9aa3ad]/40 bg-[#1d2127] hover:bg-[#23272e]'}`}>
++            {r.label}
++          </button>
++        ))}
++        <label className="min-w-[200px] flex-1 sm:max-w-xs">
++          <span className="sr-only">Search sources and topics</span>
++          <input aria-label="Search sources and topics" className={inputCls} value={search}
++            onChange={(e) => searchSources(e.target.value)}
++            placeholder="Search sources…" />
++        </label>
++      </div>
++
++      {room === 'why' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)_340px]">
++          <div className="min-w-0 space-y-4">
++            <div className={card}>
++              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#9aa3ad]">
++                Selected answer turn
++                {selected ? ` · ${fmtTime(selected.createdAt)}` : ''}
++              </p>
++              {!selected ? (
++                <p className="mt-2 text-sm leading-6">
++                  No turn recorded yet. Record an answer below with its question,
++                  excerpt, why, and sources — the jewel and ticking wait for the
++                  stored finish span.
++                </p>
++              ) : (
++                <>
++                  <h3 className="mt-2 font-serif text-2xl leading-tight">{selected.question}</h3>
++                  {selected.why && <p className="mt-2 text-sm leading-6">{selected.why}</p>}
++                  {selected.status === 'recorded' ? (
++                    <>
++                      <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[#9aa3ad]">Answer excerpt</p>
++                      <blockquote className="mt-1 border-l-2 border-[#d99a86] pl-3 text-sm italic leading-6">
++                        “{selected.answer}”
++                      </blockquote>
++                      <p className="mt-3 text-sm">
++                        <span aria-label="Jewel earned — finish span recorded" className="mr-2 inline-block h-3.5 w-3.5 rounded-full bg-[#a4133c] align-middle" />
++                        Jewel earned · sources {selected.sourceCount} · finished {fmtTime(selected.finishedAt)}
++                      </p>
++                    </>
++                  ) : (
++                    <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm">
++                      <strong>Stopped.</strong> {selected.failureReason} No jewel.
++                    </p>
++                  )}
++                  <p className="mt-2 text-xs text-[#9aa3ad]">Topic: {selected.topic}</p>
++                </>
++              )}
++              {(summary?.turns || []).length > 1 && (
++                <div className="mt-4">
++                  <label><span className={labelCls}>Recorded turns ({summary?.counts.turns})</span>
++                    <select aria-label="Select recorded turn" className={`${inputCls} min-h-11`}
++                      value={selected?.id || ''}
++                      onChange={(e) => setSelectedId(e.target.value)}>
++                      {(summary?.turns || []).map((t) => (
++                        <option key={t.id} value={t.id}>
++                          {t.status === 'failed' ? 'Stopped — ' : ''}{t.question.slice(0, 70)}
++                        </option>
++                      ))}
++                    </select></label>
++                </div>
++              )}
++            </div>
++            <div className={card}>
++              <div className="flex items-baseline justify-between gap-2">
++                <h3 className="font-serif text-xl">Trace</h3>
++                <span className="text-xs uppercase tracking-[0.14em] text-[#9aa3ad]">Server-logged</span>
++              </div>
++              {!selected ? (
++                <p className="mt-2 text-sm">No trace yet — spans appear when a turn is recorded.</p>
++              ) : (
++                <ol className="mt-3 space-y-3 text-sm">
++                  {selected.trace.map((span) => (
++                    <li key={span.label} className="flex gap-3">
++                      <span aria-hidden className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${
++                        span.label === 'Stopped' ? 'bg-[#565e68]' : 'bg-[#a4133c]'}`} />
++                      <span className="min-w-0 flex-1">
++                        <strong>{span.label}</strong>
++                        <span className="block text-[#c7ccd2]">{span.detail}</span>
++                      </span>
++                      <span className="text-xs text-[#9aa3ad]">{fmtTime(span.at)}</span>
++                    </li>
++                  ))}
++                </ol>
++              )}
++              <p className="mt-3 border-t border-[#9aa3ad]/20 pt-2 text-xs leading-5 text-[#9aa3ad]">
++                The balance wheel ticks only when an answer is recorded — nothing
++                moves without the server's word.
++              </p>
++            </div>
++          </div>
++
++          <div className="min-w-0 space-y-4">
++            <Movement state={wheelState} position={summary?.regulator.position || 0} />
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void recordTurn(); }}>
++              <h3 className="font-serif text-xl">Record an answer turn</h3>
++              <p className="mt-1 text-sm leading-6">
++                Inspect an answer by storing its question, excerpt, why, and the
++                sources it drew on. A failed turn records why it stopped.
++              </p>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Question</span>
++                  <input aria-label="Turn question" className={inputCls} value={question}
++                    onChange={(e) => setQuestion(e.target.value)}
++                    placeholder="e.g. Which caseback is best for a first look at the movement?" required /></label>
++                <label><span className={labelCls}>Answer excerpt</span>
++                  <textarea aria-label="Answer excerpt" className={inputCls} rows={3} value={answer}
++                    onChange={(e) => setAnswer(e.target.value)}
++                    placeholder="e.g. For a first open caseback, the 36mm keeps the movement legible." /></label>
++                <label><span className={labelCls}>Why this answer</span>
++                  <textarea aria-label="Why this answer" className={inputCls} rows={2} value={why}
++                    onChange={(e) => setWhy(e.target.value)}
++                    placeholder="e.g. Movement fully visible; balance accessible without removing the dial." /></label>
++                <div className="grid gap-3 sm:grid-cols-2">
++                  <label><span className={labelCls}>Topic</span>
++                    <input aria-label="Turn topic" className={inputCls} value={topic}
++                      onChange={(e) => setTopic(e.target.value)}
++                      placeholder="e.g. Caseback & movement" /></label>
++                  <label><span className={labelCls}>Outcome</span>
++                    <select aria-label="Turn outcome" className={`${inputCls} min-h-11`}
++                      value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)}>
++                      <option value="recorded">Recorded — finish span</option>
++                      <option value="failed">Failed — stopped</option>
++                    </select></label>
++                </div>
++                {outcome === 'failed' && (
++                  <label><span className={labelCls}>Failure reason</span>
++                    <input aria-label="Failure reason" className={inputCls} value={failureReason}
++                      onChange={(e) => setFailureReason(e.target.value)}
++                      placeholder="e.g. No source in the record answered this." required /></label>
++                )}
++                <label><span className={labelCls}>Sources (one per line, label | kind)</span>
++                  <textarea aria-label="Turn sources" className={inputCls} rows={3} value={sourcesText}
++                    onChange={(e) => setSourcesText(e.target.value)}
++                    placeholder={'Service manual | manual\nBench notes | bench-log\nDocs · Caseback A | docs'} /></label>
++                <button type="submit" className={btn} disabled={busy === 'turn'}>
++                  Record turn
++                </button>
++              </div>
++            </form>
++          </div>
++
++          <aside className="min-w-0 space-y-4">
++            {sourcesPanel}
++            {learnedPanel}
++            {correctPanel}
++            {modelCard}
++          </aside>
++        </div>
++      )}
++
++      {room === 'learned' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Learned by topic ({topics.length} of {summary?.counts.topics || 0})</h3>
++            <p className="mt-1 text-sm leading-6">{summary?.learned.basis}</p>
++            {topics.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#9aa3ad]/40 px-4 py-5 text-sm">
++                Nothing learned in the record yet{search ? ' for this search' : ''} —
++                record a turn with a topic and sources.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {topics.map((t) => (
++                  <li key={t.topic} className="rounded-xl border border-[#9aa3ad]/25 bg-[#171a1f] px-4 py-3">
++                    <div className="flex flex-wrap items-baseline justify-between gap-2">
++                      <strong className="font-serif text-lg">{t.topic}</strong>
++                      <span className="text-sm">
++                        {t.turns} turn{t.turns === 1 ? '' : 's'} · {t.recorded} recorded · {t.failed} failed ·
++                        {' '}{t.sources} sources · {t.corrections} corrections
++                      </span>
++                    </div>
++                    <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-[#2c313a]">
++                      <div className="h-full bg-[#9aa3ad]" style={{ width: `${(t.turns / maxTopicTurns) * 100}%` }} />
++                    </div>
++                    <p className="mt-1 text-xs text-[#9aa3ad]">
++                      Bar encodes recorded turns for this topic against the largest
++                      topic ({maxTopicTurns}). Last turn {fmtTime(t.lastAt)}.
++                    </p>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <aside className="min-w-0 space-y-4">
++            {sourcesPanel}
++            {learnedPanel}
++          </aside>
++        </div>
++      )}
++
++      {room === 'understands' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Recorded coverage</h3>
++            <p className="mt-1 text-sm leading-6">{summary?.understandsBasis}</p>
++            {topics.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#9aa3ad]/40 px-4 py-5 text-sm">
++                No recorded coverage yet. This room will list topics only as turns
++                actually record them.
++              </p>
++            ) : (
++              <div className="mt-4 overflow-x-auto">
++                <table className="w-full min-w-[560px] text-left text-sm">
++                  <thead>
++                    <tr className="border-b border-[#9aa3ad]/30 text-[#9aa3ad]">
++                      <th className="py-2 pr-3">Topic</th>
++                      <th className="py-2 pr-3">Turns</th>
++                      <th className="py-2 pr-3">Recorded</th>
++                      <th className="py-2 pr-3">Failed</th>
++                      <th className="py-2 pr-3">Sources</th>
++                      <th className="py-2">Corrections</th>
++                    </tr>
++                  </thead>
++                  <tbody>
++                    {topics.map((t) => (
++                      <tr key={t.topic} className="border-b border-[#9aa3ad]/15">
++                        <td className="py-2 pr-3"><strong>{t.topic}</strong></td>
++                        <td className="py-2 pr-3">{t.turns}</td>
++                        <td className="py-2 pr-3">{t.recorded}</td>
++                        <td className="py-2 pr-3">{t.failed}</td>
++                        <td className="py-2 pr-3">{t.sources}</td>
++                        <td className="py-2">{t.corrections}</td>
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            )}
++            <p className="mt-3 text-sm leading-6">
++              Totals reconcile: topic turns sum to {summary?.counts.turns || 0} recorded
++              turns in the case; topic sources sum to {summary?.counts.sources || 0}.
++              A topic with failed turns is coverage with a stopped wheel, not mastery.
++            </p>
++          </div>
++          <aside className="min-w-0">{modelCard}</aside>
++        </div>
++      )}
++
++      {room === 'council' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Council of brains</h3>
++            <p className="mt-1 text-sm leading-6">
++              Brain availability is read live from the server health response.
++              Deliberation records below are operator-stored positions with dissent
++              preserved — outcomes are stated, never invented by this screen.
++            </p>
++            {brains === null ? (
++              <p className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
++                Brain availability was not in the health response — no status invented.
++              </p>
++            ) : brains.length === 0 ? (
++              <p className="mt-3 text-sm">Health response named no brains.</p>
++            ) : (
++              <>
++                <p className="mt-3 font-semibold">
++                  {brains.filter((b) => b.enabled).length} of {brains.length} brains report enabled
++                  {brains.some((b) => !b.enabled)
++                    ? ' — deterministic fallbacks carry the rest, so answers may be plainer than usual.'
++                    : '.'}
++                </p>
++                <ul className="mt-3 flex flex-wrap gap-2 text-sm">
++                  {brains.map((b) => (
++                    <li key={b.name} className="rounded-full border border-[#9aa3ad]/35 px-3 py-2">
++                      {b.name} · {b.enabled ? 'enabled' : 'off'}
++                    </li>
++                  ))}
++                </ul>
++                <p className="mt-2 text-xs text-[#9aa3ad]">Source: /api/health checks.brains, read on open.</p>
++              </>
++            )}
++            <h4 className="mt-6 font-serif text-xl">Deliberation records ({summary?.counts.council || 0})</h4>
++            {(summary?.council || []).length === 0 ? (
++              <p className="mt-2 text-sm">No council records stored yet.</p>
++            ) : (
++              <ul className="mt-3 space-y-3">
++                {(summary?.council || []).map((record) => (
++                  <li key={record.id} className="rounded-xl border border-[#9aa3ad]/25 bg-[#171a1f] px-4 py-3 text-sm">
++                    <strong className="font-serif text-lg">{record.question}</strong>
++                    <span className="block text-xs text-[#9aa3ad]">{fmtTime(record.at)}</span>
++                    <ul className="mt-2 space-y-1">
++                      {record.positions.map((p, i) => (
++                        <li key={`${p.voice}-${i}`}>
++                          <strong>{p.voice}</strong>{p.dissent ? ' (dissent)' : ''}: {p.position}
++                        </li>
++                      ))}
++                    </ul>
++                    {record.outcome && <p className="mt-2">Outcome: {record.outcome}</p>}
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void recordCouncil(); }}>
++              <h3 className="font-serif text-xl">Record a deliberation</h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Question before the council</span>
++                  <input aria-label="Council question" className={inputCls} value={councilQuestion}
++                    onChange={(e) => setCouncilQuestion(e.target.value)}
++                    placeholder="e.g. Recommend the 36mm caseback?" required /></label>
++                <label><span className={labelCls}>Positions (one per line, Voice: position, add (dissent))</span>
++                  <textarea aria-label="Council positions" className={inputCls} rows={4} value={councilPositions}
++                    onChange={(e) => setCouncilPositions(e.target.value)}
++                    placeholder={'Bench: Yes — legible movement.\nCaution: No — water resistance risk. (dissent)'} required /></label>
++                <label><span className={labelCls}>Outcome as stated</span>
++                  <input aria-label="Council outcome" className={inputCls} value={councilOutcome}
++                    onChange={(e) => setCouncilOutcome(e.target.value)}
++                    placeholder="e.g. Recommend with service warning." /></label>
++                <button type="submit" className={btn} disabled={busy === 'council'}>
++                  Store council record
++                </button>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      {room === 'card' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Model card — honest certificate</h3>
++            <p className="mt-2 text-sm leading-6">{summary?.basis}</p>
++            <div className="mt-4 grid gap-4 sm:grid-cols-2">
++              <div>
++                <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-[#d99a86]">What it is</h4>
++                <ul className="mt-2 space-y-2 text-sm">
++                  {(summary?.card.whatItIs || []).map((line) => <li key={line}>✓ {line}</li>)}
++                </ul>
++              </div>
++              <div>
++                <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-[#d99a86]">What it is not</h4>
++                <ul className="mt-2 space-y-2 text-sm">
++                  {(summary?.card.whatItIsNot || []).map((line) => <li key={line}>✓ {line}</li>)}
++                </ul>
++              </div>
++            </div>
++            <dl className="mt-5 grid gap-2 text-sm sm:grid-cols-3">
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Recorded turns</dt>
++                <dd className="font-serif text-2xl">{summary?.counts.recorded || 0}</dd>
++              </div>
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Failed / stopped</dt>
++                <dd className="font-serif text-2xl">{summary?.counts.failed || 0}</dd>
++              </div>
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Sources checked</dt>
++                <dd className="font-serif text-2xl">{summary?.counts.sources || 0}</dd>
++              </div>
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Corrections stored</dt>
++                <dd className="font-serif text-2xl">{summary?.counts.corrections || 0}</dd>
++              </div>
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Regulator</dt>
++                <dd className="font-serif text-2xl">
++                  {summary ? (summary.regulator.position > 0 ? `+${summary.regulator.position}` : summary.regulator.position) : '—'}
++                </dd>
++              </div>
++              <div className="rounded-lg border border-[#9aa3ad]/25 px-3 py-2">
++                <dt className="text-[#9aa3ad]">Council records</dt>
++                <dd className="font-serif text-2xl">{summary?.counts.council || 0}</dd>
++              </div>
++            </dl>
++            <div className="mt-5 flex flex-wrap gap-2 border-t border-[#9aa3ad]/20 pt-4">
++              <button type="button" className={btn} disabled={busy === 'docs'} onClick={() => void fileCard()}>
++                File card to Docs
++              </button>
++              <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportCase()}>
++                Export caseback JSON
++              </button>
++              <button type="button" className={btn} disabled={busy === 'import'}
++                onClick={() => importRef.current?.click()}>
++                Import caseback export
++              </button>
++              <input ref={importRef} type="file" accept="application/json,.json"
++                aria-label="Import caseback export file" className="sr-only"
++                onChange={(e) => {
++                  const file = e.target.files?.[0];
++                  e.target.value = '';
++                  if (file) void importCase(file);
++                }} />
++            </div>
++            <p className="mt-2 text-xs leading-5 text-[#9aa3ad]">
++              Export carries your recorded turns, corrections, and council records.
++              Import dedupes, so the regulator cannot double-move.
++            </p>
++          </div>
++          <aside className="min-w-0">
++            <Movement state={wheelState} position={summary?.regulator.position || 0} />
++          </aside>
++        </div>
++      )}
++
++      {room === 'bench' && (
++        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
++          <div className="min-w-0 space-y-4">
++            {correctPanel}
++            <Movement state={wheelState} position={summary?.regulator.position || 0} />
++          </div>
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Service record</h3>
++            <p className="mt-1 text-sm leading-6">
++              One line per stored correction, newest first. The regulator position
++              derives from these lines in order, clamped −4 to +4 — it cannot move
++              without a stored correction.
++            </p>
++            {(summary?.serviceRecord || []).length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#9aa3ad]/40 px-4 py-5 text-sm">
++                No service lines yet. Store a correction and the regulator moves
++                one notch with its line here.
++              </p>
++            ) : (
++              <ol className="mt-4 space-y-2 text-sm">
++                {(summary?.serviceRecord || []).map((line) => (
++                  <li key={line.id} className="flex items-baseline justify-between gap-3 rounded-lg border border-[#9aa3ad]/25 bg-[#171a1f] px-3 py-2">
++                    <span>
++                      <strong>{line.line}</strong>
++                      {line.topic && <span className="block text-xs text-[#9aa3ad]">{line.topic}</span>}
++                    </span>
++                    <span className="shrink-0 text-xs text-[#9aa3ad]">{fmtTime(line.at)}</span>
++                  </li>
++                ))}
++              </ol>
++            )}
++            <h4 className="mt-6 font-serif text-xl">Stopped turns ({summary?.counts.failed || 0})</h4>
++            {(summary?.turns || []).filter((t) => t.status === 'failed').length === 0 ? (
++              <p className="mt-2 text-sm">No stopped turns in the record.</p>
++            ) : (
++              <ul className="mt-3 space-y-2 text-sm">
++                {(summary?.turns || []).filter((t) => t.status === 'failed').map((t) => (
++                  <li key={t.id} className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
++                    <strong>Stopped — {t.question}</strong>
++                    <span className="block text-[#c7ccd2]">{t.failureReason}</span>
++                    <span className="text-xs text-[#9aa3ad]">{fmtTime(t.createdAt)} · no jewel</span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#9aa3ad]/30 bg-[#1d2127] px-4 py-3">
++        <p className="max-w-3xl text-sm font-semibold leading-6">
++          <span className="mr-2 text-xs uppercase tracking-[0.14em] text-[#9aa3ad]">Next</span>
++          {nextStep.replace(/^Next: /, '')}
++        </p>
++        <nav aria-label="Open Caseback ecosystem" className="flex flex-wrap gap-2 text-sm">
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#9aa3ad]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/chat">
++            Chat · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#9aa3ad]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/docs">
++            Docs · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#9aa3ad]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/analytics">
++            Analytics · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#9aa3ad]/40 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/council">
++            Council · link only
++          </Link>
++        </nav>
++      </div>
++      {summary && (
++        <details className="mt-3 rounded-xl border border-[#9aa3ad]/25 bg-[#1d2127]/80 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this caseback</summary>
++          <p className="mt-2">{summary.basis}</p>
++          <p className="mt-2">{summary.understandsBasis}</p>
++          <p className="mt-2">
++            Adjacent substrates (cognitive replay, understanding notes, cognition
++            modes, chat agent) are unsurfaced here rather than conflated with this
++            inspection record; their domains are untouched.
++          </p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/open-caseback-board.test.tsx b/concord-frontend/tests/open-caseback-board.test.tsx
+new file mode 100644
+index 0000000000..3b42c41767
+--- /dev/null
++++ b/concord-frontend/tests/open-caseback-board.test.tsx
+@@ -0,0 +1,183 @@
++/**
++ * The Open Caseback board — Mind of Concord redesign contract.
++ * Pins: honest empty (wheel still, no jewel), recorded turn ticks
++ * with jewel + trace, failed turn stopped, regulator one notch,
++ * sources aggregate reconcile, model card honesty, one salmon
++ * primary, no concept inventions.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.fn();
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++
++import { CasebackBoard } from '@/components/mind-of-concord/CasebackBoard';
++
++function envelope(result: unknown) {
++  return Promise.resolve({ data: { ok: true, result, error: null } });
++}
++
++const BASIS =
++  "A record of this lens's reasoning, tied to sources you can check. " +
++  "The balance wheel ticks only when an answer is recorded — nothing moves without the server's word. " +
++  'What it is not: not a live feed or a claim of certainty.';
++
++const EMPTY = {
++  basis: BASIS,
++  understandsBasis: 'Understands shows recorded coverage, not a comprehension score.',
++  counts: { turns: 0, recorded: 0, failed: 0, sources: 0, corrections: 0, council: 0, topics: 0 },
++  wheel: { state: 'still', basis: 'Still — no answer turn recorded yet.' },
++  selectedTurn: null, turns: [], sourcesByKind: [],
++  sourceSearch: { count: 0, total: 0, sources: [] },
++  learned: { topics: [], fromKinds: [], basis: 'Learned aggregates recorded turns by topic.' },
++  regulator: { position: 0, scale: '-4 to +4' },
++  serviceRecord: [], corrections: [], council: [],
++  card: {
++    whatItIs: ["A record of this lens's reasoning.", 'Tied to sources you can check.'],
++    whatItIsNot: ['Not a live feed or a claim of certainty.'],
++  },
++};
++
++const TURN = {
++  id: 't1',
++  question: 'Which caseback is best for a first look at the movement?',
++  answer: 'For a first open caseback, the 36mm keeps the movement legible.',
++  why: 'Movement fully visible and balance accessible.',
++  topic: 'Caseback & movement',
++  sources: [
++    { label: 'Service manual', kind: 'manual' },
++    { label: 'Bench notes', kind: 'bench-log' },
++  ],
++  sourceCount: 2, status: 'recorded', jewel: true, failureReason: null,
++  createdAt: '2026-12-24T12:00:00Z', finishedAt: '2026-12-24T12:00:05Z',
++  trace: [
++    { label: 'Question received', detail: 'Which caseback?', at: '2026-12-24T12:00:00Z' },
++    { label: 'Sources checked', detail: '2 sources · manual, bench-log', at: '2026-12-24T12:00:03Z' },
++    { label: 'Answer recorded', detail: 'Finish span recorded by the server; jewel earned.', at: '2026-12-24T12:00:05Z' },
++  ],
++};
++
++const POPULATED = {
++  ...EMPTY,
++  counts: { turns: 2, recorded: 1, failed: 1, sources: 2, corrections: 1, council: 1, topics: 1 },
++  wheel: { state: 'ticking', basis: 'Ticking — the selected answer finish span is recorded.' },
++  selectedTurn: TURN,
++  turns: [TURN, {
++    ...TURN, id: 't2', question: 'What torque for the screws?', answer: '',
++    sources: [], sourceCount: 0, status: 'failed', jewel: false,
++    failureReason: 'No source in the record answered this.',
++    finishedAt: null,
++    trace: [
++      { label: 'Question received', detail: 'What torque?', at: '2026-12-24T11:00:00Z' },
++      { label: 'Stopped', detail: 'No source in the record answered this.', at: '2026-12-24T11:00:01Z' },
++    ],
++  }],
++  sourcesByKind: [{ kind: 'manual', count: 1 }, { kind: 'bench-log', count: 1 }],
++  sourceSearch: {
++    count: 2, total: 2,
++    sources: TURN.sources.map((s) => ({ ...s, turnId: 't1', topic: TURN.topic })),
++  },
++  learned: {
++    topics: [{
++      topic: 'Caseback & movement', turns: 2, recorded: 1, failed: 1,
++      sources: 2, corrections: 1, lastAt: '2026-12-24T12:00:00Z',
++    }],
++    fromKinds: [{ kind: 'manual', count: 1 }, { kind: 'bench-log', count: 1 }],
++    basis: 'Learned aggregates recorded turns by topic and sources by kind.',
++  },
++  regulator: { position: -1, scale: '-4 to +4' },
++  serviceRecord: [{
++    id: 'c1', line: 'Regulator -1 — Be more cautious about water resistance.',
++    text: 'Be more cautious about water resistance.', direction: -1,
++    topic: 'Caseback & movement', positionAfter: -1, at: '2026-12-24T12:30:00Z',
++  }],
++  corrections: [{
++    id: 'c1', text: 'Be more cautious about water resistance.', direction: -1,
++    topic: 'Caseback & movement', at: '2026-12-24T12:30:00Z',
++  }],
++  council: [{
++    id: 'k1', question: 'Recommend the 36mm caseback?',
++    positions: [
++      { voice: 'Bench', position: 'Yes — legible movement.', dissent: false },
++      { voice: 'Caution', position: 'No — water resistance risk.', dissent: true },
++    ],
++    outcome: 'Recommend with service warning.', at: '2026-12-24T12:15:00Z',
++  }],
++};
++
++function install(summary: unknown) {
++  lensRunMock.mockImplementation((...args: unknown[]) => {
++    const action = typeof args[0] === 'object' && args[0] !== null
++      ? (args[0] as { action?: string }).action
++      : (args[1] as string);
++    if (action === 'case-summary') return envelope(summary);
++    return envelope({ note: 'done' });
++  });
++  global.fetch = vi.fn(async () => ({
++    json: async () => ({ checks: { brains: { primary: { enabled: true }, fallback: { enabled: false } } } }),
++  })) as unknown as typeof fetch;
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('CasebackBoard', () => {
++  it('EMPTY: wheel still, rooms once, no invented turns/counts, one salmon primary', async () => {
++    install(EMPTY);
++    render(<CasebackBoard />);
++    await waitFor(() => expect(screen.getByText(/No turn recorded yet/i)).toBeInTheDocument());
++    expect(screen.getAllByText(/Balance wheel: still/i).length).toBeGreaterThan(0);
++    expect(screen.queryByText(/CASE 0427|9 sources|214/)).not.toBeInTheDocument();
++    for (const room of ['Why', 'Learned', 'Understands', 'Council', 'Card', 'Bench']) {
++      expect(screen.getAllByRole('tab', { name: new RegExp(`^${room}$`, 'i') })).toHaveLength(1);
++    }
++    expect(screen.getAllByRole('button', { name: /^Store correction$/i })).toHaveLength(1);
++    expect(screen.queryByLabelText(/Jewel earned/i)).not.toBeInTheDocument();
++  });
++
++  it('POPULATED: jewel + trace + sources reconcile + regulator -1', async () => {
++    install(POPULATED);
++    render(<CasebackBoard />);
++    await waitFor(() =>
++      expect(screen.getAllByText(/Which caseback is best for a first look/i).length).toBeGreaterThan(0));
++    expect(screen.getByLabelText(/Jewel earned — finish span recorded/i)).toBeInTheDocument();
++    expect(screen.getAllByText(/Answer recorded/i).length).toBeGreaterThan(0);
++    expect(screen.getByText(/2 of 2 sources/i)).toBeInTheDocument();
++    expect(screen.getAllByText(/Regulator -1/i).length).toBeGreaterThan(0);
++    expect(screen.getAllByText(/Balance wheel: ticking/i).length).toBeGreaterThan(0);
++  });
++
++  it('BENCH + CARD: service record line, stopped turns, honest certificate', async () => {
++    install(POPULATED);
++    render(<CasebackBoard />);
++    await waitFor(() =>
++      expect(screen.getAllByText(/Which caseback is best for a first look/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^bench$/i }));
++    await waitFor(() =>
++      expect(screen.getByText(/Regulator -1 — Be more cautious about water resistance/i))
++        .toBeInTheDocument());
++    expect(screen.getByText(/Stopped — What torque for the screws/i)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('tab', { name: /^card$/i }));
++    await waitFor(() =>
++      expect(screen.getByText(/Model card — honest certificate/i)).toBeInTheDocument());
++    expect(screen.getAllByText(/Not a live feed or a claim of certainty/i).length).toBeGreaterThan(0);
++  });
++
++  it('COUNCIL: brains from health, dissent preserved', async () => {
++    install(POPULATED);
++    render(<CasebackBoard />);
++    await waitFor(() =>
++      expect(screen.getAllByText(/Which caseback is best for a first look/i).length).toBeGreaterThan(0));
++    fireEvent.click(screen.getByRole('tab', { name: /^council$/i }));
++    await waitFor(() =>
++      expect(screen.getByText(/1 of 2 brains report enabled/i)).toBeInTheDocument());
++    expect(document.body.textContent).toMatch(/Caution \(dissent\): No — water resistance risk/);
++    expect(screen.getByText(/Outcome: Recommend with service warning/i)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/mind-of-concord.md b/docs/lens-dossiers/mind-of-concord.md
+new file mode 100644
+index 0000000000..450c46ac1a
+--- /dev/null
++++ b/docs/lens-dossiers/mind-of-concord.md
+@@ -0,0 +1,179 @@
++# Lens dossier — Mind of Concord (The Open Caseback)
++
++Redesign: The Open Caseback, approved Ramaj 2026-12-22 17:32 ET
++(concept `concept-opencaseback.webp` in the approved-looks
++package; binary not in branch, Claude to attach/include in PR).
++Local held build 2026-12-24 on main `8b5226fda`. New route and
++domain (no Mind of Concord surface existed; `mind` is the Cairn
++mental-health lens, untouched). **Not ready** until push choice
++after Home/stack clears, Ramaj merges/deploys, and an independent
++live second walk passes (desktop + fresh-load 390px).
++
++## 1. Purpose
++
++Turn the movement over: inspect why an answer was given from a
++recorded turn — question, answer excerpt, why, sources checked,
++trace spans — see what has been learned by topic and source group,
++read recorded coverage without a comprehension score, check brain
++availability and council deliberation records with dissent, read
++an honest model card, and store corrections on the bench that move
++a regulator one notch with a service-record line. It is a record
++of reasoning tied to checkable sources — not a live feed, not a
++claim of certainty, not a substitute for checking sources.
++
++## 2. Layout map
++
++Thin page shell (`app/lenses/mind-of-concord/page.tsx`): LensShell,
++DepthBadge, CrossLensRecentsPanel, room hotkeys 1–6. Board:
++`components/mind-of-concord/CasebackBoard.tsx` — charcoal bench
++mat, rhodium Geneva stripes, pale nickel, dusty-salmon sole
++primary (Store correction), no gold/brass.
++
++Rooms once: **Why · Learned · Understands · Council · Card ·
++Bench**.
++
++- **Why**: left selected answer turn (question, why, excerpt,
++  jewel only on recorded finish span, stopped card on failure,
++  turn selector) + server-logged trace (Question received →
++  Sources checked → Answer recorded, or Stopped with reason);
++  centre SVG movement hero (balance wheel oscillates only when
++  selected turn recorded, still empty, stopped failed; regulator
++  arm at derived position; ruby jewels; reduced-motion respected)
++  + record-a-turn form (question/excerpt/why/topic/outcome/
++  failure reason/sources label|kind); right rail sources aggregate
++  by kind with search count-of-total and exact "+N more", learned
++  preview, correct-it regulator panel, model card preview.
++- **Learned**: topics aggregate (turns/recorded/failed/sources/
++  corrections, bar encodes turns vs largest topic), learned-from
++  source-kind groups, groups not individuals.
++- **Understands**: recorded-coverage table by topic with totals
++  reconciling to case counts; basis printed — coverage, not a
++  comprehension score; failed topics are stopped-wheel coverage,
++  not mastery.
++- **Council**: brain enabled status read live from `/api/health`
++  checks.brains (plain unavailable if absent, deterministic-
++  fallback wording when some brains off), deliberation records
++  with voices/dissent/outcome as stated, record-a-deliberation
++  form.
++- **Card**: honest certificate — what it is / what it is not,
++  record counts (recorded/failed/sources/corrections/regulator/
++  council), file card to Docs, export/import caseback JSON.
++- **Bench**: correct-it panel + movement, service record lines
++  newest first (regulator derives from lines in order, clamped
++  −4..+4), stopped turns list with reasons and no-jewel state.
++- Next-step bar (text, no second primary); ecosystem Chat/Docs/
++  Analytics/Council link-only; basis-and-limits disclosure.
++
++## 3. Data and substrate
++
++New domain `server/domains/mind-of-concord.js`, registered in
++`server/domains/index.js` (+2 lines, minimal shared-hook
++exception named here and in log — a new domain cannot dispatch
++without registration). Per-user records
++(`STATE.mindOfConcord.byUser`: turns, corrections, council):
++`case-summary` (basis, understands basis, counts, wheel state,
++selected/all turns with trace/jewel, sources by kind, source
++search count/total from same set, learned topics/from-kinds,
++regulator derived position, service record, corrections, council,
++card), `turn-record` (question required; recorded needs answer
++excerpt and earns finish span/jewel; failed needs reason, stopped
++trace, no jewel; sources label/kind capped), `correction-store`
++(plain words + exactly one notch −1/+1, service line),
++`council-record` (question + at least one voice position, dissent
++flag preserved, outcome as stated), `case-export`/`case-import`
++(kind `concord-open-caseback`, provenance not-a-live-feed, dedupe
++by question+createdAt / text+at / question+at, chronological
++re-sort so regulator cannot double-move), `card-to-docs` (honest
++certificate blocks with record counts, dedupe by title).
++Anonymous writes refused; per-user isolation.
++
++No live chat-turn trace substrate exists to read automatically —
++turns are operator-recorded inspection records, and the board
++says so. Adjacent substrates unsurfaced rather than conflated:
++cognitive-replay, understanding notes, cognition modes,
++metacognition, chat-agent, council AI voices (council domain is
++the group-governance lens; its AI-council move here is brains
++status + deliberation records). Their domains are untouched.
++Brain status is the only live read (`/api/health`), labelled with
++source.
++
++## 4. Core actions
++
++Record answer turn (jewel + ticking on finish span) or failed turn
++(stopped, no jewel) → search sources (count of total, same set) →
++store correction (regulator one notch + service line) → learned/
++understands aggregates reconcile → council brains check +
++deliberation record with dissent → file model card to Docs
++(counted transfer, deduped) → export/import caseback (deduped,
++regulator stable).
++
++## 5. Check specs (honesty pins)
++
++`server/tests/mind-of-concord-caseback-honesty.test.js` (8 pins,
++pins-first red on missing domain → 8/8): empty basis/wheel
++still/regulator centred/no jewel; anon refused, recorded jewel +
++finish span + trace order + sources kind-sum reconcile + learned
++topic + isolation; failed stopped/no jewel/counts; correction
++one notch/service line/invalid refused/clamp +4; learned/
++understands aggregates + source search count/total + basis;
++council dissent preserved, empty positions refused; export/import
++dedupe + regulator no double-move + wrong kind refused;
++card-to-docs honest blocks + dedupe. Plus all-domain-parity and
++all-export-provider suites green with the new domain registered.
++
++Frontend `tests/open-caseback-board.test.tsx` (4): honest empty
++rooms once/wheel still/one salmon primary/no jewel/no concept
++inventions, populated jewel/trace/sources/regulator, bench
++service line + stopped + card certificate, council brains from
++health + dissent.
++
++Proof (2026-12-24, TEST account): exact-final walk **14/14**,
++errors=[] — empty still → record turn jewel/ticking/trace/sources
++3 of 3 → source search 1 of 3 → correction regulator −1 → failed
++turn stopped no jewel → learned aggregate → understands coverage
++totals reconcile → council brains + dissent record → bench
++service line/stopped list → Docs card verified receiving +
++deduped → export verified → import deduped regulator stable →
++ecosystem link-only → fresh-load true-390 all 6 rooms overflow 0.
++Server **38/38** (7 suites: caseback honesty 8 + all-domain-parity
+++ all-export-provider). Frontend **4/4**. ESLint 0 errors/3
++warnings. Screenshots + side-by-side + critique in
++`~/workspace/mind-of-concord-build/`. Note: VM restarted mid-walk
++(frontend cold compile); exact-final walk reran clean after
++servers recovered — search race guard and `sourceQuery` param
++rename were walk-caught fixes, rewalked.
++
++## 6. Known gaps and held items
++
++- Manifest/Home menu entry held for Claude/Home (new route
++  `/lenses/mind-of-concord` exists; no shared menu/top/Home files
++  touched beyond domain registration +2 lines). No new font.
++  Concept binary not in branch; Claude to attach in PR.
++- Live chat answer spans do not auto-populate turns — future
++  substrate wiring, named; board never claims a live feed.
++- Cognitive-replay/understanding/cognition/chat-agent substrates
++  unsurfaced; council voices are operator records, not live brain
++  deliberation output.
++- Movement is a labelled SVG illustration, not photoreal and not
++  live model internals.
++
++## 7. Redesign notes
++
++Caseback identity distinct from Neuro/Observe signal benches and
++Platform engine room by movement hero + jewel/regulator state
++objects tied to server records. Concept inventions not
++reproduced: masthead/duplicate labels, invented ids/times/counts,
++two salmon primaries, source-count contradiction, gold tones,
++unexplained regulator position, watchmaker metaphor in card,
++unverified export chrome, photoreal movement claim. See
++`~/workspace/mind-of-concord-build/CONCEPT-CRITIQUE.md`.
++
++## 8. Product Standard classification
++
++Stands alone: an inspection record whose jewel, wheel state,
++regulator, sources, learned aggregates, council dissent, and model
++card all derive from stored records with printed basis; empty and
++failed states honest; one counted ecosystem transfer (Docs card)
++verified and deduped, rest link-only. Classification: **complete
++local held build, Not ready** — pending Home/manifest pass,
++merge/deploy by Ramaj, independent live second walk.
+diff --git a/docs/lens-handoffs/mind-of-concord-handoff.md b/docs/lens-handoffs/mind-of-concord-handoff.md
+new file mode 100644
+index 0000000000..e60e93f11d
+--- /dev/null
++++ b/docs/lens-handoffs/mind-of-concord-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Mind of Concord · The Open Caseback (`redesign/mind-of-concord`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Mind of Concord
++- GitHub branch: `redesign/mind-of-concord` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `d8db57d6a181ce669fc9544146d02dcd2f83ee6c`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/mind-of-concord/APPROVED-LOOK.md`
++- Concept picture: `concept-opencaseback.webp` in `~/workspace/lens-redesign/mind-of-concord/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/mind-of-concord-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/mind-of-concord/page.tsx` (A)
++- `concord-frontend/components/mind-of-concord/CasebackBoard.tsx` (A)
++- `concord-frontend/tests/open-caseback-board.test.tsx` (A)
++- `docs/lens-dossiers/mind-of-concord.md` (A)
++- `server/domains/index.js` (M)
++- `server/domains/mind-of-concord.js` (A)
++- `server/tests/mind-of-concord-caseback-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/mind-of-concord-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Mind of Concord — The Open Caseback (2026-12-24)
++- Branch `local/mind-of-concord-held-20261224`, head `d8db57d6a1`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass next per Ramaj 2026-12-24 13:59 + 14:01 ET.
++- Approved The Open Caseback Ramaj 2026-12-22 17:32 ET. Rooms Why · Learned · Understands · Council · Card · Bench. 7 files: new route page thin shell (hotkeys 1–6, DepthBadge/CrossLensRecents), `CasebackBoard.tsx` 1,021 lines (SVG movement, Geneva stripes, no gold), board test (4), new `server/domains/mind-of-concord.js`, `server/domains/index.js` +2 lines registration (minimal shared-hook exception, named — new domain cannot dispatch otherwise), honesty test (8 pins, pins-first red on missing domain), dossier created 8 sections. No shared menu/top/Home/manifest; no new font; money n/a.
++- Substrate: no Mind of Concord route/domain/turn-trace store existed (`mind` is Cairn, untouched). New per-user inspection records: case-summary/turn-record/correction-store/council-record/case-export/case-import/card-to-docs. Brains status read live from /api/health checks.brains labelled. Unsurfaced named: cognitive-replay/understanding/cognition/metacognition/chat-agent/council-AI substrates not conflated, domains untouched; live chat spans do not auto-populate turns (future wiring named, never claimed as live feed).
++- Honesty: wheel ticks only on recorded finish span, still empty, stopped failed with reason and no jewel; jewel only on finish span; trace spans server-logged in order; sources aggregate by kind reconcile, search count-of-total same recorded set (local filter after walk-caught race/param drop); learned/understands recorded coverage not comprehension score, totals reconcile; regulator one notch only when correction stored, derived from service lines clamped −4..+4, import cannot double-move; council dissent preserved, outcome as stated; model card what-it-is/is-not, not live feed/certainty. Concept inventions not reproduced: masthead/duplicate labels, invented ids/times/counts, two salmon primaries (one: Store correction), source-count contradiction, gold tones, unexplained regulator, watchmaker metaphor in card, unverified export chrome, photoreal claim.
++- Ecosystem: Docs model card counted transfer verified receiving blocks (honest certificate, 1 recorded turn) deduped by title; Chat/Docs/Analytics/Council link-only; export download content-verified (kind, 2 turns/1 correction/1 council, provenance), import deduped regulator stable.
++- Proof exact-final TEST walk **14/14** `watcher84735679`, errors=[] — empty still rooms once one salmon primary no jewel → record turn jewel/ticking/trace/sources 3 of 3 → source search 1 of 3 → correction regulator −1 → failed turn stopped no jewel → learned aggregate → understands coverage totals reconcile → council brains + dissent → bench service line/stopped list → Docs card verified/deduped → export verified → import deduped → ecosystem link-only → fresh-load true-390 all 6 rooms overflow 0, desktop+mobile inspected. Walk-caught fixes: source-search race guard then local same-set filter, topic form reset, plural grammar; VM restarted mid-walk (frontend cold compile), exact-final reran clean after recovery.
++- Tests: server **38/38**, 7 suites (caseback honesty 8 + all-domain-parity + all-export-provider); frontend **4/4**; ESLint 0 errors/3 warnings; full typecheck not claimed.
++- Held/unsurfaced: manifest/Home menu entry (new route, no menu yet)/concept binary; live chat span wiring future; adjacent cognition substrates unsurfaced; SVG illustration not photoreal/live internals. Evidence `~/workspace/mind-of-concord-build/` screenshots 00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **50 of 50 done, 0 remaining**. Queue complete. Next: final audit, then branch-handoff pass (one GitHub branch per product + handoff file per branch, no PRs, test-push Restaurant first, tap rule).
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Mind of Concord: The Open Caseback (held redesign, money off)`
++
++Body outline:
++- One app: Mind of Concord redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/index.js b/server/domains/index.js
+index 06fa902611..a206b4e767 100644
+--- a/server/domains/index.js
++++ b/server/domains/index.js
+@@ -249,6 +249,7 @@ import syncLens from './sync.js';
+ import uxSuite from './ux-suite.js';
+ import worldCreator from './world-creator.js';
+ import expeditionJournal from './expedition-journal.js';
++import mindOfConcord from './mind-of-concord.js';
+ import bounties from './bounties.js';
+ import frontier from './frontier.js';
+ import subWorlds from './sub-worlds.js';
+@@ -580,6 +581,7 @@ export default [
+   bounties,
+   frontier,
+   expeditionJournal,
++  mindOfConcord,
+   subWorlds,
+   inheritance,
+   personas,
+diff --git a/server/domains/mind-of-concord.js b/server/domains/mind-of-concord.js
+new file mode 100644
+index 0000000000..5c91ec51d1
+--- /dev/null
++++ b/server/domains/mind-of-concord.js
+@@ -0,0 +1,430 @@
++// server/domains/mind-of-concord.js
++//
++// The Open Caseback — Mind of Concord's inspection record.
++// Operator-recorded answer turns with trace spans and sources,
++// corrections that move a regulator one notch only when stored,
++// council deliberation records with dissent preserved, and an
++// honest model card. This is a record of reasoning the operator
++// chose to inspect — not a live feed of model internals, not a
++// claim of certainty, and not a comprehension score. The balance
++// wheel ticks only when an answer is recorded; a failed turn stops
++// it and earns no jewel.
++
++const BASIS = "A record of this lens's reasoning, tied to sources you can check. "
++  + "The balance wheel ticks only when an answer is recorded — nothing moves without "
++  + "the server's word. A turn gets its jewel only when the server records the answer "
++  + "finish span; a failed turn stops the wheel and the card reads stopped. "
++  + "The regulator moves one notch only when a correction is stored, with a "
++  + "service-record line. What it is not: not a live feed or a claim of certainty, "
++  + "and not a substitute for checking the sources yourself.";
++const UNDERSTANDS_BASIS = "Understands shows recorded coverage, not a comprehension score: "
++  + "topics, turns, sources, and corrections actually in the record. "
++  + "Absence of a topic means no recorded turn covered it, not that the system "
++  + "cannot discuss it.";
++
++function caseState() {
++  const STATE = globalThis._concordSTATE;
++  if (!STATE) return null;
++  if (!STATE.mindOfConcord) {
++    STATE.mindOfConcord = { byUser: new Map() };
++  }
++  const root = STATE.mindOfConcord;
++  if (!(root.byUser instanceof Map)) root.byUser = new Map(Object.entries(root.byUser || {}));
++  return root;
++}
++function bucket(root, userId) {
++  if (!root.byUser.has(userId)) {
++    root.byUser.set(userId, { turns: [], corrections: [], council: [] });
++  }
++  const b = root.byUser.get(userId);
++  if (!Array.isArray(b.turns)) b.turns = [];
++  if (!Array.isArray(b.corrections)) b.corrections = [];
++  if (!Array.isArray(b.council)) b.council = [];
++  return b;
++}
++function save() {
++  if (typeof globalThis._concordSaveStateDebounced === "function") {
++    try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
++  }
++}
++function actorId(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
++function anonRefusal(ctx) {
++  return actorId(ctx) === "anon"
++    ? { ok: false, error: "sign in to record in the caseback — anonymous writes are refused" }
++    : null;
++}
++function newId(prefix) {
++  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
++}
++function clean(value, max) { return String(value || "").trim().slice(0, max); }
++
++function regulatorOf(b) {
++  let position = 0;
++  const serviceRecord = b.corrections.map((c) => {
++    position = Math.max(-4, Math.min(4, position + (c.direction > 0 ? 1 : -1)));
++    return {
++      id: c.id,
++      line: `Regulator ${position > 0 ? "+" : ""}${position} — ${c.text}`,
++      text: c.text,
++      direction: c.direction,
++      topic: c.topic || null,
++      positionAfter: position,
++      at: c.at,
++    };
++  });
++  return { position, serviceRecord };
++}
++
++function turnView(turn) {
++  return {
++    id: turn.id,
++    question: turn.question,
++    answer: turn.answer,
++    why: turn.why,
++    topic: turn.topic,
++    sources: turn.sources,
++    sourceCount: turn.sources.length,
++    status: turn.status,
++    jewel: turn.status === "recorded" && Boolean(turn.finishedAt),
++    failureReason: turn.failureReason || null,
++    createdAt: turn.createdAt,
++    finishedAt: turn.finishedAt,
++    trace: turn.trace,
++  };
++}
++
++function summary(b, search) {
++  const turns = [...b.turns].sort((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt));
++  const selected = turns[0] || null;
++  const allSources = b.turns.flatMap((t) => t.sources.map((s) => ({ ...s, turnId: t.id, topic: t.topic })));
++  const byKind = new Map();
++  for (const s of allSources) byKind.set(s.kind, (byKind.get(s.kind) || 0) + 1);
++  const sourcesByKind = Array.from(byKind.entries())
++    .map(([kind, count]) => ({ kind, count }))
++    .sort((x, y) => y.count - x.count);
++  const q = String(search || "").trim().toLowerCase();
++  const matchedSources = q
++    ? allSources.filter((s) => `${s.label} ${s.kind} ${s.topic}`.toLowerCase().includes(q))
++    : allSources;
++  const topics = new Map();
++  for (const t of b.turns) {
++    const topic = t.topic || "Untitled topic";
++    if (!topics.has(topic)) topics.set(topic, { topic, turns: 0, recorded: 0, failed: 0, sources: 0, corrections: 0, lastAt: null });
++    const row = topics.get(topic);
++    row.turns += 1;
++    if (t.status === "recorded") row.recorded += 1; else row.failed += 1;
++    row.sources += t.sources.length;
++    if (!row.lastAt || Date.parse(t.createdAt) > Date.parse(row.lastAt)) row.lastAt = t.createdAt;
++  }
++  for (const c of b.corrections) {
++    if (c.topic && topics.has(c.topic)) topics.get(c.topic).corrections += 1;
++  }
++  const regulator = regulatorOf(b);
++  return {
++    basis: BASIS,
++    understandsBasis: UNDERSTANDS_BASIS,
++    counts: {
++      turns: b.turns.length,
++      recorded: b.turns.filter((t) => t.status === "recorded").length,
++      failed: b.turns.filter((t) => t.status === "failed").length,
++      sources: allSources.length,
++      corrections: b.corrections.length,
++      council: b.council.length,
++      topics: topics.size,
++    },
++    wheel: {
++      state: !selected ? "still" : selected.status === "failed" ? "stopped" : "ticking",
++      basis: !selected
++        ? "Still — no answer turn recorded yet."
++        : selected.status === "failed"
++          ? "Stopped — the selected turn failed and earned no jewel."
++          : "Ticking — the selected answer finish span is recorded.",
++    },
++    selectedTurn: selected ? turnView(selected) : null,
++    turns: turns.map(turnView),
++    sourcesByKind,
++    sourceSearch: {
++      count: matchedSources.length,
++      total: allSources.length,
++      sources: matchedSources.slice(0, 500),
++    },
++    learned: {
++      topics: Array.from(topics.values()).sort((x, y) => y.turns - x.turns),
++      fromKinds: sourcesByKind,
++      basis: "Learned aggregates recorded turns by topic and sources by kind. Groups, not individuals; counts are records, not a measure of understanding.",
++    },
++    regulator: {
++      position: regulator.position,
++      scale: "-4 to +4; one notch per stored correction, clamped",
++    },
++    serviceRecord: [...regulator.serviceRecord].reverse(),
++    corrections: [...b.corrections].reverse(),
++    council: [...b.council].reverse(),
++    card: {
++      whatItIs: [
++        "A record of this lens's reasoning.",
++        "Tied to sources you can check.",
++        "Corrections stored as service-record lines that move the regulator one notch.",
++      ],
++      whatItIsNot: [
++        "Not a live feed or a claim of certainty.",
++        "Not a comprehension score — coverage counts recorded turns only.",
++        "Not a substitute for checking the sources yourself.",
++      ],
++    },
++  };
++}
++
++export default function registerMindOfConcordActions(register) {
++  register("mind-of-concord", "case-summary", (ctx, _artifact, params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: summary(bucket(root, actorId(ctx)), params.sourceQuery ?? params.search) };
++  });
++
++  register("mind-of-concord", "turn-record", (ctx, _artifact, params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const refusal = anonRefusal(ctx);
++    if (refusal) return refusal;
++    const question = clean(params.question, 1000);
++    if (!question) return { ok: false, error: "question required — a turn records what was asked" };
++    const outcome = params.outcome === "failed" ? "failed" : "recorded";
++    const answer = clean(params.answer, 4000);
++    if (outcome === "recorded" && !answer) {
++      return { ok: false, error: "recorded turn needs the answer excerpt — or record it as failed with a reason" };
++    }
++    const failureReason = clean(params.failureReason, 1000);
++    if (outcome === "failed" && !failureReason) {
++      return { ok: false, error: "failed turn needs the failure reason — the card reads stopped with why" };
++    }
++    const sources = (Array.isArray(params.sources) ? params.sources : [])
++      .map((s) => ({
++        label: clean(s?.label, 160),
++        kind: clean(s?.kind, 60) || "source",
++      }))
++      .filter((s) => s.label)
++      .slice(0, 50);
++    const now = new Date().toISOString();
++    const turn = {
++      id: newId("turn"),
++      question,
++      answer,
++      why: clean(params.why, 2000),
++      topic: clean(params.topic, 120) || "Untitled topic",
++      sources,
++      status: outcome,
++      failureReason: outcome === "failed" ? failureReason : null,
++      createdAt: now,
++      finishedAt: outcome === "recorded" ? now : null,
++      trace: outcome === "recorded"
++        ? [
++          { label: "Question received", detail: question, at: now },
++          {
++            label: "Sources checked",
++            detail: sources.length
++              ? `${sources.length} source${sources.length === 1 ? "" : "s"} · ${[...new Set(sources.map((s) => s.kind))].join(", ")}`
++              : "No sources attached to this turn — the answer stands unchecked.",
++            at: now,
++          },
++          { label: "Answer recorded", detail: "Finish span recorded by the server; jewel earned.", at: now },
++        ]
++        : [
++          { label: "Question received", detail: question, at: now },
++          { label: "Stopped", detail: failureReason, at: now },
++        ],
++    };
++    const b = bucket(root, actorId(ctx));
++    b.turns.push(turn);
++    save();
++    return {
++      ok: true,
++      result: {
++        turn: turnView(turn),
++        note: outcome === "recorded"
++          ? "Answer finish span recorded — the turn gets its jewel and the balance wheel ticks."
++          : "Failure span recorded — wheel stopped, card reads stopped, no jewel.",
++      },
++    };
++  });
++
++  register("mind-of-concord", "correction-store", (ctx, _artifact, params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const refusal = anonRefusal(ctx);
++    if (refusal) return refusal;
++    const text = clean(params.text, 1000);
++    if (!text) return { ok: false, error: "correction in plain words required" };
++    const direction = Number(params.direction);
++    if (direction !== -1 && direction !== 1) {
++      return { ok: false, error: "direction must be one notch: -1 (more cautious) or +1 (more direct)" };
++    }
++    const b = bucket(root, actorId(ctx));
++    const correction = {
++      id: newId("corr"),
++      text,
++      direction,
++      topic: clean(params.topic, 120) || null,
++      turnId: params.turnId ? String(params.turnId) : null,
++      at: new Date().toISOString(),
++    };
++    b.corrections.push(correction);
++    save();
++    const regulator = regulatorOf(b);
++    return {
++      ok: true,
++      result: {
++        correction,
++        regulator: { position: regulator.position },
++        note: `Correction stored — regulator moved one notch to ${regulator.position > 0 ? "+" : ""}${regulator.position}, service-record line added.`,
++      },
++    };
++  });
++
++  register("mind-of-concord", "council-record", (ctx, _artifact, params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const refusal = anonRefusal(ctx);
++    if (refusal) return refusal;
++    const question = clean(params.question, 1000);
++    if (!question) return { ok: false, error: "council question required" };
++    const positions = (Array.isArray(params.positions) ? params.positions : [])
++      .map((p) => ({
++        voice: clean(p?.voice, 80),
++        position: clean(p?.position, 1000),
++        dissent: p?.dissent === true,
++      }))
++      .filter((p) => p.voice && p.position)
++      .slice(0, 12);
++    if (positions.length === 0) {
++      return { ok: false, error: "at least one recorded voice position required — outcomes are not invented" };
++    }
++    const record = {
++      id: newId("council"),
++      question,
++      positions,
++      outcome: clean(params.outcome, 1000),
++      at: new Date().toISOString(),
++    };
++    const b = bucket(root, actorId(ctx));
++    b.council.push(record);
++    save();
++    return {
++      ok: true,
++      result: {
++        record,
++        note: `Council record stored with ${positions.length} voice${positions.length === 1 ? "" : "s"}${positions.some((p) => p.dissent) ? ", dissent preserved" : ""}.`,
++      },
++    };
++  });
++
++  register("mind-of-concord", "case-export", (ctx, _artifact, _params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const b = bucket(root, actorId(ctx));
++    return {
++      ok: true,
++      result: {
++        kind: "concord-open-caseback",
++        version: 1,
++        exportedAt: new Date().toISOString(),
++        provenance: "Open Caseback export of your recorded turns, corrections, and council records. "
++          + "Not a live feed or a claim of certainty; regulator position derives from stored corrections.",
++        records: {
++          turns: b.turns,
++          corrections: b.corrections,
++          council: b.council,
++        },
++      },
++    };
++  });
++
++  register("mind-of-concord", "case-import", (ctx, _artifact, params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const refusal = anonRefusal(ctx);
++    if (refusal) return refusal;
++    const payload = params.payload || params.data;
++    if (!payload || payload.kind !== "concord-open-caseback") {
++      return { ok: false, error: "not an Open Caseback export — nothing was imported" };
++    }
++    const b = bucket(root, actorId(ctx));
++    let added = 0, deduped = 0;
++    for (const row of (payload.records?.turns || []).slice(0, 500)) {
++      if (!row?.question
++        || b.turns.some((t) => t.question === row.question && t.createdAt === row.createdAt)) {
++        deduped += 1; continue;
++      }
++      b.turns.push({ ...row, id: newId("turn") });
++      added += 1;
++    }
++    for (const row of (payload.records?.corrections || []).slice(0, 500)) {
++      if (!row?.text || (row.direction !== -1 && row.direction !== 1)
++        || b.corrections.some((c) => c.text === row.text && c.at === row.at)) {
++        deduped += 1; continue;
++      }
++      b.corrections.push({ ...row, id: newId("corr") });
++      added += 1;
++    }
++    for (const row of (payload.records?.council || []).slice(0, 200)) {
++      if (!row?.question
++        || b.council.some((c) => c.question === row.question && c.at === row.at)) {
++        deduped += 1; continue;
++      }
++      b.council.push({ ...row, id: newId("council") });
++      added += 1;
++    }
++    // Keep chronological order so regulator derivation is stable.
++    b.turns.sort((x, y) => Date.parse(x.createdAt) - Date.parse(y.createdAt));
++    b.corrections.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
++    b.council.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
++    save();
++    return {
++      ok: true,
++      result: {
++        added, deduped,
++        note: added
++          ? `Imported ${added} record(s); ${deduped} already present (deduped). Regulator derives from stored corrections, so it cannot double-move.`
++          : "Nothing added — every record was already present (deduped), nothing overwritten. Regulator unchanged.",
++      },
++    };
++  });
++
++  register("mind-of-concord", "card-to-docs", async (ctx, _artifact, _params = {}) => {
++    const root = caseState();
++    if (!root) return { ok: false, error: "STATE unavailable" };
++    const refusal = anonRefusal(ctx);
++    if (refusal) return refusal;
++    const b = bucket(root, actorId(ctx));
++    const s = summary(b);
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = "Mind of Concord — model card (Open Caseback)";
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title)
++      : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id, note: "Already in Docs — second send created nothing (deduped by title)." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const blocks = [
++      `Model card — honest certificate. Record when filed: ${s.counts.recorded} recorded turn${s.counts.recorded === 1 ? "" : "s"}, ${s.counts.failed} failed, ${s.counts.sources} sources, ${s.counts.corrections} stored corrections, regulator ${s.regulator.position > 0 ? "+" : ""}${s.regulator.position}.`,
++      `What it is: ${s.card.whatItIs.join(" ")}`,
++      `What it is not: ${s.card.whatItIsNot.join(" ")} Basis: ${BASIS}`,
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId, note: "Model card filed to Docs with honest-certificate basis." } };
++  });
++}
+diff --git a/server/tests/mind-of-concord-caseback-honesty.test.js b/server/tests/mind-of-concord-caseback-honesty.test.js
+new file mode 100644
+index 0000000000..f02cea47f8
+--- /dev/null
++++ b/server/tests/mind-of-concord-caseback-honesty.test.js
+@@ -0,0 +1,194 @@
++// Open Caseback honesty pins — jewel only on recorded finish span,
++// regulator moves one notch only when a correction is stored,
++// failure stops the wheel, sources/learned aggregates reconcile,
++// model card never claims live certainty.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerMindOfConcordActions from "../domains/mind-of-concord.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`mind-of-concord.${name}`);
++  if (!fn) throw new Error(`mind-of-concord.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerMindOfConcordActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a", username: "ana" }, userId: "user_a" };
++const B = { actor: { userId: "user_b", username: "bo" }, userId: "user_b" };
++const ANON = { actor: { userId: "anon" }, userId: "anon" };
++
++function recordTurn(ctx = A, extra = {}) {
++  return call("turn-record", ctx, {
++    question: "Which caseback is best for a first look at the movement?",
++    answer: "For a first open caseback, the 36mm keeps the movement legible.",
++    why: "Movement fully visible and balance accessible without removing the dial.",
++    topic: "Caseback & movement",
++    sources: [
++      { label: "Service manual", kind: "manual" },
++      { label: "Bench notes", kind: "bench-log" },
++      { label: "Docs · Caseback A", kind: "docs" },
++    ],
++    ...extra,
++  });
++}
++
++describe("open caseback honesty", () => {
++  it("empty case: basis printed, wheel still, regulator centred, no jewel", () => {
++    const r = call("case-summary", A);
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /balance wheel ticks only when an answer is recorded/i);
++    assert.match(r.result.basis, /not a live feed or a claim of certainty/i);
++    assert.equal(r.result.counts.turns, 0);
++    assert.equal(r.result.counts.sources, 0);
++    assert.equal(r.result.regulator.position, 0);
++    assert.equal(r.result.wheel.state, "still");
++    assert.equal(r.result.selectedTurn, null);
++  });
++
++  it("anonymous writes refused; recorded turn earns jewel + finish span, sources reconcile", () => {
++    assert.equal(recordTurn(ANON).ok, false);
++    const r = recordTurn(A);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.turn.status, "recorded");
++    assert.equal(r.result.turn.jewel, true);
++    assert.ok(r.result.turn.finishedAt);
++    const s = call("case-summary", A);
++    assert.equal(s.result.wheel.state, "ticking");
++    assert.equal(s.result.counts.turns, 1);
++    assert.equal(s.result.counts.sources, 3);
++    const kindSum = s.result.sourcesByKind.reduce((acc, x) => acc + x.count, 0);
++    assert.equal(kindSum, 3);
++    assert.deepEqual(
++      s.result.selectedTurn.trace.map((span) => span.label),
++      ["Question received", "Sources checked", "Answer recorded"],
++    );
++    assert.equal(s.result.learned.topics[0].topic, "Caseback & movement");
++    assert.equal(s.result.learned.topics[0].turns, 1);
++    // Isolation: B sees an empty case.
++    assert.equal(call("case-summary", B).result.counts.turns, 0);
++  });
++
++  it("failed turn stops the wheel, card stopped, no jewel", () => {
++    const r = recordTurn(A, {
++      question: "What torque for the caseback screws?",
++      answer: "",
++      outcome: "failed",
++      failureReason: "No source in the record answered this; answer not recorded.",
++      sources: [],
++    });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.turn.status, "failed");
++    assert.equal(r.result.turn.jewel, false);
++    const s = call("case-summary", A);
++    assert.equal(s.result.wheel.state, "stopped");
++    assert.equal(s.result.selectedTurn.status, "failed");
++    assert.match(s.result.selectedTurn.trace.at(-1).label, /Stopped/);
++    assert.equal(s.result.counts.failed, 1);
++    assert.equal(s.result.counts.recorded, 0);
++  });
++
++  it("correction moves regulator one notch only when stored, service line, clamp", () => {
++    recordTurn(A);
++    let s = call("case-summary", A);
++    assert.equal(s.result.regulator.position, 0);
++    const c = call("correction-store", A, {
++      text: "Be more cautious about water resistance after opening.",
++      direction: -1, topic: "Caseback & movement",
++    });
++    assert.equal(c.ok, true);
++    assert.equal(c.result.regulator.position, -1);
++    s = call("case-summary", A);
++    assert.equal(s.result.regulator.position, -1);
++    assert.equal(s.result.serviceRecord.length, 1);
++    assert.match(s.result.serviceRecord[0].line, /Regulator -1/);
++    assert.equal(call("correction-store", A, { text: "", direction: 1 }).ok, false);
++    assert.equal(call("correction-store", A, { text: "x", direction: 3 }).ok, false);
++    for (let i = 0; i < 6; i++) {
++      call("correction-store", A, { text: `More direct ${i}`, direction: 1 });
++    }
++    s = call("case-summary", A);
++    assert.equal(s.result.regulator.position, 4); // clamped at +4
++    assert.equal(s.result.serviceRecord.length, 7);
++  });
++
++  it("learned/understands aggregate by topic and source kind, search counts", () => {
++    recordTurn(A);
++    recordTurn(A, {
++      question: "How often should it be serviced?",
++      topic: "Service intervals",
++      sources: [{ label: "Service manual", kind: "manual" }],
++    });
++    const s = call("case-summary", A);
++    assert.equal(s.result.counts.sources, 4);
++    const manual = s.result.sourcesByKind.find((x) => x.kind === "manual");
++    assert.equal(manual.count, 2);
++    assert.equal(s.result.learned.topics.length, 2);
++    const searched = call("case-summary", A, { search: "manual" });
++    assert.equal(searched.result.sourceSearch.count, 2);
++    assert.equal(searched.result.sourceSearch.total, 4);
++    assert.match(s.result.understandsBasis, /recorded coverage, not a comprehension score/i);
++  });
++
++  it("council record preserves dissent, outcome stated not invented", () => {
++    const r = call("council-record", A, {
++      question: "Recommend the 36mm caseback?",
++      positions: [
++        { voice: "Bench", position: "Yes — legible movement." },
++        { voice: "Caution", position: "No — water resistance risk.", dissent: true },
++      ],
++      outcome: "Recommend with service warning.",
++    });
++    assert.equal(r.ok, true);
++    const s = call("case-summary", A);
++    assert.equal(s.result.council.length, 1);
++    assert.equal(s.result.council[0].positions[1].dissent, true);
++    assert.equal(call("council-record", A, { question: "x", positions: [] }).ok, false);
++  });
++
++  it("export/import dedupes; regulator does not double-move", () => {
++    recordTurn(A);
++    call("correction-store", A, { text: "Be more cautious.", direction: -1 });
++    const ex = call("case-export", A);
++    assert.equal(ex.ok, true);
++    assert.equal(ex.result.kind, "concord-open-caseback");
++    assert.match(ex.result.provenance, /not a live feed/i);
++    const imp = call("case-import", A, { payload: ex.result });
++    assert.equal(imp.result.added, 0);
++    assert.match(imp.result.note, /deduped/);
++    assert.equal(call("case-summary", A).result.regulator.position, -1);
++    const impB = call("case-import", B, { payload: ex.result });
++    assert.ok(impB.result.added >= 2);
++    assert.equal(call("case-summary", B).result.regulator.position, -1);
++    assert.equal(call("case-import", B, { payload: { kind: "nope" } }).ok, false);
++  });
++
++  it("card-to-docs files honest model card, deduped", async () => {
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_ctx, _a, params) => {
++        const page = { id: `p${pages.length + 1}`, title: params.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_ctx, _a, params) => {
++        pages.find((p) => p.id === params.pageId).blocks.push(params.text);
++        return { ok: true, result: {} };
++      }],
++    ]);
++    recordTurn(A);
++    const r = await call("card-to-docs", A);
++    assert.equal(r.ok, true);
++    assert.match(pages[0].blocks.join(" "), /What it is not/);
++    assert.match(pages[0].blocks.join(" "), /not a live feed or a claim of certainty/i);
++    assert.match(pages[0].blocks.join(" "), /1 recorded turn/);
++    const again = await call("card-to-docs", A);
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++});

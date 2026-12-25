@@ -1,0 +1,2740 @@
+diff --git a/concord-frontend/app/lenses/expedition-journal/page.tsx b/concord-frontend/app/lenses/expedition-journal/page.tsx
+index a9ae6c2894..0d026ee012 100644
+--- a/concord-frontend/app/lenses/expedition-journal/page.tsx
++++ b/concord-frontend/app/lenses/expedition-journal/page.tsx
+@@ -1,265 +1,53 @@
+ 'use client';
+ 
+ /**
+- * /lenses/expedition-journal — per-world expedition progress tracker.
++ * Expedition Journal — The Field Journal (approved Ramaj 2026-12-22).
+  *
+- * Server-backed (server/domains/expedition-journal.js): progress, journal
+- * entries, screenshot capture, completion rewards (XP + badges) and a
+- * cross-world summary all persist via the expedition-journal lens domain.
+- * Tabbed by canon world; cycle with the `]` key, `S` toggles the summary.
++ * Thin shell: five rooms + hotkeys. The board owns the schematic
++ * route, stamped entries, finds, party roster, and map; preserved
++ * substrate stays mounted inside it — StageCards in Days,
++ * ExpeditionSummary in Party, BaseCampAlmanac in Map. Canon stages
++ * are authored objectives, not days; no distance/elevation/weather
++ * is claimed. Hotkeys: 1–5 rooms (supersedes ]/S world cycling;
++ * worlds are one click in the world selector).
+  */
+ 
+-import { useCallback, useEffect, useState } from 'react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { BaseCampAlmanac } from '@/components/expedition-journal/BaseCampAlmanac';
+-import { StageCard, type StageView } from '@/components/expedition-journal/StageCard';
+-import { ExpeditionSummary, type SummaryData, type Badge } from '@/components/expedition-journal/ExpeditionSummary';
++import {
++  FieldJournalBoard,
++  FIELD_ROOMS,
++  type FieldRoom,
++} from '@/components/expedition-journal/FieldJournalBoard';
++import { useLensNav } from '@/hooks/useLensNav';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { lensRun } from '@/lib/api/client';
+-import { Loader2, CheckCircle2, AlertTriangle, Compass, Map as MapIcon, Trophy, SkipForward } from 'lucide-react';
+-
+-interface WorldCatalogEntry {
+-  worldId: string;
+-  stageCount: number;
+-  stages: Array<{ id: string; title: string; objective: string; xp: number }>;
+-}
+-
+-interface WorldProgress {
+-  worldId: string;
+-  stages: StageView[];
+-  completed: number;
+-  total: number;
+-  percent: number;
+-  expeditionComplete: boolean;
+-}
+-
+-const WORLD_LABELS: Record<string, string> = {
+-  'concordia-hub': 'Concordia Hub',
+-  'concord-link-frontier': 'Concord-Link Frontier',
+-  cyber: 'Cyber',
+-  fantasy: 'Fantasy',
+-  'lattice-crucible': 'Lattice Crucible',
+-  'sovereign-ruins': 'Sovereign Ruins',
+-};
+ 
+ export default function ExpeditionJournalPage() {
+-  const [worlds, setWorlds] = useState<WorldCatalogEntry[]>([]);
+-  const [activeWorld, setActiveWorld] = useState<string>('concordia-hub');
+-  const [progress, setProgress] = useState<WorldProgress | null>(null);
+-  const [progressLoading, setProgressLoading] = useState(false);
+-  const [progressError, setProgressError] = useState<string | null>(null);
+-  const [summary, setSummary] = useState<SummaryData | null>(null);
+-  const [badges, setBadges] = useState<Badge[]>([]);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState<string | null>(null);
+-  const [tab, setTab] = useState<'world' | 'summary'>('world');
+-
+-  const [worldsKey, setWorldsKey] = useState(0);
+-  const [dataKey, setDataKey] = useState(0);
+-
+-  const retryWorlds = useCallback(() => {
+-    setLoading(true);
+-    setError(null);
+-    setWorldsKey((k) => k + 1);
+-  }, []);
+-
+-  // Load the authored world catalog.
+-  useEffect(() => {
+-    let cancelled = false;
+-    lensRun('expedition-journal', 'worlds', {})
+-      .then((r) => {
+-        if (cancelled) return;
+-        if (r.data?.ok && r.data.result) {
+-          const ws = (r.data.result.worlds as WorldCatalogEntry[]) || [];
+-          setWorlds(ws);
+-          // Keep the current world only if the catalog actually has it; the initial default
+-          // may not be an authored expedition, which left no tab selected and asked the
+-          // progress macro about a world with no stages.
+-          if (ws.length > 0) setActiveWorld((cur) => (ws.some((w) => w.worldId === cur) ? cur : ws[0].worldId));
+-        } else {
+-          setError(r.data?.error || 'Could not load expeditions.');
+-        }
+-      })
+-      .catch(() => { if (!cancelled) setError('Could not reach the expedition service.'); })
+-      .finally(() => { if (!cancelled) setLoading(false); });
+-    return () => { cancelled = true; };
+-  }, [worldsKey]);
+-
+-  useEffect(() => {
+-    if (!activeWorld) return;
+-    let cancelled = false;
+-    setProgress(null);
+-    setProgressError(null);
+-    setProgressLoading(true);
+-    lensRun('expedition-journal', 'progress', { worldId: activeWorld })
+-      .then((r) => {
+-        if (cancelled) return;
+-        const next = r.data?.ok ? (r.data.result as WorldProgress | undefined) : undefined;
+-        if (next && (!next.worldId || next.worldId === activeWorld)) {
+-          setProgress(next);
+-        } else {
+-          setProgress(null);
+-          setProgressError(r.data?.error || 'Could not load this world\'s stages.');
+-        }
+-      })
+-      .catch(() => { if (!cancelled) setProgressError('Could not load this world\'s stages.'); })
+-      .finally(() => { if (!cancelled) setProgressLoading(false); });
+-    return () => { cancelled = true; };
+-  }, [activeWorld, dataKey]);
+-
+-  useEffect(() => {
+-    let cancelled = false;
+-    Promise.all([
+-      lensRun('expedition-journal', 'summary', {}),
+-      lensRun('expedition-journal', 'rewards', {}),
+-    ])
+-      .then(([sm, rw]) => {
+-        if (cancelled) return;
+-        if (sm.data?.ok && sm.data.result) setSummary(sm.data.result as SummaryData);
+-        if (rw.data?.ok && rw.data.result) setBadges((rw.data.result.badges as Badge[]) || []);
+-      })
+-      .catch(() => { /* summary stays at its last good state */ });
+-    return () => { cancelled = true; };
+-  }, [dataKey]);
+-
+-  const onStageChange = useCallback(() => setDataKey((k) => k + 1), []);
+-
+-  const nextWorld = useCallback(() => {
+-    const i = worlds.findIndex((w) => w.worldId === activeWorld);
+-    if (worlds.length > 0) setActiveWorld(worlds[(i + 1) % worlds.length].worldId);
+-    setTab('world');
+-  }, [worlds, activeWorld]);
+-
+-  useLensCommand([
+-    { id: 'next-world', keys: ']', description: 'Next world', category: 'navigation', action: nextWorld },
+-    { id: 'toggle-summary', keys: 's', description: 'Toggle summary view', category: 'navigation', action: () => {
+-      setTab((t) => (t === 'world' ? 'summary' : 'world'));
+-    } },
+-  ], { lensId: 'expedition-journal' });
+-
+-  const doneCount = summary?.worlds?.filter((w) => w.expeditionComplete).length ?? 0;
++  useLensNav('expedition-journal');
++  const [room, setRoom] = useState<FieldRoom>('route');
++
++  useLensCommand(
++    FIELD_ROOMS.map((r, i) => ({
++      id: `fj-room-${r.id}`,
++      keys: String(i + 1),
++      description: `Field Journal ${r.label}`,
++      category: 'navigation',
++      action: () => setRoom(r.id),
++    })),
++    { lensId: 'expedition-journal' },
++  );
+ 
+   return (
+     <LensShell lensId="expedition-journal" asMain={false}>
+-
+-      <DepthBadge lensId="expedition-journal" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="expedition-journal"
+-        crumb="Expedition Journal"
+-        subtitle="Server-backed expedition progress per canon world: journal entries, screenshots, XP and badges. Press ] to cycle worlds, S for the summary."
+-        tabs={[
+-          { id: 'world', label: 'World expeditions', icon: MapIcon, hint: 'Per-world stages and journal' },
+-          { id: 'summary', label: doneCount > 0 ? `Cross-world summary (${doneCount} complete)` : 'Cross-world summary', icon: Trophy, keys: 's', hint: 'Rewards and progress across all worlds' },
+-        ]}
+-        activeTab={tab}
+-        onTab={(id) => setTab(id as 'world' | 'summary')}
+-        tabsLabel="Expedition journal views"
+-        cta={{ label: 'Next world', icon: SkipForward, onClick: nextWorld, disabled: worlds.length < 2, title: 'Cycle to the next canon world (])' }}
+-      >
+-      <div className="text-gray-100">
+-        {/* LOADING state */}
+-        {loading && (
+-          <div role="status" aria-live="polite" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400">
+-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading expeditions…
+-          </div>
+-        )}
+-
+-        {/* ERROR state */}
+-        {!loading && error && (
+-          <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-rose-500/30 bg-rose-500/5 p-4 text-sm text-rose-200">
+-            <div className="flex items-center gap-2">
+-              <AlertTriangle className="h-4 w-4 text-rose-400" aria-hidden="true" />
+-              <span>{error}</span>
+-            </div>
+-            <button
+-              type="button"
+-              onClick={retryWorlds}
+-              className="rounded bg-rose-600/30 px-3 py-1 text-xs text-rose-100 hover:bg-rose-600/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+-            >
+-              Retry
+-            </button>
+-          </div>
+-        )}
+-
+-        {/* EMPTY state */}
+-        {!loading && !error && worlds.length === 0 && (
+-          <div className="flex flex-col items-center gap-2 rounded-lg border border-white/10 bg-white/5 p-8 text-center text-sm text-gray-400">
+-            <Compass className="h-8 w-8 text-emerald-400/60" aria-hidden="true" />
+-            <p className="text-base text-emerald-200">No expeditions to chart yet</p>
+-            <p className="max-w-sm text-xs text-gray-400">
+-              The canon-world expedition catalog is empty. Visit a world in the World lens to begin logging your first expedition.
+-            </p>
+-          </div>
+-        )}
+-
+-        {/* POPULATED state — world expeditions */}
+-        {!loading && !error && worlds.length > 0 && tab === 'world' && (
+-          <>
+-            <nav role="tablist" aria-label="Canon worlds" className="mb-5 flex gap-2 overflow-x-auto border-b border-white/10 pb-2">
+-              {worlds.map((w) => {
+-                const complete = summary?.worlds.find((sw) => sw.worldId === w.worldId)?.expeditionComplete;
+-                const label = WORLD_LABELS[w.worldId] || w.worldId;
+-                return (
+-                  <button
+-                    key={w.worldId}
+-                    type="button"
+-                    role="tab"
+-                    aria-selected={activeWorld === w.worldId}
+-                    aria-label={complete ? `${label} (expedition complete)` : label}
+-                    onClick={() => setActiveWorld(w.worldId)}
+-                    className={`flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+-                      activeWorld === w.worldId ? 'bg-emerald-600/30 text-emerald-200' : 'bg-white/5 text-gray-400 hover:bg-white/10'
+-                    }`}
+-                  >
+-                    {complete && <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-hidden="true" />}
+-                    {label}
+-                  </button>
+-                );
+-              })}
+-            </nav>
+-
+-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 p-3">
+-              <div>
+-                <h2 className="text-lg font-medium text-emerald-200">{WORLD_LABELS[activeWorld] || activeWorld}</h2>
+-                {progress && progress.worldId === activeWorld ? (
+-                  <p className="text-xs text-gray-400">
+-                    {progress.completed}/{progress.total} stages complete
+-                    {progress.expeditionComplete && <span className="ml-2 text-emerald-400">· Expedition complete</span>}
+-                  </p>
+-                ) : progressLoading ? (
+-                  <p className="text-xs text-gray-400">Loading stages…</p>
+-                ) : progressError ? (
+-                  <p className="text-xs text-rose-300" role="alert">{progressError}</p>
+-                ) : (
+-                  <p className="text-xs text-gray-400">No stages loaded for this world.</p>
+-                )}
+-              </div>
+-              {progress && progress.worldId === activeWorld && (
+-                <div className="h-2 w-40 overflow-hidden rounded-full bg-white/10">
+-                  <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${progress.percent}%` }} />
+-                </div>
+-              )}
+-            </div>
+-
+-            {progress && progress.worldId === activeWorld && (
+-              <div className="space-y-3">
+-                {progress.stages.map((s) => (
+-                  <StageCard key={s.id} worldId={activeWorld} stage={s} onChange={onStageChange} />
+-                ))}
+-              </div>
+-            )}
+-
+-            <section className="mt-6 rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <BaseCampAlmanac />
+-            </section>
+-          </>
+-        )}
+-
+-        {!loading && !error && worlds.length > 0 && tab === 'summary' && <ExpeditionSummary data={summary} badges={badges} />}
++      <div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 sm:p-5">
++        <div className="flex flex-wrap items-center gap-2">
++          <DepthBadge lensId="expedition-journal" size="sm" />
++          <CrossLensRecentsPanel lensId="expedition-journal" />
++        </div>
++        <FieldJournalBoard room={room} onRoomChange={setRoom} />
+       </div>
+-      </NorthStarFrame>
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/expedition-journal/FieldJournalBoard.tsx b/concord-frontend/components/expedition-journal/FieldJournalBoard.tsx
+new file mode 100644
+index 0000000000..9b1dcf1d6b
+--- /dev/null
++++ b/concord-frontend/components/expedition-journal/FieldJournalBoard.tsx
+@@ -0,0 +1,867 @@
++'use client';
++
++/**
++ * The Field Journal — Expedition Journal's approved identity
++ * (Ramaj, 2026-12-22). Waxed olive + waterproof cream notebook,
++ * route-red sole primary action (Stamp entry). The route drawing is
++ * schematic over illustrative contours: authored canon stages are
++ * objectives, not days, and no distance/elevation/weather/coordinates
++ * are recorded or claimed. Entry stamps appear only after server save.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++import { StageCard, type StageView } from './StageCard';
++import { BaseCampAlmanac } from './BaseCampAlmanac';
++import { ExpeditionSummary, type SummaryData, type Badge } from './ExpeditionSummary';
++
++export type FieldRoom = 'route' | 'days' | 'finds' | 'party' | 'map';
++export const FIELD_ROOMS: { id: FieldRoom; label: string; hint: string }[] = [
++  { id: 'route', label: 'Route', hint: 'Schematic stage route and next objective' },
++  { id: 'days', label: 'Days', hint: 'Stamped journal entries by save date' },
++  { id: 'finds', label: 'Finds', hint: 'Recorded finds and photos; selling not open' },
++  { id: 'party', label: 'Party', hint: 'Recorded roster by role; presence not tracked' },
++  { id: 'map', label: 'Map', hint: 'Schematic worlds, almanac, export' },
++];
++
++const WORLD_LABELS: Record<string, string> = {
++  'concordia-hub': 'Concordia Hub',
++  'concord-link-frontier': 'Concord-Link Frontier',
++  cyber: 'Cyber',
++  fantasy: 'Fantasy',
++  'lattice-crucible': 'Lattice Crucible',
++  'sovereign-ruins': 'Sovereign Ruins',
++};
++const ROLES = ['scout', 'carrier', 'medic', 'guide', 'cook', 'other'];
++
++interface WorldView {
++  worldId: string; stages: StageView[]; completed: number; total: number;
++  percent: number; expeditionComplete: boolean;
++}
++interface FieldBoard {
++  basis: string; percentBasis: string; worldId: string; worldLabel: string;
++  world: WorldView; worlds: WorldView[]; nextStage: StageView | null;
++  counts: {
++    worlds: number; completedWorlds: number; totalStages: number;
++    completedStages: number; remainingStages: number; entries: number;
++    photos: number; finds: number; party: number; badges: number;
++  };
++  partyByRole: Record<string, number>; xp: number; level: number; overallPercent: number;
++}
++interface Entry { id: string; worldId: string; stageId: string | null; text: string; mood: string | null; createdAt: string }
++interface Photo { id: string; worldId: string; stageId: string | null; caption: string | null; dataUrl: string; createdAt: string }
++interface Find { id: string; worldId: string; stageId: string | null; name: string; note: string | null; dtuId: string | null; createdAt: string }
++interface Member { id: string; name: string; role: string; note: string | null; createdAt: string }
++
++function fmtDate(value: string | null | undefined): string {
++  if (!value) return 'not recorded';
++  const ms = Date.parse(value);
++  return Number.isFinite(ms)
++    ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
++    : 'not recorded';
++}
++
++const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#5a6142]/50 bg-white/70 px-3 py-2 text-sm font-medium text-[#333a26] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b] disabled:cursor-not-allowed disabled:opacity-50';
++const routeRed = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b3352b] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#93291f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#5a6142]/40 bg-white/90 px-3 py-2 text-sm text-[#333a26] placeholder:text-[#5a6142]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b]';
++const card = 'rounded-2xl border border-[#5a6142]/30 bg-[#fbf6e9]/95 p-4 shadow-[0_6px_18px_rgba(51,58,38,.10)]';
++const labelCls = 'block text-xs font-bold uppercase tracking-[0.14em] text-[#5a6142]';
++
++function RouteSchematic({ world, nextStageId }: { world: WorldView; nextStageId: string | null }) {
++  const stages = world.stages;
++  const pts = stages.map((_, i) => {
++    const x = stages.length === 1 ? 400 : 90 + (i * 620) / (stages.length - 1);
++    const y = 300 - Math.sin(i * 1.15) * 95 - i * 18;
++    return { x, y: Math.max(80, Math.min(340, y)) };
++  });
++  return (
++    <figure className="overflow-hidden rounded-2xl border border-[#5a6142]/35 bg-[#e9e4cd]">
++      <svg viewBox="0 0 800 420" role="img"
++        aria-label={`Schematic route for ${WORLD_LABELS[world.worldId] || world.worldId}: ${world.completed} of ${world.total} authored stages complete. Illustrative contours, not a surveyed map.`}
++        className="block h-auto w-full">
++        <defs>
++          <pattern id="fj-grid" width="40" height="40" patternUnits="userSpaceOnUse">
++            <path d="M40 0H0V40" fill="none" stroke="#5a6142" strokeOpacity="0.12" />
++          </pattern>
++        </defs>
++        <rect width="800" height="420" fill="#e6dfc4" />
++        <rect width="800" height="420" fill="url(#fj-grid)" />
++        {[[150, 110], [620, 90], [430, 330], [90, 330], [710, 300]].map(([cx, cy], peak) => (
++          <g key={peak} fill="none" stroke="#7a8461">
++            {[86, 64, 44, 26].map((r, i) => (
++              <ellipse key={r} cx={cx} cy={cy} rx={r * 1.5} ry={r}
++                strokeOpacity={0.28 + i * 0.1} strokeWidth="1.5"
++                transform={`rotate(${-12 + peak * 7} ${cx} ${cy})`} />
++            ))}
++          </g>
++        ))}
++        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
++          <path key={i} fill="none" stroke="#7a8461" strokeOpacity={0.4 - i * 0.03} strokeWidth="1.4"
++            d={`M-20 ${380 - i * 42} C 160 ${320 - i * 38}, 300 ${400 - i * 48}, 470 ${330 - i * 42} S 720 ${270 - i * 36}, 830 ${320 - i * 42}`} />
++        ))}
++        {[[120, 210], [210, 150], [300, 360], [520, 170], [650, 210], [730, 130], [380, 90], [560, 350]].map(([x, y], cluster) => (
++          <g key={cluster} fill="#5a6142" fillOpacity="0.55">
++            {[0, 1, 2, 3, 4].map((t) => (
++              <path key={t} d={`M${x + t * 13} ${y + (t % 2) * 9} l6 -14 l6 14 Z`} />
++            ))}
++          </g>
++        ))}
++        <path fill="none" stroke="#8aa0a8" strokeOpacity="0.55" strokeWidth="10" strokeLinecap="round"
++          d="M60 420 C 180 320, 240 300, 330 220 S 560 90, 700 -10" />
++        {pts.slice(0, -1).map((p, i) => {
++          const from = stages[i];
++          const to = stages[i + 1];
++          const state = from.done && to.done ? 'completed'
++            : to.id === nextStageId || (from.done && !to.done) ? 'next' : 'planned';
++          return (
++            <line key={i} x1={p.x} y1={p.y} x2={pts[i + 1].x} y2={pts[i + 1].y}
++              stroke="#b3352b" strokeWidth={state === 'next' ? 6 : 4}
++              strokeDasharray={state === 'planned' ? '7 8' : state === 'next' ? '2 0' : undefined}
++              strokeOpacity={state === 'planned' ? 0.65 : 1} strokeLinecap="round" />
++          );
++        })}
++        {pts.map((p, i) => {
++          const st = stages[i];
++          const isNext = st.id === nextStageId;
++          return (
++            <g key={st.id}>
++              {isNext && <circle cx={p.x} cy={p.y} r="24" fill="none" stroke="#b3352b" strokeWidth="3" />}
++              <circle cx={p.x} cy={p.y} r="17"
++                fill={st.done ? '#b3352b' : '#fbf6e9'}
++                stroke="#5a6142" strokeWidth="2" />
++              <text x={p.x} y={p.y + 5} textAnchor="middle" fontSize="13" fontWeight="700"
++                fill={st.done ? '#fff' : '#333a26'}>
++                {st.done ? '✓' : i + 1}
++              </text>
++              <text x={p.x} y={p.y + 42} textAnchor="middle" fontSize="13" fontWeight="600" fill="#333a26">
++                Stage {i + 1}
++              </text>
++              <text x={p.x} y={p.y + 60} textAnchor="middle" fontSize="11" fill="#5a6142">
++                {st.title.length > 24 ? `${st.title.slice(0, 23)}…` : st.title}
++              </text>
++              <text x={p.x} y={p.y + 76} textAnchor="middle" fontSize="11" fill="#5a6142">
++                {st.done ? `stamped ${fmtDate(st.completedAt)}` : isNext ? 'next objective' : 'planned'}
++              </text>
++            </g>
++          );
++        })}
++        <g fontSize="12" fill="#333a26">
++          <line x1="24" y1="34" x2="58" y2="34" stroke="#b3352b" strokeWidth="4" />
++          <text x="66" y="38">Completed stage</text>
++          <circle cx="41" cy="58" r="9" fill="none" stroke="#b3352b" strokeWidth="3" />
++          <text x="66" y="62">Next objective</text>
++          <line x1="24" y1="84" x2="58" y2="84" stroke="#b3352b" strokeWidth="4" strokeDasharray="7 8" strokeOpacity="0.65" />
++          <text x="66" y="88">Planned stage</text>
++        </g>
++      </svg>
++      <figcaption className="border-t border-[#5a6142]/25 bg-[#fbf6e9] px-4 py-2 text-xs leading-5 text-[#5a6142]">
++        Schematic route over illustrative contours — not a surveyed map. Stages are authored
++        objectives, not days; no distance, elevation, weather, or coordinates are recorded.
++      </figcaption>
++    </figure>
++  );
++}
++
++export function FieldJournalBoard({
++  room: controlledRoom,
++  onRoomChange,
++}: {
++  room?: FieldRoom;
++  onRoomChange?: (room: FieldRoom) => void;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<FieldRoom>('route');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback((next: FieldRoom) => {
++    setInnerRoom(next);
++    onRoomChange?.(next);
++  }, [onRoomChange]);
++
++  const [worldId, setWorldId] = useState('concordia-hub');
++  const [loading, setLoading] = useState(true);
++  const [board, setBoard] = useState<FieldBoard | null>(null);
++  const [entries, setEntries] = useState<Entry[]>([]);
++  const [photos, setPhotos] = useState<Photo[]>([]);
++  const [finds, setFinds] = useState<Find[]>([]);
++  const [members, setMembers] = useState<Member[]>([]);
++  const [summary, setSummary] = useState<SummaryData | null>(null);
++  const [badges, setBadges] = useState<Badge[]>([]);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [armDelete, setArmDelete] = useState<string | null>(null);
++  const [search, setSearch] = useState('');
++
++  const [draft, setDraft] = useState('');
++  const [mood, setMood] = useState('');
++  const [findName, setFindName] = useState('');
++  const [findNote, setFindNote] = useState('');
++  const [findDtu, setFindDtu] = useState('');
++  const [findStage, setFindStage] = useState('');
++  const [memberName, setMemberName] = useState('');
++  const [memberRole, setMemberRole] = useState('scout');
++  const [memberNote, setMemberNote] = useState('');
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const run = useCallback(async <T,>(action: string, input: Record<string, unknown> = {}) => {
++    const r = await lensRun<T>({ domain: 'expedition-journal', action, input, inlineError: true });
++    if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || `${action} was refused.`);
++    return r.data.result;
++  }, []);
++
++  const load = useCallback(async (world = worldId) => {
++    setLoading(true);
++    const results = await Promise.allSettled([
++      run<FieldBoard>('field-board', { worldId: world }),
++      run<{ entries: Entry[] }>('entry-list', {}),
++      run<{ photos: Photo[] }>('photo-list', {}),
++      run<{ finds: Find[] }>('find-list', {}),
++      run<{ members: Member[] }>('party-list', {}),
++      run<SummaryData>('summary', {}),
++      run<{ badges: Badge[] }>('rewards', {}),
++    ]);
++    const [b, e, ph, f, pa, sm, rw] = results;
++    if (b.status === 'fulfilled') setBoard(b.value); else setBoard(null);
++    if (e.status === 'fulfilled') setEntries(e.value.entries || []);
++    if (ph.status === 'fulfilled') setPhotos(ph.value.photos || []);
++    if (f.status === 'fulfilled') setFinds(f.value.finds || []);
++    if (pa.status === 'fulfilled') setMembers(pa.value.members || []);
++    if (sm.status === 'fulfilled') setSummary(sm.value);
++    if (rw.status === 'fulfilled') setBadges(rw.value.badges || []);
++    setLoadError(results.some((r) => r.status === 'rejected')
++      ? 'Some field journal records did not load — nothing invented is shown in their place.'
++      : null);
++    setLoading(false);
++  }, [run, worldId]);
++
++  useEffect(() => { void load(worldId); }, [load, worldId]);
++
++  async function act(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      setNotice(await fn());
++    } catch (err) {
++      setActionError(err instanceof Error ? err.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const world = board?.world || null;
++  const nextStage = board?.nextStage || null;
++  const worldEntries = useMemo(
++    () => entries.filter((e) => e.worldId === worldId),
++    [entries, worldId],
++  );
++  const q = search.trim().toLowerCase();
++  const shownEntries = q
++    ? entries.filter((e) => `${e.text} ${e.mood || ''} ${WORLD_LABELS[e.worldId] || e.worldId}`.toLowerCase().includes(q))
++    : entries;
++  const shownFinds = q
++    ? finds.filter((f) => `${f.name} ${f.note || ''} ${f.dtuId || ''}`.toLowerCase().includes(q))
++    : finds;
++  const shownMembers = q
++    ? members.filter((m) => `${m.name} ${m.role} ${m.note || ''}`.toLowerCase().includes(q))
++    : members;
++  const byRole = useMemo(() => {
++    const out: Record<string, number> = {};
++    for (const m of members) out[m.role] = (out[m.role] || 0) + 1;
++    return out;
++  }, [members]);
++
++  const stampEntry = () => act('stamp', async () => {
++    const r = await run<{ entry: Entry; note: string }>('entry-add', {
++      worldId,
++      stageId: nextStage?.id || undefined,
++      text: draft.trim(),
++      mood: mood.trim() || undefined,
++    });
++    setDraft('');
++    setMood('');
++    await load(worldId);
++    return `Entry stamped ${fmtDate(r.entry.createdAt)} — saved on the server for ${WORLD_LABELS[worldId] || worldId}${nextStage ? `, stage “${nextStage.title}”` : ''}.`;
++  });
++
++  const markNext = () => {
++    if (!nextStage) return;
++    void act('mark', async () => {
++      const r = await run<{ awarded: { kind: string; amount?: number }[]; totalXp: number }>(
++        'mark-stage', { worldId, stageId: nextStage.id, done: true },
++      );
++      await load(worldId);
++      const xp = r.awarded.find((a) => a.kind === 'xp');
++      return `Stage “${nextStage.title}” stamped complete${xp ? ` — ${xp.amount} XP authored reward (once per stage ever)` : ' — no new XP, already awarded for this stage'}. Total ${r.totalXp} XP.`;
++    });
++  };
++
++  const deleteRecord = (kind: 'entry' | 'find' | 'party' | 'photo', id: string, label: string) =>
++    act(`delete-${id}`, async () => {
++      await run(`${kind === 'party' ? 'party' : kind}-delete`, { id });
++      setArmDelete(null);
++      await load(worldId);
++      return `Removed ${label} from your field journal.`;
++    });
++
++  const fileToDocs = (entry: Entry) => act(`docs-${entry.id}`, async () => {
++    const r = await run<{ note: string }>('entry-to-docs', { id: entry.id });
++    return r.note;
++  });
++
++  const addFind = () => act('find', async () => {
++    const r = await run<{ note: string }>('find-add', {
++      worldId,
++      stageId: findStage || undefined,
++      name: findName.trim(),
++      note: findNote.trim() || undefined,
++      dtuId: findDtu.trim() || undefined,
++    });
++    setFindName(''); setFindNote(''); setFindDtu(''); setFindStage('');
++    await load(worldId);
++    return r.note;
++  });
++
++  const addMember = () => act('party', async () => {
++    const r = await run<{ note: string }>('party-add', {
++      name: memberName.trim(), role: memberRole, note: memberNote.trim() || undefined,
++    });
++    setMemberName(''); setMemberNote('');
++    await load(worldId);
++    return r.note;
++  });
++
++  const exportJournal = () => act('export', async () => {
++    const data = await run<Record<string, unknown>>('journal-export');
++    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = 'concord-expedition-field-journal.json';
++    a.click();
++    URL.revokeObjectURL(url);
++    return 'Field journal export downloaded. Photo images excluded by design; provenance in the file.';
++  });
++
++  const importJournal = async (file: File) => {
++    await act('import', async () => {
++      let parsed: unknown;
++      try { parsed = JSON.parse(await file.text()); } catch { throw new Error('That file is not JSON, so nothing was imported.'); }
++      const r = await run<{ note: string }>('journal-import', { payload: parsed });
++      await load(worldId);
++      return r.note;
++    });
++  };
++
++  const deleteControls = (kind: 'entry' | 'find' | 'party' | 'photo', id: string, label: string) => (
++    armDelete === id ? (
++      <span className="inline-flex flex-wrap gap-2">
++        <button type="button" aria-label={`Confirm remove ${label}`}
++          className="inline-flex min-h-11 items-center rounded-lg bg-[#93291f] px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b]"
++          disabled={busy === `delete-${id}`} onClick={() => void deleteRecord(kind, id, label)}>
++          Confirm remove
++        </button>
++        <button type="button" className={btn} onClick={() => setArmDelete(null)}>Keep</button>
++      </span>
++    ) : (
++      <button type="button" aria-label={`Remove ${label}`} className={btn} onClick={() => setArmDelete(id)}>
++        Remove
++      </button>
++    )
++  );
++
++  const nextStep = !board
++    ? 'Next: recheck the journal — records did not load.'
++    : nextStage
++      ? `Next objective in ${board.worldLabel}: “${nextStage.title}” — ${nextStage.objective} (${board.world.completed} of ${board.world.total} stages stamped; percent basis completed stages / total authored stages).`
++      : `${board.worldLabel} expedition complete — every authored stage stamped. Pick another world or file an entry to Docs.`;
++
++  return (
++    <section aria-label="The Field Journal" className="min-w-0 rounded-[1.75rem] border-4 border-[#454d33]/70 bg-[linear-gradient(180deg,#f4ecd7,#eadfc3)] p-3 text-[#333a26] shadow-[0_18px_50px_rgba(51,58,38,.25)] sm:p-5">
++      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#5a6142]">Expedition Journal · Concordia surface</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Field Journal</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#5a6142]">
++            Weatherproof notebook for canon-world expeditions. Stages are authored objectives,
++            not days; the route is schematic and no distance, elevation, weather, or coordinates
++            are claimed. Stamps appear only after a server save.
++          </p>
++        </div>
++        <div className="max-w-xl rounded-2xl border border-[#5a6142]/35 bg-[#fbf6e9]/90 px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {board
++              ? `${board.counts.completedStages} of ${board.counts.totalStages} stages stamped (${board.overallPercent}%) = ${board.counts.completedStages} completed + ${board.counts.remainingStages} remaining · ${board.counts.completedWorlds} of ${board.counts.worlds} worlds complete`
++              : 'Journal counts unavailable'}
++          </p>
++          <p className="mt-1 text-[#5a6142]">
++            {loading ? 'Reading the journal…' : board
++              ? `${board.counts.entries} entries · ${board.counts.photos} photos · ${board.counts.finds} finds · ${board.counts.party} party roster · ${board.xp} XP · level ${board.level} · ${board.counts.badges} badges`
++              : 'No counts invented.'}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load(worldId)} disabled={loading}>
++            Recheck journal
++          </button>
++        </div>
++      </div>
++
++      {loadError && <p role="alert" className="mt-4 rounded-xl border border-amber-700/40 bg-amber-50 px-4 py-3 text-sm">{loadError}</p>}
++      {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-800/25 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">{notice}</p>}
++      {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-800/25 bg-red-50 px-4 py-3 text-sm text-red-950">{actionError}</p>}
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Field Journal rooms">
++        {FIELD_ROOMS.map((r) => (
++          <button key={r.id} type="button" role="tab" aria-selected={room === r.id} title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b] ${
++              room === r.id ? 'border-[#454d33] bg-[#454d33] text-[#fbf6e9]'
++                : 'border-[#5a6142]/50 bg-white/65 hover:bg-white'}`}>
++            {r.label}
++          </button>
++        ))}
++        <label className="min-w-[200px] flex-1 sm:max-w-xs">
++          <span className="sr-only">Search journal</span>
++          <input aria-label="Search journal" className={inputCls} value={search}
++            onChange={(e) => setSearch(e.target.value)} placeholder="Search entries, finds, party…" />
++        </label>
++      </div>
++
++      <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Canon worlds">
++        {(board?.worlds || []).map((w) => (
++          <button key={w.worldId} type="button" role="tab" aria-selected={worldId === w.worldId}
++            aria-label={`${WORLD_LABELS[w.worldId] || w.worldId}, ${w.completed} of ${w.total} stages complete`}
++            onClick={() => setWorldId(w.worldId)}
++            className={`min-h-11 rounded-full border px-3 py-2 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b] ${
++              worldId === w.worldId ? 'border-[#b3352b] bg-[#b3352b]/10 text-[#93291f]'
++                : 'border-[#5a6142]/45 bg-white/60 hover:bg-white'}`}>
++            {WORLD_LABELS[w.worldId] || w.worldId} · {w.completed}/{w.total}
++            {w.expeditionComplete ? ' ✓' : ''}
++          </button>
++        ))}
++      </div>
++
++      {room === 'route' && world && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
++          <div className="min-w-0 space-y-4">
++            <RouteSchematic world={world} nextStageId={nextStage?.id || null} />
++            <div className={card}>
++              <h3 className="font-serif text-xl">Stage XP profile — authored rewards, not elevation</h3>
++              <div className="mt-3 flex items-end gap-2" aria-label="Authored XP per stage">
++                {world.stages.map((st, i) => (
++                  <div key={st.id} className="min-w-0 flex-1 text-center">
++                    <div className={`mx-auto w-full max-w-14 rounded-t ${st.done ? 'bg-[#b3352b]' : 'border border-[#5a6142]/50 bg-white/60'}`}
++                      style={{ height: `${28 + st.xp}px` }} aria-hidden />
++                    <p className="mt-1 text-xs font-semibold">Stage {i + 1}</p>
++                    <p className="text-xs text-[#5a6142]">{st.xp} XP</p>
++                  </div>
++                ))}
++              </div>
++              <p className="mt-2 text-xs leading-5 text-[#5a6142]">
++                Bar height is the authored XP reward for each stage. It is not distance,
++                elevation gain, or effort measured in the world.
++              </p>
++              <ol className="mt-4 space-y-2">
++                {world.stages.map((st, i) => (
++                  <li key={st.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-[#5a6142]/25 bg-white/70 px-3 py-2 text-sm">
++                    <span><strong>Stage {i + 1} — {st.title}.</strong> {st.objective}</span>
++                    <span className="text-[#5a6142]">
++                      {st.done ? `stamped ${fmtDate(st.completedAt)}` : st.id === nextStage?.id ? 'next objective' : 'planned'} · {st.xp} XP
++                    </span>
++                  </li>
++                ))}
++              </ol>
++            </div>
++          </div>
++          <aside className="min-w-0 space-y-4">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void stampEntry(); }}>
++              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#5a6142]">
++                {nextStage ? `Next objective · ${nextStage.title}` : 'Expedition complete'}
++              </p>
++              <h3 className="mt-1 font-serif text-2xl leading-tight">
++                {nextStage ? nextStage.objective : `${board?.worldLabel} — every stage stamped`}
++              </h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Today&apos;s entry draft</span>
++                  <textarea aria-label="Journal entry draft" className={`${inputCls} min-h-28`} value={draft}
++                    onChange={(e) => setDraft(e.target.value)}
++                    placeholder="What did you find, in plain words?" required /></label>
++                <label><span className={labelCls}>Mood (optional, your word)</span>
++                  <input aria-label="Journal entry mood" className={inputCls} value={mood}
++                    onChange={(e) => setMood(e.target.value)} placeholder="e.g. steady" /></label>
++                <p className="text-xs leading-5 text-[#5a6142]">
++                  {draft.trim() ? `${draft.trim().split(/\s+/).length} words in draft. ` : ''}
++                  Stamp appears only after the entry is saved on the server.
++                </p>
++                <button type="submit" className={routeRed} disabled={busy === 'stamp'}>
++                  {busy === 'stamp' ? 'Stamping…' : 'Stamp entry'}
++                </button>
++                {nextStage && (
++                  <button type="button" className={btn} disabled={busy === 'mark'} onClick={markNext}>
++                    Stamp stage complete — {nextStage.title}
++                  </button>
++                )}
++              </div>
++              {worldEntries[0] && (
++                <div className="mt-4 rounded-xl border border-[#5a6142]/30 bg-white/80 p-3 text-sm leading-6">
++                  <span className="inline-block -rotate-2 rounded border-2 border-[#b3352b] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-widest text-[#93291f]">
++                    Stamped {fmtDate(worldEntries[0].createdAt)}
++                  </span>
++                  <p className="mt-2">{worldEntries[0].text}</p>
++                </div>
++              )}
++            </form>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Finds ({finds.length})</h3>
++              {finds.length === 0 ? (
++                <p className="mt-2 text-sm leading-6">No finds recorded yet. Record one in Finds — selling is not open.</p>
++              ) : (
++                <ul className="mt-2 space-y-2 text-sm">
++                  {finds.slice(0, 3).map((f) => (
++                    <li key={f.id} className="rounded-lg border border-[#5a6142]/25 bg-white/70 px-3 py-2">
++                      <strong>{f.name}</strong>
++                      <span className="block text-xs text-[#5a6142]">
++                        {WORLD_LABELS[f.worldId] || f.worldId} · {fmtDate(f.createdAt)}
++                        {f.dtuId ? ` · DTU id recorded: ${f.dtuId} (not verified)` : ' · no DTU id recorded'}
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++              )}
++              {finds.length > 3 && <p className="mt-2 text-sm">+{finds.length - 3} more — search to narrow in Finds.</p>}
++              <button type="button" className={`${btn} mt-3`} onClick={() => setRoom('finds')}>Open Finds</button>
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-xl">Party roster ({members.length})</h3>
++              {members.length === 0 ? (
++                <p className="mt-2 text-sm leading-6">No roster recorded yet — solo journal until you add party rows. Presence is not tracked.</p>
++              ) : (
++                <ul className="mt-2 space-y-1 text-sm">
++                  {Object.entries(byRole).sort().map(([role, count]) => (
++                    <li key={role} className="flex justify-between gap-2">
++                      <span className="capitalize">{role}s</span><strong>{count} recorded</strong>
++                    </li>
++                  ))}
++                </ul>
++              )}
++              <button type="button" className={`${btn} mt-3`} onClick={() => setRoom('party')}>Open Party</button>
++            </div>
++          </aside>
++        </div>
++      )}
++
++      {room === 'days' && (
++        <div className="mt-4 space-y-4">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Stamped entries ({shownEntries.length} of {entries.length})</h3>
++            <p className="mt-1 text-sm leading-6">
++              Grouped by save date — stages are objectives, not expedition days, so no
++              “Day N of M” is claimed. File a stamped entry to Docs as the counted transfer.
++            </p>
++            {shownEntries.length === 0 ? (
++              <p className="mt-4 rounded-xl border border-dashed border-[#5a6142]/50 px-4 py-5 text-sm">
++                No stamped entries{search ? ' match this search' : ' yet'}. Draft one on Route and stamp it;
++                the stamp appears only after the server save.
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {shownEntries.map((e) => (
++                  <li key={e.id} className="rounded-xl border border-[#5a6142]/30 bg-white/80 p-4">
++                    <div className="flex flex-wrap items-center justify-between gap-2">
++                      <span className="inline-block -rotate-2 rounded border-2 border-[#b3352b] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-widest text-[#93291f]">
++                        Stamped {fmtDate(e.createdAt)}
++                      </span>
++                      <span className="text-sm text-[#5a6142]">
++                        {WORLD_LABELS[e.worldId] || e.worldId}
++                        {e.stageId ? ` · stage ${e.stageId}` : ''}{e.mood ? ` · mood: ${e.mood}` : ''}
++                      </span>
++                    </div>
++                    <p className="mt-2 text-sm leading-6">{e.text}</p>
++                    <div className="mt-3 flex flex-wrap gap-2">
++                      <button type="button" className={btn} disabled={busy === `docs-${e.id}`}
++                        aria-label={`File entry stamped ${fmtDate(e.createdAt)} to Docs`}
++                        onClick={() => void fileToDocs(e)}>
++                        File to Docs
++                      </button>
++                      {deleteControls('entry', e.id, `entry stamped ${fmtDate(e.createdAt)}`)}
++                    </div>
++                    {armDelete === e.id && (
++                      <p className="mt-2 text-sm text-[#93291f]">Removing deletes this stamped entry from your journal. Export first if you need it.</p>
++                    )}
++                  </li>
++                ))}
++              </ul>
++            )}
++          </div>
++          {world && (
++            <section aria-label="Stage cards preserved" className="rounded-3xl border border-[#5a6142]/35 bg-[#23281b] p-3 text-stone-100 sm:p-4">
++              <h3 className="font-serif text-2xl text-[#fbf6e9]">Stage cards — preserved</h3>
++              <p className="mb-3 mt-1 text-sm leading-6 text-stone-300">
++                Per-stage mark, entry, and photo controls keep their existing substrate for{' '}
++                {WORLD_LABELS[worldId] || worldId}. XP is once per stage ever.
++              </p>
++              <div className="space-y-3">
++                {world.stages.map((st) => (
++                  <StageCard key={`${worldId}-${st.id}`} worldId={worldId} stage={st}
++                    onChange={() => void load(worldId)} />
++                ))}
++              </div>
++            </section>
++          )}
++        </div>
++      )}
++
++      {room === 'finds' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className="min-w-0 space-y-4">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Finds ({shownFinds.length} of {finds.length})</h3>
++              <p className="mt-1 text-sm leading-6">
++                Operator-recorded discoveries. A DTU id is recorded as written, not verified
++                ownership. <strong>Marketplace selling is not open yet</strong> (money off) —
++                finds link out, they do not list for sale here.
++              </p>
++              {shownFinds.length === 0 ? (
++                <p className="mt-4 rounded-xl border border-dashed border-[#5a6142]/50 px-4 py-5 text-sm">
++                  No finds recorded{search ? ' for this search' : ' yet'}.
++                </p>
++              ) : (
++                <ul className="mt-4 space-y-3">
++                  {shownFinds.map((f) => (
++                    <li key={f.id} className="rounded-xl border border-[#5a6142]/30 bg-white/80 p-4 text-sm leading-6">
++                      <div className="flex flex-wrap items-start justify-between gap-2">
++                        <strong>{f.name}</strong>
++                        <span className="rounded-full border border-[#5a6142]/40 bg-white px-2 py-0.5 text-xs">
++                          {f.dtuId ? 'DTU id recorded' : 'No DTU id'}
++                        </span>
++                      </div>
++                      <p className="text-[#5a6142]">
++                        {WORLD_LABELS[f.worldId] || f.worldId}
++                        {f.stageId ? ` · stage ${f.stageId}` : ''} · recorded {fmtDate(f.createdAt)}
++                        {f.dtuId ? ` · ${f.dtuId} (not verified)` : ''}
++                      </p>
++                      {f.note && <p className="mt-1">{f.note}</p>}
++                      <div className="mt-3">{deleteControls('find', f.id, `find ${f.name}`)}</div>
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </div>
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Photos ({photos.length})</h3>
++              <p className="mt-1 text-sm leading-6">
++                Stage photos/screenshots from your records. Export carries photo metadata only —
++                images excluded, re-attach from source. Darkroom is link-only below.
++              </p>
++              {photos.length === 0 ? (
++                <p className="mt-3 text-sm">No photos recorded yet. Add one from a stage card in Days.</p>
++              ) : (
++                <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++                  {photos.map((ph) => (
++                    <li key={ph.id} className="overflow-hidden rounded-xl border border-[#5a6142]/30 bg-white/80">
++                      {/^(data:image\/|https?:\/\/)/i.test(ph.dataUrl) ? (
++                        // eslint-disable-next-line @next/next/no-img-element
++                        <img src={ph.dataUrl} alt={ph.caption || `Expedition photo from ${WORLD_LABELS[ph.worldId] || ph.worldId}`}
++                          className="h-36 w-full object-cover" loading="lazy" />
++                      ) : (
++                        <div className="flex h-36 items-center justify-center text-sm text-[#5a6142]">Image not displayable</div>
++                      )}
++                      <div className="p-3 text-sm leading-6">
++                        <p><strong>{ph.caption || 'Uncaptioned photo'}</strong></p>
++                        <p className="text-[#5a6142]">
++                          {WORLD_LABELS[ph.worldId] || ph.worldId}
++                          {ph.stageId ? ` · stage ${ph.stageId}` : ''} · {fmtDate(ph.createdAt)}
++                        </p>
++                        <div className="mt-2">{deleteControls('photo', ph.id, `photo ${ph.caption || ph.id}`)}</div>
++                      </div>
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </div>
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void addFind(); }}>
++              <h3 className="font-serif text-xl">Record a find — {WORLD_LABELS[worldId] || worldId}</h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Find name</span>
++                  <input aria-label="Find name" className={inputCls} value={findName}
++                    onChange={(e) => setFindName(e.target.value)}
++                    placeholder="e.g. TEST weathered survey marker" required /></label>
++                <label><span className={labelCls}>Stage (optional)</span>
++                  <select aria-label="Find stage" className={`${inputCls} min-h-11`} value={findStage}
++                    onChange={(e) => setFindStage(e.target.value)}>
++                    <option value="">No stage</option>
++                    {(world?.stages || []).map((st) => (
++                      <option key={st.id} value={st.id}>{st.title}</option>
++                    ))}
++                  </select></label>
++                <label><span className={labelCls}>Note</span>
++                  <input aria-label="Find note" className={inputCls} value={findNote}
++                    onChange={(e) => setFindNote(e.target.value)} placeholder="Where and what state" /></label>
++                <label><span className={labelCls}>DTU id (optional, recorded not verified)</span>
++                  <input aria-label="Find DTU id" className={inputCls} value={findDtu}
++                    onChange={(e) => setFindDtu(e.target.value)} placeholder="e.g. dtu_…" /></label>
++                <button type="submit" className={btn} disabled={busy === 'find'}>Record find</button>
++                <p className="text-xs leading-5 text-[#5a6142]">
++                  Recording a find does not mint, verify, list, or sell anything.
++                </p>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      {room === 'party' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className="min-w-0 space-y-4">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Party roster ({shownMembers.length} of {members.length})</h3>
++              <p className="mt-1 text-sm leading-6">
++                Rows you record, aggregated by role. Presence is not tracked — no online
++                counts are claimed. Party chat lives in Messages (link-only below).
++              </p>
++              {members.length > 0 && (
++                <div className="mt-3 flex flex-wrap gap-2 text-sm">
++                  {Object.entries(byRole).sort().map(([role, count]) => (
++                    <span key={role} className="rounded-full border border-[#5a6142]/40 bg-white px-3 py-1 capitalize">
++                      {role}s · {count} recorded
++                    </span>
++                  ))}
++                  <span className="rounded-full border border-[#5a6142]/40 bg-white px-3 py-1">
++                    Role counts sum to {Object.values(byRole).reduce((a, b) => a + b, 0)} of {members.length}
++                  </span>
++                </div>
++              )}
++              {shownMembers.length === 0 ? (
++                <p className="mt-4 rounded-xl border border-dashed border-[#5a6142]/50 px-4 py-5 text-sm">
++                  No roster rows{search ? ' match this search' : ' recorded yet — solo journal'}.
++                </p>
++              ) : (
++                <ul className="mt-4 space-y-3">
++                  {shownMembers.map((m) => (
++                    <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#5a6142]/30 bg-white/80 p-4 text-sm leading-6">
++                      <div className="min-w-0">
++                        <strong>{m.name}</strong>{' '}
++                        <span className="rounded-full border border-[#5a6142]/40 bg-white px-2 py-0.5 text-xs capitalize">{m.role}</span>
++                        {m.note && <p className="mt-1">{m.note}</p>}
++                        <p className="text-xs text-[#5a6142]">Recorded {fmtDate(m.createdAt)} · presence not tracked</p>
++                      </div>
++                      {deleteControls('party', m.id, `party member ${m.name}`)}
++                    </li>
++                  ))}
++                </ul>
++              )}
++            </div>
++            <section aria-label="Cross-world summary preserved" className="rounded-3xl border border-[#5a6142]/35 bg-[#23281b] p-3 text-stone-100 sm:p-4">
++              <h3 className="font-serif text-2xl text-[#fbf6e9]">Cross-world summary — preserved</h3>
++              <p className="mb-3 mt-1 text-sm leading-6 text-stone-300">
++                XP, level (1 + floor(XP / 200)), badges as historical awards, and per-world
++                stage completion from the existing summary substrate.
++              </p>
++              <ExpeditionSummary data={summary} badges={badges} />
++            </section>
++          </div>
++          <aside className="min-w-0">
++            <form className={card} onSubmit={(e) => { e.preventDefault(); void addMember(); }}>
++              <h3 className="font-serif text-xl">Add to roster</h3>
++              <div className="mt-3 grid gap-3">
++                <label><span className={labelCls}>Name</span>
++                  <input aria-label="Party member name" className={inputCls} value={memberName}
++                    onChange={(e) => setMemberName(e.target.value)} placeholder="e.g. TEST Mara" required /></label>
++                <label><span className={labelCls}>Role</span>
++                  <select aria-label="Party member role" className={`${inputCls} min-h-11`} value={memberRole}
++                    onChange={(e) => setMemberRole(e.target.value)}>
++                    {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
++                  </select></label>
++                <label><span className={labelCls}>Note</span>
++                  <input aria-label="Party member note" className={inputCls} value={memberNote}
++                    onChange={(e) => setMemberNote(e.target.value)} placeholder="e.g. Reads weather" /></label>
++                <button type="submit" className={btn} disabled={busy === 'party'}>Record roster row</button>
++                <p className="text-xs leading-5 text-[#5a6142]">
++                  A roster row is your record of who is on expedition. It does not invite,
++                  message, or track anyone.
++                </p>
++              </div>
++            </form>
++          </aside>
++        </div>
++      )}
++
++      {room === 'map' && world && (
++        <div className="mt-4 space-y-4">
++          <RouteSchematic world={world} nextStageId={nextStage?.id || null} />
++          <div className="grid gap-4 lg:grid-cols-2">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Canon worlds</h3>
++              <ul className="mt-3 space-y-2 text-sm">
++                {(board?.worlds || []).map((w) => (
++                  <li key={w.worldId}>
++                    <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[#5a6142]/30 bg-white/80 px-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b3352b]"
++                      aria-label={`Open route for ${WORLD_LABELS[w.worldId] || w.worldId}`}
++                      onClick={() => { setWorldId(w.worldId); setRoom('route'); }}>
++                      <strong>{WORLD_LABELS[w.worldId] || w.worldId}</strong>
++                      <span>{w.completed} of {w.total} stages · {w.percent}% of stages
++                        {w.expeditionComplete ? ' · expedition complete' : ''}</span>
++                    </button>
++                  </li>
++                ))}
++              </ul>
++              <div className="mt-4 flex flex-wrap gap-2">
++                <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportJournal()}>
++                  Export journal JSON
++                </button>
++                <button type="button" className={btn} disabled={busy === 'import'} onClick={() => importRef.current?.click()}>
++                  Import journal export
++                </button>
++                <input ref={importRef} type="file" accept="application/json,.json"
++                  aria-label="Import field journal export file" className="sr-only"
++                  onChange={(e) => {
++                    const file = e.target.files?.[0];
++                    e.target.value = '';
++                    if (file) void importJournal(file);
++                  }} />
++              </div>
++              <p className="mt-2 text-xs leading-5 text-[#5a6142]">
++                Export: stages, entries, finds, roster, photo metadata. Photo images excluded;
++                import dedupes and grants no XP.
++              </p>
++            </div>
++            <section aria-label="Base camp almanac preserved" className="min-w-0 rounded-3xl border border-[#5a6142]/35 bg-[#23281b] p-3 text-stone-100 sm:p-4">
++              <h3 className="font-serif text-2xl text-[#fbf6e9]">Base camp almanac — preserved</h3>
++              <p className="mb-3 mt-1 text-sm leading-6 text-stone-300">
++                Real sunrise/sunset lookup for named base camps with coordinates shown by the
++                panel. This is reference data for Earth camps, not weather or position for
++                canon-world stages; if the lookup does not answer, the panel says so.
++              </p>
++              <BaseCampAlmanac />
++            </section>
++          </div>
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#5a6142]/40 bg-[#fbf6e9] px-4 py-3">
++        <p className="max-w-3xl text-sm font-semibold leading-6">{nextStep}</p>
++        <nav aria-label="Field Journal ecosystem" className="flex flex-wrap gap-2 text-sm">
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#5a6142]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/atlas">
++            Places in Atlas / Earth · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#5a6142]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/photography">
++            Photos in Darkroom / Photography · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#5a6142]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/marketplace">
++            Finds in Marketplace · selling not open
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#5a6142]/45 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/message">
++            Party chat in Messages · link only
++          </Link>
++        </nav>
++      </div>
++      {board && (
++        <details className="mt-3 rounded-xl border border-[#5a6142]/35 bg-[#fbf6e9]/80 p-3 text-sm leading-6">
++          <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this journal</summary>
++          <p className="mt-2">{board.basis}</p>
++        </details>
++      )}
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/expedition-field-journal-board.test.tsx b/concord-frontend/tests/expedition-field-journal-board.test.tsx
+new file mode 100644
+index 0000000000..ea42bda937
+--- /dev/null
++++ b/concord-frontend/tests/expedition-field-journal-board.test.tsx
+@@ -0,0 +1,130 @@
++/**
++ * The Field Journal board: schematic route honesty, stage percent
++ * basis, stamp-after-save, finds selling-not-open, party aggregate
++ * without presence, no concept inventions.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
++    React.createElement('a', { href, className }, children),
++}));
++vi.mock('@/components/expedition-journal/StageCard', () => ({
++  StageCard: ({ stage }: { stage: { title: string } }) => <div>StageCard {stage.title}</div>,
++}));
++vi.mock('@/components/expedition-journal/BaseCampAlmanac', () => ({
++  BaseCampAlmanac: () => <div>BaseCampAlmanac preserved</div>,
++}));
++vi.mock('@/components/expedition-journal/ExpeditionSummary', () => ({
++  ExpeditionSummary: () => <div>ExpeditionSummary preserved</div>,
++}));
++
++import { FieldJournalBoard } from '@/components/expedition-journal/FieldJournalBoard';
++
++const stages = [
++  { id: 'arrive', title: 'Jack in', objective: 'Enter the Cyber world net interface.', xp: 25, done: true, completedAt: '2026-12-24T12:00:00.000Z' },
++  { id: 'infiltrate', title: 'Breach the grid', objective: 'Bypass one ICE layer.', xp: 55, done: false, completedAt: null },
++  { id: 'record', title: 'Wipe the trail / log', objective: 'Write your run report.', xp: 35, done: false, completedAt: null },
++];
++const world = { worldId: 'cyber', stages, completed: 1, total: 3, percent: 33, expeditionComplete: false };
++const board = {
++  basis: 'Authored canon-world stages are objectives, not days. Percent basis is completed stages / total authored stages. The route drawing is schematic: no distance, elevation, weather, or coordinates are recorded or claimed.',
++  percentBasis: 'completed stages / total authored stages',
++  worldId: 'cyber', worldLabel: 'Cyber', world,
++  worlds: [world, { worldId: 'fantasy', stages: [], completed: 0, total: 4, percent: 0, expeditionComplete: false }],
++  nextStage: stages[1],
++  counts: {
++    worlds: 6, completedWorlds: 0, totalStages: 23, completedStages: 1, remainingStages: 22,
++    entries: 1, photos: 0, finds: 1, party: 2, badges: 0,
++  },
++  partyByRole: { scout: 1, carrier: 1 }, xp: 25, level: 1, overallPercent: 4,
++};
++const entries = [{
++  id: 'e1', worldId: 'cyber', stageId: 'arrive', text: 'TEST jacked in clean.',
++  mood: 'steady', createdAt: '2026-12-24T12:00:00.000Z',
++}];
++const finds = [{
++  id: 'f1', worldId: 'cyber', stageId: 'arrive', name: 'TEST weathered marker',
++  note: 'By the relay.', dtuId: null, createdAt: '2026-12-24T12:00:00.000Z',
++}];
++const members = [
++  { id: 'm1', name: 'TEST Mara', role: 'scout', note: 'Reads weather', createdAt: '2026-12-24T12:00:00.000Z' },
++  { id: 'm2', name: 'TEST Jo', role: 'carrier', note: null, createdAt: '2026-12-24T12:00:00.000Z' },
++];
++
++function install(over: Record<string, unknown> = {}) {
++  lensRunMock.mockImplementation(async (spec: { action: string }) => {
++    const ok = (result: unknown) => ({ data: { ok: true, result, error: null } });
++    switch (spec.action) {
++      case 'field-board': return ok(over.board || board);
++      case 'entry-list': return ok({ entries: over.entries ?? entries, count: 1 });
++      case 'photo-list': return ok({ photos: [], count: 0 });
++      case 'find-list': return ok({ finds: over.finds ?? finds, count: 1, total: 1 });
++      case 'party-list': return ok({ members: over.members ?? members, count: 2, total: 2, byRole: { scout: 1, carrier: 1 } });
++      case 'summary': return ok({ worlds: [world], totalStages: 23, completedStages: 1, overallPercent: 4, completedWorlds: 0, totalWorlds: 6, xp: 25, level: 1, badgeCount: 0, entryCount: 1, photoCount: 0 });
++      case 'rewards': return ok({ xp: 25, level: 1, badges: [], log: [] });
++      default: return ok({});
++    }
++  });
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('FieldJournalBoard', () => {
++  it('route schematic honesty, counts reconcile, next objective, sole red stamp', async () => {
++    install();
++    render(<FieldJournalBoard />);
++    await screen.findByText(/1 of 23 stages stamped \(4%\) = 1 completed \+ 22 remaining/);
++    expect(screen.getByText(/Schematic route over illustrative contours — not a surveyed map/)).toBeTruthy();
++    expect(screen.getByText(/Stage XP profile — authored rewards, not elevation/)).toBeTruthy();
++    expect(screen.getAllByText(/Breach the grid/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/Stamp appears only after the entry is saved/)).toBeTruthy();
++    expect(screen.queryByText(/Day 7 of 14|Kestrel Ridge|53\.6 km|1,240 m|Mara.*online|48% complete/)).toBeNull();
++    const stamp = screen.getByRole('button', { name: 'Stamp entry' });
++    expect(stamp.className).toContain('bg-[#b3352b]');
++    expect(screen.getByText(/TEST weathered marker/)).toBeTruthy();
++    expect(screen.getByText(/scouts/)).toBeTruthy();
++  });
++
++  it('days entries stamped, finds selling not open, party aggregate no presence, map preserved', async () => {
++    install();
++    render(<FieldJournalBoard />);
++    await screen.findByText(/1 of 23 stages stamped/);
++    fireEvent.click(screen.getByRole('tab', { name: 'Days' }));
++    await screen.findByText(/TEST jacked in clean/);
++    expect(screen.getByText(/no “Day N of M” is claimed/)).toBeTruthy();
++    expect(screen.getByText(/Stage cards — preserved/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('tab', { name: 'Finds' }));
++    await screen.findByText(/Marketplace selling is not open yet/);
++    expect(screen.getAllByText(/TEST weathered marker/).length).toBeGreaterThan(0);
++    fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
++    await screen.findByText(/Role counts sum to 2 of 2/);
++    expect(screen.getByText(/Presence is not tracked — no online/)).toBeTruthy();
++    expect(screen.getByText('ExpeditionSummary preserved')).toBeTruthy();
++    fireEvent.click(screen.getByRole('tab', { name: 'Map' }));
++    await screen.findByText('BaseCampAlmanac preserved');
++    expect(screen.getByText(/Photo images excluded/)).toBeTruthy();
++  });
++
++  it('empty journal invents no entries, finds, or party', async () => {
++    install({
++      board: {
++        ...board, nextStage: stages[0],
++        world: { ...world, completed: 0, percent: 0, stages: stages.map((s) => ({ ...s, done: false, completedAt: null })) },
++        counts: { ...board.counts, completedStages: 0, remainingStages: 23, entries: 0, finds: 0, party: 0 },
++        xp: 0, overallPercent: 0,
++      },
++      entries: [], finds: [], members: [],
++    });
++    render(<FieldJournalBoard />);
++    await screen.findByText(/0 of 23 stages stamped \(0%\)/);
++    expect(screen.getByText(/No finds recorded yet/)).toBeTruthy();
++    expect(screen.getByText(/No roster recorded yet — solo journal/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('tab', { name: 'Days' }));
++    await screen.findByText(/No stamped entries yet/);
++  });
++});
+diff --git a/concord-frontend/tests/expedition-journal-lens-states.test.tsx b/concord-frontend/tests/expedition-journal-lens-states.test.tsx
+index f7070bed98..8f09c6783f 100644
+--- a/concord-frontend/tests/expedition-journal-lens-states.test.tsx
++++ b/concord-frontend/tests/expedition-journal-lens-states.test.tsx
+@@ -1,194 +1,126 @@
+ /**
+- * /lenses/expedition-journal — four-UX-state contract + a11y.
++ * /lenses/expedition-journal — Field Journal page contract.
+  *
+- * Pins that the Expedition Journal lens renders genuine
+- * loading / error (with a working Retry) / empty / populated states against the
+- * real macro surface (lensRun('expedition-journal', …) → POST /api/lens/run),
+- * plus a11y (loading is role=status, error is role=alert, the view + world
+- * selectors are role=tab with aria-selected).
+- *
+- * No fabricated data: every state is driven by a mocked lensRun standing in for
+- * the real backend, exactly the shape server/domains/expedition-journal.js
+- * returns. The headless shell + the auxiliary cross-lens panels are stubbed so
+- * the test stays on the page's own state machine.
++ * Rooms once (Route · Days · Finds · Party · Map), world selector
++ * with stage counts, loading / error / empty / populated states
++ * against the field-board macro surface, preserved panels mounted
++ * (StageCards in Days, ExpeditionSummary in Party, BaseCampAlmanac
++ * in Map). No fabricated data: mocked lensRun returns the shapes
++ * server/domains/expedition-journal.js returns.
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act } from '@testing-library/react';
++import { render, screen, fireEvent } from '@testing-library/react';
+ import React from 'react';
+ 
+-// ── lensRun mock — the page's single backend channel ────────────────────────
+-const lensRun = vi.fn();
+-vi.mock('@/lib/api/client', () => ({
+-  lensRun: (...args: unknown[]) => lensRun(...args),
+-}));
+-
+-// ── headless shell + auxiliary panels: render-only stubs ────────────────────
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
++vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+ vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
++  LensShell: ({ children }: React.PropsWithChildren) =>
++    React.createElement(React.Fragment, null, children),
+ }));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+ vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+ vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
+-vi.mock('@/components/expedition-journal/BaseCampAlmanac', () => ({ BaseCampAlmanac: () => null }));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'tester' } }) }));
+-
+-vi.mock('lucide-react', async (importOriginal) => {
+-  const actual = await importOriginal<Record<string, unknown>>();
+-  const make = (name: string) => {
+-    const Icon = React.forwardRef<SVGSVGElement, Record<string, unknown>>((props, ref) =>
+-      React.createElement('span', { 'data-testid': `icon-${name}`, ref, ...props }));
+-    Icon.displayName = name;
+-    return Icon;
+-  };
+-  return new Proxy(actual, {
+-    get: (target, prop: string) => (prop in target ? make(prop) : (target as Record<string, unknown>)[prop]),
+-  });
+-});
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
++    React.createElement('a', { href, className }, children),
++}));
++vi.mock('@/components/expedition-journal/StageCard', () => ({
++  StageCard: ({ stage }: { stage: { title: string } }) => <div>StageCard {stage.title}</div>,
++}));
++vi.mock('@/components/expedition-journal/BaseCampAlmanac', () => ({
++  BaseCampAlmanac: () => <div>BaseCampAlmanac preserved</div>,
++}));
++vi.mock('@/components/expedition-journal/ExpeditionSummary', () => ({
++  ExpeditionSummary: () => <div>ExpeditionSummary preserved</div>,
++}));
+ 
+-// Import AFTER mocks are registered.
+ import ExpeditionJournalPage from '@/app/lenses/expedition-journal/page';
+ 
+-// lensRun returns an axios-shaped { data: { ok, result } }.
+-function reply(result: Record<string, unknown>, ok = true) {
+-  return Promise.resolve({ data: { ok, result } });
+-}
+-
+-const WORLDS = [
+-  { worldId: 'cyber', stageCount: 2, stages: [
+-    { id: 'arrive', title: 'Jack in', objective: 'Enter the net.', xp: 25 },
+-    { id: 'record', title: 'Log', objective: 'Write your run report.', xp: 35 },
+-  ] },
+-  { worldId: 'fantasy', stageCount: 1, stages: [
+-    { id: 'arrive', title: 'Enter the realm', objective: 'Step through the gate.', xp: 25 },
+-  ] },
++const stages = [
++  { id: 'arrive', title: 'Make landfall', objective: 'Reach Concordia Hub and register at the gate.', xp: 25, done: false, completedAt: null },
++  { id: 'commune', title: 'Commune with Concordia', objective: 'Speak with the goddess at the central spire.', xp: 40, done: false, completedAt: null },
++  { id: 'record', title: 'Log the founding', objective: 'Write a journal entry on what you found.', xp: 35, done: false, completedAt: null },
+ ];
+-
+-const PROGRESS = {
+-  worldId: 'cyber',
+-  stages: [
+-    { id: 'arrive', title: 'Jack in', objective: 'Enter the net.', xp: 25, done: true, completedAt: '2026-06-27T00:00:00Z' },
+-    { id: 'record', title: 'Log', objective: 'Write your run report.', xp: 35, done: false, completedAt: null },
+-  ],
+-  completed: 1, total: 2, percent: 50, expeditionComplete: false,
++const world = {
++  worldId: 'concordia-hub', stages, completed: 0, total: 3, percent: 0, expeditionComplete: false,
+ };
+-
+-const SUMMARY = {
+-  worlds: [{ worldId: 'cyber', stages: [], completed: 1, total: 2, percent: 50, expeditionComplete: false }],
+-  totalStages: 3, completedStages: 1, overallPercent: 33,
+-  completedWorlds: 0, totalWorlds: 2, xp: 25, level: 1, badgeCount: 0,
+-  entryCount: 0, photoCount: 0,
++const board = {
++  basis: 'Authored canon-world stages are objectives, not days. Percent basis is completed stages / total authored stages. The route drawing is schematic: no distance, elevation, weather, or coordinates are recorded or claimed.',
++  percentBasis: 'completed stages / total authored stages',
++  worldId: 'concordia-hub', worldLabel: 'Concordia Hub', world,
++  worlds: [world],
++  nextStage: stages[0],
++  counts: {
++    worlds: 6, completedWorlds: 0, totalStages: 23, completedStages: 0, remainingStages: 23,
++    entries: 0, photos: 0, finds: 0, party: 0, badges: 0,
++  },
++  partyByRole: {}, xp: 0, level: 1, overallPercent: 0,
+ };
+ 
+-beforeEach(() => { lensRun.mockReset(); });
+-
+-describe('expedition-journal lens — four UX states + a11y', () => {
+-  it('LOADING: shows a role=status indicator while the world catalog is in flight', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) => {
+-      if (name === 'worlds') return new Promise(() => {}); // never resolves
+-      return reply({});
+-    });
+-    const { getByText, container } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(getByText(/Loading expeditions/i)).toBeInTheDocument());
+-    expect(container.querySelector('[role="status"]')).toBeTruthy();
+-    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+-  });
+-
+-  it('ERROR: a failed worlds load shows role=alert + a working Retry that re-fetches', async () => {
+-    let fail = true;
+-    lensRun.mockImplementation((_d: string, name: string) => {
+-      if (name === 'worlds') {
+-        if (fail) return Promise.reject(new Error('network down'));
+-        return reply({ worlds: WORLDS });
+-      }
+-      if (name === 'progress') return reply(PROGRESS);
+-      if (name === 'summary') return reply(SUMMARY);
+-      if (name === 'rewards') return reply({ badges: [] });
+-      return reply({});
+-    });
+-    const { getByText, getByRole, container } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/expedition service/i)).toBeInTheDocument();
+-
+-    const before = lensRun.mock.calls.filter((c) => c[1] === 'worlds').length;
+-    fail = false;
+-    await act(async () => { fireEvent.click(getByText('Retry')); });
+-    await waitFor(() =>
+-      expect(lensRun.mock.calls.filter((c) => c[1] === 'worlds').length).toBeGreaterThan(before));
+-    // recovers to populated — the Cyber world tab is now reachable
+-    await waitFor(() => expect(getByRole('tab', { name: /Cyber/i })).toBeInTheDocument());
+-  });
+-
+-  it('ERROR (ok:false): a backend error surfaces the returned message', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) =>
+-      name === 'worlds' ? Promise.resolve({ data: { ok: false, error: 'expeditions offline' } }) : reply({}));
+-    const { getByText, container } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/expeditions offline/i)).toBeInTheDocument();
++function installOk() {
++  lensRunMock.mockImplementation(async (spec: { action: string }) => {
++    const ok = (result: unknown) => ({ data: { ok: true, result, error: null } });
++    switch (spec.action) {
++      case 'field-board': return ok(board);
++      case 'entry-list': return ok({ entries: [], count: 0 });
++      case 'photo-list': return ok({ photos: [], count: 0 });
++      case 'find-list': return ok({ finds: [], count: 0, total: 0 });
++      case 'party-list': return ok({ members: [], count: 0, total: 0, byRole: {} });
++      case 'summary': return ok({
++        worlds: [world], totalStages: 23, completedStages: 0, overallPercent: 0,
++        completedWorlds: 0, totalWorlds: 6, xp: 0, level: 1, badgeCount: 0, entryCount: 0, photoCount: 0,
++      });
++      case 'rewards': return ok({ xp: 0, level: 1, badges: [], log: [] });
++      default: return ok({});
++    }
+   });
++}
+ 
+-  it('EMPTY: shows the honest no-expeditions CTA when the catalog is empty', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) =>
+-      name === 'worlds' ? reply({ worlds: [] }) : reply({}));
+-    const { getByText } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(getByText(/No expeditions to chart yet/i)).toBeInTheDocument());
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('expedition-journal Field Journal page', () => {
++  it('POPULATED/EMPTY: rooms once, world selector counts, honest empty journal', async () => {
++    installOk();
++    render(<ExpeditionJournalPage />);
++    await screen.findByText('The Field Journal');
++    const rooms = screen.getByRole('tablist', { name: 'Field Journal rooms' });
++    expect(Array.from(rooms.querySelectorAll('[role="tab"]')).map((t) => t.textContent))
++      .toEqual(['Route', 'Days', 'Finds', 'Party', 'Map']);
++    await screen.findByText(/0 of 23 stages stamped \(0%\) = 0 completed \+ 23 remaining/);
++    expect(screen.getByRole('tab', { name: /Concordia Hub, 0 of 3 stages complete/ })).toBeTruthy();
++    expect(screen.getByText(/No finds recorded yet/)).toBeTruthy();
++    expect(screen.getByText(/solo journal until you add party rows/)).toBeTruthy();
++    expect(screen.queryByText(/Day 7 of 14|Kestrel|53\.6 km/)).toBeNull();
+   });
+ 
+-  it('POPULATED: renders world tabs + per-stage progress from real macro data', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) => {
+-      if (name === 'worlds') return reply({ worlds: WORLDS });
+-      if (name === 'progress') return reply(PROGRESS);
+-      if (name === 'summary') return reply(SUMMARY);
+-      if (name === 'rewards') return reply({ badges: [] });
+-      return reply({});
+-    });
+-    const { getByText, getByRole, getAllByText } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(getByRole('tab', { name: /Cyber/i })).toBeInTheDocument());
+-    // world tabs
+-    expect(getByRole('tab', { name: /Fantasy/i })).toBeInTheDocument();
+-    // per-world header from progress macro
+-    await waitFor(() => expect(getByText(/1\/2 stages complete/)).toBeInTheDocument());
+-    // stage cards rendered
+-    expect(getByText('Jack in')).toBeInTheDocument();
+-    expect(getAllByText(/\+25 XP/).length).toBeGreaterThan(0);
+-    // the worlds macro was actually called
+-    expect(lensRun.mock.calls.some((c) => c[1] === 'worlds')).toBe(true);
+-    expect(lensRun.mock.calls.some((c) => c[1] === 'progress')).toBe(true);
++  it('preserved panels mount in Days, Party, and Map', async () => {
++    installOk();
++    render(<ExpeditionJournalPage />);
++    await screen.findByText(/0 of 23 stages stamped/);
++    fireEvent.click(screen.getByRole('tab', { name: 'Days' }));
++    await screen.findByText(/No stamped entries yet/);
++    expect(screen.getByText('StageCard Make landfall')).toBeTruthy();
++    fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
++    await screen.findByText('ExpeditionSummary preserved');
++    fireEvent.click(screen.getByRole('tab', { name: 'Map' }));
++    await screen.findByText('BaseCampAlmanac preserved');
++    expect(screen.getByRole('button', { name: 'Export journal JSON' })).toBeTruthy();
+   });
+ 
+-  it('a11y: view + world selectors are role=tab with aria-selected', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) => {
+-      if (name === 'worlds') return reply({ worlds: WORLDS });
+-      if (name === 'progress') return reply(PROGRESS);
+-      if (name === 'summary') return reply(SUMMARY);
+-      if (name === 'rewards') return reply({ badges: [] });
+-      return reply({});
+-    });
+-    const { container, getByRole } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(getByRole('tablist', { name: /Canon worlds/i })).toBeInTheDocument());
+-    const tabs = container.querySelectorAll('[role="tab"]');
+-    expect(tabs.length).toBeGreaterThanOrEqual(2); // ≥2 world tabs
+-    // exactly one current view button in the frame nav
+-    const currentViews = Array.from(container.querySelectorAll('nav[aria-label="Expedition journal views"] [aria-current="page"]'));
+-    expect(currentViews.length).toBe(1);
++  it('ERROR: failed records show a plain alert and invent no counts', async () => {
++    lensRunMock.mockRejectedValue(new Error('down'));
++    render(<ExpeditionJournalPage />);
++    await screen.findByRole('alert');
++    expect(screen.getByText(/nothing invented is shown/)).toBeTruthy();
++    expect(screen.getByText('Journal counts unavailable')).toBeTruthy();
+   });
+ 
+-  it('SUMMARY tab toggles to the cross-world rollup', async () => {
+-    lensRun.mockImplementation((_d: string, name: string) => {
+-      if (name === 'worlds') return reply({ worlds: WORLDS });
+-      if (name === 'progress') return reply(PROGRESS);
+-      if (name === 'summary') return reply(SUMMARY);
+-      if (name === 'rewards') return reply({ badges: [] });
+-      return reply({});
+-    });
+-    const { getByRole } = render(<ExpeditionJournalPage />);
+-    await waitFor(() => expect(getByRole('tab', { name: /Cyber/i })).toBeInTheDocument());
+-    await act(async () => { fireEvent.click(getByRole('button', { name: /Cross-world summary/i })); });
+-    // ExpeditionSummary mounts with real summary data — it requests the summary macro
+-    expect(lensRun.mock.calls.some((c) => c[1] === 'summary')).toBe(true);
++  it('LOADING: reading state is announced before records arrive', async () => {
++    lensRunMock.mockImplementation(() => new Promise(() => {}));
++    render(<ExpeditionJournalPage />);
++    expect(await screen.findByText(/Reading the journal/)).toBeTruthy();
++    expect(screen.getByText('The Field Journal')).toBeTruthy();
+   });
+ });
+diff --git a/docs/lens-dossiers/expedition-journal.md b/docs/lens-dossiers/expedition-journal.md
+index d02c77082a..b95a372c8e 100644
+--- a/docs/lens-dossiers/expedition-journal.md
++++ b/docs/lens-dossiers/expedition-journal.md
+@@ -1,155 +1,156 @@
+-# Expedition Journal — lens dossier
++# Lens dossier — Expedition Journal (The Field Journal)
++
++Approved look: The Field Journal, Expedition A picked 2026-12-22,
++approved Ramaj 2026-12-22 12:56 ET
++(`~/workspace/lens-redesign/expedition-journal/APPROVED-LOOK.md`,
++`concept-fieldjournal.webp`). Rooms: Route · Days · Finds · Party ·
++Map. Sole route-red primary action: **Stamp entry**. Money off;
++Marketplace selling not open.
+ 
+ ## 1. Purpose
+ 
+-Server-backed expedition progress across the six canon Concordia worlds:
+-per-world stage lists (23 stages), journal entries and screenshots pinned
+-to stages, XP and badge accrual, and a cross-world summary. It is the
+-game-progression journal for Concordia played from the browser — the
+-place a member records what they did in each world and proves it with
+-entries and photos.
++Expedition Journal is the weatherproof notebook for canon-world
++expeditions: authored stage objectives per world, stamped journal
++entries, recorded finds and photos, a party roster by role, XP and
++badges as authored game rewards. Its first job is not to invent:
++stages are objectives, not days; the route drawing is schematic over
++illustrative contours; no distance, elevation, weather, coordinates,
++place names, or party presence are recorded or claimed. Percent
++basis everywhere is completed stages / total authored stages. The
++shell Simulated banner (manifest SIM_GRADE_A) stays: canon
++expeditions are simulated, stage progress and entries are the user's
++own server records, the base-camp almanac is real sunrise-sunset data.
+ 
+ ## 2. Layout map
+ 
+-- Header: "Simulated" data-tier pill + the full data-tier line; lens
+-  actions (share, export, overflow).
+-- View tabs: **World expeditions** (the per-world journal) and
+-  **Cross-world summary** (totals, badges, rewards).
+-- World tab row: six worlds — Concordia Hub · Concord-Link Frontier ·
+-  Cyber · Fantasy · Lattice Crucible · Sovereign Ruins (a sideways
+-  scroll row at phone width).
+-- World panel: world name, stages-complete count, progress bar; one
+-  StageCard per stage — stage title, +XP, objective, **Mark complete**,
+-  and an "Open journal & screenshots" expander holding the entry list,
+-  the add-entry form (text + mood), the photo strip and the add-photo
+-  form.
+-- Guide rail: Recent Activity feed, Quick Capture, Ask (the lens
+-  assistant), Export.
+-
+-## 3. Data
+-
+-- Server domain `expedition-journal` (11 macros: worlds · progress ·
+-  mark-stage · entry-add · entry-list · entry-delete · photo-add ·
+-  photo-list · photo-delete · summary · rewards).
+-- Stage canon is static in the domain file (WORLD_STAGES): Hub 3 stages,
+-  the other five worlds 4 each — 23 total.
+-- Per-user journal state is in-memory on the server
+-  (`globalThis._concordSTATE.expeditionJournalLens`, Maps keyed by
+-  userId): completed stages, entries, photos, XP per world.
+-- Saves out of the lens ride shared surfaces: Save-as-DTU (the almanac
+-  panel's dataset save), the shared exporter (Guide → Export), and the
+-  shared Binder (dtus domain) where saved DTUs land as cards.
++- **Route** — world selector chips with completed/total per world,
++  schematic route SVG (completed solid red + stamped date, next
++  objective ring, planned dashed, legend, illustrative-contour
++  caption), Stage XP profile labelled authored rewards not
++  elevation, stage list with objective/status/XP. Right rail: next
++  objective, today's entry draft + mood + computed word count, sole
++  red Stamp entry, Stamp stage complete, latest stamped entry box,
++  Finds preview, Party by-role preview.
++- **Days** — stamped entries grouped by save date with search,
++  File to Docs per entry, remove arm/confirm; preserved StageCards
++  per stage (mark/entry/photo substrate) below. No "Day N of M".
++- **Finds** — recorded finds with world/stage/date, DTU id recorded
++  not verified, selling-not-open banner, search, remove arm/confirm;
++  photos grid with caption/world/stage/date; record-a-find form.
++- **Party** — roster rows aggregated by role with counts summing to
++  roster total, search, add/remove; presence not tracked, no online
++  counts; preserved ExpeditionSummary (XP/level/badges/per-world).
++- **Map** — schematic route again at map scale, canon worlds list
++  with stage percent, export/import, preserved BaseCampAlmanac with
++  framing that Earth-camp sunrise data is not canon-stage weather or
++  position.
++- Header equation: completed of total stages stamped (percent) =
++  completed + remaining, worlds complete, entries/photos/finds/
++  party/XP/level/badges counts. Next-step bar names next objective
++  with percent basis. Ecosystem link-only: Atlas/Earth places,
++  Darkroom/Photography photos, Marketplace finds selling not open,
++  Messages party chat.
++
++## 3. Data and substrate
++
++- Existing domain `server/domains/expedition-journal.js`: six canon
++  worlds, 23 authored stages with objectives + XP, per-user progress,
++  entries, photos, rewards (XP/badges/log), summary. Macros worlds/
++  progress/mark-stage/entry-add/list/delete/photo-add/list/delete/
++  rewards/summary preserved.
++- Additions: `field-board` aggregate (basis, percentBasis, world +
++  worlds views, nextStage first incomplete, counts reconciling,
++  partyByRole, XP/level), `find-add/list/delete`, `party-add/list/
++  delete` (roles scout/carrier/medic/guide/cook/other, dedupe
++  name+role, search with count/total), `journal-export/import`
++  (kind `concord-expedition-field-journal`; progress/entries/finds/
++  party/photo metadata; photo images excluded; import dedupes,
++  restores stage state, grants no XP, wrong kind refused),
++  `entry-to-docs` (Docs dispatch, dedupe by title, blocks carry
++  stamp/mood/text/basis). Basis added to mark-stage/rewards/summary;
++  entry-add returns stamp note; photo-add validates stage.
++- Honesty fix: XP once per stage ever (`awardedStages`); unmark does
++  not refund, re-mark grants none — previously farmable, existing
++  macro test updated to pin no-farm. Badges historical awards;
++  expeditionComplete is current state. Level = 1 + floor(XP/200)
++  stated.
++- Preserved mounted: StageCard (Days), ExpeditionSummary (Party),
++  BaseCampAlmanac (Map, polar-status behaviour untouched). Room
++  hotkeys 1–5 supersede ]/S cycling; worlds one click in selector.
++- Unsurfaced, named: no Concordia geography/coordinates/weather
++  substrate; no party presence/invite/chat substrate (Messages
++  link-only); DTU ownership not verified for finds; Marketplace
++  listing/selling not open; Atlas/Darkroom transfers link-only.
+ 
+ ## 4. Core actions
+ 
+-- **World list + Hub stage list — WORKING.** All six worlds enumerate;
+-  the Hub's 3 stages load with objectives and XP. (Re-walk 2026-12-02,
+-  two methods; 390px leg 2026-12-02.)
+-- **Other worlds' stage lists — FAILING at walk time, repaired in
+-  Batch 1.** The progress read resolved without the selected world key
+-  and defaulted to the Hub; the page's own worldId guard refused the
+-  mismatched response ("Could not load this world's stages."), first
+-  attempt and retry, 3 of 23 stages reachable. Root: the domain's
+-  registration shim read call fields from one dispatch envelope shape
+-  only. Fixed by envelope-agnostic extraction
+-  (`server/domains/expedition-journal.js`); gate:
+-  expedition-journal-envelope tests 17/17 patched (9 fail pristine),
+-  existing suites 35/35.
+-- **Mark stage complete — FAILING at walk time, repaired in Batch 1.**
+-  Refused 400 "unknown world:" (empty world key) on both sittings'
+-  attempts; nothing persisted. Same root and cure as above.
+-- **Add journal entry — FAILING at walk time, repaired in Batch 1.**
+-  Same refusal on the entry form's save; journal stayed at 0. Same root
+-  and cure.
+-- **Entry/photo lists, entry delete, photo add/delete — NOT EXERCISED
+-  live** (blocked behind the write failure at walk time; they share the
+-  repaired dispatch path and the domain suites cover them in-process).
+-- **Cross-world summary + rewards — WORKING.** Totals render; the gate
+-  checkpoint (Checkpoint 5) shows the "Simulated" pill and the full
+-  data-tier line verbatim.
+-- **Quick Capture — WORKING.** A capture saves and appears in Export.
+-- **Export — WORKING.** The export file carried the session's 3
+-  captures. (See Known gaps for the almanac-DTU admission texture.)
+-- **Save-as-DTU (almanac) — WORKING.** The save dialog shows the new
+-  DTU's id at save; the card is findable in the Binder by title.
+-- **Binder exact-ID search — FAILING at walk time, repaired in
+-  Batch 1.** shelf-browse matched title/text/tags but never the card's
+-  own id, so the id the surface hands the user at save returned "No
+-  cards match". Fixed in `server/domains/dtus-binder.js` (the id is an
+-  exact-match key inside the existing scope/shelf filters); gate:
+-  dtus-binder-id-search tests 4/4 patched (ID case fails pristine).
+-- **Ask the assistant — FAILING (genus, not repaired here).** Two
+-  empty-answer fallbacks in one thread; three mutually inconsistent
+-  DTU counts across sittings (75 vs 5 vs 1) — the split-store
+-  wrong-count genus. See Known gaps.
+-- **Recent Activity — PARTIAL at walk time, repaired in Batch 1.**
+-  Successful actions appear, but failed writes were recorded nowhere:
+-  the lens-run route recorded activity only for successful runs. The
+-  recorder now also records failed write-shaped runs, named with
+-  their refusal (`server/server.js` + `lensActivityMessage` in
+-  `server/lib/lens-activity-labels.js`); gate: lens-activity-failure
+-  tests 5/5 patched (absent pristine), server.js syntax-checked; the
+-  live row is Review 2's post-ship re-walk leg.
+-
+-## 5. Check specs
+-
+-- `server/tests/expedition-journal-envelope.test.js` — drives the
+-  domain through five dispatch envelope shapes × progress / mark-stage
+-  / entry-add, plus fail-closed controls (keyless and unknown-world
+-  writes still refuse, naming the world when one was supplied).
+-- `server/tests/expedition-journal-seam.test.js` +
+-  `expedition-journal-domain-macros.test.js` +
+-  `expedition-journal-domain-parity.test.js` — the standing suites
+-  (worlds enumeration 6/23, per-world persistence, XP accrual).
+-- `server/tests/dtus-binder-id-search.test.js` — exact-ID find, title
+-  control, no cross-account leak, no-match control.
+-- `server/tests/lens-activity-failure.test.js` — the activity row
+-  message: success composition unchanged, failure naming, truncation.
+-- Live discriminators (Review 2's re-walk, 2026-12-02): entry-add on a
+-  non-Hub stage persists and reads back after reload; mark-stage flips
+-  the stage and the count; a non-Hub world's stage list loads first
+-  attempt; Binder search by the saved DTU's exact id returns the card;
+-  a refused write appears in Recent Activity named with its refusal.
+-
+-## 6. Known gaps
+-
+-- **Ask count inconsistency**: the assistant's DTU counts disagree
+-  across sittings (split-store wrong-count genus); Q1 answers are
+-  grounded, counts are not trustworthy.
+-- **Assistant empty-answer fallback** fired twice in one thread
+-  (genus instance; chat layer, not this lens's domain).
+-- **Export admission texture**: the session's almanac DTU is not among
+-  the exported items while captures are — export draws on the capture
+-  store, not the DTU store.
+-- **Almanac variant instability**: the almanac panel flipped once
+-  mid-session between two presentations (10 world cities vs 8 base
+-  camps, different source lines); both render the polar convention
+-  correctly.
+-- **"Saved as DTU" indicator does not persist** across reload on the
+-  almanac panel.
+-- **Journal state is in-memory** on the server (per-user Maps); a
+-  server restart clears journal progress — no DB persistence today.
+-- **Phone-width control sizes**: at 390px there is no horizontal
+-  overflow, but the world tab buttons (~24px high) and the "Open
+-  journal & screenshots" toggles (~17px) sit under the 40px tap-target
+-  guidance — per-lens layout phase-2 work.
+-- **Recent Activity rows are terse**: "—" + a slug, no timestamps or
+-  action types, and the feed mixes in surfaces the user never visited
+-  this session; it is not yet a per-user action record in form.
++Pick world → read next objective → draft entry → Stamp entry
++(server save, stamp date) → Stamp stage complete (XP once) → Days:
++file stamped entry to Docs, stage-card entries/photos → Finds:
++record find with optional DTU id, view photos → Party: record
++roster rows by role → Map: worlds, almanac, export/import deduped.
++Search narrows entries/finds/party with count-of-total basis.
++Removes arm/confirm naming the record.
++
++## 5. Check specs (honesty pins)
++
++`server/tests/expedition-field-journal-honesty.test.js` (10/10,
++pins-first 0/10): field-board basis stages-not-days, no
++distance/elevation/weather/coordinates, schematic, counts reconcile,
++percentBasis; XP no-farm unmark/re-mark; entry stamp from server
++save, unknown world/stage/empty refused; photo stage validated,
++javascript URL refused, add response omits image; finds DTU recorded
++not verified, selling not open, isolation, delete own only; party
++aggregate by role sums to total, dedupe name+role, bad role refused,
++no "online" in payload, search count/total; summary/rewards basis +
++level formula; export excludes photo image data, import dedupes +
++restores progress without XP, wrong kind refused; entry-to-docs
++stamped text + basis caveats, dedupe by title, other user refused;
++nextStage first incomplete, complete world none. Frontend board +
++page tests pin schematic honesty, counts, sole red stamp, selling
++not open, party aggregate without presence, preserved panels,
++loading/error/empty/populated, rooms once, no concept inventions.
++
++## 6. Known gaps and held items
++
++- Manifest/Home: lens already declared (SIM_GRADE_A, Simulated
++  caption, "in Concordia" breadcrumb); label/tier/icon changes are
++  Claude/Home work, shared files untouched. Concept binary not in
++  branch; include in PR from approved-looks package.
++- Schematic route illustrative only; real Concordia geography would
++  need a coordinates substrate that does not exist here.
++- Preserved panels dark re-skin held; almanac live-answered lookup
++  second walk owed where the sunrise service answers (walk verified
++  presence/framing; panel refuses plainly when unanswered).
++- Party roster does not invite/message/track; finds do not mint,
++  verify, list, or sell; photo images excluded from export.
++- No new font; tests/setup.ts untouched. Money off.
+ 
+ ## 7. Redesign notes
+ 
+-No visual decisions are recorded here — look and feel is the founder's
+-call. Structural notes only:
+-
+-- The stage-list failure presents as a load error ("Could not load
+-  this world's stages.") for what is actually a world-key mismatch;
+-  the surface has no way to say "the answer came back for the wrong
+-  world", which made three walker sittings read it as a loading bug.
+-- The two write paths (entry, stage completion) share one refusal
+-  string with an empty slot ("unknown world:") — the missing field is
+-  not named in the refusal, so a user cannot act on it.
+-- Progress for six worlds lives behind one tab row; the cross-world
+-  summary is a separate view rather than a roll-up of the same cards,
+-  so totals and per-world detail can drift in presentation (the Ask
+-  counts already do).
++Built from the approved concept: waxed olive/cream notebook,
++route-red stamp, schematic topo route, right-rail draft, finds and
++party previews. Concept nits not reproduced: Mara avatar, invented
++duplicated place names, weather chips, 53.6 km / 1,240 m, Day 7 of
++14 at 48%, duplicate Day 3, elevation/distance profile, garbled
++word count, 48 party / online counts, finds for sale. Screenshot
++polish: sparse schematic → contour peaks/forest/river/stage titles;
++exact-final rewalk after polish. Proof: exact-final walk 11/11,
++TEST user field28574965, errors=[]; fresh-load true-390 every room
++overflow 0; server 65/65, 17 suites (field-journal honesty 10 +
++domain macros/parity/envelope/seam); frontend 11/11, 3 files
++(board 3 + lens-states 4 + remainder 4); ESLint 0 errors/1 warning
++(load effect); full typecheck not claimed. Screenshots/critique in
++`~/workspace/expedition-build/`, side-by-side
++`00-concept-vs-build.png`. Not ready until push choice after
++Home/stack clears, Ramaj merge/deploy, independent live second walk
++desktop + fresh-load 390.
++
++## 8. Product Standard classification
++
++Standalone product for someone who never heard of Concord: a field
++journal for authored world expeditions with schematic stage route,
++stamped entries, finds, party roster, and rewards — honest about
++simulation vs records. Classification: **complete first draft, Not
++ready** — real records/guards end to end, counted Docs transfer,
++held items above named for Claude's PR pass.
+diff --git a/docs/lens-handoffs/expedition-handoff.md b/docs/lens-handoffs/expedition-handoff.md
+new file mode 100644
+index 0000000000..f965a561dd
+--- /dev/null
++++ b/docs/lens-handoffs/expedition-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Expedition · The Field Journal (`redesign/expedition`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Expedition
++- GitHub branch: `redesign/expedition` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `cf12474c653ffcdcb7f4648b05d2346e411bdbe0`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/expedition-journal/APPROVED-LOOK.md`
++- Concept picture: `concept-fieldjournal.webp` in `~/workspace/lens-redesign/expedition-journal/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/expedition-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/expedition-journal/page.tsx` (M)
++- `concord-frontend/components/expedition-journal/FieldJournalBoard.tsx` (A)
++- `concord-frontend/tests/expedition-field-journal-board.test.tsx` (A)
++- `concord-frontend/tests/expedition-journal-lens-states.test.tsx` (M)
++- `docs/lens-dossiers/expedition-journal.md` (M)
++- `server/domains/expedition-journal.js` (M)
++- `server/tests/expedition-field-journal-honesty.test.js` (A)
++- `server/tests/expedition-journal-domain-macros.test.js` (M)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/expedition-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Expedition — The Field Journal (2026-12-24)
++- Branch `local/expedition-held-20261224`, head `cf12474c653ffcdcb7f4648b05d2346e411bdbe0`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- Approved The Field Journal Ramaj 2026-12-22 12:56 ET. Rooms Route · Days · Finds · Party · Map. 8 files: expedition-journal page thin shell (room hotkeys 1–5 supersede ]/S, DepthBadge/CrossLensRecents preserved), `FieldJournalBoard.tsx` 867 lines (StageCards preserved Days, ExpeditionSummary Party, BaseCampAlmanac Map), board test (3), lens-states test rewritten to Field Journal contract (4: rooms once/empty/preserved/error/loading), domain additions, honesty test (10 pins, pins-first 0/10), existing macro test XP assertion updated, dossier rewritten 8 sections. No shared menu/top/Home/manifest; no new font; money off, Marketplace selling not open.
++- Substrate: six canon worlds, 23 authored stages objectives+XP, per-user progress/entries/photos/rewards/summary preserved. Additions field-board aggregate (basis/percentBasis/nextStage/counts reconcile/partyByRole), find-add/list/delete, party-add/list/delete (roles, dedupe name+role, search count/total), journal-export/import (photo images excluded metadata only, dedupe, progress restored without XP, wrong kind refused), entry-to-docs dedupe; basis on mark-stage/rewards/summary, entry stamp note, photo stage validation. Honesty fix: XP once per stage ever — unmark/re-mark previously farmed XP (existing test documented it), now pinned no-farm; badges historical, expeditionComplete current; level formula stated. Unsurfaced named: no geography/coordinates/weather substrate, no party presence/invite/chat, DTU ownership not verified, Atlas/Darkroom/Marketplace/Messages link-only.
++- Honesty: stages objectives not days, percent = completed stages / total authored stages printed (walked 1 of 23 = 4% = 1 + 22), schematic route over illustrative contours not surveyed map, Stage XP profile not elevation, stamp only after server save with save date, finds DTU recorded not verified + selling not open, party aggregate by role sums to total with presence not tracked/no online counts, export provenance photo images excluded. Concept inventions not reproduced: Mara avatar, duplicated invented place names, weather chips, 53.6 km/1,240 m, Day 7 of 14 at 48%, duplicate Day 3, elevation-distance profile, garbled word count, 48 party/online counts, finds for sale.
++- Ecosystem: Docs stamped-entry counted transfer — entry text/mood/stamp/basis caveats via existing dispatch, verified receiving page blocks, deduped by title. Atlas/Earth, Darkroom/Photography, Marketplace (selling not open), Messages link-only labelled not counted; export download content-verified (1 entry/1 find/2 party/1 progress/photo metadata imageExcluded, no base64), import deduped.
++- Proof exact-final populated TEST walk **11/11** `field28574965`, errors=[] — empty rooms once schematic honesty → stamp entry draft cleared stamp box → stamp stage 25 XP once counts/next objective → Days entries + stage cards + Docs send/dedupe/receiving verified → photo via stage substrate + find recorded selling-not-open → party scout+carrier aggregate sum 2/2 no online, summary preserved → search 1 of 2 → Map worlds/almanac preserved/export verified/import deduped → Cyber switch next objective counts unchanged → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected. Screenshot polish before exact-final: sparse schematic → contour peaks/forest/river/stage titles; rewalked.
++- Tests: server **65/65**, 17 suites (field-journal honesty 10 + domain macros/parity/envelope/seam); frontend **11/11**, 3 files (board 3 + lens-states 4 + remainder 4); ESLint 0 errors/1 warning (load effect); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home (already SIM_GRADE_A Simulated caption preserved)/concept binary; schematic illustrative only; preserved panels dark re-skin held; almanac live-answered lookup second walk owed (presence/framing walked); party/find/DTU limits above. Evidence `~/workspace/expedition-build/` screenshots 00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **46 of 50 done, 4 remaining**. Next: **Ledger**, after quality checkpoint 9.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Expedition: The Field Journal (held redesign, money off)`
++
++Body outline:
++- One app: Expedition redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/expedition-journal.js b/server/domains/expedition-journal.js
+index 4d63d0c458..7fef58daef 100644
+--- a/server/domains/expedition-journal.js
++++ b/server/domains/expedition-journal.js
+@@ -93,6 +93,26 @@ const WORLD_STAGES = {
+ 
+ const KNOWN_WORLDS = Object.keys(WORLD_STAGES);
+ 
++const WORLD_LABELS = {
++  "concordia-hub": "Concordia Hub",
++  "concord-link-frontier": "Concord-Link Frontier",
++  cyber: "Cyber",
++  fantasy: "Fantasy",
++  "lattice-crucible": "Lattice Crucible",
++  "sovereign-ruins": "Sovereign Ruins",
++};
++
++const FIELD_BASIS =
++  "Authored canon-world stages are objectives, not days. Percent basis is " +
++  "completed stages / total authored stages. The route drawing is schematic: " +
++  "no distance, elevation, weather, or coordinates are recorded or claimed. " +
++  "XP and badges are authored game rewards, XP once per stage ever. " +
++  "Journal entries are stamped when saved on the server. Finds and party " +
++  "roster rows are operator records; a recorded DTU id is not verified " +
++  "ownership, party presence is not tracked, and Marketplace selling is not open.";
++
++const PARTY_ROLES = ["scout", "carrier", "medic", "guide", "cook", "other"];
++
+ /**
+  * Badge tiers — awarded when an expedition (all stages for a world)
+  * completes, and a meta-badge when every canon world is finished.
+@@ -177,6 +197,8 @@ export default function registerExpeditionJournalActions(register) {
+         entries: new Map(),  // userId -> Array<journalEntry>
+         photos: new Map(),   // userId -> Array<photo>
+         rewards: new Map(),  // userId -> { xp:number, badges:Array<badge>, log:Array<rewardEvent> }
++        finds: new Map(),    // userId -> Array<find>
++        party: new Map(),    // userId -> Array<partyMember>
+       };
+     }
+     return STATE.expeditionJournalLens;
+@@ -211,9 +233,25 @@ export default function registerExpeditionJournalActions(register) {
+   }
+   function rewardsFor(s, userId) {
+     let r = s.rewards.get(userId);
+-    if (!r) { r = { xp: 0, badges: [], log: [] }; s.rewards.set(userId, r); }
++    if (!r) { r = { xp: 0, badges: [], log: [], awardedStages: [] }; s.rewards.set(userId, r); }
++    if (!Array.isArray(r.awardedStages)) r.awardedStages = [];
+     return r;
+   }
++  function findsFor(s, userId) {
++    if (!s.finds) s.finds = new Map();
++    let list = s.finds.get(userId);
++    if (!list) { list = []; s.finds.set(userId, list); }
++    return list;
++  }
++  function partyFor(s, userId) {
++    if (!s.party) s.party = new Map();
++    let list = s.party.get(userId);
++    if (!list) { list = []; s.party.set(userId, list); }
++    return list;
++  }
++  function cleanText(value, max) {
++    return String(value == null ? "" : value).trim().slice(0, max);
++  }
+ 
+   /** Build a serialisable progress view for one world. */
+   function worldView(s, userId, worldId) {
+@@ -315,8 +353,10 @@ export default function registerExpeditionJournalActions(register) {
+ 
+       const rewards = rewardsFor(s, userId);
+       const awarded = [];
+-      // Award stage XP only on a fresh completion.
+-      if (done && !wasDone) {
++      // Award stage XP once per stage ever: unmark/re-mark cannot farm it.
++      const awardKey = `${worldId}:${stageId}`;
++      if (done && !wasDone && !rewards.awardedStages.includes(awardKey)) {
++        rewards.awardedStages.push(awardKey);
+         rewards.xp += def.xp;
+         rewards.log.push({ kind: "stage-xp", worldId, stageId, xp: def.xp, at: nowIso() });
+         awarded.push({ kind: "xp", amount: def.xp });
+@@ -344,7 +384,7 @@ export default function registerExpeditionJournalActions(register) {
+       saveState();
+       return {
+         ok: true,
+-        result: { world: view, awarded, totalXp: rewards.xp, badges: rewards.badges },
++        result: { world: view, awarded, totalXp: rewards.xp, badges: rewards.badges, basis: FIELD_BASIS },
+       };
+     } catch (e) {
+       return { ok: false, error: String(e?.message || e) };
+@@ -379,7 +419,7 @@ export default function registerExpeditionJournalActions(register) {
+       };
+       list.push(entry);
+       saveState();
+-      return { ok: true, result: { entry } };
++      return { ok: true, result: { entry, note: "Entry stamped when saved on the server; the stamp date is the save date." } };
+     } catch (e) {
+       return { ok: false, error: String(e?.message || e) };
+     }
+@@ -434,6 +474,9 @@ export default function registerExpeditionJournalActions(register) {
+       if (!KNOWN_WORLDS.includes(worldId)) {
+         return { ok: false, error: `unknown world: ${worldId}` };
+       }
++      if (stageId && !stagesForWorld(worldId).some((d) => d.id === stageId)) {
++        return { ok: false, error: `unknown stage: ${stageId}` };
++      }
+       if (!dataUrl) return { ok: false, error: "photo dataUrl/url required" };
+       if (!/^(data:image\/|https?:\/\/)/i.test(dataUrl)) {
+         return { ok: false, error: "photo must be a data:image/ URL or http(s) URL" };
+@@ -509,6 +552,10 @@ export default function registerExpeditionJournalActions(register) {
+           level: 1 + Math.floor(r.xp / 200),
+           badges: r.badges,
+           log: r.log.slice(-50).reverse(),
++          basis: "XP and badges are authored game rewards; XP once per stage ever, " +
++            "unmarking does not refund XP and re-marking grants none. " +
++            "Level = 1 + floor(XP / 200). Badges are historical awards; " +
++            "expeditionComplete is current stage state.",
+         },
+       };
+     } catch (e) {
+@@ -543,10 +590,402 @@ export default function registerExpeditionJournalActions(register) {
+           badgeCount: r.badges.length,
+           entryCount: entries,
+           photoCount: photos,
++          findCount: findsFor(s, userId).length,
++          partyCount: partyFor(s, userId).length,
++          basis: "Percent basis: completed stages / total authored stages. " + FIELD_BASIS,
+         },
+       };
+     } catch (e) {
+       return { ok: false, error: String(e?.message || e) };
+     }
+   });
++
++  // ── Field Journal board aggregate: one count basis, next stage ──
++  registerLensAction("expedition-journal", "field-board", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const worldId = String(params.worldId || "concordia-hub");
++      if (!KNOWN_WORLDS.includes(worldId)) {
++        return { ok: false, error: `unknown world: ${worldId}` };
++      }
++      const worlds = KNOWN_WORLDS.map((w) => worldView(s, userId, w));
++      const totalStages = worlds.reduce((a, w) => a + w.total, 0);
++      const completedStages = worlds.reduce((a, w) => a + w.completed, 0);
++      const world = worlds.find((w) => w.worldId === worldId);
++      const nextStage = world.stages.find((st) => !st.done) || null;
++      const party = partyFor(s, userId);
++      const byRole = {};
++      for (const m of party) byRole[m.role] = (byRole[m.role] || 0) + 1;
++      const r = rewardsFor(s, userId);
++      return {
++        ok: true,
++        result: {
++          basis: FIELD_BASIS,
++          percentBasis: "completed stages / total authored stages",
++          worldId,
++          worldLabel: WORLD_LABELS[worldId] || worldId,
++          world,
++          worlds,
++          nextStage,
++          counts: {
++            worlds: KNOWN_WORLDS.length,
++            completedWorlds: worlds.filter((w) => w.expeditionComplete).length,
++            totalStages,
++            completedStages,
++            remainingStages: totalStages - completedStages,
++            entries: (s.entries.get(userId) || []).length,
++            photos: (s.photos.get(userId) || []).length,
++            finds: findsFor(s, userId).length,
++            party: party.length,
++            badges: r.badges.length,
++          },
++          partyByRole: byRole,
++          xp: r.xp,
++          level: 1 + Math.floor(r.xp / 200),
++          overallPercent: totalStages ? Math.round((completedStages / totalStages) * 100) : 0,
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  // ── Finds: operator-recorded discoveries, DTU id recorded not verified ──
++  registerLensAction("expedition-journal", "find-add", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const worldId = String(params.worldId || "");
++      const stageId = params.stageId ? String(params.stageId) : null;
++      const name = cleanText(params.name, 160);
++      if (!KNOWN_WORLDS.includes(worldId)) return { ok: false, error: `unknown world: ${worldId}` };
++      if (stageId && !stagesForWorld(worldId).some((d) => d.id === stageId)) {
++        return { ok: false, error: `unknown stage: ${stageId}` };
++      }
++      if (!name) return { ok: false, error: "find name required" };
++      const find = {
++        id: nextId("find"),
++        worldId,
++        stageId,
++        name,
++        note: cleanText(params.note, 1000) || null,
++        dtuId: cleanText(params.dtuId, 120) || null,
++        createdAt: nowIso(),
++      };
++      findsFor(s, userId).push(find);
++      saveState();
++      return {
++        ok: true,
++        result: {
++          find,
++          note: "Find recorded in your journal. A DTU id, if given, is recorded as written, " +
++            "not verified ownership. Marketplace selling is not open (money off).",
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  registerLensAction("expedition-journal", "find-list", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const worldId = params.worldId ? String(params.worldId) : null;
++      const query = cleanText(params.query, 120).toLowerCase();
++      let list = findsFor(s, userId).slice();
++      const total = list.length;
++      if (worldId) list = list.filter((f) => f.worldId === worldId);
++      if (query) {
++        list = list.filter((f) => `${f.name} ${f.note || ""} ${f.dtuId || ""}`.toLowerCase().includes(query));
++      }
++      list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
++      return { ok: true, result: { finds: list, count: list.length, total, basis: FIELD_BASIS } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  registerLensAction("expedition-journal", "find-delete", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const id = String(params.id || "");
++      const list = findsFor(s, userId);
++      const idx = list.findIndex((f) => f.id === id);
++      if (idx === -1) return { ok: false, error: "find not found" };
++      list.splice(idx, 1);
++      saveState();
++      return { ok: true, result: { deleted: id } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  // ── Party roster: operator records, aggregate by role, no presence ──
++  registerLensAction("expedition-journal", "party-add", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const name = cleanText(params.name, 120);
++      const role = cleanText(params.role, 32).toLowerCase();
++      if (!name) return { ok: false, error: "party member name required" };
++      if (!PARTY_ROLES.includes(role)) {
++        return { ok: false, error: `role must be one of: ${PARTY_ROLES.join(", ")}` };
++      }
++      const list = partyFor(s, userId);
++      if (list.some((m) => m.name.toLowerCase() === name.toLowerCase() && m.role === role)) {
++        return { ok: false, error: `${name} (${role}) is already on the roster` };
++      }
++      const member = {
++        id: nextId("party"),
++        name,
++        role,
++        note: cleanText(params.note, 500) || null,
++        createdAt: nowIso(),
++      };
++      list.push(member);
++      saveState();
++      return {
++        ok: true,
++        result: {
++          member,
++          note: "Roster row recorded. Party presence is not tracked — no online status is claimed. Party chat lives in Messages (link only).",
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  registerLensAction("expedition-journal", "party-list", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const query = cleanText(params.query, 120).toLowerCase();
++      const all = partyFor(s, userId).slice();
++      const byRole = {};
++      for (const m of all) byRole[m.role] = (byRole[m.role] || 0) + 1;
++      let list = all;
++      if (query) {
++        list = list.filter((m) => `${m.name} ${m.role} ${m.note || ""}`.toLowerCase().includes(query));
++      }
++      list.sort((a, b) => a.name.localeCompare(b.name));
++      return {
++        ok: true,
++        result: { members: list, count: list.length, total: all.length, byRole, basis: FIELD_BASIS },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  registerLensAction("expedition-journal", "party-delete", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const id = String(params.id || "");
++      const list = partyFor(s, userId);
++      const idx = list.findIndex((m) => m.id === id);
++      if (idx === -1) return { ok: false, error: "party member not found" };
++      list.splice(idx, 1);
++      saveState();
++      return { ok: true, result: { deleted: id } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  // ── Export / import: records only, photo images excluded ──
++  registerLensAction("expedition-journal", "journal-export", (ctx, _artifact, _params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const progress = [];
++      for (const w of KNOWN_WORLDS) {
++        const view = worldView(s, userId, w);
++        for (const st of view.stages) {
++          if (st.done) progress.push({ worldId: w, stageId: st.id, completedAt: st.completedAt });
++        }
++      }
++      return {
++        ok: true,
++        result: {
++          kind: "concord-expedition-field-journal",
++          version: 1,
++          exportedAt: nowIso(),
++          provenance:
++            "Your field journal records: completed authored stages, journal entries, " +
++            "finds, party roster, and photo metadata. Photo images excluded — " +
++            "re-attach images from their source. XP/badges are not exported as " +
++            "transferable value; import restores stage state without granting XP. " +
++            FIELD_BASIS,
++          records: {
++            progress,
++            entries: (s.entries.get(userId) || []).slice(),
++            finds: findsFor(s, userId).slice(),
++            party: partyFor(s, userId).slice(),
++            photos: (s.photos.get(userId) || []).map((ph) => ({
++              id: ph.id, worldId: ph.worldId, stageId: ph.stageId,
++              caption: ph.caption, createdAt: ph.createdAt,
++              imageExcluded: true,
++            })),
++          },
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  registerLensAction("expedition-journal", "journal-import", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const data = (params.payload && typeof params.payload === "object" ? params.payload : null)
++        || (params.data && typeof params.data === "object" ? params.data : null);
++      if (!data || data.kind !== "concord-expedition-field-journal") {
++        return { ok: false, error: "not a Concord field journal export — nothing imported" };
++      }
++      const records = data.records && typeof data.records === "object" ? data.records : {};
++      let added = 0;
++      let deduped = 0;
++      for (const row of Array.isArray(records.progress) ? records.progress : []) {
++        if (!KNOWN_WORLDS.includes(row.worldId)) continue;
++        if (!stagesForWorld(row.worldId).some((d) => d.id === row.stageId)) continue;
++        const wp = worldProgressFor(s, userId, row.worldId);
++        const prev = wp.get(row.stageId);
++        if (prev && prev.done) { deduped++; continue; }
++        wp.set(row.stageId, { done: true, completedAt: row.completedAt || nowIso() });
++        // Imported completion grants no XP; mark awarded so re-mark cannot farm.
++        const rewards = rewardsFor(s, userId);
++        const key = `${row.worldId}:${row.stageId}`;
++        if (!rewards.awardedStages.includes(key)) rewards.awardedStages.push(key);
++        added++;
++      }
++      let entries = s.entries.get(userId);
++      if (!entries) { entries = []; s.entries.set(userId, entries); }
++      for (const row of Array.isArray(records.entries) ? records.entries : []) {
++        if (!KNOWN_WORLDS.includes(row.worldId) || !cleanText(row.text, 4000)) continue;
++        const key = `${row.worldId}|${row.stageId || ""}|${row.text}|${row.createdAt || ""}`;
++        if (entries.some((e) => `${e.worldId}|${e.stageId || ""}|${e.text}|${e.createdAt || ""}` === key)) {
++          deduped++; continue;
++        }
++        entries.push({
++          id: nextId("entry"), worldId: row.worldId,
++          stageId: row.stageId && stagesForWorld(row.worldId).some((d) => d.id === row.stageId) ? row.stageId : null,
++          text: cleanText(row.text, 4000),
++          mood: row.mood ? cleanText(row.mood, 32) : null,
++          createdAt: row.createdAt || nowIso(),
++        });
++        added++;
++      }
++      const finds = findsFor(s, userId);
++      for (const row of Array.isArray(records.finds) ? records.finds : []) {
++        if (!KNOWN_WORLDS.includes(row.worldId) || !cleanText(row.name, 160)) continue;
++        const key = `${row.worldId}|${row.name}|${row.createdAt || ""}`;
++        if (finds.some((f) => `${f.worldId}|${f.name}|${f.createdAt || ""}` === key)) { deduped++; continue; }
++        finds.push({
++          id: nextId("find"), worldId: row.worldId,
++          stageId: row.stageId && stagesForWorld(row.worldId).some((d) => d.id === row.stageId) ? row.stageId : null,
++          name: cleanText(row.name, 160),
++          note: row.note ? cleanText(row.note, 1000) : null,
++          dtuId: row.dtuId ? cleanText(row.dtuId, 120) : null,
++          createdAt: row.createdAt || nowIso(),
++        });
++        added++;
++      }
++      const party = partyFor(s, userId);
++      for (const row of Array.isArray(records.party) ? records.party : []) {
++        const name = cleanText(row.name, 120);
++        const role = cleanText(row.role, 32).toLowerCase();
++        if (!name || !PARTY_ROLES.includes(role)) continue;
++        if (party.some((m) => m.name.toLowerCase() === name.toLowerCase() && m.role === role)) {
++          deduped++; continue;
++        }
++        party.push({
++          id: nextId("party"), name, role,
++          note: row.note ? cleanText(row.note, 500) : null,
++          createdAt: row.createdAt || nowIso(),
++        });
++        added++;
++      }
++      saveState();
++      return {
++        ok: true,
++        result: {
++          added, deduped,
++          note: added
++            ? `Imported ${added} record(s); ${deduped} already present (deduped). Photo images were excluded from the export and were not restored; import granted no XP.`
++            : "Nothing added — every record was already present (deduped), nothing overwritten. Photo images excluded by design.",
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  // ── File a stamped entry to Docs, deduped by title ──
++  registerLensAction("expedition-journal", "entry-to-docs", async (ctx, _artifact, params = {}) => {
++    try {
++      const s = getState();
++      if (!s) return { ok: false, error: "STATE unavailable" };
++      const userId = actorOf(ctx);
++      const entry = (s.entries.get(userId) || []).find((e) => e.id === String(params.id || ""));
++      if (!entry) return { ok: false, error: "entry not found" };
++      const registry = globalThis.__concordLensActions;
++      const pageList = registry && registry.get("docs.page-list");
++      const pageCreate = registry && registry.get("docs.page-create");
++      const blockAdd = registry && registry.get("docs.block-add");
++      if (!pageList || !pageCreate || !blockAdd) {
++        return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++      }
++      const worldLabel = WORLD_LABELS[entry.worldId] || entry.worldId;
++      const stageDef = entry.stageId
++        ? stagesForWorld(entry.worldId).find((d) => d.id === entry.stageId)
++        : null;
++      const date = String(entry.createdAt || "").slice(0, 10);
++      const title = `Field journal — ${worldLabel}${stageDef ? ` · ${stageDef.title}` : ""} · ${date}`.slice(0, 190);
++      const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++      const existing = listed && listed.ok
++        ? (listed.result.pages || []).find((pg) => pg.title === title)
++        : null;
++      if (existing) {
++        return {
++          ok: true,
++          result: { deduped: true, pageId: existing.id, note: "Already in Docs — second send created nothing (deduped by title)." },
++        };
++      }
++      const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++      if (!created || !created.ok) {
++        return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++      }
++      const pageId = created.result.page.id;
++      const blocks = [
++        `Field journal entry filed from Expedition Journal: ${worldLabel}${stageDef ? `, stage "${stageDef.title}"` : ""}. Entry stamped when saved on the server at ${entry.createdAt}${entry.mood ? `; mood recorded as "${entry.mood}"` : ""}.`,
++        entry.text,
++        "Basis: stages are authored objectives, not days; percent is completed stages / total authored stages. No distance, elevation, weather, or coordinates are claimed. Provenance: original stays in the Field Journal; this Docs page is a snapshot, re-send deduped by title.",
++      ];
++      for (const text of blocks) {
++        await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++      }
++      return {
++        ok: true,
++        result: { deduped: false, pageId, note: "Stamped entry filed to Docs with basis caveats." },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
+ }
+diff --git a/server/tests/expedition-field-journal-honesty.test.js b/server/tests/expedition-field-journal-honesty.test.js
+new file mode 100644
+index 0000000000..bb2a952353
+--- /dev/null
++++ b/server/tests/expedition-field-journal-honesty.test.js
+@@ -0,0 +1,203 @@
++// Field Journal honesty pins: authored canon stages are objectives,
++// not days/distance/elevation/weather; percent basis is stages;
++// XP cannot be farmed by unmark/re-mark; entry stamp only from a
++// server-saved entry; finds/party are operator records with no
++// presence or Marketplace-sale claim; export/import dedupe with
++// photo images excluded by design; Docs transfer deduped.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerExpeditionJournalActions from "../domains/expedition-journal.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "expedition-journal");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`expedition-journal.${name} not registered`);
++  return fn(ctx, input);
++}
++before(() => { registerExpeditionJournalActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a", username: "Walker A" } };
++const B = { actor: { userId: "user_b", username: "Walker B" } };
++
++describe("field journal honesty", () => {
++  it("field-board basis: stages not days, no distance/elevation/weather/coordinates, counts reconcile", () => {
++    const r = call("field-board", A, {});
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /stages.*objectives/i);
++    assert.match(r.result.basis, /not days/i);
++    assert.match(r.result.basis, /no distance, elevation, weather, or coordinates/i);
++    assert.match(r.result.basis, /schematic/i);
++    assert.equal(r.result.counts.completedStages + r.result.counts.remainingStages,
++      r.result.counts.totalStages);
++    assert.equal(r.result.counts.entries, 0);
++    assert.equal(r.result.counts.finds, 0);
++    assert.equal(r.result.counts.party, 0);
++    assert.equal(r.result.percentBasis, "completed stages / total authored stages");
++  });
++
++  it("XP cannot be farmed by unmark and re-mark; badge is historical, completion is current", () => {
++    const first = call("mark-stage", A, { worldId: "cyber", stageId: "arrive", done: true });
++    assert.equal(first.result.totalXp, 25);
++    call("mark-stage", A, { worldId: "cyber", stageId: "arrive", done: false });
++    const again = call("mark-stage", A, { worldId: "cyber", stageId: "arrive", done: true });
++    assert.equal(again.result.totalXp, 25, "re-mark grants no second XP");
++    assert.equal(again.result.awarded.find((a) => a.kind === "xp"), undefined);
++    assert.match(again.result.basis, /XP.*once per stage/i);
++  });
++
++  it("entry stamp fields come from server save; unknown world/stage and empty text refused", () => {
++    assert.equal(call("entry-add", A, { worldId: "nope", text: "x" }).ok, false);
++    assert.equal(call("entry-add", A, { worldId: "cyber", stageId: "nope", text: "x" }).ok, false);
++    assert.equal(call("entry-add", A, { worldId: "cyber", text: "  " }).ok, false);
++    const r = call("entry-add", A, { worldId: "cyber", stageId: "arrive", text: "TEST jacked in.", mood: "steady" });
++    assert.equal(r.ok, true);
++    assert.ok(r.result.entry.id);
++    assert.ok(Date.parse(r.result.entry.createdAt));
++    assert.match(r.result.note, /stamped.*saved/i);
++  });
++
++  it("photo stage validated; photo list metadata carries caption and date", () => {
++    assert.equal(call("photo-add", A, {
++      worldId: "cyber", stageId: "nope", dataUrl: "https://example.com/x.jpg",
++    }).ok, false);
++    assert.equal(call("photo-add", A, {
++      worldId: "cyber", stageId: "arrive", dataUrl: "javascript:alert(1)",
++    }).ok, false);
++    const r = call("photo-add", A, {
++      worldId: "cyber", stageId: "arrive",
++      dataUrl: "https://example.com/x.jpg", caption: "TEST gate",
++    });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.photo.caption, "TEST gate");
++    assert.equal(r.result.photo.dataUrl, undefined, "add response does not echo image");
++  });
++
++  it("finds are operator records; DTU id recorded not verified; selling not open", () => {
++    assert.equal(call("find-add", A, { worldId: "cyber", name: "" }).ok, false);
++    assert.equal(call("find-add", A, { worldId: "cyber", stageId: "nope", name: "TEST marker" }).ok, false);
++    const r = call("find-add", A, {
++      worldId: "cyber", stageId: "extract", name: "TEST weathered marker",
++      note: "By the relay.", dtuId: "dtu_test_123",
++    });
++    assert.equal(r.ok, true);
++    assert.match(r.result.note, /recorded.*not verified/i);
++    assert.match(r.result.note, /selling.*not open|Marketplace.*off/i);
++    const list = call("find-list", A, {});
++    assert.equal(list.result.count, 1);
++    assert.equal(list.result.finds[0].dtuId, "dtu_test_123");
++    assert.equal(call("find-list", B, {}).result.count, 0, "isolation");
++    assert.equal(call("find-delete", B, { id: r.result.find.id }).ok, false);
++    assert.equal(call("find-delete", A, { id: r.result.find.id }).ok, true);
++  });
++
++  it("party roster aggregate by role reconciles; presence never claimed; dedupe name+role", () => {
++    const one = call("party-add", A, { name: "TEST Mara Scout", role: "scout", note: "Reads weather." });
++    assert.equal(one.ok, true);
++    assert.match(one.result.note, /presence.*not tracked|online.*not/i);
++    const dup = call("party-add", A, { name: "TEST Mara Scout", role: "scout" });
++    assert.equal(dup.ok, false);
++    assert.match(dup.error, /already on the roster/i);
++    call("party-add", A, { name: "TEST Jo Carrier", role: "carrier" });
++    call("party-add", A, { name: "TEST Sam Scout", role: "scout" });
++    assert.equal(call("party-add", A, { name: "TEST X", role: "wizard" }).ok, false);
++    const list = call("party-list", A, {});
++    assert.equal(list.result.count, 3);
++    assert.equal(list.result.byRole.scout, 2);
++    assert.equal(list.result.byRole.carrier, 1);
++    assert.equal(Object.values(list.result.byRole).reduce((a, b) => a + b, 0), list.result.count);
++    assert.equal(JSON.stringify(list.result).includes("online"), false);
++    const search = call("party-list", A, { query: "mara" });
++    assert.equal(search.result.count, 1);
++    assert.equal(search.result.total, 3);
++  });
++
++  it("summary and rewards carry basis; level formula stated", () => {
++    call("mark-stage", A, { worldId: "fantasy", stageId: "arrive", done: true });
++    const s = call("summary", A, {});
++    assert.match(s.result.basis, /completed stages \/ total authored stages/i);
++    assert.equal(s.result.completedStages, 1);
++    assert.equal(s.result.overallPercent, Math.round((1 / s.result.totalStages) * 100));
++    const r = call("rewards", A, {});
++    assert.match(r.result.basis, /level = 1 \+ floor\(XP \/ 200\)/i);
++    assert.match(r.result.basis, /authored.*reward/i);
++  });
++
++  it("export excludes photo image data; import dedupes and restores progress without XP", () => {
++    call("mark-stage", A, { worldId: "cyber", stageId: "arrive", done: true });
++    call("entry-add", A, { worldId: "cyber", stageId: "arrive", text: "TEST entry." });
++    call("photo-add", A, {
++      worldId: "cyber", stageId: "arrive",
++      dataUrl: "data:image/png;base64,iVBORw0KGgo=", caption: "TEST shot",
++    });
++    call("find-add", A, { worldId: "cyber", name: "TEST marker" });
++    call("party-add", A, { name: "TEST Mara Scout", role: "scout" });
++    const exp = call("journal-export", A, {});
++    assert.equal(exp.ok, true);
++    assert.equal(exp.result.kind, "concord-expedition-field-journal");
++    assert.equal(JSON.stringify(exp.result).includes("base64"), false);
++    assert.match(exp.result.provenance, /photo images excluded/i);
++    assert.equal(call("journal-import", B, { payload: { kind: "nope" } }).ok, false);
++    const imp = call("journal-import", B, { payload: exp.result });
++    assert.equal(imp.ok, true);
++    assert.equal(call("entry-list", B, {}).result.count, 1);
++    assert.equal(call("find-list", B, {}).result.count, 1);
++    assert.equal(call("party-list", B, {}).result.count, 1);
++    assert.equal(call("progress", B, { worldId: "cyber" }).result.completed, 1);
++    assert.equal(call("rewards", B, {}).result.xp, 0, "import grants no XP");
++    const again = call("journal-import", B, { payload: exp.result });
++    assert.match(again.result.note, /deduped|already present/i);
++    assert.equal(call("entry-list", B, {}).result.count, 1);
++  });
++
++  it("entry-to-docs files stamped entry with basis caveats and dedupes by title", async () => {
++    const entry = call("entry-add", A, {
++      worldId: "fantasy", stageId: "arrive", text: "TEST through the fae-gate.", mood: "bright",
++    }).result.entry;
++    const pages = [];
++    const blocks = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", (_ctx, _a, params) => {
++        const page = { id: "pg1", title: params.title };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", (_ctx, _a, params) => {
++        blocks.push(params);
++        return { ok: true, result: { block: { id: "bl1" } } };
++      }],
++    ]);
++    const r = await call("entry-to-docs", A, { id: entry.id });
++    assert.equal(r.ok, true);
++    assert.equal(pages.length, 1);
++    assert.match(pages[0].title, /Field journal — Fantasy/);
++    const text = blocks.map((b) => b.text).join(" ");
++    assert.match(text, /TEST through the fae-gate/);
++    assert.match(text, /stamped when saved/i);
++    assert.match(text, /stages are authored objectives, not days/i);
++    const again = await call("entry-to-docs", A, { id: entry.id });
++    assert.match(again.result.note, /already|deduped/i);
++    assert.equal(pages.length, 1);
++    assert.equal((await call("entry-to-docs", B, { id: entry.id })).ok, false);
++  });
++
++  it("next stage is first incomplete authored stage; complete world has none", () => {
++    let board = call("field-board", A, { worldId: "concordia-hub" });
++    assert.equal(board.result.nextStage.id, "arrive");
++    for (const stageId of ["arrive", "commune", "record"]) {
++      call("mark-stage", A, { worldId: "concordia-hub", stageId, done: true });
++    }
++    board = call("field-board", A, { worldId: "concordia-hub" });
++    assert.equal(board.result.nextStage, null);
++    assert.equal(board.result.world.expeditionComplete, true);
++    assert.equal(board.result.world.percent, 100);
++    assert.equal(call("field-board", A, { worldId: "nope" }).ok, false);
++  });
++});
+diff --git a/server/tests/expedition-journal-domain-macros.test.js b/server/tests/expedition-journal-domain-macros.test.js
+index b67fddd7e8..8d3460d856 100644
+--- a/server/tests/expedition-journal-domain-macros.test.js
++++ b/server/tests/expedition-journal-domain-macros.test.js
+@@ -125,9 +125,10 @@ describe("expedition-journal — mark-stage lifecycle + XP/badge rewards", () =>
+     assert.equal(off.result.world.completed, 0);
+     assert.equal(off.result.totalXp, 25);
+ 
+-    // re-complete it → fresh completion grants XP again (was reset to incomplete)
++    // re-complete it → XP is once per stage ever; unmark/re-mark cannot farm it
+     const re = call("mark-stage", ctxA, { worldId: "cyber", stageId: "arrive", done: true });
+-    assert.equal(re.result.totalXp, 50, "re-completing an unmarked stage grants XP again");
++    assert.equal(re.result.totalXp, 25, "re-completing an unmarked stage grants no second XP");
++    assert.equal(re.result.awarded.find((a) => a.kind === "xp"), undefined);
+   });
+ 
+   it("grants the world-complete badge when every stage of a world is done", () => {

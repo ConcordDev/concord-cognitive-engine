@@ -1,0 +1,1843 @@
+diff --git a/concord-frontend/app/lenses/inheritance/page.tsx b/concord-frontend/app/lenses/inheritance/page.tsx
+index 21490bfeb3..6ee643d4f7 100644
+--- a/concord-frontend/app/lenses/inheritance/page.tsx
++++ b/concord-frontend/app/lenses/inheritance/page.tsx
+@@ -1,145 +1,23 @@
+ 'use client';
+ 
+-/**
+- * Inheritance — one estate-planning + heir-slot market desk
+- * (Trust & Will / FreeWill shaped).
+- *
+- * Single view union. Screens extracted to components/inheritance/*Panel.tsx.
+- * Page is a thin shell.
+- */
+-
+-import { useState, type ComponentType } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { EstateProvider, useEstate } from '@/components/inheritance/EstateContext';
+-import { OverviewPanel } from '@/components/inheritance/OverviewPanel';
+-import { BeneficiariesPanel } from '@/components/inheritance/BeneficiariesPanel';
+-import { WillsPanel } from '@/components/inheritance/WillsPanel';
+-import { AssetsPanel } from '@/components/inheritance/AssetsPanel';
+-import { ExecutorsPanel } from '@/components/inheritance/ExecutorsPanel';
+-import { ProbatePanel } from '@/components/inheritance/ProbatePanel';
+-import { NoticesPanel } from '@/components/inheritance/NoticesPanel';
+-import { MarketPanel } from '@/components/inheritance/MarketPanel';
+-import { IntestacyPanel } from '@/components/inheritance/IntestacyPanel';
+-import { DiscussionPanel } from '@/components/inheritance/DiscussionPanel';
+-import { omitCommunityRedditViews } from '@/lib/community/reddit-flag';
+-import { TABS, type Tab } from '@/components/inheritance/inheritance-shared';
++import EstateBox from '@/components/inheritance/EstateBox';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { Users } from 'lucide-react';
+-
+-type View = Tab | 'discussion';
+-
+-const VIEW_TABS: { id: View; label: string; keys: string }[] = [
+-  ...TABS.map((t, i) => ({ id: t.id as View, label: t.label, keys: String(i + 1) })),
+-  { id: 'discussion', label: 'Discussion', keys: '0' },
+-];
+-
+-const PANELS: Record<View, ComponentType> = {
+-  overview: OverviewPanel,
+-  beneficiaries: BeneficiariesPanel,
+-  wills: WillsPanel,
+-  assets: AssetsPanel,
+-  executors: ExecutorsPanel,
+-  probate: ProbatePanel,
+-  notices: NoticesPanel,
+-  market: MarketPanel,
+-  intestacy: IntestacyPanel,
+-  discussion: DiscussionPanel,
+-};
+-
+-function EstateShellInner({ active, setActive }: { active: View; setActive: (v: View) => void }) {
+-  const reduceMotion = useReducedMotion();
+-  const { status, loadAll, loading, loadError } = useEstate();
+-  const viewTabs = omitCommunityRedditViews(VIEW_TABS, ['discussion']);
+-
+-  useLensCommand(
+-    [
+-      ...viewTabs.map((t) => ({
+-        id: `inheritance-${t.id}`,
+-        keys: t.keys,
+-        description: `${t.label} tab`,
+-        category: 'navigation' as const,
+-        action: () => setActive(t.id),
+-      })),
+-      {
+-        id: 'inheritance-reload',
+-        keys: 'r',
+-        description: 'Reload estate',
+-        category: 'actions' as const,
+-        action: () => { void loadAll(); },
+-      },
+-    ],
+-    { lensId: 'inheritance' },
+-  );
+-
+-  const Panel = PANELS[active];
+-
+-  return (
+-    <NorthStarFrame
+-      lensId="inheritance"
+-      crumb="Inheritance"
+-      subtitle="Estate planner and heir-slot market: wills, beneficiaries, assets, executors, probate and intestacy."
+-      actions={status ? <p className="font-mono text-xs text-amber-200/80">{status}</p> : undefined}
+-      tabs={viewTabs}
+-      activeTab={active}
+-      onTab={(id) => setActive(id as View)}
+-      tabsLabel="Estate views"
+-      cta={{ label: 'Add a beneficiary', icon: Users, onClick: () => setActive('beneficiaries'), title: 'Open beneficiaries (2)' }}
+-    >
+-      {loading ? (
+-        <div role="status" aria-live="polite" className="flex items-center gap-2 py-10 text-zinc-400">
+-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" aria-hidden="true" />
+-          <span>Loading estate…</span>
+-        </div>
+-      ) : loadError ? (
+-        <div role="alert" className="rounded-xl border border-rose-700/50 bg-rose-950/40 p-6 text-center">
+-          <p className="text-sm text-rose-200">Couldn&apos;t load your estate.</p>
+-          <p className="mt-1 font-mono text-[11px] text-rose-300/70">{loadError}</p>
+-          <button
+-            type="button"
+-            onClick={() => { void loadAll(); }}
+-            className="mt-3 rounded bg-amber-700 px-4 py-1.5 text-xs font-medium text-white hover:bg-amber-600"
+-          >Retry</button>
+-        </div>
+-      ) : (
+-        <AnimatePresence mode="wait">
+-          <motion.div
+-            key={active}
+-            initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+-            animate={{ opacity: 1, y: 0 }}
+-            exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+-            transition={{ duration: reduceMotion ? 0 : 0.16 }}
+-          >
+-            <Panel />
+-          </motion.div>
+-        </AnimatePresence>
+-      )}
+-    </NorthStarFrame>
+-  );
+-}
+-
+-function EstateShell() {
+-  const [active, setActive] = useState<View>('overview');
+-  return (
+-    <EstateProvider onNavigate={(t) => setActive(t as View)}>
+-      <EstateShellInner active={active} setActive={setActive} />
+-    </EstateProvider>
+-  );
+-}
+ 
++/**
++ * Inheritance — The Estate Box (approved look 2026-12-22, Tier 2).
++ * Money off: no values, prices, payment, transfer or advice; your own
++ * record, not legal advice and not a will. Earlier beneficiary, will,
++ * asset, executor, notice and intestacy records are kept inside the
++ * box rooms. The heir-slot market / locks / designation-notify /
++ * discussion panels remain in the tree unmounted while money is off —
++ * do not re-wire them here.
++ */
+ export default function InheritancePage() {
+   useLensNav('inheritance');
+-  useLensIdentity('inheritance');
+-
+   return (
+-    <LensShell lensId="inheritance" asMain={false}>
+-
+-      <DepthBadge lensId="inheritance" size="sm" className="ml-2" />
+-      <EstateShell />
++    <LensShell lensId="inheritance" asMain={false} disableAgentFab={true}>
++      <EstateBox />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/inheritance/EstateBox.tsx b/concord-frontend/components/inheritance/EstateBox.tsx
+new file mode 100644
+index 0000000000..5436c27b38
+--- /dev/null
++++ b/concord-frontend/components/inheritance/EstateBox.tsx
+@@ -0,0 +1,619 @@
++'use client';
++
++/**
++ * Inheritance — The Estate Box (approved look 2026-12-22, Tier 2).
++ * Money off: no values, prices, payment, transfer or advice. Your own
++ * record — not legal advice, not a will; recording wishes or executors
++ * here appoints nobody and transfers nothing. One document, one lane
++ * state; missing items are separate from lane totals; assets are
++ * counts only; executor contacts stay masked; wishes text is
++ * owner-only and never in the overview or export. The heir-slot
++ * market / locks / designation-notify / discussion panels remain in
++ * the tree unmounted while money is off — do not re-wire them here.
++ */
++
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Lane = 'gathered' | 'needs_check' | 'signed' | 'stored';
++type Room = 'estate' | 'wishes' | 'executors' | 'assets' | 'timeline';
++
++interface Doc { id: string; name: string; state: Lane; source: string; signedDate: string | null; storageLocation: string | null; notes: string; addedAt: number }
++interface Missing { id: string; name: string }
++interface Asset { id: string; label: string; category: string; location: string; notes: string }
++interface Executor { id: string; name: string; role: string; status: string; contactMasked: string | null; hasContact: boolean }
++interface Beneficiary { id: string; name: string; relationship: string; acceptanceStatus: string | null }
++interface Overview {
++  honestyNote: string; documents: Doc[]; documentTotal: number;
++  laneCounts: Record<Lane, number>; missing: Missing[]; missingCountsInLanes: boolean;
++  assets: Asset[]; assetTotal: number; assetsByCategory: Record<string, { count: number }>;
++  assetsAggregateBasis: string; executors: Executor[];
++  executorCounts: { total: number; confirmed: number; needsCheck: number };
++  beneficiaries: Beneficiary[]; beneficiaryTotal: number;
++  wishes: { versions: { version: number; title: string; status: string; recordedAt: number }[]; latestVersion: number | null; legacyVersions: { version: number; title: string; kind: string; status: string; recordedAt: number }[]; stampBasis: string };
++  review: { date: string | null; calendarEventId: string | null; reminderStatus: string };
++  timeline: { id: string; kind: string; label: string; time: number }[];
++  sealedEnvelopeSummary: Record<string, unknown> | null;
++}
++interface Notice { id: string; kind: string; message: string; status: string; acceptance?: string }
++
++const LANES: { id: Lane; label: string; hint: string; chip: string }[] = [
++  { id: 'gathered', label: 'Gathered', hint: 'Added to your box', chip: 'In box' },
++  { id: 'needs_check', label: 'Needs a check', hint: 'Review or complete', chip: 'Check details' },
++  { id: 'signed', label: 'Signed and recorded', hint: 'Ready to keep', chip: 'Signed — your record' },
++  { id: 'stored', label: 'Stored safely', hint: 'Where you keep it', chip: 'Stored — your words' },
++];
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'estate', label: 'Estate' }, { id: 'wishes', label: 'Wishes' },
++  { id: 'executors', label: 'Executors' }, { id: 'assets', label: 'Assets' },
++  { id: 'timeline', label: 'Timeline' },
++];
++const SOURCES = ['On your computer', 'Scanned copy', 'Original at home', 'Recorded by you'];
++const CATEGORIES = ['Home and property', 'Accounts and letters', 'Vehicles', 'Keepsakes', 'Other'];
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r = await lensRun('inheritance', name, params);
++  return r.data as { ok: boolean; result?: any; error?: string; message?: string };
++}
++const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
++
++export default function EstateBox() {
++  const [room, setRoom] = useState<Room>('estate');
++  const [ov, setOv] = useState<Overview | null>(null);
++  const [notices, setNotices] = useState<Notice[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++
++  const [docForm, setDocForm] = useState({ name: '', source: SOURCES[0], state: 'gathered' as Lane, signedDate: '', storageLocation: '', missingId: '' });
++  const [showDocForm, setShowDocForm] = useState(false);
++  const [missingName, setMissingName] = useState('');
++  const [moveTo, setMoveTo] = useState<Lane>('needs_check');
++  const [moveSignedDate, setMoveSignedDate] = useState('');
++  const [moveStorage, setMoveStorage] = useState('');
++
++  const [wishTitle, setWishTitle] = useState('');
++  const [wishBody, setWishBody] = useState('');
++  const [openWish, setOpenWish] = useState<{ version: number; title: string; body: string } | null>(null);
++
++  const [execForm, setExecForm] = useState({ name: '', role: 'executor', contact: '', status: 'needs_check' });
++  const [benForm, setBenForm] = useState({ name: '', relationship: '' });
++
++  const [assetForm, setAssetForm] = useState({ label: '', category: CATEGORIES[0], location: '' });
++  const [assetSearch, setAssetSearch] = useState('');
++
++  const [reviewDate, setReviewDate] = useState('');
++  const [intestacyStates, setIntestacyStates] = useState<{ state: string; stateCode: string }[]>([]);
++  const [intestacyPick, setIntestacyPick] = useState('');
++  const [intestacy, setIntestacy] = useState<{ covered: boolean; state?: string; citation?: string; summary?: string; source?: string; message?: string; disclaimer: string; scenarios?: { survivedBy: string; share: string }[] } | null>(null);
++
++  const load = useCallback(async () => {
++    setLoading(true); setError(null);
++    try {
++      const [o, n, s] = await Promise.all([run('box_overview'), run('list_notices'), run('intestacy-states-list')]);
++      if (o?.ok) setOv(o.result); else setError(o?.message || o?.error || 'Could not load your estate box.');
++      if (n?.ok) setNotices(n.result.notices || []);
++      if (s?.ok) setIntestacyStates(s.result.statesCovered || []);
++    } catch (e) {
++      setError(e instanceof Error ? e.message : 'Could not load your estate box.');
++    } finally { setLoading(false); }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act = async (name: string, params: Record<string, unknown>, done: string) => {
++    setBusy(true); setNotice(null);
++    try {
++      const r = await run(name, params);
++      if (r?.ok) {
++        if (r.result?.overview) setOv(r.result.overview); else await load();
++        setNotice(done);
++        return r;
++      }
++      setNotice(r?.message || r?.error || 'That did not save. Nothing was changed.');
++      return r;
++    } catch {
++      setNotice('That did not save. Nothing was changed.');
++      return null;
++    } finally { setBusy(false); }
++  };
++
++  const filteredDocs = useMemo(() => {
++    if (!ov) return [];
++    const q = search.trim().toLowerCase();
++    return q ? ov.documents.filter((d) => `${d.name} ${d.source}`.toLowerCase().includes(q)) : ov.documents;
++  }, [ov, search]);
++  const selected = ov?.documents.find((d) => d.id === selectedId) || null;
++
++  const download = async (kind: 'json' | 'csv') => {
++    const r = await run('box_export');
++    if (!r?.ok) { setNotice('Export did not prepare. Nothing was downloaded.'); return; }
++    const blob = new Blob([kind === 'json' ? r.result.json : r.result.csv], { type: kind === 'json' ? 'application/json' : 'text/csv' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = `${r.result.filenameBase}.${kind}`; a.click();
++    URL.revokeObjectURL(url);
++    setNotice(`Export downloaded (${kind.toUpperCase()}) — no values, no private contacts, no wishes text.`);
++  };
++
++  if (loading) return <div role="status" className="p-10 text-[#1d2f4a]">Opening your estate box…</div>;
++  if (error || !ov) return (
++    <div role="alert" className="m-6 rounded-xl border border-red-300 bg-red-50 p-6 text-[#1d2f4a]">
++      <p>Couldn&apos;t load your estate box.</p><p className="text-sm">{error}</p>
++      <button type="button" onClick={() => void load()} className="mt-3 rounded bg-[#2f6f6a] px-4 py-2 text-white">Retry</button>
++    </div>
++  );
++
++  const nextStep = ov.missing[0]
++    ? `add the missing ${ov.missing[0].name}`
++    : ov.laneCounts.needs_check > 0
++      ? 'check the documents that need a check'
++      : !ov.wishes.latestVersion
++        ? 'record your wishes in your words'
++        : !ov.review.date
++          ? 'choose a gentle review date'
++          : 'your box is in order for now';
++
++  const inputCls = 'w-full rounded-lg border border-[#c9b896] bg-white/80 px-3 py-2 text-sm text-[#1d2f4a] outline-none focus:border-[#2f6f6a]';
++  const labelCls = 'block text-xs font-semibold uppercase tracking-wide text-[#5b4a2f]';
++  const primaryCls = 'rounded-lg bg-[#2f6f6a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#265c58] disabled:opacity-50';
++  const ghostCls = 'rounded-lg border border-[#1d2f4a]/40 px-3 py-1.5 text-sm text-[#1d2f4a] hover:bg-white/60 disabled:opacity-50';
++  const cardCls = 'rounded-xl border border-[#d8c9a8] bg-[#fbf5e6] p-4 shadow-sm';
++
++  const rail = (
++    <aside className="space-y-4">
++      <section className={cardCls} aria-label="Assets at a glance">
++        <h3 className="font-serif text-lg text-[#1d2f4a]">Assets at a glance</h3>
++        <p className="text-xs text-[#5b4a2f]">Counts only — no values shown. A different aggregate from documents.</p>
++        {Object.keys(ov.assetsByCategory).length === 0
++          ? <p className="mt-2 text-sm text-[#5b4a2f]">No assets recorded yet.</p>
++          : <ul className="mt-2 space-y-1 text-sm text-[#1d2f4a]">{Object.entries(ov.assetsByCategory).map(([c, v]) => (
++              <li key={c} className="flex justify-between"><span>{c}</span><strong>{v.count}</strong></li>))}</ul>}
++        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('assets')}>View all in Assets →</button>
++      </section>
++      <section className={cardCls} aria-label="Executors summary">
++        <h3 className="font-serif text-lg text-[#1d2f4a]">Executors</h3>
++        <p className="text-xs text-[#5b4a2f]">Names stay private — aggregate here.</p>
++        {ov.executors.length === 0
++          ? <p className="mt-2 text-sm text-[#5b4a2f]">No executor recorded yet.</p>
++          : <ul className="mt-2 space-y-1 text-sm text-[#1d2f4a]">{ov.executors.map((x, i) => (
++              <li key={x.id} className="flex justify-between gap-2">
++                <span>{x.role === 'backup' ? 'Backup executor' : `Executor ${i + 1}`}</span>
++                <span className={x.status === 'confirmed' ? 'text-[#2f6f6a] font-semibold' : 'text-amber-800 font-semibold'}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
++              </li>))}</ul>}
++        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('executors')}>Manage in Executors →</button>
++      </section>
++      <section className={cardCls} aria-label="Wishes summary">
++        <h3 className="font-serif text-lg text-[#1d2f4a]">Wishes</h3>
++        <p className="text-sm text-[#1d2f4a]">Your wishes, in your words.</p>
++        <p className="mt-1 inline-block rounded-full border-2 border-[#2f6f6a] px-3 py-1 text-sm font-semibold text-[#2f6f6a]">
++          {ov.wishes.latestVersion ? `Version ${ov.wishes.latestVersion} — recorded` : 'No version recorded yet'}
++        </p>
++        <p className="mt-1 text-xs text-[#5b4a2f]">{ov.wishes.stampBasis}</p>
++        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('wishes')}>Open Wishes →</button>
++      </section>
++      <section className={cardCls} aria-label="Timeline summary">
++        <h3 className="font-serif text-lg text-[#1d2f4a]">Timeline</h3>
++        {ov.timeline.length === 0
++          ? <p className="mt-2 text-sm text-[#5b4a2f]">Nothing recorded yet. What you add appears here.</p>
++          : <ul className="mt-2 space-y-2 text-sm text-[#1d2f4a]">{ov.timeline.slice(-4).map((e) => (
++              <li key={e.id}>{e.label}<span className="block text-xs text-[#5b4a2f]">{fmtDate(e.time)}</span></li>))}</ul>}
++        <p className="mt-2 text-sm text-[#1d2f4a]">{ov.review.date
++          ? `Next review ${ov.review.date}${ov.review.reminderStatus === 'calendar-confirmed' ? ' — in Calendar' : ' — record only'}`
++          : 'Next review in Calendar — when you’re ready'}</p>
++      </section>
++      <p className="rounded-xl border border-[#d8c9a8] bg-[#f3ead2] p-4 text-sm text-[#1d2f4a]">{ov.honestyNote}</p>
++    </aside>
++  );
++
++  return (
++    <div className="min-h-full bg-[#f6efe0] text-[#1d2f4a]">
++      <div className="mx-auto max-w-[1500px] px-3 py-4 sm:px-5">
++        <nav aria-label="Estate box rooms" className="flex flex-wrap items-center gap-1 border-b border-[#d8c9a8]">
++          {ROOMS.map((r) => (
++            <button key={r.id} type="button" aria-current={room === r.id ? 'page' : undefined}
++              onClick={() => setRoom(r.id)}
++              className={`px-4 py-2.5 font-serif text-lg ${room === r.id ? 'border-b-[3px] border-[#2f6f6a] font-bold text-[#1d2f4a]' : 'text-[#5b4a2f] hover:text-[#1d2f4a]'}`}>
++              {r.label}
++            </button>
++          ))}
++          <span className="ml-auto text-sm text-[#5b4a2f]">4 stages · {ov.documentTotal} documents{ov.missing.length ? ` · ${ov.missing.length} missing (separate)` : ''}</span>
++        </nav>
++
++        {notice && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-[#2f6f6a]/40 bg-white/70 px-4 py-2 text-sm">{notice}</p>}
++
++        {room === 'estate' && (
++          <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
++            <div>
++              <div className="mb-3 flex flex-wrap items-center gap-2">
++                <label className="sr-only" htmlFor="box-search">Search documents</label>
++                <input id="box-search" className={`${inputCls} max-w-sm`} placeholder="Search documents…" value={search} onChange={(e) => { setSearch(e.target.value); setSelectedId(null); }} />
++                <span className="text-sm text-[#5b4a2f]">Showing {filteredDocs.length} of {ov.documentTotal} documents. Missing items are separate and never counted in lanes.</span>
++                <button type="button" className={`${primaryCls} ml-auto`} onClick={() => setShowDocForm((s) => !s)}>+ Add document</button>
++              </div>
++
++              {showDocForm && (
++                <form className={`${cardCls} mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3`} onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act('box_add_document', { ...docForm, missingId: docForm.missingId || undefined }, 'Document added to your box.');
++                  if (r?.ok) { setDocForm({ name: '', source: SOURCES[0], state: 'gathered', signedDate: '', storageLocation: '', missingId: '' }); setShowDocForm(false); }
++                }}>
++                  <div><label className={labelCls} htmlFor="doc-name">Document name</label>
++                    <input id="doc-name" className={inputCls} value={docForm.name} onChange={(e) => setDocForm({ ...docForm, name: e.target.value })} placeholder="e.g. House deed" required /></div>
++                  <div><label className={labelCls} htmlFor="doc-source">Source</label>
++                    <select id="doc-source" className={inputCls} value={docForm.source} onChange={(e) => setDocForm({ ...docForm, source: e.target.value })}>
++                      {SOURCES.map((s) => <option key={s}>{s}</option>)}</select></div>
++                  <div><label className={labelCls} htmlFor="doc-state">Lane</label>
++                    <select id="doc-state" className={inputCls} value={docForm.state} onChange={(e) => setDocForm({ ...docForm, state: e.target.value as Lane })}>
++                      {LANES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></div>
++                  {docForm.state === 'signed' && <div><label className={labelCls} htmlFor="doc-signed">Date you recorded it signed</label>
++                    <input id="doc-signed" type="date" className={inputCls} value={docForm.signedDate} onChange={(e) => setDocForm({ ...docForm, signedDate: e.target.value })} required />
++                    <p className="text-xs text-[#5b4a2f]">Your record — Concord does not verify signatures.</p></div>}
++                  {docForm.state === 'stored' && <div><label className={labelCls} htmlFor="doc-stored">Where you keep it</label>
++                    <input id="doc-stored" className={inputCls} value={docForm.storageLocation} onChange={(e) => setDocForm({ ...docForm, storageLocation: e.target.value })} placeholder="In your words" required />
++                    <p className="text-xs text-[#5b4a2f]">A place you state — Concord does not hold it.</p></div>}
++                  {ov.missing.length > 0 && <div><label className={labelCls} htmlFor="doc-missing">Fulfils missing item (optional)</label>
++                    <select id="doc-missing" className={inputCls} value={docForm.missingId} onChange={(e) => setDocForm({ ...docForm, missingId: e.target.value })}>
++                      <option value="">None</option>{ov.missing.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
++                  <div className="flex items-end"><button type="submit" disabled={busy} className={primaryCls}>Add to box</button></div>
++                </form>
++              )}
++
++              <div className="rounded-2xl border-[10px] border-[#5b3a24] bg-[#6d452a] p-2 shadow-inner sm:p-3" style={{ backgroundImage: 'linear-gradient(160deg,#7a4b2a,#54331e)' }}>
++                <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
++                  {LANES.map((lane) => {
++                    const docs = filteredDocs.filter((d) => d.state === lane.id);
++                    const shown = expanded[lane.id] ? docs : docs.slice(0, 3);
++                    const more = docs.length - shown.length;
++                    return (
++                      <section key={lane.id} aria-label={lane.label} className="flex min-h-[264px] flex-col rounded-xl bg-[#f3ead2] p-3">
++                        <header className="flex items-start justify-between gap-2">
++                          <div><h2 className="font-serif text-xl font-bold">{lane.label}</h2><p className="text-xs text-[#5b4a2f]">{lane.hint}</p></div>
++                          <span className="rounded-full bg-[#e7d9b8] px-2.5 py-0.5 text-sm font-bold" aria-label={`${ov.laneCounts[lane.id]} documents`}>{ov.laneCounts[lane.id]}</span>
++                        </header>
++                        <div className="mt-3 flex-1 space-y-2">
++                          {shown.map((d) => (
++                            <button key={d.id} type="button" onClick={() => { setSelectedId(d.id); setMoveSignedDate(d.signedDate || ''); setMoveStorage(d.storageLocation || ''); }}
++                              aria-pressed={selectedId === d.id}
++                              className={`relative block w-full rounded-lg border bg-[#fbf5e6] p-3 text-left shadow-sm ${selectedId === d.id ? 'border-[#b08d3e] ring-2 ring-[#b08d3e]/50' : 'border-[#d8c9a8]'}`}>
++                              {selectedId === d.id && <span aria-hidden="true" className="absolute -top-2.5 right-4 h-5 w-8 rotate-3 rounded-sm border border-[#8a6a24] bg-gradient-to-b from-[#d9b45f] to-[#a67c2e] shadow" />}
++                              <span className="font-serif text-lg font-bold">{d.name}</span>
++                              <span className="block text-sm text-[#5b4a2f]">{d.source}</span>
++                              <span className="mt-2 inline-block rounded-full bg-[#dcebe4] px-2.5 py-0.5 text-xs font-semibold text-[#265c58]">{lane.chip}</span>
++                              {d.signedDate && <span className="block text-xs text-[#5b4a2f]">Signed date you recorded: {d.signedDate}</span>}
++                              {d.storageLocation && <span className="block text-xs text-[#5b4a2f]">Kept: {d.storageLocation}</span>}
++                            </button>
++                          ))}
++                          {docs.length === 0 && <p className="rounded-lg border border-dashed border-[#c9b896] p-3 text-sm text-[#5b4a2f]">{search ? 'No documents here match your search.' : 'Nothing in this lane yet.'}</p>}
++                          {lane.id === 'needs_check' && ov.missing.map((m) => (
++                            <div key={m.id} className="rounded-lg border border-dashed border-[#b08d3e] bg-white/40 p-3 text-center">
++                              <p className="text-sm font-semibold">Missing: {m.name}</p>
++                              <p className="text-xs text-[#5b4a2f]">Not yet added — not counted in lane totals</p>
++                              <button type="button" className={`${ghostCls} mt-2`} onClick={() => { setDocForm({ ...docForm, name: m.name, missingId: m.id }); setShowDocForm(true); }}>Add this document</button>
++                              <button type="button" className="ml-2 text-xs underline text-[#5b4a2f]" onClick={() => void act('box_remove_missing', { missingId: m.id }, 'Missing item removed from your list.')}>Remove from missing list</button>
++                            </div>
++                          ))}
++                        </div>
++                        <footer className="pt-3 text-sm">
++                          {more > 0
++                            ? <button type="button" className="font-semibold text-[#265c58] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: true })}>+{more} more — search to narrow</button>
++                            : expanded[lane.id] && docs.length > 3
++                              ? <button type="button" className="font-semibold text-[#265c58] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: false })}>Show fewer</button>
++                              : <span className="text-[#5b4a2f]">{docs.length} shown</span>}
++                        </footer>
++                      </section>
++                    );
++                  })}
++                </div>
++              </div>
++
++              <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={async (e) => {
++                e.preventDefault();
++                const r = await act('box_add_missing', { name: missingName }, 'Missing item noted — separate from lane totals.');
++                if (r?.ok) setMissingName('');
++              }}>
++                <div className="min-w-[240px] flex-1"><label className={labelCls} htmlFor="missing-name">Note a missing document</label>
++                  <input id="missing-name" className={inputCls} value={missingName} onChange={(e) => setMissingName(e.target.value)} placeholder="e.g. executor contact sheet" /></div>
++                <button type="submit" disabled={busy || !missingName.trim()} className={ghostCls}>Note missing</button>
++              </form>
++
++              {selected && (
++                <section className={`${cardCls} mt-4`} aria-label={`Selected document ${selected.name}`}>
++                  <h3 className="font-serif text-xl font-bold">{selected.name}</h3>
++                  <p className="text-sm text-[#5b4a2f]">{selected.source} · {LANES.find((l) => l.id === selected.state)?.label} · added {fmtDate(selected.addedAt)}</p>
++                  {selected.notes && <p className="mt-1 text-sm">{selected.notes}</p>}
++                  <div className="mt-3 flex flex-wrap items-end gap-2">
++                    <div><label className={labelCls} htmlFor="move-to">Move to lane</label>
++                      <select id="move-to" className={inputCls} value={moveTo} onChange={(e) => setMoveTo(e.target.value as Lane)}>
++                        {LANES.filter((l) => l.id !== selected.state).map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></div>
++                    {moveTo === 'signed' && <div><label className={labelCls} htmlFor="move-signed">Date you recorded it signed</label>
++                      <input id="move-signed" type="date" className={inputCls} value={moveSignedDate} onChange={(e) => setMoveSignedDate(e.target.value)} /></div>}
++                    {moveTo === 'stored' && <div><label className={labelCls} htmlFor="move-stored">Where you keep it</label>
++                      <input id="move-stored" className={inputCls} value={moveStorage} onChange={(e) => setMoveStorage(e.target.value)} placeholder="In your words" /></div>}
++                    <button type="button" disabled={busy} className={primaryCls}
++                      onClick={() => void act('box_move_document', { documentId: selected.id, toState: moveTo, signedDate: moveSignedDate || undefined, storageLocation: moveStorage || undefined }, 'Document moved — one document, one state.')}>Move document</button>
++                    <button type="button" disabled={busy} className={ghostCls}
++                      onClick={async () => { if (window.confirm(`Remove ${selected.name} from your box record?`)) { const r = await act('box_remove_document', { documentId: selected.id }, 'Document record removed.'); if (r?.ok) setSelectedId(null); } }}>Remove record</button>
++                  </div>
++                </section>
++              )}
++
++              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#d8c9a8] bg-white/60 px-4 py-3">
++                <p className="text-sm">Next, when you&apos;re ready: <strong>{nextStep}</strong>.</p>
++                <button type="button" className={`${primaryCls} ml-auto`} onClick={() => setShowDocForm(true)}>+ Add document</button>
++              </div>
++            </div>
++            {rail}
++          </div>
++        )}
++
++        {room === 'wishes' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
++            <div className="space-y-4">
++              <section className={cardCls}>
++                <h2 className="font-serif text-2xl font-bold">Your wishes, in your words</h2>
++                <p className="mt-1 text-sm text-[#5b4a2f]">A new version is stamped only when you record it. This is your own record — not a will, and recording it here gives it no legal effect.</p>
++                <p className="mt-3 inline-block rounded-full border-2 border-[#2f6f6a] px-4 py-1.5 font-semibold text-[#265c58]">
++                  {ov.wishes.latestVersion ? `Version ${ov.wishes.latestVersion} — recorded` : 'No version recorded yet'}
++                </p>
++                <form className="mt-4 grid gap-3" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act('box_record_wishes', { title: wishTitle, body: wishBody }, 'Wishes recorded — new version stamped.');
++                  if (r?.ok) { setWishBody(''); setOpenWish(null); }
++                }}>
++                  <div><label className={labelCls} htmlFor="wish-title">Title</label>
++                    <input id="wish-title" className={inputCls} value={wishTitle} onChange={(e) => setWishTitle(e.target.value)} placeholder="My wishes" /></div>
++                  <div><label className={labelCls} htmlFor="wish-body">Wishes</label>
++                    <textarea id="wish-body" className={inputCls} rows={8} value={wishBody} onChange={(e) => setWishBody(e.target.value)} placeholder="Write in your own words. Only you can open this record here." required /></div>
++                  <div><button type="submit" disabled={busy || !wishBody.trim()} className={primaryCls}>Record wishes</button></div>
++                </form>
++              </section>
++              <section className={cardCls} aria-label="Wishes versions">
++                <h3 className="font-serif text-xl font-bold">Versions</h3>
++                {ov.wishes.versions.length === 0 && ov.wishes.legacyVersions.length === 0
++                  ? <p className="mt-2 text-sm text-[#5b4a2f]">No wishes recorded yet.</p>
++                  : <ul className="mt-2 space-y-2">{[...ov.wishes.versions].reverse().map((w) => (
++                      <li key={w.version} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
++                        <span><strong>Version {w.version}</strong> — {w.title} <span className="text-xs text-[#5b4a2f]">{w.status} · {fmtDate(w.recordedAt)}</span></span>
++                        <button type="button" className={`${ghostCls} ml-auto`} onClick={async () => {
++                          const r = await run('box_get_wishes', { version: w.version });
++                          if (r?.ok) setOpenWish(r.result.wishes); else setNotice('That version could not be opened.');
++                        }}>Open my record</button>
++                      </li>))}
++                    {ov.wishes.legacyVersions.map((w) => (
++                      <li key={`legacy-${w.version}`} className="rounded-lg border border-[#d8c9a8] bg-white/40 p-3 text-sm">
++                        Earlier record: {w.title} ({w.kind}) — version {w.version}, {w.status}, {fmtDate(w.recordedAt)}. Kept as recorded; text stays in the earlier record.
++                      </li>))}
++                    </ul>}
++                {openWish && <div className="mt-3 rounded-lg border border-[#2f6f6a]/40 bg-white/70 p-4">
++                  <h4 className="font-serif font-bold">{openWish.title} — Version {openWish.version}</h4>
++                  <p className="mt-2 whitespace-pre-wrap text-sm">{openWish.body}</p>
++                  <button type="button" className={`${ghostCls} mt-3`} onClick={() => setOpenWish(null)}>Close</button>
++                </div>}
++              </section>
++            </div>
++            {rail}
++          </div>
++        )}
++
++        {room === 'executors' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
++            <div className="space-y-4">
++              <section className={cardCls}>
++                <h2 className="font-serif text-2xl font-bold">Executors</h2>
++                <p className="mt-1 text-sm text-[#5b4a2f]">Recording a person here appoints nobody — it is your own note of who you have in mind and whether you have checked with them. Contacts stay masked and out of exports. {ov.executorCounts.confirmed} confirmed · {ov.executorCounts.needsCheck} needs a check · {ov.executorCounts.total} total.</p>
++                <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act('box_add_executor', execForm, 'Executor recorded in your box.');
++                  if (r?.ok) setExecForm({ name: '', role: 'executor', contact: '', status: 'needs_check' });
++                }}>
++                  <div><label className={labelCls} htmlFor="exec-name">Name (private)</label>
++                    <input id="exec-name" className={inputCls} value={execForm.name} onChange={(e) => setExecForm({ ...execForm, name: e.target.value })} required /></div>
++                  <div><label className={labelCls} htmlFor="exec-role">Role</label>
++                    <select id="exec-role" className={inputCls} value={execForm.role} onChange={(e) => setExecForm({ ...execForm, role: e.target.value })}>
++                      <option value="executor">Executor</option><option value="backup">Backup executor</option>
++                      <option value="co_executor">Co-executor</option><option value="trustee">Trustee</option><option value="witness">Witness</option>
++                    </select></div>
++                  <div><label className={labelCls} htmlFor="exec-contact">Contact (private, shown masked)</label>
++                    <input id="exec-contact" className={inputCls} value={execForm.contact} onChange={(e) => setExecForm({ ...execForm, contact: e.target.value })} /></div>
++                  <div><label className={labelCls} htmlFor="exec-status">Checked with them?</label>
++                    <select id="exec-status" className={inputCls} value={execForm.status} onChange={(e) => setExecForm({ ...execForm, status: e.target.value })}>
++                      <option value="needs_check">Needs a check</option><option value="confirmed">Confirmed in my record</option>
++                    </select></div>
++                  <div><button type="submit" disabled={busy} className={primaryCls}>Record executor</button></div>
++                </form>
++                {ov.executors.length === 0
++                  ? <p className="mt-4 text-sm text-[#5b4a2f]">No executor recorded yet.</p>
++                  : <ul className="mt-4 space-y-2">{ov.executors.map((x) => (
++                      <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
++                        <span><strong>{x.name}</strong> <span className="text-sm text-[#5b4a2f]">{x.role}{x.contactMasked ? ` · ${x.contactMasked}` : ''}</span></span>
++                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${x.status === 'confirmed' ? 'bg-[#dcebe4] text-[#265c58]' : 'bg-amber-100 text-amber-900'}`}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
++                        <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
++                          onClick={() => void act('box_update_executor', { executorId: x.id, status: x.status === 'confirmed' ? 'needs_check' : 'confirmed' }, 'Executor record updated.')}>
++                          {x.status === 'confirmed' ? 'Mark needs a check' : 'Mark confirmed'}</button>
++                        <button type="button" className={ghostCls} disabled={busy}
++                          onClick={async () => { if (window.confirm(`Remove ${x.name} from your executor record?`)) await act('box_remove_executor', { executorId: x.id }, 'Executor record removed.'); }}>Remove</button>
++                      </li>))}</ul>}
++              </section>
++
++              <section className={cardCls} aria-label="People named">
++                <h3 className="font-serif text-xl font-bold">People named</h3>
++                <p className="text-sm text-[#5b4a2f]">Beneficiary names from your earlier record, kept here. No shares or amounts are shown in the box, and naming someone here designates nothing.</p>
++                <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act('add_beneficiary', { name: benForm.name, relationship: benForm.relationship, sharePct: 0 }, 'Person named in your record.');
++                  if (r?.ok) { setBenForm({ name: '', relationship: '' }); await load(); }
++                }}>
++                  <div><label className={labelCls} htmlFor="ben-name">Name</label>
++                    <input id="ben-name" className={inputCls} maxLength={200} value={benForm.name} onChange={(e) => setBenForm({ ...benForm, name: e.target.value })} required />
++                    <span className="text-xs text-[#5b4a2f]">{benForm.name.length}/200</span></div>
++                  <div><label className={labelCls} htmlFor="ben-rel">Relationship</label>
++                    <input id="ben-rel" className={inputCls} value={benForm.relationship} onChange={(e) => setBenForm({ ...benForm, relationship: e.target.value })} /></div>
++                  <div className="flex items-end"><button type="submit" disabled={busy} className={ghostCls}>Name person</button></div>
++                </form>
++                {ov.beneficiaries.length === 0
++                  ? <p className="mt-3 text-sm text-[#5b4a2f]">Nobody named yet.</p>
++                  : <ul className="mt-3 space-y-2">{ov.beneficiaries.map((b) => (
++                      <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
++                        <span><strong>{b.name}</strong> <span className="text-sm text-[#5b4a2f]">{b.relationship}{b.acceptanceStatus ? ` · notice ${b.acceptanceStatus}` : ''}</span></span>
++                        <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
++                          onClick={async () => { if (window.confirm(`Remove ${b.name}?`)) { const r = await act('remove_beneficiary', { beneficiaryId: b.id }, 'Person removed from your record.'); if (r?.ok) await load(); } }}>Remove</button>
++                      </li>))}</ul>}
++              </section>
++
++              <section className={cardCls} aria-label="Notices to you">
++                <h3 className="font-serif text-xl font-bold">Notices to you</h3>
++                {notices.length === 0
++                  ? <p className="mt-2 text-sm text-[#5b4a2f]">No designation notices. Nothing is sent from this box.</p>
++                  : <ul className="mt-2 space-y-2">{notices.map((n) => (
++                      <li key={n.id} className="rounded-lg border border-[#d8c9a8] bg-white/50 p-3 text-sm">
++                        <p>{n.message}</p>
++                        <p className="text-xs text-[#5b4a2f]">{n.status}{n.acceptance ? ` · ${n.acceptance}` : ''}</p>
++                        {n.acceptance === 'pending' && <span className="mt-2 flex gap-2">
++                          <button type="button" className={ghostCls} onClick={async () => { await act('respond_notice', { noticeId: n.id, decision: 'accepted' }, 'Notice accepted in your record.'); await load(); }}>Accept</button>
++                          <button type="button" className={ghostCls} onClick={async () => { await act('respond_notice', { noticeId: n.id, decision: 'declined' }, 'Notice declined in your record.'); await load(); }}>Decline</button>
++                        </span>}
++                      </li>))}</ul>}
++              </section>
++            </div>
++            {rail}
++          </div>
++        )}
++
++        {room === 'assets' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
++            <div className="space-y-4">
++              <section className={cardCls}>
++                <h2 className="font-serif text-2xl font-bold">Assets at a glance</h2>
++                <p className="mt-1 text-sm text-[#5b4a2f]">{ov.assetsAggregateBasis} {ov.assetTotal} asset records in total.</p>
++                <div className="mt-3 space-y-2">
++                  {Object.entries(ov.assetsByCategory).map(([c, v]) => (
++                    <div key={c}>
++                      <div className="flex justify-between text-sm"><span>{c}</span><strong>{v.count}</strong></div>
++                      <div className="h-2 rounded bg-[#e7d9b8]"><div className="h-2 rounded bg-[#2f6f6a]" style={{ width: `${ov.assetTotal ? Math.round((v.count / ov.assetTotal) * 100) : 0}%` }} /></div>
++                    </div>
++                  ))}
++                  {ov.assetTotal === 0 && <p className="text-sm text-[#5b4a2f]">No assets recorded yet — counts only, never values.</p>}
++                </div>
++                <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={async (e) => {
++                  e.preventDefault();
++                  const r = await act('box_add_asset_record', assetForm, 'Asset recorded — count only, no value.');
++                  if (r?.ok) setAssetForm({ label: '', category: CATEGORIES[0], location: '' });
++                }}>
++                  <div><label className={labelCls} htmlFor="asset-label">Asset</label>
++                    <input id="asset-label" className={inputCls} value={assetForm.label} onChange={(e) => setAssetForm({ ...assetForm, label: e.target.value })} placeholder="e.g. Family home" required /></div>
++                  <div><label className={labelCls} htmlFor="asset-cat">Category</label>
++                    <select id="asset-cat" className={inputCls} value={assetForm.category} onChange={(e) => setAssetForm({ ...assetForm, category: e.target.value })}>
++                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
++                  <div><label className={labelCls} htmlFor="asset-loc">Where papers are</label>
++                    <input id="asset-loc" className={inputCls} value={assetForm.location} onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })} placeholder="In your words" /></div>
++                  <div className="flex items-end"><button type="submit" disabled={busy} className={primaryCls}>Record asset</button></div>
++                </form>
++              </section>
++              <section className={cardCls} aria-label="Asset records">
++                <label className={labelCls} htmlFor="asset-search">Search assets</label>
++                <input id="asset-search" className={`${inputCls} max-w-sm`} value={assetSearch} onChange={(e) => setAssetSearch(e.target.value)} placeholder="Search assets…" />
++                <ul className="mt-3 space-y-2">
++                  {ov.assets.filter((a) => `${a.label} ${a.category}`.toLowerCase().includes(assetSearch.trim().toLowerCase())).map((a) => (
++                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
++                      <span><strong>{a.label}</strong> <span className="text-sm text-[#5b4a2f]">{a.category}{a.location ? ` · ${a.location}` : ''}</span></span>
++                      <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
++                        onClick={async () => { if (window.confirm(`Remove ${a.label} from your asset record?`)) await act('box_remove_asset_record', { assetId: a.id }, 'Asset record removed.'); }}>Remove</button>
++                    </li>
++                  ))}
++                </ul>
++                {ov.assets.length > 0 && ov.assets.filter((a) => `${a.label} ${a.category}`.toLowerCase().includes(assetSearch.trim().toLowerCase())).length === 0
++                  && <p className="mt-2 text-sm text-[#5b4a2f]">No assets match your search.</p>}
++              </section>
++            </div>
++            {rail}
++          </div>
++        )}
++
++        {room === 'timeline' && (
++          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
++            <div className="space-y-4">
++              <section className={cardCls}>
++                <h2 className="font-serif text-2xl font-bold">Timeline</h2>
++                <p className="text-sm text-[#5b4a2f]">Real recorded events only — documents, wishes, executors, assets and your review date.</p>
++                {ov.timeline.length === 0
++                  ? <p className="mt-3 text-sm text-[#5b4a2f]">Nothing recorded yet.</p>
++                  : <ol className="mt-3 space-y-3 border-l-2 border-[#c9b896] pl-4">{ov.timeline.map((e) => (
++                      <li key={e.id} className="relative">
++                        <span aria-hidden="true" className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[#2f6f6a]" />
++                        <p className="text-sm font-semibold">{e.label}</p>
++                        <p className="text-xs text-[#5b4a2f]">{fmtDate(e.time)}</p>
++                      </li>))}</ol>}
++              </section>
++              <section className={cardCls} aria-label="Review reminder">
++                <h3 className="font-serif text-xl font-bold">Next review</h3>
++                <p className="text-sm text-[#5b4a2f]">{ov.review.date
++                  ? `Review date ${ov.review.date} — ${ov.review.reminderStatus === 'calendar-confirmed' ? 'reminder confirmed in Calendar' : 'record only; no Calendar reminder confirmed'}.`
++                  : 'No review date yet. When you’re ready, choose one — no countdown, no pressure.'}</p>
++                <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={async (e) => {
++                  e.preventDefault();
++                  await act('box_schedule_review', { date: reviewDate }, 'Review date saved. Calendar state is shown exactly as confirmed.');
++                }}>
++                  <div><label className={labelCls} htmlFor="review-date">Review date</label>
++                    <input id="review-date" type="date" className={inputCls} value={reviewDate} onChange={(e) => setReviewDate(e.target.value)} required /></div>
++                  <button type="submit" disabled={busy || !reviewDate} className={primaryCls}>Remind me in Calendar</button>
++                </form>
++              </section>
++              <section className={cardCls} aria-label="Export your record">
++                <h3 className="font-serif text-xl font-bold">Export your record</h3>
++                <p className="text-sm text-[#5b4a2f]">Documents, missing items, asset counts, executor roles/status, wishes version metadata and timeline — with provenance. No values, no private contacts, no wishes text.</p>
++                <div className="mt-3 flex gap-2">
++                  <button type="button" className={ghostCls} onClick={() => void download('json')}>Download JSON</button>
++                  <button type="button" className={ghostCls} onClick={() => void download('csv')}>Download CSV</button>
++                </div>
++              </section>
++              <section className={cardCls} aria-label="Intestacy reference">
++                <h3 className="font-serif text-xl font-bold">If there is no will — reference</h3>
++                <p className="text-sm text-[#5b4a2f]">A cited summary for a representative subset of US states, not full 50-state coverage. Educational reference only — not legal advice.</p>
++                {intestacyStates.length === 0 && <p className="mt-2 text-sm text-amber-900">The reference set could not be loaded here, so no states are shown rather than invented.</p>}
++                <div className="mt-3 flex flex-wrap items-end gap-2">
++                  <div><label className={labelCls} htmlFor="intestacy-state">State</label>
++                    <select id="intestacy-state" className={inputCls} value={intestacyPick} onChange={(e) => setIntestacyPick(e.target.value)}>
++                      <option value="">Choose a covered state</option>
++                      {intestacyStates.map((s) => <option key={s.stateCode} value={s.stateCode}>{s.state}</option>)}
++                    </select></div>
++                  <button type="button" className={ghostCls} disabled={!intestacyPick} onClick={async () => {
++                    const r = await run('intestacy-lookup', { state: intestacyPick });
++                    if (r?.ok) setIntestacy(r.result); else setNotice('Reference lookup did not return.');
++                  }}>Look up</button>
++                </div>
++                {intestacy && <div className="mt-3 rounded-lg border border-[#d8c9a8] bg-white/60 p-3 text-sm">
++                  {intestacy.covered ? <>
++                    <p><strong>{intestacy.state}</strong> — {intestacy.citation}</p>
++                    <p className="mt-1">{intestacy.summary}</p>
++                    {Array.isArray(intestacy.scenarios) && <ul className="mt-2 list-disc pl-5">{intestacy.scenarios.map((s, i: number) => <li key={i}>{s.survivedBy}: {s.share}</li>)}</ul>}
++                    <p className="mt-2 text-xs text-[#5b4a2f]">Source: {intestacy.source}</p>
++                  </> : <p>{intestacy.message}</p>}
++                  <p className="mt-2 text-xs text-[#5b4a2f]">{intestacy.disclaimer}</p>
++                </div>}
++              </section>
++            </div>
++            {rail}
++          </div>
++        )}
++
++        <footer className="mt-6 border-t border-[#d8c9a8] pt-3 text-sm text-[#5b4a2f]">
++          <nav aria-label="Related places" className="flex flex-wrap gap-x-4 gap-y-1">
++            <Link className="underline" href="/lenses/legal">Legal help in Chambers</Link>
++            <Link className="underline" href="/lenses/death-insurance">Sealed wishes in Death Insurance</Link>
++            <Link className="underline" href="/lenses/docs">Files on your computer</Link>
++            <Link className="underline" href="/lenses/calendar">Review date in Calendar</Link>
++          </nav>
++          <p className="mt-2">{ov.sealedEnvelopeSummary
++            ? 'A sealed-envelope summary (metadata only) has been sent to this box from Death Insurance. Sealed wishes text never transfers here.'
++            : 'Sealed wishes in Death Insurance is a link only here — no sealed summary has been sent to this box, and sealed text never transfers.'}</p>
++          <p className="mt-1">Not in this box while money is off: heir-slot market and locks, designation-notify sending, discussion. Earlier beneficiary/will/asset/executor/notice/intestacy records are kept and shown above.</p>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/inheritance-estatebox.test.tsx b/concord-frontend/tests/inheritance-estatebox.test.tsx
+new file mode 100644
+index 0000000000..9bc6a8991c
+--- /dev/null
++++ b/concord-frontend/tests/inheritance-estatebox.test.tsx
+@@ -0,0 +1,102 @@
++/**
++ * Inheritance Estate Box — rooms, lanes, honesty copy, wishes stamp.
++ * Mocked lensRun in the exact { ok, result } shape box_* macros return.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.fn();
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
++vi.mock('@/components/lens/LensShell', () => ({
++  LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
++}));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
++
++import InheritancePage from '@/app/lenses/inheritance/page';
++
++function overview(over: Record<string, unknown> = {}) {
++  return {
++    honestyNote: 'Your own record. This is not legal advice. Nothing moves or is paid here. Recording wishes or executors here is not a will, appoints nobody, and transfers nothing.',
++    documents: [
++      { id: 'd1', name: 'TEST will copy', state: 'gathered', source: 'Scanned copy', signedDate: null, storageLocation: null, notes: '', addedAt: 1 },
++      { id: 'd2', name: 'TEST deed', state: 'signed', source: 'Original at home', signedDate: '2026-12-01', storageLocation: null, notes: '', addedAt: 2 },
++    ],
++    documentTotal: 2,
++    laneCounts: { gathered: 1, needs_check: 0, signed: 1, stored: 0 },
++    missing: [{ id: 'm1', name: 'executor contact sheet' }],
++    missingCountsInLanes: false,
++    assets: [{ id: 'a1', label: 'TEST house', category: 'Home and property', location: '', notes: '' }],
++    assetTotal: 1, assetsByCategory: { 'Home and property': { count: 1 } },
++    assetsAggregateBasis: 'Asset counts are a different aggregate from document counts. Counts only — no values recorded here.',
++    executors: [{ id: 'e1', name: 'TEST Person', role: 'executor', status: 'confirmed', contactMasked: 't•••@example.test', hasContact: true }],
++    executorCounts: { total: 1, confirmed: 1, needsCheck: 0 },
++    beneficiaries: [], beneficiaryTotal: 0,
++    wishes: { versions: [{ version: 2, title: 'My wishes', status: 'recorded', recordedAt: 3 }], latestVersion: 2, legacyVersions: [], stampBasis: 'A new version is stamped only when you record it.' },
++    review: { date: null, calendarEventId: null, reminderStatus: 'none' },
++    timeline: [{ id: 't1', kind: 'document', label: 'TEST will copy added to your box', time: 1 }],
++    sealedEnvelopeSummary: null,
++    ...over,
++  };
++}
++function setup(ov = overview()) {
++  lensRun.mockImplementation((_d: string, name: string) => {
++    if (name === 'box_overview') return Promise.resolve({ data: { ok: true, result: ov } });
++    if (name === 'list_notices') return Promise.resolve({ data: { ok: true, result: { notices: [], unreadCount: 0 } } });
++    if (name === 'intestacy-states-list') return Promise.resolve({ data: { ok: true, result: { statesCovered: [] } } });
++    if (name === 'box_add_document') return Promise.resolve({ data: { ok: true, result: { document: {}, overview: ov } } });
++    return Promise.resolve({ data: { ok: true, result: {} } });
++  });
++}
++beforeEach(() => lensRun.mockReset());
++
++describe('Estate Box', () => {
++  it('renders five rooms, four lanes, missing separate, honesty note, no values', async () => {
++    setup();
++    const { findByText, getByText, getByRole, queryByText } = render(<InheritancePage />);
++    expect(await findByText('TEST will copy')).toBeTruthy();
++    for (const r of ['Estate', 'Wishes', 'Executors', 'Assets', 'Timeline']) expect(getByRole('button', { name: r })).toBeTruthy();
++    for (const l of ['Gathered', 'Needs a check', 'Signed and recorded', 'Stored safely']) expect(getByText(l)).toBeTruthy();
++    expect(getByText(/Missing: executor contact sheet/)).toBeTruthy();
++    expect(getByText(/not counted in lane totals/)).toBeTruthy();
++    expect(getByText(/This is not legal advice\. Nothing moves or is paid here/)).toBeTruthy();
++    expect(getByText(/Version 2 — recorded/)).toBeTruthy();
++    expect(queryByText(/\$|CC\b|payout|buy|sell/i)).toBeNull();
++    // Executor name not in rail aggregate (only in Executors room).
++    expect(queryByText('TEST Person')).toBeNull();
++  });
++
++  it('wishes room stamps only recorded version and keeps body out until opened', async () => {
++    setup();
++    const { findByText, getByRole, getAllByText, queryByText } = render(<InheritancePage />);
++    await findByText('TEST will copy');
++    fireEvent.click(getByRole('button', { name: 'Wishes' }));
++    expect((await findByText('Record wishes'))).toBeTruthy();
++    expect(getAllByText(/A new version is stamped only when you record it/).length).toBeGreaterThan(0);
++    expect(queryByText(/private wishes body/)).toBeNull();
++  });
++
++  it('add document posts to box_add_document and shows confirmation', async () => {
++    setup();
++    const { findByText, getAllByText, getByLabelText } = render(<InheritancePage />);
++    await findByText('TEST will copy');
++    fireEvent.click(getAllByText('+ Add document')[0]);
++    fireEvent.change(getByLabelText('Document name'), { target: { value: 'TEST title' } });
++    fireEvent.click(getAllByText('Add to box')[0]);
++    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('inheritance', 'box_add_document', expect.objectContaining({ name: 'TEST title' })));
++    expect(await findByText(/Document added to your box/)).toBeTruthy();
++  });
++
++  it('empty box is honest', async () => {
++    setup(overview({
++      documents: [], documentTotal: 0, laneCounts: { gathered: 0, needs_check: 0, signed: 0, stored: 0 },
++      missing: [], assets: [], assetTotal: 0, assetsByCategory: {}, executors: [],
++      executorCounts: { total: 0, confirmed: 0, needsCheck: 0 },
++      wishes: { versions: [], latestVersion: null, legacyVersions: [], stampBasis: 'A new version is stamped only when you record it.' },
++      timeline: [],
++    }));
++    const { findByText, getAllByText } = render(<InheritancePage />);
++    expect(await findByText(/No version recorded yet/)).toBeTruthy();
++    expect(getAllByText(/Nothing in this lane yet/).length).toBe(4);
++  });
++});
+diff --git a/concord-frontend/tests/inheritance-lens-states.test.tsx b/concord-frontend/tests/inheritance-lens-states.test.tsx
+index f344d11360..c24a260e07 100644
+--- a/concord-frontend/tests/inheritance-lens-states.test.tsx
++++ b/concord-frontend/tests/inheritance-lens-states.test.tsx
+@@ -1,171 +1,60 @@
+ /**
+- * /lenses/inheritance — four-UX-state contract.
+- *
+- * Pins that the Inheritance lens renders genuine loading / error (with a working
+- * Retry) / empty / populated states against the real macro surface
+- * (lensRun('inheritance', <macro>, …) → POST /api/lens/run answered by
+- * server/domains/inheritance.js + the server.js inline list_open macro), plus
+- * a11y: loading is role=status, error is role=alert with a WORKING Retry that
+- * re-fetches, the empty state offers a real CTA button, the tab controls are
+- * real buttons.
+- *
+- * The page's loadAll() Promise.all over 9 macros previously SWALLOWED a fetch
+- * rejection (no try/catch) — leaving the page stuck on "Loading…". This test
+- * pins that a rejected macro now surfaces a role=alert + Retry instead.
+- *
+- * No fabricated data: every state is driven by a mocked lensRun standing in for
+- * the real backend in the exact { ok, result } shape the macros return. The
+- * headless LensShell + sibling chrome + the Reddit-fetching EstateChatter are
+- * stubbed inert so each assertion stays on the estate-planner state machine.
++ * /lenses/inheritance Estate Box — loading / error+Retry / populated.
++ * Mocked lensRun in the real { ok, result } macro shape.
+  */
+-
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, fireEvent, waitFor, act } from '@testing-library/react';
++import { render, fireEvent, waitFor } from '@testing-library/react';
+ import React from 'react';
+ 
+-// ── lensRun mock — the lens's single backend channel ────────────────────────
+ const lensRun = vi.fn();
+-vi.mock('@/lib/api/client', () => ({
+-  lensRun: (...args: unknown[]) => lensRun(...args),
+-}));
+-
+-// ── headless shell + lens chrome: render-only stubs ─────────────────────────
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
+ vi.mock('@/components/lens/LensShell', () => ({
+-  LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+-}));
+-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-// EstateChatter hits the Reddit API via react-query — keep it inert.
+-vi.mock('@/components/inheritance/EstateChatter', () => ({ EstateChatter: () => null }));
+-// viz components — stubs so the overview chart + probate timeline mount headless.
+-vi.mock('@/components/viz', () => ({
+-  ChartKit: () => React.createElement('div', { 'data-testid': 'chart' }),
+-  TimelineView: () => React.createElement('div', { 'data-testid': 'timeline' }),
++  LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+ }));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ 
+-// Import AFTER mocks are registered.
+ import InheritancePage from '@/app/lenses/inheritance/page';
+ 
+-// run() in the page returns r.data — so lensRun resolves an axios-shaped
+-// { data: { ok, result } } and the page consumes .data.
+-function reply(result: Record<string, unknown>, ok = true) {
+-  return Promise.resolve({ data: { ok, result } });
+-}
+-
+-// Build a full set of macro replies keyed by macro name, with overrides.
+-function macroReplies(over: Record<string, unknown> = {}) {
+-  const base: Record<string, unknown> = {
+-    estate_overview: {
+-      beneficiaryCount: 0, assetCount: 0, willCount: 0, executorCount: 0,
+-      lockCount: 0, totalSharePct: 0, shareBalanced: false,
+-      totalAssetValueCc: 0, activeWillVersion: null, executorsConsented: 0,
+-    },
+-    list_beneficiaries: { beneficiaries: [], totalSharePct: 0, balanced: false, remainderPct: 100 },
+-    list_will_versions: { versions: [], activeVersion: null },
+-    list_assets: { assets: [], totalValueCc: 0, byCategory: {} },
+-    list_executors: { executors: [], consentSummary: { pending: 0, accepted: 0, declined: 0 }, fullyConsented: false },
+-    list_locks: { locks: [], escrowedCc: 0 },
+-    probate_timeline: { events: [], pendingTransfers: 0, resolvedTransfers: 0 },
+-    list_notices: { notices: [], unreadCount: 0 },
+-    // list_open is the inline MACROS macro — returns { ok, listings } un-nested.
+-    list_open: { listings: [] },
+-    ...over,
+-  };
+-  return base;
+-}
+-
+-// Wire lensRun to answer per-macro from a replies map. list_open returns the
+-// un-nested inline shape; everything else returns { data: { ok, result } }.
+-function wire(replies: Record<string, unknown>, reject?: (macro: string) => boolean) {
+-  lensRun.mockImplementation((_domain: string, macro: string) => {
+-    if (reject?.(macro)) return Promise.reject(new Error('macro offline'));
+-    if (macro === 'list_open') {
+-      return Promise.resolve({ data: { ok: true, listings: (replies.list_open as { listings: unknown[] }).listings } });
+-    }
+-    return reply(replies[macro] as Record<string, unknown>);
+-  });
+-}
+-
+-beforeEach(() => { lensRun.mockReset(); });
+-
+-describe('inheritance lens — four UX states', () => {
+-  it('LOADING: shows a role=status indicator while the estate is in flight', async () => {
+-    lensRun.mockImplementation(() => new Promise(() => {})); // never resolves
+-    const { getByText, container } = render(<InheritancePage />);
+-    await waitFor(() => expect(getByText(/Loading estate/i)).toBeInTheDocument());
+-    expect(container.querySelector('[role="status"]')).toBeTruthy();
++const emptyOverview = {
++  honestyNote: 'Your own record. This is not legal advice. Nothing moves or is paid here.',
++  documents: [], documentTotal: 0,
++  laneCounts: { gathered: 0, needs_check: 0, signed: 0, stored: 0 },
++  missing: [], missingCountsInLanes: false,
++  assets: [], assetTotal: 0, assetsByCategory: {}, assetsAggregateBasis: 'Counts only.',
++  executors: [], executorCounts: { total: 0, confirmed: 0, needsCheck: 0 },
++  beneficiaries: [], beneficiaryTotal: 0,
++  wishes: { versions: [], latestVersion: null, legacyVersions: [], stampBasis: 'A new version is stamped only when you record it.' },
++  review: { date: null, calendarEventId: null, reminderStatus: 'none' },
++  timeline: [], sealedEnvelopeSummary: null,
++};
++beforeEach(() => lensRun.mockReset());
++
++describe('inheritance Estate Box states', () => {
++  it('loading is role=status', async () => {
++    let resolveAll: (v: unknown) => void = () => {};
++    const pending = new Promise((res) => { resolveAll = res; });
++    lensRun.mockImplementation((_d: string, name: string) => pending.then(() => ({
++      data: { ok: true, result: name === 'box_overview' ? emptyOverview : name === 'list_notices' ? { notices: [] } : { statesCovered: [] } },
++    })));
++    const { getByRole, findByText } = render(<InheritancePage />);
++    expect(getByRole('status').textContent).toMatch(/Opening your estate box/);
++    resolveAll(null);
++    expect(await findByText(/No version recorded yet/)).toBeTruthy();
+   });
+ 
+-  it('EMPTY: an empty estate shows the CTA to name a first beneficiary', async () => {
+-    wire(macroReplies());
+-    const { getByText, getByRole } = render(<InheritancePage />);
+-    await waitFor(() => expect(getByText(/Your estate is empty/i)).toBeInTheDocument());
+-    expect(getByRole('button', { name: /Name your first beneficiary/i })).toBeInTheDocument();
+-  });
+-
+-  it('ERROR: a rejected macro shows role=alert + a working Retry that re-fetches and recovers', async () => {
++  it('error is role=alert with working Retry', async () => {
+     let fail = true;
+-    lensRun.mockImplementation((_domain: string, macro: string) => {
+-      if (fail) return Promise.reject(new Error('estate service offline'));
+-      const replies = macroReplies({
+-        estate_overview: {
+-          beneficiaryCount: 1, assetCount: 1, willCount: 0, executorCount: 0,
+-          lockCount: 0, totalSharePct: 100, shareBalanced: true,
+-          totalAssetValueCc: 500, activeWillVersion: null, executorsConsented: 0,
+-        },
+-        list_assets: { assets: [{ id: 'ast_1', label: 'Manor', category: 'property', valueCc: 500, location: '', notes: '' }], totalValueCc: 500, byCategory: {} },
+-      });
+-      if (macro === 'list_open') return Promise.resolve({ data: { ok: true, listings: [] } });
+-      return reply(replies[macro] as Record<string, unknown>);
++    lensRun.mockImplementation((_d: string, name: string) => {
++      if (fail) return Promise.reject(new Error('boom'));
++      if (name === 'box_overview') return Promise.resolve({ data: { ok: true, result: emptyOverview } });
++      if (name === 'list_notices') return Promise.resolve({ data: { ok: true, result: { notices: [] } } });
++      return Promise.resolve({ data: { ok: true, result: { statesCovered: [] } } });
+     });
+-    const { getByText, container } = render(<InheritancePage />);
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/estate service offline/i)).toBeInTheDocument();
+-
+-    const before = lensRun.mock.calls.length;
++    const { findByRole, getByText, findByText } = render(<InheritancePage />);
++    expect((await findByRole('alert')).textContent).toMatch(/load your estate box/);
+     fail = false;
+-    await act(async () => { fireEvent.click(getByText('Retry')); });
+-    await waitFor(() => expect(lensRun.mock.calls.length).toBeGreaterThan(before));
+-    // Recovers to populated overview — the real estate value from the macro.
+-    await waitFor(() => expect(getByText(/500 CC/)).toBeInTheDocument());
+-  });
+-
+-  it('POPULATED: renders real overview rollups (estate value + share %) from the macro', async () => {
+-    wire(macroReplies({
+-      estate_overview: {
+-        beneficiaryCount: 2, assetCount: 3, willCount: 1, executorCount: 1,
+-        lockCount: 0, totalSharePct: 100, shareBalanced: true,
+-        totalAssetValueCc: 730, activeWillVersion: 1, executorsConsented: 1,
+-      },
+-      list_assets: { assets: [{ id: 'ast_1', label: 'Manor', category: 'property', valueCc: 730, location: '', notes: '' }], totalValueCc: 730, byCategory: { property: { count: 1, valueCc: 730 } } },
+-    }));
+-    const { getByText } = render(<InheritancePage />);
+-    // Real estate value surfaced in the overview stat grid.
+-    await waitFor(() => expect(getByText('730 CC')).toBeInTheDocument());
+-    expect(getByText(/shares total exactly 100%/i)).toBeInTheDocument();
+-  });
+-
+-  it('a11y: the tab controls are real buttons with accessible text', async () => {
+-    wire(macroReplies());
+-    const { getByRole } = render(<InheritancePage />);
+-    await waitFor(() => expect(getByRole('button', { name: /^Overview$/i })).toBeInTheDocument());
+-    expect(getByRole('button', { name: /Beneficiaries/i })).toBeInTheDocument();
+-    expect(getByRole('button', { name: /Heir-Slot Market/i })).toBeInTheDocument();
+-  });
+-
+-  it('POPULATED market: an open listing renders with its real heir-slot price + Lock button', async () => {
+-    wire(macroReplies({
+-      list_open: { listings: [{ id: 7, dying_npc_id: 'npc_seam', npc_name: 'Old Seam', mentor_user_id: 'user_mentor_xyz', heir_slot_price_cc: 120, listed_at: 1700000000 }] },
+-    }));
+-    const { getByText, getByRole } = render(<InheritancePage />);
+-    await waitFor(() => expect(getByRole('button', { name: /Heir-Slot Market/i })).toBeInTheDocument());
+-    await act(async () => { fireEvent.click(getByRole('button', { name: /Heir-Slot Market/i })); });
+-    await waitFor(() => expect(getByText('Old Seam')).toBeInTheDocument());
+-    expect(getByText(/120 CC/)).toBeInTheDocument();
+-    expect(getByRole('button', { name: /Lock heir slot/i })).toBeInTheDocument();
++    fireEvent.click(getByText('Retry'));
++    expect(await findByText(/No version recorded yet/)).toBeTruthy();
++    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('inheritance', 'box_overview', {}));
+   });
+ });
+diff --git a/docs/lens-dossiers/inheritance.md b/docs/lens-dossiers/inheritance.md
+index 082dad760c..e593309aaf 100644
+--- a/docs/lens-dossiers/inheritance.md
++++ b/docs/lens-dossiers/inheritance.md
+@@ -41,3 +41,7 @@ Nine tabs: **Overview** · **Beneficiaries** · **Will & Directives** · **Asset
+ - The nine-tab strip is a lot of near-equal labels; the Overview's "start planning" trio (beneficiary / will / asset) is a good guided entry that the tab order doesn't mirror.
+ - The Intestacy Reference's honesty about being a subset ("not full 50") is exactly right for legal reference content and worth keeping verbatim in any redesign.
+ - No visual decisions are made here — look and feel are Ramaj's call.
++
++## 8. Estate Box redesign (2026-12-23, local only — PR held)
++Approved look: The Estate Box (2026-12-22). Rooms Estate · Wishes · Executors · Assets · Timeline once; walnut archival box, brass holders, cream cards, deep navy, muted teal sole "Add document". Four lanes Gathered · Needs a check · Signed and recorded · Stored safely, one document one state (server transitions), lane counts reconcile to document total, missing slots separate and never counted in lanes, "+N more — search to narrow" exact. Money off: no values/prices/payment/transfer/advice; amount-like fields never read into box records; generic export sanitized (no values, no will bodies). Plain note: own record, not legal advice, nothing moves or is paid; recording wishes/executors is not a will, appoints nobody, transfers nothing. "Signed" = user-recorded date (signature not verified); "stored safely" = user-stated place (not Concord custody). Assets aggregate counts only, labelled a different aggregate from documents. Executors aggregate in rail, names owner-only in room, contacts masked and excluded from export. Wishes version stamped only when recorded; body owner-only, absent from overview/export; legacy will versions kept as metadata. Beneficiaries, notices and the cited intestacy reference are preserved inside Executors/Timeline. Calendar review reminder server-confirmed + deduped, otherwise record-only stated. Sealed-envelope summary metadata read if present on base (Death Insurance PR unmerged at build time — link-only labelled, sealed text never transfers).
++Unsurfaced while money is off: heir-slot market, locks/escrow, designation-notify sending, discussion. Held shared-file item: manifest still labels this "NPC Inheritance Market" with browse/lock_heir actions — not touched per app-files-only scope; rename/tier for Home/PR pass. No new font (system serif), so no tests/setup.ts change.
+diff --git a/docs/lens-handoffs/inheritance-handoff.md b/docs/lens-handoffs/inheritance-handoff.md
+new file mode 100644
+index 0000000000..13e444bff7
+--- /dev/null
++++ b/docs/lens-handoffs/inheritance-handoff.md
+@@ -0,0 +1,60 @@
++# Handoff — Inheritance (`redesign/inheritance`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Inheritance
++- GitHub branch: `redesign/inheritance` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `8703212ad738cb2f4eac25d8c26dcd5c44e7b369`
++- Base main: `7472cfa9f007aab1ec27c01720230db92d25e915`
++- Approved look: `~/workspace/lens-redesign/inheritance/APPROVED-LOOK.md`
++- Concept picture: `concept-estatebox.webp` in `~/workspace/lens-redesign/inheritance/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/inheritance-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/inheritance/page.tsx` (M)
++- `concord-frontend/components/inheritance/EstateBox.tsx` (A)
++- `concord-frontend/tests/inheritance-estatebox.test.tsx` (A)
++- `concord-frontend/tests/inheritance-lens-states.test.tsx` (M)
++- `docs/lens-dossiers/inheritance.md` (M)
++- `server/domains/inheritance.js` (M)
++- `server/tests/inheritance-estatebox-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/inheritance-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++Pre-queue held build (before the 2026-12-24 overnight queue). Full build record is in the lens dossier on this branch and the evidence folder `~/workspace/inheritance-build/`; overnight log section does not exist for this lens.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Inheritance: redesign (held redesign, money off)`
++
++Body outline:
++- One app: Inheritance redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/inheritance.js b/server/domains/inheritance.js
+index 366c33803d..af040e7c6c 100644
+--- a/server/domains/inheritance.js
++++ b/server/domains/inheritance.js
+@@ -47,11 +47,11 @@ function inheritanceExportRows(ctx) {
+     createdAt: estate.createdAt || null,
+     updatedAt: estate.updatedAt || null,
+     data: {
+-      beneficiaries: estate.beneficiaries || [],
+-      assets: estate.assets || [],
+-      wills: estate.wills || [],
+-      executors: estate.executors || [],
+-      locks: estate.locks || [],
++      beneficiaries: (estate.beneficiaries || []).map((b) => ({ name: b.name, relationship: b.relationship, contingent: !!b.contingent })),
++      assets: (estate.assets || []).map((a) => ({ label: a.label, category: a.category, location: a.location || "" })),
++      wills: (estate.wills || []).map((w) => ({ version: w.version, title: w.title, kind: w.kind, status: w.status, authoredAt: w.authoredAt })),
++      executors: (estate.executors || []).map((x) => ({ role: x.role, consentStatus: x.consentStatus })),
++      documents: (estate.documents || []).map((d) => ({ name: d.name, state: d.state, source: d.source })),
+     },
+   }];
+ }
+@@ -73,6 +73,8 @@ function blankEstate(userId) {
+     wills: [],           // { version, title, body, status, authoredAt }
+     executors: [],       // { id, name, role, consentStatus, invitedAt, respondedAt }
+     locks: [],           // { id, listingId, npcName, priceCc, status, lockedAt, amendedAt }
++    documents: [], missingSlots: [], wishes: [], boxEvents: [],
++    review: { date: null, calendarEventId: null, reminderStatus: "none" },
+     createdAt: Date.now(),
+     updatedAt: Date.now(),
+   };
+@@ -781,4 +783,461 @@ export default function registerInheritanceActions(registerLensAction) {
+       };
+     } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+   });
++
++  // ── Estate Box (approved look 2026-12-22) ─────────────────────────
++  // Money off: no values/prices/payment/transfer/advice. Amount-like
++  // fields are never read into box records. Recording wishes or
++  // executors here has no legal effect: it is not a will or probate
++  // filing, appoints nobody, and transfers nothing. "Signed" is a
++  // user-recorded date/source, never a verified signature. "Stored
++  // safely" is a user-stated place, never Concord custody.
++  const BOX_LANES = ["gathered", "needs_check", "signed", "stored"];
++  const BOX_TRANSITIONS = {
++    gathered: ["needs_check", "signed", "stored"],
++    needs_check: ["gathered", "signed", "stored"],
++    signed: ["stored", "needs_check"],
++    stored: ["needs_check", "gathered"],
++  };
++  const BOX_NOTE = "Your own record. This is not legal advice. Nothing moves or is paid here. Recording wishes or executors here is not a will, appoints nobody, and transfers nothing.";
++  const clean = (v, max = 200) => String(v ?? "").trim().slice(0, max);
++  function ensureBox(e) {
++    if (!Array.isArray(e.documents)) e.documents = [];
++    if (!Array.isArray(e.missingSlots)) e.missingSlots = [];
++    if (!Array.isArray(e.wishes)) e.wishes = [];
++    if (!Array.isArray(e.boxEvents)) e.boxEvents = [];
++    if (!e.review || typeof e.review !== "object") e.review = { date: null, calendarEventId: null, reminderStatus: "none" };
++    return e;
++  }
++  function boxEvent(e, kind, label) {
++    e.boxEvents.push({ id: uid("evt"), kind, label, time: Date.now() });
++    e.boxEvents = e.boxEvents.slice(-200);
++  }
++  function maskContact(c) {
++    const s = clean(c, 200);
++    if (!s) return null;
++    if (s.includes("@")) { const [a, b] = s.split("@"); return `${a.slice(0, 1)}•••@${b}`; }
++    const digits = s.replace(/\D/g, "");
++    return digits.length >= 4 ? `•••${digits.slice(-2)}` : "•••";
++  }
++  const publicDocument = (d) => ({
++    id: d.id, name: d.name, state: d.state, source: d.source,
++    signedDate: d.signedDate || null,
++    signedBasis: d.state === "signed" || d.signedDate ? "user-recorded" : null,
++    storageLocation: d.storageLocation || null,
++    storageBasis: d.storageLocation ? "user-stated place, not Concord custody" : null,
++    notes: d.notes || "", addedAt: d.addedAt, updatedAt: d.updatedAt,
++  });
++  const publicAsset = (a) => ({
++    id: a.id, label: a.label, category: a.category || "other",
++    location: a.location || "", notes: a.notes || "", addedAt: a.addedAt || null,
++  });
++  const publicExecutor = (x) => ({
++    id: x.id, name: x.name, role: x.role || "executor",
++    status: x.boxStatus || (x.consentStatus === "accepted" ? "confirmed" : "needs_check"),
++    consentStatus: x.consentStatus || null,
++    contactMasked: maskContact(x.contact),
++    hasContact: !!clean(x.contact),
++    addedAt: x.invitedAt || x.addedAt || null,
++  });
++  function boxOverview(e) {
++    ensureBox(e);
++    const laneCounts = { gathered: 0, needs_check: 0, signed: 0, stored: 0 };
++    for (const d of e.documents) if (laneCounts[d.state] !== undefined) laneCounts[d.state] += 1;
++    const assetsByCategory = {};
++    for (const a of e.assets) {
++      const c = a.category || "other";
++      assetsByCategory[c] = assetsByCategory[c] || { count: 0 };
++      assetsByCategory[c].count += 1;
++    }
++    const executors = e.executors.map(publicExecutor);
++    const wishesMeta = e.wishes.map((w) => ({
++      version: w.version, title: w.title, status: w.status, recordedAt: w.recordedAt,
++    }));
++    const legacyWills = e.wills.filter((w) => w.status !== "deleted").map((w) => ({
++      version: w.version, title: w.title, kind: w.kind, status: w.status, recordedAt: w.authoredAt, legacy: true,
++    }));
++    const timeline = [...e.boxEvents];
++    for (const w of legacyWills) timeline.push({ id: `legacy-will-${w.version}`, kind: "wishes", label: `${w.title} recorded (earlier record, version ${w.version})`, time: w.recordedAt });
++    if (e.review.date) timeline.push({ id: "review-date", kind: "review", label: `Next review ${e.review.date}${e.review.reminderStatus === "calendar-confirmed" ? " — in Calendar" : " — record only, no Calendar reminder confirmed"}`, time: e.review.setAt || e.updatedAt });
++    timeline.sort((a, b) => a.time - b.time);
++    return {
++      moneyOff: true,
++      legalEffect: "none",
++      honestyNote: BOX_NOTE,
++      documents: e.documents.map(publicDocument),
++      documentTotal: e.documents.length,
++      laneCounts,
++      missing: e.missingSlots.map((m) => ({ id: m.id, name: m.name, addedAt: m.addedAt })),
++      missingCountsInLanes: false,
++      assets: e.assets.map(publicAsset),
++      assetTotal: e.assets.length,
++      assetsByCategory,
++      assetsAggregateBasis: "Asset counts are a different aggregate from document counts. Counts only — no values recorded here.",
++      executors,
++      executorCounts: {
++        total: executors.length,
++        confirmed: executors.filter((x) => x.status === "confirmed").length,
++        needsCheck: executors.filter((x) => x.status !== "confirmed").length,
++      },
++      beneficiaries: e.beneficiaries.map((b) => ({
++        id: b.id, name: b.name, relationship: b.relationship,
++        acceptanceStatus: b.acceptanceStatus || null, addedAt: b.addedAt || null,
++      })),
++      beneficiaryTotal: e.beneficiaries.length,
++      wishes: {
++        versions: wishesMeta,
++        latestVersion: wishesMeta.length ? wishesMeta[wishesMeta.length - 1].version : null,
++        legacyVersions: legacyWills,
++        stampBasis: "A new version is stamped only when you record it.",
++      },
++      review: { date: e.review.date, calendarEventId: e.review.calendarEventId, reminderStatus: e.review.reminderStatus },
++      timeline,
++      sealedEnvelopeSummary: e.sealedEnvelopeSummary || null,
++      updatedAt: e.updatedAt,
++    };
++  }
++  function validDate(v) {
++    const s = clean(v, 20);
++    return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) ? s : null;
++  }
++  function laneRequirements(state, params, doc = {}) {
++    if (state === "signed" && !validDate(params.signedDate || doc.signedDate)) {
++      return "To mark signed and recorded, add the date you recorded it signed. Concord does not verify signatures.";
++    }
++    if (state === "stored" && !clean(params.storageLocation || doc.storageLocation)) {
++      return "To mark stored safely, say where you keep it, in your words. Concord does not hold it.";
++    }
++    return null;
++  }
++
++  registerLensAction("inheritance", "box_overview", (ctx) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      return { ok: true, result: boxOverview(getEstate(userId)) };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_add_document", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const name = clean(params.name);
++      if (!name) return { ok: false, error: "missing_name", message: "Give the document a plain name." };
++      const state = BOX_LANES.includes(params.state) ? params.state : "gathered";
++      const req = laneRequirements(state, params);
++      if (req) return { ok: false, error: "missing_record_detail", message: req };
++      const e = ensureBox(getEstate(userId));
++      const doc = {
++        id: uid("doc"), name, state,
++        source: clean(params.source, 80) || "Recorded by you",
++        signedDate: validDate(params.signedDate),
++        storageLocation: clean(params.storageLocation) || null,
++        notes: clean(params.notes, 500),
++        addedAt: Date.now(), updatedAt: Date.now(),
++      };
++      e.documents.push(doc);
++      if (params.missingId) e.missingSlots = e.missingSlots.filter((m) => m.id !== params.missingId);
++      boxEvent(e, "document", `${name} added to your box`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_update_document", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const doc = e.documents.find((d) => d.id === params.documentId);
++      if (!doc) return { ok: false, error: "document_not_found" };
++      if (params.name !== undefined) doc.name = clean(params.name) || doc.name;
++      if (params.source !== undefined) doc.source = clean(params.source, 80) || doc.source;
++      if (params.notes !== undefined) doc.notes = clean(params.notes, 500);
++      if (params.signedDate !== undefined) doc.signedDate = validDate(params.signedDate);
++      if (params.storageLocation !== undefined) doc.storageLocation = clean(params.storageLocation) || null;
++      const req = laneRequirements(doc.state, {}, doc);
++      if (req) return { ok: false, error: "missing_record_detail", message: req };
++      doc.updatedAt = Date.now();
++      e.updatedAt = Date.now();
++      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_move_document", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const doc = e.documents.find((d) => d.id === params.documentId);
++      if (!doc) return { ok: false, error: "document_not_found" };
++      const to = String(params.toState || "");
++      if (!BOX_LANES.includes(to)) return { ok: false, error: "bad_state" };
++      if (to === doc.state) return { ok: false, error: "already_in_state", message: "That document is already in this lane — one document, one state." };
++      if (!BOX_TRANSITIONS[doc.state].includes(to)) return { ok: false, error: "invalid_transition", message: `A document cannot move straight from ${doc.state} to ${to}.` };
++      const req = laneRequirements(to, params, doc);
++      if (req) return { ok: false, error: "missing_record_detail", message: req };
++      if (params.signedDate) doc.signedDate = validDate(params.signedDate);
++      if (params.storageLocation) doc.storageLocation = clean(params.storageLocation);
++      doc.state = to;
++      doc.updatedAt = Date.now();
++      const laneLabel = { gathered: "Gathered", needs_check: "Needs a check", signed: "Signed and recorded", stored: "Stored safely" }[to];
++      boxEvent(e, "document", `${doc.name} moved to ${laneLabel}`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_remove_document", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const before = e.documents.length;
++      e.documents = e.documents.filter((d) => d.id !== params.documentId);
++      if (e.documents.length === before) return { ok: false, error: "document_not_found" };
++      e.updatedAt = Date.now();
++      return { ok: true, result: { overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_add_missing", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const name = clean(params.name);
++      if (!name) return { ok: false, error: "missing_name" };
++      const e = ensureBox(getEstate(userId));
++      if (e.missingSlots.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
++        return { ok: false, error: "already_missing", message: "That missing item is already on your list." };
++      }
++      const item = { id: uid("mis"), name, addedAt: Date.now() };
++      e.missingSlots.push(item);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { missingItem: item, overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_remove_missing", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const before = e.missingSlots.length;
++      e.missingSlots = e.missingSlots.filter((m) => m.id !== params.missingId);
++      if (e.missingSlots.length === before) return { ok: false, error: "missing_not_found" };
++      e.updatedAt = Date.now();
++      return { ok: true, result: { overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_add_asset_record", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const label = clean(params.label);
++      if (!label) return { ok: false, error: "missing_label" };
++      const e = ensureBox(getEstate(userId));
++      // value/valueCc/price/amount params are deliberately never read.
++      const asset = {
++        id: uid("ast"), label,
++        category: clean(params.category, 80) || "Keepsakes",
++        valueCc: 0,
++        location: clean(params.location), notes: clean(params.notes, 500),
++        assignedTo: null, addedAt: Date.now(),
++      };
++      e.assets.push(asset);
++      boxEvent(e, "asset", `${label} added to assets at a glance (count only, no value)`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { asset: publicAsset(asset), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_update_asset_record", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const asset = e.assets.find((a) => a.id === params.assetId);
++      if (!asset) return { ok: false, error: "asset_not_found" };
++      if (params.label !== undefined) asset.label = clean(params.label) || asset.label;
++      if (params.category !== undefined) asset.category = clean(params.category, 80) || asset.category;
++      if (params.location !== undefined) asset.location = clean(params.location);
++      if (params.notes !== undefined) asset.notes = clean(params.notes, 500);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { asset: publicAsset(asset), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_remove_asset_record", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const before = e.assets.length;
++      e.assets = e.assets.filter((a) => a.id !== params.assetId);
++      if (e.assets.length === before) return { ok: false, error: "asset_not_found" };
++      e.updatedAt = Date.now();
++      return { ok: true, result: { overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_add_executor", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const name = clean(params.name);
++      if (!name) return { ok: false, error: "missing_name" };
++      const e = ensureBox(getEstate(userId));
++      const exec = {
++        id: uid("exe"), name,
++        role: clean(params.role, 40) || "executor",
++        contact: clean(params.contact),
++        boxStatus: params.status === "confirmed" ? "confirmed" : "needs_check",
++        consentStatus: params.status === "confirmed" ? "accepted" : "pending",
++        executorUserId: null, invitedAt: Date.now(), respondedAt: null,
++      };
++      e.executors.push(exec);
++      boxEvent(e, "executor", `${exec.role === "backup" ? "Backup executor" : "Executor"} recorded (${exec.boxStatus === "confirmed" ? "confirmed in your record" : "needs a check"})`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { executor: publicExecutor(exec), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_update_executor", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const exec = e.executors.find((x) => x.id === params.executorId);
++      if (!exec) return { ok: false, error: "executor_not_found" };
++      if (params.name !== undefined) exec.name = clean(params.name) || exec.name;
++      if (params.role !== undefined) exec.role = clean(params.role, 40) || exec.role;
++      if (params.contact !== undefined) exec.contact = clean(params.contact);
++      if (params.status !== undefined) {
++        exec.boxStatus = params.status === "confirmed" ? "confirmed" : "needs_check";
++        exec.consentStatus = exec.boxStatus === "confirmed" ? "accepted" : "pending";
++      }
++      e.updatedAt = Date.now();
++      return { ok: true, result: { executor: publicExecutor(exec), overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_remove_executor", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const before = e.executors.length;
++      e.executors = e.executors.filter((x) => x.id !== params.executorId);
++      if (e.executors.length === before) return { ok: false, error: "executor_not_found" };
++      e.updatedAt = Date.now();
++      return { ok: true, result: { overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_record_wishes", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const body = String(params.body || "").trim().slice(0, 20000);
++      if (!body) return { ok: false, error: "missing_body", message: "Write your wishes first — a version is stamped only when you record it." };
++      const e = ensureBox(getEstate(userId));
++      for (const w of e.wishes) if (w.status === "recorded") w.status = "superseded";
++      const version = e.wishes.length + 1;
++      const wishes = {
++        version, title: clean(params.title) || "My wishes", body,
++        status: "recorded", recordedAt: Date.now(),
++      };
++      e.wishes.push(wishes);
++      boxEvent(e, "wishes", `Wishes recorded — Version ${version}`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { version, recordedAt: wishes.recordedAt, overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_get_wishes", (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const wishes = e.wishes.find((w) => w.version === Number(params.version));
++      if (!wishes) return { ok: false, error: "version_not_found" };
++      return { ok: true, result: { wishes: { version: wishes.version, title: wishes.title, body: wishes.body, status: wishes.status, recordedAt: wishes.recordedAt } } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_schedule_review", async (ctx, _a, params = {}) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const date = validDate(params.date);
++      if (!date) return { ok: false, error: "bad_date", message: "Choose a review date." };
++      const e = ensureBox(getEstate(userId));
++      if (e.review.date === date && e.review.calendarEventId) {
++        return { ok: true, result: { review: e.review, deduped: true, overview: boxOverview(e) } };
++      }
++      let calendarEventId = null;
++      let reminderStatus = "record-only";
++      const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
++      if (typeof fn === "function") {
++        const r = await fn(ctx, { id: null, data: {}, meta: {} }, {
++          title: "Review my estate box",
++          description: "A gentle review of your own estate record in Concord. Not legal advice; nothing moves or is paid.",
++          start: `${date}T09:00:00.000Z`, end: `${date}T09:00:00.000Z`, allDay: true,
++        });
++        if (r?.ok && r.result?.event?.id) {
++          calendarEventId = r.result.event.id;
++          reminderStatus = "calendar-confirmed";
++        }
++      }
++      e.review = { date, calendarEventId, reminderStatus, setAt: Date.now() };
++      boxEvent(e, "review", reminderStatus === "calendar-confirmed"
++        ? `Review reminder added to Calendar for ${date}`
++        : `Review date recorded for ${date} (no Calendar reminder confirmed)`);
++      e.updatedAt = Date.now();
++      return { ok: true, result: { review: e.review, deduped: false, overview: boxOverview(e) } };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
++
++  registerLensAction("inheritance", "box_export", (ctx) => {
++    try {
++      const userId = actorId(ctx);
++      if (!userId) return { ok: false, error: "no_actor" };
++      const e = ensureBox(getEstate(userId));
++      const o = boxOverview(e);
++      const payload = {
++        provenance: {
++          exportedAt: new Date().toISOString(),
++          source: "Concord Inheritance — Estate Box, your own record",
++          basis: "Documents/assets/executors/wishes metadata as recorded by you. No values, no private contacts, no wishes text. Not legal advice; nothing moves or is paid.",
++          documentTotal: o.documentTotal, laneCounts: o.laneCounts,
++          missingSeparateFromLanes: o.missing.length,
++          assetTotal: o.assetTotal,
++        },
++        documents: o.documents, missing: o.missing,
++        assets: o.assets, assetsByCategory: o.assetsByCategory,
++        executors: o.executors.map((x) => ({ role: x.role, status: x.status })),
++        beneficiaries: o.beneficiaries.map((b) => ({ relationship: b.relationship, acceptanceStatus: b.acceptanceStatus })),
++        wishes: o.wishes, review: o.review, timeline: o.timeline,
++      };
++      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
++      const rows = [["type", "name", "state_or_category", "source_or_status", "date"]];
++      for (const d of o.documents) rows.push(["document", d.name, d.state, d.source, d.signedDate || ""]);
++      for (const m of o.missing) rows.push(["missing", m.name, "not yet added", "", ""]);
++      for (const a of o.assets) rows.push(["asset", a.label, a.category, a.location, ""]);
++      for (const x of o.executors) rows.push(["executor", x.role, x.status, "name/contact withheld", ""]);
++      if (o.wishes.latestVersion) rows.push(["wishes", `Version ${o.wishes.latestVersion}`, "recorded", "text withheld", ""]);
++      if (o.review.date) rows.push(["review", o.review.date, o.review.reminderStatus, "", o.review.date]);
++      return {
++        ok: true,
++        result: {
++          filenameBase: "estate-box-record",
++          json: JSON.stringify(payload, null, 2),
++          csv: rows.map((r) => r.map(esc).join(",")).join("\n"),
++          provenance: payload.provenance,
++        },
++      };
++    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
++  });
+ }
+diff --git a/server/tests/inheritance-estatebox-honesty.test.js b/server/tests/inheritance-estatebox-honesty.test.js
+new file mode 100644
+index 0000000000..010c30837b
+--- /dev/null
++++ b/server/tests/inheritance-estatebox-honesty.test.js
+@@ -0,0 +1,154 @@
++// Estate Box honesty pins — money off, one document one state, counts
++// reconcile, private contacts masked/excluded, wishes version only on
++// record, Calendar reminder deduped, no legal-effect claims in payloads.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerInheritanceActions from "../domains/inheritance.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`inheritance.${name}`);
++  if (!fn) throw new Error(`inheritance.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerInheritanceActions(register); });
++beforeEach(() => { globalThis._concordSTATE = {}; delete globalThis.__concordLensActions; });
++
++const A = { actor: { userId: "user_a" } };
++const B = { actor: { userId: "user_b" } };
++
++describe("estate box — documents", () => {
++  it("values are stripped, never stored; counts reconcile; missing separate", () => {
++    const r = call("box_add_document", A, { name: "TEST will copy", source: "Scanned copy", value: 500000, valueCc: 99, price: 1, amount: 2 });
++    assert.equal(r.ok, true);
++    assert.equal("value" in r.result.document, false);
++    assert.equal("valueCc" in r.result.document, false);
++    call("box_add_document", A, { name: "TEST deed", source: "Original at home", state: "needs_check" });
++    call("box_add_missing", A, { name: "executor contact sheet" });
++    const o = call("box_overview", A).result;
++    assert.equal(o.documentTotal, 2);
++    assert.equal(o.laneCounts.gathered + o.laneCounts.needs_check + o.laneCounts.signed + o.laneCounts.stored, o.documentTotal);
++    assert.equal(o.missing.length, 1);
++    assert.equal(o.missingCountsInLanes, false);
++    assert.equal(JSON.stringify(o).includes("500000"), false);
++  });
++
++  it("one document one state; signed needs a recorded date, stored needs a place", () => {
++    const d = call("box_add_document", A, { name: "TEST papers", source: "On your computer" }).result.document;
++    assert.equal(call("box_move_document", A, { documentId: d.id, toState: "signed" }).ok, false);
++    assert.equal(call("box_move_document", A, { documentId: d.id, toState: "stored" }).ok, false);
++    assert.equal(call("box_move_document", A, { documentId: d.id, toState: "gathered" }).ok, false);
++    const signed = call("box_move_document", A, { documentId: d.id, toState: "signed", signedDate: "2026-12-01" });
++    assert.equal(signed.ok, true);
++    assert.equal(signed.result.document.signedBasis, "user-recorded");
++    const stored = call("box_move_document", A, { documentId: d.id, toState: "stored", storageLocation: "Home file box (your words)" });
++    assert.equal(stored.ok, true);
++    const o = call("box_overview", A).result;
++    assert.equal(o.documents.filter((x) => x.id === d.id).length, 1);
++    assert.equal(o.laneCounts.stored, 1);
++    assert.equal(o.laneCounts.gathered, 0);
++  });
++
++  it("cross-user isolation: B sees an empty box, cannot move A's document", () => {
++    const d = call("box_add_document", A, { name: "TEST private doc", source: "Scanned copy" }).result.document;
++    assert.equal(call("box_overview", B).result.documentTotal, 0);
++    assert.equal(call("box_move_document", B, { documentId: d.id, toState: "needs_check" }).ok, false);
++    assert.equal(call("box_overview", {}).ok, false);
++  });
++
++  it("fulfilling a missing slot removes it from missing, adds one document", () => {
++    const m = call("box_add_missing", A, { name: "executor contact sheet" }).result.missingItem;
++    const r = call("box_add_document", A, { name: "Executor contact sheet", source: "On your computer", missingId: m.id });
++    assert.equal(r.ok, true);
++    const o = call("box_overview", A).result;
++    assert.equal(o.missing.length, 0);
++    assert.equal(o.documentTotal, 1);
++  });
++});
++
++describe("estate box — assets, executors, wishes", () => {
++  it("asset aggregate is counts only; value stripped", () => {
++    call("box_add_asset_record", A, { label: "TEST house", category: "Home and property", value: 123456, valueCc: 5 });
++    call("box_add_asset_record", A, { label: "TEST keepsake", category: "Keepsakes" });
++    const o = call("box_overview", A).result;
++    assert.equal(o.assetTotal, 2);
++    assert.deepEqual(o.assetsByCategory["Home and property"], { count: 1 });
++    assert.equal(JSON.stringify(o.assets).includes("123456"), false);
++    assert.equal(o.assets.every((a) => !("valueCc" in a) && !("value" in a)), true);
++  });
++
++  it("executor contact masked in overview and excluded from export; counts reconcile", () => {
++    call("box_add_executor", A, { name: "TEST Executor One", role: "executor", contact: "secret-contact@example.test", status: "confirmed" });
++    call("box_add_executor", A, { name: "TEST Backup", role: "backup", contact: "555-0100", status: "needs_check" });
++    const o = call("box_overview", A).result;
++    assert.equal(o.executorCounts.total, 2);
++    assert.equal(o.executorCounts.confirmed + o.executorCounts.needsCheck, 2);
++    assert.equal(JSON.stringify(o).includes("secret-contact@example.test"), false);
++    assert.equal(JSON.stringify(o).includes("555-0100"), false);
++    const ex = call("box_export", A).result;
++    assert.equal(ex.json.includes("secret-contact"), false);
++    assert.equal(ex.csv.includes("555-0100"), false);
++    assert.equal(call("box_overview", B).result.executorCounts.total, 0);
++  });
++
++  it("wishes version stamps only when recorded; body owner-only, not in overview/export", () => {
++    assert.equal(call("box_overview", A).result.wishes.latestVersion, null);
++    const w1 = call("box_record_wishes", A, { title: "TEST wishes", body: "TEST private wishes body" });
++    assert.equal(w1.result.version, 1);
++    const w2 = call("box_record_wishes", A, { title: "TEST wishes", body: "TEST revised body" });
++    assert.equal(w2.result.version, 2);
++    const o = call("box_overview", A).result;
++    assert.equal(o.wishes.latestVersion, 2);
++    assert.equal(JSON.stringify(o).includes("private wishes body"), false);
++    assert.equal(call("box_get_wishes", A, { version: 1 }).result.wishes.body, "TEST private wishes body");
++    assert.equal(call("box_get_wishes", B, { version: 1 }).ok, false);
++    assert.equal(call("box_export", A).result.json.includes("private wishes body"), false);
++  });
++
++  it("overview carries no legal-effect claim and names money-off basis", () => {
++    const o = call("box_overview", A).result;
++    assert.equal(o.legalEffect, "none");
++    assert.equal(o.moneyOff, true);
++    assert.match(o.honestyNote, /not legal advice/i);
++    assert.match(o.honestyNote, /Nothing moves or is paid/i);
++  });
++});
++
++describe("estate box — review reminder + timeline + export", () => {
++  it("Calendar reminder server-confirmed once, deduped on re-send same date", async () => {
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", (ctx, _a, params) => {
++      calls += 1;
++      return { ok: true, result: { event: { id: `evt_${calls}`, title: params.title, start: params.start } } };
++    }]]);
++    const r1 = await call("box_schedule_review", A, { date: "2027-01-15" });
++    assert.equal(r1.ok, true);
++    assert.equal(r1.result.review.reminderStatus, "calendar-confirmed");
++    const r2 = await call("box_schedule_review", A, { date: "2027-01-15" });
++    assert.equal(r2.result.deduped, true);
++    assert.equal(calls, 1);
++    const o = call("box_overview", A).result;
++    assert.equal(o.review.date, "2027-01-15");
++    assert.equal(o.timeline.some((e) => e.kind === "review"), true);
++  });
++
++  it("without Calendar dispatch, review is a record only — never claimed reminded", async () => {
++    const r = await call("box_schedule_review", A, { date: "2027-02-01" });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.review.reminderStatus, "record-only");
++    assert.equal(r.result.review.calendarEventId, null);
++  });
++
++  it("timeline is real recorded events in order; export has provenance, no values", () => {
++    call("box_add_document", A, { name: "TEST doc", source: "Scanned copy", value: 777 });
++    call("box_record_wishes", A, { body: "TEST body" });
++    const o = call("box_overview", A).result;
++    assert.equal(o.timeline.length >= 2, true);
++    assert.equal(o.timeline.every((e, i, arr) => i === 0 || arr[i - 1].time <= e.time), true);
++    const ex = call("box_export", A).result;
++    assert.match(ex.json, /provenance/);
++    assert.equal(ex.json.includes("777"), false);
++    assert.match(ex.csv, /document/);
++  });
++});

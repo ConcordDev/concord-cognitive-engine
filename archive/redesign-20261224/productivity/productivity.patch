@@ -1,0 +1,2040 @@
+diff --git a/concord-frontend/app/lenses/productivity/page.tsx b/concord-frontend/app/lenses/productivity/page.tsx
+index 104a7c2d46..9741c4c021 100644
+--- a/concord-frontend/app/lenses/productivity/page.tsx
++++ b/concord-frontend/app/lenses/productivity/page.tsx
+@@ -1,143 +1,25 @@
+ 'use client';
+ 
+-/**
+- * Productivity Lens — a Todoist / TickTick / Linear-class task manager.
+- *
+- * The lens IS the task manager: natural-language quick-add, Today +
+- * upcoming agenda, projects & labels, saved smart filters, a month
+- * calendar with two-way ICS sync, time/location reminders, project
+- * collaboration (subtasks, assignment, comments), habit streaks, and a
+- * Pomodoro / Eisenhower / karma focus surface — every panel wired to the
+- * real `productivity.*` macro engine (persistent, per-user server state).
+- *
+- * Category reference: Todoist for the task model + karma/streaks, Linear
+- * for the keyboard-first "get out of your way" interaction language
+- * (`g <key>` view chords, discoverable via kbd chips in the tab bar).
+- *
+- * No fabricated state: there is no client-only task pool and no
+- * placeholder office-tool scaffold — everything the user sees is a real
+- * backend read/write.
+- */
+-
+-import { useCallback, useEffect, useMemo, useState } from 'react';
+-import { Plus, Code2 as Github } from 'lucide-react';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import {
+-  ProductivityTaskSection,
+-  PRODUCTIVITY_TABS,
+-  type ProductivityTabId,
+-} from '@/components/productivity/ProductivityTaskSection';
+-import { ProductivityRepos } from '@/components/productivity/ProductivityRepos';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensStatePersistence } from '@/lib/lens-state-persistence';
+-
+-const TAB_IDS = PRODUCTIVITY_TABS.map((t) => t.id);
+-
+-function isTabId(v: unknown): v is ProductivityTabId {
+-  return typeof v === 'string' && (TAB_IDS as string[]).includes(v);
+-}
++import TicklerFile from '@/components/productivity/TicklerFile';
++import { useLensNav } from '@/hooks/useLensNav';
+ 
++/**
++ * Productivity — The Tickler File (approved look 2026-12-22, Tier 1).
++ * 31 day folders, today's folder pulled forward, slips refiled by
++ * server civil-date recurrence. Quick-add previews before filing;
++ * habits are dots with no streak; focus logs actual elapsed time;
++ * goals count recorded milestones/linked slips only. Karma/streak
++ * scores, Eisenhower, collab share/assign/comments, ICS sync, saved
++ * filters and location reminders are unsurfaced here (records stay in
++ * the substrate) — do not re-wire the old panels into this page.
++ * Manifest label/tier held for the Home pass (shared file untouched).
++ */
+ export default function ProductivityLensPage() {
+   useLensNav('productivity');
+-  useLensIdentity('productivity');
+-  const { restore, persist } = useLensStatePersistence('productivity');
+-
+-  const [tab, setTab] = useState<ProductivityTabId>('today');
+-  const [showTooling, setShowTooling] = useState(false);
+-
+-  // Restore the last-viewed tab on mount (presentation-only UI state).
+-  useEffect(() => {
+-    const saved = restore();
+-    if (saved && isTabId(saved.tab)) setTab(saved.tab);
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, []);
+-
+-  const selectTab = useCallback((next: ProductivityTabId) => {
+-    setTab(next);
+-    persist({ tab: next });
+-  }, [persist]);
+-
+-  // Linear-style keyboard-first view navigation: `g <key>` jumps between
+-  // the nine task-manager views. The same chords render as kbd chips in
+-  // the tab bar so they're discoverable without reading source.
+-  const quickAdd = useCallback(() => {
+-    selectTab('quickadd');
+-    const focus = (tries: number) => {
+-      const el = document.querySelector<HTMLInputElement>('input[placeholder^="submit report"]');
+-      if (el) { el.focus(); return; }
+-      if (tries > 0) requestAnimationFrame(() => focus(tries - 1));
+-    };
+-    requestAnimationFrame(() => focus(6));
+-  }, [selectTab]);
+-
+-  const commands = useMemo(
+-    () => [
+-      ...PRODUCTIVITY_TABS.map((t) => ({
+-        id: `goto-${t.id}`,
+-        keys: t.chord,
+-        description: `Go to ${t.label}`,
+-        category: 'navigation' as const,
+-        action: () => selectTab(t.id),
+-      })),
+-      { id: 'quick-add', keys: 'n', description: 'Quick add a task', category: 'actions' as const, action: quickAdd },
+-    ],
+-    [selectTab, quickAdd],
+-  );
+-  useLensCommand(commands, { lensId: 'productivity' });
+-
+-  const current = PRODUCTIVITY_TABS.find((t) => t.id === tab);
+-
+   return (
+-    <LensShell lensId="productivity" asMain={false}>
+-
+-      <DepthBadge lensId="productivity" size="sm" className="ml-2" />
+-      <div data-lens-theme="productivity" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Productivity{current ? ` · ${current.label}` : ''}</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <DTUExportButton domain="productivity" data={{}} compact />
+-          </div>
+-        </div>
+-
+-        <ProductivityTaskSection activeTab={tab} onTabChange={selectTab} />
+-
+-        <section className="mt-6 rounded-2xl border border-white/10 bg-[#111]">
+-          <button
+-            type="button"
+-            onClick={() => setShowTooling((v) => !v)}
+-            aria-expanded={showTooling}
+-            className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium text-zinc-200"
+-          >
+-            <Github className="h-4 w-4 text-emerald-400" aria-hidden />
+-            Discover open-source productivity tooling
+-            <span className="ml-auto text-xs font-normal text-zinc-400">{showTooling ? 'Hide' : 'Show'}</span>
+-          </button>
+-          {showTooling && (
+-            <div className="border-t border-white/10 p-4">
+-              <ProductivityRepos />
+-            </div>
+-          )}
+-        </section>
+-
+-        <CrossLensRecentsPanel lensId="productivity" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-
+-        <button
+-          type="button"
+-          onClick={quickAdd}
+-          title="Quick add a task (N)"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <Plus className="h-4 w-4" />
+-          Add a task
+-        </button>
+-      </div>
++    <LensShell lensId="productivity" asMain={false} disableAgentFab={true}>
++      <TicklerFile />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/productivity/TicklerFile.tsx b/concord-frontend/components/productivity/TicklerFile.tsx
+new file mode 100644
+index 0000000000..1e4adb2b01
+--- /dev/null
++++ b/concord-frontend/components/productivity/TicklerFile.tsx
+@@ -0,0 +1,754 @@
++'use client';
++
++/**
++ * Productivity — The Tickler File (approved look 2026-12-22, Tier 1).
++ * 31 day folders, today's red-rope folder pulled forward, task slips,
++ * recurring slips refiled by server civil-date math with an ultramarine
++ * stamp. Quick-add is preview-then-confirm: nothing is filed, no
++ * project created, and no person assigned from a parse alone. Habits
++ * are dots with no streak; focus logs actual elapsed time; goals
++ * progress only from recorded milestones/linked slips. Karma, streak
++ * scores, Eisenhower, collab and ICS panels stay unmounted/unsurfaced.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++type Room = 'today' | 'upcoming' | 'projects' | 'focus' | 'habits' | 'goals';
++const ROOMS: { id: Room; label: string }[] = [
++  { id: 'today', label: 'Today' }, { id: 'upcoming', label: 'Upcoming' },
++  { id: 'projects', label: 'Projects' }, { id: 'focus', label: 'Focus' },
++  { id: 'habits', label: 'Habits' }, { id: 'goals', label: 'Goals' },
++];
++const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
++const RECURRING = [
++  ['', 'Does not repeat'], ['daily', 'Daily'], ['weekday', 'Every weekday'], ['weekly', 'Weekly'],
++  ['monthly', 'Monthly'], ['monthly_last_tuesday', 'Monthly · last Tuesday'],
++  ['monthly_last_friday', 'Monthly · last Friday'], ['yearly', 'Yearly'], ['every_3_days', 'Every 3 days'],
++] as const;
++
++function localToday(): string {
++  const d = new Date();
++  const pad = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
++}
++function fmtDuration(sec: number) {
++  if (sec < 60) return `${sec}s`;
++  const m = Math.floor(sec / 60); const r = sec % 60;
++  return r ? `${m} min ${r}s` : `${m} min`;
++}
++function dayLabel(dateStr?: string | null): string {
++  if (!dateStr) return 'No date';
++  const [y, m, d] = dateStr.split('-').map(Number);
++  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
++}
++const recurLabel = (r?: string | null) =>
++  !r ? '' : r.replace(/_/g, ' ').replace(/^monthly last/, 'Monthly · last').replace(/^every (\d+) days$/, 'Every $1 days')
++    .replace(/^\w/, (c) => c.toUpperCase());
++
++async function run(name: string, params: Record<string, unknown> = {}) {
++  const r: any = await lensRun('productivity', name, params);
++  const data = r?.data ?? r;
++  if (data?.ok === false) throw new Error(data.error || 'That did not save.');
++  return data?.result ?? data;
++}
++
++export default function TicklerFile() {
++  const [room, setRoom] = useState<Room>('today');
++  const [board, setBoard] = useState<any>(null);
++  const [habits, setHabits] = useState<any[]>([]);
++  const [goals, setGoals] = useState<any[]>([]);
++  const [focusStats, setFocusStats] = useState<any>(null);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [search, setSearch] = useState('');
++  const [quick, setQuick] = useState('');
++  const [preview, setPreview] = useState<any>(null);
++  const [busy, setBusy] = useState(false);
++  const today = localToday();
++  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
++
++  const refresh = useCallback(async () => {
++    try {
++      const [b, h, g, f] = await Promise.all([
++        run('tickler-board', { today, timezone }),
++        run('tickler-habits', { today }),
++        run('goal-list'),
++        run('tickler-focus-stats', { today }),
++      ]);
++      setBoard(b); setHabits(h.habits || []); setGoals(g.goals || []); setFocusStats(f);
++      setError('');
++    } catch (e: any) {
++      setError(e?.message || 'Could not open the tickler file.');
++    } finally { setLoading(false); }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++  useEffect(() => { refresh(); }, [refresh]);
++
++  const act = async (fn: () => Promise<string>) => {
++    setBusy(true); setError('');
++    try { const msg = await fn(); if (msg) setNotice(msg); await refresh(); }
++    catch (e: any) { setError(e?.message || 'That did not save.'); }
++    finally { setBusy(false); }
++  };
++
++  const allOpen: any[] = useMemo(() => {
++    if (!board) return [];
++    const seen = new Map<string, any>();
++    [...(board.today?.slips || []), ...(board.upcoming || []), ...(board.noDate || [])]
++      .forEach((t: any) => seen.set(t.id, t));
++    return [...seen.values()];
++  }, [board]);
++  const matches = (t: any) => !search.trim()
++    || `${t.content} ${t.projectName || ''} ${(t.labels || []).join(' ')} ${t.notes || ''}`
++      .toLowerCase().includes(search.trim().toLowerCase());
++
++  const doPreview = () => act(async () => {
++    const r = await run('tickler-parse', { text: quick, today, timezone });
++    setPreview({ ...r.parsed, createProject: false });
++    return 'Preview only — check the filing, then confirm. Nothing is saved yet.';
++  });
++  const confirmAdd = () => act(async () => {
++    if (!preview) return '';
++    const r = await run('tickler-add', {
++      content: preview.content, dueDate: preview.dueDate, dueTime: preview.dueTime,
++      priority: preview.priority, labels: preview.labels, recurring: preview.recurring,
++      projectName: preview.projectName, createProject: preview.createProject, today,
++    });
++    setPreview(null); setQuick('');
++    return `Filed${r.task.dueDate ? ` under ${dayLabel(r.task.dueDate)}` : ' with no date'} — saved just now.`;
++  });
++
++  if (loading && !board) {
++    return <div className="min-h-full bg-[#f3ead9] p-8 text-[#3d2c1e]">Opening the tickler file…</div>;
++  }
++
++  return (
++    <div className="min-h-full bg-[#f3ead9] text-[#3d2c1e]">
++      <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-4 sm:px-6">
++        {/* Rooms once */}
++        <div className="flex flex-wrap items-center gap-2">
++          <nav aria-label="Productivity rooms" className="flex flex-wrap gap-1.5">
++            {ROOMS.map((r) => (
++              <button key={r.id} type="button" onClick={() => setRoom(r.id)}
++                aria-current={room === r.id ? 'page' : undefined}
++                className={`min-h-[40px] rounded-full px-4 text-sm font-medium ${room === r.id ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3] text-[#5a4632] hover:bg-[#ddcdaa]'}`}>
++                {r.label}
++              </button>
++            ))}
++          </nav>
++          <label className="ml-auto flex items-center gap-2 text-sm">
++            <span className="sr-only">Search slips</span>
++            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search slips, projects, labels…"
++              className="min-h-[40px] w-52 rounded-full border bg-[#fffaf0] px-4 outline-none focus:border-[#2b3bdb]" />
++          </label>
++          <span className="text-sm text-[#7a6248]">{dayLabel(today)} · {timezone}</span>
++        </div>
++
++        {error && <p role="alert" className="mt-3 rounded-lg bg-[#f7e3dc] px-4 py-2 text-sm text-[#8a3b22]">{error}</p>}
++        {notice && <p role="status" className="mt-3 rounded-lg bg-[#e6ecd9] px-4 py-2 text-sm text-[#44552e]">{notice}</p>}
++
++        {/* Month tabs behind, 31 day folders */}
++        <div className="mt-4 overflow-x-auto pb-1" aria-label="Month folders">
++          <div className="flex min-w-[720px] items-end gap-1 px-1">
++            {(board?.monthTabs || []).map((m: any) => (
++              <div key={m.month} title={`${MONTHS[m.month - 1]} — ${m.count} open slips due`}
++                className={`flex-1 rounded-t-md px-1 pb-1 pt-1.5 text-center text-xs ${m.isCurrent ? 'bg-[#a97c50] font-semibold text-white' : 'bg-[#e7dbc3] text-[#7a6248]'}`}>
++                {MONTHS[m.month - 1]}{m.count > 0 && <span className="opacity-80"> · {m.count}</span>}
++              </div>
++            ))}
++          </div>
++          <div className="flex min-w-[980px] items-end gap-1 px-1" aria-label="Day folders">
++            {(board?.dayTabs || []).map((t: any) => (
++              <div key={t.day}
++                title={t.date ? `${dayLabel(t.date)} — ${t.count} open slips due` : 'No such day this month'}
++                className={`relative flex-1 rounded-t-lg px-0.5 text-center ${t.isToday
++                  ? 'z-10 -mb-1 bg-[#9c4a2f] pb-3 pt-2 text-white shadow-[0_6px_16px_rgba(120,60,30,.35)]'
++                  : t.date ? 'bg-[#e2d2ae] pb-1.5 pt-2 text-[#5a4632]' : 'bg-[#e9dfc9] pb-1.5 pt-2 text-[#b3a284]'}`}>
++                <span className={`block font-serif ${t.isToday ? 'text-2xl font-bold' : 'text-base'}`}>{t.day}</span>
++                {t.isToday
++                  ? <span className="mt-0.5 inline-block rounded bg-[#fffaf0] px-1.5 text-[10px] font-bold tracking-wide text-[#9c4a2f]">TODAY</span>
++                  : <span className="block text-[10px] opacity-75">{t.date ? (t.count > 0 ? `· ${t.count}` : '·') : '—'}</span>}
++                {t.isToday && <span className="block text-[11px]">{t.count} due</span>}
++              </div>
++            ))}
++          </div>
++        </div>
++
++        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
++          <section className="rounded-b-2xl rounded-tr-2xl bg-[#8a4b2a] p-2 pl-4 shadow-[0_18px_40px_rgba(90,50,20,.25)] sm:p-3 sm:pl-10">
++            <div className="min-h-[520px] rounded-xl bg-[#fdf6e3] px-4 py-4 sm:px-6">
++              {room === 'today' && (
++                <>
++                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[#e3d3ae] pb-3">
++                    <h2 className="font-serif text-2xl italic">Today — {dayLabel(today)}</h2>
++                    <p className="text-sm text-[#7a6248]">
++                      {board?.today.openSlips ?? 0} open slips · {board?.today.dueToday ?? 0} due today ·{' '}
++                      {board?.today.carriedOver ?? 0} carried over · {board?.today.doneToday ?? 0} done today
++                    </p>
++                  </div>
++                  <p className="mt-2 text-xs text-[#97805f]">{board?.today.basis}. Carried over is calm — it just files forward.</p>
++                  <SlipList slips={(board?.today.slips || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone}
++                    empty="Today's folder is empty. A blank folder is fine — nothing is broken." />
++                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
++                    doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
++                </>
++              )}
++              {room === 'upcoming' && (
++                <>
++                  <h2 className="font-serif text-2xl italic">Upcoming folders</h2>
++                  <p className="mt-1 text-sm text-[#7a6248]">{board?.counts.upcoming ?? 0} open slips filed ahead · {board?.counts.noDate ?? 0} with no date. {board?.counts.basis}.</p>
++                  <SlipList slips={(board?.upcoming || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone}
++                    empty="Nothing filed ahead yet." />
++                  {(board?.noDate || []).filter(matches).length > 0 && (
++                    <>
++                      <h3 className="mt-6 border-t border-[#e3d3ae] pt-4 font-serif text-lg italic">No date — file when ready</h3>
++                      <SlipList slips={(board?.noDate || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone} empty="" />
++                    </>
++                  )}
++                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
++                    doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
++                </>
++              )}
++              {room === 'projects' && (
++                <ProjectsRoom board={board} allOpen={allOpen.filter(matches)} act={act} busy={busy} today={today} timezone={timezone} />
++              )}
++              {room === 'focus' && (
++                <FocusRoom allOpen={allOpen} stats={focusStats} act={act} busy={busy} today={today} />
++              )}
++              {room === 'habits' && (
++                <HabitsRoom habits={habits} act={act} busy={busy} today={today} />
++              )}
++              {room === 'goals' && (
++                <GoalsRoom goals={goals} allOpen={allOpen} act={act} busy={busy} />
++              )}
++            </div>
++          </section>
++
++          {/* Right rail: focus / habits / goals at a glance */}
++          <aside className="space-y-4">
++            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
++              <h3 className="font-serif text-lg">Focus</h3>
++              <p className="mt-1 text-sm text-[#7a6248]">
++                {focusStats && focusStats.todaySessions > 0 ? `${fmtDuration(focusStats.todaySeconds || 0)} recorded today across ${focusStats.todaySessions} session${focusStats.todaySessions === 1 ? '' : 's'}.` : 'Nothing recorded today yet.'}
++              </p>
++              <p className="text-xs text-[#97805f]">Actual elapsed time only. One slip at a time.</p>
++              <button type="button" onClick={() => setRoom('focus')} className="mt-3 min-h-[40px] rounded-full bg-[#2b3bdb] px-4 text-sm font-medium text-white">Start focus</button>
++            </div>
++            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
++              <div className="flex items-baseline justify-between">
++                <h3 className="font-serif text-lg">Habits</h3>
++                <button type="button" onClick={() => setRoom('habits')} className="text-sm text-[#2b3bdb]">View all</button>
++              </div>
++              {habits.length === 0 && <p className="mt-1 text-sm text-[#7a6248]">No habits recorded yet.</p>}
++              {habits.slice(0, 4).map((h: any) => (
++                <div key={h.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
++                  <span className="min-w-0 truncate">{h.name}</span>
++                  <span className="flex shrink-0 gap-1" aria-label={`${h.totalCheckins} recorded check-ins`}>
++                    {h.last14.slice(-7).map((d: any) => (
++                      <span key={d.date} title={`${dayLabel(d.date)}${d.done ? ' — recorded' : ''}`}
++                        className={`h-2.5 w-2.5 rounded-full ${d.done ? 'bg-[#8a4b2a]' : 'border border-[#c9b183] bg-transparent'} ${d.isToday ? 'ring-2 ring-[#2b3bdb] ring-offset-1' : ''}`} />
++                    ))}
++                  </span>
++                </div>
++              ))}
++              <p className="mt-3 text-center font-serif text-sm italic text-[#7a6248]">Missed a day? Nothing is broken.</p>
++            </div>
++            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
++              <div className="flex items-baseline justify-between">
++                <h3 className="font-serif text-lg">Goals</h3>
++                <button type="button" onClick={() => setRoom('goals')} className="text-sm text-[#2b3bdb]">All goals</button>
++              </div>
++              {goals.length === 0 && <p className="mt-1 text-sm text-[#7a6248]">No goals recorded yet.</p>}
++              {goals.slice(0, 3).map((g: any) => (
++                <div key={g.id} className="mt-3">
++                  <div className="flex justify-between text-sm"><span>{g.title}</span>
++                    <span className="text-[#7a6248]">{g.progress.percent == null ? 'no milestones yet' : `${g.progress.percent}%`}</span></div>
++                  <div className="mt-1 h-1.5 rounded-full bg-[#e7dbc3]">
++                    <div className="h-1.5 rounded-full bg-[#2b3bdb]" style={{ width: `${g.progress.percent || 0}%` }} />
++                  </div>
++                  <p className="mt-0.5 text-[11px] text-[#97805f]">{g.progress.basis}</p>
++                </div>
++              ))}
++            </div>
++            <ExportImport act={act} busy={busy} />
++          </aside>
++        </div>
++
++        <footer className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 pl-10 text-sm text-[#7a6248] sm:pl-0">
++          <span>Next: {board?.today.openSlips ? `${board.today.openSlips} open in today's folder` : 'today\u2019s folder is clear'}</span>
++          <span>{board?.counts.open ?? 0} open slips in the file</span>
++          <span className="ml-auto flex flex-wrap gap-x-4">
++            <Link className="underline" href="/lenses/calendar">Calendar</Link>
++            <Link className="underline" href="/lenses/projects">Projects</Link>
++            <Link className="underline" href="/lenses/daily">Daily</Link>
++            <Link className="underline" href="/lenses/messages">Messages</Link>
++          </span>
++          <span className="w-full text-xs text-[#97805f]">
++            Ecosystem links are link-only — nothing is shared automatically. A slip's Calendar reminder is the one real
++            handoff, and it says plainly whether Calendar confirmed. Unsurfaced while this board is the surface:
++            karma/streak scores, Eisenhower matrix, project sharing/assignment/comments, ICS sync, saved filters,
++            location reminders — records stay in the substrate, old panels unmounted. Manifest label/tier held for
++            the Home pass.
++          </span>
++        </footer>
++      </div>
++    </div>
++  );
++}
++
++function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd, busy, today }: any) {
++  return (
++    <div className="mt-6 border-t border-[#e3d3ae] pt-4">
++      <label className="block text-sm font-medium" htmlFor="tickler-quick">Quick add</label>
++      <div className="mt-1 flex flex-wrap gap-2">
++        <input id="tickler-quick" value={quick} onChange={(e) => { setQuick(e.target.value); setPreview(null); }}
++          onKeyDown={(e) => { if (e.key === 'Enter' && quick.trim()) doPreview(); }}
++          placeholder="Type a task the way you'd say it"
++          className="min-h-[44px] min-w-[240px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3 outline-none focus:border-[#2b3bdb]" />
++        <button type="button" disabled={busy || !quick.trim()} onClick={doPreview}
++          className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50">Preview filing</button>
++      </div>
++      <p className="mt-1 text-xs italic text-[#97805f]">e.g. Email Sam tomorrow at 9 #work @urgent p2 every week — preview first, confirm to file.</p>
++      {preview && (
++        <div className="mt-3 rounded-xl border-2 border-dashed border-[#2b3bdb]/50 bg-[#f4f1ff] p-4" aria-label="Filing preview">
++          <p className="text-sm font-semibold text-[#2b3bdb]">Preview — nothing saved yet</p>
++          {preview.invalidDate && <p role="alert" className="mt-1 text-sm text-[#8a3b22]">“{preview.invalidDate}” is not a real calendar date — fix it before filing.</p>}
++          <div className="mt-2 grid gap-2 sm:grid-cols-2">
++            <label className="text-sm">Slip
++              <input aria-label="Preview content" value={preview.content} onChange={(e) => setPreview({ ...preview, content: e.target.value })}
++                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++            <label className="text-sm">Due date
++              <input aria-label="Preview due date" type="date" value={preview.dueDate || ''} onChange={(e) => setPreview({ ...preview, dueDate: e.target.value || null, invalidDate: null })}
++                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++            <label className="text-sm">Time
++              <input aria-label="Preview due time" type="time" value={preview.dueTime || ''} onChange={(e) => setPreview({ ...preview, dueTime: e.target.value || null })}
++                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++            <label className="text-sm">Priority
++              <select aria-label="Preview priority" value={preview.priority} onChange={(e) => setPreview({ ...preview, priority: Number(e.target.value) })}
++                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
++                {[1, 2, 3, 4].map((p) => <option key={p} value={p}>P{p}</option>)}
++              </select></label>
++            <label className="text-sm">Repeats
++              <select aria-label="Preview recurring" value={preview.recurring || ''} onChange={(e) => setPreview({ ...preview, recurring: e.target.value || null })}
++                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
++                {RECURRING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
++              </select></label>
++            <div className="text-sm">
++              <span className="block">Project / labels</span>
++              <p className="mt-1 text-[#5a4632]">
++                {preview.projectName ? `#${preview.projectName}` : 'No project'}
++                {preview.labels?.length ? ` · ${preview.labels.map((l: string) => `@${l}`).join(' ')} (labels, not a person)` : ''}
++              </p>
++              {preview.projectName && (
++                <label className="mt-1 flex items-center gap-2">
++                  <input type="checkbox" checked={!!preview.createProject}
++                    onChange={(e) => setPreview({ ...preview, createProject: e.target.checked })} />
++                  Create project “{preview.projectName}” if it doesn’t exist
++                </label>
++              )}
++            </div>
++          </div>
++          <p className="mt-2 text-xs text-[#5a4632]">
++            Files under {preview.dueDate ? dayLabel(preview.dueDate) : 'no date'}
++            {preview.dueDate === today ? ' (today\u2019s folder)' : ''}. {preview.note}
++          </p>
++          <div className="mt-3 flex gap-2">
++            <button type="button" disabled={busy || !preview.content.trim() || !!preview.invalidDate} onClick={confirmAdd}
++              className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50">Confirm and file</button>
++            <button type="button" onClick={() => setPreview(null)} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4">Discard preview</button>
++          </div>
++        </div>
++      )}
++    </div>
++  );
++}
++
++function SlipList({ slips, board, act, busy, today, timezone, empty }: any) {
++  if (!slips.length) return empty ? <p className="py-8 text-center font-serif italic text-[#97805f]">{empty}</p> : null;
++  return (
++    <ul className="mt-3 space-y-2">
++      {slips.map((t: any) => (
++        <Slip key={t.id} t={t} board={board} act={act} busy={busy} today={today} timezone={timezone} />
++      ))}
++    </ul>
++  );
++}
++
++function Slip({ t, board, act, busy, today, timezone }: any) {
++  const [open, setOpen] = useState(false);
++  const [draft, setDraft] = useState<any>(null);
++  const [sub, setSub] = useState('');
++  const d = draft || t;
++  const complete = () => act(async () => {
++    const r = await run('task-complete', { id: t.id, today });
++    return r.spawned
++      ? `Done. Recurring slip refiled — next ${dayLabel(r.spawned.dueDate)} (server-computed).`
++      : 'Done and filed away.';
++  });
++  return (
++    <li className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-3 py-2.5 shadow-[0_1px_0_#e3d3ae]">
++      <div className="flex items-start gap-3">
++        <input type="checkbox" aria-label={`Complete ${t.content}`} checked={!!t.done} disabled={busy || t.done}
++          onChange={complete} className="mt-1 h-5 w-5 shrink-0 accent-[#2b3bdb]" />
++        <div className="min-w-0 flex-1">
++          <p className={`font-medium ${t.done ? 'line-through opacity-60' : ''}`}>
++            {t.dueTime && <span className="mr-2 text-sm tabular-nums text-[#7a6248]">{t.dueTime}</span>}
++            {t.content}
++          </p>
++          <p className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-[#7a6248]">
++            <span>{dayLabel(t.dueDate)}</span>
++            {t.dueState === 'carried' && <span className="rounded bg-[#efe0bd] px-1.5 py-0.5">Carried over — filed forward, no fuss</span>}
++            {t.projectName && <span className="rounded bg-[#efe0bd] px-1.5 py-0.5">{t.projectName}</span>}
++            {(t.labels || []).map((l: string) => <span key={l} className="rounded bg-[#e7dbc3] px-1.5 py-0.5">@{l}</span>)}
++            <span>P{t.priority}</span>
++            {t.recurring && <span>↻ {recurLabel(t.recurring)}</span>}
++            {(t.subtasks || []).length > 0 && <span>{t.subtasks.filter((x: any) => x.done).length}/{t.subtasks.length} subtasks</span>}
++          </p>
++          {t.notes && <p className="mt-1 text-sm text-[#5a4632]">{t.notes}</p>}
++        </div>
++        {t.recurring && t.nextDue && (
++          <span className="shrink-0 rotate-[-4deg] rounded border-2 border-[#2b3bdb] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide text-[#2b3bdb]">
++            Next: {dayLabel(t.nextDue)}
++          </span>
++        )}
++        <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setDraft({ ...t, labelsText: (t.labels || []).join(', ') }); }}
++          className="min-h-[40px] shrink-0 rounded px-2 text-sm text-[#2b3bdb]">{open ? 'Close' : 'Edit'}</button>
++      </div>
++      {open && draft && (
++        <div className="mt-3 grid gap-2 border-t border-[#e3d3ae] pt-3 sm:grid-cols-2">
++          <label className="text-sm">Slip<input aria-label="Edit content" value={d.content} onChange={(e) => setDraft({ ...d, content: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++          <label className="text-sm">Notes<input aria-label="Edit notes" value={d.notes || ''} onChange={(e) => setDraft({ ...d, notes: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++          <label className="text-sm">Due date<input aria-label="Edit due date" type="date" value={d.dueDate || ''} onChange={(e) => setDraft({ ...d, dueDate: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++          <label className="text-sm">Time<input aria-label="Edit due time" type="time" value={d.dueTime || ''} onChange={(e) => setDraft({ ...d, dueTime: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++          <label className="text-sm">Priority
++            <select aria-label="Edit priority" value={d.priority} onChange={(e) => setDraft({ ...d, priority: Number(e.target.value) })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
++              {[1, 2, 3, 4].map((p) => <option key={p} value={p}>P{p}</option>)}
++            </select></label>
++          <label className="text-sm">Project
++            <select aria-label="Edit project" value={d.projectId || ''} onChange={(e) => setDraft({ ...d, projectId: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
++              <option value="">No project</option>
++              {(board?.projects || []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
++            </select></label>
++          <label className="text-sm">Repeats
++            <select aria-label="Edit recurring" value={d.recurring || ''} onChange={(e) => setDraft({ ...d, recurring: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
++              {RECURRING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
++            </select></label>
++          <label className="text-sm">Labels (comma separated)<input aria-label="Edit labels" value={d.labelsText} onChange={(e) => setDraft({ ...d, labelsText: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
++          <div className="sm:col-span-2">
++            {(t.subtasks || []).map((x: any) => (
++              <label key={x.id} className="flex items-center gap-2 py-0.5 text-sm">
++                <input type="checkbox" checked={!!x.done} disabled={busy}
++                  onChange={() => act(async () => { await run('subtask-toggle', { taskId: t.id, id: x.id }); return ''; })} />
++                <span className={x.done ? 'line-through opacity-60' : ''}>{x.content}</span>
++              </label>
++            ))}
++            <div className="mt-1 flex gap-2">
++              <input aria-label="New subtask" value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Add a subtask slip…"
++                className="min-h-[40px] flex-1 rounded border border-[#d8c69a] bg-white px-2" />
++              <button type="button" disabled={busy || !sub.trim()} className="min-h-[40px] rounded border border-[#c9b183] px-3 disabled:opacity-50"
++                onClick={() => act(async () => { await run('subtask-add', { taskId: t.id, content: sub }); setSub(''); return 'Subtask filed.'; })}>Add subtask</button>
++            </div>
++          </div>
++          <div className="flex flex-wrap gap-2 sm:col-span-2">
++            <button type="button" disabled={busy} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
++              onClick={() => act(async () => {
++                await run('tickler-update', {
++                  id: t.id, content: d.content, notes: d.notes, dueDate: d.dueDate, dueTime: d.dueTime,
++                  priority: d.priority, projectId: d.projectId, recurring: d.recurring,
++                  labels: String(d.labelsText || '').split(',').map((x: string) => x.trim()).filter(Boolean), today,
++                });
++                setOpen(false); return 'Slip updated — saved just now.';
++              })}>Save slip</button>
++            {t.dueDate && (
++              <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4 disabled:opacity-50"
++                onClick={() => act(async () => {
++                  const r = await run('tickler-calendar-reminder', { taskId: t.id, timezone });
++                  return r.note;
++                })}>Calendar reminder</button>
++            )}
++            <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
++              onClick={() => act(async () => { await run('task-delete', { id: t.id }); return 'Slip removed from the file.'; })}>Delete slip</button>
++          </div>
++        </div>
++      )}
++    </li>
++  );
++}
++
++function ProjectsRoom({ board, allOpen, act, busy, today, timezone }: any) {
++  const [name, setName] = useState('');
++  const [selected, setSelected] = useState<string | null>(null);
++  const projects = board?.projects || [];
++  const slips = selected ? allOpen.filter((t: any) => t.projectId === selected) : allOpen.filter((t: any) => !t.projectId);
++  return (
++    <>
++      <h2 className="font-serif text-2xl italic">Project folders</h2>
++      <p className="mt-1 text-sm text-[#7a6248]">Counts are open/done slips recorded in each project. Assign a slip from its Edit panel.</p>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <button type="button" onClick={() => setSelected(null)}
++          className={`min-h-[40px] rounded-full px-4 text-sm ${selected === null ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>
++          No project ({allOpen.filter((t: any) => !t.projectId).length} open)
++        </button>
++        {projects.map((p: any) => (
++          <button key={p.id} type="button" onClick={() => setSelected(p.id)}
++            className={`min-h-[40px] rounded-full px-4 text-sm ${selected === p.id ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>
++            {p.name} ({p.open} open · {p.done} done)
++          </button>
++        ))}
++      </div>
++      <div className="mt-3 flex gap-2">
++        <input aria-label="New project name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New project folder…"
++          className="min-h-[44px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3" />
++        <button type="button" disabled={busy || !name.trim()} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
++          onClick={() => act(async () => { await run('project-create', { name }); setName(''); return 'Project folder added.'; })}>Add project</button>
++        {selected && (
++          <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
++            onClick={() => act(async () => { await run('project-delete', { id: selected }); setSelected(null); return 'Project folder removed; its slips stay, unfiled.'; })}>Delete project</button>
++        )}
++      </div>
++      <SlipList slips={slips} board={board} act={act} busy={busy} today={today} timezone={timezone}
++        empty="No open slips in this folder." />
++    </>
++  );
++}
++
++function FocusRoom({ allOpen, stats, act, busy, today }: any) {
++  const [minutes, setMinutes] = useState(25);
++  const [taskId, setTaskId] = useState('');
++  const [running, setRunning] = useState(false);
++  const [elapsed, setElapsed] = useState(0);
++  const startedAt = useRef<number | null>(null);
++  const banked = useRef(0);
++  useEffect(() => {
++    if (!running) return;
++    const iv = setInterval(() => {
++      if (startedAt.current) setElapsed(banked.current + Math.floor((Date.now() - startedAt.current) / 1000));
++    }, 500);
++    return () => clearInterval(iv);
++  }, [running]);
++  const target = minutes * 60;
++  const mm = String(Math.floor(Math.max(0, target - elapsed) / 60)).padStart(2, '0');
++  const ss = String(Math.max(0, target - elapsed) % 60).padStart(2, '0');
++  const start = () => { startedAt.current = Date.now(); setRunning(true); };
++  const pause = () => {
++    if (startedAt.current) banked.current += Math.floor((Date.now() - startedAt.current) / 1000);
++    startedAt.current = null; setRunning(false); setElapsed(banked.current);
++  };
++  const reset = () => { banked.current = 0; startedAt.current = null; setRunning(false); setElapsed(0); };
++  const log = () => act(async () => {
++    const seconds = running && startedAt.current
++      ? banked.current + Math.floor((Date.now() - startedAt.current) / 1000) : elapsed;
++    const r = await run('focus-log-elapsed', { seconds, taskId: taskId || null, today });
++    reset();
++    return `Logged ${r.session.durationSec} seconds of actual focus${r.session.taskContent ? ` on “${r.session.taskContent}”` : ''}.`;
++  });
++  const pct = Math.min(100, target ? (elapsed / target) * 100 : 0);
++  return (
++    <>
++      <h2 className="font-serif text-2xl italic">Focus session</h2>
++      <p className="mt-1 text-sm text-[#7a6248]">One slip at a time. The timer counts real elapsed time; logging records what actually passed, not the target.</p>
++      <div className="mt-4 flex flex-col items-center">
++        <div className="relative h-44 w-44 rounded-full" style={{ background: `conic-gradient(#2b3bdb ${pct}%, #e7dbc3 ${pct}%)` }}>
++          <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-[#fdf6e3]">
++            <span className="font-mono text-4xl tabular-nums" aria-label="Time remaining">{mm}:{ss}</span>
++            <span className="text-xs text-[#97805f]">{elapsed}s elapsed · target {minutes} min</span>
++          </div>
++        </div>
++        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
++          {[15, 25, 50].map((m) => (
++            <button key={m} type="button" disabled={running || elapsed > 0} onClick={() => setMinutes(m)}
++              className={`min-h-[40px] rounded-full px-4 text-sm disabled:opacity-50 ${minutes === m ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>{m} min</button>
++          ))}
++          <select aria-label="Focus slip" value={taskId} onChange={(e) => setTaskId(e.target.value)}
++            className="min-h-[40px] max-w-[260px] rounded-full border border-[#d8c69a] bg-white px-3 text-sm">
++            <option value="">No slip — just focus</option>
++            {allOpen.map((t: any) => <option key={t.id} value={t.id}>{t.content}</option>)}
++          </select>
++        </div>
++        <div className="mt-3 flex gap-2">
++          {!running
++            ? <button type="button" onClick={start} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-6 font-medium text-white">{elapsed ? 'Resume focus' : 'Start focus'}</button>
++            : <button type="button" onClick={pause} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-6 font-medium text-white">Pause</button>}
++          <button type="button" disabled={busy || elapsed < 1} onClick={log} className="min-h-[44px] rounded-lg border border-[#2b3bdb] px-4 text-[#2b3bdb] disabled:opacity-50">Stop and log actual time</button>
++          <button type="button" disabled={elapsed < 1 && !running} onClick={reset} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4 disabled:opacity-50">Reset without logging</button>
++        </div>
++      </div>
++      <div className="mt-6 border-t border-[#e3d3ae] pt-4 text-sm">
++        <p>{stats ? `${Math.floor((stats.todaySeconds || 0) / 60)} min ${String((stats.todaySeconds || 0) % 60).padStart(2, '0')}s recorded today · ${stats.totalSessions} sessions in the file. ${stats.basis}.` : 'No sessions recorded.'}</p>
++        <ul className="mt-2 space-y-1 text-[#5a4632]">
++          {(stats?.recent || []).map((x: any) => (
++            <li key={x.id}>{dayLabel(x.date)} — {x.durationSec}s{x.taskContent ? ` on “${x.taskContent}”` : ''}</li>
++          ))}
++        </ul>
++      </div>
++    </>
++  );
++}
++
++function HabitsRoom({ habits, act, busy, today }: any) {
++  const [name, setName] = useState('');
++  return (
++    <>
++      <h2 className="font-serif text-2xl italic">Habits</h2>
++      <p className="mt-1 font-serif italic text-[#7a6248]">Missed a day? Nothing is broken.</p>
++      <p className="text-sm text-[#7a6248]">Dots are recorded check-ins for the last 14 days. No streak is kept or shown.</p>
++      <div className="mt-3 flex gap-2">
++        <input aria-label="New habit name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New habit, gently…"
++          className="min-h-[44px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3" />
++        <button type="button" disabled={busy || !name.trim()} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
++          onClick={() => act(async () => { await run('habit-create', { name }); setName(''); return 'Habit added to the file.'; })}>Add habit</button>
++      </div>
++      {habits.length === 0 && <p className="py-8 text-center font-serif italic text-[#97805f]">No habits recorded yet.</p>}
++      <ul className="mt-4 space-y-3">
++        {habits.map((h: any) => (
++          <li key={h.id} className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-4 py-3">
++            <div className="flex flex-wrap items-center gap-3">
++              <span className="font-medium">{h.name}</span>
++              <span className="text-xs text-[#97805f]">{h.cadence} · {h.totalCheckins} recorded check-ins</span>
++              <span className="ml-auto flex gap-1" aria-label={`Last 14 days for ${h.name}`}>
++                {h.last14.map((d: any) => (
++                  <span key={d.date} title={`${dayLabel(d.date)}${d.done ? ' — recorded' : ' — blank, fine'}`}
++                    className={`h-3 w-3 rounded-full ${d.done ? 'bg-[#8a4b2a]' : 'border border-[#c9b183]'} ${d.isToday ? 'ring-2 ring-[#2b3bdb] ring-offset-1' : ''}`} />
++                ))}
++              </span>
++              <button type="button" disabled={busy}
++                onClick={() => act(async () => {
++                  const r = await run('tickler-habit-checkin', { id: h.id, date: today, today });
++                  return r.done ? `Recorded for today. ${h.note || ''}` : 'Today\u2019s check-in removed — blank is fine.';
++                })}
++                className={`min-h-[40px] rounded-full px-4 text-sm disabled:opacity-50 ${h.doneToday ? 'border border-[#8a4b2a] text-[#8a4b2a]' : 'bg-[#2b3bdb] text-white'}`}>
++                {h.doneToday ? 'Recorded today ✓' : 'Record today'}
++              </button>
++              <button type="button" disabled={busy} aria-label={`Delete habit ${h.name}`}
++                onClick={() => act(async () => { await run('habit-delete', { id: h.id }); return 'Habit removed.'; })}
++                className="min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
++            </div>
++          </li>
++        ))}
++      </ul>
++    </>
++  );
++}
++
++function GoalsRoom({ goals, allOpen, act, busy }: any) {
++  const [title, setTitle] = useState('');
++  const [milestones, setMilestones] = useState('');
++  const [linked, setLinked] = useState<string[]>([]);
++  const [extra, setExtra] = useState<Record<string, string>>({});
++  return (
++    <>
++      <h2 className="font-serif text-2xl italic">Goals</h2>
++      <p className="mt-1 text-sm text-[#7a6248]">Progress counts only recorded milestones and linked slips done — never a typed percentage.</p>
++      <div className="mt-3 grid gap-2 rounded-xl border border-[#e3d3ae] bg-[#fffaf0] p-4">
++        <input aria-label="New goal title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goal title…"
++          className="min-h-[44px] rounded-lg border border-[#d8c69a] bg-white px-3" />
++        <textarea aria-label="Goal milestones, one per line" value={milestones} onChange={(e) => setMilestones(e.target.value)}
++          placeholder={'Milestones, one per line…'} rows={3}
++          className="rounded-lg border border-[#d8c69a] bg-white px-3 py-2" />
++        {allOpen.length > 0 && (
++          <fieldset>
++            <legend className="text-sm text-[#5a4632]">Link open slips (their completion counts)</legend>
++            <div className="mt-1 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
++              {allOpen.map((t: any) => (
++                <label key={t.id} className="flex items-center gap-1.5 rounded-full bg-[#e7dbc3] px-3 py-1.5 text-sm">
++                  <input type="checkbox" checked={linked.includes(t.id)}
++                    onChange={(e) => setLinked(e.target.checked ? [...linked, t.id] : linked.filter((x) => x !== t.id))} />
++                  {t.content}
++                </label>
++              ))}
++            </div>
++          </fieldset>
++        )}
++        <button type="button" disabled={busy || !title.trim()} className="min-h-[44px] justify-self-start rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50"
++          onClick={() => act(async () => {
++            await run('goal-create', {
++              title, milestones: milestones.split('\n').map((x) => x.trim()).filter(Boolean), linkedTaskIds: linked,
++            });
++            setTitle(''); setMilestones(''); setLinked([]);
++            return 'Goal filed with its milestones.';
++          })}>Add goal</button>
++      </div>
++      {goals.length === 0 && <p className="py-8 text-center font-serif italic text-[#97805f]">No goals recorded yet.</p>}
++      <ul className="mt-4 space-y-3">
++        {goals.map((g: any) => (
++          <li key={g.id} className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-4 py-3">
++            <div className="flex flex-wrap items-baseline gap-3">
++              <span className="font-medium">{g.title}</span>
++              <span className="text-sm text-[#7a6248]">{g.progress.percent == null ? 'No milestones or linked slips yet' : `${g.progress.done}/${g.progress.total} · ${g.progress.percent}%`}</span>
++              <button type="button" disabled={busy} aria-label={`Delete goal ${g.title}`}
++                onClick={() => act(async () => { await run('goal-delete', { id: g.id }); return 'Goal removed.'; })}
++                className="ml-auto min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
++            </div>
++            <div className="mt-1 h-1.5 rounded-full bg-[#e7dbc3]">
++              <div className="h-1.5 rounded-full bg-[#2b3bdb]" style={{ width: `${g.progress.percent || 0}%` }} />
++            </div>
++            <p className="mt-0.5 text-[11px] text-[#97805f]">{g.progress.basis}</p>
++            <ul className="mt-2 space-y-1">
++              {(g.milestones || []).map((m: any) => (
++                <li key={m.id}>
++                  <label className="flex items-center gap-2 text-sm">
++                    <input type="checkbox" checked={!!m.done} disabled={busy}
++                      onChange={() => act(async () => { await run('goal-milestone-toggle', { id: g.id, milestoneId: m.id }); return m.done ? 'Milestone reopened.' : 'Milestone recorded done.'; })} />
++                    <span className={m.done ? 'line-through opacity-60' : ''}>{m.title}</span>
++                  </label>
++                </li>
++              ))}
++              {(g.linkedTasks || []).map((t: any) => (
++                <li key={t.id} className="pl-6 text-sm text-[#5a4632]">Slip: {t.content} — {t.done ? 'done' : `open${t.dueDate ? `, due ${dayLabel(t.dueDate)}` : ''}`}</li>
++              ))}
++            </ul>
++            <div className="mt-2 flex gap-2">
++              <input aria-label={`Add milestone to ${g.title}`} value={extra[g.id] || ''}
++                onChange={(e) => setExtra({ ...extra, [g.id]: e.target.value })} placeholder="Add a milestone…"
++                className="min-h-[40px] flex-1 rounded border border-[#d8c69a] bg-white px-2 text-sm" />
++              <button type="button" disabled={busy || !(extra[g.id] || '').trim()}
++                className="min-h-[40px] rounded border border-[#c9b183] px-3 text-sm disabled:opacity-50"
++                onClick={() => act(async () => {
++                  await run('goal-update', { id: g.id, addMilestone: extra[g.id] });
++                  setExtra({ ...extra, [g.id]: '' }); return 'Milestone added.';
++                })}>Add milestone</button>
++            </div>
++          </li>
++        ))}
++      </ul>
++    </>
++  );
++}
++
++function ExportImport({ act, busy }: any) {
++  const fileRef = useRef<HTMLInputElement>(null);
++  const doExport = () => act(async () => {
++    const r = await run('tickler-export');
++    const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = 'tickler-file-export.json'; a.click();
++    URL.revokeObjectURL(url);
++    return `Exported ${r.tasks.length} slips with provenance. ${r.provenance}`;
++  });
++  const doImport = (file: File) => act(async () => {
++    const parsed = JSON.parse(await file.text());
++    const tasks = Array.isArray(parsed) ? parsed : parsed.tasks;
++    if (!Array.isArray(tasks)) throw new Error('That file has no tasks array to import.');
++    const r = await run('tickler-import', { tasks });
++    return `Imported ${r.added} · already here ${r.duplicates} · not imported ${r.rejected.length}` +
++      (r.rejected.length ? ` (${r.rejected.map((x: any) => `#${x.index + 1}: ${x.reason}`).join('; ')})` : '');
++  });
++  return (
++    <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
++      <h3 className="font-serif text-lg">The file itself</h3>
++      <p className="mt-1 text-xs text-[#97805f]">Export carries your recorded slips, projects, habits and goals. Import dedupes on content + due date and names rejected rows.</p>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <button type="button" disabled={busy} onClick={doExport}
++          className="min-h-[40px] rounded-full border border-[#2b3bdb] px-4 text-sm text-[#2b3bdb] disabled:opacity-50">Export JSON</button>
++        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
++          className="min-h-[40px] rounded-full border border-[#c9b183] px-4 text-sm disabled:opacity-50">Import JSON</button>
++        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Import tickler JSON"
++          onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/productivity-ticklerfile.test.tsx b/concord-frontend/tests/productivity-ticklerfile.test.tsx
+new file mode 100644
+index 0000000000..90212d16e3
+--- /dev/null
++++ b/concord-frontend/tests/productivity-ticklerfile.test.tsx
+@@ -0,0 +1,88 @@
++import React from 'react';
++import { fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun }));
++
++import TicklerFile from '@/components/productivity/TicklerFile';
++
++const today = (() => {
++  const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
++  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
++})();
++const slip = {
++  id: 'tsk1', content: 'TEST water plants', dueDate: today, dueTime: '15:00', priority: 3,
++  labels: ['home'], projectId: null, projectName: null, recurring: 'weekly',
++  nextDue: '2027-01-06', dueState: 'today', subtasks: [], notes: '', done: false,
++};
++const board = {
++  today: { date: today, slips: [slip], dueToday: 1, carriedOver: 0, openSlips: 1, doneToday: 0, basis: 'open slips = due today + carried over' },
++  dayTabs: Array.from({ length: 31 }, (_, i) => ({ day: i + 1, date: null, isToday: i + 1 === Number(today.slice(8)), count: 0 })),
++  monthTabs: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, year: 2026, isCurrent: i + 1 === Number(today.slice(5, 7)), count: 0 })),
++  upcoming: [], noDate: [], projects: [],
++  counts: { open: 1, done: 0, noDate: 0, upcoming: 0, basis: 'open = carried + due today + upcoming + no date' },
++};
++
++function mockAll() {
++  lensRun.mockImplementation(async (_d: string, name: string) => {
++    if (name === 'tickler-board') return { data: { ok: true, result: board } };
++    if (name === 'tickler-habits') return { data: { ok: true, result: { habits: [{
++      id: 'h1', name: 'Morning page', cadence: 'daily', totalCheckins: 2, doneToday: false,
++      last14: Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 10)}`, done: i === 12, isToday: i === 13 })),
++      note: 'Dots are recorded check-ins. Missed a day? Nothing is broken.',
++    }], count: 1 } } };
++    if (name === 'goal-list') return { data: { ok: true, result: { goals: [{
++      id: 'g1', title: 'Finish plan', milestones: [{ id: 'm1', title: 'Draft', done: true }],
++      linkedTasks: [], progress: { done: 1, total: 2, percent: 50, basis: '1 of 2 milestones recorded done + 0 of 0 linked slips done' },
++    }], count: 1 } } };
++    if (name === 'tickler-focus-stats') return { data: { ok: true, result: { todaySeconds: 754, todaySessions: 1, totalSeconds: 754, totalSessions: 1, recent: [], basis: 'recorded focus sessions only' } } };
++    if (name === 'tickler-parse') return { data: { ok: true, result: { created: false, parsed: {
++      content: 'Email Sam', dueDate: today, dueTime: '09:00', priority: 2, projectName: 'work',
++      labels: ['urgent'], recurring: 'weekly', invalidDate: null, assigneeId: null,
++      note: 'Preview only — nothing is filed until you confirm.',
++    } } } };
++    if (name === 'tickler-add') return { data: { ok: true, result: { task: { ...slip, id: 'tsk2', content: 'Email Sam' } } } };
++    return { data: { ok: true, result: {} } };
++  });
++}
++
++describe('TicklerFile', () => {
++  beforeEach(() => { lensRun.mockReset(); mockAll(); });
++
++  it('renders rooms once, today folder counts, recurring stamp, no streak/karma', async () => {
++    render(<TicklerFile />);
++    expect(await screen.findByText('TEST water plants')).toBeInTheDocument();
++    const nav = screen.getByRole('navigation', { name: 'Productivity rooms' });
++    expect(nav.querySelectorAll('button')).toHaveLength(6);
++    expect(screen.getByText(/1 open slips · 1 due today · 0 carried over · 0 done today/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Next:/).length).toBeGreaterThan(0);
++    expect(screen.getAllByText('Missed a day? Nothing is broken.').length).toBeGreaterThan(0);
++    expect(document.body.textContent).not.toMatch(/karma: [0-9]|[0-9]+-day streak|current streak/i);
++  });
++
++  it('quick-add previews before filing; confirm is the save', async () => {
++    render(<TicklerFile />);
++    await screen.findByText('TEST water plants');
++    fireEvent.change(screen.getByLabelText('Quick add'), { target: { value: 'Email Sam tomorrow at 9 #work @urgent p2 every week' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Preview filing' }));
++    expect(await screen.findByText(/Preview — nothing saved yet/)).toBeInTheDocument();
++    expect(screen.getByText(/labels, not a person/)).toBeInTheDocument();
++    expect(lensRun.mock.calls.some((c: any[]) => c[1] === 'tickler-add')).toBe(false);
++    fireEvent.click(screen.getByRole('button', { name: 'Confirm and file' }));
++    await waitFor(() => expect(lensRun.mock.calls.some((c: any[]) => c[1] === 'tickler-add')).toBe(true));
++    const addCall = lensRun.mock.calls.find((c: any[]) => c[1] === 'tickler-add');
++    expect(addCall[2].createProject).toBe(false);
++  });
++
++  it('habits room shows dots without streak; goals show recorded basis', async () => {
++    render(<TicklerFile />);
++    await screen.findByText('TEST water plants');
++    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
++    expect(await screen.findByText(/No streak is kept or shown/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Record today' })).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'Goals' }));
++    expect((await screen.findAllByText(/1 of 2 milestones recorded done/)).length).toBeGreaterThan(0);
++    expect(screen.getByText(/never a typed percentage/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/productivity.md b/docs/lens-dossiers/productivity.md
+new file mode 100644
+index 0000000000..ca25b77f43
+--- /dev/null
++++ b/docs/lens-dossiers/productivity.md
+@@ -0,0 +1,81 @@
++# Productivity — The Tickler File
++
++## 1. Identity
++31 numbered day-folder tabs, month tabs behind, today's red-rope
++folder pulled forward with task slips, recurring slip refiled with an
++ultramarine "Next:" stamp. Rooms Today · Upcoming · Projects ·
++Focus · Habits · Goals once. Approved look 2026-12-22 (Ramaj);
++concept `concept-ticklerfile.webp` in the approved-looks package
++(snapshot transport is text-only — include/reference the picture in
++the PR when it opens).
++
++## 2. Substrate
++Existing `productivity.*` records preserved: tasks (priority, labels,
++subtasks, comments, assignee), projects, labels, habits, focus
++sessions, reminders, saved filters, ICS calendar, collaboration.
++Tickler layer adds `tickler-board/parse/add/update/habits/
++habit-checkin/focus-stats/export/import/calendar-reminder`,
++`goal-*`, `focus-log-elapsed` over the same records — no second
++task store. Saved slips/projects/habits read back unchanged.
++
++## 3. Honesty rules
++- Recurrence is civil-date math: monthly Jan 31 → Feb 28 → Mar 31
++  (anchor preserved), yearly Feb 29 → Feb 28 → leap Feb 29,
++  monthly last/nth weekday computed, weekday skips weekends,
++  every-N-days crosses DST as calendar days. Stamp date is the
++  server-computed next due and agrees with the refiled slip.
++- Quick-add previews first: parse creates nothing, no project is
++  created and no person assigned from a parse; @words are labels.
++  Confirm files exactly the edited preview. Invalid dates flagged.
++- Counts reconcile on stated bases: today open = due today +
++  carried over, done today separate; day-tab count = open slips due
++  that day; open = carried + due today + upcoming + no date.
++- Habits are recorded check-in dots, last 14 days, no streak kept
++  or shown, future check-ins refused. "Missed a day? Nothing is
++  broken."
++- Focus logs actual elapsed seconds from the timer, never the
++  target; no productivity score. Karma/streak macros remain
++  registered for their own tests, unsurfaced here.
++- Goals progress only from recorded milestones + linked slips
++  done, basis stated; no typed percentage.
++- Calendar reminder via existing `calendar.events-create`
++  dispatch, deduped per slip+date+time; absent/failed dispatch
++  says record-only, no reminder sent. In-app only — no push
++  notification claimed. Location reminders unsurfaced (they never
++  fire in substrate).
++- Saved/filed copy only after server confirm; overdue is calm
++  "carried over", no guilt framing.
++
++## 4. Ecosystem
++Calendar reminder is the one real handoff (above). Calendar /
++Projects / Daily / Messages footer links are link-only, labelled
++nothing shared automatically. Export JSON carries provenance;
++import dedupes content+due date and names rejected rows.
++
++## 5. Unsurfaced (named, records preserved)
++Karma + completion/habit streaks, Eisenhower matrix, project
++sharing/assignment/comments, ICS import/export, saved smart
++filters, location reminders, open-source tooling repos panel.
++Old panels remain in tree unmounted — do not re-wire into the
++Tickler File page.
++
++## 6. Held for Home/PR pass
++Manifest label/tier/actions still describe the old
++notebook/spreadsheet suite (`REAL_LIVE`, artifact macros) — shared
++file untouched per Claude scope; rename/tier owed when Home lands.
++No new font used (system serif), so no `tests/setup.ts` change.
++
++## 7. Proof
++Server honesty pins `productivity-tickler-honesty.test.js`;
++frontend `productivity-ticklerfile.test.tsx`; live dev walk with
++labelled TEST data, fresh-load true-390 every room. Exact counts
++in the build report / PR when opened. Not ready until merge +
++deploy + independent live second walk.
++
++## 8. Product Standard
++Standalone task file a person can keep open: file a slip the way
++you'd say it, see today pulled forward, recurring slips refile
++themselves on the right civil date, habits without streak
++pressure, focus time as it actually passed, goals that only move
++when recorded work moves. Classification: REAL_WORKSPACE record
++surface (manifest tier held, §6).
+diff --git a/docs/lens-handoffs/productivity-handoff.md b/docs/lens-handoffs/productivity-handoff.md
+new file mode 100644
+index 0000000000..483eeba775
+--- /dev/null
++++ b/docs/lens-handoffs/productivity-handoff.md
+@@ -0,0 +1,59 @@
++# Handoff — Productivity (`redesign/productivity`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Productivity
++- GitHub branch: `redesign/productivity` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `1a5856f2464a448638093e2c6f4678515d74f3e7`
++- Base main: `a5c968ea03d23e413f1c331253254d1997bc4e8c`
++- Approved look: `~/workspace/lens-redesign/productivity/APPROVED-LOOK.md`
++- Concept picture: `concept-ticklerfile.webp` in `~/workspace/lens-redesign/productivity/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/productivity-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/productivity/page.tsx` (M)
++- `concord-frontend/components/productivity/TicklerFile.tsx` (A)
++- `concord-frontend/tests/productivity-ticklerfile.test.tsx` (A)
++- `docs/lens-dossiers/productivity.md` (A)
++- `server/domains/productivity.js` (M)
++- `server/tests/productivity-tickler-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/productivity-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++Pre-queue held build (before the 2026-12-24 overnight queue). Full build record is in the lens dossier on this branch and the evidence folder `~/workspace/productivity-build/`; overnight log section does not exist for this lens.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Productivity: redesign (held redesign, money off)`
++
++Body outline:
++- One app: Productivity redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/productivity.js b/server/domains/productivity.js
+index 02d71ad958..50d75fa7f5 100644
+--- a/server/domains/productivity.js
++++ b/server/domains/productivity.js
+@@ -186,11 +186,15 @@ export default function registerProductivityActions(registerLensAction) {
+   const PD_DAY = 86400000;
+ 
+   const RECURRENCE_KINDS = ["daily", "weekly", "monthly", "weekday", "yearly"];
++  const WD_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+   function normRecurring(v) {
+-    const s = String(v == null ? "" : v).trim().toLowerCase();
++    const s = String(v == null ? "" : v).trim().toLowerCase().replace(/\s+/g, " ");
+     if (RECURRENCE_KINDS.includes(s)) return s;
++    // "monthly last tuesday" / "monthly_last_tuesday" / "monthly second monday"
++    const mw = s.replace(/_/g, " ").match(/^(?:monthly|every month) (last|first|second|third|fourth) (sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/);
++    if (mw) return `monthly_${mw[1]}_${mw[2]}`;
+     // "every N days" custom interval
+-    const m = s.match(/^every\s+(\d{1,3})\s+days?$/);
++    const m = s.match(/^every[\s_](\d{1,3})[\s_]days?$/);
+     if (m) { const n = Math.max(1, Math.min(365, parseInt(m[1], 10))); return `every_${n}_days`; }
+     if (s === "every weekday" || s === "weekdays") return "weekday";
+     if (s === "every day") return "daily";
+@@ -199,22 +203,67 @@ export default function registerProductivityActions(registerLensAction) {
+     if (s === "every year" || s === "annually") return "yearly";
+     return null;
+   }
+-  function advanceDate(dateStr, recurring) {
+-    const base = dateStr ? new Date(dateStr + "T00:00:00Z") : new Date();
+-    if (recurring === "daily") base.setUTCDate(base.getUTCDate() + 1);
+-    else if (recurring === "weekly") base.setUTCDate(base.getUTCDate() + 7);
+-    else if (recurring === "monthly") base.setUTCMonth(base.getUTCMonth() + 1);
+-    else if (recurring === "yearly") base.setUTCFullYear(base.getUTCFullYear() + 1);
+-    else if (recurring === "weekday") {
+-      // advance to next Mon-Fri
+-      do { base.setUTCDate(base.getUTCDate() + 1); }
+-      while (base.getUTCDay() === 0 || base.getUTCDay() === 6);
+-    } else {
+-      const m = String(recurring || "").match(/^every_(\d+)_days$/);
+-      if (m) base.setUTCDate(base.getUTCDate() + parseInt(m[1], 10));
+-      else return null;
++  // Civil-date recurrence: all math on calendar days (UTC noon-free),
++  // so DST never shifts a due date. Monthly/yearly clamp to the last
++  // real day (Jan 31 -> Feb 28) and the anchor day is preserved by the
++  // caller (recurringAnchorDay) so the next step returns to Mar 31 /
++  // Feb 29 in a leap year instead of drifting.
++  const civil = (dateStr) => {
++    const m = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
++    if (!m) return null;
++    const y = +m[1], mo = +m[2], d = +m[3];
++    const dt = new Date(Date.UTC(y, mo - 1, d));
++    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
++    return { y, mo, d };
++  };
++  const fmtCivil = (y, mo, d) => `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
++  const daysInMonth = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
++  const addCivilDays = (dateStr, n) => {
++    const c = civil(dateStr); if (!c) return null;
++    const dt = new Date(Date.UTC(c.y, c.mo - 1, c.d + n));
++    return fmtCivil(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
++  };
++  function advanceDate(dateStr, recurring, anchorDay) {
++    const c = civil(dateStr) || civil(new Date().toISOString().slice(0, 10));
++    if (!c) return null;
++    const anchor = Number.isInteger(anchorDay) && anchorDay >= 1 && anchorDay <= 31 ? anchorDay : c.d;
++    if (recurring === "daily") return addCivilDays(dateStr, 1);
++    if (recurring === "weekly") return addCivilDays(dateStr, 7);
++    if (recurring === "weekday") {
++      let next = addCivilDays(dateStr, 1);
++      while ([0, 6].includes(new Date(next + "T00:00:00Z").getUTCDay())) next = addCivilDays(next, 1);
++      return next;
+     }
+-    return base.toISOString().slice(0, 10);
++    if (recurring === "monthly") {
++      const mo = c.mo === 12 ? 1 : c.mo + 1;
++      const y = c.mo === 12 ? c.y + 1 : c.y;
++      return fmtCivil(y, mo, Math.min(anchor, daysInMonth(y, mo)));
++    }
++    if (recurring === "yearly") {
++      const y = c.y + 1;
++      return fmtCivil(y, c.mo, Math.min(anchor, daysInMonth(y, c.mo)));
++    }
++    const mw = String(recurring || "").match(/^monthly_(last|first|second|third|fourth)_(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/);
++    if (mw) {
++      const want = WD_NAMES.indexOf(mw[2]);
++      const mo = c.mo === 12 ? 1 : c.mo + 1;
++      const y = c.mo === 12 ? c.y + 1 : c.y;
++      const dim = daysInMonth(y, mo);
++      if (mw[1] === "last") {
++        for (let d = dim; d >= dim - 6; d--) {
++          if (new Date(Date.UTC(y, mo - 1, d)).getUTCDay() === want) return fmtCivil(y, mo, d);
++        }
++      }
++      const nth = { first: 1, second: 2, third: 3, fourth: 4 }[mw[1]];
++      let seen = 0;
++      for (let d = 1; d <= dim; d++) {
++        if (new Date(Date.UTC(y, mo - 1, d)).getUTCDay() === want && ++seen === nth) return fmtCivil(y, mo, d);
++      }
++      return null;
++    }
++    const m = String(recurring || "").match(/^every_(\d+)_days$/);
++    if (m) return addCivilDays(dateStr, parseInt(m[1], 10));
++    return null;
+   }
+   function dueState(dateStr) {
+     if (!dateStr) return "none";
+@@ -311,20 +360,22 @@ export default function registerProductivityActions(registerLensAction) {
+     }
+     task.done = true;
+     task.completedAt = pdNow();
++    task.completedLocalDate = civil(params.today) ? params.today : task.completedAt.slice(0, 10);
+     let spawned = null;
+-    if (task.recurring) {
++    if (task.recurring && task.dueDate) {
++      const anchor = task.recurringAnchorDay || Number(task.dueDate.slice(8, 10));
+       spawned = {
+         id: pdId("tsk"), content: task.content, projectId: task.projectId,
+-        priority: task.priority, dueDate: advanceDate(task.dueDate, task.recurring),
+-        dueTime: task.dueTime || null,
+-        labels: [...task.labels], recurring: task.recurring, subtasks: [],
++        priority: task.priority, dueDate: advanceDate(task.dueDate, task.recurring, anchor),
++        dueTime: task.dueTime || null, notes: task.notes || "",
++        labels: [...(task.labels || [])], recurring: task.recurring, recurringAnchorDay: anchor, subtasks: [],
+         assigneeId: task.assigneeId || null, comments: [],
+         done: false, completedAt: null, createdAt: pdNow(),
+       };
+       s.tasks.get(userId).push(spawned);
+     }
+     saveProdState();
+-    return { ok: true, result: { task, spawned } };
++    return { ok: true, result: { task, spawned, nextDue: spawned ? spawned.dueDate : null } };
+   });
+ 
+   registerLensAction("productivity", "task-delete", (ctx, _a, params = {}) => {
+@@ -555,6 +606,8 @@ export default function registerProductivityActions(registerLensAction) {
+     const habit = (s.habits.get(pdAid(ctx)) || []).find((h) => h.id === params.id);
+     if (!habit) return { ok: false, error: "habit not found" };
+     const date = pdDay(params.date) || new Date().toISOString().slice(0, 10);
++    if (!civil(date)) return { ok: false, error: "check-in date is not a real calendar date" };
++    if (date > viewerToday(params)) return { ok: false, error: "a check-in can't be recorded for a future day" };
+     const i = habit.checkins.indexOf(date);
+     if (i >= 0) habit.checkins.splice(i, 1);
+     else habit.checkins.push(date);
+@@ -670,7 +723,7 @@ export default function registerProductivityActions(registerLensAction) {
+ 
+   // ── Natural-language quick add ───────────────────────────────────────
+   // Parses "submit report tomorrow 5pm p1 #work !daily" into a real task.
+-  function parseQuickAdd(text) {
++  function parseQuickAdd(text, todayStr) {
+     let raw = String(text == null ? "" : text).trim();
+     if (!raw) return null;
+     const out = { content: raw, priority: 4, dueDate: null, dueTime: null, project: null, labels: [], recurring: null, invalidDate: null };
+@@ -690,7 +743,7 @@ export default function registerProductivityActions(registerLensAction) {
+     raw = raw.replace(/(?:^|\s)@[A-Za-z0-9_-]+/g, " ");
+ 
+     // recurrence — "every weekday", "every day", "every 3 days", "!weekly"
+-    const recRe = /(?:^|\s)(?:!\s?(\w+)|every\s+(?:weekday|day|week|month|year|\d{1,3}\s+days?))/i;
++    const recRe = /(?:^|\s)(?:!\s?(\w+)|(?:every\s+)?(?:monthly\s+(?:last|first|second|third|fourth)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|every\s+(?:weekday|day|week|month|year|\d{1,3}\s+days?)))/i;
+     const recM = raw.match(recRe);
+     if (recM) {
+       const candidate = recM[1] ? recM[1] : recM[0].trim();
+@@ -698,9 +751,11 @@ export default function registerProductivityActions(registerLensAction) {
+       if (r) { out.recurring = r; raw = raw.replace(recM[0], " "); }
+     }
+ 
+-    // time — "5pm", "5:30pm", "17:00"
+-    const tm = raw.match(/(?:^|\s)(\d{1,2})(?::(\d{2}))?\s?(am|pm)?(?=\s|$)/i);
+-    if (tm && (tm[3] || tm[2])) {
++    // time — "at 9", "at 9:30", "5pm", "5:30pm", "17:00". A bare hour
++    // only counts after "at", so "buy 3 apples" never invents a time.
++    const tm = raw.match(/(?:^|\s)at\s+(\d{1,2})(?::(\d{2}))?\s?(am|pm)?(?=\s|$)/i)
++      || raw.match(/(?:^|\s)(\d{1,2})(?::(\d{2}))?\s?(am|pm)?(?=\s|$)/i);
++    if (tm && (tm[3] || tm[2] || /\bat\s/i.test(tm[0]))) {
+       let hh = parseInt(tm[1], 10);
+       const mm = tm[2] ? parseInt(tm[2], 10) : 0;
+       const ap = (tm[3] || "").toLowerCase();
+@@ -712,10 +767,11 @@ export default function registerProductivityActions(registerLensAction) {
+       }
+     }
+ 
+-    // date — relative words + ISO + weekday names
+-    const today = new Date();
++    // date — relative words + ISO + weekday names, resolved against the
++    // VIEWER's calendar today when supplied (never silently server UTC).
++    const isoToday = civil(todayStr) ? todayStr : new Date().toISOString().slice(0, 10);
++    const today = new Date(isoToday + "T00:00:00Z");
+     const dayMs = 86400000;
+-    const isoToday = today.toISOString().slice(0, 10);
+     const iso = raw.match(/(?:^|\s)(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+     if (iso) {
+       // FIX-productivity-007: the ISO shape was trusted verbatim, so
+@@ -763,7 +819,7 @@ export default function registerProductivityActions(registerLensAction) {
+ 
+   registerLensAction("productivity", "task-parse", (_ctx, _a, params = {}) => {
+   try {
+-    const parsed = parseQuickAdd(params.text);
++    const parsed = parseQuickAdd(params.text, params.today);
+     if (!parsed) return { ok: false, error: "text required" };
+     return { ok: true, result: { parsed } };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+@@ -771,7 +827,7 @@ export default function registerProductivityActions(registerLensAction) {
+ 
+   registerLensAction("productivity", "task-quick-add", (ctx, _a, params = {}) => {
+     const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+-    const parsed = parseQuickAdd(params.text);
++    const parsed = parseQuickAdd(params.text, params.today);
+     if (!parsed || !parsed.content) return { ok: false, error: "text required" };
+     if (parsed.invalidDate) return { ok: false, error: `"${parsed.invalidDate}" is not a real calendar date` };
+     const userId = pdAid(ctx);
+@@ -1429,4 +1485,472 @@ export default function registerProductivityActions(registerLensAction) {
+     saveProdState();
+     return { ok: true, result: { subtask: sub } };
+   });
++
++  // ── Tickler File layer (redesign) ────────────────────────────────────
++  // Honest surface over the same task/project/habit/focus records:
++  // counts reconcile on stated bases, recurrence is civil-date math,
++  // quick-add is preview-then-confirm, habits carry no streak, goals
++  // progress only from recorded milestones/linked tasks, focus logs
++  // actual elapsed seconds. Karma/streak macros stay registered for
++  // their own tests but are not surfaced here.
++  const ticklerState = () => {
++    const s = getProdState(); if (!s) return null;
++    if (!(s.goals instanceof Map)) s.goals = new Map();
++    if (!(s.calendarReminders instanceof Map)) s.calendarReminders = new Map();
++    return s;
++  };
++  const validDay = (v) => (civil(v) ? v : null);
++  const enrichTask = (s, userId, t, today) => ({
++    ...t,
++    labels: t.labels || [], subtasks: t.subtasks || [], notes: t.notes || "",
++    projectName: t.projectId ? ((s.projects.get(userId) || []).find((p) => p.id === t.projectId)?.name || null) : null,
++    dueState: !t.dueDate ? "none" : t.done ? "done" : t.dueDate < today ? "carried" : t.dueDate === today ? "today" : "upcoming",
++    nextDue: t.recurring && t.dueDate && !t.done
++      ? advanceDate(t.dueDate, t.recurring, t.recurringAnchorDay || Number(t.dueDate.slice(8, 10))) : null,
++  });
++
++  registerLensAction("productivity", "tickler-parse", (_ctx, _a, params = {}) => {
++    const parsed = parseQuickAdd(params.text, params.today);
++    if (!parsed) return { ok: false, error: "text required" };
++    return {
++      ok: true,
++      result: {
++        created: false,
++        parsed: {
++          content: parsed.content, dueDate: parsed.dueDate, dueTime: parsed.dueTime,
++          priority: parsed.priority, projectName: parsed.project, labels: parsed.labels,
++          recurring: parsed.recurring, invalidDate: parsed.invalidDate,
++          assigneeId: null,
++          note: "Preview only — nothing is filed until you confirm. @words are labels, never a person assigned.",
++        },
++      },
++    };
++  });
++
++  registerLensAction("productivity", "tickler-add", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const content = pdClean(params.content, 500);
++    if (!content) return { ok: false, error: "task content required" };
++    let dueDate = null;
++    if (params.dueDate) {
++      dueDate = validDay(pdDay(params.dueDate));
++      if (!dueDate) return { ok: false, error: `"${params.dueDate}" is not a real calendar date` };
++    }
++    let recurring = null;
++    if (params.recurring) {
++      recurring = normRecurring(params.recurring);
++      if (!recurring) return { ok: false, error: "unrecognized recurrence pattern" };
++      if (!dueDate) return { ok: false, error: "a recurring slip needs a first due date to refile from" };
++    }
++    let priority = 4;
++    if (params.priority != null) {
++      priority = Math.round(pdNum(params.priority, NaN));
++      if (![1, 2, 3, 4].includes(priority)) return { ok: false, error: "priority must be 1-4" };
++    }
++    let dueTime = null;
++    if (params.dueTime) {
++      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(params.dueTime))) return { ok: false, error: "dueTime must be HH:MM" };
++      dueTime = String(params.dueTime);
++    }
++    let projectId = params.projectId ? String(params.projectId) : null;
++    if (projectId && !(s.projects.get(userId) || []).some((p) => p.id === projectId)) {
++      return { ok: false, error: "project not found" };
++    }
++    const projectName = pdClean(params.projectName, 120);
++    if (!projectId && projectName) {
++      const existing = (s.projects.get(userId) || []).find((p) => p.name.toLowerCase() === projectName.toLowerCase());
++      if (existing) projectId = existing.id;
++      else if (params.createProject === true) {
++        const np = { id: pdId("prj"), name: projectName, color: "blue", createdAt: pdNow() };
++        pdListB(s.projects, userId).push(np);
++        projectId = np.id;
++      }
++      // else: name was a preview suggestion the user did not confirm
++      // creating — file without a project rather than inventing one.
++    }
++    const task = {
++      id: pdId("tsk"), content, projectId, priority, dueDate, dueTime,
++      notes: pdClean(params.notes, 2000),
++      labels: Array.isArray(params.labels)
++        ? [...new Set(params.labels.map((l) => pdClean(l, 40).toLowerCase()).filter(Boolean))].slice(0, 20) : [],
++      recurring,
++      recurringAnchorDay: recurring && dueDate ? Number(dueDate.slice(8, 10)) : null,
++      subtasks: [], assigneeId: null, comments: [],
++      done: false, completedAt: null, createdAt: pdNow(), updatedAt: pdNow(),
++    };
++    pdListB(s.tasks, userId).push(task);
++    saveProdState();
++    return { ok: true, result: { task: enrichTask(s, userId, task, viewerToday(params)) } };
++  });
++
++  registerLensAction("productivity", "tickler-update", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const task = findTask(s, userId, params.id);
++    if (!task) return { ok: false, error: "task not found" };
++    if (params.content != null) { const c = pdClean(params.content, 500); if (!c) return { ok: false, error: "task content required" }; task.content = c; }
++    if (params.notes != null) task.notes = pdClean(params.notes, 2000);
++    if (params.priority != null) {
++      const p = Math.round(pdNum(params.priority, NaN));
++      if (![1, 2, 3, 4].includes(p)) return { ok: false, error: "priority must be 1-4" };
++      task.priority = p;
++    }
++    if (params.dueDate !== undefined) {
++      if (params.dueDate === null || params.dueDate === "") task.dueDate = null;
++      else {
++        const d = validDay(pdDay(params.dueDate));
++        if (!d) return { ok: false, error: `"${params.dueDate}" is not a real calendar date` };
++        task.dueDate = d;
++        if (task.recurring) task.recurringAnchorDay = Number(d.slice(8, 10));
++      }
++    }
++    if (params.dueTime !== undefined) {
++      if (params.dueTime === null || params.dueTime === "") task.dueTime = null;
++      else if (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(params.dueTime))) task.dueTime = String(params.dueTime);
++      else return { ok: false, error: "dueTime must be HH:MM" };
++    }
++    if (params.projectId !== undefined) {
++      if (params.projectId && !(s.projects.get(userId) || []).some((p) => p.id === params.projectId)) {
++        return { ok: false, error: "project not found" };
++      }
++      task.projectId = params.projectId ? String(params.projectId) : null;
++    }
++    if (Array.isArray(params.labels)) {
++      task.labels = [...new Set(params.labels.map((l) => pdClean(l, 40).toLowerCase()).filter(Boolean))].slice(0, 20);
++    }
++    if (params.recurring !== undefined) {
++      if (params.recurring === null || params.recurring === "") { task.recurring = null; task.recurringAnchorDay = null; }
++      else {
++        const r = normRecurring(params.recurring);
++        if (!r) return { ok: false, error: "unrecognized recurrence pattern" };
++        if (!task.dueDate) return { ok: false, error: "a recurring slip needs a first due date to refile from" };
++        task.recurring = r;
++        task.recurringAnchorDay = Number(task.dueDate.slice(8, 10));
++      }
++    }
++    task.updatedAt = pdNow();
++    saveProdState();
++    return { ok: true, result: { task: enrichTask(s, userId, task, viewerToday(params)) } };
++  });
++
++  registerLensAction("productivity", "tickler-board", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const today = viewerToday(params);
++    const tc = civil(today);
++    const all = s.tasks.get(userId) || [];
++    const open = all.filter((t) => !t.done);
++    const enriched = (t) => enrichTask(s, userId, t, today);
++    const sortSlips = (arr) => arr.sort((a, b) =>
++      String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999"))
++      || String(a.dueTime || "99:99").localeCompare(String(b.dueTime || "99:99"))
++      || a.priority - b.priority);
++    const dueToday = sortSlips(open.filter((t) => t.dueDate === today).map(enriched));
++    const carried = sortSlips(open.filter((t) => t.dueDate && t.dueDate < today).map(enriched));
++    const doneToday = all.filter((t) => t.done && (t.completedLocalDate || String(t.completedAt || "").slice(0, 10)) === today);
++    const dayTabs = Array.from({ length: 31 }, (_, i) => {
++      const day = i + 1;
++      const date = day <= daysInMonth(tc.y, tc.mo) ? fmtCivil(tc.y, tc.mo, day) : null;
++      return {
++        day, date, isToday: date === today,
++        count: date ? open.filter((t) => t.dueDate === date).length : 0,
++        basis: "open slips due that day this month",
++      };
++    });
++    const monthTabs = Array.from({ length: 12 }, (_, i) => {
++      const mo = i + 1;
++      const prefix = `${tc.y}-${String(mo).padStart(2, "0")}`;
++      return {
++        month: mo, year: tc.y, isCurrent: mo === tc.mo,
++        count: open.filter((t) => String(t.dueDate || "").startsWith(prefix)).length,
++      };
++    });
++    const upcoming = sortSlips(open.filter((t) => t.dueDate && t.dueDate > today).map(enriched));
++    const noDate = sortSlips(open.filter((t) => !t.dueDate).map(enriched));
++    const projects = (s.projects.get(userId) || []).map((p) => {
++      const pts = all.filter((t) => t.projectId === p.id);
++      return { ...p, open: pts.filter((t) => !t.done).length, done: pts.filter((t) => t.done).length, total: pts.length };
++    });
++    return {
++      ok: true,
++      result: {
++        today: {
++          date: today, timezone: pdClean(params.timezone, 60) || null,
++          slips: [...carried, ...dueToday],
++          dueToday: dueToday.length, carriedOver: carried.length,
++          openSlips: dueToday.length + carried.length, doneToday: doneToday.length,
++          basis: "open slips = due today + carried over from earlier days; done today counted separately",
++        },
++        dayTabs, monthTabs, upcoming, noDate, projects,
++        counts: {
++          open: open.length, done: all.filter((t) => t.done).length,
++          noDate: noDate.length, upcoming: upcoming.length,
++          basis: "open = carried + due today + upcoming + no date",
++        },
++        savedAt: pdNow(),
++      },
++    };
++  });
++
++  registerLensAction("productivity", "tickler-habits", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const today = viewerToday(params);
++    const habits = (s.habits.get(pdAid(ctx)) || []).map((h) => {
++      const set = new Set(h.checkins || []);
++      const last14 = Array.from({ length: 14 }, (_, i) => {
++        const date = addCivilDays(today, i - 13);
++        return { date, done: set.has(date), isToday: date === today };
++      });
++      return {
++        id: h.id, name: h.name, cadence: h.cadence, createdAt: h.createdAt,
++        checkins: [...set].sort(), last14,
++        doneToday: set.has(today), totalCheckins: set.size,
++        note: "Dots are recorded check-ins. Missed a day? Nothing is broken.",
++      };
++    });
++    return { ok: true, result: { habits, count: habits.length } };
++  });
++
++  // Future check-ins would fabricate a record; refuse against viewer today.
++  registerLensAction("productivity", "tickler-habit-checkin", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const habit = (s.habits.get(pdAid(ctx)) || []).find((h) => h.id === params.id);
++    if (!habit) return { ok: false, error: "habit not found" };
++    const today = viewerToday(params);
++    const date = validDay(pdDay(params.date)) || today;
++    if (date > today) return { ok: false, error: "a check-in can't be recorded for a future day" };
++    const i = habit.checkins.indexOf(date);
++    if (i >= 0) habit.checkins.splice(i, 1); else habit.checkins.push(date);
++    saveProdState();
++    return { ok: true, result: { id: habit.id, date, done: i < 0, totalCheckins: habit.checkins.length } };
++  });
++
++  const goalView = (s, userId, g) => {
++    const linked = (g.linkedTaskIds || []).map((id) => findTask(s, userId, id)).filter(Boolean);
++    const msDone = (g.milestones || []).filter((m) => m.done).length;
++    const linkedDone = linked.filter((t) => t.done).length;
++    const total = (g.milestones || []).length + linked.length;
++    const done = msDone + linkedDone;
++    return {
++      ...g,
++      linkedTasks: linked.map((t) => ({ id: t.id, content: t.content, done: !!t.done, dueDate: t.dueDate || null })),
++      progress: {
++        done, total,
++        percent: total ? Math.round((done / total) * 100) : null,
++        basis: `${msDone} of ${(g.milestones || []).length} milestones recorded done + ${linkedDone} of ${linked.length} linked slips done`,
++      },
++    };
++  };
++  registerLensAction("productivity", "goal-create", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const title = pdClean(params.title, 160);
++    if (!title) return { ok: false, error: "goal title required" };
++    const linkedTaskIds = Array.isArray(params.linkedTaskIds)
++      ? params.linkedTaskIds.map(String).filter((id) => findTask(s, userId, id)).slice(0, 50) : [];
++    const goal = {
++      id: pdId("goal"), title, note: pdClean(params.note, 1000),
++      milestones: (Array.isArray(params.milestones) ? params.milestones : [])
++        .map((m) => pdClean(typeof m === "string" ? m : m?.title, 160)).filter(Boolean).slice(0, 30)
++        .map((t) => ({ id: pdId("ms"), title: t, done: false, doneAt: null })),
++      linkedTaskIds, createdAt: pdNow(), updatedAt: pdNow(),
++    };
++    pdListB(s.goals, userId).push(goal);
++    saveProdState();
++    return { ok: true, result: { goal: goalView(s, userId, goal) } };
++  });
++  registerLensAction("productivity", "goal-list", (ctx, _a, _params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const goals = (s.goals.get(userId) || []).map((g) => goalView(s, userId, g));
++    return { ok: true, result: { goals, count: goals.length } };
++  });
++  registerLensAction("productivity", "goal-milestone-toggle", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const goal = (s.goals.get(userId) || []).find((g) => g.id === params.id);
++    if (!goal) return { ok: false, error: "goal not found" };
++    const ms = (goal.milestones || []).find((m) => m.id === params.milestoneId);
++    if (!ms) return { ok: false, error: "milestone not found" };
++    ms.done = !ms.done;
++    ms.doneAt = ms.done ? pdNow() : null;
++    goal.updatedAt = pdNow();
++    saveProdState();
++    return { ok: true, result: { goal: goalView(s, userId, goal) } };
++  });
++  registerLensAction("productivity", "goal-update", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const goal = (s.goals.get(userId) || []).find((g) => g.id === params.id);
++    if (!goal) return { ok: false, error: "goal not found" };
++    if (params.title != null) { const t = pdClean(params.title, 160); if (!t) return { ok: false, error: "goal title required" }; goal.title = t; }
++    if (params.note != null) goal.note = pdClean(params.note, 1000);
++    if (params.addMilestone) {
++      const t = pdClean(params.addMilestone, 160);
++      if (t) goal.milestones.push({ id: pdId("ms"), title: t, done: false, doneAt: null });
++    }
++    if (Array.isArray(params.linkedTaskIds)) {
++      goal.linkedTaskIds = params.linkedTaskIds.map(String).filter((id) => findTask(s, userId, id)).slice(0, 50);
++    }
++    goal.updatedAt = pdNow();
++    saveProdState();
++    return { ok: true, result: { goal: goalView(s, userId, goal) } };
++  });
++  registerLensAction("productivity", "goal-delete", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const arr = s.goals.get(pdAid(ctx)) || [];
++    const i = arr.findIndex((g) => g.id === params.id);
++    if (i < 0) return { ok: false, error: "goal not found" };
++    arr.splice(i, 1);
++    saveProdState();
++    return { ok: true, result: { deleted: params.id } };
++  });
++
++  registerLensAction("productivity", "focus-log-elapsed", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const seconds = Math.round(pdNum(params.seconds, NaN));
++    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 12 * 3600) {
++      return { ok: false, error: "elapsed seconds must be between 1 and 43200 — log the time that actually passed" };
++    }
++    const taskId = params.taskId ? String(params.taskId) : null;
++    if (taskId && !findTask(s, userId, taskId)) return { ok: false, error: "task not found" };
++    const session = {
++      id: pdId("foc"), durationSec: seconds, durationMin: Math.round(seconds / 60),
++      taskId, taskContent: taskId ? findTask(s, userId, taskId).content : null,
++      date: viewerToday(params), at: pdNow(), basis: "actual elapsed time from the focus timer",
++    };
++    pdListB(s.focusSessions, userId).push(session);
++    saveProdState();
++    return { ok: true, result: { session } };
++  });
++  registerLensAction("productivity", "tickler-focus-stats", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const today = viewerToday(params);
++    const sessions = (s.focusSessions.get(pdAid(ctx)) || []).map((x) => ({
++      ...x, durationSec: x.durationSec || (x.durationMin || 0) * 60,
++    }));
++    const todays = sessions.filter((x) => x.date === today);
++    return {
++      ok: true,
++      result: {
++        todaySeconds: todays.reduce((a, x) => a + x.durationSec, 0),
++        todaySessions: todays.length,
++        totalSeconds: sessions.reduce((a, x) => a + x.durationSec, 0),
++        totalSessions: sessions.length,
++        recent: [...sessions].slice(-10).reverse(),
++        basis: "recorded focus sessions only",
++      },
++    };
++  });
++
++  registerLensAction("productivity", "tickler-export", (ctx, _a, _params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const projects = s.projects.get(userId) || [];
++    const tasks = (s.tasks.get(userId) || []).map((t) => ({
++      content: t.content, dueDate: t.dueDate || null, dueTime: t.dueTime || null,
++      priority: t.priority, labels: t.labels || [], recurring: t.recurring || null,
++      notes: t.notes || "", done: !!t.done, completedAt: t.completedAt || null,
++      projectName: t.projectId ? (projects.find((p) => p.id === t.projectId)?.name || null) : null,
++      subtasks: (t.subtasks || []).map((x) => ({ content: x.content, done: !!x.done, dueDate: x.dueDate || null })),
++      createdAt: t.createdAt,
++    }));
++    return {
++      ok: true,
++      result: {
++        exportedAt: pdNow(), tasks,
++        projects: projects.map((p) => ({ name: p.name, color: p.color })),
++        habits: (s.habits.get(userId) || []).map((h) => ({ name: h.name, cadence: h.cadence, checkins: h.checkins })),
++        goals: (s.goals.get(userId) || []).map((g) => goalView(s, userId, g)),
++        provenance: "Your recorded slips, projects, habits and goals from the Tickler File. Re-import dedupes on content + due date.",
++      },
++    };
++  });
++  registerLensAction("productivity", "tickler-import", (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const rows = Array.isArray(params.tasks) ? params.tasks.slice(0, 500) : null;
++    if (!rows) return { ok: false, error: "tasks array required" };
++    const existing = new Set((s.tasks.get(userId) || []).map((t) => `${t.content.toLowerCase()}|${t.dueDate || ""}`));
++    let added = 0, duplicates = 0;
++    const rejected = [];
++    rows.forEach((row, index) => {
++      const content = pdClean(row?.content, 500);
++      if (!content) { rejected.push({ index, reason: "empty content" }); return; }
++      let dueDate = null;
++      if (row.dueDate) {
++        dueDate = validDay(pdDay(row.dueDate));
++        if (!dueDate) { rejected.push({ index, reason: `"${row.dueDate}" is not a real calendar date` }); return; }
++      }
++      const key = `${content.toLowerCase()}|${dueDate || ""}`;
++      if (existing.has(key)) { duplicates += 1; return; }
++      let recurring = null;
++      if (row.recurring) {
++        recurring = normRecurring(row.recurring);
++        if (!recurring || !dueDate) { rejected.push({ index, reason: "recurring slip needs a recognised pattern and a due date" }); return; }
++      }
++      let projectId = null;
++      const projectName = pdClean(row.projectName, 120);
++      if (projectName) {
++        let proj = (s.projects.get(userId) || []).find((p) => p.name.toLowerCase() === projectName.toLowerCase());
++        if (!proj) { proj = { id: pdId("prj"), name: projectName, color: "blue", createdAt: pdNow() }; pdListB(s.projects, userId).push(proj); }
++        projectId = proj.id;
++      }
++      pdListB(s.tasks, userId).push({
++        id: pdId("tsk"), content, projectId,
++        priority: [1, 2, 3, 4].includes(Math.round(pdNum(row.priority, 4))) ? Math.round(pdNum(row.priority, 4)) : 4,
++        dueDate, dueTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(row.dueTime || "")) ? String(row.dueTime) : null,
++        notes: pdClean(row.notes, 2000),
++        labels: Array.isArray(row.labels) ? [...new Set(row.labels.map((l) => pdClean(l, 40).toLowerCase()).filter(Boolean))].slice(0, 20) : [],
++        recurring, recurringAnchorDay: recurring ? Number(dueDate.slice(8, 10)) : null,
++        subtasks: [], assigneeId: null, comments: [],
++        done: row.done === true, completedAt: row.done === true ? (row.completedAt || pdNow()) : null,
++        createdAt: pdNow(), updatedAt: pdNow(), importedAt: pdNow(),
++      });
++      existing.add(key);
++      added += 1;
++    });
++    saveProdState();
++    return { ok: true, result: { added, duplicates, rejected } };
++  });
++
++  // Calendar due reminder via existing dispatch only. Deduped per
++  // task+dueDate+dueTime on this record; if dispatch is absent or
++  // fails, say so — a record here is not a delivered reminder.
++  registerLensAction("productivity", "tickler-calendar-reminder", async (ctx, _a, params = {}) => {
++    const s = ticklerState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = pdAid(ctx);
++    const task = findTask(s, userId, params.taskId);
++    if (!task) return { ok: false, error: "task not found" };
++    if (!task.dueDate) return { ok: false, error: "this slip has no due date to remind on" };
++    const key = `${task.id}|${task.dueDate}|${task.dueTime || ""}`;
++    const sent = pdListB(s.calendarReminders, userId);
++    const prior = sent.find((r) => r.key === key && r.calendarConfirmed);
++    if (prior) return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: prior.eventId, note: "Already in Calendar for this slip and date — not sent twice." } };
++    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof create !== "function") {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this is a record only, no reminder was sent." } };
++    }
++    try {
++      const start = task.dueTime ? `${task.dueDate}T${task.dueTime}:00` : task.dueDate;
++      const end = task.dueTime
++        ? new Date(new Date(start).getTime() + 3600000).toISOString().slice(0, 19)
++        : addCivilDays(task.dueDate, 1);
++      const r = await create(ctx, { data: {} }, {
++        title: `Tickler: ${task.content}`,
++        description: `Filed in Productivity Tickler File${params.timezone ? ` (${pdClean(params.timezone, 60)})` : ""}. Open /lenses/productivity`,
++        start, end, allDay: !task.dueTime,
++        tz: params.timezone ? pdClean(params.timezone, 60) : undefined,
++      });
++      const eventId = r?.result?.event?.id || r?.result?.id || null;
++      if (r?.ok === false) throw new Error(r.error || "calendar refused");
++      sent.push({ key, taskId: task.id, eventId, calendarConfirmed: true, at: pdNow() });
++      saveProdState();
++      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "In Calendar for the due date. In-app reminder only — no push notification is claimed." } };
++    } catch (e) {
++      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: `Calendar did not confirm (${String(e?.message || e).slice(0, 120)}) — no reminder was sent.` } };
++    }
++  });
+ }
+diff --git a/server/tests/productivity-tickler-honesty.test.js b/server/tests/productivity-tickler-honesty.test.js
+new file mode 100644
+index 0000000000..cbbf31aaca
+--- /dev/null
++++ b/server/tests/productivity-tickler-honesty.test.js
+@@ -0,0 +1,184 @@
++// Tickler File honesty pins — recurrence civil-date math, parse preview,
++// counts reconcile, no streak/karma in tickler surface, goals recorded
++// progress, export/import dedupe, isolation.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerProductivityActions from "../domains/productivity.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`productivity.${name}`);
++  assert.ok(fn, `productivity.${name} not registered`);
++  return fn(ctx, { id: null, data: {}, meta: {} }, params);
++}
++before(() => { registerProductivityActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++describe("tickler recurrence civil dates", () => {
++  it("monthly Jan 31 clamps to Feb 28, anchor returns Mar 31", () => {
++    const t = call("tickler-add", A, { content: "Rent slip", dueDate: "2026-01-31", recurring: "monthly" }).result.task;
++    const c1 = call("task-complete", A, { id: t.id });
++    assert.equal(c1.result.spawned.dueDate, "2026-02-28");
++    const c2 = call("task-complete", A, { id: c1.result.spawned.id });
++    assert.equal(c2.result.spawned.dueDate, "2026-03-31", "anchor day preserved, not Mar 28");
++  });
++  it("yearly Feb 29 clamps Feb 28 and returns leap year", () => {
++    const t = call("tickler-add", A, { content: "Leap", dueDate: "2024-02-29", recurring: "yearly" }).result.task;
++    let cur = t; const dates = [];
++    for (let i = 0; i < 4; i++) { const c = call("task-complete", A, { id: cur.id }); cur = c.result.spawned; dates.push(cur.dueDate); }
++    assert.deepEqual(dates, ["2025-02-28", "2026-02-28", "2027-02-28", "2028-02-29"]);
++  });
++  it("monthly last Tuesday computes the real last Tuesday", () => {
++    // 2026-09-29 is last Tue of Sep 2026; next is 2026-10-27.
++    const t = call("tickler-add", A, { content: "File expenses", dueDate: "2026-09-29", recurring: "monthly_last_tuesday" }).result.task;
++    const c = call("task-complete", A, { id: t.id });
++    assert.equal(c.result.spawned.dueDate, "2026-10-27");
++    assert.equal(c.result.nextDue, "2026-10-27");
++  });
++  it("weekday skips weekend; every_3_days crosses DST civilly", () => {
++    const fri = call("tickler-add", A, { content: "Weekday", dueDate: "2026-03-06", recurring: "weekday" }).result.task; // Fri
++    assert.equal(call("task-complete", A, { id: fri.id }).result.spawned.dueDate, "2026-03-09");
++    const dst = call("tickler-add", A, { content: "DST", dueDate: "2026-03-07", recurring: "every_3_days" }).result.task;
++    assert.equal(call("task-complete", A, { id: dst.id }).result.spawned.dueDate, "2026-03-10");
++  });
++  it("invalid due date and recurring without due date refused", () => {
++    assert.equal(call("tickler-add", A, { content: "X", dueDate: "2026-02-30" }).ok, false);
++    assert.equal(call("tickler-add", A, { content: "X", recurring: "weekly" }).ok, false);
++    assert.equal(call("tickler-add", A, { content: "X", dueDate: "2026-03-01", priority: 9 }).ok, false);
++  });
++});
++
++describe("tickler parse preview", () => {
++  it("preview uses viewer today, creates nothing, assignee never guessed", () => {
++    const p = call("tickler-parse", A, { text: "Email Sam tomorrow at 9 #work @urgent p2 every week", today: "2026-12-23", timezone: "America/New_York" });
++    assert.equal(p.ok, true);
++    assert.equal(p.result.parsed.dueDate, "2026-12-24");
++    assert.equal(p.result.parsed.dueTime, "09:00");
++    assert.equal(p.result.parsed.projectName, "work");
++    assert.deepEqual(p.result.parsed.labels, ["urgent"]);
++    assert.equal(p.result.parsed.assigneeId, null);
++    assert.equal(p.result.parsed.recurring, "weekly");
++    assert.equal(p.result.created, false);
++    assert.equal(call("task-list", A, { includeDone: true }).result.count, 0, "preview saved nothing");
++    assert.equal(call("project-list", A, {}).result.count, 0, "preview created no project");
++  });
++  it("weekday name resolves from viewer today; invalid date flagged", () => {
++    const p = call("tickler-parse", A, { text: "Call Friday", today: "2026-12-23" }); // Wed
++    assert.equal(p.result.parsed.dueDate, "2026-12-25");
++    const bad = call("tickler-parse", A, { text: "Thing 2026-99-99", today: "2026-12-23" });
++    assert.equal(bad.result.parsed.invalidDate, "2026-99-99");
++    assert.equal(bad.result.parsed.dueDate, null);
++  });
++  it("confirm creates project only when explicitly confirmed", () => {
++    const no = call("tickler-add", A, { content: "Slip", dueDate: "2026-12-24", projectName: "work" });
++    assert.equal(no.result.task.projectId, null);
++    assert.equal(call("project-list", A, {}).result.count, 0);
++    const yes = call("tickler-add", A, { content: "Slip 2", dueDate: "2026-12-24", projectName: "work", createProject: true });
++    assert.ok(yes.result.task.projectId);
++    assert.equal(call("project-list", A, {}).result.count, 1);
++  });
++});
++
++describe("tickler board counts", () => {
++  it("31 tabs, today folder = due today + carried, done separate", () => {
++    call("tickler-add", A, { content: "Carried", dueDate: "2026-12-22" });
++    call("tickler-add", A, { content: "Today one", dueDate: "2026-12-23" });
++    const done = call("tickler-add", A, { content: "Done today", dueDate: "2026-12-23" }).result.task;
++    call("task-complete", A, { id: done.id, today: "2026-12-23" });
++    call("tickler-add", A, { content: "Later", dueDate: "2026-12-31" });
++    call("tickler-add", A, { content: "No date" });
++    const b = call("tickler-board", A, { today: "2026-12-23", timezone: "America/New_York" }).result;
++    assert.equal(b.dayTabs.length, 31);
++    assert.equal(b.dayTabs[22].count, 1, "tab 23 open slips due that day");
++    assert.equal(b.dayTabs[30].count, 1);
++    assert.equal(b.today.dueToday, 1);
++    assert.equal(b.today.carriedOver, 1);
++    assert.equal(b.today.openSlips, 2);
++    assert.equal(b.today.doneToday, 1);
++    assert.equal(b.today.slips.length, 2);
++    assert.equal(b.counts.open, 4);
++    assert.equal(b.counts.noDate, 1);
++    assert.equal(b.monthTabs.length, 12);
++    assert.equal(JSON.stringify(b).includes("streak"), false);
++    assert.equal(JSON.stringify(b).includes("karma"), false);
++  });
++  it("isolation: B sees none of A", () => {
++    call("tickler-add", A, { content: "Private slip", dueDate: "2026-12-23" });
++    const b = call("tickler-board", B, { today: "2026-12-23" }).result;
++    assert.equal(b.counts.open, 0);
++    assert.equal(call("tickler-export", B, {}).result.tasks.length, 0);
++  });
++});
++
++describe("habits/goals/focus honesty", () => {
++  it("habit list has dots + totals, no streak; future checkin refused", () => {
++    const h = call("habit-create", A, { name: "Morning page" }).result.habit;
++    call("habit-checkin", A, { id: h.id, date: "2026-12-22", today: "2026-12-23" });
++    const future = call("habit-checkin", A, { id: h.id, date: "2026-12-24", today: "2026-12-23" });
++    assert.equal(future.ok, false);
++    const list = call("tickler-habits", A, { today: "2026-12-23" }).result.habits;
++    assert.equal(list[0].last14.length, 14);
++    assert.equal(list[0].last14[12].done, true);
++    assert.equal(list[0].totalCheckins, 1);
++    assert.equal("streak" in list[0], false);
++  });
++  it("goal progress only from recorded milestones/linked tasks", () => {
++    const t = call("tickler-add", A, { content: "Linked", dueDate: "2026-12-23" }).result.task;
++    const g = call("goal-create", A, { title: "Finish plan", milestones: ["Draft", "Review"], linkedTaskIds: [t.id] }).result.goal;
++    assert.equal(g.progress.done, 0); assert.equal(g.progress.total, 3);
++    call("goal-milestone-toggle", A, { id: g.id, milestoneId: g.milestones[0].id });
++    call("task-complete", A, { id: t.id });
++    const list = call("goal-list", A, {}).result.goals;
++    assert.equal(list[0].progress.done, 2);
++    assert.equal(list[0].progress.total, 3);
++    assert.match(list[0].progress.basis, /milestone/);
++    assert.equal(call("goal-create", B, { title: "x" }).ok, true);
++    assert.equal(call("goal-list", B, {}).result.goals.length, 1, "B only own goal");
++  });
++  it("focus logs actual elapsed seconds, no invented 25, no score", () => {
++    const bad = call("focus-log-elapsed", A, { seconds: 0, today: "2026-12-23" });
++    assert.equal(bad.ok, false);
++    const s = call("focus-log-elapsed", A, { seconds: 754, today: "2026-12-23" }).result.session;
++    assert.equal(s.durationSec, 754);
++    assert.equal(s.date, "2026-12-23");
++    const stats = call("tickler-focus-stats", A, { today: "2026-12-23" }).result;
++    assert.equal(stats.todaySeconds, 754);
++    assert.equal(JSON.stringify(stats).includes("score"), false);
++  });
++});
++
++describe("export/import + calendar reminder", () => {
++  it("export provenance; import dedupes and rejects with reasons", () => {
++    call("tickler-add", A, { content: "Export me", dueDate: "2026-12-24", labels: ["x"] });
++    const ex = call("tickler-export", A, {}).result;
++    assert.equal(ex.tasks.length, 1);
++    assert.match(ex.provenance, /recorded/);
++    const imp = call("tickler-import", A, { tasks: [
++      { content: "Export me", dueDate: "2026-12-24" },
++      { content: "New slip", dueDate: "2026-12-25" },
++      { content: "", dueDate: "2026-12-25" },
++      { content: "Bad date", dueDate: "2026-13-01" },
++    ] }).result;
++    assert.equal(imp.added, 1); assert.equal(imp.duplicates, 1); assert.equal(imp.rejected.length, 2);
++  });
++  it("calendar reminder dispatch dedupes; absent dispatch is honest record-only", async () => {
++    const t = call("tickler-add", A, { content: "Remind", dueDate: "2026-12-24", dueTime: "09:00" }).result.task;
++    const noDispatch = await call("tickler-calendar-reminder", A, { taskId: t.id, timezone: "America/New_York" });
++    assert.equal(noDispatch.result.calendarConfirmed, false);
++    assert.match(noDispatch.result.note, /not sent|record/i);
++    let creates = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async () => { creates += 1; return { ok: true, result: { event: { id: "ev1" } } }; }]]);
++    const first = await call("tickler-calendar-reminder", A, { taskId: t.id, timezone: "America/New_York" });
++    const second = await call("tickler-calendar-reminder", A, { taskId: t.id, timezone: "America/New_York" });
++    assert.equal(first.result.calendarConfirmed, true);
++    assert.equal(second.result.deduped, true);
++    assert.equal(creates, 1);
++  });
++});
