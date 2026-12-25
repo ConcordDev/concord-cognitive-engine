@@ -133,6 +133,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.skillSheetCounts': false, // SY-C38 Combat counts on skill sheet
   'cf.anim.validationPass': false, // AN-F24 Animation validation pass
   'cf.mature.courtHubGoreGuard': false, // MA-10 Court/Hub gore regression
+  'cf.core.contentPacks': false, // SY-01 GameplayCore content packs
 });
 
 const FLAG_ENV = Object.freeze({
@@ -218,6 +219,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.skillSheetCounts': 'CONCORDIA_FF_COMBAT_SKILL_SHEET_COUNTS',
   'cf.anim.validationPass': 'CONCORDIA_FF_ANIM_VALIDATION_PASS',
   'cf.mature.courtHubGoreGuard': 'CONCORDIA_FF_MATURE_COURT_HUB_GORE_GUARD',
+  'cf.core.contentPacks': 'CONCORDIA_FF_CORE_CONTENT_PACKS',
 });
 
 /**

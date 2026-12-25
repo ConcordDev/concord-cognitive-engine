@@ -272,6 +272,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.courtHubGoreGuard — MA-10 Court/Hub gore regression. Default OFF.</summary>
         public const string MatureCourtHubGoreGuard = "cf.mature.courtHubGoreGuard";
 
+        /// <summary>cf.core.contentPacks — SY-01 GameplayCore content packs. Default OFF.</summary>
+        public const string CoreContentPacks = "cf.core.contentPacks";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -356,6 +359,7 @@ namespace Concordia.Aura
             { CombatSkillSheetCounts, false },
             { AnimValidationPass, false },
             { MatureCourtHubGoreGuard, false },
+            { CoreContentPacks, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

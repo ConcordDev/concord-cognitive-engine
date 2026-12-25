@@ -99,6 +99,7 @@ const EXPECTED_FLAGS = {
   "cf.combat.skillSheetCounts": false, // SY-C38
   "cf.anim.validationPass": false, // AN-F24
   "cf.mature.courtHubGoreGuard": false, // MA-10
+  "cf.core.contentPacks": false, // SY-01
 };
 
 const stubDeps = {
