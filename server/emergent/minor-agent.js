@@ -12,6 +12,7 @@ import { processCommunicationTask } from "./communication.js";
 import { emitFeedEvent } from "./feed.js";
 import { runQualityPipeline } from "../lib/emergents/quality/orchestrator.js";
 import { assessCreation, maybeCritique } from "../lib/emergents/quality/creation-gate.js";
+import { trimToSentence, KEEP } from "../lib/emergents/trim-text.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 
 export class EmergentMinorAgent {
@@ -261,7 +262,7 @@ export class EmergentMinorAgent {
 
   _recordObservation(task, result) {
     if (!this.db) return;
-    const obs = `[${task.task_type}] ${(result?.finalText || "").slice(0, 200)}`;
+    const obs = `[${task.task_type}] ${trimToSentence(result?.finalText, KEEP.observation)}`;
     const id = `obs_${crypto.randomBytes(6).toString("hex")}`;
     try {
       this.db.prepare(`
