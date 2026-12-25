@@ -34,6 +34,7 @@ import {
 import { actorId as authzActorId, isAdmin } from "../lib/lens-authz.js";
 import { resolveUserDisplay } from "../lib/friend-presence.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaProbes } from "../lib/qa-probe-names.js";
 
 function garageExportRows(ctx) {
   const db = ctx?.db;
@@ -134,7 +135,11 @@ export default function registerGarageMacros(register) {
         }
       } catch { /* stamping is additive — the unstamped list still returns */ }
     }
-    return { ok: true, worldId, vehicles };
+    // Test runs left probe carts in the public fleet ("PR4 Garage Probe…",
+    // "QA Garage 0107 Cart"). Hide them from everyone but their owner;
+    // `hidden` says how many, nothing is deleted.
+    const { rows, hidden } = hideQaProbes(vehicles, (v) => v?.name, (v) => v?.isMine === true);
+    return { ok: true, worldId, vehicles: rows, hidden };
   }, { note: "list vehicles in a world (kind-filterable)" });
 
   /**
