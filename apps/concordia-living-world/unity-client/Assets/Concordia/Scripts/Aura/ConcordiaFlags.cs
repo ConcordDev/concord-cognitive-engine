@@ -269,6 +269,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.validationPass — AN-F24 Animation validation pass. Default OFF.</summary>
         public const string AnimValidationPass = "cf.anim.validationPass";
 
+        /// <summary>cf.mature.courtHubGoreGuard — MA-10 Court/Hub gore regression. Default OFF.</summary>
+        public const string MatureCourtHubGoreGuard = "cf.mature.courtHubGoreGuard";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -352,6 +355,7 @@ namespace Concordia.Aura
             { MatureDeathRespawn, false },
             { CombatSkillSheetCounts, false },
             { AnimValidationPass, false },
+            { MatureCourtHubGoreGuard, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
