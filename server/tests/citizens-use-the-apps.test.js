@@ -2,11 +2,18 @@
 // decides whether the result is kept (emergent/use-lens-cycle.js).
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { registerServerCleanExit } from "./lib/server-clean-exit.js";
 
 process.env.NODE_ENV = "test";
 process.env.CONCORD_NO_LISTEN = "true";
 process.env.CONCORD_AI_INTENSITY = "low";
+// Its own database: what one run keeps, the next would refuse as a repeat.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "concord-citizens-"));
+process.env.DATA_DIR = dir;
+process.env.DB_PATH = path.join(dir, "concord.db");
 
 const { __TEST__ } = await import("../server.js");
 registerServerCleanExit(() => __TEST__);
@@ -21,7 +28,7 @@ const think = (says) => async () => ({ finalText: JSON.stringify(says), modelUse
 const runs = () => db.prepare("SELECT * FROM autonomy_runs ORDER BY rowid").all();
 const access = () => db.prepare("SELECT entity_id, lens_id, granted_by FROM entity_lens_access WHERE entity_id = 'em_ada'").all();
 
-after(() => { delete process.env.CONCORD_AI_INTENSITY; });
+after(() => { delete process.env.CONCORD_AI_INTENSITY; fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => {
   process.env.CONCORD_AI_INTENSITY = "low";
   db.exec("CREATE TABLE IF NOT EXISTS autonomy_runs (id TEXT)"); // absent before the feature
