@@ -329,7 +329,7 @@ export function generateHybrid(db, { a, b, environment = null, generation = 1 })
     const created = createSkill(db, { ...tensionSeed, origin: "crossbreed", gameplayEvent: `hybrid of ${a.id} + ${b.id}` });
     if (created.ok) {
       tensionSkill = created.skill;
-      blueprint.skillIds.push(created.skill.id);
+      if (!blueprint.skillIds.includes(created.skill.id)) blueprint.skillIds.push(created.skill.id);
     }
   }
 
@@ -355,7 +355,7 @@ export function generateHybrid(db, { a, b, environment = null, generation = 1 })
       });
       if (created.ok) {
         fusionSkill = { ...created.skill, fusion: fused };
-        blueprint.skillIds.push(created.skill.id);
+        if (!blueprint.skillIds.includes(created.skill.id)) blueprint.skillIds.push(created.skill.id);
       }
     }
   }
