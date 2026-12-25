@@ -135,6 +135,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.mature.courtHubGoreGuard': false, // MA-10 Court/Hub gore regression
   'cf.core.contentPacks': false, // SY-01 GameplayCore content packs
   'cf.combat.unifiedDefense': false, // SY-10 Retire CombatDefenseEvaluator
+  'cf.core.tunyaSliceVerify': false, // SY-03 Tunya Golden Slice runtime re-verify
 });
 
 const FLAG_ENV = Object.freeze({
@@ -222,6 +223,7 @@ const FLAG_ENV = Object.freeze({
   'cf.mature.courtHubGoreGuard': 'CONCORDIA_FF_MATURE_COURT_HUB_GORE_GUARD',
   'cf.core.contentPacks': 'CONCORDIA_FF_CORE_CONTENT_PACKS',
   'cf.combat.unifiedDefense': 'CONCORDIA_FF_COMBAT_UNIFIED_DEFENSE',
+  'cf.core.tunyaSliceVerify': 'CONCORDIA_FF_CORE_TUNYA_SLICE_VERIFY',
 });
 
 /**

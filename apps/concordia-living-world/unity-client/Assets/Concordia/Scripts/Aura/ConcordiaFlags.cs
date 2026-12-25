@@ -278,6 +278,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.unifiedDefense — SY-10 Retire CombatDefenseEvaluator. Default OFF.</summary>
         public const string CombatUnifiedDefense = "cf.combat.unifiedDefense";
 
+        /// <summary>cf.core.tunyaSliceVerify — SY-03 Tunya Golden Slice runtime re-verify. Default OFF.</summary>
+        public const string CoreTunyaSliceVerify = "cf.core.tunyaSliceVerify";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -364,6 +367,7 @@ namespace Concordia.Aura
             { MatureCourtHubGoreGuard, false },
             { CoreContentPacks, false },
             { CombatUnifiedDefense, false },
+            { CoreTunyaSliceVerify, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

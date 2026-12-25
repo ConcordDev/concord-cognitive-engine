@@ -101,6 +101,7 @@ const EXPECTED_FLAGS = {
   "cf.mature.courtHubGoreGuard": false, // MA-10
   "cf.core.contentPacks": false, // SY-01
   "cf.combat.unifiedDefense": false, // SY-10
+  "cf.core.tunyaSliceVerify": false, // SY-03
 };
 
 const stubDeps = {
