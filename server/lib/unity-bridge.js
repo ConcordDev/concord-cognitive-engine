@@ -108,6 +108,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
   'cf.gear.inventorySync': false, // SY-G06 server inventory sync
   'cf.gear.containers': false, // SY-G08 containers
+  'cf.gear.forgePanel': false, // SY-G09 forge/fabrication panel
 });
 
 const FLAG_ENV = Object.freeze({
@@ -168,6 +169,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',
   'cf.gear.inventorySync': 'CONCORDIA_FF_GEAR_INVENTORY_SYNC',
   'cf.gear.containers': 'CONCORDIA_FF_GEAR_CONTAINERS',
+  'cf.gear.forgePanel': 'CONCORDIA_FF_GEAR_FORGE_PANEL',
 });
 
 /**

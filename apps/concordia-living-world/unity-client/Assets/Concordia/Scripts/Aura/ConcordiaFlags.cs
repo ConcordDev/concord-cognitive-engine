@@ -197,6 +197,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.containers — SY-G08 containers. Default OFF.</summary>
         public const string GearContainers = "cf.gear.containers";
 
+        /// <summary>cf.gear.forgePanel — SY-G09 forge/fabrication panel. Default OFF.</summary>
+        public const string GearForgePanel = "cf.gear.forgePanel";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -256,6 +259,7 @@ namespace Concordia.Aura
             { GearTooltips, false },
             { GearInventorySync, false },
             { GearContainers, false },
+            { GearForgePanel, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

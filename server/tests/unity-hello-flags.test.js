@@ -74,6 +74,7 @@ const EXPECTED_FLAGS = {
   "cf.gear.tooltips": false, // SY-G04
   "cf.gear.inventorySync": false, // SY-G06
   "cf.gear.containers": false, // SY-G08
+  "cf.gear.forgePanel": false, // SY-G09
 };
 
 const stubDeps = {
