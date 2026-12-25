@@ -2,15 +2,17 @@
 //
 // Shared text-to-image helper. Prefer Concord's local GPU gen server
 // (CONCORD_GEN_URL, default http://127.0.0.1:7870 → FLUX.1-schnell) so
-// product art has no third-party watermark. Pollinations is a last-resort
-// fallback only when the gen server is unreachable / missing weights —
-// never the primary path on a healthy GPU pod.
+// product art has no third-party watermark. When the gen server is unreachable /
+// missing weights, Cloudflare Workers AI is next if it is configured
+// (lib/workers-ai-image.js), and Pollinations is the last resort — neither is
+// ever the primary path on a healthy GPU pod.
 //
 // @env-config-ok: image.pollinations.ai remains the documented free public
 // fallback; the preferred provider is the self-hosted gen server.
 
 import fs from "fs";
 import path from "path";
+import { generateViaWorkersAi } from "./workers-ai-image.js";
 
 const GEN_URL = () => (process.env.CONCORD_GEN_URL || process.env.GEN_SERVER_URL || "http://127.0.0.1:7870").replace(/\/$/, "");
 const FALLBACK_REASONS = new Set(["local_gpu_unreachable", "weights_missing"]);
@@ -253,7 +255,8 @@ async function generatePollinationsFallback({ prompt, width, height, seed } = {}
 }
 
 /**
- * Build / generate an image. GPU-first; Pollinations only if gen server is down.
+ * Build / generate an image. GPU-first; if the gen server is down, Workers AI
+ * when configured, then Pollinations.
  *
  * @returns {Promise<object>}
  */
@@ -269,9 +272,14 @@ export async function generatePollinationsImage(opts = {}) {
   if (!FALLBACK_REASONS.has(gpu.reason) && gpu.reason !== "prompt_required") {
     return { ok: false, error: gpu.error || gpu.reason || "gpu_generate_failed", reason: gpu.reason, provider_attempted: "local_gpu_flux" };
   }
+  const cloud = await generateViaWorkersAi(opts);
+  const missed = { gpu_miss_reason: gpu.reason || "local_gpu_unreachable" };
+  if (cloud.ok) return { ...cloud, ...missed };
+  // A prompt that must not leave the server must not go to the next service either.
+  if (cloud.reason === "prompt_has_secret") return { ok: false, error: cloud.error, reason: cloud.reason };
   const fb = await generatePollinationsFallback(opts);
   if (fb.ok) {
-    fb.gpu_miss_reason = gpu.reason || "local_gpu_unreachable";
+    Object.assign(fb, missed, cloud.reason === "workers_ai_not_configured" ? {} : { cloud_miss_reason: cloud.reason });
   }
   return fb;
 }
