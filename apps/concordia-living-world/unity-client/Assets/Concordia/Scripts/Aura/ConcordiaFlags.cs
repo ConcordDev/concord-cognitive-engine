@@ -65,6 +65,9 @@ namespace Concordia.Aura
         /// <summary>cf.mmo.singleStream — MU-04 single position stream. Default OFF.</summary>
         public const string MmoSingleStream = "cf.mmo.singleStream";
 
+        /// <summary>cf.quality.profiles — PF-02 quality profiles. Default OFF.</summary>
+        public const string QualityProfiles = "cf.quality.profiles";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -80,6 +83,7 @@ namespace Concordia.Aura
             { MmoHud, false },
             { MmoResume, false },
             { MmoSingleStream, false },
+            { QualityProfiles, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

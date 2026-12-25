@@ -63,6 +63,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.mmo.hud': false, // MU-M01 connection status HUD
   'cf.mmo.resume': false, // MU-06 reconnect + session resume
   'cf.mmo.singleStream': false, // MU-04 single position stream per user
+  'cf.quality.profiles': false, // PF-02 quality profiles
 });
 
 const FLAG_ENV = Object.freeze({
@@ -79,6 +80,7 @@ const FLAG_ENV = Object.freeze({
   'cf.mmo.hud': 'CONCORDIA_FF_MMO_HUD',
   'cf.mmo.resume': 'CONCORDIA_FF_MMO_RESUME',
   'cf.mmo.singleStream': 'CONCORDIA_FF_MMO_SINGLE_STREAM',
+  'cf.quality.profiles': 'CONCORDIA_FF_QUALITY_PROFILES',
 });
 
 /**
