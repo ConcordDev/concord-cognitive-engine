@@ -97,11 +97,21 @@ export function admitFreeBrainCall(db, { userId = null, ts = Date.now() } = {}) 
     bump(db, subject, day, column);
     bump(db, "*", day, column);
     db.exec("COMMIT");
-    return error ? refusal(error, ts) : { ok: true, subject };
+    return error ? refusal(error, ts) : { ok: true, subject, counted: true };
   } catch {
     if (began) { try { db.exec("ROLLBACK"); } catch { /* already rolled back */ } }
     return refusal("free_brain_budget_unavailable", ts);
   }
+}
+
+/** Hand an admitted call back, when another call will answer the same message. */
+export function releaseFreeBrainCall(db, admitted, ts = Date.now()) {
+  if (!db || !admitted?.counted) return;
+  const day = dayKey(ts);
+  try {
+    const stmt = db.prepare("UPDATE ai_usage_daily SET calls = MAX(0, calls - 1) WHERE scope = ? AND subject = ? AND day = ?");
+    db.transaction(() => { stmt.run(FREE_BRAIN_SCOPE, admitted.subject, day); stmt.run(FREE_BRAIN_SCOPE, "*", day); })();
+  } catch { /* the count stays one high */ }
 }
 
 /** Add the tokens an admitted call used (for the status view; never blocks). */
