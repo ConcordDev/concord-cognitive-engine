@@ -72,6 +72,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.social': false, // AN-F17 interact clips
   'cf.anim.combat': false, // AN-F09 action clip sync
   'cf.perf.probe': false, // PF-01 perf probe
+  'cf.anim.weaponSets': false, // AN-08 magic/firearm clip sets
   'cf.world.weather': false, // AR-W29 weather
   'cf.world.dayNight': false, // AR-W28 day/night
   'cf.input.gamepadLook': false, // AN-F23 gamepad look curves
@@ -101,6 +102,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
   'cf.anim.combat': 'CONCORDIA_FF_ANIM_COMBAT',
   'cf.perf.probe': 'CONCORDIA_FF_PERF_PROBE',
+  'cf.anim.weaponSets': 'CONCORDIA_FF_ANIM_WEAPON_SETS',
   'cf.world.weather': 'CONCORDIA_FF_WORLD_WEATHER',
   'cf.world.dayNight': 'CONCORDIA_FF_WORLD_DAY_NIGHT',
   'cf.input.gamepadLook': 'CONCORDIA_FF_INPUT_GAMEPAD_LOOK',

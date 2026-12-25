@@ -104,6 +104,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.weather — AR-W29 weather. Default OFF.</summary>
         public const string WorldWeather = "cf.world.weather";
 
+        /// <summary>cf.anim.weaponSets — AN-08 magic/firearm clip sets. Default OFF.</summary>
+        public const string AnimWeaponSets = "cf.anim.weaponSets";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -128,6 +131,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { AnimWeaponSets, false },
             { WorldWeather, false },
             { WorldDayNight, false },
             { InputGamepadLook, false },
