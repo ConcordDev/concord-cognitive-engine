@@ -163,6 +163,7 @@ const EXPECTED_FLAGS = {
   "cf.mature.creatureGore": false, // MA-07
   "cf.content.meshyPlacement": false, // CP-07
   "cf.content.creaturesCompile": false, // CP-05
+  "cf.play.bestiaryRuinsHub": false, // SY-C26
 };
 
 const stubDeps = {

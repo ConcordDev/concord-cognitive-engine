@@ -464,6 +464,9 @@ namespace Concordia.Aura
         /// <summary>cf.content.creaturesCompile — CP-05 Creatures/bosses to creatures.json + spawn tables. Default OFF.</summary>
         public const string ContentCreaturesCompile = "cf.content.creaturesCompile";
 
+        /// <summary>cf.play.bestiaryRuinsHub — SY-C26 Ruins + Hub fauna bestiary. Default OFF.</summary>
+        public const string PlayBestiaryRuinsHub = "cf.play.bestiaryRuinsHub";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -612,6 +615,7 @@ namespace Concordia.Aura
             { MatureCreatureGore, false },
             { ContentMeshyPlacement, false },
             { ContentCreaturesCompile, false },
+            { PlayBestiaryRuinsHub, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
