@@ -114,6 +114,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.crownRoads": false, // WF-W11
   "cf.hub.gateTransition": false, // WF-12
   "cf.hub.travelBook": false, // WF-W30
+  "cf.hub.marketPlaza": false, // CP-W03
 };
 
 const stubDeps = {
