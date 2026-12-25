@@ -218,6 +218,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.giverMarkers — AD-A04 quest givers marked. Default OFF.</summary>
         public const string QuestGiverMarkers = "cf.quest.giverMarkers";
 
+        /// <summary>cf.quest.sync — AD-A05 server quest sync. Default OFF.</summary>
+        public const string QuestSync = "cf.quest.sync";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -284,6 +287,7 @@ namespace Concordia.Aura
             { QuestJournal, false },
             { QuestTracker, false },
             { QuestGiverMarkers, false },
+            { QuestSync, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
