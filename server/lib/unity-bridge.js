@@ -193,6 +193,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.content.heroArchetypes': false, // CP-09 Hero archetypes + KayKit undead
   'cf.play.characterCreator': false, // AU-04 Character creator + HUD unification
   'cf.anim.creatureRigAudit': false, // AN-06 Creature rig audit + retarget
+  'cf.anim.creatureLocomotion': false, // AN-F20 Creature locomotion families
 });
 
 const FLAG_ENV = Object.freeze({
@@ -338,6 +339,7 @@ const FLAG_ENV = Object.freeze({
   'cf.content.heroArchetypes': 'CONCORDIA_FF_CONTENT_HERO_ARCHETYPES',
   'cf.play.characterCreator': 'CONCORDIA_FF_PLAY_CHARACTER_CREATOR',
   'cf.anim.creatureRigAudit': 'CONCORDIA_FF_ANIM_CREATURE_RIG_AUDIT',
+  'cf.anim.creatureLocomotion': 'CONCORDIA_FF_ANIM_CREATURE_LOCOMOTION',
 });
 
 /**

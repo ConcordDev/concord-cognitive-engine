@@ -159,6 +159,7 @@ const EXPECTED_FLAGS = {
   "cf.content.heroArchetypes": false, // CP-09
   "cf.play.characterCreator": false, // AU-04
   "cf.anim.creatureRigAudit": false, // AN-06
+  "cf.anim.creatureLocomotion": false, // AN-F20
 };
 
 const stubDeps = {

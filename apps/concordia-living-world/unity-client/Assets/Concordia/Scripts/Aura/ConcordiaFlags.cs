@@ -452,6 +452,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.creatureRigAudit — AN-06 Creature rig audit + retarget. Default OFF.</summary>
         public const string AnimCreatureRigAudit = "cf.anim.creatureRigAudit";
 
+        /// <summary>cf.anim.creatureLocomotion — AN-F20 Creature locomotion families. Default OFF.</summary>
+        public const string AnimCreatureLocomotion = "cf.anim.creatureLocomotion";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -596,6 +599,7 @@ namespace Concordia.Aura
             { ContentHeroArchetypes, false },
             { PlayCharacterCreator, false },
             { AnimCreatureRigAudit, false },
+            { AnimCreatureLocomotion, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
