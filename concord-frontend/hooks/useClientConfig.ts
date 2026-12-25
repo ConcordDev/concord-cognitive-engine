@@ -26,6 +26,8 @@ export interface ClientConfig {
     // server-tunable without a rebuild.
     systemStatusMs: number; connectionStatusMs: number;
   };
+  /** The longest a streamed chat reply may take, set on the server. */
+  chat: { streamTotalMs: number };
   throttle: {
     courtshipFrameMs: number; footprintFrameMs: number;
     npcActivityFrameMs: number; nemesisFrameMs: number; dangerBandFrameMs: number; contextPromptFrameMs: number;
@@ -58,6 +60,7 @@ export const CLIENT_CONFIG_DEFAULTS: ClientConfig = {
     // requests on 100% of page loads).
     systemStatusMs: 30000, connectionStatusMs: 20000,
   },
+  chat: { streamTotalMs: 120000 },
   throttle: {
     courtshipFrameMs: 100, footprintFrameMs: 200,
     npcActivityFrameMs: 80, nemesisFrameMs: 80, dangerBandFrameMs: 500, contextPromptFrameMs: 80,
@@ -76,6 +79,7 @@ function deepMerge(base: ClientConfig, over: Partial<ClientConfig> | null | unde
   if (!over) return base;
   return {
     poll: { ...base.poll, ...(over.poll || {}) },
+    chat: { ...base.chat, ...(over.chat || {}) },
     throttle: { ...base.throttle, ...(over.throttle || {}) },
     flags: { ...base.flags, ...(over.flags || {}) },
   };

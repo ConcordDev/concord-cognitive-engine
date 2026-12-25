@@ -5,6 +5,7 @@
 
 import { runAgentLoop } from "../lib/chat-agent.js";
 import { resolveAgentMaxTurns } from "../lib/chat-reply-policy.js";
+import { agentProgress } from "../lib/chat/progress.js";
 import { isServerRouteHint } from "../lib/chat/agent-route.js";
 import { COMPACT_VOICE } from "../prompts/voice.js";
 
@@ -53,7 +54,10 @@ export default function registerChatAgentMacros(register) {
     const runMacroFn = ctx?.runMacro || (typeof globalThis.__concordRunMacro === "function" ? globalThis.__concordRunMacro : null);
     const lensActions = ctx?.lensActions || globalThis.__concordLensActions || new Map();
 
+    // A streaming chat turn (/api/chat/stream) sees each step as it happens.
+    const _progress = agentProgress(ctx);
     const _loop = await runAgentLoop({
+      onEvent: _progress.onEvent,
       db, userId, message: resolvedMessage, history,
       runMacro: runMacroFn,
       lensActions,
@@ -84,7 +88,7 @@ export default function registerChatAgentMacros(register) {
           ? { chatTransport: input.chatTransport }
           : (Number(input.deadlineMs) > 0 ? { chatTransport: "json" } : {})),
       },
-    });
+    }).finally(_progress.stop);
     // CKPT-19: one reply field every panel can read (the loop's text is `answer`).
     return _loop && typeof _loop === "object" ? { ..._loop, reply: _loop.answer ?? null } : _loop;
   }, { note: "Agent Mode — runs an agentic tool-use loop with web search, compute, browse_url, run_lens_action (any of 200+ lens domain actions), create_dtu, expert_mode. Routes through Sprint 10 BYO router so user's API key kicks in. Returns answer + toolCalls + artifacts + provenance. Accepts input.message or input.task (alias)." });

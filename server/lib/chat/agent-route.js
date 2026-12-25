@@ -27,6 +27,7 @@ import { CHAT_HISTORY_TURNS, resolveAgentMaxTurns } from "../chat-reply-policy.j
 import { isRecallAsk, formulaContextBlock, memoryDtuRefs, parseRememberAsk, recallRemembered, rememberAckReply, recallRememberedReply } from "./session-memory.js";
 import { stripToolCalls } from "../chat-agent.js";
 import { budgetLeftMs } from "./gen-budget.js";
+import { isResearchAsk, runResearchPass, offeredBackground, BACKGROUND_OFFER } from "./research-pass.js";
 import { budgetExhaustedReply, sanitizeUserReply } from "./tool-turn-reply.js";
 import { isLongTaskAsk, isLongTaskStatusAsk, startLongTask, kickLongTask, longTaskStartedReply, longTaskStatus, formatLongTaskStatus } from "../long-task.js";
 
@@ -408,6 +409,7 @@ const ROUTE_HINT = {
   action: "The user wants something created or changed in a Concord lens. Use run_lens_action with the right action (tasks: productivity.task-add; calendar events: calendar.events-create; otherwise call list_lens_actions for the domain first). Use the user's own words for the item text, unchanged. Report only what the tool returned. If no action fits or the tool failed, say plainly that nothing was created and why. Never say it was added unless a tool call succeeded.",
   code: "This is a coding request: use Concord's code tools through run_lens_action, not a prose answer. New program or script: code.build with {\"request\": the user's words, \"language\": \"python\"|\"javascript\"|...}; it generates, runs where execution is enabled, type-checks and repairs, and its status is honest (say done only if it returned done; if it says unrun, say the code was not executed). Tests for given code: code.test-generate with {\"code\": ..., \"framework\": ...}. A change across several files: code.multi-file-plan with {\"prompt\", \"files\"}, then code.multi-file-apply with the returned edits. A verified fix to a project or repo: code.propose-verified-patch with {\"projectId\" or \"repo\", \"taskQuery\"}. If run_python is in your tool list you can check pure Python yourself with it. Show the code the tool returned. A big multi-step build: start_long_task with mode code.",
   design: "This request is a ConKay design or a 3D/CAD model. Engineered or functional objects the user named (beams, brackets, stands, trusses, gearboxes, enclosures, furniture, robots, cars, parts, mechanisms): call the conkay_design tool with the user's own words; it returns the solver's numbers or a concept 3D assembly the interface shows below your reply. Say that assembly is a layout approximation. Free-form objects (a creature, character, statue, plant, figurine, prop, sculpture): call generate_3d. If generate_3d fails, tell the user 3D generation is busy or unavailable and to try again in a minute. Do not call conkay_design for those, and do not substitute a different object. Never use generate_image for a 3D or CAD ask. Report only what the tool returned. For a full design from a brief, use run_lens_action conkay_design.from-brief.",
+  research: "The user asked something that needs several sources. The research note above holds searches and pages already read for it. Answer every part of the question from that evidence: lead with the answer, then the reasoning and figures behind it. Put the link of the source beside each claim it supports, using only links from the evidence. Where sources disagree, say so and say which is stronger. Name anything the evidence does not settle. Use one more web_search or browse_url only for a part it does not cover.",
   continue: "The user just said yes to what you offered or planned in your last reply. Do it now with real tool calls (the same tool and inputs you proposed; conkay_design or conkay_design.from-brief for a design, web_search for research, studio.compose for a song). Do not ask for confirmation again and do not just describe the step. If it fails, try one other way, then report plainly what happened.",
   remember: "The user asked you to remember something. Confirm in one short sentence what you will remember, using their exact words and values.",
   status: "The user is asking what happened with the last step. Explain from the conversation above which tool failed and why, in plain words, and offer to retry another way. Do not call web_search.",
@@ -602,7 +604,7 @@ export function withSourceLinks(reply, sources) {
  * Background jobs, answered without a model call: start one, or report on them.
  * @returns {object|null} the answerViaAgent result shape, or null for other routes
  */
-export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions = null, sessionId = null, surface = "chat" }) {
+export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions = null, sessionId = null, surface = "chat", mode = null }) {
   if (route !== "long" && route !== "jobs") return null;
   const userId = ctx?.actor?.userId;
   if (!ctx?.db || !userId) return null;
@@ -616,7 +618,7 @@ export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions 
     if (st?.ok && !(st.jobs || []).length && !jobId && !/\b(?:background|long)\s+(?:jobs?|tasks?)\b/i.test(prompt)) return null;
     return { ...base, reply: formatLongTaskStatus(st), toolCalls: [{ tool: "check_long_task", ok: !!st.ok, jobs: (st.jobs || []).map((j) => ({ jobId: j.jobId, status: j.status, steps: j.steps, turns: j.turns })) }] };
   }
-  const r = startLongTask(ctx.db, { userId, goal: prompt, origin: { surface, sessionId } });
+  const r = startLongTask(ctx.db, { userId, goal: prompt, mode, origin: { surface, sessionId } });
   if (r.ok) kickLongTask({ db: ctx.db, jobId: r.jobId, runMacro, lensActions });
   return { ...base, reply: longTaskStartedReply(r, prompt), toolCalls: [{ tool: "start_long_task", ok: !!r.ok, jobId: r.jobId || null, mode: r.mode || null, ...(r.ok ? {} : { error: r.reason }) }] };
 }
@@ -637,7 +639,10 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   // the loop can pin lens tool calls to it. Absent/invalid = unscoped.
   const _lensFwd = typeof lens === "string" && lens.trim() ? { lens: lens.trim().slice(0, 64) } : {};
   const _roomFor = (ms) => !_deadline || budgetLeftMs(_deadline) >= ms;
-  const longOut = answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions, sessionId, surface: "chat" });
+  const lastReply = [...history].reverse().find((h) => h?.role === "assistant")?.content;
+  // "Yes" to "want me to keep working on it in the background?" starts that job.
+  const toBackground = route === "continue" && offeredBackground(lastReply) ? confirmedAsk(history) : "";
+  const longOut = answerLongTaskRoute({ runMacro, ctx, prompt: toBackground || prompt, route: toBackground ? "long" : route, lensActions, sessionId, surface: "chat", ...(toBackground ? { mode: "research" } : {}) });
   if (longOut) return longOut;
   const recap = recapReply(prompt, history, memoryBlock);
   if (recap) return { reply: recap, toolCalls: [], artifacts: [], sources: [], provider: null, model: null, linksRemoved: [], dtuRefsRemoved: [] };
@@ -646,13 +651,14 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   const fixed = deterministicRouteReply(route, prompt, history, memoryBlock);
   if (fixed) return { reply: fixed, toolCalls: [], artifacts: [], sources: [], provider: null, model: null, linksRemoved: [], dtuRefsRemoved: [] };
   const agentHistory = agentHistoryWithNotes(history, { memoryBlock, formulaDtus, recallDtus, knowledgeDtus, knowledgeStrong });
+  const research = isResearchAsk(prompt, route) ? await runResearchPass({ ctx, runMacro, lensActions, prompt, deadlineMs: _deadline }) : null;
   let r = null;
   try {
     r = await runMacro("chat_agent", "do", {
       message: route === "web" ? webAgentMessage(prompt, history) : route === "continue" ? continueAgentMessage(prompt, history) : prompt,
-      history: agentHistory,
-      maxTurns: resolveAgentMaxTurns(),
-      routeHint: routeHint(route),
+      history: research?.note ? [...agentHistory, research.note] : agentHistory,
+      maxTurns: research?.note ? Math.min(4, resolveAgentMaxTurns()) : resolveAgentMaxTurns(),
+      routeHint: routeHint(research?.note ? "research" : route),
       // Concord's voice for the reply (CONCORD_VOICE); the route hint stays last.
       voiceBlock: compactVoiceBlock(),
       surface: "chat",
@@ -664,6 +670,13 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   } catch (e) {
     r = { ok: false, error: String(e?.message || e) };
   }
+  if (research) r = { ...r, toolCalls: [...research.toolCalls, ...(r?.toolCalls || [])] };
+  const withOffer = (text) => (research && (research.outOfTime || r?.budgetStopped) ? `${String(text).trim()}\n\n${BACKGROUND_OFFER}` : text);
+  const sourcesOf = (calls) => {
+    // Pages that were read come before links that were only listed.
+    const seen = new Set((research?.sources || []).map((s) => s.url));
+    return [...(research?.sources || []), ...sourcesFromToolCalls(calls).filter((s) => !seen.has(s.url))];
+  };
   // Out of time: reply from what came back. Never fall through to the
   // conversational path (another full brain call) or start a retry.
   if (_deadline && (r?.budgetStopped || ((!r?.ok || !String(r?.answer || "").trim()) && !_roomFor(20_000)))) {
@@ -671,10 +684,10 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     if (!answer || !r?.ok) answer = budgetExhaustedReply(r?.toolCalls || [], { prompt });
     const toolCalls = Array.isArray(r?.toolCalls) ? r.toolCalls : [];
     return {
-      reply: sanitizeUserReply(answer, { prompt }),
+      reply: withOffer(sanitizeUserReply(answer, { prompt })),
       toolCalls: toolCalls.map(clientToolCall),
       artifacts: Array.isArray(r?.artifacts) ? r.artifacts : [],
-      sources: sourcesFromToolCalls(toolCalls),
+      sources: sourcesOf(toolCalls),
       provider: r?.provider || null,
       model: r?.model || null,
       linksRemoved: r?.linksRemoved || [],
@@ -804,7 +817,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   answer = stripInventedToolErrors(answer, toolCalls);
   answer = songRecallFix(answer, history, memoryBlock);
   const g = guardDtuCitations(answer, collectRetrievedDtus(r?.contextDtus || [], toolCalls, recallDtus || [], knowledgeDtus || [], memoryDtuRefs(memoryBlock), formulaDtus || [], historyItemTitles(history)), { prompt });
-  const sources = sourcesFromToolCalls(toolCalls);
+  const sources = sourcesOf(toolCalls);
   let replyText = g.text;
   // Math/physics: cite the formula DTU when a solver actually produced the numbers.
   const solved = toolCalls.some((t) => t && t.ok !== false && (t.tool === "run_compute" || t.tool === "compute_router" || t.tool === "run_python"));
@@ -819,7 +832,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     listed.add(d.id);
   }
   return {
-    reply: sanitizeUserReply(withSourceLinks(replyText, sources.filter((x) => x.type !== "dtu")), { prompt }),
+    reply: withOffer(sanitizeUserReply(withSourceLinks(replyText, sources.filter((x) => x.type !== "dtu")), { prompt })),
     toolCalls: toolCalls.map(clientToolCall),
     artifacts,
     sources,
