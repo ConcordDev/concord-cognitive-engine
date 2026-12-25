@@ -12,6 +12,15 @@ namespace Concordia.Aura
     /// exists, invoked for real through concordia:system — never
     /// counted as behaviour invocation. Full per-ticket inventory:
     /// docs/concordia/CLIENT-ADOPTION-INVENTORY.csv.
+    /// Construct definition (Pass 3, re-audit-2 note): 10 lambdas
+    /// construct an object by construction; only 2 are labelled
+    /// construct-property — those whose lambda constructs then reads
+    /// a property with NO method call on the constructed object
+    /// (SY-C22, SY-G08). The other 8 are construct+call lambdas
+    /// labelled method-invoke because the method invocation on the
+    /// constructed object is the behaviour being probed. The Pass 3
+    /// pin parses lambdas and fails if kind drifts from lambda shape
+    /// or if this set/inventory diverge.
     /// </summary>
     public static partial class ConcordiaAuraComposition
     {
