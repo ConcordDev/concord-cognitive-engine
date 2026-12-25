@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { runAsAiCaller } from "../lib/ai-caller.js";
 import { registerServerCleanExit } from "./lib/server-clean-exit.js";
 
 process.env.CONCORD_OLLAMA_THINK = "1";
@@ -78,12 +79,13 @@ async function postedBody(extra) {
   fake.hits.length = 0;
   currentBehavior = () => ({ status: 200, body: { message: { content: "pong" }, done: true } });
   const ctx = T.makeCtx(null);
-  const result = await ctx.llm.chat({
+  // A visitor's call: with nobody behind it, it is background work and waits (lib/background-ai.js).
+  const result = await runAsAiCaller({ userId: "anon", feature: "chat" }, () => ctx.llm.chat({
     messages: [{ role: "user", content: "ping" }],
     maxTokens: 16,
     timeoutMs: 5000,
     ...extra,
-  });
+  }));
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(fake.hits.length, 1);
   return fake.hits[0];

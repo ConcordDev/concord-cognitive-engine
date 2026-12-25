@@ -760,16 +760,19 @@ function GotoPanel({ observer }: { observer: Observer }) {
       targetName: cmdForm.targetName.trim(), ra, dec,
       latitude: observer.latitude, longitude: observer.longitude,
     });
-    if (r.data?.ok === false) { setError(r.data?.error || 'GoTo failed.'); return; }
+    if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'GoTo failed.'); return; }
     setError(null);
     setCmdForm({ targetName: '', ra: '', dec: '' });
     await refresh();
   }, [cmdForm, observer, refresh]);
 
   const setStatus = useCallback(async (id: string, status: string) => {
-    await lensRun('astronomy', 'goto-command-update', { id, status });
+    const r = await lensRun('astronomy', 'goto-command-update', {
+      id, status, latitude: observer.latitude, longitude: observer.longitude,
+    });
+    setError(r.data?.ok === false ? r.data?.message || r.data?.error || 'That did not work.' : null);
     await refresh();
-  }, [refresh]);
+  }, [observer, refresh]);
 
   const clearDone = useCallback(async () => {
     await lensRun('astronomy', 'goto-clear', {});

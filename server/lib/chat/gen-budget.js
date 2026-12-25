@@ -18,6 +18,15 @@ export const GEN_3D_FALLBACK_RESERVE_MS = 12_000;
 export const GEN_3D_MIN_AFTER_LAYOUT_MS = 5_000;
 
 /**
+ * How long a streamed turn may take. CONCORD_CHAT_STREAM_BUDGET_MS, one to ten
+ * minutes, default 120000. The browser reads the same number from /api/config/client.
+ */
+export function streamTurnBudgetMs(env = process.env) {
+  const n = Number(env.CONCORD_CHAT_STREAM_BUDGET_MS);
+  return Number.isFinite(n) && n >= 60_000 && n <= 600_000 ? Math.round(n) : STREAM_TURN_BUDGET_MS;
+}
+
+/**
  * Clamp a generate_3d attempt to the time left after the conkay reserve.
  * JSON and stream turns both use this. No deadline and no timeout: nothing to clamp.
  * @returns {{ reserveMs: number, deadlineMs: number, timeoutMs: number, enough: boolean }}
@@ -64,7 +73,7 @@ export function resolveChatTransport(ctx) {
  */
 export function chatGenerationBudget({ transport, startedAt, now = Date.now(), ctx } = {}) {
   const kind = transport || resolveChatTransport(ctx);
-  const cap = kind === "json" ? jsonTurnBudgetMs() : STREAM_TURN_BUDGET_MS;
+  const cap = kind === "json" ? jsonTurnBudgetMs() : streamTurnBudgetMs();
   const start = Number(startedAt) > 0 ? Number(startedAt) : now;
   const deadlineMs = start + cap;
   const remain = deadlineMs - now;

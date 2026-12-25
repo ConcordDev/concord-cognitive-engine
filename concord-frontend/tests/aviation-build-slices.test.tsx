@@ -30,7 +30,7 @@ const FE_STATUSES = new Set([
   'airworthy', 'in-maintenance', 'grounded', 'stored',
   'scheduled', 'unscheduled', 'ad-compliance', 'sb-compliance', 'inspection', 'overhaul',
   'inquiry', 'quoted', 'confirmed',
-  'VFR', 'MVFR', 'IFR', 'LIFR',
+  'VFR', 'MVFR', 'IFR', 'LIFR', 'UNK',
 ]);
 
 describe('AV-S1 — the panel vocabulary is the rule vocabulary', () => {

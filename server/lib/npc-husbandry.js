@@ -13,6 +13,7 @@
 
 import { spawnVehicle } from "./world-vehicles.js";
 import { markCompanionMountableForHybrid, isTopologyRideable } from "./ecosystem/mount-eligibility.js";
+import { DETERMINISTIC, recordMaker } from "./dtu-write-guard.js";
 
 function enabled() { return process.env.CONCORD_NPC_HUSBANDRY !== "0"; }
 function uid(pfx) { return `${pfx}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`; }
@@ -83,6 +84,8 @@ export function npcMintGear(db, { npcId, slot, meta = {}, name = null } = {}) {
       INSERT INTO dtus (id, type, title, creator_id, data, skill_level, total_experience, created_at)
       VALUES (?, 'mount_gear', ?, ?, ?, 1, 0, unixepoch())
     `).run(id, title, npcId, JSON.stringify(full));
+    const mods = Object.entries(full.stat_mods).map(([k, v]) => `${k} ${v}`).join(", ");
+    recordMaker(db, id, DETERMINISTIC, `A ${slot} made by ${npcId}. Weighs ${full.weight_kg} kg, carries up to ${full.weight_rating_kg} kg${mods ? `; ${mods}` : ""}.`);
     return { ok: true, dtuId: id, slot, creatorNpc: npcId };
   } catch (err) {
     return { ok: false, reason: err.message };

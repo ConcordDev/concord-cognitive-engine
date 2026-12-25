@@ -1,5 +1,7 @@
 'use client';
 
+import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { QuotablePanel } from '@/components/daily/QuotablePanel';
@@ -136,7 +138,15 @@ export function DailyTodayPanel() {
   const [reminderDue, setReminderDue] = useState('');
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [armDeleteReminder, setArmDeleteReminder] = useState<string | null>(null);
+  const [risk, setRisk] = useState(false);
   const [armDeleteEntry, setArmDeleteEntry] = useState(false);
+  // Runs after the save and can never hold it up: a failed check only means no card.
+  const checkForSupport = async (text: string[]) => {
+    try {
+      const r = await lensRun<{ riskFlag?: boolean }>('mental-health', 'support-check', { text });
+      if (r?.data?.result?.riskFlag) setRisk(true);
+    } catch { /* the entry is already saved */ }
+  };
   const [selectedMood, setSelectedMood] = useState<number | null>(null);
   const [journalNotes, setJournalNotes] = useState('');
   const [workedOn, setWorkedOn] = useState('');
@@ -743,12 +753,14 @@ export function DailyTodayPanel() {
                 } else {
                   createEntry({ title: selectedDate, data });
                 }
+                void checkForSupport([journalNotes, workedOn, learned, goals]);
               }}
               disabled={!journalNotes.trim() && !workedOn.trim()}
               className="btn-neon purple text-sm w-full flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Save Entry
             </button>
+            {risk && <div className="mt-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
             {entryForDate && (
               armDeleteEntry ? (
                 <div className="flex items-center gap-2">

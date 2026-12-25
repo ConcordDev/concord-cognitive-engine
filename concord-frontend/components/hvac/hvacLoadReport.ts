@@ -76,13 +76,13 @@ export function loadBody(facts: HvacLoadFacts): string {
   lines.push(`Heating: ${r.heatingBTU?.toLocaleString() ?? '?'} BTU/hr.`);
   lines.push(`Cooling: ${r.coolingBTU?.toLocaleString() ?? '?'} BTU/hr.`);
   if (r.tonnageRecommended) lines.push(`Tonnage: ${r.tonnageRecommended}.`);
-  if (r.equipmentSize) lines.push(`Equipment: ${r.equipmentSize}.`);
+  if (r.equipmentSize) lines.push(`Equipment: ${r.equipmentSize} (rough size; ask for a Manual J before buying).`);
   if (r.seerRecommendation) lines.push(`SEER: ${r.seerRecommendation}.`);
   if (r.estimatedCost != null) lines.push(`Estimated cost: $${r.estimatedCost.toLocaleString()}.`);
   if (r.energyEstimate) lines.push(`Energy: ${r.energyEstimate}.`);
   if (r.recommendation) lines.push(`Note: ${r.recommendation}`);
   if (facts.loadId) lines.push(`Load estimate id: ${facts.loadId}.`);
-  lines.push('Every figure here came from the HVAC domain load estimate in Concord (square-foot rule of thumb adjusted for climate, insulation and stories; not an ACCA Manual J calculation). Nothing was published by saving this.');
+  lines.push('Every figure here came from the HVAC domain load estimate in Concord (square-foot rule of thumb adjusted for climate and insulation; not an ACCA Manual J calculation). Nothing was published by saving this.');
   return lines.join('\n');
 }
 

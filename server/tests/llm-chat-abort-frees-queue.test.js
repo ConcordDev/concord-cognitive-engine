@@ -53,6 +53,8 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r
 describe("ctx.llm.chat frees its queue slot when the caller aborts", () => {
   let chat;
   before(async () => {
+    // These calls carry no signed-in caller; by default such work waits (lib/background-ai.js).
+    process.env.CONCORD_AI_INTENSITY = "normal";
     const t = await load();
     await new Promise((r) => setTimeout(r, 4500)); // the brains are probed at T+3s
     const ctx = t.makeCtx({ user: { id: "abort-probe", role: "member", brainMode: "private" }, headers: {}, get() { return ""; } });

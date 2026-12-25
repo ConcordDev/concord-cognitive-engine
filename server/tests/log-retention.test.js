@@ -108,7 +108,7 @@ test("brain_interactions: prunes settled non-training rows only — never pendin
   assert.deepEqual(lines.map((l) => JSON.parse(l).id).sort(), ["old-expired", "old-stuck"]);
 });
 
-test("npc_conversations: deletes closed past window, keeps recent/active, no archive file", async (t) => {
+test("npc_conversations: deletes long expired, open or closed, keeps recent, no archive file", async (t) => {
   const { db, root } = setupNpcConversations();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -123,7 +123,7 @@ test("npc_conversations: deletes closed past window, keeps recent/active, no arc
   ins.run("old-closed", "npc_a", "npc_b", nowS - 8 * dayS, nowS - 8 * dayS, nowS - 8 * dayS, "closed");
   // (b) closed + expires_at 1 day ago → kept
   ins.run("recent-closed", "npc_c", "npc_d", nowS - dayS, nowS - dayS, nowS - dayS, "closed");
-  // (c) active + expires_at 30 days ago → kept (extraWhere status='closed')
+  // (c) active + expires_at 30 days ago → deleted: no sweep closed it (PR-A3)
   ins.run("stale-active", "npc_e", "npc_f", nowS - 30 * dayS, nowS - 30 * dayS, nowS - 30 * dayS, "active");
 
   const npcSpec = spec("npc_conversations");
@@ -133,11 +133,11 @@ test("npc_conversations: deletes closed past window, keeps recent/active, no arc
   const r = await pruneLog(db, npcSpec, { days: 7, now: NOW, archiveRoot: root });
   assert.deepEqual(
     { ok: r.ok, archived: r.archived, deleted: r.deleted, done: r.done },
-    { ok: true, archived: 0, deleted: 1, done: true },
+    { ok: true, archived: 0, deleted: 2, done: true },
   );
 
   const left = db.prepare("SELECT id FROM npc_conversations ORDER BY id").all().map((x) => x.id);
-  assert.deepEqual(left, ["recent-closed", "stale-active"]);
+  assert.deepEqual(left, ["recent-closed"]);
 
   // (d) no archive directory/file for this table
   assert.equal(fs.existsSync(path.join(root, "npc_conversations")), false);

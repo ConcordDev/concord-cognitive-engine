@@ -156,7 +156,7 @@ export function QuakeFeed() {
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-sm font-bold text-rose-200">M{mag.toFixed(1)}</span>
                     <span className="line-clamp-1 text-[12px] text-zinc-100">{q.properties.place}</span>
-                    {q.properties.tsunami === 1 && <span className="rounded bg-cyan-500/30 px-1 font-mono text-[9px] text-cyan-200">TSUNAMI</span>}
+                    {q.properties.tsunami === 1 && <span className="rounded bg-cyan-500/30 px-1 font-mono text-[9px] text-cyan-200" title="USGS sets this flag when tsunami information may exist for a quake in this region. It is not a warning.">CHECK TSUNAMI.GOV</span>}
                     {q.properties.alert && <span className={`rounded px-1 font-mono text-[9px] uppercase ${q.properties.alert === 'red' ? 'bg-rose-500/30 text-rose-200' : q.properties.alert === 'orange' ? 'bg-orange-500/30 text-orange-200' : 'bg-yellow-500/30 text-yellow-200'}`}>{q.properties.alert}</span>}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[10px] text-zinc-400">

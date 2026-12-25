@@ -9,7 +9,8 @@ const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 
 function hash32(str, seed = 0) { // FNV-1a
   let h = (2166136261 ^ seed) >>> 0;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  const end = Math.min(str.length, 4096); // three words never need more; one endless "word" shouldn't hold the server
+  for (let i = 0; i < end; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h >>> 0;
 }
 

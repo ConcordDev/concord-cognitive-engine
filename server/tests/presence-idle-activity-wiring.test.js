@@ -67,7 +67,7 @@ describe("authMiddleware — every real auth path wakes presence-idle", () => {
       const window = ret >= 0 ? after.slice(0, ret) : after;
       assert.match(
         window,
-        /_markActivity\(\{\s*authed:\s*true\s*\}\)/,
+        /_markActivity\(\{\s*authed:\s*true\b/,
         `the ${method} path resolves a real credential — it must _markActivity({authed:true}) so the governor's idle gate wakes`,
       );
     });
@@ -76,6 +76,6 @@ describe("authMiddleware — every real auth path wakes presence-idle", () => {
   it("the AUTH_MODE=public best-effort-identify branch also calls it (unchanged)", () => {
     // this one predates the fix; assert it stayed.
     const publicBranch = body.slice(0, body.indexOf('const alwaysPublic'));
-    assert.match(publicBranch, /_markActivity\(\{\s*authed:\s*true\s*\}\)/);
+    assert.match(publicBranch, /_markActivity\(\{\s*authed:\s*true\b/);
   });
 });

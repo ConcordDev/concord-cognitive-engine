@@ -18,7 +18,7 @@ const scripts = "apps/concordia-living-world/unity-client/Assets/Concordia/Scrip
 test("authenticated gateway gameplay traffic counts as activity (presence broadcast stays on)", () => {
   const server = read("server/server.js");
   const fn = server.slice(server.indexOf("function _onGodotClientMessage(client, evt, data) {"));
-  assert.match(fn.slice(0, 900), /if \(userId\) \{ try \{ _markActivity\(\{ authed: true \}\); \}/);
+  assert.match(fn.slice(0, 900), /if \(userId\) \{ try \{ _markActivity\(\{ authed: true, user: AuthDB\.getUser\(userId\) \}\); \}/);
 });
 
 test("the Unity client renders other players from city:positions, dressed as their account character", () => {

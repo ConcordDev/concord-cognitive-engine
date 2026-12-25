@@ -13,6 +13,7 @@ import {
   sweepExpiredConversations,
   _internal,
 } from "../lib/embodied/npc-dialogue.js";
+import { someoneCanHear } from "../lib/npc-conversation.js";
 import { mirrorToGateways } from "../lib/gateway-fanout.js";
 
 export async function runNpcConversationInitiator({ db, io } = {}) {
@@ -26,6 +27,7 @@ export async function runNpcConversationInitiator({ db, io } = {}) {
     let opened = 0;
     let attempted = 0;
     for (const { world_id: worldId } of worlds) {
+      if (!someoneCanHear(db, worldId)) continue;
       for (let i = 0; i < _internal.MAX_PER_PASS; i++) {
         attempted++;
         const result = await tryInitiateConversation(db, worldId);

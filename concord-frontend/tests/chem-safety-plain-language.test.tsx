@@ -15,6 +15,6 @@ describe('FIX-chem-005 — plain-language safety warning', () => {
 
   it('high severity shows the plain-words alert', () => {
     expect(s).toContain("interResult.severity === 'high'");
-    expect(s).toContain('Never mix these. It can make a poison gas. Leave the area and tell an adult.');
+    expect(s).toContain('Never mix these. It can make a poison gas. If you already have, leave the area and get fresh air. Call Poison Control (1-800-222-1222 in the US)');
   });
 });

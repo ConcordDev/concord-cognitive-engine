@@ -227,14 +227,17 @@ export function getActiveConversations(db, worldId, limit = 20) {
 }
 
 // ── GC sweep (closes expired) ─────────────────────────────────────────────
-export function sweepExpiredConversations(db) {
+// At most `limit` per call: a backlog closed in one statement would hold the
+// database for as long as it takes.
+export function sweepExpiredConversations(db, { limit = 1000 } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const now = Math.floor(Date.now() / 1000);
   const result = db.prepare(`
     UPDATE npc_conversations
        SET status = 'closed'
-     WHERE status = 'active' AND expires_at <= ?
-  `).run(now);
+     WHERE rowid IN (SELECT rowid FROM npc_conversations
+                      WHERE status = 'active' AND expires_at <= ? LIMIT ?)
+  `).run(now, limit);
   return { ok: true, closed: result.changes };
 }
 

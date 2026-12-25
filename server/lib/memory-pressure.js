@@ -250,8 +250,12 @@ export function persistableSettings(STATE) {
  * An explicit write to a paused feature supersedes the pause record: the writer's value is now the
  * owner's value, so persistableSettings() must not "restore" an older one, and a later resume must not
  * overwrite it. Call from every path that deliberately sets a feature flag.
+ *
+ * It also stamps a deliberate heartbeat write, so an "off" that nobody chose can be told apart
+ * from one that somebody did (lib/consolidation-clock.js).
  */
 export function clearMemoryPause(STATE, keys) {
+  if (STATE?.settings && keys.includes("heartbeatEnabled")) STATE.settings.heartbeatSwitchedAt = Date.now();
   const paused = STATE?._memoryPausedFeatures;
   if (!paused) return;
   for (const k of keys) delete paused[k];

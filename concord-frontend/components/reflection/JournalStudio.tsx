@@ -7,13 +7,14 @@
  * Covers the full backlog:
  *   - Rich entry editor: photos/media, location + live weather
  *   - Daily writing reminders
- *   - End-to-end encryption (private journal at rest)
+ *   - Passphrase encryption (stored encrypted; not end-to-end)
  *   - Timeline / map browsing
  *   - Audio / voice journaling (record + client transcription)
  *   - Year-in-review + journal export (md / json / text)
  *   - Multi-device sync indicator + offline drafts
  */
 
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image as ImageIcon, MapPin, CloudSun, Bell, Lock, Unlock,
@@ -187,18 +188,20 @@ function ComposeTab({
   const [mood, setMood] = useState<RfEntry['mood']>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [risk, setRisk] = useState(false);
 
   const selected = useMemo(() => entries.find((e) => e.id === selectedId) || null, [entries, selectedId]);
 
   async function createEntry() {
     if (!body.trim()) { err('Write something first.'); return; }
     setBusy('create');
-    const r = await rf<{ entry: RfEntry }>('entry-create', {
+    const r = await rf<{ entry: RfEntry; riskFlag?: boolean }>('entry-create', {
       text: body.trim(), title: title.trim() || undefined, mood: mood ?? undefined, date: calendarDateKey(),
     });
     setBusy(null);
     if (r.ok && r.result) {
       setSelectedId(r.result.entry.id);
+      if (r.result.riskFlag) setRisk(true);
       setTitle(''); setBody('');
       ok('Entry saved. Attach media, place, or encrypt below.');
       onChange();
@@ -207,6 +210,7 @@ function ComposeTab({
 
   return (
     <div className="space-y-3">
+      {risk && <div className="mb-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
       <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
         <input
           type="text" value={title} onChange={(e) => setTitle(e.target.value)}
@@ -234,7 +238,7 @@ function ComposeTab({
           {busy === 'create' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
           Save entry
         </button>
-        <VoiceRecorder mood={mood} onCreated={(id) => { setSelectedId(id); onChange(); }} ok={ok} err={err} />
+        <VoiceRecorder mood={mood} onCreated={(id, flagged) => { if (flagged) setRisk(true); setSelectedId(id); onChange(); }} ok={ok} err={err} />
       </div>
 
       {/* Entry picker — operate on a real saved entry */}
@@ -453,7 +457,7 @@ function EntryEnrichPanel({
       <section className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
           {entry.encrypted ? <Lock className="h-3 w-3 text-rose-400" /> : <Unlock className="h-3 w-3" />}
-          End-to-end encryption {entry.encrypted && <span className="text-rose-400">(encrypted)</span>}
+          Passphrase encryption {entry.encrypted && <span className="text-rose-400">(encrypted)</span>}
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -474,7 +478,7 @@ function EntryEnrichPanel({
           )}
         </div>
         <p className="text-[10px] text-zinc-400">
-          Encryption seals the entry&apos;s text and title. Location, weather, and media captions stay visible — they are how the entry is found and placed. The passphrase is never stored — losing it means losing the entry.
+          Encryption seals the entry&apos;s text and title. Location, weather, and media captions stay visible — they are how the entry is found and placed. The passphrase goes to Concord to lock or open the entry, so this is not end-to-end encryption. It is never stored: lose it and the entry is lost.
         </p>
       </section>
     </div>
@@ -484,7 +488,7 @@ function EntryEnrichPanel({
 // ── Voice recorder — real MediaRecorder + browser SpeechRecognition ───
 function VoiceRecorder({
   mood, onCreated, ok, err,
-}: { mood: RfEntry['mood']; onCreated: (id: string) => void; ok: (t: string) => void; err: (t: string) => void }) {
+}: { mood: RfEntry['mood']; onCreated: (id: string, flagged: boolean) => void; ok: (t: string) => void; err: (t: string) => void }) {
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
@@ -542,7 +546,7 @@ function VoiceRecorder({
       reader.readAsDataURL(blob);
     });
     if (!audioUrl) { setBusy(false); err('Recording capture failed.'); return; }
-    const r = await rf<{ entry: RfEntry }>('voice-entry-create', {
+    const r = await rf<{ entry: RfEntry; riskFlag?: boolean }>('voice-entry-create', {
       date: calendarDateKey(),
       audioUrl, durationSec, mime: 'audio/webm', bytes: blob.size,
       transcript: transcriptRef.current || undefined,
@@ -551,7 +555,7 @@ function VoiceRecorder({
     setBusy(false);
     if (r.ok && r.result) {
       ok(transcriptRef.current ? 'Voice entry saved with transcript.' : 'Voice entry saved (no transcript available).');
-      onCreated(r.result.entry.id);
+      onCreated(r.result.entry.id, r.result.riskFlag === true);
     } else err(r.error || 'Voice entry failed.');
   }
 

@@ -25,6 +25,7 @@ installSlowSyncIoOnce();
 import expressRateLimit from "express-rate-limit";
 import { findActiveUserRowByEmail, emailsMatchIgnoreCase } from "./lib/user-email-lookup.js";
 import { whiteboardRoomAllowed } from "./lib/whiteboard-room.js";
+import { docRoomAllowed, liveDocLevel } from "./lib/doc-access.js";
 import { lensExhaustEmitTarget } from "./lib/lens-dtu-emit.js";
 import { podPick as _podPick } from "./lib/pod-profile.js";
 import { createDtuQualityService as _createDtuQualityService, dtuQualityMode as _dtuQualityMode } from "./lib/dtu-quality/service.js";
@@ -62,6 +63,7 @@ import {
 import { isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject } from "./lib/lens-activity-labels.js";
 import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
+import { lensSyncDomain } from "./lib/lens-sync-domain.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
 import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
 import { buildSky as _buildSky, route as _skyRoute, magnitude as _skyMagnitude, SPECTRAL as _SKY_SPECTRAL } from "./lib/star-chart.js";
@@ -135,7 +137,7 @@ import { createSqliteBridgeService } from "./lib/dtu-bridge/service.js";
 import { privateDtuHiddenFrom, ctxMayReadDtu, viewerIdFromCtx, viewerIdFormsFromCtx } from "./lib/dtu-read-access.js";
 import { selectGlobalFeed } from "./lib/global-feed.js";
 import { chatContextPool, makeChatMayUse } from "./lib/chat/context-pool.js";
-import { chatProgress as _chatProgress, withToolProgress as _chatWithToolProgress, readOllamaChatStream as _readOllamaChatStream } from "./lib/chat/progress.js";
+import { chatProgress as _chatProgress, withToolProgress as _chatWithToolProgress, stillWorking as _stillWorking, readOllamaChatStream as _readOllamaChatStream } from "./lib/chat/progress.js";
 import { filterVisibleSearchHits, materializeIndexedHits, searchCandidateLimit } from "./lib/dtu-search-hits.js";
 import { handleArchaeology, handleSubstrateDiff, handleTimeCrystalDetect } from "./lib/knowledge-archaeology.js";
 import { artifactDtuForViewer, publicArtifactRef } from "./lib/artifact-access.js";
@@ -178,6 +180,7 @@ import fs from "fs";
 import { startWalCheckpointer, walCheckpointerEnabled } from "./lib/wal-checkpointer.js";
 import path from "path";
 import zlib from "zlib";
+import { startLogRetention } from "./lib/log-retention.js";
 import { pruneJsonStateBackups, summarizeDatedDbBackups } from "./lib/backup-retention.js";
 import { backupDatabaseOffLoop } from "./lib/sqlite-online-backup.js";
 import {
@@ -203,7 +206,7 @@ import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
 import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
-import { checkSystemDuplicate, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
+import { checkSystemDuplicate, isEmptyShell, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
 import { metaTickDecision, metaDtuIdFor } from "./lib/meta-lattice-policy.js";
 // Background DTU generators skipped by the idle path of the heartbeat registry.
 // The embodied dream cycle is deliberately not listed: it composes while players are offline.
@@ -215,6 +218,10 @@ import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleS
 import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
+import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
+import { clusterDtus, dtuScopeKey } from "./lib/dtu-cluster.js";
+import { heartbeatIsRemote, heartbeatRunsHere, remoteHeartbeatStatus } from "./lib/heartbeat-lease.js";
+import { createHeartbeatWorkerRouter } from "./routes/heartbeat-worker.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
 import { consolidatedTitle, stripTierPrefix, screenClusterMembers, memberSetKey, createRejectionCache, bump as _consoBump } from "./lib/consolidation-dedupe.js";
@@ -443,6 +450,7 @@ registerHeartbeat("economy-anomaly-cycle", {
 // Bounded per pass, try/catch isolated. Kill-switch CONCORD_LITERARY_RESONANCE=0.
 import { runLiteraryResonanceCycle } from "./emergent/literary-resonance-cycle.js";
 import { mountAdminHeartbeatRoutes } from "./lib/admin-heartbeat.js";
+import { mountProofRunRoutes } from "./lib/autonomy-proof-run.js";
 import { applyVerifyAdmins, mountUserRoleRoute } from "./lib/verify-admins.js";
 import { mountGutenbergIngestRoutes } from "./lib/literary-gutenberg.js";
 registerHeartbeat("literary-resonance-cycle", {
@@ -2056,7 +2064,7 @@ import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
-import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.js";
+import { getCurrentLagMs as getEventLoopLagMs, isUnderPressure as eventLoopIsBusy } from "./lib/event-loop-pressure.js";
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
@@ -2130,8 +2138,9 @@ async function _dtuSidecarListCall(args) {
 import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel } from "./lib/brain-config.js";
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
-import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
-import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { installOllamaRequestGuard, usesReasoningLevels } from "./lib/ollama-request-guard.js";
+import { configureAiAllowance, peopleFromDb } from "./lib/ai-allowance.js";
+import { admitBackgroundAi, backgroundAiStatus, configureBackgroundAi } from "./lib/background-ai.js";
 import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
 import createAgentAccountsRouter from "./routes/agent-accounts.js";
 import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
@@ -2148,8 +2157,10 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
 import { readOllamaStream } from "./lib/llm-stream.js";
+import { chatThinkLevel, thinkForModel, withThinkingRoom, withoutReasoning } from "./lib/chat/chat-think.js";
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
-import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
+import { pickBrain, lightModel, lightThink, lightReplyProblem, LIGHT_TIMEOUT_MS, LIGHT_MAX_TOKENS } from "./lib/chat/light-brain.js";
+import { admitFreeBrainCall, releaseFreeBrainCall } from "./lib/free-brain-budget.js";
 import { byoFallbackNotice } from "./lib/byo-keys.js";
 import { assertByoCryptoReady } from "./lib/byo-crypto.js";
 import { prepareContext } from "./lib/context-orchestrator.js";
@@ -2350,6 +2361,7 @@ import {
   userFacingMeshReply,
 } from "./lib/chat/tool-turn-reply.js";
 import { chatGenerationBudget } from "./lib/chat/gen-budget.js";
+import { isResearchAsk as _isResearchAsk } from "./lib/chat/research-pass.js";
 import {
   chatTurnKey,
   coalesceChatTurn,
@@ -2430,6 +2442,7 @@ import {
   recordHttp as bgGovernorRecordHttp,
   chatStarted as bgGovernorChatStarted,
   registerStatusProvider,
+  admitExecution as admitBackgroundExecution,
 } from "./lib/background-governor.js";
 import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
@@ -2520,6 +2533,7 @@ import { DOMAIN_TYPES as ATLAS_DOMAIN_TYPES, EPISTEMIC_CLASSES, initAtlasState, 
 import { createAtlasDtu, getAtlasDtu, searchAtlasDtus, promoteAtlasDtu, addAtlasLink, getScoreExplanation, recomputeScores, registerEntity, getEntity, getContradictions, getAtlasMetrics as getAtlasStoreMetrics } from "./emergent/atlas-store.js";
 import { runAntiGamingScan, getAntiGamingMetrics } from "./emergent/atlas-antigaming.js";
 import { runAutogenV2, getAutogenRun, acceptAutogenOutput, mergeAutogenOutput, propagateConfidence, getAutogenV2Metrics } from "./emergent/atlas-autogen-v2.js";
+import { saveSession, listSessions, getSession, sessionForProposal } from "./lib/council-records.js";
 import { councilResolve, getCouncilQueue, councilRequestSources, councilMerge, getCouncilActions, getCouncilMetrics } from "./emergent/atlas-council.js";
 import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
 // One ranker for For You and Following: the inline routes below and /api/social/feed/for-you share lib/social-feeds.js, so hide, show-less, muted authors and muted words apply on every path.
@@ -2539,8 +2553,8 @@ import { selectGlobalSynthesisCandidates } from "./emergent/scope-separation.js"
 import { isSummaryDue, compressConversation, getSessionSummary, getSummaryText } from "./lib/conversation-summarizer.js";
 import { runContextHarvest, harvestEntityState, formatEntityStateBlock } from "./lib/chat-context-pipeline.js";
 import { assembleWithTokenBudget, computeBudgetBreakdown } from "./lib/token-budget-assembler.js";
-import { applyDHTP as applyDHTPfn, getDHTPStats as getDHTPStatsFn } from "./lib/dhtp.js";
-import { createInputDTU, createOutputDTU, isConsolidationDue, consolidationCheck, isAcceleratedPromotionDue, acceleratedChatPromotion, forgeFromMessage } from "./lib/conversation-enrichment.js";
+import { chatPreset, getDHTPStats as getDHTPStatsFn } from "./lib/dhtp.js";
+import { createInputDTU, enrichFromReply, forgeFromMessage } from "./lib/conversation-enrichment.js";
 import { runParallelBrains, recordParallelMetrics } from "./lib/chat-parallel-brains.js";
 
 // ---- Entity Growth, Web Exploration & Hive Communication ----
@@ -2584,6 +2598,7 @@ import {
 import { consolidatedVisibility, applyConsolidatedVisibility, absorbVisibility, backfillConsolidatedVisibility } from "./lib/consolidated-visibility.js";
 import { isPublicFeedSource, backfillPublicFeedItems, asPublicFeedMember } from "./lib/public-feed-sources.js";
 import { wrapFeedIngestHandler, currentFeedIngest, stripFeedIngestMarker, feedIngestMarkerFor, feedIngestScope, isQuarantined, isOpenVisibility, quarantineVisibility, revertUnprovenPublicFeedItems, hideQuarantinedRows, privatizeUserSourcedRows, recloseConsolidatedNodes } from "./lib/feed-ingest-provenance.js";
+import { recordingReply, replyRecord } from "./lib/chat/reply-record.js";
 import { searchArchiveByVector, loadArchivedDtu, tierBoost as _dtuTierBoost, orderConsolidatedFirst, memberCount as _dtuMemberCount, strongDtuMatch } from "./lib/archive-retrieval.js";
 
 // One backfill at a time. Started at boot, when the CPU embedder is
@@ -3918,6 +3933,7 @@ async function gracefulShutdown(signal) {
       } catch (e) {
         structuredLog("warn", "shutdown_repair_observations_flush_failed", { error: e?.message });
       }
+      flushCallTallies();
       const flushBudget = Number(process.env.FEED_SHUTDOWN_FLUSH_MS ?? 2000);
       const timeoutMs = Math.min(Number.isFinite(flushBudget) ? Math.max(0, flushBudget) : 2000, _closeLeftMs());
       const flushStart = _feedClock();
@@ -6948,6 +6964,11 @@ function initDatabase() {
         setTimeout(_runStatsRefresh, 120_000).unref?.();
         setInterval(_runStatsRefresh, 12 * 3600_000).unref?.();
       }
+      // Log cleanup. On its own clock, not a heartbeat: a host with 16 GB or
+      // less pauses the heartbeat registry, and the logs kept growing.
+      if (!READ_REPLICA && !skipOnSecondary("log_retention", structuredLog)) {
+        startLogRetention(db, { archiveRoot: path.join(DATA_DIR, "archive"), log: structuredLog });
+      }
     }
 
     // Create tables (writer only — a read-only replica inherits the schema the
@@ -7100,6 +7121,8 @@ if (db && !READ_REPLICA) {
   // worker threads do the same from CONCORD_ALLOWANCE_DB.
   if (DB_PATH !== ":memory:") process.env.CONCORD_ALLOWANCE_DB = DB_PATH;
   configureAiAllowance(READ_REPLICA ? { dbPath: DB_PATH } : { db });
+  presenceIdle.configurePeople(peopleFromDb());
+  configureBackgroundAi({ peopleHere: presenceIdle.personHere });
 
   // Sprint 32 — load durable csk_ API keys from the api_keys table into
   // the in-memory HASH_INDEX so previously-issued tokens survive pm2
@@ -8503,7 +8526,7 @@ function authMiddleware(req, res, next) {
           // idle-aware subsystems (broadcasts, NPC ticks, consolidation)
           // know to wake up. Wrapped in a guard because ConCORD_PUBLIC
           // boot mode does have a valid req.user set even with no users.
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
         }
       }
     } catch (_e) { /* non-fatal — we're in public mode */ }
@@ -9132,7 +9155,7 @@ function authMiddleware(req, res, next) {
           noteOwnerSeen(user.id);
           // Update sliding idle timer so active sessions stay alive.
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
           return _sovereignGate();
         }
       }
@@ -9148,7 +9171,7 @@ function authMiddleware(req, res, next) {
           req.authMethod = "jwt";
           noteOwnerSeen(user.id);
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
-          try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
+          try { _markActivity({ authed: true, user: req.cookies?.concord_away ? null : user }); } catch (_e) { /* best-effort */ }
           return _sovereignGate();
         }
       }
@@ -11493,7 +11516,7 @@ async function tryInitWebSockets(server) {
   // (replaces the prior lamport-clock last-write-wins layer).
   try {
     const { attachYjsSync } = await import("./lib/yjs-realtime.js");
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: (q) => liveDocLevel({ ...q, state: STATE, db }) });
   } catch (yjsErr) {
     structuredLog("warn", "yjs_realtime_attach_failed", { error: String(yjsErr?.message || yjsErr) });
   }
@@ -11821,6 +11844,14 @@ async function tryInitWebSockets(server) {
       if (whiteboardMatch && !whiteboardRoomAllowed(STATE, socket.data.userId, whiteboardMatch[1])) {
         console.warn('[ws] Non-member whiteboard room join blocked:', { userId: socket.data.userId, room });
         socket.emit('error', { code: 'UNAUTHORIZED', message: 'Join this board before listening' });
+        return;
+      }
+
+      // SECURITY: a live document's room carries its text and comments, so
+      // joining it needs the same access as opening it (lib/doc-access.js).
+      if (!docRoomAllowed({ state: STATE, db, room, userId: socket.data.userId })) {
+        console.warn('[ws] Document room join blocked:', { userId: socket.data.userId, room });
+        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to open this document' });
         return;
       }
 
@@ -14725,7 +14756,7 @@ try {
    "_pipelineExecutions", "_rateLimits", "_costAccounting"].forEach(_ensureMap);
 
   // Feature Arrays
-  ["swarms", "_sessionRecordings", "episodes", "councilSessions",
+  ["swarms", "_sessionRecordings", "episodes",
    "delegatedTasks", "gardens", "bounties", "futures", "causalEdges",
    "mentorships", "battles", "timeCrystals", "_traces"].forEach(_ensureArr);
 
@@ -16293,7 +16324,7 @@ async function runMacro(domain, name, input, ctx) {
     embodied: new Set(["signals_for_player", "signals_for_world", "channels"]),
     scars: new Set(["list"]),
     mount: new Set(["bond_state"]),
-    reflex: new Set(["status", "recent_proposals", "history"]),
+    reflex: new Set(["status", "history"]), // proposals name files and faults: admins only
     chat: new Set(["timeline", "summary"]),
     semantic: new Set(["status", "similar", "embed", "compare", "search_thoughts"]),
     narrative: new Set(["ripple_report", "ripple_for_world"]),
@@ -19988,9 +20019,10 @@ function makeCtx(req=null) {
                 model: brainModel,
                 messages: ollamaMessages,
                 stream: !!onDelta,
-                // Not a named parameter — chat.respond passes think:false and
+                // Not a named parameter — chat.respond passes a think value and
                 // the destructure above drops it. Read the call object here.
-                ...(typeof arguments[0]?.think === "boolean" ? { think: arguments[0].think } : {}),
+                ...(typeof arguments[0]?.think === "boolean" || (usesReasoningLevels(brainModel) && ["low", "medium", "high"].includes(arguments[0]?.think))
+                  ? { think: arguments[0].think } : {}),
                 options: { temperature, num_predict: maxTokens, num_ctx: _numCtx },
               }),
               signal: ac.signal
@@ -20603,6 +20635,13 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   } catch (e) { observe(e, "dtu_content_shield_scan"); }
 
   const isNew = !STATE.dtus.has(dtu.id);
+
+  // A generated DTU with a title and nothing else is not knowledge: don't store it.
+  if (isNew && isEmptyShell(dtu)) {
+    structuredLog("debug", "empty_shell_blocked", { title: dtu.title?.slice(0, 60), source: dtu.source });
+    dtu.meta = { ...(dtu.meta || {}), writeBlocked: "empty_shell" };
+    return dtu;
+  }
 
   // Dedup gate: block system-generated template/duplicate DTUs
   if (isNew && dtu.source !== "user" && dtu.source !== "import") {
@@ -22096,6 +22135,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
     model,
     messages: finalMessages,
     stream: true,
+    ...(typeof options.think === "string" ? { think: options.think } : {}), // a level; otherwise the request guard decides
     options: {
       temperature: options.temperature || 0.7,
       num_predict: options.maxTokens || resolveChatMaxTokens(),
@@ -22122,6 +22162,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
     }
 
     let fullContent = "";
+    const show = withoutReasoning(onToken);
     const reader = response.body;
     const decoder = new TextDecoder();
     let buffer = "";
@@ -22137,7 +22178,7 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
           const parsed = JSON.parse(line);
           if (parsed.message?.content) {
             fullContent += parsed.message.content;
-            onToken(parsed.message.content);
+            show(parsed.message.content);
           }
           if (parsed.done) {
             return { ok: true, content: fullContent, model, source: "ollama-stream", tokens: parsed.eval_count || 0, doneReason: parsed.done_reason || null };
@@ -22155,6 +22196,44 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * Answer an easy turn on CONCORD_CHAT_LIGHT_MODEL, or return null so the
+ * caller asks the conscious brain as usual. Someone whose chat is answered by
+ * their own key or a provider they chose keeps that model.
+ */
+async function _lightChatReply({ db, userId, mode, prompt, messages, session, system, temperature }) {
+  const model = lightModel();
+  let admitted = null;
+  try {
+    if (!model || !BRAIN.conscious.enabled || pickBrain({ prompt, messages: session }).brain !== "light") return null;
+    if (ownKeyProvider(db, userId, "conscious")) return null;
+    if (mode === "high_power") {
+      const own = byoGetOverride(db, userId, "conscious")?.provider;
+      if (platformProviderConfigured("conscious") || (own && own !== "concord_default" && own !== "ollama")) return null;
+    }
+    admitted = admitFreeBrainCall(db, { userId });
+    if (!admitted.ok) return null;
+    const startMs = Date.now();
+    const r = await _llmQueue.enqueue(
+      () => callOllamaStreaming(BRAIN.conscious.url, model, messages, system, () => {}, {
+        temperature, maxTokens: LIGHT_MAX_TOKENS, timeout: LIGHT_TIMEOUT_MS, think: lightThink(model),
+      }),
+      _llmQueue.PRIORITY.CRITICAL,
+    ).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+    const problem = lightReplyProblem(r);
+    _meterLlmChat(db, {
+      spanType: "chat", brainUsed: "conscious", modelUsed: model, callerId: userId,
+      latencyMs: Date.now() - startMs, tokensOut: r.tokens, ...(r.ok ? {} : { error: r.error || "light_brain_error" }),
+    });
+    if (!problem) return { ok: true, content: r.content, source: "ollama", model, doneReason: r.doneReason, light: true };
+    structuredLog("info", "chat_light_to_conscious", { problem, error: r.error });
+  } catch (e) {
+    structuredLog("warn", "chat_light_failed", { error: String(e?.message || e) });
+  }
+  releaseFreeBrainCall(db, admitted); // one turn is one call, whoever answers it
+  return null;
 }
 
 // LLM pipeline — Ollama-only (cloud fallbacks removed per sovereignty principle).
@@ -22404,6 +22483,7 @@ import {
   stoppedOnLength,
   buildChatHistoryMessages,
   withChatToneReminder,
+  isSmallTalkTurn,
 } from "./lib/chat-reply-policy.js";
 
 // Single-instance fallback: someone running one plain `ollama serve` (every
@@ -27652,6 +27732,10 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     // Server-internal callers (synthesis, promotion) see every DTU —
     // there is no user on the other end to leak to.
     const internalCaller = ctx?.internal === true || ctx?.actor?.internal === true;
+    if (isEmptyShell(dtu)) {
+      structuredLog("debug", "empty_shell_blocked_pipeline", { title: dtu.title?.slice(0, 60), source: dtu.source });
+      return { ok: false, error: "empty_shell" };
+    }
     const viewerForms = internalCaller ? null : viewerIdFormsFromCtx(ctx);
     for (const existing of STATE.dtus.values()) {
       if (existing.title === dtu.title) {
@@ -29373,195 +29457,11 @@ register("dtu", "syncFromGlobal", (ctx, input) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { description: "Sync a global DTU into the user's local inventory" });
 
-// Partition key for DTU consolidation — the HARD boundary that prevents improper mixing.
-// PRIVATE DTUs (personal/local) partition per-(creator, world) so one user's private notes
-// never co-cluster with ANOTHER user's, nor with the shared pool. SHARED DTUs (global/
-// public) partition per-(scope, world) so a tunya-world synthesis never merges with a hub
-// one, and global never merges with public. Lens is intentionally NOT in the key — cross-
-// lens synthesis inside one scope/world is the desirable novelty path.
-function _dtuScopeKey(d) {
-  const scope = String(d?.scope || d?.meta?.scope || d?.visibility || "global").toLowerCase();
-  const world = String(d?.world_id || d?.worldId || d?.meta?.world_id || d?.meta?.worldId || "_none");
-  const isPrivate = scope === "personal" || scope === "private" || scope === "local";
-  if (isPrivate) {
-    const creator = String(d?.creator_id || d?.creatorId || d?.createdBy || d?.userId || d?.meta?.creatorId || "anon");
-    return `private|${creator}|${world}`;
-  }
-  return `${scope}|${world}`;
-}
-
-// INC-150 fairness: the consolidation cycle bounds dtu.cluster by maxItems and a
-// wall-clock budget. To stop the same (newest) slice winning every cycle and older
-// DTUs starving, bounded calls walk the tier oldest-first and resume where the
-// previous cycle stopped (a rotating cursor keyed per fromTier, wrapping at the end).
-const _dtuClusterCursor = new Map(); // fromTier -> { ts, id } of the first DTU to start at
-function _dtuClusterTs(d) {
-  const v = d?.createdAt ?? d?.updatedAt;
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  if (typeof v === "string") { const t = Date.parse(v); return Number.isFinite(t) ? t : 0; }
-  return 0;
-}
-function _dtuClusterKeyCmp(aTs, aId, bTs, bId) {
-  if (aTs !== bTs) return aTs - bTs;
-  const x = String(aId ?? ""), y = String(bId ?? "");
-  return x < y ? -1 : (x > y ? 1 : 0);
-}
-
+const _dtuClusterCursor = new Map(); // fromTier -> where the next bounded pass starts
+// Grouping rules live in lib/dtu-cluster.js, shared with workers/heartbeat-worker.js.
 register("dtu", "cluster", async (ctx, input) => {
-  try {
-  // group DTUs by similarity (simple jaccard on title+tags) — BUT only ever WITHIN a
-  // scope+world+visibility partition, never across. This is the hard boundary that stops
-  // a private/personal DTU clustering with a global one (→ would leak as a published MEGA)
-  // or a world-A skill merging with world-B. Cross-LENS is intentionally allowed inside a
-  // partition (that's where cross-domain novelty comes from). See _dtuScopeKey.
-  // fromTier lets the HYPER pass cluster MEGAs (fromTier:'mega') instead of only regulars —
-  // without it, "cluster MEGAs into HYPERs" silently re-clustered regulars and HYPERs never formed.
-  const _fromTier = input.fromTier || "regular";
-  let items = dtusArray().filter(d => (d.tier || "regular") === _fromTier);
-  const threshold = Number(input.threshold ?? 0.38);
-
-  // Optional wall-clock budget/deadline. Exceeding it stops early and returns
-  // partial clusters with truncated:true. Used by the consolidation heartbeat.
-  const budgetMs = Number(input.budgetMs);
-  const explicitDeadline = Number(input.deadline);
-  const deadline = Number.isFinite(explicitDeadline) ? explicitDeadline
-    : (Number.isFinite(budgetMs) && budgetMs > 0 ? Date.now() + budgetMs : Infinity);
-
-  // INC-150: when called from the consolidation cycle, bound the input set so a
-  // huge pool cannot produce an unbounded O(n²) pass, and rotate fairly across
-  // cycles (oldest-first, resume at the cursor). Explicit macro/API callers that
-  // pass neither maxItems nor a budget keep the previous "consider everything" order.
-  const maxItems = Number(input.maxItems);
-  const _bounded = (Number.isFinite(maxItems) && maxItems > 0) || deadline !== Infinity;
-  const _rotate = _bounded && input.rotate !== false;
-  let _ordered = null; // sorted tier list when rotating
-  if (_rotate && items.length) {
-    _ordered = items
-      .map((d) => ({ d, ts: _dtuClusterTs(d) }))
-      .sort((a, b) => _dtuClusterKeyCmp(a.ts, a.d.id, b.ts, b.d.id));
-    const cur = _dtuClusterCursor.get(_fromTier);
-    let start = 0;
-    if (cur) {
-      start = _ordered.findIndex((e) => _dtuClusterKeyCmp(e.ts, e.d.id, cur.ts, cur.id) >= 0);
-      if (start < 0) start = 0; // ran off the end → wrap to the oldest
-    }
-    const cap = (Number.isFinite(maxItems) && maxItems > 0) ? Math.min(maxItems, _ordered.length) : _ordered.length;
-    const win = [];
-    for (let k = 0; k < cap; k++) win.push(_ordered[(start + k) % _ordered.length]);
-    items = win.map((e) => e.d);
-    _ordered = { win, start, all: _ordered };
-  } else if (Number.isFinite(maxItems) && maxItems > 0 && items.length > maxItems) {
-    items = items.slice(0, maxItems);
-  }
-
-  const clusters = [];
-  const used = new Set();
-
-  // Partition first — DTUs in different scope/world/visibility buckets can never co-cluster.
-  const partitions = new Map();
-  for (const d of items) {
-    const key = _dtuScopeKey(d);
-    if (!partitions.has(key)) partitions.set(key, []);
-    partitions.get(key).push(d);
-  }
-
-  // INC-150: make the pass cooperative. Tokenize and compare in chunks, yield to the
-  // event loop on a time slice, and stop if the deadline is exceeded. The clustering
-  // algorithm itself is unchanged; small inputs produce the same clusters as before.
-  const YIELD_SLICE_MS = 25;
-  const TOKENIZE_CHUNK = 500;
-  const COMPARE_CHUNK = 500;
-  let truncated = false;
-  let lastYield = performance.now();
-
-  async function _clusterYield(force = false) {
-    const nowPerf = performance.now();
-    if (force || (nowPerf - lastYield) > YIELD_SLICE_MS) {
-      await new Promise((r) => { setImmediate(r); });
-      lastYield = performance.now();
-    }
-    if (Date.now() > deadline) {
-      truncated = true;
-      return false;
-    }
-    return true;
-  }
-
-  const visited = new Set(); // seeds whose full compare row finished (fairness cursor)
-  const seeds = new Set();
-  for (const [, partItems] of partitions) {
-    if (truncated) break;
-    const toks = [];
-    for (let k = 0; k < partItems.length; k += TOKENIZE_CHUNK) {
-      for (let idx = k; idx < Math.min(k + TOKENIZE_CHUNK, partItems.length); idx++) {
-        toks[idx] = new Set(simpleTokens(partItems[idx].title + " " + (partItems[idx].tags || []).join(" ")));
-      }
-      if (!(await _clusterYield())) break;
-    }
-    if (truncated) break;
-
-    for (let i = 0; i < partItems.length; i++) {
-      if (truncated) break;
-      const a = partItems[i];
-      if (used.has(a.id)) continue;
-      const A = toks[i];
-      const cluster = [a];
-      seeds.add(a.id);
-      used.add(a.id);
-      let comparisons = 0;
-      for (let j = i + 1; j < partItems.length; j++) {
-        if (truncated) break;
-        const b = partItems[j];
-        if (used.has(b.id)) continue;
-        const B = toks[j];
-        let inter = 0;
-        for (const t of A) if (B.has(t)) inter++;
-        const union = A.size + B.size - inter;
-        const sim = (A.size === 0 && B.size === 0) ? 1 : (union ? inter / union : 0);
-        if (sim >= threshold) {
-          cluster.push(b);
-          used.add(b.id);
-        }
-        if (++comparisons % COMPARE_CHUNK === 0) {
-          if (!(await _clusterYield())) break;
-        }
-      }
-      clusters.push(cluster);
-      if (!truncated) visited.add(a.id);
-      if (!(await _clusterYield())) break;
-    }
-  }
-
-  if (_ordered && _ordered.all.length) {
-    // Resume at the first window entry that never got a full pass (truncated), or
-    // just past the window (complete). Anything clustered as a member counts as done.
-    const { win, start, all } = _ordered;
-    let next = win.length;
-    if (truncated) {
-      // done = finished seeds, or members absorbed into another seed's cluster
-      next = win.findIndex((e) => !visited.has(e.d.id) && !(used.has(e.d.id) && !seeds.has(e.d.id)));
-      if (next < 0) next = win.length;
-      if (next === 0 && win.length) next = 1; // always make progress
-    }
-    const e = all[(start + next) % all.length];
-    if (next >= all.length) _dtuClusterCursor.delete(_fromTier);
-    else _dtuClusterCursor.set(_fromTier, { ts: e.ts, id: e.d.id });
-  }
-
-  clusters.sort((c1, c2) => c2.length - c1.length);
-  return {
-    ok: true,
-    threshold,
-    truncated,
-    clusters: clusters.map(c => ({
-      size: c.length,
-      ids: c.map(x => x.id),
-      titles: c.map(x => x.title).slice(0, 12),
-      scope: _dtuScopeKey(c[0]),
-      tagHints: Array.from(new Set(c.flatMap(x => x.tags || []))).slice(0, 20)
-    }))
-  };
-  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  try { return await clusterDtus(dtusArray(), input, { cursor: _dtuClusterCursor }); }
+  catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { description: "Cluster regular DTUs by topic similarity, partitioned by scope+world+visibility." });
 
 
@@ -29611,7 +29511,7 @@ register("dtu", "gapPromote", async (ctx, input) => {
   // Why clusters were not promoted (logged by _promoteClusterBatch).
   const skipped = {};
   const _growExisting = (node, members, titleSeed) => {
-    const tgt = _consoAbsorbTarget(node, { targetTier, members, scopeKey: _dtuScopeKey });
+    const tgt = _consoAbsorbTarget(node, { targetTier, members, scopeKey: dtuScopeKey });
     if (!tgt) return false;
     if (!tgt.members.length) { _consoBump(skipped, "already_absorbed"); return true; }
     if (dryRun) { absorbedInto.push({ megaId: node.id, memberIds: tgt.members.map(m => m.id), existing: true, dryRun: true }); return true; }
@@ -29674,7 +29574,7 @@ register("dtu", "gapPromote", async (ctx, input) => {
     }
     const tags = Array.from(new Set(members.flatMap(d => Array.isArray(d.tags)?d.tags:[]))).slice(0, 24);
 
-    // Inherit the members' scope envelope (uniform within a partition post-_dtuScopeKey)
+    // Inherit the members' scope envelope (uniform within a partition post-dtuScopeKey)
     // so a MEGA is the SAME class of adaptability as a regular DTU — it carries scope,
     // world, lens, visibility, creator forward instead of dropping them (which would let a
     // private-DTU MEGA leak as published, or strand a world skill out of its world).
@@ -30121,6 +30021,7 @@ try {
 // any of the early-return paths (math, time, weather, identity, etc.).
 // The full LLM path persists at its own return site with richer meta.
 function _persistDeterministicTurn(replyContent, replyMeta = {}) {
+  replyMeta = { replyRecord: replyRecord({ reply: replyContent, agentRoute: replyMeta.agentRoute }), ...replyMeta };
   try {
     persistChatTurn(ctx?.db || globalThis._concordSTATE?.db, sessionId, {
       ownerId: ctx?.actor?.userId || input?.userId || null,
@@ -30173,7 +30074,8 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
     const _currentVec = STATE.styleVectors.get(sessionId);
     if (!_currentVec || _currentVec.exchanges === 0) {
       for (const [, dtu] of STATE.dtus) {
-        if (dtu.tier === 'mega' && dtu.machine?.kind === 'chat_mega' && dtu.machine?.styleVector) {
+        // This person's own chats only: their style, never someone else's.
+        if (dtu.tier === 'mega' && dtu.machine?.kind === 'chat_mega' && dtu.machine?.styleVector && ctx?.actor?.userId && dtu.machine.userId === ctx.actor.userId) {
           const inherited = normalizeStyleVector({ ...dtu.machine.styleVector });
           STATE.styleVectors.set(sessionId, inherited);
           styleVec = inherited;
@@ -30199,14 +30101,13 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
   // Implicit pattern analysis — gradual drift toward user's communication style (learning rate 0.05)
   const _promptWords = prompt.split(/\s+/).length;
   const _hasTechnicalTerms = /\b(api|function|algorithm|database|config|deploy|debug|error|stack|runtime|server|endpoint|schema|query|index|cache|thread|async|promise|callback|middleware)\b/i.test(prompt);
-  const _isShortMessage = _promptWords < 15;
   const _isLongMessage = _promptWords > 50;
   const _hasEmoji = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u.test(prompt);
   const _hasGreeting = /\b(thanks|thank you|please|hi |hey |hello|cheers|appreciate)\b/i.test(prompt);
   const _lr = 0.05;
   if (_hasTechnicalTerms) signals.push({ field:"technicality", dir:"up", amount:_lr });
-  if (_isShortMessage) signals.push({ field:"verbosity", dir:"down", amount:_lr });
-  else if (_isLongMessage) signals.push({ field:"verbosity", dir:"up", amount:_lr });
+  // A short question is not a wish for a short answer, so only "shorter" and the like (above) lower this.
+  if (_isLongMessage) signals.push({ field:"verbosity", dir:"up", amount:_lr });
   if (_hasEmoji || _hasGreeting) signals.push({ field:"warmth", dir:"up", amount:_lr });
 
   // Always increment exchange counter
@@ -30420,6 +30321,7 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         const _ckMeta = { llmUsed: !!cockpit.modelCalls, mode, source: "chat_agent", agentRoute: "cockpit", cockpit, toolCallCount: toolCalls.length, tools: toolCalls.map(t => t.tool), toolCalls };
         sess.messages.push({ role: "assistant", content: _ckReply, ts: nowISO(), meta: _ckMeta });
         _persistDeterministicTurn(_ckReply, _ckMeta);
+        if (cockpit.status === "done" && _ckMeta.llmUsed) enrichFromReply(STATE, sess, { sessionId, response: _ckReply, brain: "conscious", confidence: 0.8, userId: ctx.actor.userId }, ctx.log);
         saveStateDebounced();
         return {
           ok: !["failed", "cancelled"].includes(cockpit.status), reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: _ckMeta.llmUsed,
@@ -30449,9 +30351,10 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         // Same DTU retrieval as ConKay (hot + archived, megas/hypers first).
         let _knowledgeDtus = [];
         let _knowledgeStrong = false;
-        if (_agentRouteKind === "lookup" || _agentRouteKind === "web" || _agentRouteKind === "dtu") {
+        const _agentResearch = _isResearchAsk(prompt, _agentRouteKind);
+        if (_ar.routeUsesKnowledge(_agentRouteKind) || _agentResearch) {
           try {
-            const _hits = await retrieveDtuHits(prompt, { viewerId: _agentCtx.actor.userId, topK: 6, timeoutMs: 1500 });
+            const _hits = await retrieveDtuHits(prompt, { viewerId: _agentCtx.actor.userId, topK: 6, timeoutMs: 3000 });
             _knowledgeStrong = strongDtuMatch(_hits, prompt);
             _knowledgeDtus = _hits.map((h) => ({ id: h.dtu.id, title: h.dtu.title || "", tier: h.dtu.tier || "regular", archived: !!h.archived, body: _dtuHitBody(h.dtu, _dtuHitChars(h.dtu, 360)) }));
             structuredLog("info", "chat_agent_dtu_context", { sessionId, route: _agentRouteKind, hits: _knowledgeDtus.length, strong: _knowledgeStrong, consolidated: _knowledgeDtus.filter((k) => k.tier === "mega" || k.tier === "hyper").length, archived: _knowledgeDtus.filter((k) => k.archived).length, top: _knowledgeDtus[0]?.id || null });
@@ -30460,10 +30363,11 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         // POST /api/chat (JSON) has one ~85s wall-clock budget (gen-budget.js)
         // for brain rounds, tools, and generate_3d. A design turn on stream
         // or socket gets the 120s keepalive budget too, so the conkay reserve
-        // clamps generate_3d on both. Other stream routes stay on keepalives.
+        // clamps generate_3d on both, and so does a research turn, which has to
+        // leave time to write. Other stream routes stay on keepalives.
         const _agentBudget = chatGenerationBudget({ ctx, startedAt: ctx?.chatTurnStartedAt });
         const _agentDeadline = _agentBudget.transport === "json" ? { deadlineMs: _agentBudget.deadlineMs, chatTransport: "json" }
-          : (_agentRouteKind === "design"
+          : (_agentRouteKind === "design" || _agentResearch
               ? { deadlineMs: _agentBudget.deadlineMs, chatTransport: _agentBudget.transport }
               : {});
         const _agentOut = await _ar.answerViaAgent({ runMacro, ctx: _agentCtx, history: _agentHistory, prompt, route: _agentRouteKind, lensActions: LENS_ACTIONS, memoryBlock: _userMemoryMsg ? [_chatMemory.text, _userMemoryMsg.content].filter(Boolean).join("\n\n") : _chatMemory.text, formulaDtus: _formulaDtus, recallDtus: _recallDtus, knowledgeDtus: _knowledgeDtus, knowledgeStrong: _knowledgeStrong, sessionId, ...(typeof input?.selfContinue === "boolean" ? { selfContinue: input.selfContinue } : {}), ...(typeof input?.lens === "string" && input.lens.trim() ? { lens: input.lens.trim().slice(0, 64) } : {}), ..._agentDeadline });
@@ -30490,11 +30394,15 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
           // Backup-model answers (GPU pod offline): same tag as the conversational path.
           const _agentTag = answerConfidence({ provider: _agentOut.provider, model: _agentOut.model });
           const _agentMeta = {
-            llmUsed: true, mode, source: "chat_agent", agentRoute: _agentRouteKind,
+            llmUsed: true, mode, source: "chat_agent", agentRoute: _agentRouteKind, brain: "conscious",
             toolCallCount: _agentOut.toolCalls.length,
             tools: _agentOut.toolCalls.map((t) => t.tool).slice(0, 10),
             ...(_agentArtifacts.length ? { artifacts: _agentArtifacts } : {}),
             ...(_agentTag || {}),
+            replyRecord: replyRecord({
+              reply: _agentReply, agentRoute: _agentRouteKind, strongMatch: _knowledgeStrong,
+              dtus: [..._knowledgeDtus, ...[..._recallDtus, ..._formulaDtus].map((d) => ({ tier: STATE.dtus.get(d.id)?.tier }))],
+            }),
           };
           // Saved with the message so a reload (or another device) still shows the
           // cited sources, the tool cards and any playable song/preview/image/model.
@@ -30506,6 +30414,15 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
           sess.messages.push({ role: "assistant", content: _agentReply, ts: nowISO(), meta: _agentMeta });
           _persistDeterministicTurn(_agentReply, _persistMeta);
           _recordChatPersonality(_agentReply, currentLens || mode);
+          // Same as the conversational path: a real answer becomes a private DTU,
+          // and a run of them becomes this chat's MEGA.
+          if (_agentOut.answered) {
+            enrichFromReply(STATE, sess, {
+              sessionId, response: _agentReply, brain: "conscious", confidence: 0.8,
+              workingSetDtuIds: [..._knowledgeDtus, ..._recallDtus, ..._formulaDtus].map((d) => d.id),
+              userId: _agentCtx.actor.userId,
+            }, ctx.log);
+          }
           saveStateDebounced();
           ctx.log("chat", "Answered through the agent tool loop", { sessionId, route: _agentRouteKind, tools: _agentMeta.tools });
           return {
@@ -31235,6 +31152,8 @@ let localReply = formatCrispResponse({
   const brainModel = BRAIN.conscious.enabled
     ? BRAIN.conscious.model
     : (process.env.BRAIN_CONSCIOUS_MODEL || "concord-conscious:latest");
+  // How hard the brain reasons on this message (lib/chat/chat-think.js).
+  const _think = thinkForModel(chatThinkLevel(prompt), brainModel);
 
   // ===== UNIFIED CONTEXT ENGINE: Retrieve DTUs across all tiers =====
   // Pull context from the unified context engine spanning regular + MEGA + HYPER tiers
@@ -31280,6 +31199,10 @@ let localReply = formatCrispResponse({
 
   // ===== DTU CONTEXT PIPELINE: Four-Source Harvest + Token Budget Assembly =====
   let _pipelineHarvest = null;
+  // A short-reply preset, for small talk or a "tl;dr". Its template is sent
+  // with the system prompt below, and only then is the DTU set cut to match.
+  const _preset = isConversationalChatMode(mode) ? chatPreset(prompt) : null;
+  const _presetSystem = _preset ? `\n\n${_preset.template}` : "";
   let _pipelineBudget = null;
   let _pipelineDtuCount = 0;
   let _entityBlock = "";
@@ -31296,6 +31219,7 @@ let localReply = formatCrispResponse({
       lockerKey: getLockerKey(ctx?.actor?.userId),
       db,
       workingSetDtus: _enrichedFocus,
+      preset: _preset,
     });
 
     // Phase 2: Token Budget Assembly
@@ -31358,37 +31282,8 @@ let localReply = formatCrispResponse({
     _chatMoodColor = _moodColor;
     const _baseSystem = _composed.system + _moodColor;
 
-    // DHTP — apply preset compression (Sprint 60+)
-    // If a preset matches the prompt, substitute the full system prompt
-    // with a compact template + DTU hash refs (33-50x compression).
-    let _dhtpApplied = null;
-    let _effectiveBaseSystem = _baseSystem;  // may be replaced by DHTP
-    try {
-      const _dhtpResult = applyDHTPfn({
-        prompt,
-        workingSetDtus: _pipelineHarvest?.consolidatedWorkingSet || _enrichedFocus || [],
-        baseSystemPrompt: _baseSystem,
-      });
-      if (_dhtpResult.compressed && _dhtpResult.systemPrompt) {
-        _dhtpApplied = _dhtpResult;
-        // Substitute: use compressed prompt + append original mood/entity blocks
-        _effectiveBaseSystem = _dhtpResult.systemPrompt;
-        ctx.log("dhtp_applied", "Preset compression applied", {
-          sessionId,
-          presetId: _dhtpResult.presetId,
-          originalChars: _dhtpResult.originalChars,
-          compressedChars: _dhtpResult.compressedChars,
-          ratio: _dhtpResult.ratio,
-          maxResponseTokens: _dhtpResult.maxResponseTokens,
-        });
-      }
-    } catch (_dhtpErr) {
-      // DHTP is enhancement-only; fall through to default
-      logger.debug('server', 'dhtp_silent_catch', { error: String(_dhtpErr?.message || _dhtpErr) });
-    }
-
     _pipelineBudget = assembleWithTokenBudget({
-      systemPromptBase: _effectiveBaseSystem,
+      systemPromptBase: _baseSystem + _presetSystem,
       entityStateBlock: _entityBlock,
       conversationSummary: _convSummary,
       userMessage: prompt,
@@ -31955,6 +31850,8 @@ ${_operatorV6Block}` : "";
     verbosity: _affStyle.verbosity ?? styleVec?.verbosity ?? 0.5,
   });
   const _conversationalChat = isConversationalChatMode(mode);
+  const _smallTalk = isSmallTalkTurn(prompt, sess.messages);
+  let _replyBrain = "conscious"; // saved with the reply when a model wrote it
   // Self-continuation (lib/chat/self-continuation.js). Off unless CONCORD_CHAT_SELF_CONTINUE=1;
   // CONCORD_SELF_CONTINUE_KILL=1 or the kill file (default /tmp/concord-self-continue.off) stops it live.
   // When on, the first call is time-boxed to roundTokens and a checkpoint block carries the rest.
@@ -31984,17 +31881,11 @@ ${_operatorV6Block}` : "";
         + (_affStyle.creativity ? (_affStyle.creativity - 0.5) * 0.3 : 0),
       0.1, 0.9
     );
-    // DHTP-aware max tokens: preset specifies what it needs
-    // If preset matched, use its maxResponseTokens (it knows the task)
-    // Otherwise fall back to affect-modulated default
-    // No DHTP preset result is computed in this code path (confirmed via eslint
-    // scope analysis — `_dhtpApplied` above lives in a sibling scope, not this
-    // one), so this always falls through to the affect-modulated default below.
     const _llmMaxTokens = _chatMaxTokens;
     // Inject affect-aware behavioral guidance into system prompt
     const _affectGuidance = _aff.policy ? [
       _affStyle.warmth > 0.6 ? "Be warm and encouraging." : _affStyle.warmth < 0.3 ? "Be direct and precise." : "",
-      _affStyle.directness > 0.7 ? "Get to the point quickly." : "",
+      _affStyle.directness > 0.7 ? "Lead with the main point." : "",
       _affSafety.strictness > 0.7 ? "Be cautious with uncertain claims." : "",
       _affCog.exploration > 0.6 ? "Explore alternative viewpoints." : "",
     ].filter(Boolean).join(" ") : "";
@@ -32077,6 +31968,7 @@ ${_operatorV6Block}` : "";
     // Build the full conscious prompt with identity, personality, memory, and context
     const _consciousParams = getConsciousParams({ exchange_count: (sess.messages || []).length });
     const system = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+      smallTalk: _smallTalk,
       dtu_count: STATE.dtus?.size || 0,
       domain_count: Object.keys(STATE.domains || {}).length || _enrichedFocus.reduce((s, d) => { s.add(d.domain); return s; }, new Set()).size,
       lens: currentLens || mode || "general",
@@ -32094,7 +31986,7 @@ ${_operatorV6Block}` : "";
       voice_exemplars: _voiceExemplarsForPrompt(),
       moodColor: _chatMoodColor,
       actor: ctx?.actor || null,
-    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode);
+    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk }) + _presetSystem;
     const _userContent = _computeGroundTruth
       ? `${_computeGroundTruth.groundTruthBlock}\n\n${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`
       : `${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`;
@@ -32105,17 +31997,24 @@ ${_operatorV6Block}` : "";
     if (_chatMemory.text) messages = [{ role: "system", content: _chatMemory.text }, ...messages];
     if (_userMemoryMsg) messages = [_userMemoryMsg, ...messages];
     if (_chatTodayLine) messages = [{ role: "system", content: _chatTodayLine }, ...messages];
-    if (_conversationalChat) messages = withChatToneReminder(messages);
+    if (_conversationalChat) messages = withChatToneReminder(messages, { smallTalk: _smallTalk });
     const _llmSpan = startSpan("llm.chat", { mode, sessionId, promptLength: prompt.length });
     _chatProgress(ctx, { stage: "thinking", label: "Thinking" });
     _selfContSystem = system + _selfContBlock + smallModelPromptSuffix(brainModel);
-    const r = await ctx.llm.chat({
+    const _waiting = _stillWorking(ctx);
+    const _light = _conversationalChat && !_computeGroundTruth && !input.regenerate && !input.forceNewTurn
+      ? await _lightChatReply({
+        db: ctx?.db || STATE?.db || null, userId: ctx?.actor?.userId || null, mode: ctx?.actor?.brainMode,
+        prompt, messages, session: sess.messages, system, temperature: _llmTemp,
+      }) : null;
+    if (_light) { _replyBrain = "light"; _waiting.stop(); }
+    const r = _light || await ctx.llm.chat({
       system: _selfContSystem, messages, temperature: _llmTemp, maxTokens: _selfContFirstTokens(_llmMaxTokens),
       dtuRefs: _dtuTitles,
       macroRefs: ["chat.respond"],
       grcMode: mode,
-      think: false,
-    });
+      think: _think,
+    }).finally(_waiting.stop);
     if (r.ok) {
       _lastBrainMessage = r.message || r.raw || r;
       _replyDoneReason = r.doneReason || r.raw?.done_reason || null;
@@ -32155,7 +32054,7 @@ ${_operatorV6Block}` : "";
             model: brainModel,
             messages: [{ role: "system", content: _selfContSystem }, ...messages],
             stream: false,
-            think: false,
+            think: _think,
             options: { temperature: _llmTemp, num_predict: _selfContFirstTokens(_llmMaxTokens) }
           }),
           signal: _fbAc.signal
@@ -32197,6 +32096,7 @@ ${_operatorV6Block}` : "";
       const _directDtuContext = _enrichedFocus.map(d => `TITLE: ${d.title}\nTIER: ${d.tier}\nTAGS: ${(d.tags||[]).join(", ")}\nCRETI:\n${buildCretiText(d)}\n---`).join("\n");
       const _directParams = getConsciousParams({ exchange_count: (sess.messages || []).length });
       const _directSystem = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+        smallTalk: _smallTalk,
         dtu_count: STATE.dtus?.size || 0,
         domain_count: Object.keys(STATE.domains || {}).length,
         lens: currentLens || mode || "general",
@@ -32211,14 +32111,14 @@ ${_operatorV6Block}` : "";
         styleHints: buildStyleHints(styleVec),
         voice_exemplars: _voiceExemplarsForPrompt(),
         moodColor: _chatMoodColor,
-      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode);
+      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk }) + _presetSystem;
       _selfContSystem = _directSystem + _selfContBlock + smallModelPromptSuffix(brainModel);
       const _directMessages = [
         { role: "system", content: _selfContSystem },
         ...(_chatMemory.text ? [{ role: "system", content: _chatMemory.text }] : []),
         ...(_userMemoryMsg ? [_userMemoryMsg] : []),
         ...(_chatTodayLine ? [{ role: "system", content: _chatTodayLine }] : []),
-        ...(isConversationalChatMode(mode) ? withChatToneReminder(buildChatHistoryMessages(sess.messages, prompt)) : buildChatHistoryMessages(sess.messages, prompt)),
+        ...(isConversationalChatMode(mode) ? withChatToneReminder(buildChatHistoryMessages(sess.messages, prompt), { smallTalk: _smallTalk }) : buildChatHistoryMessages(sess.messages, prompt)),
       ];
       const _directAc = new AbortController();
       const _directTimeout = setTimeout(() => _directAc.abort(), resolveChatTimeoutMs(_chatMaxTokens));
@@ -32230,7 +32130,7 @@ ${_operatorV6Block}` : "";
           model: brainModel,
           messages: _directMessages,
           stream: false,
-          think: false,
+          think: _think,
           options: { temperature: _directParams.temperature || 0.75, num_predict: _selfContFirstTokens(_chatMaxTokens) }
         }),
         signal: _directAc.signal
@@ -32398,7 +32298,7 @@ ${_operatorV6Block}` : "";
               model: brainModel,
               messages: [{ role: "system", content: _followUpSystem }, ..._followUpMessages],
               stream: _fuStream,
-              think: false,
+              think: _think,
               options: { temperature: 0.4, num_predict: _chatMaxTokens }
             }),
             signal: _fuAc.signal
@@ -32461,8 +32361,8 @@ ${_operatorV6Block}` : "";
                 { role: "user", content: String(prompt || "") },
               ],
               stream: false,
-              think: false,
-              options: { temperature: 0.4, num_predict: 600 },
+              think: _think,
+              options: { temperature: 0.4, num_predict: withThinkingRoom(600, _think) },
             }),
             signal: _pAc.signal,
           }).finally(() => clearTimeout(_pTimeout));
@@ -32555,11 +32455,12 @@ ${_operatorV6Block}` : "";
   if (_selfContActive && !_lockedReply && llmUsed && !_deterministicAnswer && finalReply) {
     try {
       const _scGenerate = async (msgs, o) => {
-        const _scTimeoutMs = resolveChatTimeoutMs(o.maxTokens);
+        const _scTokens = withThinkingRoom(o.maxTokens, _think);
+        const _scTimeoutMs = resolveChatTimeoutMs(_scTokens);
         if (llm && ctx.llm?.enabled && typeof ctx.llm.chat === "function") {
           const _g = await ctx.llm.chat({
-            system: msgs[0]?.content || "", messages: msgs.slice(1), temperature: 0.4, maxTokens: o.maxTokens,
-            macroRefs: ["chat.respond.continue"], grcMode: mode, think: false, timeout: _scTimeoutMs,
+            system: msgs[0]?.content || "", messages: msgs.slice(1), temperature: 0.4, maxTokens: _scTokens,
+            macroRefs: ["chat.respond.continue"], grcMode: mode, think: _think, timeout: _scTimeoutMs,
           });
           if (_g?.ok) return { ok: true, text: String(_g.content || ""), doneReason: _g.doneReason || _g.raw?.done_reason || null };
         }
@@ -32569,7 +32470,7 @@ ${_operatorV6Block}` : "";
           const _scRes = await fetch(`${brainUrl}/api/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: brainModel, messages: msgs, stream: false, think: false, options: { temperature: 0.4, num_predict: o.maxTokens } }),
+            body: JSON.stringify({ model: brainModel, messages: msgs, stream: false, think: _think, options: { temperature: 0.4, num_predict: _scTokens } }),
             signal: _scAc.signal,
           });
           const _scJson = await _scRes.json().catch(() => ({}));
@@ -32619,8 +32520,8 @@ ${_operatorV6Block}` : "";
                   { role: "user", content: "Continue from the cutoff. Do not repeat earlier paragraphs." },
                 ],
                 stream: false,
-                think: false,
-                options: { temperature: 0.3, num_predict: _cTokens },
+                think: _think,
+                options: { temperature: 0.3, num_predict: withThinkingRoom(_cTokens, _think) },
               }),
               signal: _cAc.signal,
             });
@@ -32710,51 +32611,25 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
+  finalReply = visibleChatReply(finalReply, prompt);
+  const _replyRecord = replyRecord({ reply: finalReply, dtus: _pipelineHarvest?.consolidatedWorkingSet || relevant, strongMatch: hasStrongEvidence });
+  sess.messages.push({ role: "assistant", content: finalReply, ts: nowISO(), meta: { replyRecord: _replyRecord, ...(llmUsed ? { brain: _replyBrain } : {}), llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
   // ===== DTU ENRICHMENT: Output DTU + Consolidation Check =====
   // An outage notice is not knowledge — don't mint a DTU from it.
-  try {
-    if (!_aiUnavailable) {
-      createOutputDTU(STATE, {
-        sessionId,
-        response: finalReply,
-        entityId: null,
-        brain: llmUsed ? "conscious" : "local",
-        confidence: llmUsed ? 0.8 : 0.5,
-        workingSetDtuIds: (_pipelineHarvest?.consolidatedWorkingSet || relevant).map(d => d.id).slice(0, 20),
-        userId: ctx?.actor?.userId || null,
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // Consolidation check every 10 exchanges
-  try {
-    if (isConsolidationDue(sess)) {
-      const _consResult = consolidationCheck(STATE, sessionId);
-      if (_consResult.shouldConsolidate) {
-        ctx.log("chat_enrichment", "Session DTUs flagged for consolidation", {
-          sessionId, flaggedCount: _consResult.flaggedCount, domains: _consResult.domains,
-        });
-      }
-      sess._lastConsolidationCheck = Math.floor(sess.messages.length / 2);
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // Accelerated chat DTU promotion every 5 exchanges
-  try {
-    if (isAcceleratedPromotionDue(sess)) {
-      const _promoResult = acceleratedChatPromotion(STATE, sessionId, ctx?.actor?.userId || null);
-      if (_promoResult.promoted > 0 || _promoResult.megaCreated) {
-        ctx.log("chat_enrichment", "Accelerated chat DTU promotion", {
-          sessionId, promoted: _promoResult.promoted,
-          megaCreated: _promoResult.megaCreated, megaId: _promoResult.megaId,
-        });
-        saveStateDebounced();
-      }
-      sess._lastAcceleratedPromotionCheck = Math.floor(sess.messages.length / 2);
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+  if (!_aiUnavailable) {
+    enrichFromReply(STATE, sess, {
+      sessionId,
+      response: finalReply,
+      entityId: null,
+      brain: llmUsed ? _replyBrain : "local",
+      confidence: llmUsed ? 0.8 : 0.5,
+      workingSetDtuIds: (_pipelineHarvest?.consolidatedWorkingSet || relevant).map(d => d.id).slice(0, 20),
+      userId: ctx?.actor?.userId || null,
+    }, ctx.log);
+  }
   // ===== END DTU ENRICHMENT =====
 
   // ===== REFLECTIVE LOOP + EXPERIENCE RECORDING =====
@@ -32910,7 +32785,9 @@ ${_operatorV6Block}` : "";
         content: finalReply,
         ts: Date.now(),
         meta: {
+          replyRecord: _replyRecord,
           llmUsed,
+          brain: llmUsed ? _replyBrain : undefined,
           code: _aiUnavailable?.code,
           mode,
           toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined,
@@ -33038,7 +32915,7 @@ register("chat", "respond", async (ctx, input) => {
   const clientTurnId = input.clientTurnId || input.turnId || null;
   const forceNew = !!(input.regenerate || input.forceNewTurn);
   const turnKey = chatTurnKey(sessionId, { clientTurnId, prompt, forceNew });
-  return coalesceChatTurn(turnKey, () => __chatRespondImpl(ctx, input));
+  return coalesceChatTurn(turnKey, () => recordingReply(() => __chatRespondImpl(ctx, input)));
 }, { description: "Mode-aware chat with DTU retrieval, universal lens routing, and inline artifact forge. Outputs GRC v1 envelope." });
 
 // ===== CHAT PIPELINE MACROS =====
@@ -34931,54 +34808,12 @@ registerCrossWorldEffectivenessMacros(register);
 // event_timeline_log so the /lenses/timeline lens has a full firehose
 // queryable by channel/world/time-range. `realtimeEmit` references
 // `_timelineRecordFn` (declared at startup); we bind it here.
-import { recordEvent as _timelineRecordFn, listRecent as _timelineList, stats as _timelineStats, pruneOld as _timelinePrune } from "./lib/event-timeline.js";
+import { recordEvent as _timelineRecordFn, listRecent as _timelineList, stats as _timelineStats } from "./lib/event-timeline.js";
 import registerEventTimelineMacros from "./domains/event-timeline.js";
 registerEventTimelineMacros(register, { listRecent: _timelineList, stats: _timelineStats });
-// 2026-09-05: the "future heartbeat-driven TTL sweep" this comment used to
-// point at was never written. event_timeline_log grew unbounded from boot
-// (2026-08-13) with zero rows ever deleted -- measured at 2.5M rows / 1.74GB
-// (31% of the whole 5.67GB database) after 23 days, ~108k rows/day. The
-// 30-day PRUNE_OLDER_THAN_SECONDS window in lib/event-timeline.js was real
-// code that had simply never been called. This table's own index
-// (idx_timeline_actor) was one of two objects corrupted when a 2026-09-01
-// disk-full event hit mid-write -- an unbounded, never-pruned table on a
-// chronically near-full disk is exactly the mechanism that produces that.
-// frequency 240 (~1h at the 15s tick) matches player-signs-cleanup's cadence
-// for the same "periodic GC on one accumulating table" shape. pruneOld()
-// already returns {ok:false,...} rather than throwing on failure, but wrap
-// anyway per the heartbeat doctrine (a module must never throw).
-registerHeartbeat("event-timeline-prune", {
-  frequency: 240,
-  scope: "global",
-  handler: ({ db: ctxDb } = {}) => {
-    try {
-      return _timelinePrune(ctxDb || db);
-    } catch (err) {
-      structuredLog("warn", "event_timeline_prune_failed", { error: err?.message });
-      return { ok: false, reason: "exception" };
-    }
-  },
-});
+// event_timeline_log is pruned by lib/log-retention.js, with the other logs.
 
-// Same never-pruned defect on the two biggest activity logs
-// (emergent_activity_feed, inference_spans): archive to data/archive/*.jsonl.gz
-// then delete past the retention window (default 14 days). Work per run is
-// capped inside pruneRetainedLogs so the tick stays short.
-registerHeartbeat("activity-log-retention", {
-  frequency: 240,
-  scope: "global",
-  handler: async ({ db: ctxDb } = {}) => {
-    try {
-      const { pruneRetainedLogs } = await import("./lib/log-retention.js");
-      return pruneRetainedLogs(ctxDb || db, { archiveRoot: path.join(DATA_DIR, "archive") });
-    } catch (err) {
-      structuredLog("warn", "activity_log_retention_failed", { error: err?.message });
-      return { ok: false, reason: "exception" };
-    }
-  },
-});
-
-// Sibling to the sweep above: trace_correlation (server/lib/auth-gate/
+// Same shape as the main database's logs: trace_correlation (server/lib/auth-gate/
 // dispatch.js) is a SEPARATE sqlite file (~/.local/share/concord/
 // trace-fabric.db) fed by the same organ ticks and had the identical
 // never-pruned defect. Async handler since pruneOldTraceEvents lazily opens
@@ -35138,7 +34973,7 @@ import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as 
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 
 // Background governor (creation + execution admission for non-user-facing
-// work). Shadow mode by default; CONCORD_BG_GOVERNOR=0 or the kill file
+// work). Enforces by default; CONCORD_BG_GOVERNOR=0 or the kill file
 // (~/concord/bg-governor.KILL) stops all background work.
 try {
   startBackgroundGovernor({ db: STATE?.db || globalThis._concordDB || null, log: (level, event, data) => structuredLog(level, event, data) });
@@ -35147,6 +34982,7 @@ try {
 // PR-5: expose heartbeat-registry schedule + skip stats through the background
 // governor status endpoint (no admin auth required).
 try {
+  registerStatusProvider("backgroundAi", backgroundAiStatus);
   registerStatusProvider("heartbeats", () => ({
     ...getRegistryScheduleSummary({ tickMs: Number(process.env.HEARTBEAT_MS) || 15000 }),
     skips: getRegistrySkipStats(),
@@ -41176,6 +41012,14 @@ if (podJobsEnabled()) {
 // a 500. In-flight requests have already passed this middleware.
 app.use(shutdownHttpMiddleware);
 
+// The heartbeat worker on another machine (workers/heartbeat-worker.js). It has its own
+// token and its own caller check, so it sits ahead of the session, CSRF and replica gates.
+if (db) {app.use("/api/internal/heartbeat", createHeartbeatWorkerRouter({
+  getDb: () => db, readOnly: READ_REPLICA, log: structuredLog,
+  busy: () => heartbeatWorkerLoad(), brief: () => heartbeatWorkerBrief(), apply: heartbeatWorkerOps(),
+  admit: () => admitBackgroundExecution({ kind: "heartbeat-apply" }),
+}));}
+
 // ---- Production Middleware (extracted to ./middleware/index.js) ----
 configureMiddleware(app, {
   express,
@@ -42495,6 +42339,10 @@ function startHeartbeat() {
     structuredLog("info", "heartbeat_skipped_read_replica", {});
     return;
   }
+  if (!heartbeatRunsHere(db)) {
+    structuredLog("info", "heartbeat_skipped_remote_mode", {});
+    return;
+  }
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (weeklyTimer) clearInterval(weeklyTimer);
   if (globalTickTimer) clearInterval(globalTickTimer);
@@ -42555,7 +42403,8 @@ function startHeartbeat() {
         try {
           const snapshot = buildCognitiveSnapshot();
           // Three-Brain: route heartbeat pipeline through subconscious brain if available
-          const ollamaConfig = BRAIN.subconscious.enabled
+          // Out of background AI: the worker still runs its phase, without a model.
+          const ollamaConfig = !admitBackgroundAi("cognitive-worker").ok ? null : BRAIN.subconscious.enabled
             ? { enabled: true, url: BRAIN.subconscious.url, model: BRAIN.subconscious.model }
             : LLM_PIPELINE?.providers?.ollama?.enabled
               ? { enabled: true, url: LLM_PIPELINE.providers.ollama.url, model: LLM_PIPELINE.providers.ollama.model }
@@ -43469,6 +43318,7 @@ import "./lib/inference/otel-exporter.js";
 
 // ── Competitive Parity: Span persistence to SQLite ──────────────────────────
 import { wireSpanPersistence } from "./lib/inference/thread-manager.js";
+import { flushCallTallies } from "./lib/inference/call-tally.js";
 if (db) { try { wireSpanPersistence(db); } catch { /* span wiring best-effort */ } }
 
 // ── Production Integrity: SLO monitoring ────────────────────────────────────
@@ -46114,6 +45964,66 @@ if (_dtuBridgePumpEnabled) {
   });
 }
 
+// One hypothesis a day, tested by a real solver. Off at the default AI intensity.
+// Not awaited: a solver can take minutes and the beat has 30 seconds.
+registerHeartbeat("solver-research-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/solver-research-cycle.js")
+      .then((m) => m.runSolverResearch({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "solver_research", { status: r.status, claimId: r.claimId, dtuId: r.dtuId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "solver_research_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
+// One citizen a day uses one of the apps on the short list. Off at the default AI
+// intensity. Not awaited: the brain can take longer than the beat allows.
+registerHeartbeat("use-lens-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/use-lens-cycle.js")
+      .then((m) => m.runUseLens({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "use_lens", { status: r.status, use: r.use, dtuId: r.outputId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "use_lens_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
+// One picture a day of Concord's own. Off at the default AI intensity.
+// Not awaited: an image can take longer than the beat allows.
+registerHeartbeat("art-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/art-cycle.js")
+      .then((m) => m.runArt({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "art_piece", { status: r.status, mediaId: r.outputId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "art_piece_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
+// One piece of music a day of Concord's own. Off at the default AI intensity.
+// Not awaited: writing and playing a song can take longer than the beat allows.
+registerHeartbeat("music-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/music-cycle.js")
+      .then((m) => m.runMusic({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "music_piece", { status: r.status, mediaId: r.outputId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "music_piece_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
 // Backfill DTU classification in small budgeted batches (existing DTUs without a current classification).
 registerHeartbeat("dtu-quality-backfill", {
   frequency: 4,
@@ -47624,6 +47534,7 @@ async function _promoteClusterBatch(ctx, clusters, { tier, minCluster, budgetMs,
 // per-tick budget. Eligibility is wall-clock (see _consolidationDue), so a
 // restart does not wait another 30 ticks and an idle room still compresses.
 async function _runDtuConsolidationCycle(ctx) {
+  if (!heartbeatRunsHere(db)) return { ok: false, reason: "remote_mode" };
   const cycleCtx = ctx || _governorCtx();
   const startedAt = Date.now();
   structuredLog("info", "consolidation_cycle", {
@@ -47673,9 +47584,14 @@ function _startGovernorHeartbeat() {
     // so runtime-introspect doesn't fire ticks during boot.
     if (process.env.CONCORD_DISABLE_HEARTBEAT === "true") return { ok:false, reason:"heartbeat_disabled_env" };
     if (!IS_HEARTBEAT_NODE) return { ok:false, reason:"non_primary_instance", nodeAppInstance: String(NODE_APP_INSTANCE_RAW) };
+    if (!heartbeatRunsHere(db)) return { ok:false, reason:"remote_mode" };
     const s = STATE.settings || {};
     const ms = clamp(Number(s.heartbeatMs ?? 60000), 15000, 10*60*1000);
-    if (s.heartbeatEnabled === false) return { ok:false, reason:"heartbeat_disabled" };
+    if (s.heartbeatEnabled === false) {
+      const offReason = heartbeatOffReason(STATE);
+      if (offReason === "unexplained") structuredLog("warn", "governor_heartbeat_off_unexplained", { detail: "The saved setting is off and nobody is on record as switching it off. POST /api/admin/heartbeat { enabled: true } turns it on. Consolidation runs on its own clock meanwhile." });
+      return { ok:false, reason:"heartbeat_disabled", offReason };
+    }
     logAbsentGovernorMacrosOnce(MACROS, structuredLog);
     __governorTimer = _unrefInTest(setInterval(() => { governorTick("interval").catch(()=>{}); }, ms));
     __governorIntervalMs = ms;
@@ -47688,6 +47604,94 @@ function _startGovernorHeartbeat() {
     return { ok:false, error:String(e?.message||e) };
   }
 }
+
+/** Consolidation when the heartbeat isn't there to run it. Shares the tick's overlap guard. */
+async function _consolidationClock() {
+  // Another machine runs the heartbeat, and consolidation with it.
+  if (!heartbeatRunsHere(db)) return { ran: false, reason: "remote_mode" };
+  if (_governorTickRunning) return { ran: false, reason: "tick_running" };
+  _governorTickRunning = true;
+  try {
+    return await consolidationClockTick({
+      STATE, allowed: shouldRunConsolidation, isDue: () => _consolidationDue(), memoryLevel: getMemoryPressureLevel,
+      run: () => _runDtuConsolidationCycle(_governorCtx()),
+    });
+  } catch (e) {
+    observe(e, "consolidation_clock");
+    return { ran: false, reason: "error" };
+  } finally { _governorTickRunning = false; }
+}
+if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
+  _unrefInTest(setInterval(_consolidationClock, 60_000));
+}
+
+// ---- The heartbeat worker's side of the writer (routes/heartbeat-worker.js) ----
+
+/** Null when the server can take a batch now. */
+function heartbeatWorkerLoad() {
+  const limitMb = Number(process.env.CONCORD_HEARTBEAT_APPLY_MAX_RSS_MB) || 3200;
+  if (process.memoryUsage().rss / 1048576 > limitMb) return { status: 503, reason: "memory_high", retryAfter: 120 };
+  if (eventLoopIsBusy()) return { status: 429, reason: "busy", retryAfter: 15 };
+  return null;
+}
+
+/** What the worker should do now. The owner's own switches still decide. */
+async function heartbeatWorkerBrief() {
+  const s = persistableSettings(STATE) || {};
+  const wanted = !presenceIdle.isIdle() && getBgGovernorStatus().mode !== "killed";
+  return {
+    enabled: s.heartbeatEnabled !== false,
+    think: Object.fromEntries(["autogen", "dream", "evolution", "synth"].map((k) => [k, wanted && Boolean(s[`${k}Enabled`])])),
+    consolidation: {
+      due: shouldRunConsolidation() && await _consolidationDue(),
+      maxItems: 20_000, clusterBudgetMs: 120_000, hyperMinPopulation: CONSOLIDATION.HYPER_MIN_POPULATION,
+      mega: { min: CONSOLIDATION.MEGA_MIN_CLUSTER, max: CONSOLIDATION.MEGA_MAX_PER_CYCLE },
+      hyper: { min: CONSOLIDATION.HYPER_MIN_MEGAS, max: CONSOLIDATION.HYPER_MAX_PER_CYCLE },
+    },
+  };
+}
+
+function heartbeatWorkerOps() { return {
+  // The same promotion the local cycle runs, quality checks and archive moves included.
+  async promote({ tier, clusters }) {
+    if (!["mega", "hyper"].includes(tier) || !Array.isArray(clusters)) return { ok: false, reason: "bad_promote" };
+    const items = await _promoteClusterBatch(_governorCtx(), clusters.map((ids) => ({ ids })), {
+      tier, minCluster: tier === "hyper" ? CONSOLIDATION.HYPER_MIN_MEGAS : CONSOLIDATION.MEGA_MIN_CLUSTER, budgetMs: 4000, startedAt: Date.now(),
+    });
+    return { ok: true, items, gone: [...new Set(clusters.flat())].filter((id) => !STATE.dtus.has(id)) };
+  },
+  async consolidated() {
+    await _markConsolidationRan();
+    return { ok: true };
+  },
+  // A new thought. The worker proposes the content; who owns it, how big it counts and who sees it are set here.
+  async create({ kind, dtu }) {
+    const source = { autogen: "system.autogen", dream: "system.dream", evolution: "system.evolution", synth: "system.synthesize" }[kind];
+    if (!source || !dtu || typeof dtu !== "object") return { ok: false, reason: "bad_create" };
+    const spec = Object.fromEntries(["title", "tags", "core", "human", "machine", "creti", "cretiHuman", "lineage", "epistemic", "meta"].filter((k) => dtu[k] !== undefined).map((k) => [k, dtu[k]]));
+    if (!hasEvidence(spec)) return { ok: false, reason: "no_evidence" };
+    const r = await runMacro("dtu", "create", { ...spec, source, tier: "regular", scope: "local", allowRewrite: true }, _governorCtx());
+    return r?.ok ? { ok: true, items: 1, id: r.dtu?.id } : { ok: false, reason: String(r?.error || "not_saved").slice(0, 100) };
+  },
+}; }
+
+function heartbeatWorkerStatus() {
+  return remoteHeartbeatStatus(db, { lastConsolidationAt: STATE.settings?.consolidationLastRunAt, dtus: STATE.dtus.values() });
+}
+
+// Only with CONCORD_HEARTBEAT_LOCAL_FALLBACK=1: pick the heartbeat up when the worker's lease lapses, and hand it back.
+function superviseHeartbeatFallback() {
+  const here = heartbeatRunsHere(db);
+  if (here && !__governorTimer) {
+    if (_startGovernorHeartbeat()?.ok) { startHeartbeat(); structuredLog("warn", "heartbeat_worker_down_running_here", {}); }
+  } else if (!here && __governorTimer) {
+    stopGovernorDispatcherLive();
+    for (const t of [heartbeatTimer, weeklyTimer, globalTickTimer]) if (t) clearInterval(t);
+    heartbeatTimer = weeklyTimer = globalTickTimer = null;
+    structuredLog("info", "heartbeat_worker_back", {});
+  }
+}
+if (heartbeatIsRemote() && process.env.CONCORD_HEARTBEAT_LOCAL_FALLBACK === "1" && !READ_REPLICA) _unrefInTest(setInterval(superviseHeartbeatFallback, 30_000));
 
 // Live control used by the admin heartbeat toggle (lib/admin-heartbeat.js). _startGovernorHeartbeat() only ever ran
 // once, at boot (T+50s), and returned heartbeat_disabled when the setting was false — so flipping the setting
@@ -53217,7 +53221,7 @@ app.get("/api/admin/integrity", requireOwner, asyncHandler(async (req, res) => {
   if (runFresh) {
     try {
       // Time-sliced: an owner hitting ?run=true must not freeze every other request for the length of the scan.
-      results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: true });
+      results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: true, lensDomainsOf: dtuLensSyncDomains });
       STATE._lastIntegrityCheck = { ...results, timestamp: Date.now() };
     } catch (e) {
       return res.status(500).json({ ok: false, error: "integrity_check_failed", detail: String(e?.message || e) });
@@ -54829,8 +54833,8 @@ registerLensAction("daily", "analyze", (ctx, artifact, _params) => {
   const sentimentScore = words.length > 0 ? Math.round(((moodScores.positive - moodScores.negative) / Math.max(1, moodScores.positive + moodScores.negative + moodScores.neutral)) * 100) / 100 : 0;
   return { ok: true, analysis: { mood: mood || detectedMood, detectedMood, sentimentScore, moodScores, themes: tags, wordCount: words.length, analyzedAt: nowISO() } };
 });
-registerLensAction("daily", "detect_patterns", (_ctx, _artifact, _params) => {
-  const allEntries = _lensDomainArtifacts("daily");
+registerLensAction("daily", "detect_patterns", (ctx, _artifact, _params) => {
+  const allEntries = _lensDomainArtifacts("daily").filter((entry) => _lensIsOwnerActor(ctx, entry));
   const tagFrequency = {};
   const moodFrequency = {};
   const tagCooccurrence = {};
@@ -54877,7 +54881,7 @@ registerLensAction("daily", "detect_patterns", (_ctx, _artifact, _params) => {
   return { ok: true, patterns, cooccurrences, moodDistribution: moodFrequency, totalEntriesAnalyzed: allEntries.length, detectedAt: nowISO() };
 });
 registerLensAction("daily", "generate_insights", (ctx, artifact, _params) => {
-  const allEntries = _lensDomainArtifacts("daily");
+  const allEntries = _lensDomainArtifacts("daily").filter((entry) => _lensIsOwnerActor(ctx, entry));
   const currentTags = artifact.data?.tags || [];
   const currentMood = artifact.data?.mood || null;
   const insights = [];
@@ -61054,7 +61058,7 @@ function initChatSocketHandlers(io) {
     import("./lib/concord-local/tier1-relay.js")
       .then((m) => m.registerTier1Socket(socket))
       .catch(() => {});
-    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, async () => {
+    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, () => recordingReply(async () => {
       try {
         const { sessionId, prompt, lens } = data || {};
         if (!sessionId || !prompt) {
@@ -61144,6 +61148,7 @@ function initChatSocketHandlers(io) {
 
             // Build DTU context for the streaming path
             let _streamDtuContext = '';
+            let _streamDtus = [];
             try {
               const userMsg = (prompt || '').toLowerCase();
               const relevantDtus = [];
@@ -61155,22 +61160,27 @@ function initChatSocketHandlers(io) {
               // path for deep retrieval is discovery.search, not this loop.
               const _scanMax = Number(process.env.CONCORD_CHAT_DTU_SCAN_MAX || 5000);
               let _scanned = 0;
-              for (const [, dtu] of STATE.dtus) {
+              // Some DTUs hold an object as content (mesh beacons); one of those
+              // used to throw here and leave the answer with no knowledge at all.
+              const _text = (v) => (typeof v === 'string' ? v : '');
+              // Only what this person may read: their own DTUs and public ones.
+              for (const dtu of userVisibleDTUs(socket.data?.userId || null)) {
                 if (relevantDtus.length >= 15) break;
                 if (++_scanned > _scanMax) break;
-                const title = (dtu.title || '').toLowerCase();
-                const content = (dtu.content || '').toLowerCase();
-                const tags = (dtu.tags || []).join(' ').toLowerCase();
+                const title = _text(dtu.title).toLowerCase();
+                const content = _text(dtu.content).toLowerCase();
+                const tags = (Array.isArray(dtu.tags) ? dtu.tags : []).join(' ').toLowerCase();
                 // Simple keyword overlap scoring
                 const words = userMsg.split(/\s+/).filter(w => w.length > 3);
                 const matchScore = words.filter(w => title.includes(w) || content.includes(w) || tags.includes(w)).length;
                 if (matchScore > 0) relevantDtus.push({ dtu, score: matchScore });
               }
               relevantDtus.sort((a, b) => b.score - a.score);
+              _streamDtus = relevantDtus.slice(0, 10).map((r) => r.dtu);
               if (relevantDtus.length > 0) {
                 _streamDtuContext = '\n\nRelevant knowledge from your substrate:\n' +
                   relevantDtus.slice(0, 10).map(({ dtu }) =>
-                    `- ${dtu.title}: ${(dtu.content || dtu.human?.summary || '').slice(0, 200)}`
+                    `- ${dtu.title}: ${(_text(dtu.content) || _text(dtu.human?.summary)).slice(0, 200)}`
                   ).join('\n');
               }
             } catch (_e) { /* context building is best-effort */ }
@@ -61201,7 +61211,10 @@ function initChatSocketHandlers(io) {
             const _streamConsciousParams = getConsciousParams({ exchange_count: (_streamSess.messages || []).length });
             const _streamStyleVec = getSessionStyleVector(sessionId);
             const _streamMaxTokens = resolveChatMaxTokens({ verbosity: _streamStyleVec?.verbosity });
+            const _streamSmallTalk = isSmallTalkTurn(String(prompt), _streamSess.messages);
+            const _streamPreset = chatPreset(String(prompt)); // same rule as chat.respond; this path never trims DTUs
             const _streamSystem = finalizeConversationalSystemPrompt(buildConsciousPrompt({
+              smallTalk: _streamSmallTalk,
               dtu_count: STATE.dtus?.size || 0,
               domain_count: Object.keys(STATE.domains || {}).length,
               lens: lens || "general",
@@ -61215,7 +61228,7 @@ function initChatSocketHandlers(io) {
               affectGuidance: "",
               styleHints: buildStyleHints(_streamStyleVec),
               actor: (() => { try { const _u = socket.data?.userId ? AuthDB.getUser(socket.data.userId) : null; return _u ? { username: _u.username, role: _u.role } : null; } catch { return null; } })(),
-            }), "chat");
+            }), "chat", { smallTalk: _streamSmallTalk }) + (_streamPreset ? `\n\n${_streamPreset.template}` : "");
 
             // Prior turns once. Current user message is already on the session.
             const _streamMessages = withChatToneReminder(buildChatHistoryMessages(_streamSess.messages, String(prompt)));
@@ -61301,7 +61314,19 @@ function initChatSocketHandlers(io) {
             const _streamUserText = String(prompt || "");
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
             let _streamFreeGate = null;
-            const streamResult = _streamByoLimit
+            const _streamThink = thinkForModel(chatThinkLevel(prompt), _streamBrainModel);
+            const _streamLight = _streamByoLimit || _streamByo || _streamPlatform || _webContext || _streamGrounding ? null
+              : await _lightChatReply({
+                db, userId: _streamUserId, mode: _streamMode, prompt, messages: _streamMessages, session: _streamSess.messages,
+                system: _streamSystem, temperature: _streamConsciousParams.temperature || 0.75,
+              });
+            const streamResult = _streamLight
+              ? (() => {
+                  const _lightVisible = visibleChatReply(_streamLight.content, _streamUserText);
+                  if (_lightVisible) socket.emit("chat:token", { token: _lightVisible, sessionId, seq: _streamSeq++ });
+                  return { ..._streamLight, content: _lightVisible, source: "ollama-stream" };
+                })()
+              : _streamByoLimit
               ? { ok: false, error: _streamByoLimit.error }
               : _streamByo
               ? (() => {
@@ -61339,6 +61364,7 @@ function initChatSocketHandlers(io) {
                       temperature: _streamConsciousParams.temperature || 0.75,
                       maxTokens: _streamMaxTokens,
                       timeout: resolveChatTimeoutMs(_streamMaxTokens),
+                      think: _streamThink,
                     }
                   ),
                   _llmQueue.PRIORITY.CRITICAL
@@ -61365,8 +61391,8 @@ function initChatSocketHandlers(io) {
                               { role: "user", content: "Continue from the cutoff. Do not repeat earlier paragraphs." },
                             ],
                             stream: false,
-                            think: false,
-                            options: { temperature: 0.3, num_predict: _cTokens },
+                            think: _streamThink,
+                            options: { temperature: 0.3, num_predict: withThinkingRoom(_cTokens, _streamThink) },
                           }),
                           signal: _cAc.signal,
                         });
@@ -61384,11 +61410,13 @@ function initChatSocketHandlers(io) {
                 } catch { /* keep the streamed text; history trim still drops a stub next turn */ }
               }
               // Store assistant response in session
+              streamResult.content = visibleChatReply(streamResult.content, String(prompt || ""));
+              const _streamRecord = replyRecord({ reply: streamResult.content, dtus: _streamDtus, strongMatch: strongDtuMatch(_streamDtus.map((dtu) => ({ dtu })), String(prompt)) });
               _streamSess.messages.push({
                 role: "assistant",
-                content: (streamResult.content = visibleChatReply(streamResult.content, String(prompt || ""))),
+                content: streamResult.content,
                 ts: nowISO(),
-                meta: { llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
+                meta: { replyRecord: _streamRecord, brain: _streamLight ? "light" : "conscious", llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
               });
 
               // Persist the user/assistant turn so it survives a restart.
@@ -61399,6 +61427,7 @@ function initChatSocketHandlers(io) {
                 userTs: _streamUserTs,
                 assistantText: streamResult.content,
                 source: streamResult.source || "ollama-stream",
+                meta: { replyRecord: _streamRecord, brain: _streamLight ? "light" : "conscious" },
               });
 
               // Update brain stats
@@ -61570,7 +61599,7 @@ function initChatSocketHandlers(io) {
         });
         ack?.({ ok: false, error: err?.message });
       }
-    }));
+    })));
   });
 }
 
@@ -63008,8 +63037,14 @@ app.get("/api/system/health", (req, res) => {
       lastTickAgoMs: _agoMs,
       // ≤ 3 missed 15s intervals => alive
       alive: _agoMs != null ? _agoMs < 48000 : false,
+      heartbeatEnabled: STATE.settings?.heartbeatEnabled !== false,
+      offReason: heartbeatOffReason(STATE),
       lastMaintenanceAt: _lastTick?.at || null,
     };
+    if (heartbeatIsRemote()) {
+      heartbeat.remote = heartbeatWorkerStatus();
+      heartbeat.alive = heartbeat.remote.worker === "working";
+    }
 
     // Substrate tier mix — regular DTUs consolidate into MEGA then HYPER, so
     // (mega + hyper) is the real "compacted" count.
@@ -63032,6 +63067,7 @@ app.get("/api/system/health", (req, res) => {
         sessionCount: sessions,
         brains: brainStatus,
         heartbeat,
+        consolidation: consolidationStatus(STATE, { dtus, allowed: shouldRunConsolidation }),
         substrate: { total, tiers, compacted: (tiers.mega || 0) + (tiers.hyper || 0) },
         memory: { rss: process.memoryUsage().rss, heap: process.memoryUsage().heapUsed },
         postgres: { connected: !!pgPool, status: pgPool ? 'connected' : 'in-memory-fallback' },
@@ -65356,11 +65392,12 @@ structuredLog("info", "module_loaded", { module: "Wave 10: New Feature APIs" });
 // ---- Database/Tables System ----
 const DATABASES = new Map(); // dbId -> { id, name, schema, rows, views, createdAt }
 
-function createDatabase(name, schema = []) {
+function createDatabase(name, schema = [], ownerId = null) {
   const id = uid("db");
   const db = {
     id,
     name,
+    ownerId,
     schema: schema.map(col => ({
       id: uid("col"),
       name: col.name,
@@ -65461,18 +65498,23 @@ function addDatabaseView(dbId, view) {
 }
 
 // ---- Daily Notes ----
-const DAILY_NOTES = new Map(); // dateStr -> dtuId
+// A daily note belongs to one account. They used to be kept by date alone, so
+// everyone who opened a day opened (and listed) the same note.
+function _ownsDtu(ctx, dtu) {
+  const owner = dtu?.ownerId || dtu?.userId || dtu?.createdBy || dtu?.author || null;
+  return !!owner && viewerIdFormsFromCtx(ctx).includes(String(owner));
+}
+function _ownDailyNotes(ctx) {
+  return dtusArray().filter((d) => d.type === "daily_note" && d.date && _ownsDtu(ctx, d));
+}
 
-function getOrCreateDailyNote(dateStr = null) {
-  const date = dateStr || new Date().toISOString().split("T")[0];
+function getOrCreateDailyNote(ctx, dateStr = null) {
+  const ownerId = viewerIdFromCtx(ctx);
+  if (!ownerId) return { ok: false, error: "sign_in_required", message: "Sign in to keep a daily note." };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) ? String(dateStr) : new Date().toISOString().split("T")[0];
+  const existing = _ownDailyNotes(ctx).find((d) => d.date === date);
+  if (existing) return { ok: true, dtu: existing, isNew: false };
 
-  if (DAILY_NOTES.has(date)) {
-    const dtuId = DAILY_NOTES.get(date);
-    const dtu = STATE.dtus.get(dtuId);
-    if (dtu) return { ok: true, dtu, isNew: false };
-  }
-
-  // Create new daily note
   const dtu = {
     id: uid("dtu"),
     title: `Daily Note: ${date}`,
@@ -65481,31 +65523,31 @@ function getOrCreateDailyNote(dateStr = null) {
     tier: "regular",
     type: "daily_note",
     date,
+    // A person's own page: without this the write counts as system output,
+    // whose title check drops the second person's note for the same day.
+    source: "user",
+    ownerId,
+    visibility: "private",
     createdAt: nowISO(),
     updatedAt: nowISO()
   };
 
-  upsertDTU(dtu, { broadcast: true });
-  DAILY_NOTES.set(date, dtu.id);
-
+  upsertDTU(dtu, { broadcast: false });
+  if (!STATE.dtus.has(dtu.id)) return { ok: false, error: "note_not_saved", message: "The note could not be saved." };
   return { ok: true, dtu, isNew: true };
 }
 
-function listDailyNotes(limit = 30) {
-  const notes = [];
-  for (const [date, dtuId] of DAILY_NOTES) {
-    const dtu = STATE.dtus.get(dtuId);
-    if (dtu) notes.push({ date, dtu });
-  }
+function listDailyNotes(ctx, limit = 30) {
+  const notes = _ownDailyNotes(ctx).map((dtu) => ({ date: dtu.date, dtu }));
   notes.sort((a, b) => b.date.localeCompare(a.date));
   return { ok: true, notes: notes.slice(0, limit) };
 }
 
 // ---- Calendar View Data ----
-function getCalendarData(year, month) {
+function getCalendarData(ctx, year, month) {
   const dtus = dtusArray().filter(d => {
     const created = new Date(d.createdAt);
-    return created.getFullYear() === year && created.getMonth() === month - 1;
+    return created.getFullYear() === year && created.getMonth() === month - 1 && ctxMayReadDtu(ctx, d);
   });
 
   const byDay = {};
@@ -65519,8 +65561,8 @@ function getCalendarData(year, month) {
 }
 
 // ---- Kanban View ----
-function getKanbanData(groupField = "tier") {
-  const dtus = dtusArray();
+function getKanbanData(ctx, groupField = "tier") {
+  const dtus = dtusArray().filter((d) => ctxMayReadDtu(ctx, d));
   const columns = {};
 
   for (const dtu of dtus) {
@@ -65686,15 +65728,19 @@ async function analyzeImage(imageBuffer, prompt = "Describe this image in detail
 }
 
 // ---- Daily Digest ----
-async function generateDailyDigest(date = null) {
+// A signed-in caller's digest is about their own work; a guest's covers what is
+// public. It used to list, and summarize, everyone's titles for the day.
+async function generateDailyDigest(ctx, date = null) {
+  const signedIn = !!viewerIdFromCtx(ctx);
+  const inScope = (d) => (signedIn ? _ownsDtu(ctx, d) : ctxMayReadDtu(ctx, d));
   const targetDate = date || new Date().toISOString().split("T")[0];
   const dayStart = new Date(targetDate + "T00:00:00Z").toISOString();
   const dayEnd = new Date(targetDate + "T23:59:59Z").toISOString();
 
   // Get DTUs created/updated today
   const todaysDTUs = dtusArray().filter(d =>
-    (d.createdAt >= dayStart && d.createdAt <= dayEnd) ||
-    (d.updatedAt >= dayStart && d.updatedAt <= dayEnd)
+    ((d.createdAt >= dayStart && d.createdAt <= dayEnd) ||
+    (d.updatedAt >= dayStart && d.updatedAt <= dayEnd)) && inScope(d)
   );
 
   const created = todaysDTUs.filter(d => d.createdAt >= dayStart && d.createdAt <= dayEnd);
@@ -66195,13 +66241,16 @@ function cleanupReminders() {
 // Run cleanup every 6 hours
 throttledInterval(cleanupReminders, 6 * 60 * 60 * 1000, "reminder_cleanup");
 
-function createReminder(dtuId, reminderAt, message = null) {
+function createReminder(ctx, dtuId, reminderAt, message = null) {
+  const ownerId = viewerIdFromCtx(ctx);
+  if (!ownerId) return { ok: false, error: "sign_in_required" };
   const dtu = STATE.dtus.get(dtuId);
-  if (!dtu) return { ok: false, error: "DTU not found" };
+  if (!dtu || !ctxMayReadDtu(ctx, dtu)) return { ok: false, error: "DTU not found" };
 
   const id = uid("rem");
   REMINDERS.set(id, {
     id,
+    ownerId,
     dtuId,
     dtuTitle: dtu.title,
     reminderAt,
@@ -66213,22 +66262,24 @@ function createReminder(dtuId, reminderAt, message = null) {
   return { ok: true, reminderId: id };
 }
 
-function getDueReminders() {
+function getDueReminders(ctx) {
   const now = nowISO();
+  const viewerId = viewerIdFromCtx(ctx);
   const due = [];
 
   for (const [, reminder] of REMINDERS) {
-    if (!reminder.completed && reminder.reminderAt <= now) {
-      due.push(reminder);
+    if (viewerId && reminder.ownerId === viewerId && !reminder.completed && reminder.reminderAt <= now) {
+      const { ownerId: _ownerId, ...mine } = reminder;
+      due.push(mine);
     }
   }
 
   return { ok: true, reminders: due };
 }
 
-function completeReminder(reminderId) {
+function completeReminder(ctx, reminderId) {
   const reminder = REMINDERS.get(reminderId);
-  if (!reminder) return { ok: false, error: "Reminder not found" };
+  if (!reminder || reminder.ownerId !== viewerIdFromCtx(ctx)) return { ok: false, error: "Reminder not found" };
   reminder.completed = true;
   return { ok: true };
 }
@@ -66573,20 +66624,35 @@ function installTheme(themeId) {
 // Database endpoints require authentication
 app.post("/api/databases", requireAuth(), (req, res) => {
   try {
-    const result = createDatabase(req.body.name, req.body.schema || []);
+    const result = createDatabase(req.body.name, req.body.schema || [], req.user.id);
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
-app.get("/api/databases/:id", requireAuth(), (req, res) => {
+// A database is its creator's: an id alone opens nothing. The limit is on top of
+// the site-wide one, so ids can't be guessed at speed.
+const _databaseLimiter = expressRateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: _rateLimitKey,
+  message: { ok: false, error: "Too many requests to databases. Try again in a minute." },
+});
+function requireOwnDatabase(req, res, next) {
+  const found = DATABASES.get(req.params.id);
+  if (!found || found.ownerId !== req.user?.id) return res.status(404).json({ ok: false, error: "Database not found" });
+  next();
+}
+
+app.get("/api/databases/:id", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const db = DATABASES.get(req.params.id);
-  if (!db) return res.status(404).json({ ok: false, error: "Database not found" });
   res.json({ ok: true, database: db });
 });
 
-app.post("/api/databases/:id/rows", requireAuth(), (req, res) => {
+app.post("/api/databases/:id/rows", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseRow(req.params.id, req.body);
     res.json(result);
@@ -66595,12 +66661,12 @@ app.post("/api/databases/:id/rows", requireAuth(), (req, res) => {
   }
 });
 
-app.get("/api/databases/:id/query", requireAuth(), (req, res) => {
+app.get("/api/databases/:id/query", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const result = queryDatabase(req.params.id, req.query);
   res.json(result);
 });
 
-app.post("/api/databases/:id/views", requireAuth(), (req, res) => {
+app.post("/api/databases/:id/views", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseView(req.params.id, req.body);
     res.json(result);
@@ -66610,23 +66676,24 @@ app.post("/api/databases/:id/views", requireAuth(), (req, res) => {
 });
 
 app.get("/api/daily", (req, res) => {
-  const result = getOrCreateDailyNote(req.query.date);
+  const result = getOrCreateDailyNote(makeCtx(req), req.query.date);
+  if (!result.ok) return res.status(result.error === "sign_in_required" ? 401 : 500).json(result);
   res.json(result);
 });
 
 app.get("/api/daily/list", (req, res) => {
-  const result = listDailyNotes(Number(req.query.limit || 30));
+  const result = listDailyNotes(makeCtx(req), Number(req.query.limit || 30));
   res.json(result);
 });
 
 app.get("/api/views/calendar", (req, res) => {
   const year = Number(req.query.year || new Date().getFullYear());
   const month = Number(req.query.month || new Date().getMonth() + 1);
-  res.json(getCalendarData(year, month));
+  res.json(getCalendarData(makeCtx(req), year, month));
 });
 
 app.get("/api/views/kanban", (req, res) => {
-  res.json(getKanbanData(req.query.groupBy || "tier"));
+  res.json(getKanbanData(makeCtx(req), req.query.groupBy || "tier"));
 });
 
 app.post("/api/embed/parse", (req, res) => {
@@ -66655,13 +66722,13 @@ app.post("/api/vision/analyze", express.raw({ type: "image/*", limit: "20mb" }),
 }));
 
 app.get("/api/digest", asyncHandler(async (req, res) => {
-  const result = await generateDailyDigest(req.query.date);
+  const result = await generateDailyDigest(makeCtx(req), req.query.date);
   res.json(result);
 }));
 
 // POST /api/digest — frontend daily lens triggers digest generation via POST
 app.post("/api/digest", asyncHandler(async (req, res) => {
-  const result = await generateDailyDigest(req.body?.date || null);
+  const result = await generateDailyDigest(makeCtx(req), req.body?.date || null);
   res.json(result);
 }));
 
@@ -66752,7 +66819,7 @@ app.get("/api/feeds/sources", (req, res) => {
 
 app.post("/api/reminders", (req, res) => {
   try {
-    const result = createReminder(req.body?.dtuId || "", req.body?.reminderAt || null, req.body?.message || "");
+    const result = createReminder(makeCtx(req), req.body?.dtuId || "", req.body?.reminderAt || null, req.body?.message || "");
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -66760,12 +66827,12 @@ app.post("/api/reminders", (req, res) => {
 });
 
 app.get("/api/reminders/due", (req, res) => {
-  res.json(getDueReminders());
+  res.json(getDueReminders(makeCtx(req)));
 });
 
 app.post("/api/reminders/:id/complete", (req, res) => {
   try {
-    res.json(completeReminder(req.params.id));
+    res.json(completeReminder(makeCtx(req), req.params.id));
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -66789,7 +66856,11 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
-  startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus() });
+  startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), remote: () => heartbeatWorkerStatus() });
+
+// One admin-triggered run of everything Concord makes by itself. Off unless CONCORD_PROOF_RUN=1.
+mountProofRunRoutes(app, { requireRole, getDb: () => db, log: structuredLog });
 
 // Literary (Project Gutenberg) ingest, in-process on the running server's db handle —
 // replaces running scripts/ingest-gutenberg.mjs against the live DB. Admin-only,
@@ -72156,18 +72227,19 @@ if (ATS) {
 // GET /api/affect/state — current affective state for a session
 app.get("/api/affect/state", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const state = ATS.getAffectState(sessionId);
   if (!state) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, state });
 });
 
 // FIX-affect-002: ATS sessions are per-caller (the middleware derives
-// user_<id> / an anon fingerprint). A write naming any other session is
-// refused unless the caller is an operator — the lens opens on the
+// user_<id> / an anon fingerprint). A read or a write naming any other
+// session is refused unless the caller is an operator — the lens opens on the
 // shared "default" session, so without this any member could reset or
 // drive shared state.
-function atsWriteSession(req, requested) {
+function atsOwnSession(req, requested) {
   const own = req._atsSessionId || "default";
   const isOperator = req.user?.role === "admin" || req.user?.role === "sovereign";
   const target = requested || own;
@@ -72177,7 +72249,7 @@ function atsWriteSession(req, requested) {
 // POST /api/affect/event — apply an affect event
 app.post("/api/affect/event", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = atsWriteSession(req, req.body?.source?.sessionId || req.body?.sessionId);
+  const sessionId = atsOwnSession(req, req.body?.source?.sessionId || req.body?.sessionId);
   if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const result = ATS.emitAffectEvent(sessionId, req.body);
   if (!result.ok) return res.status(400).json(result);
@@ -72187,7 +72259,8 @@ app.post("/api/affect/event", (req, res) => {
 // GET /api/affect/policy — current policy for a session
 app.get("/api/affect/policy", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const policy = ATS.getSessionPolicy(sessionId);
   if (!policy) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, policy, derivations: ATS.POLICY_DERIVATIONS || null });
@@ -72196,7 +72269,7 @@ app.get("/api/affect/policy", (req, res) => {
 // POST /api/affect/reset — reset to baseline or cooldown
 app.post("/api/affect/reset", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = atsWriteSession(req, req.body?.sessionId);
+  const sessionId = atsOwnSession(req, req.body?.sessionId);
   if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const mode = req.body?.mode || "baseline";
   const result = ATS.resetAffect(sessionId, mode);
@@ -72206,7 +72279,8 @@ app.post("/api/affect/reset", (req, res) => {
 // GET /api/affect/events — recent events for a session
 app.get("/api/affect/events", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.query.sessionId || req._atsSessionId || "default";
+  const sessionId = atsOwnSession(req, req.query.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be read by their owner or an operator." });
   const limit = Math.min(Number(req.query.limit) || 50, 500);
   const events = ATS.getAffectEvents(sessionId, limit);
   res.json({ ok: true, events, count: events.length });
@@ -72417,7 +72491,7 @@ app.get("/api/atlas/autogen/metrics", (req, res) => {
 
 // ---- Atlas: Council Protocol ----
 app.post("/api/atlas/council/resolve", (req, res) => {
-  try { res.json(councilResolve(STATE, req.body || {})); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  try { res.json(councilResolve(STATE, { ...req.body, actor: req.user?.id })); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.get("/api/atlas/council/queue", (req, res) => {
@@ -72426,8 +72500,8 @@ app.get("/api/atlas/council/queue", (req, res) => {
 
 app.post("/api/atlas/council/request-sources", (req, res) => {
   try {
-    const { dtuId, claimIds, reason, actor } = req.body || {};
-    res.json(councilRequestSources(STATE, dtuId, claimIds || [], reason, actor || req.user?.id));
+    const { dtuId, claimIds, reason } = req.body || {};
+    res.json(councilRequestSources(STATE, dtuId, claimIds || [], reason, req.user?.id));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -77202,12 +77276,12 @@ const COUNCIL_ROLES = {
   },
 };
 
-if (!STATE.councilSessions) STATE.councilSessions = [];
-
 async function conveneCouncil(question, options = {}) {
   const session = {
     id: `council-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     question,
+    ownerId: options.ownerId || null,
+    proposalId: options.proposalId || null,
     domain: options.domain || null,
     context: options.context || "",
     status: "deliberating",
@@ -77219,9 +77293,7 @@ async function conveneCouncil(question, options = {}) {
     completedAt: null,
   };
 
-  STATE.councilSessions.push(session);
-  // Keep last 50 sessions
-  if (STATE.councilSessions.length > 50) STATE.councilSessions = STATE.councilSessions.slice(-50);
+  saveSession(db, session);
 
   // Gather opinions from each brain
   const brainNames = ["conscious", "subconscious", "utility", "repair"];
@@ -77250,13 +77322,15 @@ async function conveneCouncil(question, options = {}) {
 
         if (!result.ok) throw new Error(result.error || "Brain call failed");
 
-        const content = result.content || "";
+        const content = String(result.content || "").trim();
+        if (!content) throw new Error("No answer");
         const voteMatch = content.match(/VOTE:\s*(APPROVE|REJECT|MODIFY)/i);
         const confMatch = content.match(/CONFIDENCE:\s*(\d+)/);
         const analysisMatch = content.match(/ANALYSIS:\s*(.+?)(?=\nVOTE:|$)/s);
 
         return {
           brain: brainName,
+          answered: true,
           opinion: analysisMatch?.[1]?.trim() || content.slice(0, 200),
           vote: (voteMatch?.[1] || "abstain").toLowerCase(),
           confidence: confMatch ? parseInt(confMatch[1]) / 100 : 0.5,
@@ -77295,15 +77369,20 @@ async function conveneCouncil(question, options = {}) {
   session.consensus = normalizedScore > 0.3 ? "approve" : normalizedScore < -0.3 ? "reject" : "split";
   session.confidence = Math.abs(normalizedScore);
   session.status = "complete";
+  // With no member there to answer, there is no decision to report.
+  if (!Object.values(session.opinions).some((o) => o.answered)) Object.assign(session, { status: "unanswered", consensus: null, confidence: 0 });
   session.completedAt = new Date().toISOString();
+  saveSession(db, session);
+  if (session.status === "unanswered") return session;
 
   // Record as episode
   if (typeof createEpisode === "function") {
     try {
       createEpisode({
         type: "collaboration",
-        title: `Council: ${question.slice(0, 60)}`,
-        narrative: `The brain council deliberated on "${question}" and reached a ${session.consensus} consensus with ${Math.round(session.confidence * 100)}% confidence.`,
+        title: "The brain council met",
+        // Not the question: episodes are shared, and a session is its owner's.
+        narrative: `The brain council deliberated and reached a ${session.consensus} consensus with ${Math.round(session.confidence * 100)}% confidence.`,
         brainsUsed: brainNames,
         intensity: session.confidence,
         outcomes: [session.consensus],
@@ -77329,13 +77408,14 @@ async function conveneCouncil(question, options = {}) {
 
 // Brain Council API routes
 app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
-  const { question, domain, context } = req.body;
+  const { domain, context } = req.body || {};
+  const question = String(req.body?.question || "").trim().slice(0, 4000);
   if (!question) return res.status(400).json({ ok: false, error: "Question is required" });
 
   try {
-    const session = await conveneCouncil(question, { domain, context });
-    // Record who convened it (from the session) so only they can read it back.
-    if (session && typeof session === "object") session.ownerId = req.user?.id || req.actor?.userId || null;
+    // The owner comes from the login, so only they can read it back.
+    const ownerId = req.user?.id || req.actor?.userId || null;
+    const session = await conveneCouncil(question, { ownerId, domain: domain && String(domain).slice(0, 80), context: context && String(context).slice(0, 8000) });
     res.json({ ok: true, session });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -77343,21 +77423,31 @@ app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
 });
 
 app.get("/api/council/sessions", requireAuth(), (req, res) => {
-  const limit = parseInt(req.query.limit) || 20;
-  const mine = STATE.councilSessions.filter((s) => _councilCanSee(req, s));
-  res.json({
-    ok: true,
-    sessions: mine.slice(-limit).reverse(),
-    total: mine.length,
-  });
+  const ownerId = _councilCanSee(req, null) ? null : String(req.user?.id || req.actor?.userId || "");
+  res.json({ ok: true, ...listSessions(db, { ownerId, limit: req.query.limit }) });
 });
 
 app.get("/api/council/sessions/:id", requireAuth(), (req, res) => {
-  const session = STATE.councilSessions.find(s => s.id === req.params.id);
+  const session = getSession(db, req.params.id);
   // Someone else's session answers the same as a missing one.
   if (!session || !_councilCanSee(req, session)) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, session });
 });
+
+// Hands an auto-proposal to the brain council when an admin asks. Its answer is
+// advice kept with the session: the proposal stays open until a person decides.
+register("reflex", "ask_council", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
+  if (!db) return { ok: false, reason: "no_db" };
+  const p = db.prepare("SELECT id, title, body, status FROM council_proposals WHERE id = ?").get(String(input.id || ""));
+  if (!p) return { ok: false, reason: "proposal_not_found" };
+  const asked = sessionForProposal(db, p.id);
+  if (!asked && p.status !== "open") return { ok: false, reason: `already_${p.status}` };
+  const s = asked || await conveneCouncil(`Should Concord act on this finding from its own checks? ${p.title}`, { ownerId: ctx.actor?.userId, proposalId: p.id, context: p.body });
+  if (s.status === "deliberating") return { ok: false, reason: "still_deliberating", sessionId: s.id };
+  if (s.status === "unanswered") return { ok: false, reason: "no_member_answered", sessionId: s.id };
+  return { ok: true, sessionId: s.id, recommendation: s.consensus, confidence: s.confidence, opinions: s.opinions, advisory: true, alreadyAsked: !!asked };
+}, { note: "Ask the brain council about one open proposal. Records advice; decides and runs nothing. Admin only." });
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // END SPEC II WAVE 2
@@ -81105,7 +81195,8 @@ globalThis._txLog = { begin: beginTransaction, complete: completeTransaction, ro
 
 // ── Startup Integrity Check + Cascade Recovery ──────────────────────────────
 try {
-  const integrityResults = runIntegrityCheck(STATE, log, { fix: true, verbose: true });
+  // App copies are left to the lens sync, which runs 30s after boot.
+  const integrityResults = runIntegrityCheck(STATE, log, { fix: true, verbose: true, lensDomainsOf: () => [] });
   STATE._lastIntegrityCheck = { ...integrityResults, timestamp: Date.now() };
   structuredLog("info", "startup_integrity_check", {
     economyOk: integrityResults.economy?.ok,
@@ -82203,6 +82294,8 @@ function _deliverWorldChat(routed, senderId) {
   _mirrorRealtimeToGateways("chat:message", message, { userId: senderId });
 }
 
+// AI a player's message sets off is theirs, not background work (lib/background-ai.js).
+const _asPlayer = (fn) => (client, evt, data) => runAsAiCaller({ userId: client?.userId || "anon", feature: "world" }, () => fn(client, evt, data));
 const _gatewayBlockAt = new Map(); // userId → last combat:block over a game gateway
 
 function _onGodotClientMessage(client, evt, data) {
@@ -82211,7 +82304,7 @@ function _onGodotClientMessage(client, evt, data) {
   // authenticated gameplay traffic as real activity — otherwise the idle gate
   // (lib/presence-idle.js, fed by HTTP middleware) decides nobody is online and
   // pauses the city:positions broadcast, so players stop seeing each other.
-  if (userId) { try { _markActivity({ authed: true }); } catch { /* best-effort */ } }
+  if (userId) { try { _markActivity({ authed: true, user: AuthDB.getUser(userId) }); } catch { /* best-effort */ } }
   // Unity /unity-ws uses the same gateway; envelopes are unity:<godot-evt>.
   if (typeof evt === "string" && evt.startsWith("unity:")) evt = evt.slice(6);
   switch (evt) {
@@ -82541,7 +82634,7 @@ if (server) {
       exportKingdom: buildKingdomSnapshot,
       runMacro: _runMacroFromGateway,
       db: STATE?.db || db,
-      onClientMessage: _onGodotClientMessage,
+      onClientMessage: _asPlayer(_onGodotClientMessage),
       onClientClose: _onGodotClientClose,
       verifyApiKeyPair: _godotVerifyApiKeyPair,
     });
@@ -82568,7 +82661,7 @@ if (server) {
       exportKingdom: buildKingdomSnapshot,
       runMacro: _runMacroFromGateway,
       db: STATE?.db || db,
-      onClientMessage: _onGodotClientMessage,
+      onClientMessage: _asPlayer(_onGodotClientMessage),
       onClientClose: _onGodotClientClose,
       verifyApiKeyPair: _godotVerifyApiKeyPair,
     });
@@ -82973,7 +83066,7 @@ const INTEGRITY_INTERVAL = 6 * 60 * 60 * 1000;
 // (~60-75 s after every boot; the block ended within ~5 ms of the periodic_integrity_check log line) and every 6 h
 // after. Registered with loopJobs so any remaining stall names itself.
 throttledInterval(() => loopJobs.withJob("integrity_check", async () => {
-  const results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: false });
+  const results = await runIntegrityCheckAsync(STATE, log, { fix: true, verbose: false, lensDomainsOf: dtuLensSyncDomains });
   STATE._lastIntegrityCheck = { ...results, timestamp: Date.now() };
   structuredLog("info", "periodic_integrity_check", {
     // The summary has no top-level `fixes`; the old `results.fixes || 0` always logged 0.
@@ -93192,8 +93285,17 @@ function applyAutoTagging(dtu) {
 }
 
 /**
- * Sync a single DTU into lens artifacts based on its domain tags.
- * Creates lens artifacts for each domain tag the DTU has.
+ * The app a DTU still needs a copy in: at most one, and none once any app has
+ * its copy. The periodic integrity check asks the same question.
+ */
+function dtuLensSyncDomains(dtu) {
+  const hasCopy = (dtu?.tags || []).some((t) => STATE.lensArtifacts.has(`dtu_lens_${t}_${dtu.id}`));
+  const domain = hasCopy ? null : lensSyncDomain(dtu, LENS_DOMAIN_KEYWORDS);
+  return domain && !STATE.lensArtifacts.has(`dtu_lens_${domain}_${dtu.id}`) ? [domain] : [];
+}
+
+/**
+ * Copy a DTU into the one app it is about (lib/lens-sync-domain.js).
  */
 function syncDTUToLensArtifacts(dtu) {
   try {
@@ -93214,7 +93316,7 @@ function syncDTUToLensArtifacts(dtu) {
     if (vis !== "public" && vis !== "published" && vis !== "marketplace") return 0;
     const ownerId = dtu.ownerId || dtu.createdBy || dtu.entityId || null;
     if (!ownerId) return 0;
-    const domains = (dtu.tags || []).filter(t => LENS_DOMAIN_KEYWORDS[t]);
+    const domains = dtuLensSyncDomains(dtu);
     let synced = 0;
     for (const domain of domains) {
       const key = `dtu_lens_${domain}_${dtu.id}`;
@@ -95181,32 +95283,31 @@ register("reflex", "status", async (_ctx, _input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Aggregate status of the four reflex detectors." });
 
-register("reflex", "recent_proposals", (_ctx, input = {}) => {
+register("reflex", "recent_proposals", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
   if (!db) return { ok: false, reason: "no_db" };
-  const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
   try {
-    // Reflex detectors post auto-proposals via auto-proposal.js → auto_proposals
-    // (council_proposals isn't migrated, so that lib-created table is canonical).
-    const rows = db.prepare(`
-      SELECT id, kind, severity, title AS summary, body, status, created_at
-      FROM auto_proposals
-      ORDER BY created_at DESC LIMIT ?
-    `).all(limit);
-    return { ok: true, proposals: rows };
-  } catch (err) {
-    // Fallback for builds where no reflex proposal has been posted yet
-    // (auto_proposals not yet lib-created) — narrowed to reflex-kind rows.
-    try {
-      const rows = db.prepare(`
-        SELECT id, kind, severity, title AS summary, body, status, created_at
-        FROM auto_proposals
-        WHERE body LIKE '%reflex%' OR kind LIKE 'reflex_%'
-        ORDER BY created_at DESC LIMIT ?
-      `).all(limit);
-      return { ok: true, proposals: rows };
-    } catch (err2) { return { ok: false, error: String(err2?.message || err) }; }
-  }
-}, { note: "Recent governance proposals filed by reflex detectors." });
+    const { listProposals } = await import("./lib/governance/auto-proposal.js");
+    return { ok: true, ...listProposals(db, { limit: Math.min(50, Math.max(1, Number(input.limit) || 20)) }) };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "The review queue: proposals filed by detectors, open ones first. Admin only." });
+
+register("reflex", "decide_proposal", async (ctx, input = {}) => {
+  const denied = requireAdminRole(ctx); if (denied) return denied;
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const { decideProposal } = await import("./lib/governance/auto-proposal.js");
+    return decideProposal(db, { id: input.id, decision: input.decision, note: input.note, by: ctx?.actor?.userId });
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Approve or reject a proposal. Records the decision; runs nothing. Admin only." });
+
+// On a clock of its own: hosts with little memory pause the heartbeat registry.
+_unrefInTest(setInterval(async () => {
+  if (READ_REPLICA || !db) return;
+  const { expireProposals } = await import("./lib/governance/auto-proposal.js");
+  const r = expireProposals(db);
+  if (r.expired) structuredLog("info", "proposals_expired", { expired: r.expired });
+}, 3_600_000));
 
 // Phase 5.3: Semantic search on the user's own thoughts (idea #18).
 register("semantic", "search_thoughts", async (ctx, input = {}) => {
@@ -95873,7 +95974,7 @@ register("reflex", "propose_fix", async (ctx, input = {}) => {
   try {
     proposal = db.prepare(`
       SELECT id, kind, severity, title AS summary, body, status, created_at
-      FROM auto_proposals WHERE id = ?
+      FROM council_proposals WHERE id = ?
     `).get(proposalId);
   } catch { /* table optional */ }
   if (!proposal) return { ok: false, reason: "proposal_not_found" };
@@ -97691,6 +97792,8 @@ export const __TEST__ = Object.freeze({
   // Governor heartbeat test surface (tests/governor-boot-tick.test.js) —
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
+  _consolidationClock, // tests/consolidation-keeps-running.test.js
+  _startGovernorHeartbeat, // tests/heartbeat-worker.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the
   // bare runMacro/MACROS path cannot see; dispatchLensRun drives them through

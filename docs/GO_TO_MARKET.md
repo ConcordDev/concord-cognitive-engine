@@ -17,8 +17,9 @@ ship, to whom, through which channels — and what has to be true first.*
 
 ## 1. Positioning (from the research)
 
-**One line:** *AI that shows its receipts.* Concord computes the answer with real deterministic
-engines, cites where it came from, and remembers it — instead of generating something plausible.
+**One line:** *Everything you need. Bring your agent.* Make music, design, code, run real engineering checks,
+and get everyday work done under one free account. Bring your own AI agent to work alongside you.
+Free, no ads, no subscriptions.
 
 Why this line: the research's strongest *revealed* demand vector is verifiable / grounded AI
 (capital and product roadmaps converging on source-grounding), and the #1 reason agentic projects get

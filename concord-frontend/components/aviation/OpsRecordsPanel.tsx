@@ -1,5 +1,6 @@
 'use client';
 
+import { recordFlightCategory } from '@/lib/aviation/flight-category';
 import { useCallback, useState } from 'react';
 import { Clipboard, CloudRain, Shield, Timer, AlertTriangle, Calculator, ShieldCheck } from 'lucide-react';
 import { ds } from '@/lib/design-system';
@@ -97,7 +98,8 @@ export function OpsRecordsPanel({ kind }: { kind: OpsKind }) {
       showToast('error', titleProblem);
       return;
     }
-    const status = (data._status as string) || defaultStatus(kind);
+    const status = kind === 'weather' ? recordFlightCategory(data) : (data._status as string) || defaultStatus(kind);
+    if (kind === 'weather') data.flightCategory = status;
     delete data._title;
     delete data._status;
     if (kind === 'flights') {
@@ -202,7 +204,7 @@ function defaultStatus(kind: OpsKind): string {
     case 'fleet': return 'airworthy';
     case 'maintenance': return 'unscheduled';
     case 'charter': return 'inquiry';
-    case 'weather': return 'VFR';
+    case 'weather': return 'UNK';
     default: return 'planned';
   }
 }

@@ -20,9 +20,13 @@ import { pickTools } from "./tool-picker.js";
 import { runAgentLoop } from "./agent-loop.js";
 import { acquire } from "./semaphore.js";
 import { emit as traceEmit } from "./tracer.js";
+import { spansArePersisted } from "./thread-manager.js";
 import { emitRoyaltyEvent, computeContributors } from "./royalty-hook.js";
 import { parseCallerId, admitExecution } from "../background-governor.js";
 import { BRAIN_CONFIG } from "../brain-config.js";
+import { currentAiCaller } from "../ai-caller.js";
+import { isBackgroundAiCall } from "../ai-allowance.js";
+import { backgroundAiRefusal, isHeldBack, runAsBackground } from "../background-ai.js";
 
 /**
  * @param {import('./types.js').InferRequest} req
@@ -36,6 +40,9 @@ export async function infer(req, db) {
   // so every existing caller's `result.error` handling records it.
   const bg = req && !req.brainOverride ? parseCallerId(req.callerId) : null;
   if (!bg) return _infer(req, db);
+  // If nobody asked for this, stop before a brain is probed or a prompt built.
+  const paused = isBackgroundAiCall(currentAiCaller()) ? backgroundAiRefusal(bg.kind) : null;
+  if (paused) return deniedResponse(req, { reason: `background_ai_${paused}`, mode: "enforce" });
   // Route to the dedicated background brain when one is configured
   // (BRAIN_BACKGROUND_URL). CONCORD_BG_BRAIN=0 keeps the caller's role.
   // Routed calls are new under the governor, so they are enforced even in
@@ -45,23 +52,27 @@ export async function infer(req, db) {
   // must not be refused by that agent's per-agent rate limit.
   const gate = admitExecution({ kind: bg.kind, agentId: bg.agentId, enforce: toBackground, skipAgentRate: bg.kind === "critique" });
   if (!gate.allow) {
-    return {
-      inferenceId: req.traceId || `inf_${crypto.randomBytes(8).toString("hex")}`,
-      brainUsed: null, modelUsed: null, steps: [], finalText: "", toolCalls: [],
-      dtuContributors: [], tokensIn: 0, tokensOut: 0, latencyMs: 0, fallbacksUsed: [],
-      error: `bg_governor_denied:${gate.reason}`,
-      governor: { reason: gate.reason, mode: gate.mode },
-    };
+    return deniedResponse(req, gate);
   }
   const routed = toBackground ? { ...req, role: "background" } : req;
   try {
-    const out = await _infer(routed, db);
+    const out = await runAsBackground(bg.kind, () => _infer(routed, db), { inner: true, admitted: true });
     gate.release({ ok: !out?.error, error: out?.error });
     return out;
   } catch (err) {
     gate.release({ ok: false, error: err?.code || err?.message || "error" });
     throw err;
   }
+}
+
+function deniedResponse(req, gate) {
+  return {
+    inferenceId: req.traceId || `inf_${crypto.randomBytes(8).toString("hex")}`,
+    brainUsed: null, modelUsed: null, steps: [], finalText: "", toolCalls: [],
+    dtuContributors: [], tokensIn: 0, tokensOut: 0, latencyMs: 0, fallbacksUsed: [],
+    error: `bg_governor_denied:${gate.reason}`,
+    governor: { reason: gate.reason, mode: gate.mode },
+  };
 }
 
 async function _infer(req, db) {
@@ -123,6 +134,9 @@ async function _infer(req, db) {
       slot.release();
     }
 
+    // Told to wait (lib/background-ai.js): not a failure, so nothing is recorded.
+    if (isHeldBack(loopResult.error)) return deniedResponse(req, { reason: loopResult.error, mode: "enforce" });
+
     const latencyMs = Date.now() - startedAt;
     const dtuContributors = computeContributors(req.dtuRefs, loopResult.steps);
 
@@ -132,7 +146,7 @@ async function _infer(req, db) {
     // Layer 1 wire: log to brain_interactions so the outcome resolver +
     // daily refresh see this call. Fail-safe — never blocks the user
     // path. Caller can attach _userId via req.callerId, _domain via
-    // req.intent or req.lensContext.lens.
+    // req.lensContext.lens. The intent is free text, never a domain.
     let interactionId = null;
     if (db) {
       try {
@@ -142,7 +156,7 @@ async function _infer(req, db) {
           userId:    req.callerId || null,
           prompt:    { messages, intent: req.intent, lens: req.lensContext?.lens },
           response:  { content: loopResult.finalText || "", model: activeModel, steps: loopResult.steps?.length || 0 },
-          domain:    req.lensContext?.lens || req.intent || null,
+          domain:    req.lensContext?.lens || null,
           latencyMs,
           tokensIn:  loopResult.tokensIn || 0,
           tokensOut: loopResult.tokensOut || 0,
@@ -170,6 +184,9 @@ async function _infer(req, db) {
     if (interactionId) response._interactionId = interactionId;
 
     traceEmit("finish", inferenceId, {
+      role: req.role,
+      callerId: req.callerId,
+      lensId: req.lensContext?.lens,
       brainUsed: handle.name,
       modelUsed: activeModel,
       tokensIn: response.tokensIn,
@@ -177,6 +194,7 @@ async function _infer(req, db) {
       latencyMs,
       stepCount: loopResult.steps.length,
       terminated: loopResult.terminated,
+      error: loopResult.error,
     });
 
     if (db) {
@@ -197,6 +215,9 @@ async function _infer(req, db) {
           missionId: req.missionId,
           stepIndex: req.stepIndex,
           usage: loopResult.usage,
+          role: req.role,
+          error: loopResult.error,
+          spanStored: spansArePersisted(),
         });
       } catch { /* metering never blocks */ }
     }
@@ -255,6 +276,7 @@ export async function* inferStream(req, db) {
     });
 
     if (!res.ok) {
+      traceEmit("failure", inferenceId, { role: req.role, callerId: req.callerId, brainUsed: handle.name, error: `Brain HTTP ${res.status}`, latencyMs: Date.now() - startedAt });
       yield { error: `Brain HTTP ${res.status}` };
       return;
     }
@@ -275,7 +297,10 @@ export async function* inferStream(req, db) {
             tokensIn = j.prompt_eval_count || tokensIn;
             tokensOut = j.eval_count || tokensOut;
             const latencyMs = Date.now() - startedAt;
-            traceEmit("finish", inferenceId, { brainUsed: handle.name, latencyMs, tokensIn, tokensOut });
+            traceEmit("finish", inferenceId, {
+              role: req.role, callerId: req.callerId, lensId: req.lensContext?.lens,
+              brainUsed: handle.name, modelUsed: handle.model, latencyMs, tokensIn, tokensOut,
+            });
             if (db && (tokensIn > 0 || tokensOut > 0)) {
               try {
                 const { meterInferenceWithBilling } = await import("../runtime/inference-billing-bridge.js");
@@ -292,6 +317,8 @@ export async function* inferStream(req, db) {
                   lensId: req.lensContext?.lens,
                   path: req.path || req.econPath,
                   billingSource: "provider",
+                  role: req.role,
+                  spanStored: spansArePersisted(),
                 });
               } catch { /* metering never blocks */ }
             }
@@ -303,7 +330,7 @@ export async function* inferStream(req, db) {
     }
   } catch (err) {
     markBrainUnavailable(handle.name);
-    traceEmit("failure", inferenceId, { error: err?.message, latencyMs: Date.now() - startedAt });
+    traceEmit("failure", inferenceId, { role: req.role, callerId: req.callerId, brainUsed: handle.name, error: err?.message, latencyMs: Date.now() - startedAt });
     yield { error: err?.message || "stream_error" };
   } finally {
     slot.release();

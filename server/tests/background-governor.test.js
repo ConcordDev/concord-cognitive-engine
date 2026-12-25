@@ -39,8 +39,18 @@ afterEach(() => {
 });
 
 describe("modes", () => {
-  it("defaults to shadow: verdicts are counted but work is allowed", () => {
+  it("enforces when CONCORD_BG_GOVERNOR is not set: a full queue refuses work", () => {
     delete process.env.CONCORD_BG_GOVERNOR;
+    const db = mkDb(); addPending(db, 5);
+    process.env.CONCORD_BG_MAX_PENDING = "3";
+    G._resetGovernorForTest({ db });
+    assert.equal(G.governorMode(), "enforce");
+    const d = G.admitCreation({ kind: "communication", fromId: "a", toId: "b" });
+    assert.equal(d.allow, false);
+    assert.equal(d.reason, "queue_full");
+  });
+  it("shadow, set explicitly: verdicts are counted but work is allowed", () => {
+    process.env.CONCORD_BG_GOVERNOR = "shadow";
     const db = mkDb(); addPending(db, 5);
     process.env.CONCORD_BG_MAX_PENDING = "3";
     G._resetGovernorForTest({ db });
@@ -72,7 +82,7 @@ describe("modes", () => {
     delete process.env.CONCORD_BG_GOVERNOR;
     G._resetGovernorForTest({ db: mkDb() });
     G.setGovernorMode("enforce"); assert.equal(G.governorMode(), "enforce");
-    G.setGovernorMode(null); assert.equal(G.governorMode(), "shadow");
+    G.setGovernorMode(null); assert.equal(G.governorMode(), "enforce");
     assert.throws(() => G.setGovernorMode("bogus"));
   });
 });

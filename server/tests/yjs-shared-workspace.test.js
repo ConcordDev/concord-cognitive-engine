@@ -79,7 +79,7 @@ describe("yjs-realtime — 'workspace:room' scope, Y.Array of DTU refs", () => {
 
   it("a real client's Y.Array push relays through the generic yjs:update path and lands on the server's authoritative doc — no shape-specific server code involved", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     const bob = makeFakeSocket("bob", io);
     io._connect(alice);
@@ -120,7 +120,7 @@ describe("yjs-realtime — 'workspace:room' scope, Y.Array of DTU refs", () => {
 
   it("a late joiner's yjs:sync-request bootstraps the full current Y.Array state (add-then-delete converges honestly)", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     io._connect(alice);
 
@@ -151,7 +151,7 @@ describe("yjs-realtime — 'workspace:room' scope, Y.Array of DTU refs", () => {
 
   it("presence (Awareness) for a shared workspace room works unmodified under the new scope", () => {
     const io = makeFakeIO();
-    attachYjsSync(io);
+    attachYjsSync(io, { levelFor: () => "edit" });
     const alice = makeFakeSocket("alice", io);
     const bob = makeFakeSocket("bob", io);
     io._connect(alice);

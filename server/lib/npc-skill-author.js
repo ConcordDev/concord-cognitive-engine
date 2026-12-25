@@ -23,6 +23,7 @@
 import crypto from "node:crypto";
 import logger from "../logger.js";
 import { tryUnlockEvolution, composeDeterministicEvolution, applyEvolution } from "./skill-evolution.js";
+import { DETERMINISTIC, recordMaker } from "./dtu-write-guard.js";
 
 const MILESTONE_LEVELS = [5, 25, 100];
 
@@ -147,7 +148,7 @@ export function ensureNpcAuthoredSkills(db, npc) {
                   : "skill";
 
     try {
-      db.prepare(`
+      const inserted = db.prepare(`
         INSERT OR IGNORE INTO dtus (id, type, title, creator_id, data, skill_level, total_experience, created_at)
         VALUES (?, ?, ?, ?, ?, ?, 0, unixepoch())
       `).run(
@@ -158,6 +159,10 @@ export function ensureNpcAuthoredSkills(db, npc) {
         JSON.stringify(meta),
         Math.min(level, milestone), // skill starts at the milestone level
       );
+      if (inserted.changes === 1) {
+        recordMaker(db, recipeId, DETERMINISTIC,
+          `${npc.name || npc.id}'s ${meta.element} ${profile.skill_kind.replace(/_/g, " ")}, worked out at level ${milestone}: up to ${meta.max_damage} damage within ${meta.range_m} m.`);
+      }
       touched.push({ id: recipeId, action: "authored", milestone, kind: dtuKind });
     } catch (err) {
       try { logger.debug?.("npc-skill-author", "insert_failed", { npcId: npc.id, error: err?.message }); }

@@ -135,7 +135,7 @@ function LoadCalculator() {
         </div>
       </header>
       <p className="border-b border-blue-500/10 px-4 py-1.5 text-[11px] text-zinc-400">
-        Square-foot rule of thumb (25 BTU/hr per sf) adjusted for climate, insulation and stories. Not an ACCA Manual J room-by-room calculation; use it to sanity-check equipment size.
+        Square-foot rule of thumb (25 BTU/hr per sf) adjusted for climate and insulation. Stories don&apos;t add anything, because the square footage already counts every floor. Not an ACCA Manual J room-by-room calculation; use it to sanity-check equipment size.
       </p>
 
       <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
@@ -198,8 +198,9 @@ function LoadCalculator() {
                   <div className="font-mono text-xl text-blue-200">{result.tonnageRecommended}</div>
                 </div>
                 <div className="rounded border border-blue-500/30 bg-zinc-950/40 px-3 py-2">
-                  <div className="text-[10px] uppercase tracking-wider text-zinc-400">Equipment</div>
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-400">Equipment, rough size</div>
                   <div className="font-mono text-xl text-blue-200">{result.equipmentSize}</div>
+                  <div className="text-[11px] text-amber-200">Ask for a Manual J before buying.</div>
                 </div>
               </div>
               {result.recommendation && <div className="rounded border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-[11px] text-amber-200">{result.recommendation}</div>}

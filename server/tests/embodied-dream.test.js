@@ -41,6 +41,7 @@ function setupDb(dbPath = ":memory:") {
   up109(db);
   up110(db);
   db.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, is_agent INTEGER DEFAULT 0);
     CREATE TABLE damage_events (
       id TEXT PRIMARY KEY,
       world_id TEXT,
@@ -94,6 +95,7 @@ function setupDb(dbPath = ":memory:") {
 
 function seedActivity(db, userId, opts = {}) {
   const now = Math.floor(Date.now() / 1000);
+  db.prepare("INSERT OR IGNORE INTO users (id) VALUES (?)").run(userId);
   // 3 attacks, 1 kill
   for (let i = 0; i < 3; i++) {
     db.prepare(`

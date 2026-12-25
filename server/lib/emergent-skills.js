@@ -106,6 +106,7 @@ export function ensureSkillsTable(db) {
       );
       CREATE INDEX IF NOT EXISTS idx_emergent_skills_parent ON emergent_skills(parent_id);
       CREATE INDEX IF NOT EXISTS idx_emergent_skills_origin ON emergent_skills(origin);
+      CREATE INDEX IF NOT EXISTS idx_emergent_skills_same ON emergent_skills(name, verb, origin);
     `);
   } catch { /* idempotent */ }
 }
@@ -120,6 +121,30 @@ function _persist(db, skill) {
         name=excluded.name, verb=excluded.verb, json=excluded.json
     `).run(skill.id, skill.name, skill.verb, JSON.stringify(skill), skill.provenance?.origin ?? null, skill.provenance?.parentId ?? null);
   } catch { /* persistence best-effort */ }
+}
+
+const _content = (s) => JSON.stringify([s.requires ?? {}, s.costs ?? {}, s.effects ?? []]);
+
+/**
+ * The stored skill this one repeats, or null. Two skills are the same when
+ * their name, verb, origin and parent match and they do the same thing; a
+ * different effect, cost, requirement or parent makes a different skill.
+ */
+function _findSame(db, skill) {
+  if (!db) return null;
+  try {
+    const rows = db.prepare(`
+      SELECT json FROM emergent_skills
+       WHERE name = ? AND verb = ? AND origin IS ? AND parent_id IS ?
+    `).iterate(skill.name, skill.verb, skill.provenance.origin, skill.provenance.parentId);
+    const content = _content(skill);
+    for (const r of rows) {
+      let stored = null;
+      try { stored = JSON.parse(r.json); } catch { continue; }
+      if (stored?.id && _content(stored) === content) return stored;
+    }
+  } catch { /* table may not exist yet */ }
+  return null;
 }
 
 function _load(db) {
@@ -156,6 +181,8 @@ function _validateSkill(skill) {
  * user id, etc.) and gameplayEvent (what crystallized this skill, e.g.
  * "killed a fire-breathing dragon and absorbed its breath").
  *
+ * A skill that is already stored is returned as it is, not stored again.
+ *
  * @returns {{ ok:true, skill:Skill } | { ok:false, reason:string }}
  */
 export function createSkill(db, seed) {
@@ -178,6 +205,12 @@ export function createSkill(db, seed) {
 
   const v = _validateSkill(skill);
   if (!v.ok) return { ok: false, reason: v.reason };
+
+  const same = _findSame(db, skill);
+  if (same) {
+    if (!_cache.has(same.id)) _cache.set(same.id, same);
+    return { ok: true, skill: _cache.get(same.id) };
+  }
 
   _cache.set(id, skill);
   _persist(db, skill);

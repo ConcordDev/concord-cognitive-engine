@@ -81,7 +81,7 @@ describe("CONCORD_VOICE switch", () => {
   });
 
   it("conversational prompts end with the TONE rule, for founder accounts too", () => {
-    const founder = finalizeConversationalSystemPrompt(buildConsciousPrompt({ actor: { username: "DutchGod", role: "founder" } }), "chat");
+    const founder = finalizeConversationalSystemPrompt(buildConsciousPrompt({ actor: { username: "DutchGod", role: "founder" } }), "chat", { smallTalk: true });
     assert.ok(founder.includes(CHAT_TONE_RULE));
     assert.ok(founder.indexOf(CHAT_TONE_RULE) > founder.indexOf("WHO'S WHO"));
     assert.ok(/"yo" gets a short friendly hey/.test(CHAT_TONE_RULE));

@@ -20,7 +20,7 @@
 //               full object for the UI.
 
 const MAX_PAYLOAD_BYTES = 8 * 1024;
-const PRUNE_OLDER_THAN_SECONDS = 30 * 24 * 3600; // 30 days
+const PRUNE_OLDER_THAN_SECONDS = 14 * 24 * 3600; // 14 days
 
 // One person's messages. They never belong on this shared timeline, and the
 // prune removes any that an older build wrote (the owner keeps the original).
@@ -109,12 +109,18 @@ export function stats(db, opts = {}) {
   }
 }
 
+/** Delete up to `limit` old rows, and as many of any private channel. `done` says none are left. */
 export function pruneOld(db, opts = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const cutoff = Math.floor(Date.now() / 1000) - (opts.olderThanSeconds || PRUNE_OLDER_THAN_SECONDS);
   try {
-    const r = db.prepare(`DELETE FROM event_timeline_log WHERE created_at < ? OR channel IN (${PRIVATE_CHANNELS.map(() => "?").join(",")})`).run(cutoff, ...PRIVATE_CHANNELS);
-    return { ok: true, deleted: r.changes };
+    const limit = opts.limit || 1000;
+    const old = db.prepare("DELETE FROM event_timeline_log WHERE id IN (SELECT id FROM event_timeline_log WHERE created_at < ? ORDER BY created_at LIMIT ?)").run(cutoff, limit).changes;
+    let secret = 0;
+    for (const c of PRIVATE_CHANNELS) {
+      secret += db.prepare("DELETE FROM event_timeline_log WHERE id IN (SELECT id FROM event_timeline_log WHERE channel = ? LIMIT ?)").run(c, limit).changes;
+    }
+    return { ok: true, deleted: old + secret, done: old < limit && secret < limit };
   } catch {
     return { ok: false, reason: "prune_failed" };
   }

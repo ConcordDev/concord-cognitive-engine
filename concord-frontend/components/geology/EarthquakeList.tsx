@@ -103,7 +103,7 @@ export function EarthquakeList() {
               <div className="flex flex-wrap gap-x-2 text-[10px] text-zinc-400">
                 <span>{q.time ? new Date(q.time).toLocaleString() : ''}</span>
                 <span>depth {q.depthKm?.toFixed(0)} km</span>
-                {q.tsunami && <span className="font-bold text-rose-400">⚠ tsunami flag</span>}
+                {q.tsunami && <span className="text-amber-300">Tsunami information may exist for this region. This is not a warning: <a href="https://www.tsunami.gov" target="_blank" rel="noopener noreferrer" className="underline">check tsunami.gov</a></span>}
                 {q.alert && <span className="uppercase">{q.alert}</span>}
               </div>
             </div>

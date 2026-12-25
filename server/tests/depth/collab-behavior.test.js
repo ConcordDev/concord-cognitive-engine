@@ -204,11 +204,15 @@ describe("collab — document / op-log / permission / comment CRUD (shared ctx)"
   it("setPermission → getPermissions: owner grants a user comment tier", async () => {
     const c = await lensRun("collab", "docCreate", { params: { title: "Perms", text: "z" } }, ctx);
     const id = c.result.id;
-    const set = await lensRun("collab", "setPermission", { params: { docId: id, userId: "guest-1", tier: "comment" } }, ctx);
+    const guest = `perm-guest-${Date.now()}`;
+    (await load()).STATE.db?.prepare?.(
+      "INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, 'x', datetime('now'))"
+    ).run(guest, guest, `${guest}@example.test`);
+    const set = await lensRun("collab", "setPermission", { params: { docId: id, userId: guest, tier: "comment" } }, ctx);
     assert.equal(set.ok, true);
-    assert.equal(set.result.permissions["guest-1"], "comment");
+    assert.equal(set.result.permissions[guest], "comment");
     const got = await lensRun("collab", "getPermissions", { params: { docId: id } }, ctx);
-    assert.ok(got.result.entries.some((e) => e.userId === "guest-1" && e.tier === "comment"));
+    assert.ok(got.result.entries.some((e) => e.userId === guest && e.tier === "comment"));
   });
 
   it("validation: docOp on a missing document is rejected", async () => {
@@ -221,7 +225,7 @@ describe("collab — document / op-log / permission / comment CRUD (shared ctx)"
     const c = await lensRun("collab", "docCreate", { params: { title: "Bad", text: "q" } }, ctx);
     const bad = await lensRun("collab", "setPermission", { params: { docId: c.result.id, userId: "u2", tier: "superadmin" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /tier must be view, comment, or edit/);
+    assert.match(bad.result.error, /tier must be none, view, comment, or edit/);
   });
 
   it("validation: addComment with empty text is rejected", async () => {

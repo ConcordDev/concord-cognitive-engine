@@ -955,6 +955,13 @@ export default function registerHealthcareActions(registerLensAction) {
     return bucketH(s.patients, userId).some((p) => p.id === String(personId));
   }
   globalThis._concordHouseholdPersonExists = householdPersonExists;
+  // Date of birth of someone on the caller's own list, for age warnings on
+  // medicines. Pets are left out: the human warnings aren't written for them.
+  globalThis._concordHouseholdPersonDob = (userId, personId) => {
+    const s = getHealthState(); if (!s || !personId) return null;
+    const p = bucketH(s.patients, userId).find((x) => x.id === String(personId));
+    return p && p.kind !== "pet" ? p.dob || null : null;
+  };
   function ensureSelf(s, userId) {
     let me = householdOf(s, userId).find((p) => p.kind === "self");
     if (me) return me;
@@ -1667,6 +1674,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (today.getUTCDate() < born.getUTCDate()) months--;
     if (months < 0) return { ok: true, result: { ...base, supported: false, reason: "future_dob", message: "That date of birth is in the future.", items: [] } };
     const years = Math.floor(months / 12);
+    const ageDays = Math.floor((today - born) / 86400000);
     const records = bucketH(s.immunizations, userId).filter((i) => i.patientId === person.id);
     const matches = (re) => records.filter((r) => re.test(`${r.vaccine} ${r.cvx || ""}`));
     const items = [];
@@ -1676,6 +1684,9 @@ export default function registerHealthcareActions(registerLensAction) {
         const have = matches(sr.match).length;
         const expected = sr.atMonths.filter((m) => m <= months).length;
         if (have >= sr.atMonths.length) { items.push({ id: sr.id, name: sr.name, status: "complete", have, of: sr.atMonths.length }); continue; }
+        const tooOld = sr.untilMonths != null && months >= sr.untilMonths;
+        const tooLateToStart = sr.startByDays != null && have === 0 && ageDays > sr.startByDays;
+        if (tooOld || tooLateToStart) { items.push({ id: sr.id, name: sr.name, status: "past_age", have, of: sr.atMonths.length, note: sr.pastNote }); continue; }
         if (have < expected) items.push({ id: sr.id, name: sr.name, status: "due", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
         else if (sr.atMonths[have] - months <= 6) items.push({ id: sr.id, name: sr.name, status: "coming_up", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
       }
