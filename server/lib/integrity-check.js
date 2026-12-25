@@ -216,7 +216,7 @@ function auditLineage(STATE) { return runSync(auditLineageGen(STATE, NEVER)); }
  *
  * Returns { unsynced: [{ dtuId, domain, expectedArtifactId }] }
  */
-function* auditLensSyncGen(STATE, tick) {
+function* auditLensSyncGen(STATE, tick, domainsOf = getDtuDomains) {
   const findings = {
     unsynced: [],
     ok: true,
@@ -227,7 +227,7 @@ function* auditLensSyncGen(STATE, tick) {
   if (!dtus || !lensArtifacts) return findings;
 
   for (const [id, dtu] of dtus) {
-    const domains = getDtuDomains(dtu);
+    const domains = domainsOf(dtu);
     for (const domain of domains) {
       const expectedKey = `dtu_lens_${domain}_${id}`;
       if (!lensArtifacts.has(expectedKey)) {
@@ -623,11 +623,12 @@ function fixAsymmetricFollows(STATE, issues, log) {
  *
  * @param {object} STATE     — the global Concord state object
  * @param {function|object} log — structuredLog function or logger object
- * @param {object} options   — { fix: boolean, verbose: boolean }
+ * @param {object} options   — { fix: boolean, verbose: boolean, lensDomainsOf?: (dtu) => string[] }
+ *                             lensDomainsOf: the apps a DTU still needs a copy in; default: every known domain tag
  * @returns {object}         — summary with counts of issues found and fixed
  */
 function* integrityCheckGen(STATE, log, options, tick) {
-  const { fix = false, verbose = false } = options;
+  const { fix = false, verbose = false, lensDomainsOf } = options;
   const emit = makeLog(log);
   const startMs = Date.now();
 
@@ -636,7 +637,7 @@ function* integrityCheckGen(STATE, log, options, tick) {
   // ── Run all audits ────────────────────────────────────────────────────
   const economy = auditEconomy(STATE);
   const lineage = yield* auditLineageGen(STATE, tick);
-  const lensSync = yield* auditLensSyncGen(STATE, tick);
+  const lensSync = yield* auditLensSyncGen(STATE, tick, lensDomainsOf);
   const social = auditSocial(STATE);
 
   const issuesFound = {
