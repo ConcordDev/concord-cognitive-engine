@@ -2540,7 +2540,7 @@ import { isSummaryDue, compressConversation, getSessionSummary, getSummaryText }
 import { runContextHarvest, harvestEntityState, formatEntityStateBlock } from "./lib/chat-context-pipeline.js";
 import { assembleWithTokenBudget, computeBudgetBreakdown } from "./lib/token-budget-assembler.js";
 import { applyDHTP as applyDHTPfn, getDHTPStats as getDHTPStatsFn } from "./lib/dhtp.js";
-import { createInputDTU, createOutputDTU, isConsolidationDue, consolidationCheck, isAcceleratedPromotionDue, acceleratedChatPromotion, forgeFromMessage } from "./lib/conversation-enrichment.js";
+import { createInputDTU, enrichFromReply, forgeFromMessage } from "./lib/conversation-enrichment.js";
 import { runParallelBrains, recordParallelMetrics } from "./lib/chat-parallel-brains.js";
 
 // ---- Entity Growth, Web Exploration & Hive Communication ----
@@ -30414,6 +30414,7 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         const _ckMeta = { llmUsed: !!cockpit.modelCalls, mode, source: "chat_agent", agentRoute: "cockpit", cockpit, toolCallCount: toolCalls.length, tools: toolCalls.map(t => t.tool), toolCalls };
         sess.messages.push({ role: "assistant", content: _ckReply, ts: nowISO(), meta: _ckMeta });
         _persistDeterministicTurn(_ckReply, _ckMeta);
+        if (cockpit.status === "done" && _ckMeta.llmUsed) enrichFromReply(STATE, sess, { sessionId, response: _ckReply, brain: "conscious", confidence: 0.8, userId: ctx.actor.userId }, ctx.log);
         saveStateDebounced();
         return {
           ok: !["failed", "cancelled"].includes(cockpit.status), reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: _ckMeta.llmUsed,
@@ -30500,6 +30501,15 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
           sess.messages.push({ role: "assistant", content: _agentReply, ts: nowISO(), meta: _agentMeta });
           _persistDeterministicTurn(_agentReply, _persistMeta);
           _recordChatPersonality(_agentReply, currentLens || mode);
+          // Same as the conversational path: a real answer becomes a private DTU,
+          // and a run of them becomes this chat's MEGA.
+          if (_agentOut.answered) {
+            enrichFromReply(STATE, sess, {
+              sessionId, response: _agentReply, brain: "conscious", confidence: 0.8,
+              workingSetDtuIds: [..._knowledgeDtus, ..._recallDtus, ..._formulaDtus].map((d) => d.id),
+              userId: _agentCtx.actor.userId,
+            }, ctx.log);
+          }
           saveStateDebounced();
           ctx.log("chat", "Answered through the agent tool loop", { sessionId, route: _agentRouteKind, tools: _agentMeta.tools });
           return {
@@ -32710,45 +32720,17 @@ ${_operatorV6Block}` : "";
 
   // ===== DTU ENRICHMENT: Output DTU + Consolidation Check =====
   // An outage notice is not knowledge — don't mint a DTU from it.
-  try {
-    if (!_aiUnavailable) {
-      createOutputDTU(STATE, {
-        sessionId,
-        response: finalReply,
-        entityId: null,
-        brain: llmUsed ? "conscious" : "local",
-        confidence: llmUsed ? 0.8 : 0.5,
-        workingSetDtuIds: (_pipelineHarvest?.consolidatedWorkingSet || relevant).map(d => d.id).slice(0, 20),
-        userId: ctx?.actor?.userId || null,
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // Consolidation check every 10 exchanges
-  try {
-    if (isConsolidationDue(sess)) {
-      const _consResult = consolidationCheck(STATE, sessionId);
-      if (_consResult.shouldConsolidate) {
-        ctx.log("chat_enrichment", "Session DTUs flagged for consolidation", {
-          sessionId, flaggedCount: _consResult.flaggedCount, domains: _consResult.domains,
-        });
-      }
-      sess._lastConsolidationCheck = Math.floor(sess.messages.length / 2);
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // Accelerated chat DTU promotion every 5 exchanges
-  try {
-    if (isAcceleratedPromotionDue(sess)) {
-      const _promoResult = acceleratedChatPromotion(STATE, sessionId, ctx?.actor?.userId || null);
-      if (_promoResult.promoted > 0 || _promoResult.megaCreated) {
-        ctx.log("chat_enrichment", "Accelerated chat DTU promotion", {
-          sessionId, promoted: _promoResult.promoted,
-          megaCreated: _promoResult.megaCreated, megaId: _promoResult.megaId,
-        });
-        saveStateDebounced();
-      }
-      sess._lastAcceleratedPromotionCheck = Math.floor(sess.messages.length / 2);
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+  if (!_aiUnavailable) {
+    enrichFromReply(STATE, sess, {
+      sessionId,
+      response: finalReply,
+      entityId: null,
+      brain: llmUsed ? "conscious" : "local",
+      confidence: llmUsed ? 0.8 : 0.5,
+      workingSetDtuIds: (_pipelineHarvest?.consolidatedWorkingSet || relevant).map(d => d.id).slice(0, 20),
+      userId: ctx?.actor?.userId || null,
+    }, ctx.log);
+  }
   // ===== END DTU ENRICHMENT =====
 
   // ===== REFLECTIVE LOOP + EXPERIENCE RECORDING =====

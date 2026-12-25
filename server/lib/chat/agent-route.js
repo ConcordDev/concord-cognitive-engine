@@ -727,6 +727,8 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   // A malformed [TOOL_CALL: …] the loop could not run must never be the visible reply.
   if (answer.includes("[TOOL_CALL")) answer = stripToolCalls(answer).replace(/\[TOOL_CALL:[\s\S]*$/, "").trim();
 
+  const modelAnswer = answer;
+
   // Real music the loop did not fetch: look the artist/song up on iTunes directly,
   // so "play a real song by X" never gets "ready to play below" with nothing below.
   if (route === "music" && !hasPlayable(artifacts) && REAL_MUSIC_RE.test(prompt) && !NEW_MUSIC_RE.test(prompt) && lensActions) {
@@ -769,6 +771,8 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     // invented id and nothing stored (long-chat probe 2026-10-17).
     else if (WRITE_CLAIM_RE.test(answer) && !NOTHING_SAVED_RE.test(answer)) answer = "I couldn't complete that, so nothing was created or saved. No write tool ran. Try again and I'll add it.";
   }
+  // The model's own answer, not a receipt or a "couldn't do it" written above.
+  const answered = Boolean(r?.ok && modelAnswer && answer === modelAnswer);
   // DTUs the reply may cite: the ones the loop put in its prompt plus any a
   // tool returned. Anything else is invented.
   // DTUs named in the chat memory note or the recall list are real and may be cited.
@@ -793,6 +797,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     model: r?.model || null,
     linksRemoved: r?.linksRemoved || [],
     dtuRefsRemoved: g.removed,
+    answered, // false: a receipt, a status line or a failure notice
     ...(r?.selfContinuation ? { selfContinuation: r.selfContinuation } : {}),
   };
 }
