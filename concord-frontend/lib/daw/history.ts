@@ -30,9 +30,17 @@ export function pushHistory<T>(h: History<T>, next: T, opts: { coalesceKey?: str
   return { past, present: next, future: [], lastKey: key, lastAt: now };
 }
 
-/** Replace the present without creating an undo step (e.g. applying server ids). */
-export function replacePresent<T>(h: History<T>, next: T): History<T> {
-  return { ...h, present: next };
+/**
+ * Apply a fact that is not an edit (the id the server gave the song, a recording
+ * that finished uploading) to every state, so undoing cannot take it back.
+ */
+export function replaceAll<T>(h: History<T>, fn: (p: T) => T): History<T> {
+  return { ...h, past: h.past.map(fn), present: fn(h.present), future: h.future.map(fn) };
+}
+
+/** Put steps kept from an earlier visit underneath the ones made since. */
+export function recallHistory<T>(h: History<T>, past: T[], future: T[]): History<T> {
+  return { ...h, past: [...past, ...h.past].slice(-HISTORY_LIMIT), future: h.past.length || h.future.length ? h.future : future };
 }
 
 export function undo<T>(h: History<T>): History<T> {

@@ -95,6 +95,8 @@ interface RecordingState { trackIds: string[]; beat0Time: number; startBeat: num
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
+  // A slider, tick box or button holds no words, so the shortcuts keep working after one is touched.
+  if (el instanceof HTMLInputElement && ['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(el.type)) return false;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
@@ -985,6 +987,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
         onDetectKey={() => detectClipKey(project, selClip, engine.audioMap())}
         onRename={(title) => edit((p) => ({ ...p, title }), 'title')}
         onUndo={api.undo}
+        steps={api.steps}
+        onUndoTo={api.undoTo}
         onRedo={api.redo}
         onSaveNow={saveKey}
         onVersions={() => setDialog('versions')}

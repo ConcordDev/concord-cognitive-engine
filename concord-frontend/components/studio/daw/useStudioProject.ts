@@ -8,7 +8,9 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { DAWProject } from '@/lib/daw/types';
-import { createHistory, pushHistory, undo as undoH, redo as redoH, replacePresent, canUndo, canRedo, type History } from '@/lib/daw/history';
+import { createHistory, pushHistory, undo as undoH, redo as redoH, replaceAll, recallHistory, canUndo, canRedo, type History } from '@/lib/daw/history';
+import { describeChange } from '@/lib/daw/describe-change';
+import { keepSteps, recallSteps, type Steps } from '@/lib/daw/undo-memory';
 import { Autosaver, type SaveStatus } from '@/lib/daw/persistence';
 import { studioTransport, browserLocalStore } from '@/lib/daw/studio-api';
 import { isGuestMode } from '@/lib/guest-bridge';
@@ -19,7 +21,8 @@ type Action =
   | { type: 'edit'; fn: (p: DAWProject) => DAWProject; key?: string }
   | { type: 'replace'; fn: (p: DAWProject) => DAWProject }
   | { type: 'reset'; project: DAWProject }
-  | { type: 'undo' }
+  | { type: 'recall'; steps: Steps }
+  | { type: 'undo'; times: number }
   | { type: 'redo' };
 
 function reducer(h: History<DAWProject>, a: Action): History<DAWProject> {
@@ -30,11 +33,16 @@ function reducer(h: History<DAWProject>, a: Action): History<DAWProject> {
       return pushHistory(h, { ...next, updatedAt: Date.now() }, { coalesceKey: a.key });
     }
     case 'replace':
-      return replacePresent(h, a.fn(h.present));
+      return replaceAll(h, a.fn);
     case 'reset':
       return createHistory(a.project);
-    case 'undo':
-      return undoH(h);
+    case 'recall':
+      return recallHistory(h, a.steps.past, a.steps.future);
+    case 'undo': {
+      let next = h;
+      for (let i = 0; i < a.times; i++) next = undoH(next);
+      return next;
+    }
     case 'redo':
       return redoH(h);
   }
@@ -80,6 +88,27 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Undo steps outlive the page. They are read once, before anything is written over them.
+  const historyRef = useRef(history);
+  const recalled = useRef(false);
+  useEffect(() => { historyRef.current = history; }, [history]);
+  useEffect(() => {
+    let alive = true;
+    const keep = () => { const h = historyRef.current; if (recalled.current) void keepSteps(browserLocalStore, h.present, h).catch(() => {}); };
+    void recallSteps(browserLocalStore, initial).catch(() => null).then((steps) => {
+      if (!alive || recalled.current) return;
+      recalled.current = true;
+      if (steps) dispatch({ type: 'recall', steps });
+    });
+    window.addEventListener('pagehide', keep);
+    return () => { alive = false; window.removeEventListener('pagehide', keep); keep(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(() => { if (recalled.current) void keepSteps(browserLocalStore, history.present, history).catch(() => {}); }, 1200);
+    return () => clearTimeout(t);
+  }, [history]);
+
   // Engine + autosave follow every state change (cheap: graph.sync diff-updates).
   // Pitch Correct appears in the chain only after its worklet module loads.
   useEffect(() => {
@@ -99,12 +128,19 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
   const edit = useCallback((fn: (p: DAWProject) => DAWProject, key?: string) => dispatch({ type: 'edit', fn, key }), []);
   const replace = useCallback((fn: (p: DAWProject) => DAWProject) => dispatch({ type: 'replace', fn }), []);
   const reset = useCallback((p: DAWProject) => dispatch({ type: 'reset', project: p }), []);
-  /** Replace the whole project with a server copy (version restore) and mark it saved. */
+  /** Bring back a server copy (version restore) and mark it saved. Undo returns to the song as it was. */
   const load = useCallback((p: DAWProject, rev: number) => {
     saverRef.current?.prime(p, rev);
-    dispatch({ type: 'reset', project: p });
+    dispatch({ type: 'edit', fn: () => p });
   }, []);
-  const undo = useCallback(() => dispatch({ type: 'undo' }), []);
+  const undo = useCallback(() => dispatch({ type: 'undo', times: 1 }), []);
+  /** Go back several steps at once. */
+  const undoTo = useCallback((times: number) => dispatch({ type: 'undo', times }), []);
+  /** The steps Undo would take back, latest first. */
+  const steps = useCallback((most = 30) => {
+    const all = [...history.past, history.present];
+    return all.slice(1).map((p, i) => [all[i], p] as const).slice(-most).reverse().map(([a, b]) => ({ at: b.updatedAt, text: describeChange(a, b) }));
+  }, [history]);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
   // The person asked: send at once, even while an automatic save is backing off.
   const saveNow = useCallback(() => saverRef.current?.flush({ user: true }) ?? Promise.resolve(), []);
@@ -116,10 +152,10 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
   }, [saveNow]);
 
   return useMemo(() => ({
-    project, edit, replace, reset, load, undo, redo, saveNow, saved, save,
+    project, edit, replace, reset, load, undo, undoTo, steps, redo, saveNow, saved, save,
     canUndo: canUndo(history), canRedo: canRedo(history),
     rev: () => saverRef.current?.revision ?? initialRev,
-  }), [project, edit, replace, reset, load, undo, redo, saveNow, saved, save, history, initialRev]);
+  }), [project, edit, replace, reset, load, undo, undoTo, steps, redo, saveNow, saved, save, history, initialRev]);
 }
 
 export type StudioProjectApi = ReturnType<typeof useStudioProject>;

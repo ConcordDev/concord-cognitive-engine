@@ -112,6 +112,8 @@ vi.mock('@/components/studio/daw/useStudioProject', () => ({
       },
       undo: () => h.undo(),
       redo: () => h.redo(),
+      steps: () => [],
+      undoTo: () => {},
       canUndo: true,
       canRedo: false,
       save: { status: 'saved' },

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Play, Square, Circle, Repeat, Undo2, Redo2, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, HardDrive, Loader2, AlertTriangle, History, Store,
+  Play, Square, Circle, Repeat, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, HardDrive, Loader2, AlertTriangle, History, Store,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
@@ -14,6 +14,7 @@ import type { TransportState } from '@/lib/daw/playback-engine';
 import type { ClipKeyResult } from '@/lib/daw/dsp/pitch/key-detect';
 import { KeyScaleControl } from './KeyScaleControl';
 import { RoomSwitch } from '../booth/RoomSwitch';
+import { UndoKeys, type UndoStep } from '../booth/UndoKeys';
 import type { Room } from '../booth/rooms';
 
 export interface TransportBarProps {
@@ -38,6 +39,9 @@ export interface TransportBarProps {
   onDetectKey: () => Promise<ClipKeyResult>;
   onRename: (title: string) => void;
   onUndo: () => void;
+  /** The steps Undo would take back, latest first. */
+  steps: (most?: number) => UndoStep[];
+  onUndoTo: (times: number) => void;
   onRedo: () => void;
   onSaveNow: () => void;
   onVersions: () => void;
@@ -162,11 +166,9 @@ export function TransportBar(p: TransportBarProps) {
       <SoundStatusChip />
       <span className="h-0 w-full sm:hidden" aria-hidden />
       <RoomSwitch room={p.room} onRoom={p.onRoom} />
+      <UndoKeys canUndo={p.canUndo} canRedo={p.canRedo} steps={p.steps} onUndo={p.onUndo} onUndoTo={p.onUndoTo} onRedo={p.onRedo} />
 
       <div className="order-last flex w-full items-center gap-1 overflow-x-auto sm:flex-wrap sm:justify-center sm:overflow-visible 2xl:order-none 2xl:mx-auto 2xl:w-auto 2xl:flex-nowrap">
-        <button onClick={p.onUndo} disabled={!p.canUndo} className={cn(btn, 'text-zinc-400 hover:bg-white/5 disabled:opacity-30')} title="Undo (⌘Z)" aria-label="Undo"><Undo2 className="h-4 w-4" /></button>
-        <button onClick={p.onRedo} disabled={!p.canRedo} className={cn(btn, 'text-zinc-400 hover:bg-white/5 disabled:opacity-30')} title="Redo (⇧⌘Z)" aria-label="Redo"><Redo2 className="h-4 w-4" /></button>
-        <div className="mx-1 h-6 w-px bg-white/10" />
         <button onClick={playing ? p.onStop : p.onPlay} className={cn(btn, playing ? 'bg-emerald-500/20 text-emerald-300' : 'text-zinc-200 hover:bg-white/10')} title="Play / Stop (Space)" aria-label={playing ? 'Stop' : 'Play'} data-testid="studio-play">
           {playing ? <Square className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
         </button>

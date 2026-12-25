@@ -16,6 +16,11 @@
 > - **A real song to try.** "Demons & Distractions" by Naz x Dutchy ships already
 >   taken apart (`lib/daw/demo-song.ts`), shared by the artists to learn from. A
 >   session using it can't be published or kept as somebody else's work.
+> - **Undo you can see.** A labelled Undo key sits beside the rooms on every
+>   screen size (`booth/UndoKeys`). It names the step it takes back
+>   (`lib/daw/describe-change.ts`), lists earlier steps to go back to, and keeps
+>   the last 60 on the device, so they survive leaving and reopening the song
+>   (`lib/daw/undo-memory.ts`). A song changed on another device starts fresh.
 > - **Without an account.** Everything but splitting, publishing, inviting, song sections and
 >   keeping works signed out. The session stays on the device and opens again
 >   after sign-up.
