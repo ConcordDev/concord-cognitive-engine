@@ -128,6 +128,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.blockArc — SY-C07 block frontal arc. Default OFF.</summary>
         public const string CombatBlockArc = "cf.combat.blockArc";
 
+        /// <summary>cf.combat.parry — SY-C08 parry to riposte. Default OFF.</summary>
+        public const string CombatParry = "cf.combat.parry";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -164,6 +167,7 @@ namespace Concordia.Aura
             { FeelShakeSettings, false },
             { CombatWeaponSwitch, false },
             { CombatBlockArc, false },
+            { CombatParry, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
