@@ -413,6 +413,9 @@ namespace Concordia.Aura
         /// <summary>cf.audio.reducedMotionAudit — AU-P14 Reduced-motion audit. Default OFF.</summary>
         public const string AudioReducedMotionAudit = "cf.audio.reducedMotionAudit";
 
+        /// <summary>cf.quest.stealthTraverse — AD-A08 stealth_traverse objective. Default OFF.</summary>
+        public const string QuestStealthTraverse = "cf.quest.stealthTraverse";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -544,6 +547,7 @@ namespace Concordia.Aura
             { AudioUiSounds, false },
             { AudioSubtitles, false },
             { AudioReducedMotionAudit, false },
+            { QuestStealthTraverse, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
