@@ -3308,6 +3308,7 @@ function detectWashTrading(buyerId, sellerId, req) {
 
 // A photo or a file arrives as base64. Cutting it to a length never makes it safer, only broken:
 // it saves, reports success and can't be opened again. The body limit still bounds its size.
+const FILE_WHOLE = "file-whole"; // a maxLength: prose at the usual length, file data left whole
 const isFileData = (s) => /^(?:data:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,)?[A-Za-z0-9+/]+={0,2}$/.test(s);
 
 function sanitizeString(str, options = {}) {
@@ -3321,8 +3322,9 @@ function sanitizeString(str, options = {}) {
   if (!options.keepWhitespace) result = result.replace(/\s{10,}/g, " ".repeat(10));
 
   // Limit length
-  const maxLength = options.maxLength || 10000;
-  if (result.length > maxLength && !(options.keepFiles && isFileData(result))) {
+  const filesWhole = options.maxLength === FILE_WHOLE;
+  const maxLength = (!filesWhole && options.maxLength) || 10000;
+  if (result.length > maxLength && !(filesWhole && isFileData(result))) {
     result = result.slice(0, maxLength);
   }
 
@@ -3406,7 +3408,7 @@ function sanitizationMiddleware(req, res, next) {
   } else if (req.body && typeof req.body === "object") {
     const reqPath = req.path || req.originalUrl || "";
     const override = SANITIZE_MAXLEN_OVERRIDES.find((o) => reqPath.startsWith(o.prefix));
-    let maxLength = override ? override.maxLength : undefined;
+    let maxLength = override ? override.maxLength : reqPath === "/api/lens/run" ? FILE_WHOLE : undefined;
     // FIX-neuro-007: one lens action legitimately carries a large text
     // blob as DATA, not prose — the neuro recording import posts the
     // whole CSV as params.text through /api/lens/run, and the default
@@ -3433,7 +3435,7 @@ function sanitizationMiddleware(req, res, next) {
       && (req.body.action || req.body.name) === "record-run") {
       maxLength = 5_000_000;
     }
-    req.body = sanitizeObject(req.body, { ...(maxLength ? { maxLength } : {}), keepFiles: reqPath === "/api/lens/run" });
+    req.body = sanitizeObject(req.body, maxLength ? { maxLength } : {});
   }
 
   // Sanitize query params
