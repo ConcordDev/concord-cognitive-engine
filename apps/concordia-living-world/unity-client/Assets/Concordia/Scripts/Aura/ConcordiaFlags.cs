@@ -56,6 +56,9 @@ namespace Concordia.Aura
         /// purchases are record-only while money is off.</summary>
         public const string EconStores = "cf.econ.stores";
 
+        /// <summary>cf.mmo.hud — MU-M01 connection status HUD. Default OFF.</summary>
+        public const string MmoHud = "cf.mmo.hud";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -68,6 +71,7 @@ namespace Concordia.Aura
             { SavePlayerState, false },
             { EconVendors, false },
             { EconStores, false },
+            { MmoHud, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

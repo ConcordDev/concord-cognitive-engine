@@ -242,6 +242,25 @@ namespace Concordia
             if (_mode == HudMode.Scheme && !(_liveFilm && _announceT > 0f)) PlotBar(w, h);
             Hints(w, h);
             AutosaveIndicator(w, h);
+            ConnectionIndicator(w, h);
+        }
+
+        bool _everConnected;
+
+        // MU-M01: connection status, behind cf.mmo.hud (default off =
+        // draws nothing). State derives from ConcordClient's real
+        // socket/hello state; no latency figure is invented.
+        void ConnectionIndicator(float w, float h)
+        {
+            if (!Aura.ConnectionHud.Enabled) return;
+            var c = ConcordClient.Live;
+            bool open = c != null && c.Connected;
+            bool ready = c != null && c.Ready;
+            if (ready) _everConnected = true;
+            var state = Aura.ConnectionHud.Derive(open, ready, _everConnected);
+            string text = Aura.ConnectionHud.Label(
+                state, c != null ? c.WorldId : null, ConcordClient.LastReason);
+            GUI.Label(new Rect(12f, h - 34f, 320f, 24f), text);
         }
 
         // P0-25: autosave indicator. Static text under reduced

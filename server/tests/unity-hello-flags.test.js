@@ -26,6 +26,7 @@ const EXPECTED_FLAGS = {
   "cf.save.playerState": false,
   "cf.econ.vendors": false,
   "cf.econ.stores": false,
+  "cf.mmo.hud": false,
 };
 
 const stubDeps = {
