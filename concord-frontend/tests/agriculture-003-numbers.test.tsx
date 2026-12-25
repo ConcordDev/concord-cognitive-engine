@@ -65,6 +65,16 @@ describe('agriculture record numbers (FIX-agriculture-003)', () => {
     expect(stores.created).toHaveLength(0);
   });
 
+  it('soil pH 15 speaks instead of saving an impossible soil', async () => {
+    const dialog = openDialog('fields', 'New Field');
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'QA-AG-PH15' } });
+    fireEvent.change(within(dialog).getByLabelText('pH Level'), { target: { value: '15' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
+    expect(screen.queryByRole('alert')?.textContent).toMatch(/Soil pH must be between 3 and 10/);
+    expect(stores.created).toHaveLength(0);
+  });
+
   it('harvest quantity -5 and price -2 speak instead of creating with no message', async () => {
     const dialog = openDialog('harvest', 'New Harvest');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'QA-AG003-HARVEST' } });
