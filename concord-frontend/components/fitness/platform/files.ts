@@ -3,6 +3,7 @@
  * only the numbers a person keeps are sent, never the file.
  */
 import type { SetKind } from './say';
+import { readTags, type Tag } from './tags';
 
 export interface Point { lat: number; lon: number; ele?: number | null; t?: number | null; hr?: number | null }
 export interface FileActivity { name: string | null; kind: string; start: string | null; points: Point[]; km: number | null; secs: number | null; avgHr: number | null; maxHr: number | null; climbM: number | null }
@@ -12,20 +13,20 @@ const n = (v: string | null | undefined) => { const x = Number(v); return v != n
 /** A long ride at a point a second is thinned, evenly, to what the server keeps anyway. */
 const thin = (p: Point[], most = 12_000) => { const step = Math.ceil(p.length / most); return step > 1 ? p.filter((_, i) => i % step === 0 || i === p.length - 1) : p; };
 
-function xml(text: string) { const d = new DOMParser().parseFromString(text, 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('That file is damaged. Export it again and try once more.'); return d; }
-const kid = (e: Element | null | undefined, name: string) => { for (const c of Array.from(e?.getElementsByTagName('*') || [])) if (c.localName === name) return c.textContent?.trim() || null; return null; };
+const all = (e: Tag | null | undefined, name?: string): Tag[] => (e?.kids || []).flatMap((c) => [...(!name || c.name === name ? [c] : []), ...all(c, name)]);
+const own = (e: Tag | null | undefined, name: string) => e?.kids.find((c) => c.name === name)?.text.trim() || null;
+const kid = (e: Tag | null | undefined, name: string) => all(e, name)[0]?.text.trim() || null;
 export function readGpx(text: string): FileActivity {
-  const d = xml(text), all = Array.from(d.getElementsByTagName('*')), pts = all.filter((e) => e.localName === 'trkpt' || e.localName === 'rtept'), trk = all.find((e) => e.localName === 'trk');
-  const direct = (name: string) => Array.from(trk?.children || []).find((e) => e.localName === name)?.textContent?.trim() || null;
-  const points = pts.map((e) => { const t = Date.parse(kid(e, 'time') || ''); return { lat: Number(e.getAttribute('lat')), lon: Number(e.getAttribute('lon')), ele: n(kid(e, 'ele')), t: Number.isFinite(t) ? t : null, hr: n(kid(e, 'hr')) }; });
-  const first = points.find((p) => p.t)?.t; return { name: direct('name'), kind: sportOf(direct('type')) || sportOf(direct('name')) || 'run', start: first ? new Date(first).toISOString() : null, points: thin(points), km: null, secs: null, avgHr: null, maxHr: null, climbM: null };
+  const file = all(readTags(text)), pts = file.filter((e) => e.name === 'trkpt' || e.name === 'rtept'), trk = file.find((e) => e.name === 'trk');
+  const points = pts.map((e) => { const t = Date.parse(kid(e, 'time') || ''); return { lat: Number(e.at.lat), lon: Number(e.at.lon), ele: n(kid(e, 'ele')), t: Number.isFinite(t) ? t : null, hr: n(kid(e, 'hr')) }; });
+  const first = points.find((p) => p.t)?.t; return { name: own(trk, 'name'), kind: sportOf(own(trk, 'type')) || sportOf(own(trk, 'name')) || 'run', start: first ? new Date(first).toISOString() : null, points: thin(points), km: null, secs: null, avgHr: null, maxHr: null, climbM: null };
 }
 export function readTcx(text: string): FileActivity {
-  const d = xml(text), all = Array.from(d.getElementsByTagName('*')), act = all.find((e) => e.localName === 'Activity') || all.find((e) => e.localName === 'Course'), laps = all.filter((e) => e.localName === 'Lap'); if (!act) throw new Error('There is no activity in that file.');
-  const own = (lap: Element, name: string) => n(Array.from(lap.children).find((e) => e.localName === name)?.textContent), sum = (name: string) => laps.reduce((t, l) => t + (own(l, name) || 0), 0);
-  const raw = all.filter((e) => e.localName === 'Trackpoint'), hrs: number[] = [], points: Point[] = []; let first: number | null = null;
-  for (const e of raw) { const t = Date.parse(kid(e, 'Time') || ''), lat = n(kid(e, 'LatitudeDegrees')), lon = n(kid(e, 'LongitudeDegrees')), beat = Array.from(e.children).find((c) => c.localName === 'HeartRateBpm'), hr = n(beat && kid(beat, 'Value')); if (Number.isFinite(t)) first ??= t; if (hr) hrs.push(hr); if (lat !== null && lon !== null) points.push({ lat, lon, ele: n(kid(e, 'AltitudeMeters')), t: Number.isFinite(t) ? t : null, hr }); }
-  return { name: null, kind: sportOf(act.getAttribute('Sport')) || 'workout', start: first ? new Date(first).toISOString() : null, points: thin(points), km: sum('DistanceMeters') / 1000 || null, secs: Math.round(sum('TotalTimeSeconds')) || null, avgHr: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null, maxHr: hrs.length ? Math.max(...hrs) : null, climbM: null };
+  const file = all(readTags(text)), act = file.find((e) => e.name === 'Activity') || file.find((e) => e.name === 'Course'), laps = file.filter((e) => e.name === 'Lap'); if (!act) throw new Error('There is no activity in that file.');
+  const sum = (name: string) => laps.reduce((t, l) => t + (n(own(l, name)) || 0), 0);
+  const raw = file.filter((e) => e.name === 'Trackpoint'), hrs: number[] = [], points: Point[] = []; let first: number | null = null;
+  for (const e of raw) { const t = Date.parse(kid(e, 'Time') || ''), lat = n(kid(e, 'LatitudeDegrees')), lon = n(kid(e, 'LongitudeDegrees')), beat = e.kids.find((c) => c.name === 'HeartRateBpm'), hr = n(beat && kid(beat, 'Value')); if (Number.isFinite(t)) first ??= t; if (hr) hrs.push(hr); if (lat !== null && lon !== null) points.push({ lat, lon, ele: n(kid(e, 'AltitudeMeters')), t: Number.isFinite(t) ? t : null, hr }); }
+  return { name: null, kind: sportOf(act.at.Sport) || 'workout', start: first ? new Date(first).toISOString() : null, points: thin(points), km: sum('DistanceMeters') / 1000 || null, secs: Math.round(sum('TotalTimeSeconds')) || null, avgHr: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null, maxHr: hrs.length ? Math.max(...hrs) : null, climbM: null };
 }
 
 const FIT_START = Date.UTC(1989, 11, 31), DEGREES = 180 / 2 ** 31;
