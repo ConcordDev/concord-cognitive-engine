@@ -329,6 +329,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.zones — CP-W06 Hub zones. Default OFF.</summary>
         public const string HubZones = "cf.hub.zones";
 
+        /// <summary>cf.hub.towns — CP-W07 Hub towns (4) with district roles. Default OFF.</summary>
+        public const string HubTowns = "cf.hub.towns";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -432,6 +435,7 @@ namespace Concordia.Aura
             { HubAcademyObservatory, false },
             { HubIndustrialDistricts, false },
             { HubZones, false },
+            { HubTowns, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

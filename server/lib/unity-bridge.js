@@ -152,6 +152,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.academyObservatory': false, // CP-W04 Academy + observatory districts
   'cf.hub.industrialDistricts': false, // CP-W05 Industrial + riverside + landing + forge + Creative bench
   'cf.hub.zones': false, // CP-W06 Hub zones
+  'cf.hub.towns': false, // CP-W07 Hub towns (4) with district roles
 });
 
 const FLAG_ENV = Object.freeze({
@@ -256,6 +257,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.academyObservatory': 'CONCORDIA_FF_HUB_ACADEMY_OBSERVATORY',
   'cf.hub.industrialDistricts': 'CONCORDIA_FF_HUB_INDUSTRIAL_DISTRICTS',
   'cf.hub.zones': 'CONCORDIA_FF_HUB_ZONES',
+  'cf.hub.towns': 'CONCORDIA_FF_HUB_TOWNS',
 });
 
 /**
