@@ -30167,7 +30167,8 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
     const _currentVec = STATE.styleVectors.get(sessionId);
     if (!_currentVec || _currentVec.exchanges === 0) {
       for (const [, dtu] of STATE.dtus) {
-        if (dtu.tier === 'mega' && dtu.machine?.kind === 'chat_mega' && dtu.machine?.styleVector) {
+        // This person's own chats only: their style, never someone else's.
+        if (dtu.tier === 'mega' && dtu.machine?.kind === 'chat_mega' && dtu.machine?.styleVector && ctx?.actor?.userId && dtu.machine.userId === ctx.actor.userId) {
           const inherited = normalizeStyleVector({ ...dtu.machine.styleVector });
           STATE.styleVectors.set(sessionId, inherited);
           styleVec = inherited;
@@ -61149,12 +61150,16 @@ function initChatSocketHandlers(io) {
               // path for deep retrieval is discovery.search, not this loop.
               const _scanMax = Number(process.env.CONCORD_CHAT_DTU_SCAN_MAX || 5000);
               let _scanned = 0;
-              for (const [, dtu] of STATE.dtus) {
+              // Some DTUs hold an object as content (mesh beacons); one of those
+              // used to throw here and leave the answer with no knowledge at all.
+              const _text = (v) => (typeof v === 'string' ? v : '');
+              // Only what this person may read: their own DTUs and public ones.
+              for (const dtu of userVisibleDTUs(socket.data?.userId || null)) {
                 if (relevantDtus.length >= 15) break;
                 if (++_scanned > _scanMax) break;
-                const title = (dtu.title || '').toLowerCase();
-                const content = (dtu.content || '').toLowerCase();
-                const tags = (dtu.tags || []).join(' ').toLowerCase();
+                const title = _text(dtu.title).toLowerCase();
+                const content = _text(dtu.content).toLowerCase();
+                const tags = (Array.isArray(dtu.tags) ? dtu.tags : []).join(' ').toLowerCase();
                 // Simple keyword overlap scoring
                 const words = userMsg.split(/\s+/).filter(w => w.length > 3);
                 const matchScore = words.filter(w => title.includes(w) || content.includes(w) || tags.includes(w)).length;
@@ -61164,7 +61169,7 @@ function initChatSocketHandlers(io) {
               if (relevantDtus.length > 0) {
                 _streamDtuContext = '\n\nRelevant knowledge from your substrate:\n' +
                   relevantDtus.slice(0, 10).map(({ dtu }) =>
-                    `- ${dtu.title}: ${(dtu.content || dtu.human?.summary || '').slice(0, 200)}`
+                    `- ${dtu.title}: ${(_text(dtu.content) || _text(dtu.human?.summary)).slice(0, 200)}`
                   ).join('\n');
               }
             } catch (_e) { /* context building is best-effort */ }
