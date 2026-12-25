@@ -1686,7 +1686,8 @@ export default function registerMathActions(registerLensAction) {
     if (!q.includes("drain") || !q.includes("slope")) return null;
     const size = Number((q.match(/(\d+(?:\.\d+)?)\s*(?:inch|in\b|")/) || [])[1]);
     if (!Number.isFinite(size) || size <= 0) return null;
-    const slopePerFoot = size <= 2 ? 0.25 : size <= 3 ? 0.1875 : 0.125;
+    // IPC Table 704.1: ≤2½" 1/4"/ft, 3"–6" 1/8"/ft, ≥8" 1/16"/ft.
+    const slopePerFoot = size <= 2.5 ? 0.25 : size <= 6 ? 0.125 : 0.0625;
     return {
       kind: "drain-slope",
       answer: `${slopePerFoot} inches per foot`,
