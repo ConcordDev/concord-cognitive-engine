@@ -371,6 +371,9 @@ namespace Concordia.Aura
         /// <summary>cf.economy.worldMarketScreen — CI-G15 World market screen (Sparks). Default OFF.</summary>
         public const string EconomyWorldMarketScreen = "cf.economy.worldMarketScreen";
 
+        /// <summary>cf.economy.dualWalletHud — CI-G16 Dual wallet HUD. Default OFF.</summary>
+        public const string EconomyDualWalletHud = "cf.economy.dualWalletHud";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -488,6 +491,7 @@ namespace Concordia.Aura
             { EconomyWorldMarketSparks, false },
             { EconomyServicesSparks, false },
             { EconomyWorldMarketScreen, false },
+            { EconomyDualWalletHud, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
