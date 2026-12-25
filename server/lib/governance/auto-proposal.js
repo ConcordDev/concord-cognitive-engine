@@ -16,6 +16,7 @@
 // approving one spends nothing, deploys nothing and changes no code.
 
 import crypto from "node:crypto";
+import { DETERMINISTIC, recordMaker } from "../dtu-write-guard.js";
 
 const PROPOSAL_KIND_DEFAULTS = {
   invariant_violation:    { severity: "critical", quorum: 5,  duration_ms: 1000 * 60 * 60 * 24 * 3 },
@@ -165,6 +166,7 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
           JSON.stringify({ proposal, evidence }),
           proposal.created_at, proposal.created_at,
         );
+        recordMaker(db, dtuId, DETERMINISTIC, proposal.body || proposal.title);
       }
     } catch (_e) { /* DTU logging best-effort — schema may not have kind column */ }
   }

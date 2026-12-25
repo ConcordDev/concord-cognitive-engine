@@ -3,6 +3,7 @@
 // Replaces the old fixed-multiplier approach.
 
 import crypto from "crypto";
+import { DETERMINISTIC, modelMaker, recordMaker } from "./dtu-write-guard.js";
 
 /**
  * World resistance config shape:
@@ -106,7 +107,9 @@ export async function teachSkillToPlayer(teacherId, studentId, skillDtuId, world
   const teacherSkill = db.prepare("SELECT * FROM dtus WHERE id = ?").get(skillDtuId);
   if (!teacherSkill) throw Object.assign(new Error("Skill not found"), { status: 404 });
 
-  let adaptedContent = teacherSkill.content;
+  // Skills written by generators keep their content in `data`.
+  let adaptedContent = teacherSkill.content || teacherSkill.data;
+  let maker = DETERMINISTIC; // a plain copy unless a brain adapts it
 
   // Ask subconscious brain to translate the skill to the student's context
   try {
@@ -118,7 +121,7 @@ export async function teachSkillToPlayer(teacherId, studentId, skillDtuId, world
     const prompt = `A skill is being taught to a new student in world "${worldContext.worldName || worldContext.worldId}".
 
 Original skill:
-${teacherSkill.content}
+${adaptedContent}
 
 Teacher ID: ${teacherId}
 Student ID: ${studentId}
@@ -131,7 +134,10 @@ Return a JSON object with the adapted skill content for the student, preserving 
     const match = raw.match(/\{[\s\S]*\}/);
     if (match) {
       const parsed = JSON.parse(match[0]);
-      if (parsed.content) adaptedContent = JSON.stringify(parsed.content);
+      if (String(parsed.content?.description || "").trim()) {
+        adaptedContent = JSON.stringify(parsed.content);
+        maker = modelMaker(handle.model);
+      }
     }
   } catch (_e) {
     // use original content if brain unavailable
@@ -151,6 +157,7 @@ Return a JSON object with the adapted skill content for the student, preserving 
     worldContext.worldId || "concordia-hub",
     JSON.stringify([skillDtuId, ...existingLineage]),
   );
+  recordMaker(db, newId, maker);
 
   // Award teaching XP to teacher's skill
   try {

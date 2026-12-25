@@ -2,6 +2,7 @@
 // Skill evolution, mixing, and hybrid creation via subconscious brain.
 
 import crypto from "crypto";
+import { DETERMINISTIC, modelMaker, recordMaker } from "./dtu-write-guard.js";
 
 /**
  * Detect when an actor uses 2+ skills together and evaluate hybrid potential.
@@ -97,6 +98,7 @@ Return JSON only:
  */
 export async function createHybridCandidate(actor, parentSkills, evaluation, context, db, selectBrain) {
   let hybridSpec;
+  let maker = DETERMINISTIC; // the plain "A+B" fallback unless a brain names it
 
   try {
     const { handle } = await selectBrain("subconscious", {
@@ -123,7 +125,11 @@ Return JSON only:
 
     const raw   = await handle.generate(prompt);
     const match = raw.match(/\{[\s\S]*\}/);
-    if (match) hybridSpec = JSON.parse(match[0]);
+    const parsed = match ? JSON.parse(match[0]) : null;
+    if (String(parsed?.title || "").trim() && String(parsed?.content?.description || "").trim()) {
+      hybridSpec = parsed;
+      maker = modelMaker(handle.model);
+    }
   } catch {
     // fallback spec
   }
@@ -156,6 +162,7 @@ Return JSON only:
     context.worldId || "concordia-hub",
     JSON.stringify(parentSkills.map(s => s.id)),
   );
+  recordMaker(db, newId, maker);
 
   // Award hybrid_contribution XP to each parent
   try {

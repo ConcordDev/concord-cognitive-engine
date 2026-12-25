@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import { DRIVE_KINDS } from "./ecosystem/drives.js";
 import { birthTemperament } from "./ecosystem/temperament.js";
 import { deployResident } from "./ai-residents.js";
+import { DETERMINISTIC, recordMaker } from "./dtu-write-guard.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, Number(x) || 0));
 
@@ -68,6 +69,7 @@ function mintIdentityDtu(db, { agentId, name, values, worldId, userId }) {
       INSERT INTO dtus (id, creator_id, world_id, type, title, data, created_at)
       VALUES (?, ?, ?, 'agent_identity', ?, ?, unixepoch())
     `).run(dtuId, userId || agentId, worldId || null, `Self of ${name}`, JSON.stringify(data));
+    recordMaker(db, dtuId, DETERMINISTIC, data.human);
     return dtuId;
   } catch {
     return null; // dtus schema mismatch / minimal build — identity row still valid

@@ -17,6 +17,7 @@
 
 import crypto from "node:crypto";
 import { npcNameFromRow } from "./npc-name.js";
+import { DETERMINISTIC, recordMaker } from "./dtu-write-guard.js";
 
 const MIN_GRUDGES = 10;
 const MIN_SCHEMES = 5;
@@ -128,6 +129,7 @@ export async function tryComposeForNpc(db, npcId) {
       INSERT INTO dtus (id, type, title, creator_id, data, skill_level, total_experience, created_at)
       VALUES (?, 'npc_autobiography', ?, ?, ?, 1, 0, unixepoch())
     `).run(dtuId, `Life of ${npc.name || npcId}, vol. ${decision.generation}`, "system", JSON.stringify({ ...meta, body: prose }));
+    recordMaker(db, dtuId, DETERMINISTIC, prose);
     db.prepare(`
       INSERT INTO npc_autobiography_dtus (npc_id, generation, dtu_id, composer)
       VALUES (?, ?, ?, 'deterministic')
