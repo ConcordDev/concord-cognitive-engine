@@ -35132,7 +35132,7 @@ import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as 
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 
 // Background governor (creation + execution admission for non-user-facing
-// work). Shadow mode by default; CONCORD_BG_GOVERNOR=0 or the kill file
+// work). Enforces by default; CONCORD_BG_GOVERNOR=0 or the kill file
 // (~/concord/bg-governor.KILL) stops all background work.
 try {
   startBackgroundGovernor({ db: STATE?.db || globalThis._concordDB || null, log: (level, event, data) => structuredLog(level, event, data) });
