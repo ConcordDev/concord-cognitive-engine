@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Concord",
   "short_name": "Concord",
-  "description": "A platform to create and build: music Studio, engineering, art, and games.",
+  "description": "Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

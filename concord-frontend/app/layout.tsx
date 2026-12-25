@@ -73,13 +73,12 @@ const sourceSerif = Source_Serif_4({
 
 const siteMetadata: Metadata = {
   title: {
-    default: 'Concord — A place to create, sell, and trade',
+    default: 'Concord — Everything you need. Bring your agent.',
     template: '%s | Concord OS',
   },
   description:
-    'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
+    'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
   keywords: [
-    'create sell and trade',
     'creators',
     'verifiable AI',
     'engineering calculations',
@@ -105,23 +104,23 @@ const siteMetadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: 'Concord OS',
-    title: 'Concord — A place to create, sell, and trade',
+    title: 'Concord — Everything you need. Bring your agent.',
     description:
-      'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
+      'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
     images: [
       {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Concord — A place to create, sell, and trade',
+        alt: 'Concord — Everything you need. Bring your agent.',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Concord — A place to create, sell, and trade',
+    title: 'Concord — Everything you need. Bring your agent.',
     description:
-      'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
+      'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
     images: ['/og-image.png'],
   },
   robots: {

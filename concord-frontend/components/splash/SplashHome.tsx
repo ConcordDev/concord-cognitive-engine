@@ -44,7 +44,7 @@ export function SplashHome({ quote }: SplashHomeProps) {
         </div>
       </div>
       <section className={styles.purpose} aria-labelledby="splash-purpose-title">
-        <h2 id="splash-purpose-title">A place to create, sell, and trade — built for everyone.</h2>
+        <h2 id="splash-purpose-title">Everything you need. Bring your agent.</h2>
         <p className={styles.why}>
           Make music, art, podcasts, writing, and software. Your work stays yours.
         </p>
