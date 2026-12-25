@@ -245,7 +245,7 @@ namespace Concordia.Aura
         /// recorded, never applied to hp (P0-14 divergence, Ramaj
         /// call) — CombatLine says exactly that.</summary>
         public static async Task<ConcordiaSystemClient.Result> CombatStrike(
-            string swingId, string targetId)
+            string swingId, string targetId, string attackerId, float damage)
         {
             var begin = await ConcordiaSystemClient.Invoke(
                 "swing-registry", "begin", ConcordiaFlags.CombatOneHitPerSwing,
@@ -263,14 +263,28 @@ namespace Concordia.Aura
             CombatLine = accepted
                 ? "swing hit accepted: " + targetId + " (one per swing)"
                 : "swing hit refused: " + (hit.Ok ? Str(hit.Raw, "reason") : hit.Reason);
-            var ack = await ConcordiaSystemClient.Invoke(
-                "combat-events", "consume", ConcordiaFlags.CombatEventConsumer,
-                "{\"kind\":\"npc:attack:ack\",\"payload\":{\"swingId\":\""
-                + Esc(swingId) + "\",\"targetId\":\"" + Esc(targetId)
-                + "\",\"accepted\":" + (accepted ? "true" : "false") + "}}");
-            CombatLine += ack.Ok
-                ? " · ack recorded, not applied (P0-14)"
-                : " · ack record refused: " + ack.Reason;
+            // Pass 4 (RE-AUDIT-3): server consumer contract is
+            // combat:hit/kill + npc:attack (concordia-combat-events.js);
+            // the old npc:attack:ack kind refused unconsumed-event on
+            // every strike. Send the consumed kind with the real
+            // strike fields; ack records applied:false, never hp.
+            if (accepted)
+            {
+                var ack = await ConcordiaSystemClient.Invoke(
+                    "combat-events", "consume", ConcordiaFlags.CombatEventConsumer,
+                    "{\"kind\":\"combat:hit\",\"payload\":{\"eventId\":\""
+                    + Esc(swingId) + "\",\"attackerId\":\""
+                    + Esc(string.IsNullOrEmpty(attackerId)
+                        ? "unity-local-guest" : attackerId)
+                    + "\",\"victimId\":\"" + Esc(targetId)
+                    + "\",\"damage\":" + F(Mathf.Max(0f, damage))
+                    + ",\"swingId\":\"" + Esc(swingId)
+                    + "\",\"accepted\":true}}");
+                CombatLine += ack.Ok
+                    ? " · ack recorded, not applied (P0-14)"
+                    : " · ack record refused: " + ack.Reason;
+            }
+            else CombatLine += " · ack not recorded (hit not accepted)";
             return hit;
         }
 

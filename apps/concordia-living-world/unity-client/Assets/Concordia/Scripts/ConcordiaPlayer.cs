@@ -745,7 +745,9 @@ namespace Concordia
             // CombatLine); hp resolution below is untouched.
             if (Aura.ConcordiaSystemClient.MasterOn)
                 _ = Aura.ConcordiaSystemConsumers.CombatStrike(
-                    System.Guid.NewGuid().ToString("N"), dummy.name);
+                    System.Guid.NewGuid().ToString("N"), dummy.name,
+                    ConcordClient.Live != null ? ConcordClient.Live.UserId : "",
+                    dmg);
             var client = ConcordClient.Live;
             var boss = dummy.GetComponent<WorldBoss>() ?? dummy.GetComponentInParent<WorldBoss>();
             if (boss != null && client && client.Connected && !string.IsNullOrEmpty(client.DungeonInstanceId))
