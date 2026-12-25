@@ -72,6 +72,7 @@ const EXPECTED_FLAGS = {
   "cf.gear.inventoryModel": false, // SY-G01
   "cf.gear.equipmentSlots": false, // SY-G03
   "cf.gear.tooltips": false, // SY-G04
+  "cf.gear.inventorySync": false, // SY-G06
 };
 
 const stubDeps = {

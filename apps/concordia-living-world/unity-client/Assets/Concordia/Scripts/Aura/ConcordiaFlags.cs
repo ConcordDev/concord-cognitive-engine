@@ -191,6 +191,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.tooltips — SY-G04 tooltips + affixes. Default OFF.</summary>
         public const string GearTooltips = "cf.gear.tooltips";
 
+        /// <summary>cf.gear.inventorySync — SY-G06 server inventory sync. Default OFF.</summary>
+        public const string GearInventorySync = "cf.gear.inventorySync";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -248,6 +251,7 @@ namespace Concordia.Aura
             { GearInventoryModel, false },
             { GearEquipmentSlots, false },
             { GearTooltips, false },
+            { GearInventorySync, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

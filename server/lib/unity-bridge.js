@@ -106,6 +106,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.inventoryModel': false, // SY-G01 inventory model
   'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
   'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
+  'cf.gear.inventorySync': false, // SY-G06 server inventory sync
 });
 
 const FLAG_ENV = Object.freeze({
@@ -164,6 +165,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
   'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
   'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',
+  'cf.gear.inventorySync': 'CONCORDIA_FF_GEAR_INVENTORY_SYNC',
 });
 
 /**
