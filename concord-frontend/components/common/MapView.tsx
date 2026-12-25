@@ -14,6 +14,8 @@ export interface MapMarker {
   lng: number;
   label: string;
   popup?: string;
+  /** A word or number to show in place of the default pin, such as the day it belongs to. */
+  pin?: string;
 }
 
 export interface MapViewProps {
@@ -24,18 +26,28 @@ export interface MapViewProps {
    * stop sequence) — separate from `markers` so callers can show both the
    * pins and the path between them without duplicating point data. */
   route?: Array<{ lat: number; lng: number }>;
+  /** Colour of the route line and the pins. */
+  accent?: string;
   className?: string;
   onMarkerClick?: (marker: MapMarker) => void;
 }
 
+const PLAIN = '#22d3ee';
 const ROUTE_SOURCE_ID = 'concord-route-line';
 const ROUTE_LAYER_ID = 'concord-route-line-layer';
+
+function pinElement(text: string, accent: string) {
+  const el = document.createElement('div');
+  el.innerHTML = `<svg width="30" height="38" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C9 27 2 22 2 14a13 13 0 0 1 26 0c0 8-7 13-13 23z" fill="${esc(accent)}" stroke="#fff" stroke-width="2"/><text x="15" y="19" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="inherit">${esc(text)}</text></svg>`;
+  return el;
+}
 
 export default function MapView({
   center = [20, 0],
   zoom = 2,
   markers = [],
   route = [],
+  accent = PLAIN,
   className = '',
   onMarkerClick,
 }: MapViewProps) {
@@ -88,7 +100,7 @@ export default function MapView({
               m.popup ? `<p style="margin-top:4px">${esc(m.popup)}</p>` : ''
             }</div>`,
           );
-        const marker = new maplibregl.Marker().setLngLat(toLngLat([m.lat, m.lng])).setPopup(popup).addTo(map);
+        const marker = new maplibregl.Marker(m.pin ? { element: pinElement(m.pin, accent), anchor: 'bottom' } : accent === PLAIN ? undefined : { color: accent }).setLngLat(toLngLat([m.lat, m.lng])).setPopup(popup).addTo(map);
         // MapLibre names every marker element "Map marker" by default;
         // give it the marker's own label so assistive tech can tell
         // places apart (FIX-atlas-007).
@@ -122,7 +134,7 @@ export default function MapView({
 
     if (map.isStyleLoaded()) apply();
     else map.once('load', apply);
-  }, [markers, route]);
+  }, [markers, route, accent]);
 
   // Draw (or clear) the real route line separately from markers — a
   // GeoJSON LineString source/layer rather than per-marker DOM elements,
@@ -160,14 +172,14 @@ export default function MapView({
           type: 'line',
           source: ROUTE_SOURCE_ID,
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#22d3ee', 'line-width': 3, 'line-opacity': 0.85, 'line-dasharray': [2, 1] },
+          paint: { 'line-color': accent, 'line-width': 3, 'line-opacity': 0.85, 'line-dasharray': [2, 1] },
         });
       }
     };
 
     if (map.isStyleLoaded()) apply();
     else map.once('load', apply);
-  }, [route]);
+  }, [route, accent]);
 
   return (
     <div className={`rounded-lg overflow-hidden border border-white/10 ${className}`} style={{ minHeight: 320 }}>

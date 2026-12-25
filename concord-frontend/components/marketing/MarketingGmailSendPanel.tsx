@@ -13,8 +13,8 @@
  * Gmail `messages/send` call through the CALLING USER's own connected
  * inbox — one API call per recipient, capped low.
  *
- * Honesty contract (mirrors GmailSyncPanel, the travel lens's Gmail
- * surface): a not-connected account never renders as "0 sent" — it
+ * Honesty contract (the same as Travel's Gmail
+ * search): a not-connected account never renders as "0 sent" — it
  * renders the same Connect-Gmail affordance, driven by the macro's
  * `gmail_not_connected` reason code. A recipient is only ever shown as
  * "Sent" when the backend reports a real Gmail 2xx; a rejected recipient

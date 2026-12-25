@@ -1967,7 +1967,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     id: 'travel',
     name: 'Travel',
     icon: Compass,
-    description: 'Trip planning & travel management',
+    description: 'Every booking, day and paper for a trip, in one trunk',
     category: 'superlens',
     showInSidebar: false,
     showInCommandPalette: true,

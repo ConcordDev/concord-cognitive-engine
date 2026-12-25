@@ -71,7 +71,7 @@ export const SHELF: readonly ShelfApp[] = [
   { n: 26, id: 'docs', name: 'Docs', category: 'work', folds: ['collab'] },
   { n: 27, id: 'daily', name: 'Daily', category: 'everyday', folds: ['cognitive-replay', 'reflection', 'self'] },
   { n: 28, id: 'fitness', name: 'Fitness', category: 'health', folds: [] },
-  { n: 29, id: 'travel', name: 'Travel', category: 'everyday', folds: [] },
+  { n: 29, id: 'travel', name: 'Travel', nickname: 'The Steamer Trunk', category: 'everyday', folds: [] },
   { n: 30, id: 'atlas', name: 'Atlas', category: 'everyday', folds: [] },
   { n: 31, id: 'whiteboard', name: 'Whiteboard', category: 'create', folds: [] },
   { n: 32, id: 'sports', name: 'Sports', category: 'play', folds: [] },

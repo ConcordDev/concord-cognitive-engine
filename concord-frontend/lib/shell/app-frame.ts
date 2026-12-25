@@ -61,6 +61,7 @@ const FRAMES: Readonly<Record<string, readonly [base: string, accent: string, gr
   realestate: ['#0e3a2b', '#d2ad63', 'glass'],
   research: ['#242650', '#eadcb8', 'cloth'],
   restaurant: ['#23262a', '#c9a2ea', 'metal'],
+  travel: ['#43210f', '#7fd6c2', 'cloth'],
   retail: ['#472c1a', '#e2b057', 'wood'],
   sports: ['#0f2b1f', '#ffd766', 'metal'],
   studio: ['#1e1813', '#ffb84f', 'metal'],

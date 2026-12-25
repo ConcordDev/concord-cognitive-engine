@@ -24,6 +24,9 @@ vi.mock('next/font/google', () => {
   });
   return {
     DM_Sans: face('DM Sans'),
+    // Travel — the Steamer Trunk (components/travel/trunk/fonts.ts)
+    Abril_Fatface: face('Abril Fatface'),
+    Alegreya_Sans: face('Alegreya Sans'),
     // Finance — the Envelope Desk (components/finance/desk/deskFonts.ts)
     Besley: face('Besley'),
     Libre_Franklin: face('Libre Franklin'),

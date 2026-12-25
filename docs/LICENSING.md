@@ -48,6 +48,11 @@ See `DATA_PROVENANCE.md`. Summary: ingested RSS is excerpt + attribution + Fair-
 scoped + consented. Manage RSS as standard aggregator hygiene (excerpt+link-back, honor
 robots/feed-terms, responsive to takedowns).
 
+**Bundled reference data.** Travel ships two small tables. `server/lib/travel/countries.json` is cut down from the
+[`countries`](https://github.com/mledoze/countries) dataset by Mohammed Le Doze under the Open Database License
+(ODbL 1.0), so that file stays under the ODbL and the page showing it credits the source. The airports come from
+[OurAirports](https://ourairports.com/data/), which is in the public domain.
+
 ## 4. CI license gate (Track G4)
 
 `scripts/audit/gates/license-scan.mjs` walks `node_modules` (server + frontend + mobile),

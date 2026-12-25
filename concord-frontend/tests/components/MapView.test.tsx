@@ -107,6 +107,15 @@ describe('MapView', () => {
     markerInstances.forEach((m) => expect(m.addTo).toHaveBeenCalled());
   });
 
+  it('draws a numbered pin in the accent colour, and colours a plain one', async () => {
+    const { Marker } = await import('maplibre-gl'); vi.mocked(Marker).mockClear();
+    render(<MapView accent="#14665a" markers={[{ lat: 1, lng: 2, label: 'A', pin: '3' }, { lat: 3, lng: 4, label: 'B' }]} />);
+    const [numbered, plain] = vi.mocked(Marker).mock.calls.map((c) => c[0] as { element?: HTMLElement; color?: string });
+    expect(numbered.element!.textContent).toBe('3');
+    expect(numbered.element!.innerHTML).toContain('#14665a');
+    expect(plain).toEqual({ color: '#14665a' });
+  });
+
   it('recenters via easeTo for a single marker', () => {
     render(<MapView markers={[{ lat: 5, lng: 6, label: 'Solo' }]} />);
     expect(mapInstances[0].easeTo).toHaveBeenCalledWith(

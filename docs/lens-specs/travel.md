@@ -1,5 +1,9 @@
 # travel — Feature Gap vs Google Travel / TripIt
 
+> **Superseded (2026-12-25).** Travel is now the Steamer Trunk. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/travel.md`](../lens-dossiers/travel.md). The rest is history.
+
 Category leader (2026): Google Travel + TripIt (trip planning & itinerary). Content fills via free public APIs + user uploads by design — this scores FEATURE parity, not content volume.
 Backend: `travel` domain — 37 macros: trips, itinerary, places + reviews, bookings, price watches, budgets, travel documents, checklists, dashboard, plus a live REST Countries country-guide feed (`travel.feed`).
 
