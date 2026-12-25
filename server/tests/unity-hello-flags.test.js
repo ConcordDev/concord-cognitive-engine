@@ -121,6 +121,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.towns": false, // CP-W07
   "cf.hub.worldMap": false, // AU-W31
   "cf.assets.familyResolver": false, // AR-12
+  "cf.anim.npcBodies": false, // AN-02
 };
 
 const stubDeps = {

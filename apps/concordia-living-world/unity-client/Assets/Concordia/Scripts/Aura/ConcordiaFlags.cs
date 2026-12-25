@@ -338,6 +338,9 @@ namespace Concordia.Aura
         /// <summary>cf.assets.familyResolver — AR-12 One family resolver. Default OFF.</summary>
         public const string AssetsFamilyResolver = "cf.assets.familyResolver";
 
+        /// <summary>cf.anim.npcBodies — AN-02 Mixamo characters to NPC bodies. Default OFF.</summary>
+        public const string AnimNpcBodies = "cf.anim.npcBodies";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -444,6 +447,7 @@ namespace Concordia.Aura
             { HubTowns, false },
             { HubWorldMap, false },
             { AssetsFamilyResolver, false },
+            { AnimNpcBodies, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
