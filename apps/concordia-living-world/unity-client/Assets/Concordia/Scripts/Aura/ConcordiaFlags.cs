@@ -164,6 +164,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.eventConsumer — SY-C21 combat event consumer. Default OFF.</summary>
         public const string CombatEventConsumer = "cf.combat.eventConsumer";
 
+        /// <summary>cf.combat.archetypes — SY-C22 enemy archetype framework. Default OFF.</summary>
+        public const string CombatArchetypes = "cf.combat.archetypes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -212,6 +215,7 @@ namespace Concordia.Aura
             { CombatCourtRefusal, false },
             { CombatStableHostileIds, false },
             { CombatEventConsumer, false },
+            { CombatArchetypes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
