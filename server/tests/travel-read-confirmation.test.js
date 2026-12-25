@@ -75,6 +75,10 @@ Arrival 10:46
 PNR: K8WZQ1`).bookings;
     assert.deepEqual([b.type, b.from, b.date, b.time, b.endDate, b.endTime, b.confirmationCode, b.number], ["rail", "Roma Termini", "2027-06-12", "09:10", "2027-06-12", "10:46", "K8WZQ1", "9412"]);
   });
+  it("doesn't take an email's own styling or code for the booking", () => {
+    const words = "Hotel Casa. Check-in 4 March 2027, check-out 6 March 2027. Confirmation number: H7KQ2P.", junk = "Confirmation number: WRONG9";
+    for (const end of ["", " ", "\n", " x"]) for (const tag of ["style", "script"]) { const { bookings: [b] } = read(`<${tag} type="a">/* ${junk} */</${tag}${end}><p>${words}</p>`); assert.equal(b.confirmationCode, "H7KQ2P", JSON.stringify(`</${tag}${end}>`)); }
+  });
   it("reads the data airlines put in their own emails before the words", () => {
     const { how, bookings: [b] } = read(`<html><script type="application/ld+json">{"@context":"http://schema.org","@type":"FlightReservation","reservationNumber":"RXJ34P","reservationFor":{"@type":"Flight","flightNumber":"110","airline":{"name":"United","iataCode":"UA"},"departureAirport":{"iataCode":"SFO"},"departureTime":"2027-03-04T20:15:00-08:00","arrivalAirport":{"iataCode":"JFK"},"arrivalTime":"2027-03-05T06:30:00-05:00"}}</script><p>Flight XX 999</p></html>`);
     assert.equal(how, "data");

@@ -162,7 +162,7 @@ function unwrap(raw) {
   if (/^content-transfer-encoding:\s*quoted-printable/im.test(t)) t = Buffer.from(t.replace(/=\r?\n/g, "").replace(/[\u0080-\uffff]+/g, (c) => [...Buffer.from(c)].map((x) => `=${x.toString(16).toUpperCase()}`).join("")).replace(/=([0-9A-F]{2})/gi, (_m, h) => String.fromCharCode(parseInt(h, 16))), "latin1").toString("utf8");
   return t;
 }
-const words = (t) => t.replace(/<(?:style|script)[\s\S]*?<\/(?:style|script)>/gi, " ").replace(/<(?:br|\/p|\/div|\/tr|\/h\d|\/li)[^>]*>/gi, "\n").replace(/<\/td>/gi, "  ").replace(/<[^>]+>/g, " ")
+const words = (t) => t.replace(/<(style|script)\b[\s\S]*?<\/\1\b[^>]*>/gi, " ").replace(/<(?:br|\/p|\/div|\/tr|\/h\d|\/li)[^>]*>/gi, "\n").replace(/<\/td>/gi, "  ").replace(/<[^>]+>/g, " ")
   .replace(/&nbsp;/gi, " ").replace(/&euro;/gi, "€").replace(/&pound;/gi, "£").replace(/&(?:rarr|#8594);/gi, "→").replace(/&amp;/gi, "&").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
 /** What sort of booking the words are about, by how often each sort's own words come up. */
