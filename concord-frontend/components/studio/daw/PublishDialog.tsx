@@ -5,6 +5,7 @@ import { DEMO_SONG, usesDemoSong } from '@/lib/daw/demo-song';
 import { Loader2, Store } from 'lucide-react';
 import type { DAWProject } from '@/lib/daw/types';
 import type { PcmAudio, ExportFormat } from '@/lib/daw/render';
+import { matchedTarget } from '@/lib/daw/master-chain';
 import { exportProject, renderProject } from '@/lib/daw/render';
 import { encodeMp3OffThread, mp3Blob, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { beatFromSeconds, isConstantTempo, projectTempoPoints } from '@/lib/daw/tempo-map';
@@ -123,7 +124,7 @@ export function PublishDialog({ project, getAudio, onClose }: { project: DAWProj
         sampleRate: format === 'mp3' ? sampleRate : (project.sampleRate || 48000),
         bitrate,
         stems: false,
-        target: { lufs: -14, ceilingDb: -1 },
+        target: matchedTarget(project) ?? { lufs: -14, ceilingDb: -1 },
         tags: format === 'mp3' ? { title: title.trim(), artist: artist.trim(), bpm: Number(bpm) || project.bpm, key: musicalKey || undefined } : undefined,
         signal: ctl.signal,
         onProgress: (label) => setBusy(label),

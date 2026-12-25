@@ -6,7 +6,7 @@
  * the mix's loudness when matching is on, and is never saved or exported.
  */
 
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { REF_OFFSET_LIMIT_SEC, type ReferenceControl } from '@/lib/daw/reference';
 
@@ -25,7 +25,7 @@ export function matchLabel(control: Pick<ReferenceControl, 'isMatch' | 'mixMeasu
   return `Turned ${g < 0 ? 'down' : 'up'} ${Math.abs(g).toFixed(1)} dB to match your mix.`;
 }
 
-export function ReferenceAB({ control }: { control?: ReferenceControl }) {
+export function ReferenceAB({ control, children }: { control?: ReferenceControl; /** Shown once a reference is loaded. */ children?: ReactNode }) {
   const ctl: ReferenceControl | undefined = control ?? getStudioEngine().referenceControl;
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export function ReferenceAB({ control }: { control?: ReferenceControl }) {
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="bo-key mt-1.5 h-8 w-full rounded text-[11px]" data-testid="booth-reference-load">
             {busy ? 'Reading…' : 'Load a reference track'}
           </button>
-          <p className="mt-1 text-[10px] leading-snug text-zinc-500">A finished song to compare your mix against. It stays in this session only: it isn&apos;t saved with the project or put in exports.</p>
+          <p className="mt-1 text-[10px] leading-snug text-zinc-500">Load a finished song you love, then compare it with yours or master yours to match its tone and loudness. It stays in this session only: it isn&apos;t saved with the project or put in exports.</p>
         </>
       ) : (
         <>
@@ -117,6 +117,7 @@ export function ReferenceAB({ control }: { control?: ReferenceControl }) {
             </span>
           </label>
           <p className="mt-1 text-[10px] leading-snug text-zinc-500">The reference follows the playhead. A positive offset skips into it and a negative one starts it later. Meters keep showing your mix.</p>
+          {children}
         </>
       )}
       {error && <p className="mt-1 text-[10px] text-red-400" role="alert" data-testid="booth-reference-error">{error}</p>}

@@ -9,6 +9,7 @@ import { exportProject, loopRange, rangeLabel, EXPORT_SAMPLE_RATES, MP3_SAMPLE_R
 import { downloadBlob, zipFiles, canShareFiles, shareFiles, type NamedBlob } from '@/lib/daw/export-share';
 import { MP3_BITRATES, MP3_VBR_SUPPORTED, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { LOUDNESS_TARGETS } from '@/lib/daw/dsp/limiter';
+import { matchedTarget } from '@/lib/daw/master-chain';
 import { SHORT_TERM_SECONDS, type LoudnessReport } from '@/lib/daw/dsp/loudness';
 import { autoMixAndMaster, type AutoMixResult } from '@/lib/daw/automix';
 import { studioTransport } from '@/lib/daw/studio-api';
@@ -114,7 +115,8 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const [bitrate, setBitrate] = useState<Mp3Bitrate>(320);
   const [artist, setArtist] = useState('');
   const [rate, setRate] = useState<number>(projectRate >= 48000 ? 48000 : 44100);
-  const [targetId, setTargetId] = useState<string>('streaming');
+  const matched = matchedTarget(project);
+  const [targetId, setTargetId] = useState<string>(matched ? 'matched' : 'streaming');
   const [stems, setStems] = useState(false);
   const [stemMode, setStemMode] = useState<'wet' | 'dry'>('wet');
   const loop = loopRange(project);
@@ -125,7 +127,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const [res, setRes] = useState<ExportResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const target = LOUDNESS_TARGETS.find((t) => t.id === targetId) || null;
+  const target = targetId === 'matched' && matched ? { ...matched, bitDepth: undefined } : LOUDNESS_TARGETS.find((t) => t.id === targetId) || null;
   const forced16 = target?.bitDepth === 16;
   const effDepth: 16 | 24 | 32 = forced16 ? 16 : format === 'flac' && bitDepth === 32 ? 24 : format === 'mp3' ? 16 : bitDepth;
   const mp3Rate = effectiveExportRate('mp3', rate);
@@ -202,6 +204,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
         </label>
         <label>Loudness
           <select className={sel} value={targetId} onChange={(e) => setTargetId(e.target.value)} data-testid="studio-export-target">
+            {matched && <option value="matched">As mastered to {matched.name} ({matched.lufs} LUFS, {matched.ceilingDb} dBTP)</option>}
             <option value="none">No normalization (clip-safe only)</option>
             {LOUDNESS_TARGETS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>

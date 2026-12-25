@@ -4,7 +4,7 @@
  * reordered and switched off one by one.
  */
 
-import type { MasteringChain, MasterSlot } from './types';
+import type { DAWProject, MasteringChain, MasterSlot } from './types';
 
 export const MASTER_SLOTS: readonly MasterSlot[] = ['eq', 'multibandCompressor', 'stereoWidener', 'limiter'];
 
@@ -35,4 +35,12 @@ export function moveItem<T>(list: readonly T[], index: number, dir: -1 | 1): T[]
 export function moveMasterSlot(m: MasteringChain, slot: MasterSlot, dir: -1 | 1): MasteringChain {
   const order = masterOrder(m);
   return { ...m, order: moveItem(order, order.indexOf(slot), dir) };
+}
+
+/** Where a song matched to a reference should land when it is exported. Null when it wasn't matched, or mastering is off. */
+export function matchedTarget(p: Pick<DAWProject, 'masteringChain'>): { name: string; lufs: number; ceilingDb: number } | null {
+  const m = p.masteringChain;
+  if (!m?.enabled || !m.matchedTo || !Number.isFinite(m.loudnessTarget)) return null;
+  const ceiling = Number(m.limiter?.params?.ceiling);
+  return { name: m.matchedTo, lufs: m.loudnessTarget, ceilingDb: Number.isFinite(ceiling) ? Math.min(0, ceiling) : -1 };
 }

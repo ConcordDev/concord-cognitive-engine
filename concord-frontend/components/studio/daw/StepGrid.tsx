@@ -197,7 +197,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="studio-step-grid">
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2" data-testid="studio-step-grid">
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
         <label>Steps
           <select aria-label="Step count" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={current.steps} onChange={(e) => write(resizePattern(current, Number(e.target.value)))}>
@@ -229,7 +229,8 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
         }))}>Use drawn notes</button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      {/* In a short panel the rows keep their height and the whole panel scrolls, so the controls below never cover them. */}
+      <div className="min-h-[7.5rem] flex-1 shrink-0 overflow-auto max-sm:min-h-[13rem]">
         {current.tracks.map((r, ri) => {
           const pitch = rowPitch(r, ri);
           const pad = padFor(track, pitch);

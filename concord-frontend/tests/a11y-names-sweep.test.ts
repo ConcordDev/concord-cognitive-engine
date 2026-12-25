@@ -64,7 +64,11 @@ describe('accessible names & labels (CB-0440)', () => {
     expect(arrange).toContain('aria-label={`${t.name} mute`}');
     expect(arrange).toContain('aria-label={`${t.name} solo`}');
     const transport = read('components/studio/daw/TransportBar.tsx');
-    for (const name of ['aria-label="Undo"', 'aria-label="Redo"', 'aria-label="Loop"', 'aria-label="Metronome"']) expect(transport).toContain(name);
+    for (const name of ['aria-label="Loop"', 'aria-label="Metronome"']) expect(transport).toContain(name);
+    // Undo and Redo are their own control on the transport. Undo's name says which step it takes back.
+    expect(transport).toContain('<UndoKeys ');
+    const undo = read('components/studio/booth/UndoKeys.tsx');
+    for (const name of ["aria-label={last ? `Undo: ${lower(last)}` : 'Undo'}", 'aria-label="Redo"', 'aria-label="Earlier steps"']) expect(undo).toContain(name);
     // The Booth redesign moved the count-in select into the editor's record strip.
     expect(read('components/studio/daw/Editor.tsx')).toContain('aria-label="Count-in before recording"');
     // The time readout is the amber LED on the dark counter well (AA), not a muted class.
