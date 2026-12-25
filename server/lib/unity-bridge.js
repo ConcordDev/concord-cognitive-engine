@@ -162,6 +162,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.perf.threadsSpike': false, // PF-05 Threads spike (COOP/COEP)
   'cf.perf.rendererReduction': false, // PF-P08 Renderer reduction
   'cf.perf.skinnedLod': false, // PF-P09 Skinned NPC LOD + animator culling
+  'cf.mature.woundStates': false, // MA-03 Wound states
 });
 
 const FLAG_ENV = Object.freeze({
@@ -276,6 +277,7 @@ const FLAG_ENV = Object.freeze({
   'cf.perf.threadsSpike': 'CONCORDIA_FF_PERF_THREADS_SPIKE',
   'cf.perf.rendererReduction': 'CONCORDIA_FF_PERF_RENDERER_REDUCTION',
   'cf.perf.skinnedLod': 'CONCORDIA_FF_PERF_SKINNED_LOD',
+  'cf.mature.woundStates': 'CONCORDIA_FF_MATURE_WOUND_STATES',
 });
 
 /**

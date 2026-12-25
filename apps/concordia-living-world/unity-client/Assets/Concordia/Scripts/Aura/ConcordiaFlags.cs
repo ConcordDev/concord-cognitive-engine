@@ -359,6 +359,9 @@ namespace Concordia.Aura
         /// <summary>cf.perf.skinnedLod — PF-P09 Skinned NPC LOD + animator culling. Default OFF.</summary>
         public const string PerfSkinnedLod = "cf.perf.skinnedLod";
 
+        /// <summary>cf.mature.woundStates — MA-03 Wound states. Default OFF.</summary>
+        public const string MatureWoundStates = "cf.mature.woundStates";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -472,6 +475,7 @@ namespace Concordia.Aura
             { PerfThreadsSpike, false },
             { PerfRendererReduction, false },
             { PerfSkinnedLod, false },
+            { MatureWoundStates, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

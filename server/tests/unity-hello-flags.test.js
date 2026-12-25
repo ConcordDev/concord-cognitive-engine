@@ -128,6 +128,7 @@ const EXPECTED_FLAGS = {
   "cf.perf.threadsSpike": false, // PF-05
   "cf.perf.rendererReduction": false, // PF-P08
   "cf.perf.skinnedLod": false, // PF-P09
+  "cf.mature.woundStates": false, // MA-03
 };
 
 const stubDeps = {
