@@ -106,6 +106,7 @@ const EXPECTED_FLAGS = {
   "cf.combat.weaponTrails": false, // AR-P02
   "cf.quest.observeObjective": false, // AD-A06
   "cf.quest.relicAnyOfTravel": false, // AD-A07
+  "cf.play.progressionSlot": false, // AD-A32
 };
 
 const stubDeps = {

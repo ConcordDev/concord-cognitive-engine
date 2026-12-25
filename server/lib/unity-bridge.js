@@ -140,6 +140,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.weaponTrails': false, // AR-P02 Weapon trails
   'cf.quest.observeObjective': false, // AD-A06 Observe objective
   'cf.quest.relicAnyOfTravel': false, // AD-A07 Relic / any_of / travel objectives
+  'cf.play.progressionSlot': false, // AD-A32 Progression slot (Play check)
 });
 
 const FLAG_ENV = Object.freeze({
@@ -232,6 +233,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.weaponTrails': 'CONCORDIA_FF_COMBAT_WEAPON_TRAILS',
   'cf.quest.observeObjective': 'CONCORDIA_FF_QUEST_OBSERVE_OBJECTIVE',
   'cf.quest.relicAnyOfTravel': 'CONCORDIA_FF_QUEST_RELIC_ANY_OF_TRAVEL',
+  'cf.play.progressionSlot': 'CONCORDIA_FF_PLAY_PROGRESSION_SLOT',
 });
 
 /**

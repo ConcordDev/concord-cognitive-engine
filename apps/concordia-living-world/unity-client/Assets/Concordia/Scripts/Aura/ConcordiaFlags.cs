@@ -293,6 +293,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.relicAnyOfTravel — AD-A07 Relic / any_of / travel objectives. Default OFF.</summary>
         public const string QuestRelicAnyOfTravel = "cf.quest.relicAnyOfTravel";
 
+        /// <summary>cf.play.progressionSlot — AD-A32 Progression slot (Play check). Default OFF.</summary>
+        public const string PlayProgressionSlot = "cf.play.progressionSlot";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -384,6 +387,7 @@ namespace Concordia.Aura
             { CombatWeaponTrails, false },
             { QuestObserveObjective, false },
             { QuestRelicAnyOfTravel, false },
+            { PlayProgressionSlot, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
