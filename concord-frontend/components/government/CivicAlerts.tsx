@@ -131,10 +131,10 @@ export function CivicAlerts() {
             <p className="text-gray-300">Your location isn&apos;t available. Enter the latitude and longitude you want alerts for (US only).</p>
             <div className="flex flex-wrap gap-2">
               <label className="flex flex-col gap-1 text-gray-400">Latitude
-                <input type="number" step="any" value={latText} onChange={(e) => setLatText(e.target.value)} placeholder="e.g. 41.70" className="w-32 rounded border border-white/10 bg-black/40 px-2 py-1 text-white" />
+                <input aria-label="Latitude" type="number" step="any" value={latText} onChange={(e) => setLatText(e.target.value)} placeholder="e.g. 41.70" className="w-32 rounded border border-white/10 bg-black/40 px-2 py-1 text-white" />
               </label>
               <label className="flex flex-col gap-1 text-gray-400">Longitude
-                <input type="number" step="any" value={lngText} onChange={(e) => setLngText(e.target.value)} placeholder="e.g. -73.92" className="w-32 rounded border border-white/10 bg-black/40 px-2 py-1 text-white" />
+                <input aria-label="Longitude" type="number" step="any" value={lngText} onChange={(e) => setLngText(e.target.value)} placeholder="e.g. -73.92" className="w-32 rounded border border-white/10 bg-black/40 px-2 py-1 text-white" />
               </label>
             </div>
             <button type="submit" disabled={!typedOk} className="rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-cyan-200 disabled:opacity-50">Show alerts</button>
