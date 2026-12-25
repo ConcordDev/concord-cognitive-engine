@@ -66604,19 +66604,28 @@ app.post("/api/databases", requireAuth(), (req, res) => {
   }
 });
 
-// A database is its creator's: an id alone opens nothing.
+// A database is its creator's: an id alone opens nothing. The limit is on top of
+// the site-wide one, so ids can't be guessed at speed.
+const _databaseLimiter = expressRateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: _rateLimitKey,
+  message: { ok: false, error: "Too many requests to databases. Try again in a minute." },
+});
 function requireOwnDatabase(req, res, next) {
   const found = DATABASES.get(req.params.id);
   if (!found || found.ownerId !== req.user?.id) return res.status(404).json({ ok: false, error: "Database not found" });
   next();
 }
 
-app.get("/api/databases/:id", requireAuth(), requireOwnDatabase, (req, res) => {
+app.get("/api/databases/:id", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const db = DATABASES.get(req.params.id);
   res.json({ ok: true, database: db });
 });
 
-app.post("/api/databases/:id/rows", requireAuth(), requireOwnDatabase, (req, res) => {
+app.post("/api/databases/:id/rows", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseRow(req.params.id, req.body);
     res.json(result);
@@ -66625,12 +66634,12 @@ app.post("/api/databases/:id/rows", requireAuth(), requireOwnDatabase, (req, res
   }
 });
 
-app.get("/api/databases/:id/query", requireAuth(), requireOwnDatabase, (req, res) => {
+app.get("/api/databases/:id/query", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   const result = queryDatabase(req.params.id, req.query);
   res.json(result);
 });
 
-app.post("/api/databases/:id/views", requireAuth(), requireOwnDatabase, (req, res) => {
+app.post("/api/databases/:id/views", _databaseLimiter, requireAuth(), requireOwnDatabase, (req, res) => {
   try {
     const result = addDatabaseView(req.params.id, req.body);
     res.json(result);

@@ -27,7 +27,7 @@ async function http(method, path, user, { query = {}, body = {}, params = {} } =
     method: method.toUpperCase(), path, url: path, originalUrl: path, headers: {}, ip: "127.0.0.1", query, body, params,
     user, _atsSessionId: user ? `user_${user.id}` : "anon_1", get: () => undefined,
   };
-  const res = { statusCode: 200 };
+  const res = { statusCode: 200, headersSent: false, setHeader() {}, getHeader() {} };
   const done = new Promise((resolve, reject) => {
     res.status = (n) => { res.statusCode = n; return res; };
     res.json = (b) => { resolve({ status: res.statusCode, body: b }); return res; };
