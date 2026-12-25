@@ -75,6 +75,14 @@ describe('Auth Middleware', () => {
       expect(mockRedirect.mock.calls[0][1]).toBe(307);
     });
 
+    it('308s a shelf app name to its home lens (/lenses/writing)', () => {
+      middleware(makeRequest('/lenses/writing'));
+      expect(mockNext).not.toHaveBeenCalled();
+      const [url, status] = mockRedirect.mock.calls[0];
+      expect(url.pathname).toBe('/lenses/creative-writing');
+      expect(status).toBe(308);
+    });
+
     it('308s a signed-in /lenses/threads visit before the page renders', () => {
       middleware(makeRequest('/lenses/threads', { concord_auth: 'tok' }));
       expect(mockNext).not.toHaveBeenCalled();
