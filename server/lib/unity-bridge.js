@@ -126,6 +126,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.firearms': false, // SY-C36 Firearms (Creative-mode items)
   'cf.combat.spellcasting': false, // SY-C37 Spellcasting
   'cf.creative.gunsmithingBench': false, // SY-G11 Gunsmithing bench (Creative mode)
+  'cf.creative.spellcraftingDesk': false, // SY-G12 Spellcrafting desk
 });
 
 const FLAG_ENV = Object.freeze({
@@ -204,6 +205,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.firearms': 'CONCORDIA_FF_COMBAT_FIREARMS',
   'cf.combat.spellcasting': 'CONCORDIA_FF_COMBAT_SPELLCASTING',
   'cf.creative.gunsmithingBench': 'CONCORDIA_FF_CREATIVE_GUNSMITHING_BENCH',
+  'cf.creative.spellcraftingDesk': 'CONCORDIA_FF_CREATIVE_SPELLCRAFTING_DESK',
 });
 
 /**
