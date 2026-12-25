@@ -119,6 +119,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.oneHitPerSwing — SY-C02 one hit per target per swing. Default OFF.</summary>
         public const string CombatOneHitPerSwing = "cf.combat.oneHitPerSwing";
 
+        /// <summary>cf.combat.stamina — SY-C06 stamina model. Default OFF.</summary>
+        public const string CombatStamina = "cf.combat.stamina";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -143,6 +146,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { CombatStamina, false },
             { CombatOneHitPerSwing, false },
             { CombatUnifiedTarget, false },
             { AudioFootsteps, false },
