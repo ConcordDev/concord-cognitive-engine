@@ -20,6 +20,7 @@ import { isSmallTalk } from "./small-talk.js";
 import { trustedNote } from "./agent-history-sanitize.js";
 import { resolveDueDate } from "./today.js";
 import { collectRetrievedDtus, guardDtuCitations } from "./dtu-citation-guard.js";
+import { SMALLTALK_RE } from "./small-talk.js";
 import { compactVoiceBlock } from "../../prompts/voice.js";
 import { parseExplicitDtuSave } from "./dtu-save-intent.js";
 import { CHAT_HISTORY_TURNS, resolveAgentMaxTurns } from "../chat-reply-policy.js";
