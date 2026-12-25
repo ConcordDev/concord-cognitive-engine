@@ -401,6 +401,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.skillSheet — AD-A31 Skill sheet upgrade. Default OFF.</summary>
         public const string PlaySkillSheet = "cf.play.skillSheet";
 
+        /// <summary>cf.play.progressionPresentation — SY-02 Progression presentation server-driven. Default OFF.</summary>
+        public const string PlayProgressionPresentation = "cf.play.progressionPresentation";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -528,6 +531,7 @@ namespace Concordia.Aura
             { StandingPanel, false },
             { StandingEffects, false },
             { PlaySkillSheet, false },
+            { PlayProgressionPresentation, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -176,6 +176,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.standing.panel': false, // AD-A25 Standing panel per country
   'cf.standing.effects': false, // AD-A26 Reputation effects
   'cf.play.skillSheet': false, // AD-A31 Skill sheet upgrade
+  'cf.play.progressionPresentation': false, // SY-02 Progression presentation server-driven
 });
 
 const FLAG_ENV = Object.freeze({
@@ -304,6 +305,7 @@ const FLAG_ENV = Object.freeze({
   'cf.standing.panel': 'CONCORDIA_FF_STANDING_PANEL',
   'cf.standing.effects': 'CONCORDIA_FF_STANDING_EFFECTS',
   'cf.play.skillSheet': 'CONCORDIA_FF_PLAY_SKILL_SHEET',
+  'cf.play.progressionPresentation': 'CONCORDIA_FF_PLAY_PROGRESSION_PRESENTATION',
 });
 
 /**

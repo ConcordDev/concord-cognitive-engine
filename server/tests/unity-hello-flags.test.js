@@ -142,6 +142,7 @@ const EXPECTED_FLAGS = {
   "cf.standing.panel": false, // AD-A25
   "cf.standing.effects": false, // AD-A26
   "cf.play.skillSheet": false, // AD-A31
+  "cf.play.progressionPresentation": false, // SY-02
 };
 
 const stubDeps = {
