@@ -91,6 +91,7 @@ const EXPECTED_FLAGS = {
   "cf.creative.conkayBridge": false, // CI-08
   "cf.combat.firearms": false, // SY-C36
   "cf.combat.spellcasting": false, // SY-C37
+  "cf.creative.gunsmithingBench": false, // SY-G11
 };
 
 const stubDeps = {

@@ -248,6 +248,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.spellcasting — SY-C37 Spellcasting. Default OFF.</summary>
         public const string CombatSpellcasting = "cf.combat.spellcasting";
 
+        /// <summary>cf.creative.gunsmithingBench — SY-G11 Gunsmithing bench (Creative mode). Default OFF.</summary>
+        public const string CreativeGunsmithingBench = "cf.creative.gunsmithingBench";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -324,6 +327,7 @@ namespace Concordia.Aura
             { CreativeConkayBridge, false },
             { CombatFirearms, false },
             { CombatSpellcasting, false },
+            { CreativeGunsmithingBench, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
