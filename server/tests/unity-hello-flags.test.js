@@ -149,6 +149,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.stealthTraverse": false, // AD-A08
   "cf.quest.timeWindow": false, // AD-A09
   "cf.quest.branchClue": false, // AD-A10
+  "cf.quest.craftObjectives": false, // AD-A11
 };
 
 const stubDeps = {

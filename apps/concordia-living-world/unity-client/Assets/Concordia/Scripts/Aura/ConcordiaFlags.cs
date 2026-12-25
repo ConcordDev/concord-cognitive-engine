@@ -422,6 +422,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.branchClue — AD-A10 branch_decision + perceive_clue. Default OFF.</summary>
         public const string QuestBranchClue = "cf.quest.branchClue";
 
+        /// <summary>cf.quest.craftObjectives — AD-A11 craft/cook/consume/gather objectives. Default OFF.</summary>
+        public const string QuestCraftObjectives = "cf.quest.craftObjectives";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -556,6 +559,7 @@ namespace Concordia.Aura
             { QuestStealthTraverse, false },
             { QuestTimeWindow, false },
             { QuestBranchClue, false },
+            { QuestCraftObjectives, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

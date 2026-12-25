@@ -183,6 +183,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.stealthTraverse': false, // AD-A08 stealth_traverse objective
   'cf.quest.timeWindow': false, // AD-A09 time_window objective
   'cf.quest.branchClue': false, // AD-A10 branch_decision + perceive_clue
+  'cf.quest.craftObjectives': false, // AD-A11 craft/cook/consume/gather objectives
 });
 
 const FLAG_ENV = Object.freeze({
@@ -318,6 +319,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.stealthTraverse': 'CONCORDIA_FF_QUEST_STEALTH_TRAVERSE',
   'cf.quest.timeWindow': 'CONCORDIA_FF_QUEST_TIME_WINDOW',
   'cf.quest.branchClue': 'CONCORDIA_FF_QUEST_BRANCH_CLUE',
+  'cf.quest.craftObjectives': 'CONCORDIA_FF_QUEST_CRAFT_OBJECTIVES',
 });
 
 /**
