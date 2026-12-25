@@ -179,6 +179,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.play.progressionPresentation': false, // SY-02 Progression presentation server-driven
   'cf.audio.uiSounds': false, // AU-P05 UI sounds
   'cf.audio.subtitles': false, // AU-P12 Subtitles + text scale
+  'cf.audio.reducedMotionAudit': false, // AU-P14 Reduced-motion audit
 });
 
 const FLAG_ENV = Object.freeze({
@@ -310,6 +311,7 @@ const FLAG_ENV = Object.freeze({
   'cf.play.progressionPresentation': 'CONCORDIA_FF_PLAY_PROGRESSION_PRESENTATION',
   'cf.audio.uiSounds': 'CONCORDIA_FF_AUDIO_UI_SOUNDS',
   'cf.audio.subtitles': 'CONCORDIA_FF_AUDIO_SUBTITLES',
+  'cf.audio.reducedMotionAudit': 'CONCORDIA_FF_AUDIO_REDUCED_MOTION_AUDIT',
 });
 
 /**

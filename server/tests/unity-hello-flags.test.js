@@ -145,6 +145,7 @@ const EXPECTED_FLAGS = {
   "cf.play.progressionPresentation": false, // SY-02
   "cf.audio.uiSounds": false, // AU-P05
   "cf.audio.subtitles": false, // AU-P12
+  "cf.audio.reducedMotionAudit": false, // AU-P14
 };
 
 const stubDeps = {
