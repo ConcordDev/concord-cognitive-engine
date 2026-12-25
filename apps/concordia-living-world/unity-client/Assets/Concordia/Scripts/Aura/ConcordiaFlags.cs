@@ -347,6 +347,9 @@ namespace Concordia.Aura
         /// <summary>cf.perf.heapDownloadBudget — PF-06 Heap + download budget. Default OFF.</summary>
         public const string PerfHeapDownloadBudget = "cf.perf.heapDownloadBudget";
 
+        /// <summary>cf.perf.webgpuSpike — PF-04 WebGPU spike. Default OFF.</summary>
+        public const string PerfWebgpuSpike = "cf.perf.webgpuSpike";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -456,6 +459,7 @@ namespace Concordia.Aura
             { AnimNpcBodies, false },
             { AnimEmotes, false },
             { PerfHeapDownloadBudget, false },
+            { PerfWebgpuSpike, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

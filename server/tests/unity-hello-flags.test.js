@@ -124,6 +124,7 @@ const EXPECTED_FLAGS = {
   "cf.anim.npcBodies": false, // AN-02
   "cf.anim.emotes": false, // AN-09
   "cf.perf.heapDownloadBudget": false, // PF-06
+  "cf.perf.webgpuSpike": false, // PF-04
 };
 
 const stubDeps = {
