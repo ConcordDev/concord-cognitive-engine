@@ -18,6 +18,7 @@ No meep in the driver env is a provisioning defect: exit 3
 naming the import.
 """
 import json
+import os
 import sys
 
 
@@ -49,13 +50,14 @@ def run_fp(n_slab, d, resolution):
     except Exception as e:
         fail(3, "meep import failed (%s) - the meep driver env is "
                 "not provisioned" % e)
-    sx = 20.0
-    cell = mp.Vector3(sx, 0, 0)
-    pml = [mp.PML(2.0, direction=mp.X)]
+    # A 1-D Meep grid runs along z and carries only Ex and Hy.
+    sz = 20.0
+    cell = mp.Vector3(0, 0, sz)
+    pml = [mp.PML(2.0, direction=mp.Z)]
     fcen, df = 0.30, 0.25
     source = [mp.Source(mp.GaussianSource(fcen, fwidth=df),
-                        component=mp.Ez, center=mp.Vector3(-0.4 * sx, 0, 0))]
-    geometry = [mp.Block(mp.Vector3(d, mp.inf, mp.inf),
+                        component=mp.Ex, center=mp.Vector3(0, 0, -0.4 * sz))]
+    geometry = [mp.Block(mp.Vector3(mp.inf, mp.inf, d),
                          center=mp.Vector3(0, 0, 0),
                          material=mp.Medium(index=n_slab))]
     sim = mp.Simulation(cell_size=cell, boundary_layers=pml,
@@ -63,9 +65,9 @@ def run_fp(n_slab, d, resolution):
                         resolution=resolution, dimensions=1)
     nfreq = 9
     tran = sim.add_flux(fcen, df, nfreq,
-                        mp.FluxRegion(center=mp.Vector3(0.4 * sx, 0, 0)))
+                        mp.FluxRegion(center=mp.Vector3(0, 0, 0.4 * sz)))
     sim.run(until_after_sources=mp.stop_when_fields_decayed(
-        50, mp.Ez, mp.Vector3(0.4 * sx, 0, 0), 1e-4))
+        50, mp.Ex, mp.Vector3(0, 0, 0.4 * sz), 1e-4))
     t_slab = np.array(mp.get_fluxes(tran))
     freqs = np.array(mp.get_flux_freqs(tran))
     sim.reset_meep()
@@ -73,9 +75,9 @@ def run_fp(n_slab, d, resolution):
                          geometry=[], sources=source,
                          resolution=resolution, dimensions=1)
     tran2 = sim2.add_flux(fcen, df, nfreq,
-                          mp.FluxRegion(center=mp.Vector3(0.4 * sx, 0, 0)))
+                          mp.FluxRegion(center=mp.Vector3(0, 0, 0.4 * sz)))
     sim2.run(until_after_sources=mp.stop_when_fields_decayed(
-        50, mp.Ez, mp.Vector3(0.4 * sx, 0, 0), 1e-4))
+        50, mp.Ex, mp.Vector3(0, 0, 0.4 * sz), 1e-4))
     t_ref = np.array(mp.get_fluxes(tran2))
     t_meep = t_slab / t_ref
     t_tmm = tmm_transmission(freqs, n_slab, d)
@@ -91,6 +93,10 @@ def main():
         payload = json.load(sys.stdin)
     except ValueError:
         fail(2, "kernel input was not valid JSON")
+    # Meep writes progress to stdout, and a timing line as it exits; the
+    # caller reads stdout as one JSON object, so only the result goes there.
+    out = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
     op = payload.get("op")
     request = payload.get("request") or {}
     if op in ("health", "fabry-perot"):
@@ -104,7 +110,7 @@ def main():
         result = run_fp(float(n_slab), float(d), int(res))
     else:
         fail(2, "unknown op %r" % (op,))
-    print(json.dumps(result))
+    print(json.dumps(result), file=out, flush=True)
 
 
 if __name__ == "__main__":

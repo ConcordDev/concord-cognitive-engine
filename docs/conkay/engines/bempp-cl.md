@@ -20,7 +20,7 @@ provisioning. Ops: `health`, `scatter`. Kernel:
 
 ## Install (host provisioning, H2)
 
-Provision a driver venv at `/opt/concord-engines/bempp-cl` (bempp-cl 0.4.2, pip pin; its numba/exaFEM dependencies ride the wheel set). Footprint: ~1 GB disk, 2 GB memory, 2 threads.
+Provision a driver venv at `/opt/concord-engines/bempp-cl` (bempp-cl 0.4.2, pip pin, plus `gmsh<5` on PATH: its mesh reader cannot read gmsh 5 files; its numba/exaFEM dependencies ride the wheel set). Footprint: ~1 GB disk, 2 GB memory, 2 threads.
 
 ## Health
 

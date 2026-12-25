@@ -33,9 +33,15 @@ def orbit(request):
     if not (6600.0 <= a_km <= 42000.0):
         fail(2, "semiMajorKm out of envelope [6600, 42000]")
     try:
-        import orekit
+        try:  # the pip package, then the older conda one
+            import orekit_jpype as orekit
+        except ImportError:
+            import orekit
         orekit.initVM()
-        from orekit.pyhelpers import setup_orekit_curdir
+        if orekit.__name__ == "orekit_jpype":
+            from orekit_jpype.pyhelpers import setup_orekit_curdir
+        else:
+            from orekit.pyhelpers import setup_orekit_curdir
     except ImportError as exc:
         fail(3, "orekit import failed: %s" % exc)
     data = os.environ.get("OREKIT_DATA", "")
