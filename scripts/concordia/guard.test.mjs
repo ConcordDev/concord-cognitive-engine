@@ -17,7 +17,7 @@ import path from "node:path";
 import {
   DISK_MIN_BYTES, DISK_DEPLOY_MIN_BYTES, MAX_HOLD_MS, STALE_MS,
   checkDisk, acquireLock, heartbeatLock, releaseLock, checkLock, lockState,
-  checkLeanPlay, checkProtected, runChecks, readPlayPolicy,
+  checkLeanPlay, checkProtected, runChecks, readPlayPolicy, freeBytes,
 } from "./guard.mjs";
 
 const GB = 1024 ** 3;
@@ -132,5 +132,25 @@ describe("runChecks (the standing check a builder runs)", () => {
     assert.equal((await runChecks({ env: envA, statfsFn: statfs(5 * GB) })).exit, 1);
     fs.rmSync(path.join(envA.CONCORDIA_GUARD_STILLS, "last-game-still.txt"));
     assert.equal((await runChecks({ env: envA, statfsFn: statfs(20 * GB) })).exit, 3);
+  });
+});
+
+describe("P0-27 batch-1 remainder: disk target + protected list seam", () => {
+  it("freeBytes walks up to an existing ancestor when the ledger dir does not exist yet", async () => {
+    const seen=[];
+    const statfsFn=async(t)=>{seen.push(t); if(t.endsWith('ledger')) {const e=new Error('no'); e.code='ENOENT'; throw e;} return {bavail: 20*1024**3/4096, bsize:4096};};
+    assert.equal(await freeBytes(path.join(dir,'ledger'), statfsFn), 20*GB);
+    assert.equal(seen.length,2);
+  });
+  it("protected list loads from CONCORDIA_GUARD_PROTECTED (one path per line, # comments)", () => {
+    const f=path.join(dir,'protected.txt'); fs.writeFileSync(f,'# brief\nserver/data\n\nconcord.db\n');
+    const r=checkProtected({...envA, CONCORDIA_GUARD_PROTECTED:f});
+    assert.equal(r.status,'pass'); assert.match(r.detail,/2 protected paths/);
+  });
+  it("a malformed/unreadable protected list fails, never silently passes", () => {
+    const r=checkProtected({...envA, CONCORDIA_GUARD_PROTECTED:path.join(dir,'missing.txt')});
+    assert.equal(r.status,'fail');
+    const f=path.join(dir,'empty.txt'); fs.writeFileSync(f,'# only comments\n');
+    assert.equal(checkProtected({...envA, CONCORDIA_GUARD_PROTECTED:f}).status,'fail');
   });
 });
