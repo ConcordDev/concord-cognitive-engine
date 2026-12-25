@@ -254,6 +254,9 @@ namespace Concordia.Aura
         /// <summary>cf.creative.spellcraftingDesk — SY-G12 Spellcrafting desk. Default OFF.</summary>
         public const string CreativeSpellcraftingDesk = "cf.creative.spellcraftingDesk";
 
+        /// <summary>cf.mature.ragdolls — MA-05 Ragdolls (mature-gated). Default OFF.</summary>
+        public const string MatureRagdolls = "cf.mature.ragdolls";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -332,6 +335,7 @@ namespace Concordia.Aura
             { CombatSpellcasting, false },
             { CreativeGunsmithingBench, false },
             { CreativeSpellcraftingDesk, false },
+            { MatureRagdolls, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

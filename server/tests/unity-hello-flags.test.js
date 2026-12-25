@@ -93,6 +93,7 @@ const EXPECTED_FLAGS = {
   "cf.combat.spellcasting": false, // SY-C37
   "cf.creative.gunsmithingBench": false, // SY-G11
   "cf.creative.spellcraftingDesk": false, // SY-G12
+  "cf.mature.ragdolls": false, // MA-05
 };
 
 const stubDeps = {
