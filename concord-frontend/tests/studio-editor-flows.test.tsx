@@ -62,6 +62,9 @@ const h = vi.hoisted(() => {
     rec,
     toast: (() => {}) as (...a: unknown[]) => void,
     saveNow: (() => Promise.resolve()) as () => Promise<void>,
+    saved: (async () => true) as () => Promise<boolean>,
+    soundQueue: (async () => []) as (...a: unknown[]) => Promise<unknown[]>,
+    collect: (async () => {}) as () => Promise<void>,
     undo: () => {},
     redo: () => {},
     runStemSplit: (async () => []) as (...a: unknown[]) => Promise<unknown[]>,
@@ -83,7 +86,8 @@ vi.mock('@/components/studio/booth/booth.css', () => ({}));
 vi.mock('@/lib/daw/playback-engine', () => ({ getStudioEngine: () => h.engine }));
 vi.mock('@/components/common/Toasts', () => ({ showToast: (...a: unknown[]) => h.toast(...a) }));
 vi.mock('@/lib/daw/audio-store', () => ({ putAudio: (...a: unknown[]) => h.putAudio(...a) }));
-vi.mock('@/lib/daw/studio-api', () => ({ studioTransport: { downloadAudio: (...a: unknown[]) => h.downloadAudio(...a) }, browserLocalStore: {} }));
+vi.mock('@/lib/daw/studio-api', () => ({ studioTransport: { downloadAudio: (...a: unknown[]) => h.downloadAudio(...a) }, browserLocalStore: {}, soundQueue: (...a: unknown[]) => h.soundQueue(...a) }));
+vi.mock('@/hooks/useSmartPolling', () => ({ useSmartPolling: (f: () => Promise<void>, _ms: number, o: { enabled: boolean }) => { h.collect = o.enabled ? f : async () => {}; } }));
 vi.mock('@/lib/daw/persistence', () => ({ resolveAudio: async () => ({ audio: new Map(), missing: [] }) }));
 vi.mock('@/lib/daw/quiet-music', () => ({ quietSiteMusic: async () => {} }));
 vi.mock('@/lib/daw/wav', () => ({ decodeWav: () => ({ channels: [new Float32Array(800)], sampleRate: 8000 }) }));
@@ -100,6 +104,8 @@ vi.mock('@/components/studio/daw/useStudioProject', () => ({
     return {
       project,
       edit: (fn: (p: Props) => Props) => setProject((p: Props) => fn(p)),
+      replace: (fn: (p: Props) => Props) => setProject((p: Props) => fn(p)),
+      saved: () => h.saved(),
       saveNow: () => {
         setProject((p: Props) => ({ ...p, audioAssets: Object.fromEntries(Object.entries(p.audioAssets || {}).map(([k, v]) => [k, { ...(v as object), uploaded: true }])) }));
         return h.saveNow();
@@ -131,6 +137,7 @@ vi.mock('@/components/studio/daw/AudioClipPane', () => ({ AudioClipPane: stub('A
 vi.mock('@/components/studio/daw/PublishDialog', () => ({ PublishDialog: stub('PublishDialog') }));
 vi.mock('@/components/studio/CollabPanel', () => ({ CollabPanel: stub('CollabPanel') }));
 vi.mock('@/components/studio/StudioKeepMenu', () => ({ StudioKeepMenu: stub('StudioKeepMenu') }));
+vi.mock('@/components/studio/ArrangementSketch', () => ({ ArrangementSketch: stub('ArrangementSketch') }));
 vi.mock('@/components/studio/booth/SongSections', () => ({ SongSections: stub('SongSections') }));
 vi.mock('@/components/studio/booth/LyricsPad', () => ({ LyricsPad: stub('LyricsPad') }));
 vi.mock('@/components/studio/booth/Tuner', () => ({ Tuner: stub('Tuner') }));
@@ -504,6 +511,34 @@ describe('Keyboard', () => {
 });
 
 describe('Drops, imports and stock sounds', () => {
+  it('plans the song from the Write room, and a saved change refreshes the sections', () => {
+    window.history.replaceState(null, '', '/lenses/studio?room=write');
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    expect(P('ArrangementSketch')).toBeUndefined();
+    act(() => P('SongSections').onPlan());
+    expect(screen.getByTestId('studio-arrangement-sketch')).toBeTruthy();
+    expect(P('ArrangementSketch')).toMatchObject({ projectId: 'proj_1', hostPicksProject: true, pins: false });
+    const before = P('SongSections').rev;
+    act(() => P('ArrangementSketch').onChanged());
+    expect(P('SongSections').rev).toBe(before + 1);
+    act(() => P('SongSections').onPlan());
+    expect(screen.queryByTestId('studio-arrangement-sketch')).toBeNull();
+  });
+
+  it('puts library effects, parts and whole styles in the song', async () => {
+    window.history.replaceState(null, '', '/lenses/studio?room=produce');
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    act(() => P('BrowserPanel').onAddPart('trap:bass'));
+    expect(current().tracks.at(-1).clips[0].midiNotes.length).toBeGreaterThan(3);
+    expect(current().bpm).toBe(142); // an empty song takes the part's tempo
+    const n = current().tracks.length;
+    act(() => P('BrowserPanel').onAddSet('house'));
+    expect(current().tracks.length).toBe(n + 5);
+    expect(current().bpm).toBe(142); // and then keeps its own
+    await act(async () => { P('ArrangeView').onDropItem(null, 4, JSON.stringify({ type: 'part', partId: 'rock:drums' })); });
+    expect(current().tracks.at(-1).instrumentId).toBe('drums:kit-rock');
+  });
+
   it('handles browser drops of instruments, library items and stock sounds', async () => {
     const ok = { ok: true, status: 200, blob: async () => new Blob([new Uint8Array(8)], { type: 'application/octet-stream' }) } as unknown as Response;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok);
@@ -525,9 +560,11 @@ describe('Drops, imports and stock sounds', () => {
     if (stockId) {
       await drop(JSON.stringify({ type: 'stock', stockId }), null);
       await drop(JSON.stringify({ type: 'stock', stockId }), null);
-      await act(async () => { await P('BrowserPanel').onPreviewStock(stockId); });
-      h.src.onended?.();
-      await act(async () => { await P('BrowserPanel').onPreviewStock(null); });
+      await act(async () => { P('BrowserPanel').onPreview({ kind: 'stock', id: stockId }); });
+      expect(P('BrowserPanel').preview).toEqual({ key: `stock:${stockId}`, loading: false });
+      act(() => h.src.onended?.());
+      expect(P('BrowserPanel').preview).toBeNull();
+      await act(async () => { P('BrowserPanel').onPreview(null); });
       await act(async () => { await P('BrowserPanel').onPlaceStock(stockId, null, 0); });
     }
     fetchSpy.mockRestore();
@@ -583,5 +620,53 @@ describe('Drops, imports and stock sounds', () => {
     const save = vi.spyOn(h, 'saveNow');
     render(<StudioEditor initial={project({ id: 'local_1' })} initialRev={0} onBack={() => {}} />);
     await waitFor(() => expect(save).toHaveBeenCalled());
+  });
+});
+
+describe('sounds an agent sent to this song', () => {
+  const waiting = [
+    { id: 'a1', sound: 'rec:grand-piano', kind: 'instrument', name: 'Grand Piano', bar: 3, notes: [{ pitch: 60, start: 0, length: 2, velocity: 90 }, { pitch: 67, start: 4, length: 2, velocity: 80 }] },
+    { id: 'a2', sound: 'house:bass', kind: 'part', name: 'House bass', bar: 1, bars: 8 },
+    { id: 'a3', sound: 'drums:kit-rock', kind: 'kit', name: 'Big Room Kit', bar: 1 },
+    { id: 'a4', sound: 'groove:gone', kind: 'groove', name: 'Gone', bar: 1 },
+  ];
+  afterEach(() => { h.soundQueue = async () => []; h.saved = async () => true; });
+
+  it('puts them in, saves, and only then says they are placed', async () => {
+    const calls: unknown[][] = [];
+    h.soundQueue = async (...a) => { calls.push(a); return waiting; };
+    let server = false;
+    h.saved = async () => server;
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    await act(async () => { await h.collect(); });
+    const added = current().tracks.filter((t: Props) => t.clips.length);
+    expect(added.map((t: Props) => t.instrumentId)).toEqual(expect.arrayContaining(['rec:grand-piano', 'drums:kit-rock']));
+    expect(added).toHaveLength(3);
+    const piano = added.find((t: Props) => t.instrumentId === 'rec:grand-piano').clips[0];
+    expect([piano.startBeat, piano.lengthBeats, piano.midiNotes.map((n: Props) => n.pitch)]).toEqual([8, 8, [60, 67]]);
+    expect(added.some((t: Props) => t.clips[0].lengthBeats === 32)).toBe(true);
+    expect(said(/3 sounds were added/)).toBe(true);
+    expect(calls).toEqual([['proj_1']]); // not saved yet, so nothing is let go of
+
+    server = true;
+    await act(async () => { await h.collect(); });
+    expect(current().tracks.filter((t: Props) => t.clips.length)).toHaveLength(3);
+    expect(calls.at(-1)).toEqual(['proj_1', ['a1', 'a2', 'a3']]);
+  });
+
+  it('does not place one twice when the song is opened again', async () => {
+    const calls: unknown[][] = [];
+    h.soundQueue = async (...a) => { calls.push(a); return waiting.slice(0, 1); };
+    render(<StudioEditor initial={project({ placed: ['a1'] })} initialRev={1} onBack={() => {}} />);
+    await act(async () => { await h.collect(); });
+    expect(current().tracks.some((t: Props) => t.clips.length)).toBe(false);
+    expect(calls.at(-1)).toEqual(['proj_1', ['a1']]);
+  });
+
+  it('keeps them waiting when the server cannot be reached', async () => {
+    h.soundQueue = async () => { throw new Error('offline'); };
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    await act(async () => { await h.collect(); });
+    expect(toasts).toEqual([]);
   });
 });

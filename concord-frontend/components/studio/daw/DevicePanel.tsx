@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Power, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { DAWProject, DAWTrack, EffectInstance, EffectType, KitShape, SynthPreset } from '@/lib/daw/types';
+import type { DAWProject, DAWTrack, EffectInstance, EffectType, KitShape, SoundShape, SynthPreset } from '@/lib/daw/types';
 import { driveAmount, PITCH_ENV_MAX_SEC, PITCH_ENV_RANGE, synthPitchEnv, synthTune, TUNE_RANGE } from '@/lib/daw/dsp/shape';
 import { DECAY_MAX, DECAY_MIN, kitShape, setKit } from '@/lib/daw/drum-pads';
 import { effect } from '@/lib/daw/project';
 import { eq8HasBands, eq8Params } from '@/lib/daw/dsp/eq-bands';
 import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+import { FAMILIES, playableRange, recordedInstrument, recordedKit, type RecordedInstrument } from '@/lib/daw/sounds/recorded';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { newPitchCorrect, PitchCorrectCard } from './PitchCorrectCard';
 import { Eq8Card } from './Eq8Card';
@@ -245,6 +246,66 @@ function KitControls({ track, onTrack }: { track: DAWTrack; onTrack: (patch: Par
   );
 }
 
+const SYNTH_LABELS: Record<string, string> = { bass: 'Synth basses', keys: 'Synth keys', lead: 'Synth leads', pad: 'Synth pads', pluck: 'Synth plucks', strings: 'Synth strings' };
+
+/** The instrument list in shelf order: recorded families first, then the synths. A drum track lists its kits first. */
+export function instrumentGroups(opts: ReturnType<typeof instrumentOptions>, first: 'drums' | 'notes'): Array<{ label: string; list: typeof opts }> {
+  const drums = [{ label: 'Drum kits', list: opts.filter((o) => o.kind === 'drums') }];
+  const recorded = FAMILIES.map((f) => ({ label: f.label, list: opts.filter((o) => o.kind === 'recorded' && o.category === f.id) }));
+  const synths = opts.filter((o) => o.kind === 'synth');
+  const kinds = [...new Set([...Object.keys(SYNTH_LABELS), ...synths.map((o) => o.category)])];
+  const rest = kinds.map((c) => ({ label: SYNTH_LABELS[c] || `Synth ${c}`, list: synths.filter((o) => o.category === c) }));
+  return (first === 'drums' ? [...drums, ...recorded, ...rest] : [...recorded, ...rest, ...drums]).filter((g) => g.list.length);
+}
+
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = (midi: number) => `${NOTES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+
+const TONE_MAX = 20000;
+const TONE_MIN = 200;
+const toneAt = (x: number) => Math.round(TONE_MIN * (TONE_MAX / TONE_MIN) ** x);
+const toneX = (hz: number) => Math.log(hz / TONE_MIN) / Math.log(TONE_MAX / TONE_MIN);
+
+/** How this track plays a recorded instrument. Other tracks with the same sound keep their own settings. */
+function RecordedControls({ track, inst, onTrack }: { track: DAWTrack; inst: RecordedInstrument; onTrack: (patch: Partial<DAWTrack>, key?: string) => void }) {
+  const s = track.shape || {};
+  const v = inst.voice;
+  const tone = Math.min(s.tone ?? TONE_MAX, v.tone ?? TONE_MAX);
+  const attack = Math.max(s.attack ?? 0, v.attack ?? 0);
+  const release = s.release ?? v.release ?? 0.2;
+  const set = (patch: SoundShape, key: string) => onTrack({ shape: { ...s, ...patch } }, `shape-${track.id}-${key}`);
+  const { lo, hi } = playableRange(inst);
+  const top = v.tone ?? TONE_MAX;
+  const rows: Array<[string, number, number, number, number, string, (n: number) => SoundShape]> = [
+    ['Tone', toneX(tone), 0, toneX(top), 0.01, s.tone === undefined ? 'Open' : `${(tone / 1000).toFixed(1)} kHz`, (n) => ({ tone: toneAt(n) >= top * 0.99 ? undefined : toneAt(n) })],
+    ['Attack', attack, v.attack ?? 0, 2, 0.005, `${Math.round(attack * 1000)} ms`, (n) => ({ attack: n || undefined })],
+    ['Release', release, 0.03, 4, 0.01, v.ringsOut && s.release === undefined ? 'Rings' : `${release.toFixed(2)} s`, (n) => ({ release: n })],
+    ['Tune', s.tune ?? 0, -24, 24, 1, `${(s.tune ?? 0) > 0 ? '+' : ''}${s.tune ?? 0} st`, (n) => ({ tune: n || undefined })],
+    ['Drive', s.drive ?? 0, 0, 1, 0.01, `${Math.round((s.drive ?? 0) * 100)}%`, (n) => ({ drive: n || undefined })],
+  ];
+  return (
+    <div className="space-y-1" data-testid="studio-recorded-controls">
+      <p className="text-[10px] leading-snug text-zinc-400">{inst.about}</p>
+      {rows.map(([label, value, min, max, step, text, apply]) => (
+        <label key={label} className="flex items-center gap-1 text-[10px] text-zinc-400">
+          <ParamLabel>{label}</ParamLabel>
+          <input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(apply(Number(e.target.value)), label)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+          <span className="w-12 text-right tabular-nums">{text}</span>
+        </label>
+      ))}
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Glide</ParamLabel>
+        <input aria-label="Glide" type="range" min={0} max={Math.round(GLIDE_MAX_SEC * 1000)} step={5} value={Math.round((track.glide || 0) * 1000)} onChange={(e) => onTrack({ glide: Number(e.target.value) / 1000 || undefined }, `track-${track.id}-glide`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums">{Math.round((track.glide || 0) * 1000)} ms</span>
+      </label>
+      <div className="flex items-center justify-between text-[9px] text-zinc-500">
+        <span>Real from {noteName(lo)} to {noteName(hi)}</span>
+        {track.shape && Object.values(track.shape).some((x) => x !== undefined) && <button type="button" onClick={() => onTrack({ shape: undefined })} className="text-violet-300 hover:text-violet-100" data-testid="studio-shape-reset">As recorded</button>}
+      </div>
+    </div>
+  );
+}
+
 function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
   project: DAWProject;
   track: DAWTrack;
@@ -254,7 +315,9 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
 }) {
   const opts = instrumentOptions(project.synthPresets);
   const drums = isDrumInstrument(track.instrumentId);
-  const preset = drums ? null : resolveTrackPreset(track.instrumentId, project.synthPresets);
+  const recorded = recordedInstrument(track.instrumentId);
+  const kit = recordedKit(track.instrumentId);
+  const preset = drums || recorded ? null : resolveTrackPreset(track.instrumentId, project.synthPresets);
   const ownGlide = typeof track.glide === 'number';
   const glide = ownGlide ? (track.glide as number) : preset?.portamento || 0;
   const sharedWith = preset ? project.tracks.filter((t) => t.id !== track.id && t.instrumentId === track.instrumentId).length : 0;
@@ -263,11 +326,7 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
     <div className="flex w-56 flex-shrink-0 flex-col rounded-lg border border-violet-400/20 bg-[var(--bo-panel-hi)] p-2">
       <div className="mb-1 text-[11px] font-medium text-violet-200">Instrument</div>
       <select value={track.instrumentId || ''} onChange={(e) => onTrack({ instrumentId: e.target.value })} className="mb-2 rounded bg-black/40 px-1 py-1 text-xs text-zinc-100" data-testid="studio-instrument-select">
-        {['bass', 'keys', 'lead', 'pad', 'pluck', 'strings', 'drums'].map((cat) => {
-          const list = opts.filter((o) => o.category === cat);
-          return list.length ? <optgroup key={cat} label={cat[0].toUpperCase() + cat.slice(1)}>{list.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup> : null;
-        })}
-        {opts.filter((o) => !['bass', 'keys', 'lead', 'pad', 'pluck', 'strings', 'drums'].includes(o.category)).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        {instrumentGroups(opts, drums ? 'drums' : 'notes').map((g) => <optgroup key={g.label} label={g.label}>{g.list.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>)}
       </select>
       {preset && (
         <div className="space-y-1">
@@ -305,6 +364,8 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
           )}
         </div>
       )}
+      {recorded && <RecordedControls track={track} inst={recorded} onTrack={onTrack} />}
+      {kit && <p className="mb-1.5 text-[10px] leading-snug text-zinc-400">{kit.about}</p>}
       {drums && track.instrumentId !== 'drums:sampler' && <KitControls track={track} onTrack={onTrack} />}
       {track.instrumentId === 'drums:sampler' && <div className="text-[10px] text-zinc-500">Slices play on the drum grid's rows in order. Open the clip to program steps.</div>}
     </div>
@@ -373,7 +434,7 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
     onEffects(n);
   };
   return (
-    <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-devices">
+    <div className="bo-devices flex h-full gap-2 overflow-x-auto p-2 max-sm:flex-col max-sm:overflow-x-hidden max-sm:overflow-y-auto" data-testid="studio-devices">
       {track.type !== 'audio' && <InstrumentCard project={project} track={track} onTrack={onTrack} onPreset={onPreset} onForkPreset={onForkPreset} />}
       {track.instrumentId === 'drums:sampler' && <SamplerCard project={project} track={track} sample={sample || null} onTrack={onTrack} onLoadSample={onLoadSample} onAudition={onAudition} onDropItem={onDropItem} onImportFile={onImportFile} />}
       {fxs.map((fx, i) => {

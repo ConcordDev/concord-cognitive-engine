@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SamplerCard } from '@/components/studio/daw/SamplerCard';
 import { StepGrid } from '@/components/studio/daw/StepGrid';
 import { createMidiClip, createProject, createTrack } from '@/lib/daw/project';
+import { EFFECT_GROUPS, resetEffects } from '@/lib/daw/sounds/effects';
 import { chopSlices, noteForSlice } from '@/lib/daw/sampler';
 import { emptyPattern, rowPitch, PAD_PITCHES } from '@/lib/daw/drum-steps';
 import type { AudioAssetMeta, DAWProject, DAWTrack } from '@/lib/daw/types';
@@ -44,6 +45,20 @@ function setup(opts: { loaded?: boolean; slices?: number } = {}) {
 }
 
 describe('sampler card', () => {
+  it('offers the recorded effects, and hands the chosen one over to be loaded', async () => {
+    const rain = { id: 'rain-steady', name: 'Steady rain', group: EFFECT_GROUPS[0].id, tags: 'rain', n: 1 };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ effects: [rain] }) })));
+    resetEffects();
+    const { onDropItem } = setup();
+    const pick = screen.getByLabelText('Sampler sample');
+    fireEvent.focus(pick);
+    await screen.findByText('Steady rain');
+    fireEvent.change(pick, { target: { value: 'fx:rain-steady' } });
+    expect(onDropItem).toHaveBeenCalledWith(JSON.stringify({ type: 'effect', effectId: 'rain-steady' }));
+    vi.unstubAllGlobals();
+    resetEffects();
+  });
+
   it('explains how to load when empty and loads a song file from the list', () => {
     const { onLoadSample } = setup();
     expect(screen.getByText(/Pick a sound above, import a file/)).toBeTruthy();

@@ -5,7 +5,7 @@ import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
-import { Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
+import { AudioLines, Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
 import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
 import { MultibandCard } from './MultibandCard';
 import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
@@ -37,6 +37,8 @@ export interface InspectorProps {
   onProject?: (project: DAWProject) => void;
   /** Split the selected audio clip's song into vocals, drums, bass and other tracks. */
   onSplitStems?: () => void;
+  /** Open what was read out of this clip's song. */
+  onBreakdown?: () => void;
   /** What a split under way is doing, or null. */
   splitting?: string | null;
   /** Keep the selected clip's song, its stems and this session as private DTUs (shown once the song is split). */
@@ -47,11 +49,11 @@ export interface InspectorProps {
   kept?: boolean;
 }
 
-export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, splitting, onKeep, keeping, kept }: InspectorProps) {
+export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, onBreakdown, splitting, onKeep, keeping, kept }: InspectorProps) {
   const sec = 'space-y-2 border-b border-white/5 p-3';
   return (
     <div className="w-full flex-shrink-0 overflow-y-auto border-t border-white/5 bg-[var(--bo-console)] sm:h-full sm:w-64 sm:border-l sm:border-t-0" data-testid="studio-inspector">
-      {track && trackKind(track) === 'audio' && <div className={sec}><RecordPanel api={recorder} transport={project.transport} onTransport={onTransport} /></div>}
+      {track && trackKind(track) === 'audio' && (track.role !== 'fx' || track.armed) && <div className={sec}><RecordPanel api={recorder} transport={project.transport} onTransport={onTransport} /></div>}
       {track ? (
         <div className={sec}>
           <div className="text-[11px] font-medium text-zinc-200">Track</div>
@@ -66,6 +68,8 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
               {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
           </label>
+          <Num label="Volume" value={Number.isFinite(track.volume) ? track.volume : -60} min={-60} max={6} step={0.5} unit=" dB" onChange={(v) => onTrack({ volume: v <= -60 ? -Infinity : v }, `vol-${track.id}`)} />
+          <Num label="Pan" value={track.pan} min={-1} max={1} step={0.05} onChange={(v) => onTrack({ pan: v }, `pan-${track.id}`)} />
           <Num label="Input trim" value={track.trimDb ?? 0} min={-24} max={24} step={0.5} unit=" dB" onChange={(v) => onTrack({ trimDb: v }, `trim-${track.id}`)} />
           <label className="flex items-center gap-2 text-[10px] text-zinc-400">
             <span className="w-16">Duck from</span>
@@ -101,6 +105,11 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
                 <Split className="h-3.5 w-3.5" aria-hidden />Split into stems
               </button>
             )
+          )}
+          {clip.type === 'audio' && onBreakdown && !splitting && (
+            <button type="button" onClick={onBreakdown} className="flex w-full items-center justify-center gap-1.5 rounded bg-violet-500/15 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-open-breakdown" title="Sections, chords, loops, pads and downloads from this song.">
+              <AudioLines className="h-3.5 w-3.5" aria-hidden />Open the breakdown
+            </button>
           )}
           {clip.type === 'audio' && (onKeep || keeping) && (
             keeping ? (

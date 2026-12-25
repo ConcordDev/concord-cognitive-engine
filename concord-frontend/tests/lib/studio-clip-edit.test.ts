@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createAudioClip, createProject, createTrack } from '@/lib/daw/project';
-import { crossfadeOverlaps, followTempoStretch, nudgeClip, rippleDelete, slipClip, splitClip, trimClipStart } from '@/lib/daw/clip-edit';
+import { crossfadeOverlaps, followTempoStretch, nudgeClip, rippleDelete, sliceClipToGrid, slipClip, splitClip, trimClipStart, bakeClipPlayback } from '@/lib/daw/clip-edit';
 import { beatsPerBar } from '@/lib/daw/tempo-map';
-import { renderChannel, resampleMono, reverseMono, stretchMono, tempoFromHits, transientSamples } from '@/lib/daw/dsp/stretch';
+import { renderChannel, renderPlayback, resampleMono, stretchChannels, reverseMono, stretchMono, tempoFromHits, transientSamples } from '@/lib/daw/dsp/stretch';
 import { yinDetect } from '@/lib/daw/dsp/pitch/core';
 import { collectEvents } from '@/lib/daw/scheduler';
 
@@ -97,6 +97,88 @@ describe('stretch and onsets', () => {
     expect(hits.length).toBe(at.length);
     hits.forEach((h, i) => expect(Math.abs(h - at[i])).toBeLessThan(SR * 0.02));
     expect(tempoFromHits(hits, SR)).toBeCloseTo(120, 0);
+  });
+
+  /** A drum loop: a low thump every half second, an octave of ring under it. */
+  const thumps = (seconds: number) => {
+    const x = new Float32Array(seconds * SR);
+    for (let b = 0; b < seconds * 2; b++) for (let i = 0; i < SR * 0.2; i++) x[b * SR * 0.5 + 2400 + i] += Math.exp(-i / 1500) * Math.sin(i * 0.4) * 0.8;
+    return x;
+  };
+
+  it('keeps every hit, once, in time and as sharp as it was', () => {
+    const src = thumps(4);
+    const before = transientSamples(src, SR);
+    for (const ratio of [0.8, 1.1, 1.5]) {
+      const out = stretchMono(src, ratio, SR);
+      expect(out.length).toBe(Math.round(src.length * ratio));
+      const after = transientSamples(out, SR);
+      expect(after).toHaveLength(before.length);
+      after.forEach((h, i) => expect(Math.abs(h - before[i] * ratio) / SR).toBeLessThan(0.008));
+      const peak = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      expect(peak(out)).toBeGreaterThan(peak(src) * 0.95);
+    }
+  });
+
+  it('moves left and right together, so the stereo picture holds', () => {
+    const l = sine(110, SR * 2).map((v, i) => v * 0.5 + Math.sin(i * 0.031) * 0.3);
+    const [a, b] = stretchChannels([l, l.map((v) => v * 0.4)], 1.2, SR);
+    let off = 0;
+    for (let i = 0; i < a.length; i++) off = Math.max(off, Math.abs(b[i] - a[i] * 0.4));
+    expect(off).toBeLessThan(1e-6);
+  });
+
+  it('holds a bass note steady', () => {
+    const out = stretchMono(sine(55, SR * 2), 1.25, SR);
+    const hit = yinDetect(out.subarray(SR, SR + 8192), SR, 30, 500);
+    expect(Math.abs(1200 * Math.log2(hit.hz / 55))).toBeLessThan(5);
+    let low = 1;
+    for (let i = SR / 2; i < SR * 2; i += 900) { let m = 0; for (let j = 0; j < 900; j++) m = Math.max(m, Math.abs(out[i + j])); low = Math.min(low, m); }
+    expect(low).toBeGreaterThan(0.9);
+  });
+
+  it('works out only the part a clip plays, in the right place', () => {
+    const src = [thumps(20)];
+    const spec = { reverse: false, semitones: 0, stretch: 1.25 };
+    const [part] = renderPlayback(src, SR, spec, { from: 8, to: 12 });
+    expect(part.length).toBe(25 * SR);
+    expect(part.subarray(0, 7.9 * SR).some((v) => v !== 0)).toBe(false);
+    const heard = transientSamples(part.subarray(8 * SR, 12 * SR), SR).map((h) => (h / SR + 8) / 1.25);
+    heard.forEach((t) => expect(Math.abs(((t - 0.05) * 2) % 1 - Math.round(((t - 0.05) * 2) % 1))).toBeLessThan(0.03));
+    expect(heard.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('pitching up does not fold the highs back down', () => {
+    const out = resampleMono(sine(15000, SR), 2); // would land at 30 kHz: beyond what the file can hold
+    expect(Math.max(...out.subarray(100, 20000))).toBeLessThan(0.02);
+  });
+
+  it('cuts the clip that is on screen, one piece per hit, back to back on the grid', () => {
+    const src = thumps(8); // hits at 0.05 s, then every half second
+    const { project, clip } = projectWith({ startBeat: 4, offset: 2, lengthBeats: 4 });
+    const cut = sliceClipToGrid(project, clip.id, src, SR, 120, 0.25).tracks[0].clips;
+    expect(cut.map((c) => c.startBeat)).toEqual([4, 5, 6, 7]);
+    cut.forEach((c, i) => {
+      expect(c.offset).toBeCloseTo(2.05 + i * 0.5, 2);
+      expect(c.timeStretch).toBe(1);
+      if (cut[i + 1]) expect(c.startBeat + c.lengthBeats).toBeLessThanOrEqual(cut[i + 1].startBeat + 1e-9);
+    });
+    // Stretched to half speed, the same window holds half as many hits.
+    const slow = projectWith({ offset: 0, lengthBeats: 8, timeStretch: 2 });
+    const wide = sliceClipToGrid(slow.project, slow.clip.id, src, SR, 120, 0.25).tracks[0].clips;
+    expect(wide.map((c) => c.startBeat)).toEqual([0.25, 2.25, 4.25, 6.25]);
+    expect(sliceClipToGrid(project, clip.id, new Float32Array(SR * 8), SR, 120, 0.25)).toBe(project);
+    expect(sliceClipToGrid(project, 'gone', src, SR, 120, 0.25)).toBe(project);
+  });
+
+  it('bakes one version for clips that play the same part the same way', () => {
+    const src = { channels: [thumps(20)], sampleRate: SR };
+    const { project, clip } = projectWith({ timeStretch: 1.1, lengthBeats: 4 });
+    project.tracks[0].clips.push({ ...clip, id: 'again', startBeat: 8 }, { ...clip, id: 'later', startBeat: 16, offset: 12 });
+    const { produced, overrides } = bakeClipPlayback(project, new Map([['buf', src]]));
+    expect(produced.size).toBe(2);
+    expect(overrides[clip.id]).toBe(overrides.again);
+    expect(overrides.later).not.toBe(overrides.again);
   });
 
   it('resample shortens by the step', () => {

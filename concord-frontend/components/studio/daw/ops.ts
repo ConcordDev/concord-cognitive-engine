@@ -1,5 +1,6 @@
 /** Pure project edits used by the Studio editor (each returns a new project). */
 
+import { isRecorded } from '@/lib/daw/sounds/recorded';
 import type { DAWProject, DAWTrack, DAWClip, MIDINote, EffectInstance } from '@/lib/daw/types';
 import { createTrack, createMidiClip, createAudioClip, newId, type NewTrackKind } from '@/lib/daw/project';
 import { isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
@@ -12,7 +13,7 @@ import { instrumentName, roleForInstrument, uniqueTrackName } from '@/lib/daw/tr
  */
 export function forkTrackPreset(p: DAWProject, trackId: string, makeId: () => string = () => newId('preset')): DAWProject {
   const track = p.tracks.find((t) => t.id === trackId);
-  if (!track || track.type === 'audio' || isDrumInstrument(track.instrumentId)) return p;
+  if (!track || track.type === 'audio' || isDrumInstrument(track.instrumentId) || isRecorded(track.instrumentId)) return p;
   const base = resolveTrackPreset(track.instrumentId, p.synthPresets);
   const id = makeId();
   const copy = {
@@ -107,6 +108,18 @@ export function addAudioClip(p: DAWProject, trackId: string, startBeat: number, 
   const clip = createAudioClip(t, Math.max(0, startBeat), lengthBeats, bufferId, name);
   if (slot !== undefined) clip.slot = slot;
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
+}
+
+/**
+ * Where a clicked sound effect goes: an effects track with room at that spot
+ * (the selected one first), or null for a new track. A background always gets
+ * its own track, so its level can be set on its own.
+ */
+export function effectTrackFor(p: DAWProject, selected: string | null, beat: number, lengthBeats: number, background: boolean): string | null {
+  if (background) return null;
+  const free = (t: DAWTrack) => t.type === 'audio' && t.role === 'fx' && t.clips.every((c) => !c.seamless && (c.startBeat >= beat + lengthBeats || c.startBeat + c.lengthBeats <= beat));
+  const order = [...p.tracks].sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
+  return order.find(free)?.id || null;
 }
 
 export const isSamplerTrack = (t: DAWTrack | undefined | null): boolean => !!t && t.type === 'midi' && t.instrumentId === 'drums:sampler';

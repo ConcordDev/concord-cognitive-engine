@@ -1,6 +1,8 @@
 /** Real StudioTransport: lens actions for projects/versions, REST for audio files. */
 
 import { api, lensRun } from '@/lib/api/client';
+import { GUEST_BLOCKED_MESSAGE } from '@/lib/guest-bridge';
+import { needsAccount } from './signed-out';
 import type { DAWProject } from './types';
 import { toServerDaw, UPLOAD_CHUNK_BYTES, type ProjectRecord, type SaveCallOptions, type StudioTransport, type VersionMeta } from './persistence';
 import { putAudio, getAudio, putJournal, getJournal, deleteJournal } from './audio-store';
@@ -19,6 +21,7 @@ export class StudioCallError extends Error {
 }
 
 async function run<T>(action: string, input: Record<string, unknown>, opts: SaveCallOptions = {}): Promise<T> {
+  if (needsAccount(action)) throw new StudioCallError(GUEST_BLOCKED_MESSAGE, 401);
   const r = opts.background
     ? await lensRun<T>({ domain: 'studio', action, input, background: true })
     : await lensRun<T>('studio', action, input);
@@ -145,4 +148,23 @@ export async function browseMusicLibrary(kind?: string, q?: string): Promise<Lib
   } catch {
     return [];
   }
+}
+
+/** A sound somebody's agent chose for this song, waiting to be placed. */
+export interface WaitingSound {
+  id: string;
+  /** "rec:grand-piano", "drums:kit-rock", "groove:house", "house:bass" or "fx:rain-steady". */
+  sound: string;
+  kind: 'instrument' | 'kit' | 'groove' | 'part' | 'effect';
+  name: string;
+  /** Counted from 1. */
+  bar: number;
+  bars?: number;
+  /** `start` counts beats from the bar. */
+  notes?: Array<{ pitch: number; start: number; length: number; velocity: number }>;
+}
+
+/** What is waiting for a song. `placed` tells the server which ones are in it and saved. */
+export async function soundQueue(projectId: string, placed: string[] = []): Promise<WaitingSound[]> {
+  return (await run<{ waiting: WaitingSound[] }>('sound-queue', { projectId, ...(placed.length ? { placed } : {}) }, { background: true })).waiting || [];
 }

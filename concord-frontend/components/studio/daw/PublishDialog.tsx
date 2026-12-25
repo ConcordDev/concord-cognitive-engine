@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { DEMO_SONG, usesDemoSong } from '@/lib/daw/demo-song';
 import { Loader2, Store } from 'lucide-react';
 import type { DAWProject } from '@/lib/daw/types';
 import type { PcmAudio, ExportFormat } from '@/lib/daw/render';
@@ -100,6 +101,7 @@ export function PublishDialog({ project, getAudio, onClose }: { project: DAWProj
   const publish = async () => {
     if (!terms) return;
     setErr(null);
+    if (usesDemoSong(project)) { setErr(`This session uses “${DEMO_SONG.title}”, which belongs to ${DEMO_SONG.by}. Take its clips out to publish your own work.`); return; }
     const amount = pricing === 'free' ? 0 : Math.round(Number(price) * 100) / 100;
     if (!title.trim() || !artist.trim()) { setErr('Title and artist are required.'); return; }
     if (pricing === 'paid') {
@@ -248,7 +250,7 @@ export function PublishDialog({ project, getAudio, onClose }: { project: DAWProj
           </label>
         )}
       </div>
-      <p className="mt-2 text-[10px] text-zinc-500">The preview is the opening of the arrangement, at most 30 seconds, encoded as 128 kbps MP3. The master uses the tempo map. Audio clips are not time-stretched.</p>
+      <p className="mt-2 text-[10px] text-zinc-500">The preview is the opening of the arrangement, at most 30 seconds, encoded as 128 kbps MP3. The master uses the tempo map.</p>
       <div className="mt-3 flex gap-2">
         <button onClick={() => void publish()} disabled={disabled} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 py-2 text-sm text-white disabled:opacity-50" data-testid="studio-publish-run">
           {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {busy}</> : 'Publish listing'}

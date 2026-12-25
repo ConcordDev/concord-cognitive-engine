@@ -7,10 +7,9 @@
  * (browser 224 + centre 576 + inspector 256) inside a sideways
  * scroller, so panes clipped and the Mixer tab sat off-screen.
  *
- * Fixes: the transport wraps below lg (single row returns at lg); the
- * workspace stacks vertically below sm (browser becomes a full-width
- * strip, the centre takes the full width, the inspector stacks below),
- * restoring the row at sm+. The transport is pinned rendered; the pane
+ * Fixes: the transport wraps below lg (single row returns at lg); below
+ * sm the library, the song and the track settings take turns filling the
+ * screen behind three tabs, and the row returns at sm+. The transport is pinned rendered; the pane
  * contracts are source-pinned (the full editor mounts only with the
  * audio engine + project stack, the gallery-build precedent) — the
  * desk's live re-walk verifies the rendered fit.
@@ -22,7 +21,7 @@ import { join } from 'node:path';
 import React from 'react';
 
 vi.mock('@/lib/daw/playback-engine', () => ({
-  getStudioEngine: () => ({ ctx: { sampleRate: 48000 }, resume: async () => {}, getBeat: () => 0 }),
+  getStudioEngine: () => ({ ctx: { sampleRate: 48000 }, resume: async () => {}, getBeat: () => 0, subscribe: () => () => {} }),
 }));
 
 import { TransportBar } from '@/components/studio/daw/TransportBar';
@@ -66,16 +65,19 @@ describe('FIX-music-002 — transport at 390px', () => {
 
 describe('FIX-music-002 — workspace pane contracts', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
-  it('stacks the workspace below sm and restores the row at sm+', () => {
+  it('shows one full-width pane at a time below sm and restores the row at sm+', () => {
     const editor = read('components/studio/daw/Editor.tsx');
-    expect(editor).toContain('flex-col overflow-y-auto sm:flex-row');
-    expect(editor).toContain('min-h-[480px] w-full shrink-0');
+    expect(editor).toContain('min-w-0 flex-1 flex-col overflow-hidden sm:flex-row');
+    for (const pane of ['library', 'song', 'track']) expect(editor).toContain(`['${pane}',`);
+    expect(editor).toContain("pane !== 'library' && 'hidden'");
+    expect(editor).toContain("pane === 'song' ? 'flex' : 'hidden'");
+    expect(editor).toContain("pane !== 'track' && 'hidden'");
     expect(editor).not.toContain('w-[36rem]');
   });
   it('browser and inspector go full-width below sm', () => {
     const browser = read('components/studio/daw/BrowserPanel.tsx');
-    expect(browser).toContain('h-52 w-full');
-    expect(browser).toContain('sm:w-56');
+    expect(browser).toContain('flex h-full w-full');
+    expect(browser).toContain("'sm:w-72'");
     const inspector = read('components/studio/daw/Inspector.tsx');
     expect(inspector).toContain('w-full flex-shrink-0');
     expect(inspector).toContain('sm:w-64');

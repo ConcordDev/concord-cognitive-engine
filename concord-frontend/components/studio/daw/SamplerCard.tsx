@@ -5,6 +5,7 @@ import { Upload } from 'lucide-react';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
 import { STOCK_CATEGORIES, STOCK_SOUNDS } from '@/lib/daw/stock-sounds';
 import { browseMusicLibrary, type LibraryItem } from '@/lib/daw/studio-api';
+import { EFFECT_GROUPS, loadEffects, type SoundEffect } from '@/lib/daw/sounds/effects';
 import { chopSlices, noteForSlice, samplePeaks, samplerAssetId, MAX_SLICES, type Chop, type SampleSlice } from '@/lib/daw/sampler';
 import { cn } from '@/lib/utils';
 
@@ -52,17 +53,21 @@ export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onA
   const [sliceIndex, setSliceIndex] = useState(0);
   const [over, setOver] = useState(false);
   const [library, setLibrary] = useState<LibraryItem[] | null>(null);
+  const [effects, setEffects] = useState<SoundEffect[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
-  // Fetch My library the first time the list opens, not on every render.
+  // Fetch the effects and My library the first time the list opens, not on every render.
   const loadLibrary = () => {
     if (library !== null) return;
     setLibrary([]);
+    loadEffects().then(setEffects, () => { /* the rest of the list still works; opening it again tries again */ });
     void browseMusicLibrary().then((items) => setLibrary(samplerLibraryItems(items)));
   };
   const pickSource = (value: string) => {
     if (!value) return;
     if (value.startsWith('stock:')) {
       onDropItem?.(JSON.stringify({ type: 'stock', stockId: value.slice(6) }));
+    } else if (value.startsWith('fx:')) {
+      onDropItem?.(JSON.stringify({ type: 'effect', effectId: value.slice(3) }));
     } else if (value.startsWith('lib:')) {
       const item = library?.find((i) => i.id === value.slice(4));
       if (item) onDropItem?.(JSON.stringify({ type: 'library', item }));
@@ -140,6 +145,11 @@ export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onA
                 </optgroup>
               ) : null;
             })}
+            {onDropItem && effects.length > 0 && EFFECT_GROUPS.map((g) => (
+              <optgroup key={g.id} label={g.label}>
+                {effects.filter((e) => e.group === g.id).map((e) => <option key={e.id} value={`fx:${e.id}`}>{e.name}</option>)}
+              </optgroup>
+            ))}
             {onDropItem && (
               <optgroup label="My library">
                 {library === null || library.length === 0

@@ -100,6 +100,9 @@ const ROOTS: Record<string, number> = {
   'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11,
 };
 
+/** Pitch class (0 = C) of a key name; C when the name isn't one. */
+export const keyRoot = (key: string): number => ROOTS[(key || 'C').trim()] ?? 0;
+
 export function scaleMaskFor(key: string, scale: string, customMask?: number): { mask: number; known: boolean } {
   if ((scale || '').trim().toLowerCase() === 'custom') {
     const m = Number(customMask);

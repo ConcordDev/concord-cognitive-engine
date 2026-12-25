@@ -5,7 +5,8 @@
 
 import type { DAWClip, DAWProject } from './types';
 import { newId } from './project';
-import { clipNeedsPlayback, clipPlaybackId, renderChannel, transientSamples, type ClipPlayback } from './dsp/stretch';
+import { projectTempoPoints } from './tempo-map';
+import { clipNeedsPlayback, clipPlaybackId, renderPlayback, reverseMono, transientSamples, type ClipPlayback, type PlayWindow } from './dsp/stretch';
 
 interface PcmAudio {
   channels: Float32Array[];
@@ -21,6 +22,15 @@ function playbackOf(clip: DAWClip): ClipPlayback {
   };
 }
 
+/** The seconds of finished sound this clip can play, in steps so small edits reuse the same work. */
+function windowOf(clip: DAWClip, slowest: number): PlayWindow | undefined {
+  if (clip.seamless) return undefined;
+  const beats = clip.looped && clip.loopLength > 0 ? Math.min(clip.loopLength, clip.lengthBeats) : clip.lengthBeats;
+  const from = clip.offset || 0;
+  const to = from + (beats * 60) / slowest;
+  return { from: Math.max(0, Math.floor((from - 0.5) / 4) * 4), to: Math.ceil((to + 0.5) / 4) * 4 };
+}
+
 /**
  * Derived buffers for reverse, pitch, stretch, and region edits.
  * `prior` is the Pitch Editor override map. This does not mutate `audio`.
@@ -28,6 +38,7 @@ function playbackOf(clip: DAWClip): ClipPlayback {
 export function bakeClipPlayback(project: DAWProject, audio: Map<string, PcmAudio>, prior: Record<string, string> = {}): { produced: Map<string, PcmAudio>; overrides: Record<string, string> } {
   const produced = new Map<string, PcmAudio>();
   const overrides: Record<string, string> = { ...prior };
+  const slowest = Math.min(project.bpm || 120, ...projectTempoPoints(project).map((t) => t.bpm));
   for (const track of project.tracks) {
     for (const clip of track.clips) {
       if (clip.type !== 'audio' || !clip.audioBufferId) continue;
@@ -36,12 +47,13 @@ export function bakeClipPlayback(project: DAWProject, audio: Map<string, PcmAudi
       if (!clipNeedsPlayback(spec)) continue;
       const src = audio.get(sourceId);
       if (!src?.channels?.length) continue;
-      const id = clipPlaybackId(sourceId, spec);
+      const window = windowOf(clip, slowest);
+      const id = clipPlaybackId(sourceId, spec, window);
       overrides[clip.id] = id;
       if (audio.has(id) || produced.has(id)) continue;
       produced.set(id, {
         sampleRate: src.sampleRate,
-        channels: src.channels.map((ch) => renderChannel(ch, src.sampleRate, spec)),
+        channels: renderPlayback(src.channels, src.sampleRate, spec, window),
       });
     }
   }
@@ -177,41 +189,45 @@ export function followTempoStretch(bufferSec: number, lengthBeats: number, bpm: 
   return Math.max(0.25, Math.min(4, clipSec / bufferSec));
 }
 
-/** Replace one audio clip with transient slices quantised to `gridBeats`. */
+/**
+ * Cut one audio clip at every hit and put each piece on the nearest `gridBeats`
+ * line. Pieces keep their own speed and stop where the next begins.
+ */
 export function sliceClipToGrid(p: DAWProject, clipId: string, channel: Float32Array, sampleRate: number, bpm: number, gridBeats: number): DAWProject {
   const found = find(p, clipId);
   if (!found || found.clip.type !== 'audio') return p;
-  const hits = transientSamples(channel, sampleRate);
-  if (hits.length < 2) return p;
+  const c = found.clip;
   const grid = Math.max(0.25, gridBeats);
-  const spb = 60 / bpm;
-  const slices: DAWClip[] = [];
-  const points = [...hits, channel.length];
-  for (let i = 0; i < hits.length; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    if (b - a < sampleRate * 0.03) continue;
-    const offsetSec = (found.clip.offset || 0) + a / sampleRate;
-    const srcBeats = ((b - a) / sampleRate) / spb;
-    const start = Math.round((found.clip.startBeat + (a / sampleRate) / spb) / grid) * grid;
-    const lengthBeats = Math.max(grid, Math.round(srcBeats / grid) * grid);
-    slices.push({
-      ...found.clip,
-      id: i === 0 ? found.clip.id : newId('clip'),
-      name: i === 0 ? found.clip.name : `${found.clip.name} ${i + 1}`,
-      startBeat: start,
-      lengthBeats,
-      offset: offsetSec,
-      timeStretch: Math.max(0.25, Math.min(4, lengthBeats / Math.max(0.05, srcBeats))),
-      regionEdits: undefined,
-      pitchEdits: i === 0 ? found.clip.pitchEdits : undefined,
-    });
+  const stretch = c.timeStretch > 0 ? c.timeStretch : 1;
+  const offset = c.offset || 0;
+  // Beats from the clip's start at which a moment of the recording plays.
+  const beatOf = (sample: number) => (((sample / sampleRate) * stretch - offset) * bpm) / 60;
+  const cuts: Array<{ from: number; start: number }> = [];
+  for (const hit of transientSamples(c.reversed ? reverseMono(channel) : channel, sampleRate)) {
+    const from = beatOf(hit);
+    if (from < -0.05 || from > c.lengthBeats - 0.05) continue;
+    const start = Math.round((c.startBeat + from) / grid) * grid;
+    if (!cuts.length || start > cuts[cuts.length - 1].start) cuts.push({ from: Math.max(0, from), start });
   }
-  if (slices.length < 2) return p;
+  if (cuts.length < 2) return p;
+  const slices: DAWClip[] = cuts.map(({ from, start }, i) => {
+    const next = cuts[i + 1];
+    const natural = (next ? next.from : c.lengthBeats) - from;
+    return {
+      ...c,
+      id: i === 0 ? c.id : newId('clip'),
+      name: i === 0 ? c.name : `${c.name} ${i + 1}`,
+      startBeat: start,
+      lengthBeats: next ? Math.min(natural, next.start - start) : natural,
+      offset: offset + (from * 60) / bpm,
+      fadeIn: 0,
+      fadeOut: next ? 0 : c.fadeOut,
+    };
+  });
   return {
     ...p,
     tracks: p.tracks.map((t) => (t.id === found.trackId
-      ? { ...t, clips: [...t.clips.filter((c) => c.id !== clipId), ...slices] }
+      ? { ...t, clips: [...t.clips.filter((x) => x.id !== clipId), ...slices] }
       : t)),
   };
 }

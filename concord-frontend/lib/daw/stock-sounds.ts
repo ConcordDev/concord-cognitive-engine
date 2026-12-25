@@ -1,6 +1,6 @@
 /**
- * Stock sound library: drum kits, 808s, keys, bells and pads that ship with
- * the studio.
+ * Stock sound library: drum kits, 808s, keys, bells, pads, risers and drops
+ * that ship with the studio.
  *
  * Every sound is synthesized here, in plain TypeScript, from oscillators,
  * filtered noise and envelopes. There are no third-party sample files, so
@@ -13,7 +13,7 @@
 import { mulberry32, hashString } from './dsp/rng';
 import type { TrackRole } from './types';
 
-export type StockCategory = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'open-hat' | 'perc' | 'cymbal' | 'keys' | 'bell' | 'pad';
+export type StockCategory = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'open-hat' | 'perc' | 'cymbal' | 'keys' | 'bell' | 'pad' | 'fx';
 
 export interface StockSound {
   id: string;
@@ -44,6 +44,7 @@ export const STOCK_CATEGORIES: Array<{ id: StockCategory; label: string }> = [
   { id: 'keys', label: 'Keys' },
   { id: 'bell', label: 'Bells' },
   { id: 'pad', label: 'Pads' },
+  { id: 'fx', label: 'Risers & drops' },
 ];
 
 // ───────────────────────── DSP primitives ─────────────────────────
@@ -445,6 +446,113 @@ function pad(sr: number, notes: number[], seconds: number, s: { cutoff: number; 
   return finish([l, r], sr);
 }
 
+/** One-pole sweep through `cutoff(t)`, low or high side. */
+function sweepFilter(x: Float32Array, sr: number, cutoff: (t: number) => number, high = false): Float32Array {
+  let a = 0;
+  let b = 0;
+  let k = 0;
+  for (let i = 0; i < x.length; i++) {
+    if (i % 32 === 0) k = 1 - Math.exp((-TAU * Math.min(cutoff(i / sr), sr * 0.45)) / sr);
+    a += k * (x[i] - a);
+    b += k * (a - b);
+    x[i] = high ? x[i] - b : b;
+  }
+  return x;
+}
+
+interface SweepSpec { seconds: number; from: number; to: number; noise: number; tone: number; up: boolean; pulse?: number }
+
+/** Riser or fall: noise opening up (or closing) with a gliding pair of saws under it. */
+function sweep(sr: number, s: SweepSpec, seed: string): Float32Array[] {
+  const n = len(sr, s.seconds);
+  const pos = (t: number) => (s.up ? t / s.seconds : 1 - t / s.seconds);
+  return finish(['L', 'R'].map((side, k) => {
+    const nz = sweepFilter(noise(n, seed + side), sr, (t) => 300 * Math.pow(36, pos(t)));
+    const out = new Float32Array(n);
+    let a = 0.1 + k * 0.3;
+    let b = 0.6;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const p = pos(t);
+      const f = s.from * Math.pow(s.to / s.from, s.up ? p : 1 - p);
+      const da = f / sr;
+      const db = (f * (k ? 1.008 : 0.992)) / sr;
+      const saw = 2 * a - 1 - polyBlep(a, da) + 2 * b - 1 - polyBlep(b, db);
+      a += da; if (a >= 1) a -= 1;
+      b += db; if (b >= 1) b -= 1;
+      // Pulses get closer together as a riser climbs.
+      const gate = s.pulse ? 0.45 + 0.55 * Math.max(0, Math.cos(TAU * s.pulse * (t + (t * t) / s.seconds))) : 1;
+      out[i] = (nz[i] * s.noise * 2.2 + saw * 0.5 * s.tone) * Math.pow(p, 1.8) * gate;
+    }
+    return out;
+  }), sr);
+}
+
+/** Deep hit: a falling sub, a thump of low noise and a long dark tail. */
+function boom(sr: number, s: { f0: number; f1: number; decay: number; tail: number; seconds: number; drive: number }, seed: string): Float32Array[] {
+  const n = len(sr, s.seconds);
+  return finish(['L', 'R'].map((side) => {
+    const out = new Float32Array(n);
+    let ph = 0;
+    const nz = sweepFilter(noise(n, seed + side), sr, (t) => 90 + 2600 * Math.exp(-t / 0.12));
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      ph += (TAU * (s.f1 + (s.f0 - s.f1) * Math.exp(-t / 0.09))) / sr;
+      out[i] = Math.sin(ph) * expEnv(t, s.decay, 0.002) + nz[i] * (2.4 * expEnv(t, 0.25, 0.001) + s.tail * expEnv(t, s.decay * 1.3, 0.004));
+    }
+    drive(out, s.drive);
+    return out;
+  }), sr);
+}
+
+/** The big trailer horn: low stacked saws that open, growl and fall away. */
+function horn(sr: number, notes: number[], seconds: number): Float32Array[] {
+  const n = len(sr, seconds);
+  return finish([-1, 1].map((side) => {
+    const out = new Float32Array(n);
+    notes.forEach((note, j) => {
+      for (const cents of [-14, -5, 6, 13]) {
+        const f = hz(note) * Math.pow(2, (cents * side + j) / 1200);
+        const dt = f / sr;
+        let ph = (cents * 0.071 + note * 0.13 + 2) % 1;
+        for (let i = 0; i < n; i++) { out[i] += (2 * ph - 1 - polyBlep(ph, dt)) / (1 + j * 0.35); ph += dt; if (ph >= 1) ph -= 1; }
+      }
+    });
+    sweepFilter(out, sr, (t) => 140 + 2600 * Math.min(1, t / 0.12) * Math.exp(-t / (seconds * 0.35)));
+    let top = 1e-6;
+    for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(out[i]));
+    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = (out[i] / top) * Math.min(1, t / 0.03) * expEnv(t, seconds * 0.95, 0.001); }
+    drive(out, 0.55);
+    return out;
+  }), sr);
+}
+
+/** Little game sounds: a run of short notes, each able to slide. */
+function blips(sr: number, s: { notes: number[]; step: number; ring: number; slide?: number; duty?: number }): Float32Array[] {
+  const n = len(sr, s.step * (s.notes.length - 1) + s.ring);
+  const out = new Float32Array(n);
+  s.notes.forEach((note, k) => {
+    const last = k === s.notes.length - 1;
+    const from = Math.round(k * s.step * sr);
+    const to = last ? n : Math.round((k + 1) * s.step * sr);
+    const hold = (to - from) / sr;
+    let ph = 0;
+    for (let i = from; i < to; i++) {
+      const t = (i - from) / sr;
+      const f = hz(note + (s.slide || 0) * (t / hold));
+      const d = s.duty ?? 0.5;
+      const dt = f / sr;
+      // A pulse is two saws a duty apart, which keeps it free of aliasing.
+      const q = (ph + 1 - d) % 1;
+      const v = (2 * ph - 1 - polyBlep(ph, dt)) - (2 * q - 1 - polyBlep(q, dt));
+      ph += dt; if (ph >= 1) ph -= 1;
+      out[i] += v * expEnv(t, last ? s.ring : s.step * 1.6, 0.0015) * Math.min(1, (hold - t) / 0.003);
+    }
+  });
+  biquad(out, sr, 'lowpass', 9000, 0.7);
+  return finish([out], sr);
+}
+
 // ───────────────────────── Catalog ─────────────────────────
 
 type Render = (sr: number, id: string) => Float32Array[];
@@ -534,6 +642,29 @@ const ENTRIES: Entry[] = [
   { id: 'pad-warm-ab', name: 'Warm Pad Abmaj7', category: 'pad', pack: 'R&B', rootNote: 44, seconds: 4, render: (sr) => pad(sr, Abmaj7, 4, { cutoff: 2200, attack: 0.5, release: 1.2, detune: 9 }) },
   { id: 'pad-choir-fm', name: 'Choir Pad Fm9', category: 'pad', pack: 'Cinematic', rootNote: 41, seconds: 4, render: (sr) => pad(sr, Fm9, 4, { cutoff: 3000, attack: 0.9, release: 1.4, detune: 7, formant: true }) },
   { id: 'pad-drill-gm', name: 'Drill Strings Pad Gm', category: 'pad', pack: 'Drill', rootNote: 43, seconds: 4, render: (sr) => pad(sr, Gm, 4, { cutoff: 1800, attack: 0.35, release: 1, detune: 15 }) },
+
+  // Risers, drops and hits
+  { id: 'fx-riser-noise-4', name: 'Noise Riser, 4 s', category: 'fx', pack: 'Build', seconds: 4, render: (sr, id) => sweep(sr, { seconds: 4, from: 110, to: 220, noise: 1, tone: 0, up: true }, id) },
+  { id: 'fx-riser-synth-4', name: 'Synth Riser, 4 s', category: 'fx', pack: 'Build', seconds: 4, render: (sr, id) => sweep(sr, { seconds: 4, from: 110, to: 880, noise: 0.35, tone: 1, up: true }, id) },
+  { id: 'fx-riser-pulse-8', name: 'Pulsing Riser, 8 s', category: 'fx', pack: 'Build', seconds: 8, render: (sr, id) => sweep(sr, { seconds: 8, from: 82, to: 660, noise: 0.6, tone: 0.8, up: true, pulse: 3 }, id) },
+  { id: 'fx-riser-short-1', name: 'Quick Riser, 1 s', category: 'fx', pack: 'Build', seconds: 1, render: (sr, id) => sweep(sr, { seconds: 1, from: 220, to: 990, noise: 0.8, tone: 0.6, up: true }, id) },
+  { id: 'fx-fall-4', name: 'Downlifter, 4 s', category: 'fx', pack: 'Drop', seconds: 4, render: (sr, id) => sweep(sr, { seconds: 4, from: 660, to: 82, noise: 0.9, tone: 0.5, up: false }, id) },
+  { id: 'fx-fall-2', name: 'Downlifter, 2 s', category: 'fx', pack: 'Drop', seconds: 2, render: (sr, id) => sweep(sr, { seconds: 2, from: 880, to: 110, noise: 1, tone: 0.3, up: false }, id) },
+  { id: 'fx-sub-drop', name: 'Sub Drop', category: 'fx', pack: 'Drop', seconds: 3, render: (sr, id) => tone(sr, { f0: 130, f1: 28, sweep: 0.55, decay: 2.8, seconds: 3 }, id) },
+  { id: 'fx-boom', name: 'Trailer Boom', category: 'fx', pack: 'Cinematic', seconds: 4.5, render: (sr, id) => boom(sr, { f0: 95, f1: 34, decay: 3, tail: 0.35, seconds: 4.5, drive: 0.35 }, id) },
+  { id: 'fx-boom-short', name: 'Deep Hit', category: 'fx', pack: 'Cinematic', seconds: 1.6, render: (sr, id) => boom(sr, { f0: 140, f1: 44, decay: 1.1, tail: 0.2, seconds: 1.6, drive: 0.6 }, id) },
+  { id: 'fx-horn-low', name: 'Trailer Horn (D)', category: 'fx', pack: 'Cinematic', rootNote: 38, seconds: 4, render: (sr) => horn(sr, [26, 38, 45, 50], 4) },
+  { id: 'fx-horn-dark', name: 'Trailer Horn, dark (C)', category: 'fx', pack: 'Cinematic', rootNote: 36, seconds: 5, render: (sr) => horn(sr, [24, 36, 37, 43], 5) },
+
+  // Game
+  { id: 'game-coin', name: 'Coin Pickup', category: 'fx', pack: 'Game', seconds: 0.6, render: (sr) => blips(sr, { notes: [83, 88], step: 0.07, ring: 0.5 }) },
+  { id: 'game-jump', name: 'Jump', category: 'fx', pack: 'Game', seconds: 0.25, render: (sr) => blips(sr, { notes: [57], step: 0.2, ring: 0.24, slide: 17, duty: 0.25 }) },
+  { id: 'game-laser', name: 'Laser', category: 'fx', pack: 'Game', seconds: 0.3, render: (sr) => blips(sr, { notes: [96], step: 0.2, ring: 0.28, slide: -38, duty: 0.3 }) },
+  { id: 'game-power-up', name: 'Power Up', category: 'fx', pack: 'Game', seconds: 0.9, render: (sr) => blips(sr, { notes: [60, 64, 67, 72, 76, 79, 84], step: 0.06, ring: 0.5, duty: 0.35 }) },
+  { id: 'game-hurt', name: 'Hurt', category: 'fx', pack: 'Game', seconds: 0.3, render: (sr) => blips(sr, { notes: [55, 50], step: 0.05, ring: 0.22, slide: -9, duty: 0.2 }) },
+  { id: 'game-over', name: 'Game Over', category: 'fx', pack: 'Game', seconds: 1.5, render: (sr) => blips(sr, { notes: [67, 64, 60, 55], step: 0.2, ring: 0.8, duty: 0.4 }) },
+  { id: 'game-select', name: 'Menu Select', category: 'fx', pack: 'Game', seconds: 0.12, render: (sr) => blips(sr, { notes: [79, 84], step: 0.03, ring: 0.09 }) },
+  { id: 'game-unlock', name: 'Unlocked', category: 'fx', pack: 'Game', seconds: 1.4, render: (sr) => blips(sr, { notes: [67, 72, 76, 79, 84, 88], step: 0.09, ring: 0.9 }) },
 ];
 
 const BY_ID = new Map(ENTRIES.map((e) => [e.id, e]));
@@ -566,6 +697,7 @@ export function stockTrackRole(category: StockCategory): TrackRole {
   if (category === 'keys') return 'keys';
   if (category === 'bell') return 'synth';
   if (category === 'pad') return 'pad';
+  if (category === 'fx') return 'fx';
   return 'drums';
 }
 

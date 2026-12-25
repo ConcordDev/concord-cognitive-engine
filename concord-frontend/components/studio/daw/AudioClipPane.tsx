@@ -21,7 +21,9 @@ export function AudioClipPane({ clip, project, pcm, onEdits, onClip, onProject }
   onClip: (patch: Partial<DAWClip>, key?: string) => void;
   onProject: (project: DAWProject) => void;
 }) {
-  const [mode, setMode] = useState<'pitch' | 'wave'>('pitch');
+  const [picked, setMode] = useState<'pitch' | 'wave' | null>(null);
+  // Pitch reads one voice in mono, so a stereo clip opens on its waveform.
+  const mode = picked ?? ((pcm?.channels.length || 1) > 1 ? 'wave' : 'pitch');
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-6 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2">

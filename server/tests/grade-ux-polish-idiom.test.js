@@ -11,7 +11,8 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { copyFileSync, readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, join } from "node:path";
@@ -265,4 +266,67 @@ describe("ux-polish grader — --honest generic-scaffold demotion (bidirectional
       }
     }
   });
+});
+
+// Stylesheets (owner-authorized correctness fix, 2026-12-25): redesigned apps
+// keep breakpoints and motion in a CSS module. The real grader runs here on a
+// throwaway tree of small apps that differ only in their stylesheet, so each
+// case shows exactly what earns credit and what doesn't.
+describe("ux-polish grader — CSS modules count only where they reach the screen", () => {
+  const page = (use = "css.card", from = "./app.module.css") => `
+import css from "${from}";
+export default function Page() {
+  if (state === "loading") return <p>Loading</p>;
+  if (error) return <p role="alert">{error}</p>;
+  if (items.length === 0) return <p>No items yet</p>;
+  return <main aria-label="App" className={${use}}><button>Go</button></main>;
+}`;
+  const WIDE = "@media (max-width: 800px) { .card { padding: 4px; } }";
+  const MOVES = ".card { transition: opacity 0.3s; }";
+  const CASES = {
+    full: [WIDE + MOVES],
+    "range-query": [`@media (width <= 800px) { .card { padding: 4px; } } ${MOVES}`],
+    container: [`@container board (min-width: 40rem) { .card { padding: 4px; } } ${MOVES}`],
+    keyframes: [`${WIDE} .card { animation: rise 200ms ease-out; } @keyframes rise { from { opacity: 0; } }`],
+    bracket: [WIDE + MOVES, page("css['card']")],
+    "no-css": [""],
+    "unused-class": ["@media (max-width: 800px) { .gone { padding: 4px; } } .gone { transition: opacity 0.3s; }"],
+    commented: [`/* ${WIDE} ${MOVES} */ .card { color: red; }`],
+    "reduced-motion-only": ["@media (prefers-reduced-motion: reduce) { .card { transition: opacity 0.3s; } }"],
+    "print-only": ["@media print { .card { padding: 0; } }"],
+    "empty-query": ["@media (max-width: 800px) { .card { } }"],
+    "motion-off": [".card { transition: none; animation: none; }"],
+    "zero-duration": [".card { transition: opacity 0s; }"],
+    "missing-keyframes": [".card { animation: rise 200ms; }"],
+    "not-imported": [WIDE + MOVES, page('"card"').replace(/^import css.*$/m, "")],
+    "file-gone": [WIDE + MOVES, page("css.card", "./other.module.css")],
+  };
+  let root, got;
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), "ux-polish-css-"));
+    for (const d of ["scripts", "audit", "concord-frontend/components"]) mkdirSync(join(root, d), { recursive: true });
+    copyFileSync(graderPath, join(root, "scripts/grade-ux-polish.mjs"));
+    for (const [name, [css, src = page()]] of Object.entries(CASES)) {
+      const dir = join(root, "concord-frontend/app/lenses", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "page.tsx"), src);
+      writeFileSync(join(dir, "app.module.css"), css);
+    }
+    execFileSync(process.execPath, [join(root, "scripts/grade-ux-polish.mjs")], { cwd: root, stdio: "ignore" });
+    got = new Map(JSON.parse(readFileSync(join(root, "audit/ux-polish.json"), "utf8")).lenses.map((r) => [r.lens, r]));
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  for (const name of ["full", "range-query", "container", "keyframes", "bracket"]) {
+    it(`credits a stylesheet in use: ${name}`, () => {
+      const r = got.get(name);
+      assert.deepEqual([r.hasResponsive, r.hasAnimation, r.tier], [true, true, "polished"]);
+    });
+  }
+  for (const name of Object.keys(CASES).slice(5)) {
+    it(`gives nothing for: ${name}`, () => {
+      const r = got.get(name);
+      assert.deepEqual([r.hasResponsive, r.hasAnimation, r.tier], [false, false, "functional"]);
+    });
+  }
 });
