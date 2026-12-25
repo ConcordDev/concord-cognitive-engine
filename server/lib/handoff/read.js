@@ -37,6 +37,8 @@ export function momentOf(wall, tz) {
   for (let i = 0; i < 2; i++) at += want - Date.parse(`${wallAt(new Date(at).toISOString(), tz)}:00Z`);
   return new Date(at).toISOString();
 }
+/** A wall clock as Calendar keeps it: the exact moment when the zone is known, the bare clock time when it isn't. */
+export function eventTime(wall, tz) { try { return tz ? momentOf(wall, tz) : wall; } catch { return wall; } }
 /** The day an event is on. An all-day event is a date, not a moment, so no zone moves it. */
 export const eventDay = (e) => (e.allDay ? String(e.start) : wallAt(e.start, e.tz)).slice(0, 10);
 

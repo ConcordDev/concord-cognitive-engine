@@ -66,7 +66,7 @@ export const SHELF: readonly ShelfApp[] = [
   { n: 21, id: 'linguistics', name: 'Language', category: 'learn', folds: ['srs', 'translation'] },
   { n: 22, id: 'council', name: 'Council', category: 'connect', folds: ['alliance', 'vote'] },
   { n: 23, id: 'analytics', name: 'Analytics', category: 'build', folds: ['global', 'hypothesis', 'ml', 'temporal'] },
-  { n: 24, id: 'restaurant', name: 'Restaurant', category: 'work', inside: 'food', folds: [] },
+  { n: 24, id: 'restaurant', name: 'Restaurant', nickname: 'The Pass', category: 'work', folds: [] },
   { n: 25, id: 'productivity', name: 'Productivity', category: 'everyday', folds: ['attention', 'goals'] },
   { n: 26, id: 'docs', name: 'Docs', category: 'work', folds: ['collab'] },
   { n: 27, id: 'daily', name: 'Daily', category: 'everyday', folds: ['cognitive-replay', 'reflection', 'self'] },

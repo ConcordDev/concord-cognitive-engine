@@ -79,6 +79,26 @@ export const SAMPLES = {
       await each([['Lemons', 3], ['Garlic', 5], ['Lentils', 1], ['Oats', 1]], ([itemName, qty], i) => act('food', 'pantry-add', { itemName, qty, expirationDate: day(3 + i) }));
     },
   },
+  restaurant: {
+    async fill(act) {
+      // The night is the one on the browser's own calendar, which can be a day behind UTC.
+      const night = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+      const food = (action, input = {}) => act('food', `pass-${action}`, { ...input, today: night });
+      await food('settings-save', { name: 'Marlow Street Kitchen', currency: 'USD', turnMinutes: 90 });
+      const tables = await each([['1', 2], ['2', 2], ['3', 4], ['4', 4], ['5', 6], ['6', 8], ['7', 2], ['8', 4]], ([label, seats]) => food('table-save', { label, seats, section: 'Main room' }));
+      await each([['Okafor', 4, '17:30', 2, 'seated'], ['Lindqvist', 2, '19:00', 0, 'accepted'], ['Reyes', 6, '19:30', 4, ''], ['Haddad', 2, '20:15', 1, 'accepted'], ['Moreau', 7, '18:00', 5, 'accepted'], ['Castellan', 4, '19:30', 2, 'accepted'], ['Whitlock', 3, '18:30', 7, 'accepted'], ['Abara', 4, '20:30', 7, 'accepted'], ['Sorensen', 2, '21:00', 0, 'accepted']], async ([guest, partySize, time, at, to]) => {
+        const { booking } = await food('booking-create', { guest, partySize, time, date: night, tableId: tables[at].table.id });
+        for (const next of to === 'seated' ? ['accepted', 'seated'] : to ? [to] : []) await food('booking-transition', { bookingId: booking.id, to: next });
+      });
+      const { supplier } = await food('supplier-save', { name: 'Hudson Produce' });
+      await food('stock-save', { name: 'Butter', qty: 6, unit: 'kg', par: 8, caseSize: 5, costPerUnit: 9, supplierId: supplier.id });
+      await food('po-generate');
+      await food('dish-save', { name: 'Roast chicken, lemon jus', price: 26, section: 'Mains', allergens: ['milk'], allergenStatus: 'declared', lines: [{ name: 'Half chicken', qty: 1, unit: 'ea', costPerUnit: 5.2 }] });
+      await food('dish-save', { name: 'Skirt steak, chimichurri', price: 34, section: 'Mains', allergenStatus: 'none-declared', lines: [{ name: 'Skirt steak', qty: 0.28, unit: 'kg', costPerUnit: 31, yieldPct: 80 }] });
+      const { prepList } = await food('prep-save', { date: night, covers: 40, tasks: [{ name: 'Portion chicken', station: 'Hot line', qtyPerCover: 0.4, unit: 'ea' }, { name: 'Pick herbs', station: 'Larder' }] });
+      await food('prep-toggle', { prepId: prepList.id, taskIndex: 0, done: true });
+    },
+  },
   hr: {
     async fill(act) {
       const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));
