@@ -45,6 +45,7 @@ const READING = {
 describe('AirQualityPanel', () => {
   beforeEach(() => {
     lensRun.mockReset();
+    localStorage.clear();
   });
 
   it('does not call live_air_quality until Load AQI, then renders Open-Meteo', async () => {
@@ -59,6 +60,7 @@ describe('AirQualityPanel', () => {
     expect(lensRun).not.toHaveBeenCalled();
     expect(screen.queryByText('API key required')).not.toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '94110' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load AQI' }));
 
     await waitFor(() => {
@@ -85,11 +87,27 @@ describe('AirQualityPanel', () => {
       data: { ok: false, result: null, error: 'Open-Meteo air quality unreachable: HTTP 502' },
     });
     render(<AirQualityPanel />);
+    fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '94110' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load AQI' }));
     await waitFor(() => {
       expect(screen.getByText(/Air quality unavailable/)).toBeInTheDocument();
     });
     expect(screen.getByText(/HTTP 502/)).toBeInTheDocument();
     expect(screen.queryByText('API key required')).not.toBeInTheDocument();
+  });
+
+  it('starts with no ZIP, then remembers the one typed for next time', async () => {
+    lensRun.mockResolvedValue(READING);
+    const first = render(<AirQualityPanel />);
+    expect(screen.getByLabelText('ZIP code')).toHaveValue('');
+    expect(screen.queryByText(/94110/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '12601' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load AQI' }));
+    await waitFor(() => expect(lensRun).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    render(<AirQualityPanel />);
+    await waitFor(() => expect(screen.getByLabelText('ZIP code')).toHaveValue('12601'));
+    expect(screen.getByText('Air quality · ZIP 12601')).toBeInTheDocument();
   });
 });
