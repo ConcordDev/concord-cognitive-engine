@@ -82,6 +82,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.world.dayNight': false, // AR-W28 day/night
   'cf.input.gamepadLook': false, // AN-F23 gamepad look curves
   'cf.feel.shakeSettings': false, // AN-F22 shake respects settings
+  'cf.hud.damageNumbers': false, // SY-C15 damage numbers
   'cf.hud.enemyHealthBars': false, // SY-C14 enemy health bars
   'cf.combat.aimAssist': false, // SY-C13 soft aim assist
   'cf.combat.lockOn': false, // SY-C12 lock-on
@@ -126,6 +127,7 @@ const FLAG_ENV = Object.freeze({
   'cf.world.dayNight': 'CONCORDIA_FF_WORLD_DAY_NIGHT',
   'cf.input.gamepadLook': 'CONCORDIA_FF_INPUT_GAMEPAD_LOOK',
   'cf.feel.shakeSettings': 'CONCORDIA_FF_FEEL_SHAKE_SETTINGS',
+  'cf.hud.damageNumbers': 'CONCORDIA_FF_HUD_DAMAGE_NUMBERS',
   'cf.hud.enemyHealthBars': 'CONCORDIA_FF_HUD_ENEMY_HEALTH_BARS',
   'cf.combat.aimAssist': 'CONCORDIA_FF_COMBAT_AIM_ASSIST',
   'cf.combat.lockOn': 'CONCORDIA_FF_COMBAT_LOCK_ON',

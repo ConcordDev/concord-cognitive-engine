@@ -149,6 +149,9 @@ namespace Concordia.Aura
         /// <summary>cf.hud.enemyHealthBars — SY-C14 enemy health bars. Default OFF.</summary>
         public const string HudEnemyHealthBars = "cf.hud.enemyHealthBars";
 
+        /// <summary>cf.hud.damageNumbers — SY-C15 damage numbers. Default OFF.</summary>
+        public const string HudDamageNumbers = "cf.hud.damageNumbers";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -192,6 +195,7 @@ namespace Concordia.Aura
             { CombatLockOn, false },
             { CombatAimAssist, false },
             { HudEnemyHealthBars, false },
+            { HudDamageNumbers, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
