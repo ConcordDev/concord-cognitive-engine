@@ -134,6 +134,7 @@ const EXPECTED_FLAGS = {
   "cf.economy.worldMarketScreen": false, // CI-G15
   "cf.economy.dualWalletHud": false, // CI-G16
   "cf.economy.dtuWorldObjects": false, // CI-05
+  "cf.economy.evoAssetProvenance": false, // CI-06
 };
 
 const stubDeps = {
