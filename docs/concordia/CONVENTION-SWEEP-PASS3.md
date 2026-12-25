@@ -57,3 +57,28 @@ text made the run/render/online/measurement the acceptance itself
 (P0-10 "EditMode ≥126 tests green in CI", P0-18 test-PR builds pass,
 PF-04 "A/B fps in 2 browsers", shot tickets), the row is partial
 even though module/data/pin work is real and banked.
+
+## Pass 4 addendum (2026-12-24, RE-AUDIT-3 fix 3)
+
+Keep-done side re-reasoned individually: the 117 identical boilerplate
+reasons are gone (0 left); every remaining keep carries a per-ticket
+reason naming its acceptance core, headless evidence, and riding proof
+(97 keeps, 97 unique reasons). 24 further keeps relabelled partial
+under the sweep's own rule (CI/measurement/online/render/missing-
+content core): P0-09, AN-05, WF-09, SY-05 (RE-AUDIT-3 named four),
+P0-11, P0-13, WF-01, CI-09, SY-G12 (named class), plus P0-22, P0-23,
+MU-M01, MU-06, SY-C13, SY-C37, SY-G09, MA-06, AU-P04, CP-10, CP-W26,
+CP-W27, WF-W11, AD-01, MA-01 found by the same rule on re-read.
+AN-08 keep verified by recomputed count (magic 3/5=60%, firearm
+4/8=50%); AR-P15 keep = shot list + numeric grader executed,
+reference judgement editor riding; CP-W15 keep = 7 settlement specs
+reconcile, not a placed scene, placement editor riding; AU-P06 keep
+= TODO-logged alternative met, AmbientDirector.cs absent (JS only),
+beds content owed; CI-03 keep = Buy reachable, balance shown, 402
+honest, stall placement editor riding.
+
+Status after Pass 4: **97 done-headless / 172 partial-headless /
+1 partial-blocked = 270.** Sweep classification: 97 keep-done +
+106 relabel-partial = 203. Done-headless still must never be quoted
+as acceptance proven live: runner/editor/online proof riding is
+named per row.
