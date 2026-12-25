@@ -24,11 +24,6 @@ export const PLATFORM_INTERNAL_LENS_ROLES = Object.freeze(["owner", "admin", "so
 
 const DOMAIN_SET = new Set(PLATFORM_INTERNAL_LENS_DOMAINS);
 
-/** True when a user's role is one of the operator roles above. */
-export function isOperatorRole(role) {
-  return typeof role === "string" && PLATFORM_INTERNAL_LENS_ROLES.includes(role);
-}
-
 export function isPlatformInternalLensDomain(domain) {
   return DOMAIN_SET.has(String(domain || ""));
 }

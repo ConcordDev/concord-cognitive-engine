@@ -169,7 +169,6 @@ import { createLensRunLogger as _createLensRunLogger } from "./lib/lens-run-log.
 import { resolveDualRegistry as _resolveDualRegistry } from "./lib/dual-registry-resolve.js";
 import {
   enforcePlatformInternalLensRole,
-  isOperatorRole,
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
@@ -77862,132 +77861,14 @@ app.post("/api/gardens/:id/bloom", async (req, res) => {
   }
 });
 
-// ---------- KNOWLEDGE BOUNTIES — community tasks ----------
-// Bounties are open questions or tasks that need DTU-quality answers.
-// They have rewards (XP, tier boosts) and deadlines.
-
-if (!STATE.bounties) STATE.bounties = [];
-
-function createBounty(data) {
-  const bounty = {
-    id: `bounty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    title: data.title,
-    description: data.description || "",
-    domain: data.domain || "general",
-    reward: data.reward || 50,             // XP reward
-    difficulty: data.difficulty || "medium", // easy, medium, hard, legendary
-    status: "open",                         // open, claimed, submitted, completed, expired
-    createdBy: data.createdBy || "sovereign",
-    claimedBy: null,
-    submission: null,
-    deadline: data.deadline || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days default
-    createdAt: new Date().toISOString(),
-    completedAt: null,
-    tags: data.tags || [],
-  };
-
-  STATE.bounties.push(bounty);
-  if (STATE.bounties.length > 200) STATE.bounties = STATE.bounties.slice(-200);
-
-  return bounty;
-}
-
-function claimBounty(bountyId, userId) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "open") return { ok: false, error: `Bounty is ${bounty.status}` };
-  bounty.status = "claimed";
-  bounty.claimedBy = userId || "sovereign";
-  return { ok: true, bounty };
-}
-
-function submitBounty(bountyId, submission) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "claimed") return { ok: false, error: `Bounty is ${bounty.status}` };
-  bounty.status = "submitted";
-  bounty.submission = {
-    content: submission.content,
-    dtuId: submission.dtuId || null,
-    submittedAt: new Date().toISOString(),
-  };
-  return { ok: true, bounty };
-}
-
-function completeBounty(bountyId, accepted) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "submitted") return { ok: false, error: `Bounty is ${bounty.status}` };
-
-  if (accepted) {
-    bounty.status = "completed";
-    bounty.completedAt = new Date().toISOString();
-    if (typeof awardXP === "function") {
-      try { awardXP(bounty.claimedBy || "default", "bounty.complete", { bountyId, reward: bounty.reward }); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-    }
-  } else {
-    bounty.status = "open";
-    bounty.claimedBy = null;
-    bounty.submission = null;
-  }
-
-  return { ok: true, bounty };
-}
-
-// Knowledge Bounties API routes
-app.get("/api/bounties", (req, res) => {
-  const status = req.query.status;
-  const domain = req.query.domain;
-  let results = [...STATE.bounties].reverse();
-  if (status) results = results.filter(b => b.status === status);
-  if (domain) results = results.filter(b => b.domain === domain);
-  res.json({ ok: true, bounties: results.slice(0, 50), total: STATE.bounties.length });
-});
-
-// SECURITY: these older XP-bounty routes took who a bounty was from out of the
-// request body (createdBy defaulted to "sovereign"), and let anyone submit or
-// complete any bounty. The poster is now the signed-in caller, only the person
-// who claimed a bounty can submit to it, and only its poster (or an operator)
-// can accept or reject the work.
-app.post("/api/bounties", (req, res) => {
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
-  const title = String(req.body?.title || "").trim().slice(0, 200);
-  if (!title) return res.status(400).json({ ok: false, error: "title_required" });
-  try {
-    const bounty = createBounty({ ...(req.body || {}), title, createdBy: userId });
-    res.json({ ok: true, bounty });
-  } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
-  }
-});
-
-app.post("/api/bounties/:id/claim", (req, res) => {
-  // SECURITY: only the authenticated user can claim a bounty for themselves.
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
-  const result = claimBounty(req.params.id, userId);
-  res.json(result);
-});
-
-app.post("/api/bounties/:id/submit", (req, res) => {
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
-  const bounty = STATE.bounties.find(b => b.id === req.params.id);
-  if (bounty && bounty.claimedBy !== userId) return res.status(403).json({ ok: false, error: "only_the_claimer_can_submit" });
-  const result = submitBounty(req.params.id, req.body || {});
-  res.json(result);
-});
-
-app.post("/api/bounties/:id/complete", (req, res) => {
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
-  const bounty = STATE.bounties.find(b => b.id === req.params.id);
-  if (bounty && bounty.createdBy !== userId && !isOperatorRole(req.user?.role)) {
-    return res.status(403).json({ ok: false, error: "only_the_poster_can_complete" });
-  }
-  const result = completeBounty(req.params.id, req.body?.accepted !== false);
-  res.json(result);
+// ---------- KNOWLEDGE BOUNTIES — retired ----------
+// The older XP-bounty board (STATE.bounties, /api/bounties and its claim /
+// submit / complete routes) is retired in favor of the commission board in
+// Bounties (server/lib/commission-board.js, the bounties.board-* actions).
+// Its routes now answer 410 and point there, so an old client gets a clear
+// answer instead of a silent 404.
+app.all(["/api/bounties", "/api/bounties/{*rest}"], (_req, res) => {
+  res.status(410).json({ ok: false, error: "retired", message: "This bounty board is retired. Use the commission board in Bounties.", use: "/lenses/bounties" });
 });
 
 // ---------- KNOWLEDGE FUTURES — prediction markets ----------
