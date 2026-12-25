@@ -2586,12 +2586,12 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                   <CitationChips dtuRefs={message.dtuRefs} />
                 )}
 
-                {/* Web sources panel */}
+                {/* Sources: web pages and Concord's own DTUs */}
                 {message.sources && message.sources.length > 0 && (
                   <div className="mt-3 pt-3 border-t border-[color:var(--nb-rule,rgb(var(--lattice-border-rgb)/0.5))]">
                     <div className="flex items-center gap-1.5 text-xs text-[color:var(--nb-blue,rgba(0,255,247,0.8))] mb-2">
                       <Globe className="w-3 h-3" />
-                      <span>Web Sources</span>
+                      <span>Sources</span>
                     </div>
                     <div className="space-y-1.5">
                       {message.sources.map((src, i) => (
