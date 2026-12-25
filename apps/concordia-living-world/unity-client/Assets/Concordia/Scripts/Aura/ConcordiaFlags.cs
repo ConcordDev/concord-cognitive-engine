@@ -425,6 +425,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.craftObjectives — AD-A11 craft/cook/consume/gather objectives. Default OFF.</summary>
         public const string QuestCraftObjectives = "cf.quest.craftObjectives";
 
+        /// <summary>cf.quest.attendEvent — AD-A12 attend_event objective. Default OFF.</summary>
+        public const string QuestAttendEvent = "cf.quest.attendEvent";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -560,6 +563,7 @@ namespace Concordia.Aura
             { QuestTimeWindow, false },
             { QuestBranchClue, false },
             { QuestCraftObjectives, false },
+            { QuestAttendEvent, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -184,6 +184,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.timeWindow': false, // AD-A09 time_window objective
   'cf.quest.branchClue': false, // AD-A10 branch_decision + perceive_clue
   'cf.quest.craftObjectives': false, // AD-A11 craft/cook/consume/gather objectives
+  'cf.quest.attendEvent': false, // AD-A12 attend_event objective
 });
 
 const FLAG_ENV = Object.freeze({
@@ -320,6 +321,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.timeWindow': 'CONCORDIA_FF_QUEST_TIME_WINDOW',
   'cf.quest.branchClue': 'CONCORDIA_FF_QUEST_BRANCH_CLUE',
   'cf.quest.craftObjectives': 'CONCORDIA_FF_QUEST_CRAFT_OBJECTIVES',
+  'cf.quest.attendEvent': 'CONCORDIA_FF_QUEST_ATTEND_EVENT',
 });
 
 /**

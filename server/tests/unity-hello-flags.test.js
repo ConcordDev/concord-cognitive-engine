@@ -150,6 +150,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.timeWindow": false, // AD-A09
   "cf.quest.branchClue": false, // AD-A10
   "cf.quest.craftObjectives": false, // AD-A11
+  "cf.quest.attendEvent": false, // AD-A12
 };
 
 const stubDeps = {
