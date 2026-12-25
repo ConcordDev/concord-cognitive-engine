@@ -2584,6 +2584,7 @@ import {
 import { consolidatedVisibility, applyConsolidatedVisibility, absorbVisibility, backfillConsolidatedVisibility } from "./lib/consolidated-visibility.js";
 import { isPublicFeedSource, backfillPublicFeedItems, asPublicFeedMember } from "./lib/public-feed-sources.js";
 import { wrapFeedIngestHandler, currentFeedIngest, stripFeedIngestMarker, feedIngestMarkerFor, feedIngestScope, isQuarantined, isOpenVisibility, quarantineVisibility, revertUnprovenPublicFeedItems, hideQuarantinedRows, privatizeUserSourcedRows, recloseConsolidatedNodes } from "./lib/feed-ingest-provenance.js";
+import { recordingReply, replyRecord } from "./lib/chat/reply-record.js";
 import { searchArchiveByVector, loadArchivedDtu, tierBoost as _dtuTierBoost, orderConsolidatedFirst, memberCount as _dtuMemberCount, strongDtuMatch } from "./lib/archive-retrieval.js";
 
 // One backfill at a time. Started at boot, when the CPU embedder is
@@ -30115,6 +30116,7 @@ try {
 // any of the early-return paths (math, time, weather, identity, etc.).
 // The full LLM path persists at its own return site with richer meta.
 function _persistDeterministicTurn(replyContent, replyMeta = {}) {
+  replyMeta = { replyRecord: replyRecord({ reply: replyContent, agentRoute: replyMeta.agentRoute }), ...replyMeta };
   try {
     persistChatTurn(ctx?.db || globalThis._concordSTATE?.db, sessionId, {
       ownerId: ctx?.actor?.userId || input?.userId || null,
@@ -30489,6 +30491,10 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
             tools: _agentOut.toolCalls.map((t) => t.tool).slice(0, 10),
             ...(_agentArtifacts.length ? { artifacts: _agentArtifacts } : {}),
             ...(_agentTag || {}),
+            replyRecord: replyRecord({
+              reply: _agentReply, agentRoute: _agentRouteKind, strongMatch: _knowledgeStrong,
+              dtus: [..._knowledgeDtus, ...[..._recallDtus, ..._formulaDtus].map((d) => ({ tier: STATE.dtus.get(d.id)?.tier }))],
+            }),
           };
           // Saved with the message so a reload (or another device) still shows the
           // cited sources, the tool cards and any playable song/preview/image/model.
@@ -32704,7 +32710,9 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
+  finalReply = visibleChatReply(finalReply, prompt);
+  const _replyRecord = replyRecord({ reply: finalReply, dtus: _pipelineHarvest?.consolidatedWorkingSet || relevant, strongMatch: hasStrongEvidence });
+  sess.messages.push({ role: "assistant", content: finalReply, ts: nowISO(), meta: { replyRecord: _replyRecord, llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32904,6 +32912,7 @@ ${_operatorV6Block}` : "";
         content: finalReply,
         ts: Date.now(),
         meta: {
+          replyRecord: _replyRecord,
           llmUsed,
           code: _aiUnavailable?.code,
           mode,
@@ -33032,7 +33041,7 @@ register("chat", "respond", async (ctx, input) => {
   const clientTurnId = input.clientTurnId || input.turnId || null;
   const forceNew = !!(input.regenerate || input.forceNewTurn);
   const turnKey = chatTurnKey(sessionId, { clientTurnId, prompt, forceNew });
-  return coalesceChatTurn(turnKey, () => __chatRespondImpl(ctx, input));
+  return coalesceChatTurn(turnKey, () => recordingReply(() => __chatRespondImpl(ctx, input)));
 }, { description: "Mode-aware chat with DTU retrieval, universal lens routing, and inline artifact forge. Outputs GRC v1 envelope." });
 
 // ===== CHAT PIPELINE MACROS =====
@@ -61048,7 +61057,7 @@ function initChatSocketHandlers(io) {
     import("./lib/concord-local/tier1-relay.js")
       .then((m) => m.registerTier1Socket(socket))
       .catch(() => {});
-    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, async () => {
+    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, () => recordingReply(async () => {
       try {
         const { sessionId, prompt, lens } = data || {};
         if (!sessionId || !prompt) {
@@ -61138,6 +61147,7 @@ function initChatSocketHandlers(io) {
 
             // Build DTU context for the streaming path
             let _streamDtuContext = '';
+            let _streamDtus = [];
             try {
               const userMsg = (prompt || '').toLowerCase();
               const relevantDtus = [];
@@ -61161,6 +61171,7 @@ function initChatSocketHandlers(io) {
                 if (matchScore > 0) relevantDtus.push({ dtu, score: matchScore });
               }
               relevantDtus.sort((a, b) => b.score - a.score);
+              _streamDtus = relevantDtus.slice(0, 10).map((r) => r.dtu);
               if (relevantDtus.length > 0) {
                 _streamDtuContext = '\n\nRelevant knowledge from your substrate:\n' +
                   relevantDtus.slice(0, 10).map(({ dtu }) =>
@@ -61378,11 +61389,13 @@ function initChatSocketHandlers(io) {
                 } catch { /* keep the streamed text; history trim still drops a stub next turn */ }
               }
               // Store assistant response in session
+              streamResult.content = visibleChatReply(streamResult.content, String(prompt || ""));
+              const _streamRecord = replyRecord({ reply: streamResult.content, dtus: _streamDtus, strongMatch: strongDtuMatch(_streamDtus.map((dtu) => ({ dtu })), String(prompt)) });
               _streamSess.messages.push({
                 role: "assistant",
-                content: (streamResult.content = visibleChatReply(streamResult.content, String(prompt || ""))),
+                content: streamResult.content,
                 ts: nowISO(),
-                meta: { llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
+                meta: { replyRecord: _streamRecord, llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
               });
 
               // Persist the user/assistant turn so it survives a restart.
@@ -61393,6 +61406,7 @@ function initChatSocketHandlers(io) {
                 userTs: _streamUserTs,
                 assistantText: streamResult.content,
                 source: streamResult.source || "ollama-stream",
+                meta: { replyRecord: _streamRecord },
               });
 
               // Update brain stats
@@ -61564,7 +61578,7 @@ function initChatSocketHandlers(io) {
         });
         ack?.({ ok: false, error: err?.message });
       }
-    }));
+    })));
   });
 }
 

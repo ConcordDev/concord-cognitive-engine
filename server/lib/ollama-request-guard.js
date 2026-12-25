@@ -64,6 +64,7 @@
 // Pinned by tests/ollama-request-guard.test.js.
 
 import { throughAiCheckpoint } from "./ai-checkpoint.js";
+import { noteSentRequest } from "./chat/reply-record.js";
 
 const OLLAMA_PATHS = new Set(["/api/chat", "/api/generate", "/api/embed", "/api/embeddings"]);
 const GENERATION_PATHS = new Set(["/api/chat", "/api/generate"]);
@@ -224,7 +225,9 @@ export function installOllamaRequestGuard(brains, env = process.env) {
         }
       }
     } catch { /* never let the guard break a request */ }
-    if (checkpoint) return throughAiCheckpoint({ ...checkpoint, send: () => inner.call(this, input, init) });
+    if (checkpoint) {
+      return throughAiCheckpoint({ ...checkpoint, send: () => { noteSentRequest(checkpoint.slot, checkpoint.bodyText); return inner.call(this, input, init); } });
+    }
     return inner.call(this, input, init);
   };
   _installed = state;
