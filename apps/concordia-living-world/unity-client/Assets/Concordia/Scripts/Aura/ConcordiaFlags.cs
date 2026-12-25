@@ -266,6 +266,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.skillSheetCounts — SY-C38 Combat counts on skill sheet. Default OFF.</summary>
         public const string CombatSkillSheetCounts = "cf.combat.skillSheetCounts";
 
+        /// <summary>cf.anim.validationPass — AN-F24 Animation validation pass. Default OFF.</summary>
+        public const string AnimValidationPass = "cf.anim.validationPass";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -348,6 +351,7 @@ namespace Concordia.Aura
             { MatureCorpses, false },
             { MatureDeathRespawn, false },
             { CombatSkillSheetCounts, false },
+            { AnimValidationPass, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

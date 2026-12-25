@@ -97,6 +97,7 @@ const EXPECTED_FLAGS = {
   "cf.mature.corpses": false, // MA-06
   "cf.mature.deathRespawn": false, // SY-C17
   "cf.combat.skillSheetCounts": false, // SY-C38
+  "cf.anim.validationPass": false, // AN-F24
 };
 
 const stubDeps = {
