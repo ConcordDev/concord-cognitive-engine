@@ -54,3 +54,48 @@ test("combat ack: client sends consumed combat:hit, executed ok applied:false", 
   assert.equal(old.ok, false);
   assert.equal(old.reason, "unconsumed-event");
 });
+
+test("TrackQuest entry shape: objectives entry executed, questId-only honest", async () => {
+  const hud = read(S + "ConcordiaHUD.cs");
+  const panel = read(S + "Aura/ConcordiaSystemPanel.cs");
+  const hub = read(S + "HubObjectives.cs");
+  const consumers = read(S + "Aura/ConcordiaSystemConsumers.cs");
+  assert.match(hub, /TrackerEntryJson\(\)/);
+  assert.match(hub, /objectivesKnown/);
+  assert.match(hud, /TrackQuest\(\s*active\.TrackerEntryJson\(\)/);
+  assert.match(panel, /TrackerEntryJson|objectivesKnown/);
+  assert.match(consumers, /no-objectives-recorded[\s\S]{0,300}no objectives recorded/);
+  const entry = concordiaSystemCatalog().find((s) => s.id === "quest-tracker");
+  const base = { db: null, userId: "TEST-u1", worldId: "concordia-hub",
+    system: "quest-tracker", action: "track", requireMasterFlag: true,
+    flags: { "cf.net.systemClient": true, [entry.flag]: true } };
+  const full = await dispatchConcordiaSystem({ ...base, input: {
+    entry: { questId: "TEST-q1", objectivesKnown: true, objectives: [
+      { id: "o1", type: "talk_to", target: "TEST-npc",
+        description: "Talk to TEST-npc", current: 0, required: 1,
+        done: false }] },
+    playerPos: { x: 0, z: 0 } } });
+  assert.equal(full.ok, true, JSON.stringify(full).slice(0, 300));
+  assert.match(String(full.line), /Talk to TEST-npc 0\/1/);
+  const bare = await dispatchConcordiaSystem({ ...base, input: {
+    entry: { questId: "TEST-q1", objectivesKnown: false },
+    playerPos: { x: 0, z: 0 } } });
+  assert.equal(bare.ok, true);
+  assert.equal(bare.line, "no-objectives-recorded");
+});
+
+test("vendor Buy escaping + cursor relock guard + ClassifyRest label", () => {
+  const vendor = read(S + "Aura/VendorPanel.cs");
+  assert.match(vendor, /Uri\.EscapeDataString\(npcId\)/);
+  assert.match(vendor, /ConcordiaSystemClient\.Escape\(itemId\)/);
+  assert.doesNotMatch(vendor, /"\/api\/npc-shop\/" \+ npcId/);
+  const hud = read(S + "ConcordiaHUD.cs");
+  assert.match(hud, /_relockCursorWhenFree/);
+  assert.match(hud, /_relockCursorWhenFree && player && !player\.Busy/);
+  const inv = read("docs/concordia/CLIENT-ADOPTION-INVENTORY.csv");
+  const row = inv.split("\n").find((l) => l.startsWith("SY-G05,"));
+  assert.ok(row, "SY-G05 inventory row");
+  assert.match(row, /conditional-on-restRetry/);
+  const rest = read(S + "Aura/Net/ConcordRest.cs");
+  assert.match(rest, /conditional-on-restRetry/);
+});

@@ -47,7 +47,10 @@ namespace Concordia
                 return r;
             for (int attempt = 1; ; attempt++)
             {
-                // Pass 3 reachability: every real result in the retry
+                // Pass 3 reachability (conditional-on-restRetry: this
+                // loop, and therefore ClassifyRest, only runs when
+                // cf.net.restRetry is on; flag-off single attempt is
+                // never classified): every real result in the retry
                 // loop is classified through rest-retry.classify
                 // (master-flag gated inside the consumer path; the
                 // local policy mirror still drives the actual retry,

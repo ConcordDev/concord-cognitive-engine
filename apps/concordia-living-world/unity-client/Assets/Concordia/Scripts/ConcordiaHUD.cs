@@ -34,6 +34,7 @@ namespace Concordia
         static readonly string[] _menuTabs = { "KIT", "SETTINGS", "CONTROLS" };
         float _hurtT;
         float _nextQuestTrack;
+        bool _relockCursorWhenFree;
         float _lastHp = -1f;
         public static WorldGate Bearing;
 
@@ -105,6 +106,16 @@ namespace Concordia
 
         void Update()
         {
+            if (_relockCursorWhenFree && player && !player.Busy)
+            {
+                var sp = GetComponent<Aura.ConcordiaSystemPanel>();
+                if (sp == null || !sp.Visible)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+                _relockCursorWhenFree = false;
+            }
             if (Input.GetKeyDown(KeyCode.F8)) DebugHud = !DebugHud;
             if (DebugHud && Input.GetKeyDown(KeyCode.F9)) AgentAvatar.KitchenBind();
             if (Input.GetKeyDown(KeyCode.F1))
@@ -134,7 +145,13 @@ namespace Concordia
                     {
                         Cursor.lockState = CursorLockMode.Locked;
                         Cursor.visible = false;
+                        _relockCursorWhenFree = false;
                     }
+                    // Pass 4: closing while Busy (talk/menu/skill owns
+                    // the free cursor) must not strand it free forever;
+                    // relock on the first Update where player is free.
+                    else if (player && player.Busy)
+                        _relockCursorWhenFree = true;
                 }
             }
             // Pass 3: quest tracker update path — real active quest +
@@ -146,7 +163,7 @@ namespace Concordia
                 var active = QuestLog.Active[0];
                 if (active?.quest != null)
                     _ = Aura.ConcordiaSystemConsumers.TrackQuest(
-                        "{\"questId\":\"" + active.quest.id + "\"}",
+                        active.TrackerEntryJson(),
                         player.transform.position);
             }
             TickHurt();

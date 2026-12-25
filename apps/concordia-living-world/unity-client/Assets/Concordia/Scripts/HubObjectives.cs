@@ -384,6 +384,45 @@ public static string Offer(WorldBook.Quest q, WorldId world)
                 if (need > 0 && have < need) s += "  ·  " + NextHint();
                 return s;
             }
+
+            /// <summary>Pass 4: journal-entry shape the server
+            /// quest-tracker actually consumes (objectives[] with
+            /// current/required/done + objectivesKnown). A questId-only
+            /// entry returns no-objectives-recorded server-side.</summary>
+            public string TrackerEntryJson()
+            {
+                SyncFromWorld();
+                var objs = quest?.objectives;
+                var sb = new System.Text.StringBuilder();
+                sb.Append("{\"questId\":\"")
+                  .Append(Aura.ConcordiaSystemClient.Escape(quest?.id ?? ""))
+                  .Append("\",\"objectivesKnown\":")
+                  .Append(objs != null ? "true" : "false")
+                  .Append(",\"objectives\":[");
+                if (objs != null)
+                    for (int i = 0; i < objs.Length; i++)
+                    {
+                        var o = objs[i];
+                        if (o == null) continue;
+                        if (sb[sb.Length - 1] != '[') sb.Append(',');
+                        int required = Mathf.Max(1, o.required_count);
+                        bool isDone = done != null && i < done.Length && done[i];
+                        sb.Append("{\"id\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.id ?? ""))
+                          .Append("\",\"type\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.type ?? ""))
+                          .Append("\",\"target\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.target ?? ""))
+                          .Append("\",\"description\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.description ?? ""))
+                          .Append("\",\"current\":").Append(isDone ? required : 0)
+                          .Append(",\"required\":").Append(required)
+                          .Append(",\"done\":").Append(isDone ? "true" : "false")
+                          .Append('}');
+                    }
+                sb.Append("]}");
+                return sb.ToString();
+            }
         }
     }
 

@@ -209,7 +209,12 @@ namespace Concordia.Aura
                 "quest-tracker", "track", ConcordiaFlags.QuestTracker, input);
             var line = Str(r.Raw, "line");
             QuestLine = r.Ok
-                ? (string.IsNullOrEmpty(line) ? "quest tracker: tracked" : line)
+                ? (line == "no-objectives-recorded"
+                    ? "quest tracker: no objectives recorded — entry "
+                      + "carried no objectives (typed id not in active "
+                      + "quest log, or journal entry owed)"
+                    : string.IsNullOrEmpty(line)
+                        ? "quest tracker: tracked" : line)
                 : "quest tracker refused: " + r.Reason;
             if (r.Ok) QuestRaw = r.Raw;
             return r;

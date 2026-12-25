@@ -1,3 +1,4 @@
+using System;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -85,8 +86,13 @@ namespace Concordia.Aura
         {
             if (!Enabled || string.IsNullOrEmpty(npcId) || string.IsNullOrEmpty(itemId) || quantity < 1)
                 return -1;
-            var body = "{\"itemId\":\"" + itemId + "\",\"quantity\":" + quantity + "}";
-            var r = await ConcordRest.Post("/api/npc-shop/" + npcId + "/buy", body);
+            // Pass 4: typed panel ids are escaped both places — URL
+            // segment percent-encoded, JSON body string-escaped.
+            var body = "{\"itemId\":\""
+                + ConcordiaSystemClient.Escape(itemId)
+                + "\",\"quantity\":" + quantity + "}";
+            var r = await ConcordRest.Post(
+                "/api/npc-shop/" + Uri.EscapeDataString(npcId) + "/buy", body);
             var bal = Regex.Match(r.body ?? "",
                 "\"newSparksBalance\"\\s*:\\s*(-?[0-9]+)");
             Status = r.status == 402

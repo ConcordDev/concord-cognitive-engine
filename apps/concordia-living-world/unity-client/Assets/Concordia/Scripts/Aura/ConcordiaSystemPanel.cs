@@ -137,9 +137,18 @@ namespace Concordia.Aura
                 var player = FindObjectOfType<ConcordiaPlayer>();
                 var pos = player != null ? player.transform.position : Vector3.zero;
                 _busy = true;
-                _ = ConcordiaSystemConsumers.TrackQuest(
-                    "{\"questId\":\"" + ConcordiaSystemClient.Escape(_questId.Trim()) + "\"}",
-                    pos).ContinueWith(_ => _busy = false);
+                // Pass 4: typed id matching an active quest sends its
+                // real objectives entry; otherwise objectivesKnown:false
+                // and the consumer line names no-objectives-recorded.
+                string entryJson = null;
+                foreach (var a in QuestLog.Active)
+                    if (a?.quest != null && a.quest.id == _questId.Trim())
+                        entryJson = a.TrackerEntryJson();
+                entryJson ??= "{\"questId\":\""
+                    + ConcordiaSystemClient.Escape(_questId.Trim())
+                    + "\",\"objectivesKnown\":false,\"objectives\":[]}";
+                _ = ConcordiaSystemConsumers.TrackQuest(entryJson, pos)
+                    .ContinueWith(_ => _busy = false);
             }
             if (GUILayout.Button("Report quest", GUILayout.Width(110f)) && !_busy)
             {
