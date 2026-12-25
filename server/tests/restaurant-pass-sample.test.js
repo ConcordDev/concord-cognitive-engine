@@ -15,9 +15,9 @@ describe("restaurant: the sample", () => {
     const { board } = open().result;
     assert.equal(board.settings.name, "Marlow Street Kitchen");
     assert.equal(board.settings.published, false);
-    assert.equal(board.tables.length, 6);
+    assert.equal(board.tables.length, 8);
     assert.equal(board.tonight.tablesOccupied, 1);
-    assert.equal(board.tonight.covers, 8);
+    assert.equal(board.tonight.covers, 28);
     // half chicken 5.20 + 50 g of 9.00/kg butter 0.45 + one lemon 0.40
     assert.equal(board.dishes.find((d) => /chicken/i.test(d.name)).plateCost, 6.05);
     assert.ok(board.tickets.some((t) => t.kind === "booking" && /Reyes/.test(t.title)));
@@ -37,6 +37,21 @@ describe("restaurant: the sample", () => {
     const { bookings } = open().result.board; const taken = bookings.find((b) => b.guest === "Lindqvist"); const other = bookings.find((b) => b.guest === "Reyes");
     const r = open([step("pass-booking-transition", { bookingId: other.id, to: "accepted", tableId: taken.tableId })]);
     assert.equal(r.ok, false);
+  });
+
+  it("seats a walk-in at a table and keeps that table taken until they go", () => {
+    const { waitlist, tables } = open().result.board; const marta = waitlist[0]; const four = tables.find((t) => t.label === "4"); const three = tables.find((t) => t.label === "3");
+    const sit = (tableId, more = {}) => step("pass-waitlist-transition", { id: marta.id, to: "seated", tableId, time: "18:40", ...more });
+    const { board, result } = open([sit(four.id)]).result;
+    assert.equal(board.tables.find((t) => t.id === four.id).status, "occupied");
+    assert.equal(board.tonight.covers, 31); assert.equal(board.waitlist.length, 0);
+    assert.deepEqual([result.booking.guest, result.booking.time, result.booking.source, result.booking.status], ["Marta", "18:40", "walk-in", "seated"]);
+    const done = open([sit(four.id), step("pass-booking-transition", { bookingId: result.booking.id, to: "completed" })]).result.board;
+    assert.equal(done.tables.find((t) => t.id === four.id).status, "needs-clearing");
+    assert.match(open([sit(three.id)]).error, /occupied/);
+    assert.match(open([sit(tables[0].id)]).error, /seats 2/);
+    assert.match(open([sit("nope")]).error, /not on your floor/);
+    assert.equal(open([sit(undefined)]).result.board.tonight.covers, 28);
   });
 
   it("leaves nothing behind", () => {

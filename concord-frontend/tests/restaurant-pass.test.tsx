@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const lensRun = vi.hoisted(() => vi.fn());
 const guest = vi.hoisted(() => ({ on: false }));
@@ -10,7 +10,8 @@ vi.mock('@/components/threads/WorkThread', () => ({ WorkThread: ({ on }: { on: s
 import ThePass from '@/components/restaurant/ThePass';
 import GuestPage from '@/components/restaurant/pass/GuestPage';
 import { csvRows } from '@/components/restaurant/pass/PageRoom';
-import { plusDays, today } from '@/components/restaurant/pass/kit';
+import { plusDays, today, type Board } from '@/components/restaurant/pass/kit';
+import { arrivals, hours, nextUp, otherTimes, tableFor, tablesFor, walkInTable } from '@/components/restaurant/pass/night';
 
 const now = today();
 const dish = (id: string, name: string, more = {}) => ({ id, name, kind: 'food', section: 'Mains', price: 24, plateCost: 6.58, foodCostPct: 27.42, costStatus: 'on-target', targetFoodCostPct: 30, suggestedPrice: 21.93, margin: 17.42, allergenStatus: 'declared', allergens: ['fish', 'milk'], lines: [{ name: 'Salmon', stockId: 'k1', qty: 6, unit: 'oz', costUnit: 'lb', costFrom: 'stock', costPerUnit: 14, yieldPct: 85, lineCost: 6.18 }], unknownCostLines: [], quadrant: 'star', nutrition: { kcal: 610, source: 'USDA' }, salesCount: 80, ...more });
@@ -36,6 +37,9 @@ const full = () => ({
 type B = ReturnType<typeof full>;
 const bare = (): B => ({ ...full(), dishes: [], tables: [], bookings: [], allBookings: [], waitlist: [], suppliers: [], stock: [], purchaseOrders: [], prepLists: [], shifts: [], temps: [], reviews: [], tickets: [], spiked: [], audit: [], settings: { ...full().settings, name: '', published: false, weekSales: null as unknown as number }, reviewsSummary: { count: 0, average: null as unknown as number, basis: '' }, waste: { entries: [], totalsByUnit: {} as B['waste']['totalsByUnit'], totalCostImpact: 0 } });
 
+/** Two tables, both held at seven: Ben on 1, a party of six on 2. */
+const night = (): B => { const b = full(); b.tables = b.tables.slice(0, 2).map((t) => ({ ...t, status: 'free' })); b.bookings = [booking('b2', 'Ben', 'accepted', { tableId: 't1' }), booking('b9', 'Six', 'accepted', { tableId: 't2', partySize: 6, time: '19:00' })]; return b; };
+
 let board: B; let refuse: string | null; let extra: Record<string, unknown>;
 const ok = (result: unknown) => ({ data: { ok: true, result } });
 beforeEach(() => {
@@ -60,8 +64,91 @@ describe('The Pass', () => {
     expect(screen.getByTestId('thread').textContent).toBe('restaurant.booking:b1');
   });
 
-  it('finds a ticket, and reads back what is on the spike', async () => {
+  it('finishes work on the rail itself: a booking, a prep job', async () => {
     render(<ThePass />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept Ana at table/ })); await waitFor(() => expect(sent('pass-booking-transition')[0]).toMatchObject({ bookingId: 'b1', to: 'accepted' }));
+    const slip = screen.getByRole('button', { name: /^Prep: Prep for 40/ }).closest('li') as HTMLElement;
+    await waitFor(() => expect(within(slip).getByRole('checkbox')).toBeEnabled()); fireEvent.click(within(slip).getByRole('checkbox'));
+    await waitFor(() => expect(sent('pass-prep-toggle')[0]).toMatchObject({ prepId: 'l1', taskIndex: 1, done: true }));
+  });
+
+  it('draws the night, and answers whether there is a table', async () => {
+    board = night(); extra = { booking: { id: 'new' } }; render(<ThePass />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Ben, 2 at .*booked/ })); expect(screen.getByRole('button', { name: 'Seat Ben' })).toBeTruthy(); press('The Pass');
+    const f = screen.getByRole('form', { name: 'Is there a table?' });
+    type('A table for', '12', f); expect(within(f).getByText('No table seats 12.')).toBeTruthy();
+    type('A table for', '6', f); type('At', '19:00', f); expect(within(f).getByText('Not then.')).toBeTruthy();
+    fireEvent.click(within(within(f).getByRole('note')).getAllByRole('button')[0]); expect(within(f).getByText('Yes, table 2.')).toBeTruthy();
+    type('Name', 'Ito', f); fireEvent.submit(f);
+    await waitFor(() => expect(sent('pass-booking-transition')[0]).toMatchObject({ bookingId: 'new', to: 'accepted', tableId: 't2' })); expect(sent('pass-booking-create')[0]).toMatchObject({ guest: 'Ito', partySize: 6, time: '16:45' });
+  });
+
+  it('works through what is next, most pressing first', async () => {
+    const at = (b: Board, now: number | null) => nextUp(b, now); const b = night() as unknown as Board;
+    expect(at(b, 18 * 60 + 50)).toMatchObject({ do: 'seat', booking: { guest: 'Ben' } });
+    b.tables[0].status = 'needs-clearing'; expect(at(b, 1140)).toMatchObject({ do: 'clear', booking: { guest: 'Ben' } });
+    b.tables[0].status = 'occupied'; expect(at(b, 1140)).toMatchObject({ do: 'wait-for-table' });
+    b.tables[0].status = 'free'; b.bookings[0].status = 'requested'; expect(at(b, 600)).toMatchObject({ do: 'accept' });
+    b.bookings[0].status = 'cancelled'; expect(at(b, 600)).toMatchObject({ do: 'walk-in', guest: 'Eli', table: { id: 't2' } });
+    b.waitlist = []; b.tables[1].status = 'needs-clearing'; expect(at(b, 600)).toMatchObject({ do: 'clear', table: { id: 't2' } });
+    expect(at(b, null)).toMatchObject({ do: 'send', supplier: 'Hudson' });
+    b.purchaseOrders = []; expect(at(b, null)).toMatchObject({ do: 'prep', index: 1 });
+    b.prepLists = []; expect(at(b, null)).toMatchObject({ do: 'reply', guest: 'Flo' });
+    b.reviews = []; expect(at(b, null)).toMatchObject({ do: 'rest', booking: { guest: 'Six' } });
+  });
+
+  it.each<[string, (b: B) => void, string | null, string, Record<string, unknown> | null]>([
+    ['a party nobody has room for', (b) => { b.bookings[0] = { ...b.bookings[0], status: 'requested', partySize: 20 }; }, 'Look at the book', '', null],
+    ['a request that fits', (b) => { b.bookings[0].status = 'requested'; }, 'Accept, table 1', 'pass-booking-transition', { to: 'accepted', tableId: 't1' }],
+    ['an order to send', (b) => { b.bookings = []; }, 'Open the order', '', null],
+    ['a prep job', (b) => { b.bookings = []; b.purchaseOrders = []; b.prepLists[0].date = b.date; }, 'Done', 'pass-prep-toggle', { prepId: 'l1', taskIndex: 1, done: true }],
+    ['a review', (b) => { b.bookings = []; b.purchaseOrders = []; b.prepLists = []; }, 'Read it', '', null],
+    ['nothing', (b) => { b.bookings = []; b.purchaseOrders = []; b.prepLists = []; b.reviews = []; }, null, '', null],
+  ])('says what is next: %s', async (_n, change, label, action, input) => {
+    board = night(); board.date = plusDays(now, 1); change(board); render(<ThePass />); const n = await screen.findByRole('region', { name: 'Next' });
+    if (!label) { expect(within(n).getByText('Nothing needs you')).toBeTruthy(); expect(within(n).queryByRole('button')).toBeNull(); return; }
+    fireEvent.click(within(n).getByRole('button', { name: label }));
+    if (action) await waitFor(() => expect(sent(action)[0]).toMatchObject(input as object)); else expect(screen.queryByRole('region', { name: 'Next' })).toBeNull();
+  });
+
+  describe('with service under way', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(new Date().setHours(19, 0, 0, 0))); });
+    afterEach(() => { vi.useRealTimers(); });
+    const open = async (change: (b: B) => void) => { board = night(); const d = today(); board.date = d; board.bookings.forEach((x) => { x.date = d; }); change(board); render(<ThePass />); return screen.findByRole('region', { name: 'Next' }); };
+
+    it('seats whoever is due, or notes that they did not come', async () => {
+      const n = await open(() => {}); fireEvent.click(within(n).getByRole('button', { name: 'Seat them' }));
+      await waitFor(() => expect(sent('pass-booking-transition')[0]).toMatchObject({ bookingId: 'b2', to: 'seated' })); await screen.findByText('Ben is seated.');
+      press('Did not come'); await waitFor(() => expect(sent('pass-booking-transition')[1]).toMatchObject({ to: 'no-show' }));
+    });
+    it('says when their table is still taken', async () => {
+      const n = await open((b) => { b.tables[0].status = 'occupied'; }); expect(within(n).getByText('Table 1 is not free yet')).toBeTruthy(); fireEvent.click(within(n).getByRole('button', { name: 'Open the floor' })); expect(screen.getByRole('button', { name: 'Seat Ben' })).toBeTruthy();
+    });
+    it('puts a walk-in at a table that is really free', async () => {
+      const n = await open((b) => { b.bookings = []; }); fireEvent.click(within(n).getByRole('button', { name: 'Seat them' }));
+      await waitFor(() => expect(sent('pass-waitlist-transition')[0]).toMatchObject({ id: 'w1', to: 'seated', tableId: 't2', time: '19:00' }));
+    });
+    it('shows a table that has run over, and ticks prep from the board', async () => {
+      await open((b) => { b.bookings = [{ ...b.bookings[0], status: 'seated', time: '16:30' }]; }); expect(screen.getByRole('button', { name: /^Ben, 2 at .*over time/ })).toBeTruthy();
+      const prep = screen.getByRole('region', { name: 'Prep' }); fireEvent.click(within(prep).getAllByRole('checkbox')[0]); await waitFor(() => expect(sent('pass-prep-toggle')[0]).toMatchObject({ taskIndex: 0, done: false }));
+      fireEvent.click(within(screen.getByRole('region', { name: 'What the plates cost' })).getByRole('button', { name: /^Steak/ })); expect(screen.getByTestId('thread').textContent).toBe('restaurant.dish:d2');
+    });
+  });
+
+  it('never offers a table that is held, too small or out of use', () => {
+    const b = night() as unknown as Board;
+    expect(tablesFor(b, 2, 1140).map((t) => t.id)).toEqual([]); expect(tablesFor(b, 2, 1260).map((t) => t.id)).toEqual(['t1', 't2']); expect(tablesFor(b, 7, 1260)).toEqual([]);
+    expect(tableFor(b, b.bookings[0])?.id).toBe('t1'); expect(otherTimes(b, 6, 1140)).toEqual([1005, 1020, 1260]);
+    expect(walkInTable(b, 2, 600)?.id).toBe('t1'); expect(hours(b)).toEqual([1140, 1440]); expect(arrivals(b, [1140, 1200])).toEqual([{ at: 1140, booked: 8, asked: 0 }, { at: 1170, booked: 0, asked: 0 }]);
+  });
+
+  it('presses the next step', async () => {
+    board = bare(); board.tables = full().tables; render(<ThePass />); const n = await screen.findByRole('region', { name: 'Next' });
+    fireEvent.click(within(n).getByRole('button', { name: 'It’s clear' })); await waitFor(() => expect(sent('pass-table-save')[0]).toMatchObject({ id: 't2', status: 'free' }));
+  });
+
+  it('finds a ticket, and reads back what is on the spike', async () => {
+    board.tickets.push(...['x', 'y'].map((k) => ({ ...board.tickets[4], id: k }))); render(<ThePass />);
     fireEvent.change(await screen.findByLabelText('Find a ticket'), { target: { value: 'hudson' } });
     expect(screen.queryByText('Ana, 2 at 19:00')).toBeNull(); expect(screen.getByText('Hudson')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Find a ticket'), { target: { value: 'zzz' } }); expect(screen.getByText('No ticket matches that.')).toBeTruthy();
@@ -78,7 +165,7 @@ describe('The Pass', () => {
   it('opens the sample for a visitor and replays every step they took', async () => {
     guest.on = true; render(<ThePass />); await screen.findByText('This is a sample restaurant.');
     expect(screen.getByRole('link', { name: 'Open your own, free' }).getAttribute('href')).toContain('register');
-    press('Floor'); press('Seat Eli'); await screen.findByText('Eli is seated.'); press('Eli left'); await screen.findByText('Eli left.');
+    press('Floor'); press('Seat Eli'); await screen.findByText(/^Eli is seated/); press('Eli left'); await screen.findByText('Eli left.');
     const last = sent('pass-sample').at(-1) as { steps: { action: string; input: unknown }[] };
     expect(last.steps.map((s) => s.input)).toEqual([{ id: 'w1', to: 'seated' }, { id: 'w1', to: 'left' }]);
     expect(sent('pass-waitlist-transition')).toEqual([]); expect(screen.queryByTestId('thread')).toBeNull();

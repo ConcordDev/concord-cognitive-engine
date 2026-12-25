@@ -36,8 +36,8 @@ function openSample(today) {
     ["Skirt steak, chimichurri", "Mains", 34, 66, [], [{ ...own("Skirt steak", 280, "g"), yieldPct: 88 }, { name: "Herbs", qty: 0.03, unit: "kg", costPerUnit: 18, yieldPct: 70 }]],
     ["Burnt cheesecake", "Sweets", 11, 52, ["milk", "egg", "wheat"], [{ name: "Cream cheese", qty: 0.09, unit: "kg", costPerUnit: 8.5 }, { name: "Eggs", qty: 1, unit: "ea", costPerUnit: 0.32 }]],
   ]) must("pass-dish-save", { name, section, price, salesCount, allergens, lines, allergenStatus: allergens.length ? "declared" : "none-declared" });
-  const tables = [["1", 2], ["2", 2], ["3", 4], ["4", 4], ["5", 6], ["6", 8]].map(([label, seats]) => must("pass-table-save", { label, seats, section: "Main room" }).table.id);
-  for (const [guest, partySize, time, table, to] of [["Okafor", 4, "17:30", 2, "seated"], ["Lindqvist", 2, "19:00", 0, "accepted"], ["Reyes", 6, "19:30", 4, null], ["Haddad", 2, "20:15", 1, "accepted"]]) {
+  const tables = [["1", 2], ["2", 2], ["3", 4], ["4", 4], ["5", 6], ["6", 8], ["7", 2], ["8", 4]].map(([label, seats]) => must("pass-table-save", { label, seats, section: "Main room" }).table.id);
+  for (const [guest, partySize, time, table, to] of [["Okafor", 4, "17:30", 2, "seated"], ["Lindqvist", 2, "19:00", 0, "accepted"], ["Reyes", 6, "19:30", 4, null], ["Haddad", 2, "20:15", 1, "accepted"], ["Moreau", 7, "18:00", 5, "accepted"], ["Castellan", 4, "19:30", 2, "accepted"], ["Whitlock", 3, "18:30", 7, "accepted"], ["Abara", 4, "20:30", 7, "accepted"], ["Sorensen", 2, "21:00", 0, "accepted"]]) {
     const id = must("pass-booking-create", { guest, partySize, date: today, time, tableId: tables[table], notes: guest === "Reyes" ? "One guest with a nut allergy" : "" }).booking.id;
     if (to) must("pass-booking-transition", { bookingId: id, to: "accepted" });
     if (to === "seated") must("pass-booking-transition", { bookingId: id, to });

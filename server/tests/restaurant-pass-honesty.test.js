@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 const A = { actor: { userId: "owner_a" }, userId: "owner_a" };
 const B = { actor: { userId: "owner_b" }, userId: "owner_b" };
-const TODAY = "2026-12-24";
+const TODAY = new Date().toISOString().slice(0, 10);
 
 function dish(ctx = A, extra = {}) {
   const r = call("pass-dish-save", ctx, {
@@ -137,7 +137,7 @@ describe("restaurant pass honesty", () => {
     const sup = call("pass-supplier-save", A, { name: "TEST Supplier" }).result.supplier;
     const stock = call("pass-stock-save", A, {
       name: "Salmon fillet", supplierId: sup.id, qty: 2, unit: "lb", par: 10,
-      caseSize: 6, costPerUnit: 14, expiryDate: "2026-12-26", countedAt: TODAY,
+      caseSize: 6, costPerUnit: 14, expiryDate: new Date(Date.parse(TODAY) + 2 * 86400000).toISOString().slice(0, 10), countedAt: TODAY,
     }).result.stock;
     assert.ok(stock.flags.includes("below-par") && stock.flags.includes("use-soon"), JSON.stringify(stock.flags));
     const gen = call("pass-po-generate", A, {});

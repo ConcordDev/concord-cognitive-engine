@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { hhmm, minute, walkInTable } from './night';
 import { TableArt } from './TableArt';
 import { Card, Field, Fold, Remove, Slip, clock, day, many, num, today, words, type Booking, type RoomProps } from './kit';
 import css from './pass.module.css';
@@ -43,9 +44,9 @@ export default function FloorRoom({ b, act, busy, open }: RoomProps) {
           </Fold>
         </Card>
         <Card title="Walk-ins waiting" aside={<span className={css.note}>{b.waitlist.length || 'Nobody'}</span>}>
-          <ul className={css.queue}>{b.waitlist.map((w) => (
+          <ul className={css.queue}>{b.waitlist.map((w) => ({ w, at: b.date === today() ? walkInTable(b, w.partySize, minute()) : undefined })).map(({ w, at }) => (
             <li key={w.id}><b>{w.guest}</b><span>{many(w.partySize, 'person', 'people')}{w.quotedWaitMin != null && `, told ${w.quotedWaitMin} min`}</span>
-              <span className={css.row}><button type="button" className={css.go} disabled={busy} aria-label={`Seat ${w.guest}`} onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'seated' }, `${w.guest} is seated.`)}>Seat</button><button type="button" className={css.link} disabled={busy} aria-label={`${w.guest} left`} onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'left' }, `${w.guest} left.`)}>Left</button></span></li>
+              <span className={css.row}><button type="button" className={css.go} disabled={busy} aria-label={`Seat ${w.guest}`} onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'seated', ...(at && { tableId: at.id, time: hhmm(minute()) }) }, `${w.guest} is seated${at ? ` at table ${at.label}` : ''}.`)}>{at ? `Seat at table ${at.label}` : 'Seat'}</button><button type="button" className={css.link} disabled={busy} aria-label={`${w.guest} left`} onClick={() => act('pass-waitlist-transition', { id: w.id, to: 'left' }, `${w.guest} left.`)}>Left</button></span></li>
           ))}</ul>
           <Fold title="Add a walk-in">
             <Slip label="Add a walk-in" onSave={(f) => act('pass-waitlist-add', { guest: f.get('guest'), partySize: num(f.get('party')), quotedWaitMin: num(f.get('wait')) }, 'Added to the list.')}>
@@ -82,7 +83,7 @@ function BookingCard({ x, b, act, busy, lit, table }: { x: Booking; b: RoomProps
   return (
     <li data-lit={lit || undefined} data-off={['cancelled', 'no-show', 'completed'].includes(x.status) || undefined}>
       <p className={css.when}><time>{clock(x.time)}</time><b>{x.guest}</b><span>{many(x.partySize, 'person', 'people')}</span><em data-s={x.status}>{x.status === 'requested' ? 'Asked for' : words(x.status)}</em></p>
-      <p className={css.note}>{table ? `Table ${table}` : 'No table yet'}{x.source === 'guest-request' && ', from your page'}{x.notes && `. ${x.notes}`}</p>
+      <p className={css.note}>{table ? `Table ${table}` : 'No table yet'}{x.source === 'guest-request' && ', from your page'}{x.source === 'walk-in' && ', walked in'}{x.notes && `. ${x.notes}`}</p>
       <div className={css.row}>
         {x.status === 'requested' && <>
           <label className={css.inline}><span className="sr-only">Table for {x.guest}</span><select value={at} onChange={(e) => setAt(e.target.value)}><option value="">No table yet</option>{fits.map((t) => <option key={t.id} value={t.id}>Table {t.label}, seats {t.seats}</option>)}</select></label>

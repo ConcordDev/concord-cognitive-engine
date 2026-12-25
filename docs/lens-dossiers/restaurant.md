@@ -14,6 +14,16 @@ server domain named restaurant (`server/lib/restaurant.js` is
 Concordia's minigame). Fonts: Antonio and Host Grotesk. Look tokens
 live in `components/restaurant/pass/pass.module.css`.
 
+The Pass room runs the service rather than pointing at other rooms.
+Tickets carry their own work (accept a booking at a table that fits,
+tick prep, see the cost against the price). The Next bar names one
+thing to do, from `pass/night.ts#nextUp`: people due first, then
+people waiting on an answer, then the kitchen. The Night draws every
+table's evening against the clock and the covers sitting down each
+half hour, and answers "have you got a table for four at eight?" with
+a table or the nearest times. All of it is worked out from the same
+records the server holds, and the server still checks every booking.
+
 ## 2. Substrate
 One operator document per user in food lens state
 (`restaurantPass`): settings (name, operator-chosen currency,
@@ -65,6 +75,9 @@ with dedupe and named rejections.
   claimed; a supplied source field is discarded. Legacy reviews
   stay labelled unverified and out of the average. No rating is
   shown when none exist.
+- A walk-in seated at a table takes that table and joins the covers,
+  as a booking marked `walk-in`; a table that is taken or too small is
+  refused.
 - Waitlist waits are only what the host quoted; no position ×
   minutes invention. Prep quantities scale per-cover × covers
   with the formula shown; one prep state feeds rail and room.

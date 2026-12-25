@@ -484,11 +484,22 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const entry = doc.waitlist.find((w) => w.id === params.id);
     if (!entry || entry.status !== "waiting") return { ok: false, error: "Waitlist party not found or already handled." };
     if (!["seated", "left"].includes(params.to)) return { ok: false, error: "Waitlist party can be seated or marked left." };
+    // Sitting down at a table takes it, the same as a booking does, so nobody else is sent there.
+    let booking = null;
+    if (params.to === "seated" && params.tableId) {
+      const table = doc.tables.find((t) => t.id === params.tableId);
+      if (!table) return { ok: false, error: "That table is not on your floor plan." };
+      if (table.status !== "free") return { ok: false, error: `Table ${table.label} is ${table.status.replaceAll("-", " ")}. Pick another table.` };
+      if (entry.partySize > table.seats) return { ok: false, error: `Party of ${entry.partySize} does not fit ${table.label}, which seats ${table.seats}.` };
+      const time = passTimeOk(params.time) ? params.time : new Date().toISOString().slice(11, 16);
+      booking = { id: passUid("bk"), guest: entry.guest, partySize: entry.partySize, date: passToday(params), time, tableId: table.id, notes: "", contactNote: "", source: "walk-in", status: "seated", calendar: null, createdAt: new Date().toISOString(), seatedAt: new Date().toISOString() };
+      doc.bookings.push(booking); table.status = "occupied"; table.bookingId = booking.id;
+    }
     entry.status = params.to;
     entry[`${params.to}At`] = new Date().toISOString();
     passAudit(doc, "waitlist", `Walk-in ${params.to}: ${entry.guest}, ${entry.partySize}`, params.to === "seated", passToday(params));
     saveStateIfAvailable();
-    return { ok: true, result: { entry, spiked: params.to === "seated" } };
+    return { ok: true, result: { entry, ...(booking && { booking }), spiked: params.to === "seated" } };
   });
 
   registerLensAction("food", "pass-supplier-save", (ctx, _a, params = {}) => {
