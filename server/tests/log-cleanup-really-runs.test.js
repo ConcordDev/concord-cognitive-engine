@@ -146,11 +146,11 @@ test("billing rows go but every total stays the same", async () => {
   assert.deepEqual(aggregateBilledTelemetry(db, { missionId: "m1" }), mission);
   assert.equal(aggregateBilledTelemetry(db, { path: "nothing" }).invocations, 0);
 
-  // One sampled row stands for a hundred calls.
-  bill(40, { path: "sampled", detail_json: JSON.stringify({ sampledOneIn: 100 }) });
+  // One row can cover a hundred calls; its tokens and cost are already their total.
+  bill(40, { path: "background", detail_json: JSON.stringify({ calls: 100 }) });
   await runLogRetention(db, { archiveRoot });
-  const s = aggregateBilledTelemetry(db, { path: "sampled" });
-  assert.deepEqual([s.invocations, s.promptTokens, s.totalUsd, s.avgLatencyMs], [100, 10_000, 50, 200]);
+  const s = aggregateBilledTelemetry(db, { path: "background" });
+  assert.deepEqual([s.invocations, s.promptTokens, s.totalUsd, s.avgLatencyMs], [100, 100, 0.5, 200]);
 });
 
 test("a rollup that fails deletes nothing", async () => {

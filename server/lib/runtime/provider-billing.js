@@ -119,13 +119,13 @@ export function rollUpBilling(db, rows) {
       latency_ms_sum = latency_ms_sum + excluded.latency_ms_sum,
       latency_rows = latency_rows + excluded.latency_rows`);
   for (const r of rows) {
-    // A sampled row stands for several calls and says how many.
+    // A row can cover several calls: it says how many and carries their totals.
     let n = 1;
-    try { n = Number(JSON.parse(r.detail_json || "{}").sampledOneIn) || 1; } catch { /* no detail */ }
+    try { n = Number(JSON.parse(r.detail_json || "{}").calls) || 1; } catch { /* no detail */ }
     up.run(new Date(r.created_at * 1000).toISOString().slice(0, 10),
       r.mission_id || "", r.path || "", r.model || "", r.provider || "", n,
-      r.prompt_tokens * n, r.completion_tokens * n, r.cached_prompt_tokens * n, r.reasoning_tokens * n,
-      r.input_usd * n, r.output_usd * n, r.total_usd * n,
+      r.prompt_tokens, r.completion_tokens, r.cached_prompt_tokens, r.reasoning_tokens,
+      r.input_usd, r.output_usd, r.total_usd,
       (r.latency_ms || 0) * n, r.latency_ms == null ? 0 : n);
   }
 }
