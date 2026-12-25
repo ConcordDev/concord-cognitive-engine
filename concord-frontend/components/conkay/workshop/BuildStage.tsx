@@ -8,7 +8,7 @@
  * put and only the panel changes.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Eye, EyeOff, Hammer, Loader2, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,7 @@ import { ThreadLine } from '@/components/threads/ThreadLine';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
 import { DEMO_SIGNUP_HREF } from '@/lib/conkay/demo-api';
 import { isBuildReport } from '@/lib/conkay/build-report';
+import { hasWebGL2 } from '@/lib/maplibre/webgl';
 import { studyIsOnTable, viewportTitle } from '@/lib/conkay/viewport-state';
 import { DesignPane, StartScreen } from '../workspace/DesignPane';
 import { StudyCards } from '../workspace/StudyCards';
@@ -137,6 +138,12 @@ export function BuildStage({ c, t, phone, tight = false, onPickPart, onDimFocus 
   onDimFocus: () => void;
 }) {
   const { inputs, setInputs, status, busy, design, viewMesh, ws } = c;
+  // The model view is 3D. A browser with WebGL off threw on the first draw
+  // and took the whole Workshop (and Kay's answer) down with it; check
+  // first and say so in its place. The checks and numbers are in the panel.
+  const [gl, setGl] = useState<boolean | null>(null);
+  useEffect(() => { setGl(hasWebGL2()); }, []);
+  const noGl = gl === false;
   const { report, fresh, callouts, meshOk, blankTable, studyShown } = t;
   const tableTitle = viewportTitle(c.table);
   const studyOnTable = studyIsOnTable(c.table);
@@ -177,7 +184,14 @@ export function BuildStage({ c, t, phone, tight = false, onPickPart, onDimFocus 
         {!design && !viewMesh && !report && !c.liveBuild && (blankTable || ws.fresh) && status !== 'loading' && (
           <StartScreen busy={false} onPick={(x) => void c.send(x)} onBeam={() => { c.setBlank(false); ws.startBeam(); }} />
         )}
-        {viewMesh && meshOk ? (
+        {gl === null && !blankTable && !design ? (
+          <TableLoading label="Loading the model…" />
+        ) : noGl && ((viewMesh && meshOk) || !(report || blankTable || design)) ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center" role="status" data-testid="stage-no-webgl">
+            {report ? <p className={cn('text-[clamp(1.25rem,3vw,2rem)] font-semibold leading-tight', t.summary.tone === 'go' ? 'text-[color:var(--ws-go)]' : t.summary.tone === 'bad' ? 'text-[color:var(--ws-red)]' : 'text-[color:var(--ws-amber)]')}>{t.summary.text}</p> : null}
+            <p className="max-w-md text-[13px] text-[color:var(--ws-muted)]">The 3D model needs WebGL, which this browser has turned off. Every check and number is {phone ? 'below' : 'beside'} the table.</p>
+          </div>
+        ) : viewMesh && meshOk ? (
           <MeshArtifactView
             positions={viewMesh.positions} indices={viewMesh.indices} url={viewMesh.url} color={viewMesh.color} title={viewMesh.title}
             units={viewMesh.units} geometryUnits={viewMesh.geometryUnits} bbox_mm={viewMesh.bbox_mm} scaleNote={viewMesh.scaleNote}
