@@ -43858,8 +43858,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Tools that return operator, account, vault, financial, or personal
   // data — real auth only; the public corpus reads (dtu_*/atlas_*/lens_*)
   // and aggregate status tools stay anonymous by design.
-  "browser_check_coins",
-  "browser_check_rate_limits",
+  // (browser_check_coins and browser_check_rate_limits are in the
+  // on-host-or-real tier: lib/mcp-local-guard.js.)
   "vault_stats",
   "vault_read",
   "vault_inbox",
@@ -43962,8 +43962,8 @@ app.post("/mcp/call", express.json({ limit: "1mb" }), asyncHandler(async (req, r
     if (MCP_TOOLS_REQUIRE_REAL_AUTH.has(tool) && (!req.user || req.authMethod === "mcp-bypass")) {
       return res.status(403).json({ ok: false, error: "forbidden", reason: "this tool requires real authentication; the CONCORD_MCP_PUBLIC/AUTH_MODE=public bypass does not cover it" });
     }
-    // rt_* runtime-heartbeat tools: direct-local (the on-host launchd
-    // heartbeat) or a real user only — never the public mcp-anonymous bypass.
+    // Local-tier tools (rt_* and two browser checks): direct-local (an
+    // on-host caller) or a real user only — never the public mcp-anonymous bypass.
     {
       const { mcpLocalGuardAllows } = await import("./lib/mcp-local-guard.js");
       if (!mcpLocalGuardAllows(tool, req)) {

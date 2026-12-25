@@ -7,8 +7,10 @@ lane builds the toolkit's own basic example B1 (the canonical
 first example) against the reduced library and provisions the
 resulting binary at CONKAY_GEANT4_B1. The kernel runs B1 with its
 shipped macro (run2.mac shape: 1000 events of 6 MeV gammas into
-the two-volume geometry) and parses the cumulated dose B1 prints
-for its scoring volume.
+the two-volume geometry) and parses the dose B1 prints for its scoring
+volume. Geant4 11.4 reworded that line, and B1 picks the unit to
+suit the number (Gy down to picoGy), so both wordings and every
+unit are read and served as microGy.
 
 Value-vs-reference (the stored-reference shape, as with Elmer):
 the dose depends on the exact library build, so the lane records
@@ -44,6 +46,14 @@ MACRO = """/run/initialize
 """
 
 
+DOSE_LINE = re.compile(
+    r"(?:Cumulated dose per run, in scoring volume\s*:"
+    r"|Absorbed dose per run in scoring volume\s*=\s*edep/mass\s*=)\s*"
+    r"(-?\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)\s*(kilo|milli|micro|nano|pico)?Gy")
+TO_MICRO_GY = {"kilo": 1e9, "": 1e6, "milli": 1e3, "micro": 1.0,
+               "nano": 1e-3, "pico": 1e-6}
+
+
 def run_b1(events=1000):
     binary = os.environ.get("CONKAY_GEANT4_B1")
     if not binary or not os.path.exists(binary):
@@ -62,12 +72,12 @@ def run_b1(events=1000):
     out = proc.stdout + proc.stderr
     if proc.returncode != 0:
         fail(6, "exampleB1 failed (exit %d)" % proc.returncode)
-    m = re.findall(r"Cumulated dose per run, in scoring volume:\s*"
-                   r"(-?\d+(?:\.\d+)?(?:[Ee][-+]?\d+)?)\s*microGy", out)
+    # Worker threads print their own share first; the whole run is last.
+    m = DOSE_LINE.findall(out)
     if not m:
-        fail(5, "exampleB1 output carried no cumulated dose line "
+        fail(5, "exampleB1 output carried no scoring-volume dose line "
                 "(garbled output rejected)")
-    dose = float(m[-1])
+    dose = float(m[-1][0]) * TO_MICRO_GY[m[-1][1]]
     if not math.isfinite(dose) or dose <= 0:
         fail(5, "exampleB1 served a non-positive dose (rejected)")
     result = {"doseMicroGy": dose, "converged": True}

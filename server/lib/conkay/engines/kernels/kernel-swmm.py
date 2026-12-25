@@ -6,19 +6,20 @@ one result JSON on stdout. The kernel drives the stock runswmm
 binary (US EPA public domain, separate process) on an embedded
 minimal network: one 1-hectare, 100%-impervious subcatchment with
 zero depression storage draining to a free outfall, under a
-25 mm / 1 h design storm. With no losses in the input, the
+25 mm / 1 h design storm (a value in the series holds for one
+hour from its time, so the rain is a single row). With no losses in the input, the
 outfall volume must match the analytic rainfall volume
 (0.025 m x 10,000 m^2 = 250 m^3) within 15% — the band covers
 SWMM's runoff discretisation; the kernel computes the analytic
-value itself. The volume is read from the report's Outfall
-Loading Summary (10^6 ltr = 1000 m^3 units converted in-kernel).
+value itself. The volume is the report's External Outflow
+(10^6 ltr = 1000 m^3 units converted in-kernel).
 
 Ops:
   health / runoff — request {rainMm} (default 25)
     -> {outfallVolumeM3, expectedVolumeM3, relError, converged}.
 
 Missing runswmm is a provisioning defect: exit 3. A report with
-no parseable outfall row is rejected (exit 5).
+no parseable outflow row is rejected (exit 5).
 """
 import json
 import os
@@ -54,8 +55,8 @@ ROUTING_STEP         30
 RG1              INTENSITY 1:00     1.0      TIMESERIES TS1
 
 [SUBCATCHMENTS]
-;;Name           RainGage         Outlet           Area     %Imperv  Width    %Slope   N-Imperv D-Imperv
-S1               RG1              OUT1             1.0      100      100.0    0.5      0.011    0.0
+;;Name           RainGage         Outlet           Area     %Imperv  Width    %Slope   CurbLen
+S1               RG1              OUT1             1.0      100      100.0    0.5      0
 
 [SUBAREAS]
 ;;Subcatchment   N-Imperv     N-Perv       S-Imperv     S-Perv       PctZero    RouteTo
@@ -68,8 +69,7 @@ OUT1             0.0        FREE                        NO
 [TIMESERIES]
 ;;Name           Date       Time       Value
 TS1                         00:00      %RAIN%
-TS1                         01:00      %RAIN%
-TS1                         02:00      0.0
+TS1                         01:00      0.0
 
 [REPORT]
 INPUT      NO
@@ -101,10 +101,13 @@ def run_runoff(rain_mm):
         report = fh.read()
     if "ERROR" in report:
         fail(6, "SWMM reported an ERROR in its report file")
-    m = re.search(r"Outfall Loading Summary.*?OUT1\s+[\d.]+\s+[\d.]+\s+"
+    # SWMM leaves the Outfall Loading Summary out of a network with no
+    # links. All the water leaves by OUT1, so the routing balance's
+    # External Outflow (hectare-m, 10^6 ltr) is the same number.
+    m = re.search(r"Flow Routing Continuity.*?External Outflow\s*\.+\s+"
                   r"[\d.]+\s+(\d+\.\d+)", report, re.DOTALL)
     if not m:
-        fail(5, "SWMM report carried no outfall loading row "
+        fail(5, "SWMM report carried no external outflow row "
                 "(garbled output rejected)")
     volume_m3 = float(m.group(1)) * 1000.0
     expected = rain_mm / 1000.0 * 10000.0

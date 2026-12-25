@@ -107,7 +107,7 @@ solvers
     pFinal  { $p; relTol 0; }
     U       { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-05; relTol 0; }
 }
-PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; }
+PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
 """,
     "system/sample": """FoamFile { version 2.0; format ascii; class dictionary; object sample; }
 type            sets;
@@ -138,8 +138,8 @@ startTime       0;
 stopAt          endTime;
 endTime         {end_time};
 deltaT          0.005;
-writeControl    timeStep;
-writeInterval   100000;
+writeControl    runTime;
+writeInterval   {end_time};
 runTimeModifiable true;
 functions       {{ }};
 """
@@ -153,10 +153,12 @@ def run_tool(name, case, timeout):
     proc = subprocess.run([exe], cwd=case, capture_output=True, text=True,
                           timeout=timeout)
     if proc.returncode != 0:
-        tail = [l.strip() for l in (proc.stdout + proc.stderr).splitlines()
-                if "error" in l.lower() or "FOAM" in l]
-        fail(5, "%s failed: %s" % (name, tail[0] if tail else
-                                   "exit %d" % proc.returncode))
+        # The reason is the line after "FOAM FATAL ...", not the banner.
+        lines = [l.strip() for l in (proc.stdout + proc.stderr).splitlines()
+                 if l.strip()]
+        at = next((i for i, l in enumerate(lines) if "FOAM FATAL" in l), None)
+        fail(5, "%s failed: %s" % (name, "exit %d" % proc.returncode
+                                   if at is None else " ".join(lines[at:at + 2])))
 
 
 def interp(profile, y):
@@ -192,10 +194,11 @@ def cavity(end_time):
                           capture_output=True, text=True, timeout=120)
     if proc.returncode != 0:
         fail(5, "postProcess sampling failed: exit %d" % proc.returncode)
-    hits = glob.glob(os.path.join(case, "postProcessing", "**",
-                                  "centreline_U.xy"), recursive=True)
+    hits = [h for h in glob.glob(os.path.join(case, "postProcessing", "**",
+                                              "centreline_U.xy"), recursive=True)
+            if float(os.path.basename(os.path.dirname(h))) > 0]
     if not hits:
-        fail(5, "sampling produced no centreline_U.xy (profile unavailable)")
+        fail(5, "sampling produced no centreline_U.xy after time 0 (profile unavailable)")
     profile = []
     with open(hits[0]) as fh:
         for line in fh:
@@ -217,7 +220,7 @@ def cavity(end_time):
         max_dev = max(max_dev, abs(u - ref))
     served["uLid"] = float(interp(profile, 1.0))
     served["maxDeviation"] = float(max_dev)
-    served["converged"] = True
+    served["converged"] = max_dev <= 0.05
     return served
 
 

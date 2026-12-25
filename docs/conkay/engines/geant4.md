@@ -24,7 +24,7 @@ Geant4 ships no scriptable binary: the lane builds the toolkit's own basic examp
 
 ## Health
 
-`health` runs B1 with its canonical macro shape (1000 events of 6 MeV gammas) and parses the cumulated dose B1 prints for its scoring volume. The dose depends on the exact library build, so the reference is the stored-reference shape: the lane records the verified value into `CONKAY_GEANT4_REF_DOSE` on its first verified run and the kernel then enforces a **10%** band; before that the run is a completion leg.
+`health` runs B1 with its canonical macro shape (1000 events of 6 MeV gammas) and parses the dose B1 prints for its scoring volume (both the wording up to 11.3 and the one from 11.4 on, in any unit, served as microGy). The dose depends on the exact library build, so the reference is the stored-reference shape: the lane records the verified value into `CONKAY_GEANT4_REF_DOSE` on its first verified run and the kernel then enforces a **10%** band; before that the run is a completion leg.
 
 ## Absent behaviour
 
