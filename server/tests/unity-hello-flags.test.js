@@ -80,6 +80,7 @@ const EXPECTED_FLAGS = {
   "cf.gear.cooking": false, // SY-G14
   "cf.quest.journal": false, // AD-A02
   "cf.quest.tracker": false, // AD-A03
+  "cf.quest.giverMarkers": false, // AD-A04
 };
 
 const stubDeps = {

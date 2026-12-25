@@ -114,6 +114,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.cooking': false, // SY-G14 cooking
   'cf.quest.journal': false, // AD-A02 quest journal
   'cf.quest.tracker': false, // AD-A03 tracker + waypoints
+  'cf.quest.giverMarkers': false, // AD-A04 quest givers marked
 });
 
 const FLAG_ENV = Object.freeze({
@@ -180,6 +181,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.cooking': 'CONCORDIA_FF_GEAR_COOKING',
   'cf.quest.journal': 'CONCORDIA_FF_QUEST_JOURNAL',
   'cf.quest.tracker': 'CONCORDIA_FF_QUEST_TRACKER',
+  'cf.quest.giverMarkers': 'CONCORDIA_FF_QUEST_GIVER_MARKERS',
 });
 
 /**
