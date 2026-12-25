@@ -182,6 +182,9 @@ namespace Concordia.Aura
         /// <summary>cf.net.restRetry — SY-G05 REST helper retry/offline policy. Default OFF.</summary>
         public const string NetRestRetry = "cf.net.restRetry";
 
+        /// <summary>cf.gear.inventoryModel — SY-G01 inventory model. Default OFF.</summary>
+        public const string GearInventoryModel = "cf.gear.inventoryModel";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -236,6 +239,7 @@ namespace Concordia.Aura
             { MatureNotice, false },
             { SocialReportBlockMute, false },
             { NetRestRetry, false },
+            { GearInventoryModel, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

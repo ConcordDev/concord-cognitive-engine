@@ -69,6 +69,7 @@ const EXPECTED_FLAGS = {
   "cf.combat.blockArc": false, // SY-C07
   "cf.combat.weaponSwitch": false, // SY-C05
   "cf.net.restRetry": false, // SY-G05
+  "cf.gear.inventoryModel": false, // SY-G01
 };
 
 const stubDeps = {
