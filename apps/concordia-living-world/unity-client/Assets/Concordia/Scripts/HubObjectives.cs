@@ -209,6 +209,16 @@ public static string Offer(WorldBook.Quest q, WorldId world)
                         if (before != null && o < before.Length && before[o]) continue;
                         ConcordClient.Live?.RecordQuestProgress(
                             WorldBook.Folder(a.world), a.quest.id, objs[o]?.type, objs[o]?.target);
+                        // Pass 3 reachability: same objective transition
+                        // also reports through quest-sync authority,
+                        // master-flag gated; advanced ack fires the
+                        // autosave trigger inside ReportQuest. Legacy
+                        // RecordQuestProgress above is unchanged.
+                        if (Aura.ConcordiaSystemClient.MasterOn)
+                            _ = Aura.ConcordiaSystemConsumers.ReportQuest(
+                                a.quest.id, objs[o]?.type ?? "",
+                                objs[o]?.target ?? "",
+                                Guid.NewGuid().ToString("N"));
                     }
                 }
                 if (a.AllDoableDone() && a.NoBlocked())

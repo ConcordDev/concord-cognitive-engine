@@ -47,6 +47,15 @@ namespace Concordia
                 return r;
             for (int attempt = 1; ; attempt++)
             {
+                // Pass 3 reachability: every real result in the retry
+                // loop is classified through rest-retry.classify
+                // (master-flag gated inside the consumer path; the
+                // local policy mirror still drives the actual retry,
+                // classification surfaces in RestLine and cross-checks
+                // the mirror). Fire-and-forget: never delays the loop.
+                if (Aura.ConcordiaSystemClient.MasterOn)
+                    _ = Aura.ConcordiaSystemConsumers.ClassifyRest(
+                        r.ok, r.status, r.reason ?? "", method, attempt);
                 if (!Aura.RestRetryPolicy.ShouldRetry(r.ok, r.status,
                         r.reason, attempt, method, false, out int delayMs))
                     return r;
