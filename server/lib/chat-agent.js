@@ -2595,6 +2595,7 @@ export function evidenceIsThin(toolCalls) {
  * @param {(type: string, payload: object) => void} [args.onEvent] - optional
  *   real-time progress callback, fired as each turn/tool call actually
  *   completes (not batched/replayed afterward). Event types: 'turn_start',
+ *   'tool_start' (a tool is about to run),
  *   'tool_call' (one per real tool result, in the order they actually
  *   finished), 'turn_end'. Never throws the loop if the callback does —
  *   caller (e.g. an SSE route) is responsible for its own error handling,
@@ -3142,6 +3143,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
         break;
       }
       if (_deadlineMs) ctx.chatGenTimeoutMs = Math.max(1, _left() - _budgetReserveMs);
+      emit("tool_start", { tool: call.tool, params: call.params });
       let result = await raceDeadline(
         cockpitFlag("RETRY")
           ? (async () => {

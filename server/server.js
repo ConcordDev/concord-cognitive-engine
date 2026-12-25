@@ -135,7 +135,7 @@ import { createSqliteBridgeService } from "./lib/dtu-bridge/service.js";
 import { privateDtuHiddenFrom, ctxMayReadDtu, viewerIdFromCtx, viewerIdFormsFromCtx } from "./lib/dtu-read-access.js";
 import { selectGlobalFeed } from "./lib/global-feed.js";
 import { chatContextPool, makeChatMayUse } from "./lib/chat/context-pool.js";
-import { chatProgress as _chatProgress, withToolProgress as _chatWithToolProgress, readOllamaChatStream as _readOllamaChatStream } from "./lib/chat/progress.js";
+import { chatProgress as _chatProgress, withToolProgress as _chatWithToolProgress, stillWorking as _stillWorking, readOllamaChatStream as _readOllamaChatStream } from "./lib/chat/progress.js";
 import { filterVisibleSearchHits, materializeIndexedHits, searchCandidateLimit } from "./lib/dtu-search-hits.js";
 import { handleArchaeology, handleSubstrateDiff, handleTimeCrystalDetect } from "./lib/knowledge-archaeology.js";
 import { artifactDtuForViewer, publicArtifactRef } from "./lib/artifact-access.js";
@@ -2350,6 +2350,7 @@ import {
   userFacingMeshReply,
 } from "./lib/chat/tool-turn-reply.js";
 import { chatGenerationBudget } from "./lib/chat/gen-budget.js";
+import { isResearchAsk as _isResearchAsk } from "./lib/chat/research-pass.js";
 import {
   chatTurnKey,
   coalesceChatTurn,
@@ -30443,7 +30444,8 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         // Same DTU retrieval as ConKay (hot + archived, megas/hypers first).
         let _knowledgeDtus = [];
         let _knowledgeStrong = false;
-        if (_agentRouteKind === "lookup" || _agentRouteKind === "web" || _agentRouteKind === "dtu") {
+        const _agentResearch = _isResearchAsk(prompt, _agentRouteKind);
+        if (_agentRouteKind === "lookup" || _agentRouteKind === "web" || _agentRouteKind === "dtu" || _agentResearch) {
           try {
             const _hits = await retrieveDtuHits(prompt, { viewerId: _agentCtx.actor.userId, topK: 6, timeoutMs: 1500 });
             _knowledgeStrong = strongDtuMatch(_hits, prompt);
@@ -30454,10 +30456,11 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         // POST /api/chat (JSON) has one ~85s wall-clock budget (gen-budget.js)
         // for brain rounds, tools, and generate_3d. A design turn on stream
         // or socket gets the 120s keepalive budget too, so the conkay reserve
-        // clamps generate_3d on both. Other stream routes stay on keepalives.
+        // clamps generate_3d on both, and so does a research turn, which has to
+        // leave time to write. Other stream routes stay on keepalives.
         const _agentBudget = chatGenerationBudget({ ctx, startedAt: ctx?.chatTurnStartedAt });
         const _agentDeadline = _agentBudget.transport === "json" ? { deadlineMs: _agentBudget.deadlineMs, chatTransport: "json" }
-          : (_agentRouteKind === "design"
+          : (_agentRouteKind === "design" || _agentResearch
               ? { deadlineMs: _agentBudget.deadlineMs, chatTransport: _agentBudget.transport }
               : {});
         const _agentOut = await _ar.answerViaAgent({ runMacro, ctx: _agentCtx, history: _agentHistory, prompt, route: _agentRouteKind, lensActions: LENS_ACTIONS, memoryBlock: _userMemoryMsg ? [_chatMemory.text, _userMemoryMsg.content].filter(Boolean).join("\n\n") : _chatMemory.text, formulaDtus: _formulaDtus, recallDtus: _recallDtus, knowledgeDtus: _knowledgeDtus, knowledgeStrong: _knowledgeStrong, sessionId, ...(typeof input?.selfContinue === "boolean" ? { selfContinue: input.selfContinue } : {}), ...(typeof input?.lens === "string" && input.lens.trim() ? { lens: input.lens.trim().slice(0, 64) } : {}), ..._agentDeadline });
@@ -32103,13 +32106,14 @@ ${_operatorV6Block}` : "";
     const _llmSpan = startSpan("llm.chat", { mode, sessionId, promptLength: prompt.length });
     _chatProgress(ctx, { stage: "thinking", label: "Thinking" });
     _selfContSystem = system + _selfContBlock + smallModelPromptSuffix(brainModel);
+    const _waiting = _stillWorking(ctx);
     const r = await ctx.llm.chat({
       system: _selfContSystem, messages, temperature: _llmTemp, maxTokens: _selfContFirstTokens(_llmMaxTokens),
       dtuRefs: _dtuTitles,
       macroRefs: ["chat.respond"],
       grcMode: mode,
       think: false,
-    });
+    }).finally(_waiting.stop);
     if (r.ok) {
       _lastBrainMessage = r.message || r.raw || r;
       _replyDoneReason = r.doneReason || r.raw?.done_reason || null;

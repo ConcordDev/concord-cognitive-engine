@@ -10,6 +10,8 @@
 // These are pure presentation/cadence dials — NOT gameplay or economy
 // constants. None are constitutional invariants.
 
+import { streamTurnBudgetMs } from "./chat/gen-budget.js";
+
 function n(envKey, def) {
   const v = Number(process.env[envKey]);
   return Number.isFinite(v) && v > 0 ? v : def;
@@ -48,6 +50,8 @@ export function getClientConfig() {
       factionMovesMs:     n("CONCORD_POLL_FACTION_MOVES_MS", 30000),
       dreamReaderMs:      n("CONCORD_POLL_DREAM_READER_MS", 60000),
     },
+    // The longest a streamed chat reply may take, same limit the server uses.
+    chat: { streamTotalMs: streamTurnBudgetMs() },
     throttle: {
       courtshipFrameMs:   n("CONCORD_THROTTLE_COURTSHIP_FRAME_MS", 100),
       footprintFrameMs:   n("CONCORD_THROTTLE_FOOTPRINT_FRAME_MS", 200),

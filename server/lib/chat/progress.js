@@ -3,8 +3,9 @@
 // Real progress for a streaming chat turn. /api/chat/stream sets
 // ctx.chatProgress to an SSE writer; chat.respond calls it at actual steps
 // (brain call started, each tool started/finished, answer being written).
-// Nothing here is a timer or a guess: no step, no event. Without a writer
-// (JSON turns, tests) every call is a no-op.
+// Nothing here is a guess: no step, no event. A step that runs long is reported
+// again with the time it has really taken. Without a writer (JSON turns, tests)
+// every call is a no-op.
 
 const TOOL_LABELS = {
   web_search: "Searching the web",
@@ -39,6 +40,43 @@ export function chatProgress(ctx, event) {
   try {
     if (typeof ctx?.chatProgress === "function") ctx.chatProgress({ at: Date.now(), ...event });
   } catch { /* decoration only */ }
+}
+
+export const STILL_WORKING_MS = 10_000;
+
+/**
+ * Report a long wait while it is still going on: every `everyMs`, the current
+ * step and the seconds spent on it. `step(label)` starts the clock on a new step.
+ */
+export function stillWorking(ctx, label = "Thinking", everyMs = STILL_WORKING_MS) {
+  if (typeof ctx?.chatProgress !== "function") return { step() {}, stop() {} };
+  let now = label;
+  let since = Date.now();
+  const timer = setInterval(() => {
+    const elapsedMs = Date.now() - since;
+    chatProgress(ctx, { stage: "working", elapsedMs, label: `${now}, ${Math.round(elapsedMs / 1000)} seconds so far` });
+  }, everyMs);
+  timer.unref?.();
+  return {
+    step(next) { now = next; since = Date.now(); },
+    stop() { clearInterval(timer); },
+  };
+}
+
+/** Turns the agent loop's events into progress on the chat stream. */
+export function agentProgress(ctx) {
+  const w = stillWorking(ctx);
+  return {
+    stop: w.stop,
+    onEvent(type, payload) {
+      const tool = type === "tool_start" || type === "tool_call";
+      if (type !== "turn_start" && !tool) return;
+      const label = tool ? toolLabel(payload) : payload?.turn > 1 ? "Going over what came back" : "Thinking";
+      if (type !== "tool_call") w.step(label);
+      const status = type === "tool_start" ? "running" : payload?.ok === false ? "failed" : "done";
+      chatProgress(ctx, tool ? { stage: "tool", tool: payload?.tool, status, label } : { stage: "thinking", label });
+    },
+  };
 }
 
 /** Run a tool call, reporting running -> done|failed around it. */
