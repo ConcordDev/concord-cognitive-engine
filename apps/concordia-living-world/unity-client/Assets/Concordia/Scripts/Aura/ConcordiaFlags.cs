@@ -362,6 +362,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.woundStates — MA-03 Wound states. Default OFF.</summary>
         public const string MatureWoundStates = "cf.mature.woundStates";
 
+        /// <summary>cf.economy.worldMarketSparks — CI-02 World market to Sparks. Default OFF.</summary>
+        public const string EconomyWorldMarketSparks = "cf.economy.worldMarketSparks";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -476,6 +479,7 @@ namespace Concordia.Aura
             { PerfRendererReduction, false },
             { PerfSkinnedLod, false },
             { MatureWoundStates, false },
+            { EconomyWorldMarketSparks, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
