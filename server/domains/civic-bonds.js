@@ -15,6 +15,7 @@ import {
 } from "../lib/civic-bonds.js";
 import { isAdmin, requireActor } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaLeftovers } from "../lib/concordia-qa-leftovers.js";
 // GOVERNANCE_SCOPES is the canonical town->city->county->state->national->
 // international hierarchy (the same single conceptual source the migration
 // 305 `civic_bonds.scope` column comment points at: "-- GOVERNANCE_SCOPES").
@@ -120,7 +121,12 @@ export default function registerCivicBondsMacros(register) {
   // ── reads ──────────────────────────────────────────────────────────────
   register("civic_bonds", "list", async (ctx, input = {}) => {
     const g = gate(ctx); if (g) return g;
-    return { ok: true, bonds: listBonds(ctx.db, { worldId: input.worldId, realmId: input.realmId, status: input.status }) };
+    const me = ctx?.actor?.userId || null;
+    const { rows, hidden } = hideQaLeftovers(
+      listBonds(ctx.db, { worldId: input.worldId, realmId: input.realmId, status: input.status }),
+      { nameOf: (b) => b.title, mine: (b) => !!me && String(b.proposer_id || "") === me },
+    );
+    return { ok: true, bonds: rows, hiddenTestRecords: hidden };
   }, { note: "list civic bonds (public read)" });
 
   register("civic_bonds", "get", async (ctx, input = {}) => {

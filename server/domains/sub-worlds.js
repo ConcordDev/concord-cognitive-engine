@@ -19,6 +19,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
 import { seedSubWorldStarterContent } from "../lib/sub-world-starter-content.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaLeftovers } from "../lib/concordia-qa-leftovers.js";
 
 export default function registerSubWorldsActions(registerLensActionRaw) {
   registerLensActionRaw = guardAnonWrites(registerLensActionRaw); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -534,6 +535,11 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
       if (isPlaytestRow(row)) continue;
       all.push(tableView(s, row, me));
     }
+    let hiddenTestRecords = 0;
+    ({ rows: all, hidden: hiddenTestRecords } = hideQaLeftovers(all, {
+      nameOf: (w) => w.name,
+      mine: (w) => !!w.is_owner || !!w.can_edit,
+    }));
     if (query) {all = all.filter((w) =>
       w.name.toLowerCase().includes(query) || (w.description || "").toLowerCase().includes(query));}
     if (kindFilter) all = all.filter((w) => w.kind === kindFilter);
@@ -548,6 +554,7 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
       result: {
         worlds: all.slice(0, num(params.limit, 60)),
         total: all.length,
+        hiddenTestRecords,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
