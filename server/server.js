@@ -61,7 +61,7 @@ import {
   actorFromReq,
 } from "./lib/log-access.js";
 import { isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject } from "./lib/lens-activity-labels.js";
-import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
+import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary, withCloudTruth as _withCloudTruth } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { lensSyncDomain } from "./lib/lens-sync-domain.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
@@ -2135,7 +2135,7 @@ async function _dtuSidecarListCall(args) {
   }
   return dtuSidecar.list(args);
 }
-import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel } from "./lib/brain-config.js";
+import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel, sharedAiRunsInCloud as _sharedAiRunsInCloud } from "./lib/brain-config.js";
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard, usesReasoningLevels } from "./lib/ollama-request-guard.js";
@@ -4585,13 +4585,18 @@ const ETHOS_INVARIANT_DESCRIPTIONS = Object.freeze({
 // true/true) -- there is no partial/violated runtime state to report here.
 function ethosInvariantsList() {
   const checkedAt = new Date().toISOString();
-  return Object.entries(ETHOS_INVARIANTS).map(([key, value]) => ({
+  const list = Object.entries(ETHOS_INVARIANTS).map(([key, value]) => ({
     id: key.toLowerCase().replace(/_/g, "-"),
     name: key,
     status: value ? "enforced" : "violated",
     description: ETHOS_INVARIANT_DESCRIPTIONS[key] || key,
     lastChecked: checkedAt,
   }));
+  // "Local first" and "cloud is opt-in" are only true while the shared AI is
+  // local; with a cloud model behind chat they read "warning" and say why.
+  let cloud = false;
+  try { cloud = _sharedAiRunsInCloud(); } catch { cloud = false; }
+  return _withCloudTruth(list, cloud);
 }
 
 // ---- Ethos invariant enforcement history (Wave 4, 2026-07-17) ----
