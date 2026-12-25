@@ -130,6 +130,7 @@ const EXPECTED_FLAGS = {
   "cf.perf.skinnedLod": false, // PF-P09
   "cf.mature.woundStates": false, // MA-03
   "cf.economy.worldMarketSparks": false, // CI-02
+  "cf.economy.servicesSparks": false, // CI-15
 };
 
 const stubDeps = {

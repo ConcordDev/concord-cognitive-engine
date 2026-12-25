@@ -164,6 +164,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.perf.skinnedLod': false, // PF-P09 Skinned NPC LOD + animator culling
   'cf.mature.woundStates': false, // MA-03 Wound states
   'cf.economy.worldMarketSparks': false, // CI-02 World market to Sparks
+  'cf.economy.servicesSparks': false, // CI-15 Services/repair/rewards to Sparks
 });
 
 const FLAG_ENV = Object.freeze({
@@ -280,6 +281,7 @@ const FLAG_ENV = Object.freeze({
   'cf.perf.skinnedLod': 'CONCORDIA_FF_PERF_SKINNED_LOD',
   'cf.mature.woundStates': 'CONCORDIA_FF_MATURE_WOUND_STATES',
   'cf.economy.worldMarketSparks': 'CONCORDIA_FF_ECONOMY_WORLD_MARKET_SPARKS',
+  'cf.economy.servicesSparks': 'CONCORDIA_FF_ECONOMY_SERVICES_SPARKS',
 });
 
 /**
