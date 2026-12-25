@@ -67,6 +67,10 @@ namespace Concordia
         // session; only sent while the flag is on.
         string _resumeToken = "";
         public bool LastHelloResumed { get; private set; }
+        // MU-04: set when the server refuses our position stream as
+        // superseded (a newer connection owns it); SendMove then stops
+        // sending instead of fighting the newer stream. Cleared on hello.
+        bool _streamSuperseded;
         float _retryAt;
         readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> _main =
             new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
@@ -387,9 +391,17 @@ namespace Concordia
                 var sessionToken = JsonString(text, "sessionToken");
                 if (!string.IsNullOrEmpty(sessionToken)) _resumeToken = sessionToken;
                 LastHelloResumed = text.Contains("\"resumed\":true");
+                _streamSuperseded = false; // MU-04: fresh hello, fresh stream claim
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
                 ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
                 _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise
+                return;
+            }
+            if (evt == "player:move:refused")
+            {
+                // MU-04: newer connection owns the position stream.
+                _streamSuperseded = true;
+                LastReason = "superseded_stream";
                 return;
             }
             if (evt == "auth:error")
@@ -1980,8 +1992,13 @@ if (JsonFlagFalse(json, "ok"))
             av.Motor.ApplyIntent(goal, null, engage, JsonString(text, "stance"));
         }
 
-        public Task SendMove(float x, float y, float z, string cityId) =>
-            SendEvt("player:move", "{\"cityId\":\"" + Escape(cityId) + "\",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z + ",\"direction\":0}");
+        public Task SendMove(float x, float y, float z, string cityId)
+        {
+            // MU-04 client guard (flag-gated): a superseded stream stops.
+            if (_streamSuperseded && ConcordiaFlags.On(ConcordiaFlags.MmoSingleStream))
+                return Task.CompletedTask;
+            return SendEvt("player:move", "{\"cityId\":\"" + Escape(cityId) + "\",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z + ",\"direction\":0}");
+        }
 
         public Task CreateAgentCharacter(string assistantId, string charter = null)
         {

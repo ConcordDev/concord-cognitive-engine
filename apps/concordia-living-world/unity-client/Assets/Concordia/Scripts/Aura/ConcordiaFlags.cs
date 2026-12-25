@@ -62,6 +62,9 @@ namespace Concordia.Aura
         /// <summary>cf.mmo.resume — MU-06 reconnect + session resume. Default OFF.</summary>
         public const string MmoResume = "cf.mmo.resume";
 
+        /// <summary>cf.mmo.singleStream — MU-04 single position stream. Default OFF.</summary>
+        public const string MmoSingleStream = "cf.mmo.singleStream";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -76,6 +79,7 @@ namespace Concordia.Aura
             { EconStores, false },
             { MmoHud, false },
             { MmoResume, false },
+            { MmoSingleStream, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

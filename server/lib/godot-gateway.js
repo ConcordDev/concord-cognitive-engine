@@ -149,6 +149,12 @@ export function mountGodotGateway(httpServer, deps = {}) {
   // one user never has two live presences. Flag off (incl. the Godot
   // mount, which advertises no flags): no token, hello unchanged.
   const sessions = new Map(); // token -> { userId, rooms:Set, clientId }
+  // MU-04 single position stream (cf.mmo.singleStream, default off):
+  // userId -> owning clientId. The newest authenticated connection
+  // supersedes; an older connection's player:move is refused with a
+  // player:move:refused frame and never forwarded. Flag off: no owner
+  // is recorded and every stream forwards exactly as before.
+  const streamOwners = new Map();
   const flagOn = (name) => {
     if (typeof getHelloFlags !== "function") return false;
     try { return getHelloFlags()?.[name] === true; } catch { return false; }
@@ -509,6 +515,7 @@ function isBinaryMovePayload(p) {
       client.username = result.username;
       if (client._authTimer) { clearTimeout(client._authTimer); client._authTimer = null; }
       joinRoom(client, `user:${result.userId}`);
+      if (flagOn("cf.mmo.singleStream")) streamOwners.set(result.userId, client.id);
       const sessionFields = attachSession(client,
         typeof data.resumeToken === "string" ? data.resumeToken : null);
       send(client.ws, "hello", helloWithFlags({
@@ -958,6 +965,24 @@ function isBinaryMovePayload(p) {
       case "webrtc:ice":
         relayVoice(client, "webrtc:ice", data);
         return;
+
+      case "player:move": {
+        // MU-04: enforce one position stream per user when flagged on.
+        if (flagOn("cf.mmo.singleStream")
+            && streamOwners.get(client.userId) !== client.id) {
+          client._refusedMoves = (client._refusedMoves || 0) + 1;
+          send(client.ws, "player:move:refused", {
+            reason: "superseded_stream", refusedMoves: client._refusedMoves,
+          });
+          return;
+        }
+        if (typeof onClientMessage === "function") {
+          try { onClientMessage(client, evt, data); } catch { /* never take down gateway */ }
+          return;
+        }
+        send(client.ws, "error", { reason: "unknown_evt", evt });
+        return;
+      }
 
       default: {
         if (typeof onClientMessage === "function") {
