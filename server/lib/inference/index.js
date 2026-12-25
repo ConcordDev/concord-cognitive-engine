@@ -132,7 +132,7 @@ async function _infer(req, db) {
     // Layer 1 wire: log to brain_interactions so the outcome resolver +
     // daily refresh see this call. Fail-safe — never blocks the user
     // path. Caller can attach _userId via req.callerId, _domain via
-    // req.intent or req.lensContext.lens.
+    // req.lensContext.lens. The intent is free text, never a domain.
     let interactionId = null;
     if (db) {
       try {
@@ -142,7 +142,7 @@ async function _infer(req, db) {
           userId:    req.callerId || null,
           prompt:    { messages, intent: req.intent, lens: req.lensContext?.lens },
           response:  { content: loopResult.finalText || "", model: activeModel, steps: loopResult.steps?.length || 0 },
-          domain:    req.lensContext?.lens || req.intent || null,
+          domain:    req.lensContext?.lens || null,
           latencyMs,
           tokensIn:  loopResult.tokensIn || 0,
           tokensOut: loopResult.tokensOut || 0,
