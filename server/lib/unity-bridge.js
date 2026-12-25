@@ -130,6 +130,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.mature.ragdolls': false, // MA-05 Ragdolls (mature-gated)
   'cf.mature.corpses': false, // MA-06 Death presentation + corpses
   'cf.mature.deathRespawn': false, // SY-C17 Death & respawn flow (mature)
+  'cf.combat.skillSheetCounts': false, // SY-C38 Combat counts on skill sheet
 });
 
 const FLAG_ENV = Object.freeze({
@@ -212,6 +213,7 @@ const FLAG_ENV = Object.freeze({
   'cf.mature.ragdolls': 'CONCORDIA_FF_MATURE_RAGDOLLS',
   'cf.mature.corpses': 'CONCORDIA_FF_MATURE_CORPSES',
   'cf.mature.deathRespawn': 'CONCORDIA_FF_MATURE_DEATH_RESPAWN',
+  'cf.combat.skillSheetCounts': 'CONCORDIA_FF_COMBAT_SKILL_SHEET_COUNTS',
 });
 
 /**

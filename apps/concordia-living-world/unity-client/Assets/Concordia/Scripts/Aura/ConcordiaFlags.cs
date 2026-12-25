@@ -263,6 +263,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.deathRespawn — SY-C17 Death & respawn flow (mature). Default OFF.</summary>
         public const string MatureDeathRespawn = "cf.mature.deathRespawn";
 
+        /// <summary>cf.combat.skillSheetCounts — SY-C38 Combat counts on skill sheet. Default OFF.</summary>
+        public const string CombatSkillSheetCounts = "cf.combat.skillSheetCounts";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -344,6 +347,7 @@ namespace Concordia.Aura
             { MatureRagdolls, false },
             { MatureCorpses, false },
             { MatureDeathRespawn, false },
+            { CombatSkillSheetCounts, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -96,6 +96,7 @@ const EXPECTED_FLAGS = {
   "cf.mature.ragdolls": false, // MA-05
   "cf.mature.corpses": false, // MA-06
   "cf.mature.deathRespawn": false, // SY-C17
+  "cf.combat.skillSheetCounts": false, // SY-C38
 };
 
 const stubDeps = {
