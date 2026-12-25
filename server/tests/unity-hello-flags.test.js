@@ -49,6 +49,7 @@ const EXPECTED_FLAGS = {
   "cf.world.dayNight": false,
   "cf.input.gamepadLook": false,
   "cf.feel.shakeSettings": false,
+  "cf.feel.hitstop": false, // SY-C11
   "cf.combat.poise": false, // SY-C10
   "cf.combat.perilCounters": false, // SY-C09
   "cf.combat.parry": false, // SY-C08
