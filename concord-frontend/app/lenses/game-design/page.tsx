@@ -89,8 +89,21 @@ export default function GameDesignPage() {
 
   return (
     <LensShell lensId="game-design" asMain={false}>
-      <div data-lens-theme="game-design" className="relative min-h-full bg-black px-8 pb-28 pt-6">
-        <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Game Design</h1>
+      <div data-lens-theme="game-design" className="relative min-h-full bg-black px-8 pb-12 pt-6">
+        {/* "+ New design" sits in the header, not floating: as a fixed button
+            it covered the section editor at the bottom of the screen. */}
+        <div className="mb-5 mt-1 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Game Design</h1>
+          <button
+            type="button"
+            onClick={focusNewDesign}
+            disabled={phase !== 'ready'}
+            title="New design (N)"
+            className="rounded-full bg-teal-400 px-5 py-2.5 text-[15px] font-medium text-black transition-colors hover:bg-teal-300 disabled:opacity-60"
+          >
+            + New design
+          </button>
+        </div>
 
         {phase === 'loading' && (
           <p data-testid="gd-loading" role="status" aria-busy="true" className="text-[14px] text-zinc-500">
@@ -109,14 +122,6 @@ export default function GameDesignPage() {
         )}
         {phase === 'ready' && <GameDesignSection />}
 
-        <button
-          type="button"
-          onClick={focusNewDesign}
-          disabled={phase !== 'ready'}
-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
-        >
-          + New design
-        </button>
       </div>
     </LensShell>
   );
