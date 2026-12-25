@@ -36,7 +36,7 @@ def airy(request):
         osys = poppy.OpticalSystem()
         osys.add_pupil(poppy.CircularAperture(radius=diameter / 2.0))
         # Detector sampling: 0.02 arcsec/pixel puts the 650 nm
-        # null (~0.164 arcsec) at ~8 pixels.
+        # null (~0.164 arcsec) at ~8 detector pixels.
         osys.add_detector(pixelscale=0.02, fov_pixels=512)
         psf = osys.calc_psf(wavelength=wavelength_nm * 1e-9)
         data = np.asarray(psf[0].data, dtype=float)
@@ -45,7 +45,8 @@ def airy(request):
         profile = data[centre, centre:]
         expected_rad = 1.22 * (wavelength_nm * 1e-9) / diameter
         expected_arcsec = expected_rad * 206264.806
-        px_arcsec = 0.02
+        # calc_psf oversamples, so the pixel is finer than the detector's.
+        px_arcsec = float(psf[0].header["PIXELSCL"])
         null_px = None
         for i in range(2, len(profile) - 1):
             r_arcsec = i * px_arcsec
