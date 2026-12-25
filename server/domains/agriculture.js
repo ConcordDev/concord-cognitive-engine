@@ -486,12 +486,37 @@ export default function registerAgricultureActions(registerLensAction) {
     const SOIL_BIAS = { sand: ["potato","wheat"], clay: ["corn","alfalfa"], loam: ["corn","soybeans","wheat"], silt: ["soybeans","wheat"] };
     const soilPreferred = SOIL_BIAS[soilType] || SOIL_BIAS.loam;
 
-    const ranked = rot.next.map(c => ({
-      crop: c,
-      soilFit: soilPreferred.includes(c) ? 'good' : 'fair',
-      historyAvoidance: rot.avoid.includes(c) ? 'penalty' : 'ok',
-      score: (soilPreferred.includes(c) ? 2 : 1) - (rot.avoid.includes(c) ? 2 : 0),
-    })).sort((a, b) => b.score - a.score);
+    // The field's own pH counts. Soil runs about 3–10; a value outside that is
+    // a typo, not soil, so the plan refuses it instead of calling it "good".
+    // Crop ranges are the usual extension-service targets for mineral soils.
+    const rawPh = field.phLevel ?? field.ph ?? params?.phLevel;
+    const ph = rawPh === undefined || rawPh === null || rawPh === "" ? null : Number(rawPh);
+    if (ph !== null && (!Number.isFinite(ph) || ph < 3 || ph > 10)) {
+      return { ok: false, error: "ph_out_of_range", message: `Soil pH ${rawPh} isn't possible; soil runs about 3 to 10. Fix the field's pH and plan again.` };
+    }
+    const PH_RANGE = {
+      corn: [5.8, 7.0], soybeans: [6.0, 7.0], wheat: [6.0, 7.0], alfalfa: [6.5, 7.5],
+      potato: [5.0, 6.5], "cover-crop": [5.5, 7.5],
+    };
+    const phFit = (c) => {
+      const r = PH_RANGE[c];
+      if (ph === null || !r) return null;
+      if (ph >= r[0] && ph <= r[1]) return 'ok';
+      return Math.abs(ph < r[0] ? r[0] - ph : ph - r[1]) <= 0.5 ? 'marginal' : 'poor';
+    };
+
+    const ranked = rot.next.map(c => {
+      const pf = phFit(c);
+      const phScore = pf === 'poor' ? -2 : pf === 'marginal' ? -1 : 0;
+      const soilGood = soilPreferred.includes(c) && pf !== 'poor';
+      return {
+        crop: c,
+        soilFit: soilGood ? 'good' : pf === 'poor' ? 'poor' : 'fair',
+        ...(pf ? { phFit: pf, phRange: PH_RANGE[c] } : {}),
+        historyAvoidance: rot.avoid.includes(c) ? 'penalty' : 'ok',
+        score: (soilPreferred.includes(c) ? 2 : 1) - (rot.avoid.includes(c) ? 2 : 0) + phScore,
+      };
+    }).sort((a, b) => b.score - a.score);
 
     const recommended = ranked[0]?.crop || "soybeans";
 
@@ -515,13 +540,17 @@ export default function registerAgricultureActions(registerLensAction) {
 
     const result = {
       generatedAt: new Date().toISOString(),
-      field: { name: field.name, acreage: field.acreage, soilType, region },
+      field: { name: field.name, acreage: field.acreage, soilType, region, ...(ph !== null ? { ph } : {}) },
       lastCrop: lastCrop || "(unknown)",
       candidates: ranked,
       recommended,
       plantingWindow: window,
       expectedYield: yieldBand,
-      rationale: `${recommended} ranked top: soil ${ranked[0]?.soilFit}, rotation ${ranked[0]?.historyAvoidance}. Plant ${window.start}–${window.end}, harvest in ~${window.days} days. Expect ${yieldBand.low}–${yieldBand.high} ${yieldBand.unit}.`,
+      rationale: `${recommended} ranked top: soil ${ranked[0]?.soilFit}, rotation ${ranked[0]?.historyAvoidance}. Plant ${window.start}–${window.end}, harvest in ~${window.days} days. Expect ${yieldBand.low}–${yieldBand.high} ${yieldBand.unit}.`
+        + (ph === null ? " No soil pH on this field, so pH wasn't checked."
+          : ranked[0]?.phFit && ranked[0].phFit !== 'ok'
+            ? ` pH ${ph} is outside ${recommended}'s ${PH_RANGE[recommended][0]}–${PH_RANGE[recommended][1]}: ${ph < PH_RANGE[recommended][0] ? 'lime to raise it' : 'elemental sulfur to lower it'} before planting, and expect less until it's corrected.`
+            : ` pH ${ph} suits ${recommended}.`),
     };
     if (artifact.data) artifact.data.lastCropPlan = result;
     return { ok: true, result };
