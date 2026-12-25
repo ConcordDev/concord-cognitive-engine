@@ -3912,6 +3912,7 @@ async function gracefulShutdown(signal) {
       } catch (e) {
         structuredLog("warn", "shutdown_repair_observations_flush_failed", { error: e?.message });
       }
+      flushCallTallies();
       const flushBudget = Number(process.env.FEED_SHUTDOWN_FLUSH_MS ?? 2000);
       const timeoutMs = Math.min(Number.isFinite(flushBudget) ? Math.max(0, flushBudget) : 2000, _closeLeftMs());
       const flushStart = _feedClock();
@@ -43463,6 +43464,7 @@ import "./lib/inference/otel-exporter.js";
 
 // ── Competitive Parity: Span persistence to SQLite ──────────────────────────
 import { wireSpanPersistence } from "./lib/inference/thread-manager.js";
+import { flushCallTallies } from "./lib/inference/call-tally.js";
 if (db) { try { wireSpanPersistence(db); } catch { /* span wiring best-effort */ } }
 
 // ── Production Integrity: SLO monitoring ────────────────────────────────────

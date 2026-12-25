@@ -5,9 +5,12 @@
 
 import { recordInferenceSpan } from "../inference-metering.js";
 import {
+  flushBillingTally,
   recordProviderBilling,
   recordProviderBillingFromUsage,
+  tallyEstimatedBilling,
 } from "./provider-billing.js";
+import { isBackgroundCall } from "../inference/call-tally.js";
 
 /**
  * Resolve A/B path tag for billing attribution.
@@ -21,13 +24,16 @@ export function resolveAbTestPath(span = {}) {
 
 /**
  * Record inference span + provider billing in one chokepoint.
- * Used by ctx.llm.chat, infer(), and callBrain wrappers.
+ * Used by ctx.llm.chat, infer(), and callBrain wrappers. infer() passes
+ * `spanStored` when its own trace already stores the span.
  */
 export function meterInferenceWithBilling(db, span = {}) {
-  let spanResult = { ok: false };
-  try {
-    spanResult = recordInferenceSpan(db, span);
-  } catch { /* never throw */ }
+  let spanResult = { ok: !!span.spanStored };
+  if (!span.spanStored) {
+    try {
+      spanResult = recordInferenceSpan(db, span);
+    } catch { /* never throw */ }
+  }
 
   if (!db) return spanResult;
 
@@ -48,7 +54,7 @@ export function meterInferenceWithBilling(db, span = {}) {
         detail: { ...span.detail, abPath: path, source: span.spanType || "inference" },
       });
     } else if (tokensIn > 0 || tokensOut > 0 || billedMode) {
-      recordProviderBilling(db, {
+      const bill = {
         missionId: span.missionId,
         stepIndex: span.stepIndex,
         path,
@@ -61,7 +67,10 @@ export function meterInferenceWithBilling(db, span = {}) {
         latencyMs: span.latencyMs,
         billingSource: span.billingSource || (billedMode ? "inference_span" : "estimate"),
         detail: { ...span.detail, abPath: path, source: span.spanType || "inference" },
-      });
+      };
+      // An estimate for background work is worth its total, not a row per call.
+      if (bill.billingSource === "estimate" && !bill.missionId && isBackgroundCall(span)) tallyEstimatedBilling(db, bill);
+      else recordProviderBilling(db, bill);
     }
   } catch { /* billing must never break inference */ }
 
@@ -131,11 +140,12 @@ export function meterBrainChatResult(db, result, {
 export function compareAbBillingPaths(db, { pathA, pathB, sinceHours = 24 } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
 
+  flushBillingTally(db);
   const sinceSec = Math.floor(Date.now() / 1000) - Math.max(1, sinceHours) * 3600;
   const query = (path) => {
     try {
       return db.prepare(`
-        SELECT COUNT(*) AS invocations,
+        SELECT SUM(COALESCE(json_extract(detail_json, '$.calls'), 1)) AS invocations,
                SUM(prompt_tokens) AS prompt_tokens,
                SUM(completion_tokens) AS completion_tokens,
                SUM(total_usd) AS total_usd

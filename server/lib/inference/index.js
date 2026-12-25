@@ -20,6 +20,7 @@ import { pickTools } from "./tool-picker.js";
 import { runAgentLoop } from "./agent-loop.js";
 import { acquire } from "./semaphore.js";
 import { emit as traceEmit } from "./tracer.js";
+import { spansArePersisted } from "./thread-manager.js";
 import { emitRoyaltyEvent, computeContributors } from "./royalty-hook.js";
 import { parseCallerId, admitExecution } from "../background-governor.js";
 import { BRAIN_CONFIG } from "../brain-config.js";
@@ -170,6 +171,9 @@ async function _infer(req, db) {
     if (interactionId) response._interactionId = interactionId;
 
     traceEmit("finish", inferenceId, {
+      role: req.role,
+      callerId: req.callerId,
+      lensId: req.lensContext?.lens,
       brainUsed: handle.name,
       modelUsed: activeModel,
       tokensIn: response.tokensIn,
@@ -177,6 +181,7 @@ async function _infer(req, db) {
       latencyMs,
       stepCount: loopResult.steps.length,
       terminated: loopResult.terminated,
+      error: loopResult.error,
     });
 
     if (db) {
@@ -197,6 +202,9 @@ async function _infer(req, db) {
           missionId: req.missionId,
           stepIndex: req.stepIndex,
           usage: loopResult.usage,
+          role: req.role,
+          error: loopResult.error,
+          spanStored: spansArePersisted(),
         });
       } catch { /* metering never blocks */ }
     }
@@ -255,6 +263,7 @@ export async function* inferStream(req, db) {
     });
 
     if (!res.ok) {
+      traceEmit("failure", inferenceId, { role: req.role, callerId: req.callerId, brainUsed: handle.name, error: `Brain HTTP ${res.status}`, latencyMs: Date.now() - startedAt });
       yield { error: `Brain HTTP ${res.status}` };
       return;
     }
@@ -275,7 +284,10 @@ export async function* inferStream(req, db) {
             tokensIn = j.prompt_eval_count || tokensIn;
             tokensOut = j.eval_count || tokensOut;
             const latencyMs = Date.now() - startedAt;
-            traceEmit("finish", inferenceId, { brainUsed: handle.name, latencyMs, tokensIn, tokensOut });
+            traceEmit("finish", inferenceId, {
+              role: req.role, callerId: req.callerId, lensId: req.lensContext?.lens,
+              brainUsed: handle.name, modelUsed: handle.model, latencyMs, tokensIn, tokensOut,
+            });
             if (db && (tokensIn > 0 || tokensOut > 0)) {
               try {
                 const { meterInferenceWithBilling } = await import("../runtime/inference-billing-bridge.js");
@@ -292,6 +304,8 @@ export async function* inferStream(req, db) {
                   lensId: req.lensContext?.lens,
                   path: req.path || req.econPath,
                   billingSource: "provider",
+                  role: req.role,
+                  spanStored: spansArePersisted(),
                 });
               } catch { /* metering never blocks */ }
             }
@@ -303,7 +317,7 @@ export async function* inferStream(req, db) {
     }
   } catch (err) {
     markBrainUnavailable(handle.name);
-    traceEmit("failure", inferenceId, { error: err?.message, latencyMs: Date.now() - startedAt });
+    traceEmit("failure", inferenceId, { role: req.role, callerId: req.callerId, brainUsed: handle.name, error: err?.message, latencyMs: Date.now() - startedAt });
     yield { error: err?.message || "stream_error" };
   } finally {
     slot.release();

@@ -5,6 +5,7 @@
 
 import crypto from "node:crypto";
 import { resolvePricingConfig, estimateInvocationCost } from "./cognitive-economics.js";
+import { createCallTally } from "../inference/call-tally.js";
 
 function invocationId() {
   return `pbt_${crypto.randomUUID().slice(0, 12)}`;
@@ -97,20 +98,42 @@ export function recordProviderBillingFromUsage(db, usage, ctx = {}) {
   });
 }
 
+// Background estimates: one row an hour per provider, model and path.
+const _billingTally = createCallTally({
+  sums: ["promptTokens", "completionTokens", "cachedPromptTokens", "reasoningTokens", "latencyMs"],
+  every: () => Infinity,
+  write: (db, { calls, ...row }) => recordProviderBilling(db, {
+    ...row,
+    latencyMs: Math.round(row.latencyMs / calls),
+    detail: { abPath: row.path, source: "background", calls },
+  }),
+});
+
+/** Count a background estimate instead of storing a row for it. */
+export function tallyEstimatedBilling(db, bill) {
+  _billingTally.add(db, [bill.provider, bill.model, bill.path].join("|"), bill);
+}
+
+/** Write the estimates still held in memory, so a read sees them. */
+export function flushBillingTally(db) { _billingTally.flush(db); }
+
 /**
  * Aggregate billed telemetry for a mission or path.
  */
 export function aggregateBilledTelemetry(db, { missionId, path } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
+  flushBillingTally(db);
 
+  // A row for background work covers several calls and says how many.
   let sql = `
     SELECT
-      COUNT(*) AS invocations,
+      SUM(COALESCE(json_extract(detail_json, '$.calls'), 1)) AS invocations,
       SUM(prompt_tokens) AS prompt_tokens,
       SUM(completion_tokens) AS completion_tokens,
       SUM(cached_prompt_tokens) AS cached_prompt_tokens,
       SUM(total_usd) AS total_usd,
-      AVG(latency_ms) AS avg_latency_ms
+      SUM(latency_ms * COALESCE(json_extract(detail_json, '$.calls'), 1)) * 1.0
+        / SUM(CASE WHEN latency_ms IS NOT NULL THEN COALESCE(json_extract(detail_json, '$.calls'), 1) END) AS avg_latency_ms
     FROM provider_billing_telemetry WHERE 1=1
   `;
   const params = [];
