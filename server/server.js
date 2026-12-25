@@ -2158,7 +2158,8 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 import { readOllamaStream } from "./lib/llm-stream.js";
 import { chatThinkLevel, thinkForModel, withThinkingRoom, withoutReasoning } from "./lib/chat/chat-think.js";
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
-import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
+import { pickBrain, lightModel, lightThink, lightReplyProblem, LIGHT_TIMEOUT_MS, LIGHT_MAX_TOKENS } from "./lib/chat/light-brain.js";
+import { admitFreeBrainCall, releaseFreeBrainCall } from "./lib/free-brain-budget.js";
 import { byoFallbackNotice } from "./lib/byo-keys.js";
 import { assertByoCryptoReady } from "./lib/byo-crypto.js";
 import { prepareContext } from "./lib/context-orchestrator.js";
@@ -22181,6 +22182,44 @@ async function callOllamaStreaming(brainUrl, model, messages, systemPrompt, onTo
   }
 }
 
+/**
+ * Answer an easy turn on CONCORD_CHAT_LIGHT_MODEL, or return null so the
+ * caller asks the conscious brain as usual. Someone whose chat is answered by
+ * their own key or a provider they chose keeps that model.
+ */
+async function _lightChatReply({ db, userId, mode, prompt, messages, session, system, temperature }) {
+  const model = lightModel();
+  let admitted = null;
+  try {
+    if (!model || !BRAIN.conscious.enabled || pickBrain({ prompt, messages: session }).brain !== "light") return null;
+    if (ownKeyProvider(db, userId, "conscious")) return null;
+    if (mode === "high_power") {
+      const own = byoGetOverride(db, userId, "conscious")?.provider;
+      if (platformProviderConfigured("conscious") || (own && own !== "concord_default" && own !== "ollama")) return null;
+    }
+    admitted = admitFreeBrainCall(db, { userId });
+    if (!admitted.ok) return null;
+    const startMs = Date.now();
+    const r = await _llmQueue.enqueue(
+      () => callOllamaStreaming(BRAIN.conscious.url, model, messages, system, () => {}, {
+        temperature, maxTokens: LIGHT_MAX_TOKENS, timeout: LIGHT_TIMEOUT_MS, think: lightThink(model),
+      }),
+      _llmQueue.PRIORITY.CRITICAL,
+    ).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+    const problem = lightReplyProblem(r);
+    _meterLlmChat(db, {
+      spanType: "chat", brainUsed: "conscious", modelUsed: model, callerId: userId,
+      latencyMs: Date.now() - startMs, tokensOut: r.tokens, ...(r.ok ? {} : { error: r.error || "light_brain_error" }),
+    });
+    if (!problem) return { ok: true, content: r.content, source: "ollama", model, doneReason: r.doneReason, light: true };
+    structuredLog("info", "chat_light_to_conscious", { problem, error: r.error });
+  } catch (e) {
+    structuredLog("warn", "chat_light_failed", { error: String(e?.message || e) });
+  }
+  releaseFreeBrainCall(db, admitted); // one turn is one call, whoever answers it
+  return null;
+}
+
 // LLM pipeline — Ollama-only (cloud fallbacks removed per sovereignty principle).
 async function llmPipeline(input, options = {}) {
   const { ollama } = LLM_PIPELINE.providers;
@@ -30337,7 +30376,7 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
           // Backup-model answers (GPU pod offline): same tag as the conversational path.
           const _agentTag = answerConfidence({ provider: _agentOut.provider, model: _agentOut.model });
           const _agentMeta = {
-            llmUsed: true, mode, source: "chat_agent", agentRoute: _agentRouteKind,
+            llmUsed: true, mode, source: "chat_agent", agentRoute: _agentRouteKind, brain: "conscious",
             toolCallCount: _agentOut.toolCalls.length,
             tools: _agentOut.toolCalls.map((t) => t.tool).slice(0, 10),
             ...(_agentArtifacts.length ? { artifacts: _agentArtifacts } : {}),
@@ -31794,6 +31833,7 @@ ${_operatorV6Block}` : "";
   });
   const _conversationalChat = isConversationalChatMode(mode);
   const _smallTalk = isSmallTalkTurn(prompt, sess.messages);
+  let _replyBrain = "conscious"; // saved with the reply when a model wrote it
   // Self-continuation (lib/chat/self-continuation.js). Off unless CONCORD_CHAT_SELF_CONTINUE=1;
   // CONCORD_SELF_CONTINUE_KILL=1 or the kill file (default /tmp/concord-self-continue.off) stops it live.
   // When on, the first call is time-boxed to roundTokens and a checkpoint block carries the rest.
@@ -31943,7 +31983,13 @@ ${_operatorV6Block}` : "";
     const _llmSpan = startSpan("llm.chat", { mode, sessionId, promptLength: prompt.length });
     _chatProgress(ctx, { stage: "thinking", label: "Thinking" });
     _selfContSystem = system + _selfContBlock + smallModelPromptSuffix(brainModel);
-    const r = await ctx.llm.chat({
+    const _light = _conversationalChat && !_computeGroundTruth && !input.regenerate && !input.forceNewTurn
+      ? await _lightChatReply({
+        db: ctx?.db || STATE?.db || null, userId: ctx?.actor?.userId || null, mode: ctx?.actor?.brainMode,
+        prompt, messages, session: sess.messages, system, temperature: _llmTemp,
+      }) : null;
+    if (_light) _replyBrain = "light";
+    const r = _light || await ctx.llm.chat({
       system: _selfContSystem, messages, temperature: _llmTemp, maxTokens: _selfContFirstTokens(_llmMaxTokens),
       dtuRefs: _dtuTitles,
       macroRefs: ["chat.respond"],
@@ -32548,7 +32594,7 @@ ${_operatorV6Block}` : "";
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
   finalReply = visibleChatReply(finalReply, prompt);
   const _replyRecord = replyRecord({ reply: finalReply, dtus: _pipelineHarvest?.consolidatedWorkingSet || relevant, strongMatch: hasStrongEvidence });
-  sess.messages.push({ role: "assistant", content: finalReply, ts: nowISO(), meta: { replyRecord: _replyRecord, llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
+  sess.messages.push({ role: "assistant", content: finalReply, ts: nowISO(), meta: { replyRecord: _replyRecord, ...(llmUsed ? { brain: _replyBrain } : {}), llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32559,7 +32605,7 @@ ${_operatorV6Block}` : "";
       sessionId,
       response: finalReply,
       entityId: null,
-      brain: llmUsed ? "conscious" : "local",
+      brain: llmUsed ? _replyBrain : "local",
       confidence: llmUsed ? 0.8 : 0.5,
       workingSetDtuIds: (_pipelineHarvest?.consolidatedWorkingSet || relevant).map(d => d.id).slice(0, 20),
       userId: ctx?.actor?.userId || null,
@@ -32722,6 +32768,7 @@ ${_operatorV6Block}` : "";
         meta: {
           replyRecord: _replyRecord,
           llmUsed,
+          brain: llmUsed ? _replyBrain : undefined,
           code: _aiUnavailable?.code,
           mode,
           toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined,
@@ -61250,6 +61297,18 @@ function initChatSocketHandlers(io) {
             let _streamFreeGate = null;
             const _streamThink = thinkForModel(chatThinkLevel(prompt), _streamBrainModel);
             const streamResult = _streamByoLimit
+            const _streamLight = _streamByoLimit || _streamByo || _streamPlatform || _webContext || _streamGrounding ? null
+              : await _lightChatReply({
+                db, userId: _streamUserId, mode: _streamMode, prompt, messages: _streamMessages, session: _streamSess.messages,
+                system: _streamSystem, temperature: _streamConsciousParams.temperature || 0.75,
+              });
+            const streamResult = _streamLight
+              ? (() => {
+                  const _lightVisible = visibleChatReply(_streamLight.content, _streamUserText);
+                  if (_lightVisible) socket.emit("chat:token", { token: _lightVisible, sessionId, seq: _streamSeq++ });
+                  return { ..._streamLight, content: _lightVisible, source: "ollama-stream" };
+                })()
+              : _streamByoLimit
               ? { ok: false, error: _streamByoLimit.error }
               : _streamByo
               ? (() => {
@@ -61339,7 +61398,7 @@ function initChatSocketHandlers(io) {
                 role: "assistant",
                 content: streamResult.content,
                 ts: nowISO(),
-                meta: { replyRecord: _streamRecord, llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
+                meta: { replyRecord: _streamRecord, brain: _streamLight ? "light" : "conscious", llmUsed: true, source: "ollama-stream", model: streamResult.model, ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}) },
               });
 
               // Persist the user/assistant turn so it survives a restart.
@@ -61350,7 +61409,7 @@ function initChatSocketHandlers(io) {
                 userTs: _streamUserTs,
                 assistantText: streamResult.content,
                 source: streamResult.source || "ollama-stream",
-                meta: { replyRecord: _streamRecord },
+                meta: { replyRecord: _streamRecord, brain: _streamLight ? "light" : "conscious" },
               });
 
               // Update brain stats

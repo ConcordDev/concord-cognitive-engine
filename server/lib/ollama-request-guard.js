@@ -145,6 +145,10 @@ export function buildContextMap(brains, env = process.env) {
     const ctx = Math.min(cap, win);
     map.set(model, Math.max(map.get(model) || 0, ctx));
   }
+  // The optional light chat model runs on the conscious brain's host with the same prompts.
+  const light = String(env.CONCORD_CHAT_LIGHT_MODEL ?? "").trim();
+  const main = map.get(brains?.conscious?.model?.trim?.());
+  if (light && main && !map.has(light)) map.set(light, main);
   return map;
 }
 

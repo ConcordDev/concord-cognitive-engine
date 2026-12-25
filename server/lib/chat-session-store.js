@@ -50,6 +50,7 @@ function _serialiseMeta(meta) {
       webAugmented: meta.webAugmented,
       agentRoute: meta.agentRoute,
       replyRecord: meta.replyRecord, // how the reply was made (lib/chat/reply-record.js)
+      brain: meta.brain, // "light" or "conscious" (lib/chat/light-brain.js)
     };
     // Playable/viewable results (studio song, iTunes preview, image, 3D model).
     // A song is ~7 KB. A TRELLIS mesh is the GLB in the media store plus a
