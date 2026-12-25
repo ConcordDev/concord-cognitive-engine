@@ -70,5 +70,5 @@ test("real lane: Elmer FEM health (CI lane only)", async (t) => {
   }
   const h = await runEngine("elmer", "health", {}, { fresh: true });
   assert.equal(h.status, "PASS", JSON.stringify(h));
-  assert.ok(Number.isFinite(h.outputs.scalar), "shipped mgdyn_steady_coil case completed with finite saved data");
+  assert.ok(Number.isFinite(h.outputs.scalar), "shipped mgdyn_steady_coils case completed with finite saved data");
 });

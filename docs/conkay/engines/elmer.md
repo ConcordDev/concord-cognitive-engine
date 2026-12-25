@@ -20,11 +20,11 @@ provisioning. Ops: `health`, `coil`. Kernel:
 
 ## Install (host provisioning, H2)
 
-Install Elmer 9.0 so `ElmerSolver` is on PATH, keep its shipped test tree where `CONKAY_ELMER_TESTS` points, and provision a driver venv at `/opt/concord-engines/elmer`. Footprint: ~1 GB disk, 2 GB memory, 4 threads.
+Install Elmer 9.0 so `ElmerSolver` and `ElmerGrid` are on PATH, keep its shipped test tree where `CONKAY_ELMER_TESTS` points, and provision a driver venv at `/opt/concord-engines/elmer`. Footprint: ~1 GB disk, 2 GB memory, 4 threads.
 
 ## Health
 
-`health` runs Elmer's OWN shipped test case `mgdyn_steady_coil` (the plan's case) and requires completion with finite saved data. Named substitution on the value leg: the case's reference value is environment data — the lane records it on its first verified run into `CONKAY_ELMER_REFERENCE`, and the kernel then enforces a **5%** band; no reference number is invented in code.
+`health` runs Elmer's OWN shipped test case `mgdyn_steady_coils` (two coils; it was added to Elmer in May 2024, after the 9.0 release, so `CONKAY_ELMER_TESTS` has to point at a newer test tree) and requires completion with a finite value: the last one SaveScalars wrote, or, for a case like this one that saves no scalars, the last norm the solver checked against its own reference. The kernel builds the mesh with `ElmerGrid` when the case ships only a `.grd`. Named substitution on the value leg: the case's reference value is environment data — the lane records it on its first verified run into `CONKAY_ELMER_REFERENCE`, and the kernel then enforces a **5%** band; no reference number is invented in code.
 
 ## Absent behaviour
 
