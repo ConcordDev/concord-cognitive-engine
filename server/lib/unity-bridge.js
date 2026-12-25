@@ -71,6 +71,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.swim': false, // AN-F07 swim
   'cf.anim.social': false, // AN-F17 interact clips
   'cf.anim.combat': false, // AN-F09 action clip sync
+  'cf.perf.probe': false, // PF-01 perf probe
 });
 
 const FLAG_ENV = Object.freeze({
@@ -95,6 +96,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.swim': 'CONCORDIA_FF_ANIM_SWIM',
   'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
   'cf.anim.combat': 'CONCORDIA_FF_ANIM_COMBAT',
+  'cf.perf.probe': 'CONCORDIA_FF_PERF_PROBE',
 });
 
 /**

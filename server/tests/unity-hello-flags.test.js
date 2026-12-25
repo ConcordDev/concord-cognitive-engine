@@ -29,6 +29,16 @@ const EXPECTED_FLAGS = {
   "cf.mmo.hud": false,
   "cf.mmo.resume": false,
   "cf.mmo.singleStream": false,
+  // Batch 3 (M1 foundation) — all default OFF:
+  "cf.quality.profiles": false,
+  "cf.world.cells": false,
+  "cf.world.addressables": false,
+  "cf.anim.jumpFallLand": false,
+  "cf.anim.crouch": false,
+  "cf.anim.swim": false,
+  "cf.anim.social": false,
+  "cf.anim.combat": false,
+  "cf.perf.probe": false,
 };
 
 const stubDeps = {

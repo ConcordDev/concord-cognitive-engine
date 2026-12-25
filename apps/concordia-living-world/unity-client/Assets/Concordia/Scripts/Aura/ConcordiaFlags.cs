@@ -89,6 +89,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.combat — AN-F09 action clip sync. Default OFF.</summary>
         public const string AnimCombat = "cf.anim.combat";
 
+        /// <summary>cf.perf.probe — PF-01 perf probe. Default OFF.</summary>
+        public const string PerfProbe = "cf.perf.probe";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -112,6 +115,7 @@ namespace Concordia.Aura
             { AnimSwim, false },
             { AnimSocial, false },
             { AnimCombat, false },
+            { PerfProbe, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
