@@ -356,6 +356,9 @@ namespace Concordia.Aura
         /// <summary>cf.perf.rendererReduction — PF-P08 Renderer reduction. Default OFF.</summary>
         public const string PerfRendererReduction = "cf.perf.rendererReduction";
 
+        /// <summary>cf.perf.skinnedLod — PF-P09 Skinned NPC LOD + animator culling. Default OFF.</summary>
+        public const string PerfSkinnedLod = "cf.perf.skinnedLod";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -468,6 +471,7 @@ namespace Concordia.Aura
             { PerfWebgpuSpike, false },
             { PerfThreadsSpike, false },
             { PerfRendererReduction, false },
+            { PerfSkinnedLod, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
