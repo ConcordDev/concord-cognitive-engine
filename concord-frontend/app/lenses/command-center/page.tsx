@@ -11,6 +11,7 @@
  * The old cockpit stays unmounted.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -97,7 +98,7 @@ async function readDesk(): Promise<{ alerts: AlertRow[]; frontId: string | null 
   return { alerts, frontId };
 }
 
-export default function CommandCenterPage() {
+function CommandCenterPageInner() {
   useLensNav('command-center');
   const [phase, setPhase] = useState<Phase>('loading');
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
@@ -466,5 +467,14 @@ export default function CommandCenterPage() {
         </button>
       </div>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function CommandCenterPage() {
+  return (
+    <OperatorGate lensId="command-center">
+      <CommandCenterPageInner />
+    </OperatorGate>
   );
 }

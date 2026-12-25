@@ -6,6 +6,7 @@
  * useQueueActions + child panels.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useState } from 'react';
 import {
   Inbox, Activity, CalendarClock, ShieldAlert, Server, LayoutDashboard, Code2 as Github, Play,
@@ -35,7 +36,7 @@ const VIEWS: { id: QueueTab; label: string; keys: string; icon: typeof Inbox }[]
   { id: 'repos', label: 'Repos', keys: 'g', icon: Github },
 ];
 
-export default function QueueLensPage() {
+function QueueLensPageInner() {
   useLensNav('queue');
   const [active, setActive] = useState<QueueTab>('overview');
   const actions = useQueueActions();
@@ -166,5 +167,14 @@ export default function QueueLensPage() {
         onUpdate={actions.handleUpdate}
       />
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function QueueLensPage() {
+  return (
+    <OperatorGate lensId="queue">
+      <QueueLensPageInner />
+    </OperatorGate>
   );
 }

@@ -7,6 +7,7 @@
  * repos folded into tabs. Thin shell.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Shield, ListChecks, Zap, Gauge, Play, FolderGit2 } from 'lucide-react';
@@ -38,7 +39,7 @@ const VIEWS: { id: InvariantView; label: string; keys: string; icon: typeof Shie
   { id: 'repos', label: 'Repos', keys: 'e', icon: FolderGit2 },
 ];
 
-export default function InvariantLensPage() {
+function InvariantLensPageInner() {
   useLensNav('invariant');
   useLensIdentity('invariant');
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('invariant');
@@ -116,5 +117,14 @@ export default function InvariantLensPage() {
         )}
       </NorthStarFrame>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function InvariantLensPage() {
+  return (
+    <OperatorGate lensId="invariant">
+      <InvariantLensPageInner />
+    </OperatorGate>
   );
 }

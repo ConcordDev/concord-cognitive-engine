@@ -1,5 +1,6 @@
 'use client';
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from "@/hooks/useLensCommand";
 import { LensShell } from '@/components/lens/LensShell';
@@ -48,7 +49,7 @@ const VIEWS: { id: AuditView; label: string; keys: string; hint: string; icon: t
 
 const CARD = 'rounded-2xl border border-white/10 bg-[#111] p-4';
 
-export default function AuditLensPage() {
+function AuditLensPageInner() {
   const [view, setView] = useState<AuditView>('overview');
   const searchInputRef = useRef<HTMLInputElement>(null);
   useLensCommand(
@@ -355,5 +356,14 @@ export default function AuditLensPage() {
         </div>
       </NorthStarFrame>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function AuditLensPage() {
+  return (
+    <OperatorGate lensId="audit">
+      <AuditLensPageInner />
+    </OperatorGate>
   );
 }

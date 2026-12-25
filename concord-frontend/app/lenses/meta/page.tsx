@@ -6,6 +6,7 @@
  * scan or the system-health / dev-portal workbenches; the CTA re-scans.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -47,7 +48,7 @@ const TABS: {key: TabKey; label: string; keys: string; hint: string; icon: typeo
   { key: 'dev-portal', label: 'Dev portal', keys: '9', hint: 'API explorer and developer tools', icon: Server },
 ];
 
-export default function MetaLensPage() {
+function MetaLensPageInner() {
   useLensNav('meta');
   useLensIdentity('meta');
   const { isLive, lastUpdated } = useRealtimeLens('meta');
@@ -149,5 +150,14 @@ export default function MetaLensPage() {
         </button>
       </div>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function MetaLensPage() {
+  return (
+    <OperatorGate lensId="meta">
+      <MetaLensPageInner />
+    </OperatorGate>
   );
 }

@@ -6,6 +6,8 @@ const persist = vi.fn();
 const refetchQueries = vi.fn();
 let restoredState: Record<string, unknown> | null = null;
 
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useQueryClient: () => ({ refetchQueries }) };

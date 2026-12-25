@@ -19,6 +19,8 @@ import { render, fireEvent, waitFor, act, within } from '@testing-library/react'
 import React from 'react';
 
 // ── headless shell + lens chrome: render-only stubs ─────────────────────────
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': 'lens-shell' }, children),

@@ -45,6 +45,8 @@ const eventsState: {
 } = { data: { events: [] }, isLoading: false, isError: false, error: null };
 const refetch = vi.fn();
 
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: eventsState.data,
