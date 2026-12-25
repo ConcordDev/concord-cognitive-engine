@@ -71,6 +71,7 @@ const EXPECTED_FLAGS = {
   "cf.net.restRetry": false, // SY-G05
   "cf.gear.inventoryModel": false, // SY-G01
   "cf.gear.equipmentSlots": false, // SY-G03
+  "cf.gear.tooltips": false, // SY-G04
 };
 
 const stubDeps = {

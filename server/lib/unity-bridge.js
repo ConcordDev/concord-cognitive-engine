@@ -105,6 +105,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
   'cf.gear.inventoryModel': false, // SY-G01 inventory model
   'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
+  'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
 });
 
 const FLAG_ENV = Object.freeze({
@@ -162,6 +163,7 @@ const FLAG_ENV = Object.freeze({
   'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
   'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
   'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
+  'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',
 });
 
 /**

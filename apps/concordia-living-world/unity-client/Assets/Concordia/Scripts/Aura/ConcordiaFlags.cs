@@ -188,6 +188,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.equipmentSlots — SY-G03 equipment slots. Default OFF.</summary>
         public const string GearEquipmentSlots = "cf.gear.equipmentSlots";
 
+        /// <summary>cf.gear.tooltips — SY-G04 tooltips + affixes. Default OFF.</summary>
+        public const string GearTooltips = "cf.gear.tooltips";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -244,6 +247,7 @@ namespace Concordia.Aura
             { NetRestRetry, false },
             { GearInventoryModel, false },
             { GearEquipmentSlots, false },
+            { GearTooltips, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
