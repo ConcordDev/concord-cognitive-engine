@@ -103,6 +103,7 @@ export function mountGodotGateway(httpServer, deps = {}) {
     onClientClose = null,
     verifyApiKeyPair = null,
     getHelloFlags = null,
+    getHelloExtras = null, // MA-01: optional sync hello extras (Unity matureEligible); absent = hello unchanged
     authTimeoutMs = 10_000,
     heartbeatMs = Number(process.env.CONCORD_GODOT_HEARTBEAT_MS) || 25_000,
     maxMissedPongs = Number(process.env.CONCORD_GODOT_MAX_MISSED_PONGS) || 2,
@@ -133,10 +134,20 @@ export function mountGodotGateway(httpServer, deps = {}) {
   // stays byte-identical. A throwing or non-object provider advertises
   // nothing rather than breaking the hello.
   const helloWithFlags = (payload) => {
-    if (typeof getHelloFlags !== "function") return payload;
-    let flags = null;
-    try { flags = getHelloFlags(); } catch { flags = null; }
-    return flags && typeof flags === "object" ? { ...payload, flags } : payload;
+    let out = payload;
+    if (typeof getHelloFlags === "function") {
+      let flags = null;
+      try { flags = getHelloFlags(); } catch { flags = null; }
+      if (flags && typeof flags === "object") out = { ...out, flags };
+    }
+    // MA-01: mount-supplied hello extras (Unity: matureEligible).
+    // No provider (Godot mount) = hello byte-identical as before.
+    if (typeof getHelloExtras === "function") {
+      let extras = null;
+      try { extras = getHelloExtras(payload); } catch { extras = null; }
+      if (extras && typeof extras === "object") out = { ...out, ...extras };
+    }
+    return out;
   };
 
   /** @type {Map<string, Set<object>>} room name → set of client states */

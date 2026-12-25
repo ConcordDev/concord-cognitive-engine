@@ -16,6 +16,7 @@
 // /godot-ws endpoint (renamed to /multi-ws in spirit; alias preserved).
 
 import { mountGodotGateway } from './godot-gateway.js';
+import { matureEligible } from './concordia-mature.js'; // MA-01
 
 function isLoopback(addr) {
   const a = String(addr || "");
@@ -218,6 +219,15 @@ export function mountUnityGateway(server, deps) {
     path: '/unity-ws',
     clientHint: 'unity',
     getHelloFlags: getConcordiaHelloFlags,
+    // MA-01: hello advertises matureEligible from the account data
+    // shape only (deps.getAccountShape(userId) sync provider; absent
+    // provider or absent data = false, never inferred). cf.mature
+    // itself stays default OFF in the flag set above.
+    getHelloExtras: (payload) => ({
+      matureEligible: matureEligible(
+        typeof deps.getAccountShape === "function"
+          ? deps.getAccountShape(payload?.userId) : null),
+    }),
   });
 }
 
