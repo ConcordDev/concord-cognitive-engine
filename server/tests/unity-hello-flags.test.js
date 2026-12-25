@@ -136,6 +136,7 @@ const EXPECTED_FLAGS = {
   "cf.economy.dtuWorldObjects": false, // CI-05
   "cf.economy.evoAssetProvenance": false, // CI-06
   "cf.economy.spellbookDtu": false, // CI-07
+  "cf.economy.housing": false, // CI-09
 };
 
 const stubDeps = {
