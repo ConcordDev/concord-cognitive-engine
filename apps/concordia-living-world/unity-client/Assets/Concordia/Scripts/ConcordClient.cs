@@ -384,6 +384,14 @@ namespace Concordia
                 ApplyKingdom(text);
                 return;
             }
+            if (evt == "npc:attack:ack")
+            {
+                // P0-14: record the server's resolution verbatim.
+                // Applying it to the player is the named remainder
+                // (ConcordiaPlayer divergence); nothing mutates here.
+                ServerStrikeAck.Apply(text);
+                return;
+            }
             if (evt == "combat:attack:ack")
             {
                 var because = JsonString(text, "because");
@@ -1008,6 +1016,31 @@ namespace Concordia
         /// gateway echoes). Returns the raw result JSON, or "" on timeout /
         /// disconnect — callers treat "" as "unknown", never as a success.
         /// </summary>
+        /// <summary>
+        /// P0-14: ask the server to resolve one NPC strike on this
+        /// player (`npc:attack`, server/lib/npc-attack.js). Fire and
+        /// record: the `npc:attack:ack` frame lands in ServerStrikeAck.
+        /// Only called behind cf.combat.serverAuthority (Hostile.cs);
+        /// flag off, local resolution remains the behaviour. Returns
+        /// false when not connected or no npc id — never fabricates
+        /// a resolution locally.
+        /// </summary>
+        public async Task<bool> SendNpcAttack(string npcId)
+        {
+            if (!Connected || string.IsNullOrEmpty(npcId)) return false;
+            try
+            {
+                await SendEvt("npc:attack",
+                    "{\"npcId\":\"" + Escape(npcId)
+                    + "\",\"worldId\":\"" + Escape(worldId) + "\"}");
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public async Task<string> LensRunAwait(string domain, string name, string inputJson = "{}", int timeoutMs = 8000)
         {
             if (!Connected) return "";

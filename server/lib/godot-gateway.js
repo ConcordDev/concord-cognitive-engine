@@ -606,6 +606,26 @@ function isBinaryMovePayload(p) {
         return;
       }
 
+      case "npc:attack": {
+        // P0-14: one NPC strike on this player, resolved by the same
+        // lib/npc-attack.js the REST route uses. The ack carries the
+        // REST body verbatim plus status; the client records it
+        // (ServerStrikeAck) and applies nothing locally.
+        const npcId = typeof data.npcId === "string" ? data.npcId : "";
+        const worldId = typeof data.worldId === "string" ? data.worldId : "";
+        if (!npcId) { send(client.ws, "npc:attack:ack", { ok: false, reason: "missing_npc", status: 400 }); return; }
+        if (!worldId) { send(client.ws, "npc:attack:ack", { ok: false, reason: "missing_world", status: 400 }); return; }
+        if (!db) { send(client.ws, "npc:attack:ack", { ok: false, reason: "no_gateway", status: 503 }); return; }
+        try {
+          const { resolveNpcAttackOnPlayer } = await import("./npc-attack.js");
+          const { status, body } = await resolveNpcAttackOnPlayer(db, { worldId, userId: client.userId, npcId });
+          send(client.ws, "npc:attack:ack", { ...body, status });
+        } catch (e) {
+          send(client.ws, "npc:attack:ack", { ok: false, reason: "npc_attack_failed", error: String(e?.message || e), status: 500 });
+        }
+        return;
+      }
+
       case "combat:dodge": {
         const result = handleDodge(client.userId, data);
         send(client.ws, "combat:dodge:ack", result);
