@@ -91,7 +91,7 @@ test("Concord keeps one picture, public, with where it came from, and not for sa
   assert.deepEqual([media.length, art.length], [1, 1]);
   assert.deepEqual([media[0].id, media[0].privacy, media[0].mime_type], [r.mediaId, "public", "image/jpeg"]);
   assert.ok(fs.statSync(media[0].disk_path).size > 1000);
-  assert.deepEqual([art[0].dtu_id, art[0].marketplace_status, art[0].price, art[0].width], [r.mediaId, "draft", null, 1024]);
+  assert.deepEqual([art[0].type, art[0].dtu_id, art[0].marketplace_status, art[0].price, art[0].width], ["image", r.mediaId, "draft", null, 1024]);
   const p = JSON.parse(media[0].row_json).provenance;
   assert.deepEqual([p.ideaModel, p.imageProvider, p.startedFrom.id, p.prompt], ["test-model", "workers_ai_flux", "d_public", IDEA.prompt]);
   assert.deepEqual(JSON.parse(art[0].license_json).provenance, p);

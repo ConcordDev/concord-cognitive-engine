@@ -75,7 +75,7 @@ async function tryOnce({ db, STATE, think, paint }) {
       ideaModel: said.modelUsed || null, imageProvider: pic.provider, imageModel: pic.model || null, seed: pic.seed ?? null,
     };
     const kept = await keepPiece({
-      db, STATE, type: "artwork", mediaType: "image", title: idea.title,
+      db, STATE, type: "image", mediaType: "image", title: idea.title,
       description: `Made by Concord, starting from “${idea.source.title}”.`,
       buffer, mimeType, filename: `picture.${mimeType.split("/")[1].replace("jpeg", "jpg")}`,
       tags: ["concord-original", "ai-made", "art"], width: seen.width, height: seen.height, provenance,
