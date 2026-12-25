@@ -41,6 +41,10 @@ describe("P0-09 slice L1 .Aura presence", () => {
   });
   it("tools parse: weapon_classes.mjs (node --check), quest_audit.py (py_compile)", () => {
     execFileSync(process.execPath, ["--check", path.join(AURA, "tools/weapon_classes.mjs")]);
-    execFileSync("python3", ["-m", "py_compile", path.join(AURA, "tools/quest_audit.py")]);
+    // Compile in-memory: py_compile would write __pycache__/*.pyc
+    // into the slice and fail the text-only pin on the next run.
+    execFileSync("python3", ["-c",
+      "import sys; compile(open(sys.argv[1]).read(), sys.argv[1], 'exec')",
+      path.join(AURA, "tools/quest_audit.py")]);
   });
 });
