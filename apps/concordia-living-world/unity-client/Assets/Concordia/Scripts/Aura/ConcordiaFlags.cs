@@ -470,6 +470,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.bestiarySunderingTunya — SY-C27 Sundering + Tunya bestiary. Default OFF.</summary>
         public const string PlayBestiarySunderingTunya = "cf.play.bestiarySunderingTunya";
 
+        /// <summary>cf.content.interiorGrammar — CP-INT-01 Interior room grammar S9. Default OFF.</summary>
+        public const string ContentInteriorGrammar = "cf.content.interiorGrammar";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -620,6 +623,7 @@ namespace Concordia.Aura
             { ContentCreaturesCompile, false },
             { PlayBestiaryRuinsHub, false },
             { PlayBestiarySunderingTunya, false },
+            { ContentInteriorGrammar, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

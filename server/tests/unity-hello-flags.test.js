@@ -165,6 +165,7 @@ const EXPECTED_FLAGS = {
   "cf.content.creaturesCompile": false, // CP-05
   "cf.play.bestiaryRuinsHub": false, // SY-C26
   "cf.play.bestiarySunderingTunya": false, // SY-C27
+  "cf.content.interiorGrammar": false, // CP-INT-01
 };
 
 const stubDeps = {

@@ -199,6 +199,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.content.creaturesCompile': false, // CP-05 Creatures/bosses to creatures.json + spawn tables
   'cf.play.bestiaryRuinsHub': false, // SY-C26 Ruins + Hub fauna bestiary
   'cf.play.bestiarySunderingTunya': false, // SY-C27 Sundering + Tunya bestiary
+  'cf.content.interiorGrammar': false, // CP-INT-01 Interior room grammar S9
 });
 
 const FLAG_ENV = Object.freeze({
@@ -350,6 +351,7 @@ const FLAG_ENV = Object.freeze({
   'cf.content.creaturesCompile': 'CONCORDIA_FF_CONTENT_CREATURES_COMPILE',
   'cf.play.bestiaryRuinsHub': 'CONCORDIA_FF_PLAY_BESTIARY_RUINS_HUB',
   'cf.play.bestiarySunderingTunya': 'CONCORDIA_FF_PLAY_BESTIARY_SUNDERING_TUNYA',
+  'cf.content.interiorGrammar': 'CONCORDIA_FF_CONTENT_INTERIOR_GRAMMAR',
 });
 
 /**
