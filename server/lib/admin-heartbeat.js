@@ -11,6 +11,8 @@
 // background flags (autogen/dream/evolution/synth) stay owner-only. A write clears any watchdog pause record
 // for heartbeatEnabled (an explicit write supersedes the pause), is persisted immediately, and audit-logged.
 
+import { heartbeatOffReason } from "./consolidation-clock.js";
+
 export function mountAdminHeartbeatRoutes(app, {
   requireRole, getState, save, clearMemoryPause, persistableSettings, log = () => {},
   // Live dispatcher control (server.js). The setting alone cannot start the registry dispatcher on a running
@@ -19,6 +21,7 @@ export function mountAdminHeartbeatRoutes(app, {
   startDispatcher = () => ({ ok: false, reason: "no_dispatcher" }),
   stopDispatcher = () => ({ ok: true, stopped: false }),
   dispatcherStatus = () => ({ running: false, intervalMs: null }),
+  consolidation = () => ({}),
 }) {
   const gate = requireRole("owner", "admin", "founder");
 
@@ -27,6 +30,8 @@ export function mountAdminHeartbeatRoutes(app, {
     persisted: persistableSettings(STATE)?.heartbeatEnabled ?? null,
     memoryPaused: Object.keys(STATE._memoryPausedFeatures || {}),
     dispatcher: dispatcherStatus(),
+    offReason: heartbeatOffReason(STATE),
+    ...consolidation(),
   });
 
   app.get("/api/admin/heartbeat", gate, (req, res) => {

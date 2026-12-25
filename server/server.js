@@ -216,6 +216,7 @@ import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleS
 import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
+import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
 import { consolidatedTitle, stripTierPrefix, screenClusterMembers, memberSetKey, createRejectionCache, bump as _consoBump } from "./lib/consolidation-dedupe.js";
@@ -47639,7 +47640,11 @@ function _startGovernorHeartbeat() {
     if (!IS_HEARTBEAT_NODE) return { ok:false, reason:"non_primary_instance", nodeAppInstance: String(NODE_APP_INSTANCE_RAW) };
     const s = STATE.settings || {};
     const ms = clamp(Number(s.heartbeatMs ?? 60000), 15000, 10*60*1000);
-    if (s.heartbeatEnabled === false) return { ok:false, reason:"heartbeat_disabled" };
+    if (s.heartbeatEnabled === false) {
+      const offReason = heartbeatOffReason(STATE);
+      if (offReason === "unexplained") structuredLog("warn", "governor_heartbeat_off_unexplained", { detail: "The saved setting is off and nobody is on record as switching it off. POST /api/admin/heartbeat { enabled: true } turns it on. Consolidation runs on its own clock meanwhile." });
+      return { ok:false, reason:"heartbeat_disabled", offReason };
+    }
     logAbsentGovernorMacrosOnce(MACROS, structuredLog);
     __governorTimer = _unrefInTest(setInterval(() => { governorTick("interval").catch(()=>{}); }, ms));
     __governorIntervalMs = ms;
@@ -47651,6 +47656,24 @@ function _startGovernorHeartbeat() {
     console.warn("[Governor] failed to start:", String(e?.message||e));
     return { ok:false, error:String(e?.message||e) };
   }
+}
+
+/** Consolidation when the heartbeat isn't there to run it. Shares the tick's overlap guard. */
+async function _consolidationClock() {
+  if (_governorTickRunning) return { ran: false, reason: "tick_running" };
+  _governorTickRunning = true;
+  try {
+    return await consolidationClockTick({
+      STATE, allowed: shouldRunConsolidation, isDue: () => _consolidationDue(), memoryLevel: getMemoryPressureLevel,
+      run: () => _runDtuConsolidationCycle(_governorCtx()),
+    });
+  } catch (e) {
+    observe(e, "consolidation_clock");
+    return { ran: false, reason: "error" };
+  } finally { _governorTickRunning = false; }
+}
+if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
+  _unrefInTest(setInterval(_consolidationClock, 60_000));
 }
 
 // Live control used by the admin heartbeat toggle (lib/admin-heartbeat.js). _startGovernorHeartbeat() only ever ran
@@ -62976,6 +62999,8 @@ app.get("/api/system/health", (req, res) => {
       lastTickAgoMs: _agoMs,
       // ≤ 3 missed 15s intervals => alive
       alive: _agoMs != null ? _agoMs < 48000 : false,
+      heartbeatEnabled: STATE.settings?.heartbeatEnabled !== false,
+      offReason: heartbeatOffReason(STATE),
       lastMaintenanceAt: _lastTick?.at || null,
     };
 
@@ -63000,6 +63025,7 @@ app.get("/api/system/health", (req, res) => {
         sessionCount: sessions,
         brains: brainStatus,
         heartbeat,
+        consolidation: consolidationStatus(STATE, { dtus, allowed: shouldRunConsolidation }),
         substrate: { total, tiers, compacted: (tiers.mega || 0) + (tiers.hyper || 0) },
         memory: { rss: process.memoryUsage().rss, heap: process.memoryUsage().heapUsed },
         postgres: { connected: !!pgPool, status: pgPool ? 'connected' : 'in-memory-fallback' },
@@ -66755,7 +66781,8 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
-  startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus() });
+  startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }) });
 
 // Literary (Project Gutenberg) ingest, in-process on the running server's db handle —
 // replaces running scripts/ingest-gutenberg.mjs against the live DB. Admin-only,
@@ -97658,6 +97685,7 @@ export const __TEST__ = Object.freeze({
   // Governor heartbeat test surface (tests/governor-boot-tick.test.js) —
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
+  _consolidationClock, // tests/consolidation-keeps-running.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the
   // bare runMacro/MACROS path cannot see; dispatchLensRun drives them through
