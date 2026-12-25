@@ -43,7 +43,7 @@ import { getMaterial } from "../lib/conkay/materials/index.js";
 import { actorId } from "../lib/lens-authz.js";
 import { bindingFor, executorForBinding, lensInvalidations } from "../lib/concord-local/bindings.js";
 import { isTextContent, packageFromProvider, proposePackage, PACKAGE_LIMITS, registerPackageProvider } from "../lib/concord-local/package.js";
-import { runChain, validateChain, solverCatalogue } from "../lib/conkay/compose/chain.js";
+import { runChainAsync, validateChain, solverCatalogue } from "../lib/conkay/compose/chain.js";
 import { solveDirect } from "../lib/conkay/compose/direct.js";
 import * as ng from "../lib/conkay/nextgen/store.js";
 import { researchSourcedValue, requireSourcedInput, makeConnectorRetrieve } from "../lib/conkay/nextgen/research-wiring.js";
@@ -218,7 +218,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
       hydrateReport: store._hydrateReport || null,
       note: "Validated hydrate: tampered records are quarantined and named in hydrateReport.refused, never repaired." } };
   });
-  registerLensAction("conkay_design", "compose", (ctx, _artifact, params) => {
+  registerLensAction("conkay_design", "compose", async (ctx, _artifact, params) => {
     let steps = params?.steps;
     if (!steps && params?.chainId && ctx?.db) {
       const loaded = ng.loadChain(ctx.db, { chainId: params.chainId, userId: actor(ctx) });
@@ -242,7 +242,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     if (!Array.isArray(steps) || !steps.length) return refusal("send steps: [{ id, check, material?, inputs: { port: quantity-with-unit | { from: 'step.output' } } }]");
     const v = validateChain(steps);
     if (!v.ok) return refusal("chain_invalid", v.errors, v.questions);
-    const r = runChain(steps);
+    const r = await runChainAsync(steps);
     return r.ok ? { ok: true, result: r } : refusal(r.error || "chain_invalid", r.errors || [], r.questions || []);
   });
 

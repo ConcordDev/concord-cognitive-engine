@@ -9,8 +9,9 @@
 //     host. Trimmed by default (counts + chainable + direct ids +
 //     engines) so an agent context is not flooded; { full: true }
 //     returns the whole catalogue.
-//   compose — runChain(steps): typed-plug step graph. Bare numbers,
-//     incompatible plugs and cycles are refused by runChain itself;
+//   compose — runChainAsync(steps): typed-plug step graph, async
+//     engine checks included. Bare numbers,
+//     incompatible plugs and cycles are refused by the chain itself;
 //     missing inputs come back as questions, never defaults.
 //   direct — solveDirect({ solver, target, inputs, tier }): one
 //     direct-call solver through the same validation + tier/engine
@@ -32,7 +33,7 @@
 // no lens action, no chat turn required.
 
 import { createHash } from "node:crypto";
-import { runChain, solverCatalogue } from "../compose/chain.js";
+import { runChainAsync, solverCatalogue } from "../compose/chain.js";
 import { solveDirect } from "../compose/direct.js";
 import { digestOnlyReceipt } from "../../receipts/attest.js";
 
@@ -126,7 +127,7 @@ export async function runAgentSolverTool(params = {}) {
             message: "compose needs steps: [{id, check, material?, inputs}] — mode=catalogue lists the chainable checks and their ports" },
           "REFUSED");
       }
-      const result = runChain(params.steps);
+      const result = await runChainAsync(params.steps);
       return withReceipt(mode, params, result.ok, result, result.verdict ?? "REFUSED");
     }
     // direct
