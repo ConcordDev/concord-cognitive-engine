@@ -368,6 +368,9 @@ namespace Concordia.Aura
         /// <summary>cf.economy.servicesSparks — CI-15 Services/repair/rewards to Sparks. Default OFF.</summary>
         public const string EconomyServicesSparks = "cf.economy.servicesSparks";
 
+        /// <summary>cf.economy.worldMarketScreen — CI-G15 World market screen (Sparks). Default OFF.</summary>
+        public const string EconomyWorldMarketScreen = "cf.economy.worldMarketScreen";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -484,6 +487,7 @@ namespace Concordia.Aura
             { MatureWoundStates, false },
             { EconomyWorldMarketSparks, false },
             { EconomyServicesSparks, false },
+            { EconomyWorldMarketScreen, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

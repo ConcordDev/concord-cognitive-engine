@@ -131,6 +131,7 @@ const EXPECTED_FLAGS = {
   "cf.mature.woundStates": false, // MA-03
   "cf.economy.worldMarketSparks": false, // CI-02
   "cf.economy.servicesSparks": false, // CI-15
+  "cf.economy.worldMarketScreen": false, // CI-G15
 };
 
 const stubDeps = {
