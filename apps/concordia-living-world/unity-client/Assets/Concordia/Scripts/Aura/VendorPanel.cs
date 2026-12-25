@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -16,6 +17,15 @@ namespace Concordia.Aura
     /// </summary>
     public class VendorPanel : MonoBehaviour
     {
+        /// <summary>Pass 3: panel visibility, toggled from
+        /// ConcordiaSystemPanel buttons (code-only OnGUI; editor
+        /// placement/look proof-blocked-editor).</summary>
+        public bool Visible;
+        string _npcId = "";
+        string _itemId = "";
+        string _quantity = "1";
+        bool _busy;
+
         public static bool Enabled => ConcordiaFlags.On(ConcordiaFlags.EconVendors);
 
         /// <summary>Last catalog body verbatim from the server ("" until a
@@ -77,10 +87,68 @@ namespace Concordia.Aura
                 return -1;
             var body = "{\"itemId\":\"" + itemId + "\",\"quantity\":" + quantity + "}";
             var r = await ConcordRest.Post("/api/npc-shop/" + npcId + "/buy", body);
+            var bal = Regex.Match(r.body ?? "",
+                "\"newSparksBalance\"\\s*:\\s*(-?[0-9]+)");
             Status = r.status == 402
                 ? "not enough Sparks"
-                : (r.ok && !ConcordRest.SaysNotOk(r.body) ? "bought " + itemId : "buy failed: " + r);
+                : (r.ok && !ConcordRest.SaysNotOk(r.body)
+                    ? "bought " + itemId + (bal.Success
+                        ? " · Sparks balance " + bal.Groups[1].Value : "")
+                    : "buy failed: " + r);
             return r.status;
+        }
+
+        /// <summary>Pass 3 reachability: code-only OnGUI. Buttons call
+        /// RefreshViaSystem/QuoteViaSystem (concordia:system) and Buy
+        /// (existing Sparks REST route); Status + VendorLine render
+        /// verbatim, refusal/offline named. Flag-off draws the honest
+        /// disabled line and sends nothing.</summary>
+        void OnGUI()
+        {
+            if (!Visible) return;
+            float w = Mathf.Min(460f, Screen.width - 32f);
+            var rect = new Rect(Screen.width - w - 16f, 16f, w, 240f);
+            GUI.Box(rect, "Hub vendors (Sparks only)");
+            GUILayout.BeginArea(new Rect(rect.x + 12f, rect.y + 28f,
+                rect.width - 24f, rect.height - 40f));
+            GUILayout.Label(Status);
+            GUILayout.Label(ConcordiaSystemConsumers.VendorLine);
+            if (!Enabled)
+            {
+                GUILayout.Label("vendors disabled (cf.econ.vendors off) — nothing sent");
+                GUILayout.EndArea();
+                return;
+            }
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("npc id");
+            _npcId = GUILayout.TextField(_npcId, GUILayout.Width(140f));
+            GUILayout.Label("item id");
+            _itemId = GUILayout.TextField(_itemId, GUILayout.Width(140f));
+            GUILayout.Label("qty");
+            _quantity = GUILayout.TextField(_quantity, GUILayout.Width(40f));
+            GUILayout.EndHorizontal();
+            int qty;
+            if (!int.TryParse(_quantity, out qty) || qty < 1) qty = 1;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh catalog") && !_busy)
+            {
+                _busy = true;
+                _ = RefreshViaSystem().ContinueWith(_ => _busy = false);
+            }
+            if (GUILayout.Button("Quote") && !_busy)
+            {
+                _busy = true;
+                _ = QuoteViaSystem(_npcId.Trim(), _itemId.Trim(), qty)
+                    .ContinueWith(_ => _busy = false);
+            }
+            if (GUILayout.Button("Buy (Sparks)") && !_busy)
+            {
+                _busy = true;
+                _ = Buy(_npcId.Trim(), _itemId.Trim(), qty)
+                    .ContinueWith(_ => _busy = false);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
         }
     }
 }

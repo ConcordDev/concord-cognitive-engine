@@ -22,6 +22,14 @@ namespace Concordia.Aura
     /// </summary>
     public class StorefrontPanel : MonoBehaviour
     {
+        /// <summary>Pass 3: panel visibility, toggled from
+        /// ConcordiaSystemPanel buttons (code-only OnGUI; editor
+        /// placement/look proof-blocked-editor).</summary>
+        public bool Visible;
+        string _creatorId = "";
+        string _artifactId = "";
+        bool _busy;
+
         public static bool Enabled => ConcordiaFlags.On(ConcordiaFlags.EconStores);
 
         /// <summary>Last server body verbatim ("" until a real response).</summary>
@@ -96,6 +104,50 @@ namespace Concordia.Aura
             LastBody = r.Raw;
             Status = ConcordiaSystemConsumers.StorefrontLine;
             return r.Ok;
+        }
+
+        /// <summary>Pass 3 reachability: code-only OnGUI. Buttons call
+        /// RefreshViaSystem/RecordIntentViaSystem (concordia:system,
+        /// record-only, money off); Status + StorefrontLine render
+        /// verbatim. Flag-off draws the honest disabled line.</summary>
+        void OnGUI()
+        {
+            if (!Visible) return;
+            float w = Mathf.Min(460f, Screen.width - 32f);
+            var rect = new Rect(Screen.width - w - 16f, 272f, w, 220f);
+            GUI.Box(rect, "Creator storefronts (money off: intent only)");
+            GUILayout.BeginArea(new Rect(rect.x + 12f, rect.y + 28f,
+                rect.width - 24f, rect.height - 40f));
+            GUILayout.Label(Status);
+            GUILayout.Label(ConcordiaSystemConsumers.StorefrontLine);
+            if (!Enabled)
+            {
+                GUILayout.Label("storefronts disabled (cf.econ.stores off) — nothing sent");
+                GUILayout.EndArea();
+                return;
+            }
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("creator id");
+            _creatorId = GUILayout.TextField(_creatorId, GUILayout.Width(160f));
+            if (GUILayout.Button("Refresh listings") && !_busy)
+            {
+                _busy = true;
+                _ = RefreshViaSystem(_creatorId.Trim())
+                    .ContinueWith(_ => _busy = false);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("artifact id");
+            _artifactId = GUILayout.TextField(_artifactId, GUILayout.Width(200f));
+            if (GUILayout.Button("Record intent") && !_busy)
+            {
+                _busy = true;
+                _ = RecordIntentViaSystem(_artifactId.Trim())
+                    .ContinueWith(_ => _busy = false);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Label("No coin moves; price-0 records free.");
+            GUILayout.EndArea();
         }
     }
 }

@@ -33,6 +33,7 @@ namespace Concordia
         int _menuTab;
         static readonly string[] _menuTabs = { "KIT", "SETTINGS", "CONTROLS" };
         float _hurtT;
+        float _nextQuestTrack;
         float _lastHp = -1f;
         public static WorldGate Bearing;
 
@@ -111,6 +112,42 @@ namespace Concordia
                 WorldAaa.DebugDump = !WorldAaa.DebugDump;
                 DebugHud = WorldAaa.DebugDump;
                 PlayerPrefs.SetInt("concordia-p0-no-debug", DebugHud ? 0 : 1);
+            }
+            // Pass 3 reachability: F10 toggles the generic system panel
+            // in game. Master flag off = key does nothing, legacy input
+            // unchanged; panel component is ensured at toggle time so a
+            // flag that turned on at hello still gets its panel.
+            if (Aura.ConcordiaSystemClient.MasterOn
+                && Input.GetKeyDown(KeyCode.F10))
+            {
+                Concordia.Aura.ConcordiaAuraComposition.EnsurePanels(gameObject);
+                var sysPanel = GetComponent<Aura.ConcordiaSystemPanel>();
+                if (sysPanel != null)
+                {
+                    sysPanel.Visible = !sysPanel.Visible;
+                    if (sysPanel.Visible)
+                    {
+                        Cursor.lockState = CursorLockMode.None;
+                        Cursor.visible = true;
+                    }
+                    else if (player && !player.Busy)
+                    {
+                        Cursor.lockState = CursorLockMode.Locked;
+                        Cursor.visible = false;
+                    }
+                }
+            }
+            // Pass 3: quest tracker update path — real active quest +
+            // real player position, throttled, master-flag gated.
+            if (Aura.ConcordiaSystemClient.MasterOn && player
+                && QuestLog.Active.Count > 0 && Time.time >= _nextQuestTrack)
+            {
+                _nextQuestTrack = Time.time + 5f;
+                var active = QuestLog.Active[0];
+                if (active?.quest != null)
+                    _ = Aura.ConcordiaSystemConsumers.TrackQuest(
+                        "{\"questId\":\"" + active.quest.id + "\"}",
+                        player.transform.position);
             }
             TickHurt();
             TickQueue();
@@ -245,6 +282,34 @@ namespace Concordia
             Hints(w, h);
             AutosaveIndicator(w, h);
             ConnectionIndicator(w, h);
+            SystemConsumerLines(w, h);
+        }
+
+        // Pass 3: vendor/storefront/quest/combat/rest/player model
+        // lines rendered in HUD, master-flag gated (flag-off draws
+        // nothing, legacy HUD byte-identical). Static text only —
+        // reduced-motion safe; refusal/offline lines render verbatim.
+        void SystemConsumerLines(float w, float h)
+        {
+            if (!Aura.ConcordiaSystemClient.MasterOn) return;
+            var lines = new[]
+            {
+                Aura.ConcordiaSystemConsumers.VendorLine,
+                Aura.ConcordiaSystemConsumers.StorefrontLine,
+                Aura.ConcordiaSystemConsumers.QuestLine,
+                Aura.ConcordiaSystemConsumers.CombatLine,
+                Aura.ConcordiaSystemConsumers.RestLine,
+                Aura.ConcordiaSystemConsumers.PlayerLine,
+            };
+            float bw = Mathf.Min(560f, w - 24f);
+            float bh = lines.Length * 16f + 10f;
+            float x = 12f, y = h - bh - 44f;
+            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            GUI.DrawTexture(new Rect(x, y, bw, bh), _white);
+            GUI.color = Color.white;
+            for (int i = 0; i < lines.Length; i++)
+                GUI.Label(new Rect(x + 8f, y + 5f + i * 16f, bw - 16f, 16f),
+                    lines[i], _small);
         }
 
         bool _everConnected;
@@ -374,7 +439,8 @@ namespace Concordia
             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
                 + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
                 + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine)
-                + "  ·  " + Aura.ConcordiaSystemConsumers.SystemLine, _small);
+                + (Aura.ConcordiaSystemClient.MasterOn
+                    ? "  ·  " + Aura.ConcordiaSystemConsumers.SystemLine : ""), _small);
             GUI.Label(new Rect(32, 102 + extra, 250, 16),
                 player.LandLine, _small);
             var field = WorldField.HudLine(player.world, player.transform.position);

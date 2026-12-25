@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -21,6 +22,9 @@ namespace Concordia.Aura
         string _action = "";
         string _inputJson = "{}";
         string _descriptorTicket = "";
+        string _questId = "";
+        string _questType = "";
+        string _questTarget = "";
         Vector2 _scroll;
         public string ResultLine { get; private set; } = "no invocation yet";
         public string ResultRaw { get; private set; } = "";
@@ -75,7 +79,7 @@ namespace Concordia.Aura
         {
             if (!Visible) return;
             float w = Mathf.Min(640f, Screen.width - 32f);
-            float h = Mathf.Min(520f, Screen.height - 32f);
+            float h = Mathf.Min(680f, Screen.height - 32f);
             var rect = new Rect(16f, 16f, w, h);
             GUI.Box(rect, "Concordia systems");
             GUILayout.BeginArea(new Rect(rect.x + 12f, rect.y + 28f,
@@ -89,6 +93,63 @@ namespace Concordia.Aura
             }
             GUILayout.Label(ConcordiaSystemConsumers.ConnectionLine);
             GUILayout.Label(ConcordiaSystemClient.CatalogLine);
+            // Pass 3: consumer model lines rendered here too (HUD
+            // renders the same lines); refusal/offline verbatim.
+            GUILayout.Label(ConcordiaSystemConsumers.VendorLine);
+            GUILayout.Label(ConcordiaSystemConsumers.StorefrontLine);
+            GUILayout.Label(ConcordiaSystemConsumers.QuestLine);
+            GUILayout.Label(ConcordiaSystemConsumers.CombatLine);
+            GUILayout.Label(ConcordiaSystemConsumers.RestLine);
+            GUILayout.Label(ConcordiaSystemConsumers.PlayerLine);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Vendor panel", GUILayout.Width(120f)))
+            {
+                ConcordiaAuraComposition.EnsurePanels(gameObject);
+                var vp = GetComponent<VendorPanel>();
+                if (vp != null) vp.Visible = !vp.Visible;
+                else ResultLine = "vendor panel absent (cf.econ.vendors off)";
+            }
+            if (GUILayout.Button("Storefront panel", GUILayout.Width(140f)))
+            {
+                ConcordiaAuraComposition.EnsurePanels(gameObject);
+                var sp = GetComponent<StorefrontPanel>();
+                if (sp != null) sp.Visible = !sp.Visible;
+                else ResultLine = "storefront panel absent (cf.econ.stores off)";
+            }
+            if (GUILayout.Button("Fetch quest journal", GUILayout.Width(150f)) && !_busy)
+            {
+                _busy = true;
+                _ = ConcordiaSystemConsumers.FetchQuestJournal()
+                    .ContinueWith(_ => _busy = false);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("quest id");
+            _questId = GUILayout.TextField(_questId, GUILayout.Width(120f));
+            GUILayout.Label("type");
+            _questType = GUILayout.TextField(_questType, GUILayout.Width(100f));
+            GUILayout.Label("target");
+            _questTarget = GUILayout.TextField(_questTarget, GUILayout.Width(100f));
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Track quest", GUILayout.Width(110f)) && !_busy)
+            {
+                var player = FindObjectOfType<ConcordiaPlayer>();
+                var pos = player != null ? player.transform.position : Vector3.zero;
+                _busy = true;
+                _ = ConcordiaSystemConsumers.TrackQuest(
+                    "{\"questId\":\"" + ConcordiaSystemClient.Escape(_questId.Trim()) + "\"}",
+                    pos).ContinueWith(_ => _busy = false);
+            }
+            if (GUILayout.Button("Report quest", GUILayout.Width(110f)) && !_busy)
+            {
+                _busy = true;
+                _ = ConcordiaSystemConsumers.ReportQuest(
+                    _questId.Trim(), _questType.Trim(), _questTarget.Trim(),
+                    Guid.NewGuid().ToString("N"))
+                    .ContinueWith(_ => _busy = false);
+            }
+            GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Fetch catalog", GUILayout.Width(120f)) && !_busy)
                 _ = FetchCatalog();
