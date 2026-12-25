@@ -320,6 +320,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.marketPlaza — CP-W03 Market + plaza districts (stalls, storefront anchors). Default OFF.</summary>
         public const string HubMarketPlaza = "cf.hub.marketPlaza";
 
+        /// <summary>cf.hub.academyObservatory — CP-W04 Academy + observatory districts. Default OFF.</summary>
+        public const string HubAcademyObservatory = "cf.hub.academyObservatory";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -420,6 +423,7 @@ namespace Concordia.Aura
             { HubGateTransition, false },
             { HubTravelBook, false },
             { HubMarketPlaza, false },
+            { HubAcademyObservatory, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

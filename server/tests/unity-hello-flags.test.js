@@ -115,6 +115,7 @@ const EXPECTED_FLAGS = {
   "cf.hub.gateTransition": false, // WF-12
   "cf.hub.travelBook": false, // WF-W30
   "cf.hub.marketPlaza": false, // CP-W03
+  "cf.hub.academyObservatory": false, // CP-W04
 };
 
 const stubDeps = {
