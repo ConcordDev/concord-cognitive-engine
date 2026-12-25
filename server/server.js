@@ -169,6 +169,7 @@ import { createLensRunLogger as _createLensRunLogger } from "./lib/lens-run-log.
 import { resolveDualRegistry as _resolveDualRegistry } from "./lib/dual-registry-resolve.js";
 import {
   enforcePlatformInternalLensRole,
+  isOperatorRole,
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
@@ -77943,9 +77944,18 @@ app.get("/api/bounties", (req, res) => {
   res.json({ ok: true, bounties: results.slice(0, 50), total: STATE.bounties.length });
 });
 
+// SECURITY: these older XP-bounty routes took who a bounty was from out of the
+// request body (createdBy defaulted to "sovereign"), and let anyone submit or
+// complete any bounty. The poster is now the signed-in caller, only the person
+// who claimed a bounty can submit to it, and only its poster (or an operator)
+// can accept or reject the work.
 app.post("/api/bounties", (req, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
+  const title = String(req.body?.title || "").trim().slice(0, 200);
+  if (!title) return res.status(400).json({ ok: false, error: "title_required" });
   try {
-    const bounty = createBounty(req.body);
+    const bounty = createBounty({ ...(req.body || {}), title, createdBy: userId });
     res.json({ ok: true, bounty });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -77961,11 +77971,21 @@ app.post("/api/bounties/:id/claim", (req, res) => {
 });
 
 app.post("/api/bounties/:id/submit", (req, res) => {
-  const result = submitBounty(req.params.id, req.body);
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
+  const bounty = STATE.bounties.find(b => b.id === req.params.id);
+  if (bounty && bounty.claimedBy !== userId) return res.status(403).json({ ok: false, error: "only_the_claimer_can_submit" });
+  const result = submitBounty(req.params.id, req.body || {});
   res.json(result);
 });
 
 app.post("/api/bounties/:id/complete", (req, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
+  const bounty = STATE.bounties.find(b => b.id === req.params.id);
+  if (bounty && bounty.createdBy !== userId && !isOperatorRole(req.user?.role)) {
+    return res.status(403).json({ ok: false, error: "only_the_poster_can_complete" });
+  }
   const result = completeBounty(req.params.id, req.body?.accepted !== false);
   res.json(result);
 });
