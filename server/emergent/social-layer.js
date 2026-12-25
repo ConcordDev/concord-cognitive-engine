@@ -8,7 +8,7 @@
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { ensureSocialHydrated, loadPersistedProfile, scheduleSocialFlush } from "../lib/social-persist.js";
 import { assertSocialRate, duplicatePost, linkHeavyNewAccount } from "../lib/social-safety.js";
-import { isFixturePost } from "../lib/social-fixtures.js";
+import { isFixturePost, isTestAccount } from "../lib/social-fixtures.js";
 
 
 // ── Realtime emit hookup (Phase 11, Item 4) ─────────────────────────────
@@ -726,6 +726,7 @@ export function discoverUsers(STATE, userId, limit = 10) {
   for (const [id, profile] of social.profiles) {
     if (id === userId || myFollows.has(id)) continue;
     if (!profile.isPublic) continue;
+    if (isTestAccount(social, id)) continue; // QA and builder accounts aren't suggested
 
     // Score by tag overlap
     const userTags = new Set(profile.specialization || []);

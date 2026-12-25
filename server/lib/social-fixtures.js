@@ -14,18 +14,33 @@
 const MARKER = [
   /\b(?:PR|B)\d+[A-Z]?\d*\b[^\n]{0,60}\b(?:publish )?(?:test|probe|fixture)\b/i,
   /\b(?:test|probe|fixture)\b[^\n]{0,40}\b(?:PR|B)\d+[A-Z]?\d*\b/i,
-  /^\s*<script\b/i,
+  /<script\b/i,
   /^\s*TEST\b.{0,80}\((?:walk|qa|builder)/i,
+  // Builder and pair-session probes seen on the Dec 25 walk:
+  // "builder02 export probe", "(Pair5 probe, will delete)", "…-UNIQUE-STRING-1030".
+  /\bbuilder\d+\b[^\n]{0,60}\b(?:test|probe|fixture)\b/i,
+  /\b(?:probe|test)\b[^\n]{0,40}\bwill delete\b/i,
+  /\bUNIQUE-STRING\b/i,
 ];
+
+// Handles of QA and builder accounts ("Tester", "builder02", "zukotest3").
+// An admin can still flag any other account with the test-account switch.
+const FIXTURE_HANDLE = /^(?:builder\d+|tester\d*|zukotest\w*|qa[-_]?(?:user|test|bot)\w*|test[-_]?user\d*)$/i;
+
+export function isFixtureHandle(name) {
+  return FIXTURE_HANDLE.test(String(name || "").trim());
+}
 
 export function isFixtureText(text) {
   const s = String(text || "");
   return MARKER.some((re) => re.test(s));
 }
 
-export function isTestAccount(social, userId) {
+export function isTestAccount(social, userId, username) {
   if (!userId) return false;
-  return social?.profiles?.get?.(userId)?.isTestAccount === true;
+  const profile = social?.profiles?.get?.(userId);
+  if (profile?.isTestAccount === true) return true;
+  return isFixtureHandle(username) || isFixtureHandle(profile?.username) || isFixtureHandle(profile?.displayName);
 }
 
 export function isFixturePost(social, post) {

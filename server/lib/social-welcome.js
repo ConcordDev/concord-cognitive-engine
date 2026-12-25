@@ -23,6 +23,7 @@ import {
   discoverUsers,
 } from "../emergent/social-layer.js";
 import { lookupUserIdentity } from "./user-identity.js";
+import { isTestAccount } from "./social-fixtures.js";
 import { scheduleSocialFlush } from "./social-persist.js";
 
 const ACTIVITY_WINDOW_DAYS = 30;
@@ -88,6 +89,7 @@ export function peopleToFollow(STATE, { viewerId, limit = 8 } = {}) {
     if (isMutedBy(STATE, viewerId, authorId)) continue;
     const profile = social.profiles.get(authorId) || null;
     const identity = lookupUserIdentity(STATE?.db, authorId) || {};
+    if (isTestAccount(social, authorId, identity.username)) continue; // QA and builder accounts stay out of suggestions
     const displayName = profile?.displayName
       || identity.displayName
       || identity.username
