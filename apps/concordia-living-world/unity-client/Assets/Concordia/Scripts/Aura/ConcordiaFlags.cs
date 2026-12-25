@@ -431,6 +431,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.hubStories — AD-A16 Hub stories. Default OFF.</summary>
         public const string QuestHubStories = "cf.quest.hubStories";
 
+        /// <summary>cf.quest.dialogueTrees — AD-A22 Authored dialogue trees + S24. Default OFF.</summary>
+        public const string QuestDialogueTrees = "cf.quest.dialogueTrees";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -568,6 +571,7 @@ namespace Concordia.Aura
             { QuestCraftObjectives, false },
             { QuestAttendEvent, false },
             { QuestHubStories, false },
+            { QuestDialogueTrees, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

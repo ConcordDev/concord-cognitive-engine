@@ -152,6 +152,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.craftObjectives": false, // AD-A11
   "cf.quest.attendEvent": false, // AD-A12
   "cf.quest.hubStories": false, // AD-A16
+  "cf.quest.dialogueTrees": false, // AD-A22
 };
 
 const stubDeps = {
