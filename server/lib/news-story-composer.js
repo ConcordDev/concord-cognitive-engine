@@ -15,6 +15,7 @@
 // to the deterministic prose.
 
 import crypto from "node:crypto";
+import { DETERMINISTIC, modelMaker, recordMaker } from "./dtu-write-guard.js";
 
 const EVENT_SOURCES = Object.freeze([
   { kind: "scheme_revealed",      table: "npc_schemes",       since: 3600 * 24,     limit: 5  },
@@ -298,6 +299,7 @@ export function composeStoryFromEvent(db, event, options = {}) {
     INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, visibility, tier)
     VALUES (?, NULL, ?, ?, ?, 'public', 'regular')
   `).run(dtuId, headline.slice(0, 200), bodyJson, JSON.stringify(tags));
+  recordMaker(db, dtuId, body === options.llmBody ? modelMaker(options.llmModel) : DETERMINISTIC);
 
   return { ok: true, dtuId, kind: event.kind, headline };
 }

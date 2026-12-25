@@ -203,7 +203,7 @@ import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
 import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
-import { checkSystemDuplicate, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
+import { checkSystemDuplicate, isEmptyShell, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
 import { metaTickDecision, metaDtuIdFor } from "./lib/meta-lattice-policy.js";
 // Background DTU generators skipped by the idle path of the heartbeat registry.
 // The embodied dream cycle is deliberately not listed: it composes while players are offline.
@@ -20598,6 +20598,13 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
 
   const isNew = !STATE.dtus.has(dtu.id);
 
+  // A generated DTU with a title and nothing else is not knowledge: don't store it.
+  if (isNew && isEmptyShell(dtu)) {
+    structuredLog("debug", "empty_shell_blocked", { title: dtu.title?.slice(0, 60), source: dtu.source });
+    dtu.meta = { ...(dtu.meta || {}), writeBlocked: "empty_shell" };
+    return dtu;
+  }
+
   // Dedup gate: block system-generated template/duplicate DTUs
   if (isNew && dtu.source !== "user" && dtu.source !== "import") {
     const firstDef = dtu.core?.definitions?.[0] || "";
@@ -27646,6 +27653,10 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     // Server-internal callers (synthesis, promotion) see every DTU —
     // there is no user on the other end to leak to.
     const internalCaller = ctx?.internal === true || ctx?.actor?.internal === true;
+    if (isEmptyShell(dtu)) {
+      structuredLog("debug", "empty_shell_blocked_pipeline", { title: dtu.title?.slice(0, 60), source: dtu.source });
+      return { ok: false, error: "empty_shell" };
+    }
     const viewerForms = internalCaller ? null : viewerIdFormsFromCtx(ctx);
     for (const existing of STATE.dtus.values()) {
       if (existing.title === dtu.title) {
