@@ -23,6 +23,7 @@ const EXPECTED_FLAGS = {
   "cf.net.livingHub": true,
   "cf.save.serverFirst": false,
   "cf.save.autosave": false,
+  "cf.save.playerState": false,
 };
 
 const stubDeps = {

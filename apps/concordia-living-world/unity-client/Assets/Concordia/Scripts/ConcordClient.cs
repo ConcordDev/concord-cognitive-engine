@@ -375,6 +375,7 @@ namespace Concordia
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
                 ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
+                _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise
                 return;
             }
             if (evt == "auth:error")
@@ -408,6 +409,13 @@ namespace Concordia
                 // Applying it to the player is the named remainder
                 // (ConcordiaPlayer divergence); nothing mutates here.
                 ServerStrikeAck.Apply(text);
+                return;
+            }
+            if (evt == "player:state:ack")
+            {
+                // P0-23: stand at the saved anchor, or Canon.Spawn on
+                // the server-named fallback. Flag-gated at send time.
+                RunMain(() => PlayerStateSync.ApplyAck(text));
                 return;
             }
             if (evt == "combat:attack:ack")
@@ -1064,6 +1072,39 @@ namespace Concordia
             {
                 return false;
             }
+        }
+
+        /// <summary>P0-23: ask the server for the last safe anchor.
+        /// Flag off / not connected sends nothing, returns false.</summary>
+        public async Task<bool> SendPlayerStateLoad()
+        {
+            if (!Connected || !PlayerStateSync.Enabled) return false;
+            try
+            {
+                await SendEvt("player:state", "{\"action\":\"load\"}");
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>P0-23: persist the player's current position as the
+        /// last safe anchor. Flag off / no player sends nothing.</summary>
+        public async Task<bool> SendPlayerStateSave()
+        {
+            var player = ConcordiaPlayer.Live;
+            if (!Connected || !PlayerStateSync.Enabled || !player) return false;
+            var p = player.transform.position;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string F(float v) => v.ToString("R", inv);
+            try
+            {
+                await SendEvt("player:state",
+                    "{\"action\":\"save\",\"worldId\":\"" + Escape(worldId)
+                    + "\",\"position\":{\"x\":" + F(p.x) + ",\"y\":" + F(p.y)
+                    + ",\"z\":" + F(p.z) + "},\"yaw\":" + F(player.transform.eulerAngles.y) + "}");
+                return true;
+            }
+            catch { return false; }
         }
 
         public async Task<string> LensRunAwait(string domain, string name, string inputJson = "{}", int timeoutMs = 8000)

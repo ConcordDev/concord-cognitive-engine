@@ -57,6 +57,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.net.livingHub': true, // landed live; kill-switch
   'cf.save.serverFirst': false,
   'cf.save.autosave': false,
+  'cf.save.playerState': false, // P0-23, FF_PLAYER_STATE
 });
 
 const FLAG_ENV = Object.freeze({
@@ -67,6 +68,7 @@ const FLAG_ENV = Object.freeze({
   'cf.net.livingHub': 'CONCORDIA_FF_NET_LIVING_HUB',
   'cf.save.serverFirst': 'CONCORDIA_FF_SAVE_SERVER_FIRST',
   'cf.save.autosave': 'CONCORDIA_FF_SAVE_AUTOSAVE',
+  'cf.save.playerState': 'FF_PLAYER_STATE',
 });
 
 /**

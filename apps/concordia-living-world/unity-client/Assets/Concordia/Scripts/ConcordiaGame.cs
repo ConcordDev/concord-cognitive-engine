@@ -830,6 +830,8 @@ System.Collections.IEnumerator DressHeroAfterHub(Appearance look, ChaseCamera ch
             // GameplayCoreBridge.OnDisable owns the editor-stop save path.
             if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
 #endif
+            // P0-23: anchor first (flag-gated no-op), then local save.
+            if (ConcordClient.Live) _ = ConcordClient.Live.SendPlayerStateSave();
             if (Autosave.Enabled)
             {
                 Autosave.NotifyQuit(Time.realtimeSinceStartupAsDouble);

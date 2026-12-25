@@ -626,6 +626,35 @@ function isBinaryMovePayload(p) {
         return;
       }
 
+      case "player:state": {
+        // P0-23 last safe world/position. Flag FF_PLAYER_STATE
+        // default off: refuse and store nothing. userId is the
+        // authenticated socket's, never the payload's.
+        try {
+          const ps = await import("./concordia-player-state.js");
+          if (!ps.playerStateEnabled()) {
+            send(client.ws, "player:state:ack", { ok: false, reason: "flag_off", status: 403 });
+            return;
+          }
+          if (!db) { send(client.ws, "player:state:ack", { ok: false, reason: "no_gateway", status: 503 }); return; }
+          const action = typeof data.action === "string" ? data.action : "";
+          if (action === "save") {
+            send(client.ws, "player:state:ack",
+              ps.savePlayerState(db, client.userId, {
+                worldId: data.worldId, position: data.position, yaw: data.yaw,
+              }));
+          } else if (action === "load") {
+            send(client.ws, "player:state:ack", ps.getPlayerState(db, client.userId));
+          } else {
+            send(client.ws, "player:state:ack", { ok: false, reason: "invalid_action", status: 400 });
+          }
+        } catch (e) {
+          send(client.ws, "player:state:ack",
+            { ok: false, reason: "player_state_failed", error: String(e?.message || e), status: 500 });
+        }
+        return;
+      }
+
       case "combat:dodge": {
         const result = handleDodge(client.userId, data);
         send(client.ws, "combat:dodge:ack", result);

@@ -45,6 +45,10 @@ namespace Concordia.Aura
         /// <summary>cf.save.autosave — P0-25 autosave + indicator. Default OFF.</summary>
         public const string SaveAutosave = "cf.save.autosave";
 
+        /// <summary>cf.save.playerState — P0-23 last safe world/position
+        /// (server FF_PLAYER_STATE). Default OFF.</summary>
+        public const string SavePlayerState = "cf.save.playerState";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -54,6 +58,7 @@ namespace Concordia.Aura
             { NetLivingHub, true },
             { SaveServerFirst, false },
             { SaveAutosave, false },
+            { SavePlayerState, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
