@@ -10428,6 +10428,7 @@ const _HEALTH_PROBE_RE = /^\/(health|ready|metrics)(\b|\/)|^\/api\/(health|statu
 // Stripe signature against STRIPE_WEBHOOK_SECRET before doing anything and
 // is idempotent on event id, so unauthenticated junk hitting these paths
 // costs one signature check and is rejected.
+const _EVENT_SHARE_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}(\/(photo|reply))?|event-door)$/;
 const _STRIPE_WEBHOOK_RE = /^\/api\/(stripe|economy|economic)\/webhook$/;
 // CI-only escape hatch. HARD-DISABLED in production (audit 2026-07-27):
 // a single env var that switches off every rate limiter is too much power
@@ -10582,7 +10583,11 @@ if (rateLimit) {
     // allowed every one of them. Verified live: a 6-way concurrent
     // real-browser registration test 429'd on POST /api/auth/register (and
     // /api/auth/refresh) under this cap before this exemption was added.
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
+    //
+    // Published event pages, replies and the door (_EVENT_SHARE_RE): each has a limit of
+    // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
+    // would lock most of them out of their own tickets at the door.
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -64937,11 +64942,17 @@ function _runPublicShare(kind, id, action, extra) {
   return handler(virtualCtx, { id: null, domain, type: "domain_action", data, meta: {} }, data);
 }
 
+app.get(["/api/public-share/event/:slug", "/api/public-share/event/:slug/photo"], perEndpointRateLimit("read.event-page"));
 app.get("/api/public-share/:kind/:id", async (req, res) => {
   try {
     if (!Object.prototype.hasOwnProperty.call(_PUBLIC_SHARE_KINDS, req.params.kind)) return res.status(404).json({ ok: false, error: "share_unavailable" });
-    const result = await _runPublicShare(req.params.kind, req.params.id, undefined, req.params.kind === "event" ? { r: String(req.get("x-event-ticket") || "").slice(0, 80) } : undefined);
+    const isEvent = req.params.kind === "event", place = isEvent ? _eventPlace(req) : "";
+    const result = await _runPublicShare(req.params.kind, req.params.id, undefined, isEvent ? { r: place } : undefined);
     if (!result?.ok) return res.status(404).json({ ok: false, error: result?.error || "not_found" });
+    if (isEvent) {
+      res.set("Cache-Control", "no-store");
+      if (result.result.ticket) { _keepEventPlace(req, res, place); result.result = { ...result.result, r: place }; } else if (result.result.stale) res.clearCookie(EVENT_PLACE_COOKIE, _eventPlaceOptions(req));
+    }
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -64970,10 +64981,18 @@ app.get("/api/public-share/event/:slug/photo", async (req, res) => {
   if (!m) return res.status(404).json({ ok: false, error: "not_found" });
   res.set({ "Content-Type": m[1], "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" }).send(Buffer.from(m[2], "base64"));
 });
+// Which guest this browser is. The cookie goes only to that event's own address and
+// page scripts can't read it; a link from the ticket (the header) wins over it. Changing
+// a reply still takes the key in the request itself, so another site can't do it.
+const EVENT_PLACE_COOKIE = "event_place", _EVENT_PLACE_RE = /^[\w-]{10,80}$/;
+const _eventPlaceOptions = (req) => ({ httpOnly: true, secure: resolveCookieSecure(req), sameSite: "lax", path: `/api/public-share/event/${encodeURIComponent(req.params.slug || req.params.id)}` });
+function _eventPlace(req) { const given = String(req.get("x-event-ticket") || req.cookies?.[EVENT_PLACE_COOKIE] || ""); return _EVENT_PLACE_RE.test(given) ? given : ""; }
+function _keepEventPlace(req, res, place) { if (_EVENT_PLACE_RE.test(place || "")) res.cookie(EVENT_PLACE_COOKIE, place, { ..._eventPlaceOptions(req), maxAge: 400 * 24 * 60 * 60 * 1000 }); }
 async function _eventShareWrite(req, res, id, action, keys) {
   try {
     if (JSON.stringify(req.body || {}).length > 12_000) return res.status(413).json({ ok: false, error: "That is too long." });
     const result = await _runPublicShare("event", id, action, Object.fromEntries(keys.filter((k) => req.body?.[k] !== undefined).map((k) => [k, req.body[k]])));
+    if (result?.ok && id) _keepEventPlace(req, res, result.result?.r);
     res.status(result?.ok ? 200 : 400).json(result?.ok ? result : { ok: false, error: result?.error || "That did not save.", already: result?.already, full: result?.full });
   } catch (e) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 }
