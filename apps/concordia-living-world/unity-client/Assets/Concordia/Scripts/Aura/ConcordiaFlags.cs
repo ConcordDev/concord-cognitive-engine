@@ -404,6 +404,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.progressionPresentation — SY-02 Progression presentation server-driven. Default OFF.</summary>
         public const string PlayProgressionPresentation = "cf.play.progressionPresentation";
 
+        /// <summary>cf.audio.uiSounds — AU-P05 UI sounds. Default OFF.</summary>
+        public const string AudioUiSounds = "cf.audio.uiSounds";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -532,6 +535,7 @@ namespace Concordia.Aura
             { StandingEffects, false },
             { PlaySkillSheet, false },
             { PlayProgressionPresentation, false },
+            { AudioUiSounds, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
