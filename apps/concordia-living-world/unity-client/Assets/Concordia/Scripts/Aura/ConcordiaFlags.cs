@@ -143,6 +143,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.lockOn — SY-C12 lock-on. Default OFF.</summary>
         public const string CombatLockOn = "cf.combat.lockOn";
 
+        /// <summary>cf.combat.aimAssist — SY-C13 soft aim assist. Default OFF.</summary>
+        public const string CombatAimAssist = "cf.combat.aimAssist";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -184,6 +187,7 @@ namespace Concordia.Aura
             { CombatPoise, false },
             { FeelHitstop, false },
             { CombatLockOn, false },
+            { CombatAimAssist, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
