@@ -172,7 +172,7 @@ import {
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
-import { isWeatherQuery as _chatIsWeatherQuery } from "./lib/chat/reality-shortcuts.js";
+import { isTimeQuery as _chatIsTimeQuery, isWeatherQuery as _chatIsWeatherQuery } from "./lib/chat/reality-shortcuts.js";
 import { stringifyChunked } from "./lib/chunked-json.js";
 import { writeFileChunkedYielding } from "./lib/chunked-write.js";
 import { createLensArtifactStore } from "./lib/lens-artifact-store.js";
@@ -30200,11 +30200,9 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
 
 // --- Reality intercepts (authoritative; no LLM) ---
 const _lowPrompt = tokenish(prompt);
-const _isTimeQuery = (s) => {
-  const t = tokenish(s);
-  if (t.includes("time complexity") || t.includes("runtime")) return false;
-  return /\b(what time|current time|time is it|date today|today'?s date|what(?:'?s| is) the date|what day|day is it)\b/i.test(String(s||""));
-};
+// The clock answers only a message that is just a time or date question; one
+// that asks something else too goes to the model, which is told today's date.
+const _isTimeQuery = (s) => _chatIsTimeQuery(s);
 // Weather lookup only for a question about the sky: "What temperature should I
 // set the bed to for PLA?" used to get Plano, Texas weather. The rules (and the
 // earlier image / stats-problem exceptions) live in lib/chat/reality-shortcuts.js.
