@@ -30443,9 +30443,9 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
         // Same DTU retrieval as ConKay (hot + archived, megas/hypers first).
         let _knowledgeDtus = [];
         let _knowledgeStrong = false;
-        if (_agentRouteKind === "lookup" || _agentRouteKind === "web" || _agentRouteKind === "dtu") {
+        if (_ar.routeUsesKnowledge(_agentRouteKind)) {
           try {
-            const _hits = await retrieveDtuHits(prompt, { viewerId: _agentCtx.actor.userId, topK: 6, timeoutMs: 1500 });
+            const _hits = await retrieveDtuHits(prompt, { viewerId: _agentCtx.actor.userId, topK: 6, timeoutMs: 3000 });
             _knowledgeStrong = strongDtuMatch(_hits, prompt);
             _knowledgeDtus = _hits.map((h) => ({ id: h.dtu.id, title: h.dtu.title || "", tier: h.dtu.tier || "regular", archived: !!h.archived, body: _dtuHitBody(h.dtu, _dtuHitChars(h.dtu, 360)) }));
             structuredLog("info", "chat_agent_dtu_context", { sessionId, route: _agentRouteKind, hits: _knowledgeDtus.length, strong: _knowledgeStrong, consolidated: _knowledgeDtus.filter((k) => k.tier === "mega" || k.tier === "hyper").length, archived: _knowledgeDtus.filter((k) => k.archived).length, top: _knowledgeDtus[0]?.id || null });

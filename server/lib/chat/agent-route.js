@@ -393,8 +393,8 @@ export function isCodeAsk(text) {
 
 const ROUTE_HINT = {
   long: "This is a big multi-step job. Call start_long_task with the user's goal in their own words (mode research, plan, code or general). Then tell the user the job id, that it keeps working in the background, and that the result will be posted here. Don't try to do the whole job in this reply.",
-  think: "The user wants your own thinking: an opinion, advice, an explanation, or help deciding, learning or planning. Take it seriously and engage with their actual situation. Give your real view and your reasons, the trade-offs or risks that matter, what you would ask them to pin it down, and a concrete next step. Be direct: if something is a bad idea, say so kindly and say why; if it depends, say on what. Use a tool only when a specific fact you need is uncertain or current (a price, a figure, a recent event, a law) and say what you looked up. Do not answer with a list of links, do not hedge into nothing, and do not tell them to ask someone else instead of answering.",
-  general: "Do the work, don't just describe it. Use your tools whenever they help: find_lens_actions then run_lens_action to make or change something in Concord as this user, web_search or browse_url for anything current or factual, run_compute for math, textbook_lookup for science and engineering facts, create_dtu to save, start_long_task for a big multi-step job. Chain several tool calls in this turn when the task needs it, then report what you did and what the tools returned. Answer directly without tools only when it is plainly conversation or opinion. Never claim you did something a tool did not return.",
+  think: "If a CONCORD KNOWLEDGE note above bears on the question, build on it and name the DTU title you used. When Concord may hold knowledge on the topic and no note covers it, call dtu_search before relying on memory. The user wants your own thinking: an opinion, advice, an explanation, or help deciding, learning or planning. Take it seriously and engage with their actual situation. Give your real view and your reasons, the trade-offs or risks that matter, what you would ask them to pin it down, and a concrete next step. Be direct: if something is a bad idea, say so kindly and say why; if it depends, say on what. Use a tool only when a specific fact you need is uncertain or current (a price, a figure, a recent event, a law) and say what you looked up. Do not answer with a list of links, do not hedge into nothing, and do not tell them to ask someone else instead of answering.",
+  general: "If a CONCORD KNOWLEDGE note above bears on the request, build on it and name the DTU title you used. Do the work, don't just describe it. Use your tools whenever they help: dtu_search for what Concord already knows before answering from memory or the web, find_lens_actions then run_lens_action to make or change something in Concord as this user, web_search or browse_url for anything current or factual, run_compute for math, textbook_lookup for science and engineering facts, create_dtu to save, start_long_task for a big multi-step job. Chain several tool calls in this turn when the task needs it, then report what you did and what the tools returned. Answer directly without tools only when it is plainly conversation or opinion. Never claim you did something a tool did not return.",
   jobs: "The user is asking about their background jobs. Call check_long_task (with the job id if they gave one) and report only what it returned: status, tool steps, latest notes, and the result if it finished.",
   lookup: "If a CONCORD KNOWLEDGE note above answers it (or the user asks about a Concord DTU), answer from that note and name the DTU; no web_search needed. Otherwise answer this with a tool, not from memory. Facts, current events, prices, scores, products, how-to steps, recipes, places: call web_search first with a short query in the user's own words (no year unless they gave one; add news or latest for anything recent), then answer from its results with each item's link (you may explain the results in your own words). For news, lead with the newest dated items and name each outlet and date. For the game last night with no team named, report the ESPN finals the search returns across the major US leagues instead of asking which game. Textbook, science and engineering facts (material constants, physical laws, definitions, derivations), or any ask for a textbook or OpenStax source: call textbook_lookup first and answer from its passages with the book, section and link. The user's own Concord data, or making/doing something in Concord (tasks, calendar, notes, recipes, budgets, plans, music, designs): call find_lens_actions with the intent, then run_lens_action with the best match, as this user. If the tools return nothing useful, say so plainly before giving any general answer. When the question has several parts or the first results are thin, run two or three searches from different angles in the same turn, and browse_url the best source when its snippet does not answer the question.",
   web: "This request needs live web information: call web_search first and answer only from its results, with each item's link. For what a person or group is doing lately, put news in the query. Lead with the newest dated items and name each outlet and date; scores and prices come from the live feed rows (ESPN, Coinbase) when present. For a follow-up about a story already listed in this conversation, answer from that list (title, outlet, URL) and search again only if it is not there. When the question has several parts or the first results are thin, run two or three searches from different angles in the same turn, and browse_url the best source when its snippet does not answer the question.",
@@ -469,6 +469,29 @@ export function sourcesFromToolCalls(toolCalls) {
     }
   }
   return out;
+}
+
+const dtuSource = (d) => ({ type: "dtu", title: d.title || d.id, id: d.id, url: `/lenses/dtus?card=${encodeURIComponent(d.id)}`, source: `Concord ${["mega", "hyper"].includes(d.tier) ? d.tier.toUpperCase() : "DTU"}`, snippet: String(d.body || d.summary || d.snippet || "").slice(0, 300) });
+
+/**
+ * The retrieved DTUs a reply used: it names the id or the title, as the notes
+ * ask. Being retrieved is not enough, so a reply is never credited with a DTU
+ * it ignored. A one-word title could match by chance and needs its id.
+ */
+export function usedDtus(reply, dtus = []) {
+  const plain = (s) => ` ${String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  const text = plain(reply);
+  return dtus.filter((d) => {
+    if (!d?.id) return false;
+    const title = plain(d.title);
+    return String(reply).includes(d.id) || (title.trim().includes(" ") && title.trim().length >= 8 && text.includes(title));
+  });
+}
+
+/** Routes that answer a question or do real work: Concord's own knowledge is looked up first. */
+const KNOWLEDGE_ROUTES = new Set(["lookup", "web", "dtu", "general", "think", "recall", "compute", "design"]);
+export function routeUsesKnowledge(route) {
+  return KNOWLEDGE_ROUTES.has(route);
 }
 
 /**
@@ -782,7 +805,12 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   if (route === "compute" && solved && formulaDtus?.length) {
     const cited = formulaDtus.filter((f) => !replyText.includes(f.id));
     if (cited.length) replyText = `${replyText.trim()}\n\nFormula reference: ${cited.map((f) => `${f.title} (DTU ${f.id})`).join("; ")}.`;
-    for (const f of formulaDtus) sources.push({ type: "dtu", title: f.title, id: f.id, url: `/dtus/${f.id}` });
+    for (const f of formulaDtus) sources.push(dtuSource(f));
+  }
+  const listed = new Set(sources.map((x) => x.id));
+  for (const d of usedDtus(replyText, [...knowledgeDtus, ...recallDtus, ...toolCalls.flatMap((t) => (t?.tool === "dtu_search" && t.ok !== false && Array.isArray(t.dtus) ? t.dtus : []))])) {
+    if (!listed.has(d.id)) sources.push(dtuSource(d));
+    listed.add(d.id);
   }
   return {
     reply: sanitizeUserReply(withSourceLinks(replyText, sources.filter((x) => x.type !== "dtu")), { prompt }),
