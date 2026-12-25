@@ -110,6 +110,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.npcJobs — AN-F19 NPC job animations. Default OFF.</summary>
         public const string AnimNpcJobs = "cf.anim.npcJobs";
 
+        /// <summary>cf.audio.footsteps — AU-P03 footsteps by surface. Default OFF.</summary>
+        public const string AudioFootsteps = "cf.audio.footsteps";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -134,6 +137,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { AudioFootsteps, false },
             { AnimNpcJobs, false },
             { AnimWeaponSets, false },
             { WorldWeather, false },
