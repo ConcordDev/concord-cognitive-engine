@@ -46108,6 +46108,21 @@ if (_dtuBridgePumpEnabled) {
   });
 }
 
+// One picture a day of Concord's own. Off at the default AI intensity.
+// Not awaited: an image can take longer than the beat allows.
+registerHeartbeat("art-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/art-cycle.js")
+      .then((m) => m.runArt({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "art_piece", { status: r.status, mediaId: r.outputId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "art_piece_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
 // Backfill DTU classification in small budgeted batches (existing DTUs without a current classification).
 registerHeartbeat("dtu-quality-backfill", {
   frequency: 4,
