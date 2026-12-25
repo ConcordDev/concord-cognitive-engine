@@ -102,6 +102,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.parry': false, // SY-C08 parry to riposte
   'cf.combat.blockArc': false, // SY-C07 block frontal arc
   'cf.combat.weaponSwitch': false, // SY-C05 weapon switching
+  'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
 });
 
 const FLAG_ENV = Object.freeze({
@@ -156,6 +157,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.parry': 'CONCORDIA_FF_COMBAT_PARRY',
   'cf.combat.blockArc': 'CONCORDIA_FF_COMBAT_BLOCK_ARC',
   'cf.combat.weaponSwitch': 'CONCORDIA_FF_COMBAT_WEAPON_SWITCH',
+  'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
 });
 
 /**

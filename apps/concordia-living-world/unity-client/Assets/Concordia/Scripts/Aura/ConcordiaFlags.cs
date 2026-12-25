@@ -179,6 +179,9 @@ namespace Concordia.Aura
         /// <summary>cf.social.reportBlockMute — MA-08 in-world report/block/mute. Default OFF.</summary>
         public const string SocialReportBlockMute = "cf.social.reportBlockMute";
 
+        /// <summary>cf.net.restRetry — SY-G05 REST helper retry/offline policy. Default OFF.</summary>
+        public const string NetRestRetry = "cf.net.restRetry";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -232,6 +235,7 @@ namespace Concordia.Aura
             { CombatProjectiles, false },
             { MatureNotice, false },
             { SocialReportBlockMute, false },
+            { NetRestRetry, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
