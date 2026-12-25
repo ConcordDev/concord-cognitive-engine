@@ -45896,6 +45896,21 @@ if (_dtuBridgePumpEnabled) {
   });
 }
 
+// One hypothesis a day, tested by a real solver. Off at the default AI intensity.
+// Not awaited: a solver can take minutes and the beat has 30 seconds.
+registerHeartbeat("solver-research-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/solver-research-cycle.js")
+      .then((m) => m.runSolverResearch({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "solver_research", { status: r.status, claimId: r.claimId, dtuId: r.dtuId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "solver_research_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
 // Backfill DTU classification in small budgeted batches (existing DTUs without a current classification).
 registerHeartbeat("dtu-quality-backfill", {
   frequency: 4,
