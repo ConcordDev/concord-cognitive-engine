@@ -125,6 +125,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.weaponSwitch — SY-C05 weapon switching. Default OFF.</summary>
         public const string CombatWeaponSwitch = "cf.combat.weaponSwitch";
 
+        /// <summary>cf.combat.blockArc — SY-C07 block frontal arc. Default OFF.</summary>
+        public const string CombatBlockArc = "cf.combat.blockArc";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -160,6 +163,7 @@ namespace Concordia.Aura
             { InputGamepadLook, false },
             { FeelShakeSettings, false },
             { CombatWeaponSwitch, false },
+            { CombatBlockArc, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
