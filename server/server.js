@@ -46108,6 +46108,21 @@ if (_dtuBridgePumpEnabled) {
   });
 }
 
+// One citizen a day uses one of the apps on the short list. Off at the default AI
+// intensity. Not awaited: the brain can take longer than the beat allows.
+registerHeartbeat("use-lens-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: async () => {
+    if (READ_REPLICA) return { ok: true, skipped: "replica" };
+    import("./emergent/use-lens-cycle.js")
+      .then((m) => m.runUseLens({ db }))
+      .then((r) => { if (!r.skipped) structuredLog("info", "use_lens", { status: r.status, use: r.use, dtuId: r.outputId, reason: r.reason }); })
+      .catch((err) => structuredLog("warn", "use_lens_failed", { error: err?.message }));
+    return { ok: true };
+  },
+});
+
 // Backfill DTU classification in small budgeted batches (existing DTUs without a current classification).
 registerHeartbeat("dtu-quality-backfill", {
   frequency: 4,
