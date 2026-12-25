@@ -160,6 +160,7 @@ const EXPECTED_FLAGS = {
   "cf.play.characterCreator": false, // AU-04
   "cf.anim.creatureRigAudit": false, // AN-06
   "cf.anim.creatureLocomotion": false, // AN-F20
+  "cf.mature.creatureGore": false, // MA-07
 };
 
 const stubDeps = {

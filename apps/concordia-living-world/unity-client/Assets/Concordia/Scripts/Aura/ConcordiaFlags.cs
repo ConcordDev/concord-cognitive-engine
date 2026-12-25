@@ -455,6 +455,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.creatureLocomotion — AN-F20 Creature locomotion families. Default OFF.</summary>
         public const string AnimCreatureLocomotion = "cf.anim.creatureLocomotion";
 
+        /// <summary>cf.mature.creatureGore — MA-07 Creature gore by family. Default OFF.</summary>
+        public const string MatureCreatureGore = "cf.mature.creatureGore";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -600,6 +603,7 @@ namespace Concordia.Aura
             { PlayCharacterCreator, false },
             { AnimCreatureRigAudit, false },
             { AnimCreatureLocomotion, false },
+            { MatureCreatureGore, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
