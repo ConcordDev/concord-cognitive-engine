@@ -22,6 +22,8 @@ export function mountAdminHeartbeatRoutes(app, {
   stopDispatcher = () => ({ ok: true, stopped: false }),
   dispatcherStatus = () => ({ running: false, intervalMs: null }),
   consolidation = () => ({}),
+  // Whether another machine runs the heartbeat, and how it is doing (lib/heartbeat-lease.js).
+  remote = () => ({ mode: "local" }),
 }) {
   const gate = requireRole("owner", "admin", "founder");
 
@@ -32,6 +34,7 @@ export function mountAdminHeartbeatRoutes(app, {
     dispatcher: dispatcherStatus(),
     offReason: heartbeatOffReason(STATE),
     ...consolidation(),
+    remote: remote(),
   });
 
   app.get("/api/admin/heartbeat", gate, (req, res) => {

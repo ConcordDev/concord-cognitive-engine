@@ -217,6 +217,9 @@ import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSa
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
+import { clusterDtus, dtuScopeKey } from "./lib/dtu-cluster.js";
+import { heartbeatIsRemote, heartbeatRunsHere, remoteHeartbeatStatus } from "./lib/heartbeat-lease.js";
+import { createHeartbeatWorkerRouter } from "./routes/heartbeat-worker.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
 import { consolidatedTitle, stripTierPrefix, screenClusterMembers, memberSetKey, createRejectionCache, bump as _consoBump } from "./lib/consolidation-dedupe.js";
@@ -2058,7 +2061,7 @@ import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
-import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.js";
+import { getCurrentLagMs as getEventLoopLagMs, isUnderPressure as eventLoopIsBusy } from "./lib/event-loop-pressure.js";
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
@@ -2433,6 +2436,7 @@ import {
   recordHttp as bgGovernorRecordHttp,
   chatStarted as bgGovernorChatStarted,
   registerStatusProvider,
+  admitExecution as admitBackgroundExecution,
 } from "./lib/background-governor.js";
 import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
@@ -29377,195 +29381,11 @@ register("dtu", "syncFromGlobal", (ctx, input) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { description: "Sync a global DTU into the user's local inventory" });
 
-// Partition key for DTU consolidation — the HARD boundary that prevents improper mixing.
-// PRIVATE DTUs (personal/local) partition per-(creator, world) so one user's private notes
-// never co-cluster with ANOTHER user's, nor with the shared pool. SHARED DTUs (global/
-// public) partition per-(scope, world) so a tunya-world synthesis never merges with a hub
-// one, and global never merges with public. Lens is intentionally NOT in the key — cross-
-// lens synthesis inside one scope/world is the desirable novelty path.
-function _dtuScopeKey(d) {
-  const scope = String(d?.scope || d?.meta?.scope || d?.visibility || "global").toLowerCase();
-  const world = String(d?.world_id || d?.worldId || d?.meta?.world_id || d?.meta?.worldId || "_none");
-  const isPrivate = scope === "personal" || scope === "private" || scope === "local";
-  if (isPrivate) {
-    const creator = String(d?.creator_id || d?.creatorId || d?.createdBy || d?.userId || d?.meta?.creatorId || "anon");
-    return `private|${creator}|${world}`;
-  }
-  return `${scope}|${world}`;
-}
-
-// INC-150 fairness: the consolidation cycle bounds dtu.cluster by maxItems and a
-// wall-clock budget. To stop the same (newest) slice winning every cycle and older
-// DTUs starving, bounded calls walk the tier oldest-first and resume where the
-// previous cycle stopped (a rotating cursor keyed per fromTier, wrapping at the end).
-const _dtuClusterCursor = new Map(); // fromTier -> { ts, id } of the first DTU to start at
-function _dtuClusterTs(d) {
-  const v = d?.createdAt ?? d?.updatedAt;
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  if (typeof v === "string") { const t = Date.parse(v); return Number.isFinite(t) ? t : 0; }
-  return 0;
-}
-function _dtuClusterKeyCmp(aTs, aId, bTs, bId) {
-  if (aTs !== bTs) return aTs - bTs;
-  const x = String(aId ?? ""), y = String(bId ?? "");
-  return x < y ? -1 : (x > y ? 1 : 0);
-}
-
+const _dtuClusterCursor = new Map(); // fromTier -> where the next bounded pass starts
+// Grouping rules live in lib/dtu-cluster.js, shared with workers/heartbeat-worker.js.
 register("dtu", "cluster", async (ctx, input) => {
-  try {
-  // group DTUs by similarity (simple jaccard on title+tags) — BUT only ever WITHIN a
-  // scope+world+visibility partition, never across. This is the hard boundary that stops
-  // a private/personal DTU clustering with a global one (→ would leak as a published MEGA)
-  // or a world-A skill merging with world-B. Cross-LENS is intentionally allowed inside a
-  // partition (that's where cross-domain novelty comes from). See _dtuScopeKey.
-  // fromTier lets the HYPER pass cluster MEGAs (fromTier:'mega') instead of only regulars —
-  // without it, "cluster MEGAs into HYPERs" silently re-clustered regulars and HYPERs never formed.
-  const _fromTier = input.fromTier || "regular";
-  let items = dtusArray().filter(d => (d.tier || "regular") === _fromTier);
-  const threshold = Number(input.threshold ?? 0.38);
-
-  // Optional wall-clock budget/deadline. Exceeding it stops early and returns
-  // partial clusters with truncated:true. Used by the consolidation heartbeat.
-  const budgetMs = Number(input.budgetMs);
-  const explicitDeadline = Number(input.deadline);
-  const deadline = Number.isFinite(explicitDeadline) ? explicitDeadline
-    : (Number.isFinite(budgetMs) && budgetMs > 0 ? Date.now() + budgetMs : Infinity);
-
-  // INC-150: when called from the consolidation cycle, bound the input set so a
-  // huge pool cannot produce an unbounded O(n²) pass, and rotate fairly across
-  // cycles (oldest-first, resume at the cursor). Explicit macro/API callers that
-  // pass neither maxItems nor a budget keep the previous "consider everything" order.
-  const maxItems = Number(input.maxItems);
-  const _bounded = (Number.isFinite(maxItems) && maxItems > 0) || deadline !== Infinity;
-  const _rotate = _bounded && input.rotate !== false;
-  let _ordered = null; // sorted tier list when rotating
-  if (_rotate && items.length) {
-    _ordered = items
-      .map((d) => ({ d, ts: _dtuClusterTs(d) }))
-      .sort((a, b) => _dtuClusterKeyCmp(a.ts, a.d.id, b.ts, b.d.id));
-    const cur = _dtuClusterCursor.get(_fromTier);
-    let start = 0;
-    if (cur) {
-      start = _ordered.findIndex((e) => _dtuClusterKeyCmp(e.ts, e.d.id, cur.ts, cur.id) >= 0);
-      if (start < 0) start = 0; // ran off the end → wrap to the oldest
-    }
-    const cap = (Number.isFinite(maxItems) && maxItems > 0) ? Math.min(maxItems, _ordered.length) : _ordered.length;
-    const win = [];
-    for (let k = 0; k < cap; k++) win.push(_ordered[(start + k) % _ordered.length]);
-    items = win.map((e) => e.d);
-    _ordered = { win, start, all: _ordered };
-  } else if (Number.isFinite(maxItems) && maxItems > 0 && items.length > maxItems) {
-    items = items.slice(0, maxItems);
-  }
-
-  const clusters = [];
-  const used = new Set();
-
-  // Partition first — DTUs in different scope/world/visibility buckets can never co-cluster.
-  const partitions = new Map();
-  for (const d of items) {
-    const key = _dtuScopeKey(d);
-    if (!partitions.has(key)) partitions.set(key, []);
-    partitions.get(key).push(d);
-  }
-
-  // INC-150: make the pass cooperative. Tokenize and compare in chunks, yield to the
-  // event loop on a time slice, and stop if the deadline is exceeded. The clustering
-  // algorithm itself is unchanged; small inputs produce the same clusters as before.
-  const YIELD_SLICE_MS = 25;
-  const TOKENIZE_CHUNK = 500;
-  const COMPARE_CHUNK = 500;
-  let truncated = false;
-  let lastYield = performance.now();
-
-  async function _clusterYield(force = false) {
-    const nowPerf = performance.now();
-    if (force || (nowPerf - lastYield) > YIELD_SLICE_MS) {
-      await new Promise((r) => { setImmediate(r); });
-      lastYield = performance.now();
-    }
-    if (Date.now() > deadline) {
-      truncated = true;
-      return false;
-    }
-    return true;
-  }
-
-  const visited = new Set(); // seeds whose full compare row finished (fairness cursor)
-  const seeds = new Set();
-  for (const [, partItems] of partitions) {
-    if (truncated) break;
-    const toks = [];
-    for (let k = 0; k < partItems.length; k += TOKENIZE_CHUNK) {
-      for (let idx = k; idx < Math.min(k + TOKENIZE_CHUNK, partItems.length); idx++) {
-        toks[idx] = new Set(simpleTokens(partItems[idx].title + " " + (partItems[idx].tags || []).join(" ")));
-      }
-      if (!(await _clusterYield())) break;
-    }
-    if (truncated) break;
-
-    for (let i = 0; i < partItems.length; i++) {
-      if (truncated) break;
-      const a = partItems[i];
-      if (used.has(a.id)) continue;
-      const A = toks[i];
-      const cluster = [a];
-      seeds.add(a.id);
-      used.add(a.id);
-      let comparisons = 0;
-      for (let j = i + 1; j < partItems.length; j++) {
-        if (truncated) break;
-        const b = partItems[j];
-        if (used.has(b.id)) continue;
-        const B = toks[j];
-        let inter = 0;
-        for (const t of A) if (B.has(t)) inter++;
-        const union = A.size + B.size - inter;
-        const sim = (A.size === 0 && B.size === 0) ? 1 : (union ? inter / union : 0);
-        if (sim >= threshold) {
-          cluster.push(b);
-          used.add(b.id);
-        }
-        if (++comparisons % COMPARE_CHUNK === 0) {
-          if (!(await _clusterYield())) break;
-        }
-      }
-      clusters.push(cluster);
-      if (!truncated) visited.add(a.id);
-      if (!(await _clusterYield())) break;
-    }
-  }
-
-  if (_ordered && _ordered.all.length) {
-    // Resume at the first window entry that never got a full pass (truncated), or
-    // just past the window (complete). Anything clustered as a member counts as done.
-    const { win, start, all } = _ordered;
-    let next = win.length;
-    if (truncated) {
-      // done = finished seeds, or members absorbed into another seed's cluster
-      next = win.findIndex((e) => !visited.has(e.d.id) && !(used.has(e.d.id) && !seeds.has(e.d.id)));
-      if (next < 0) next = win.length;
-      if (next === 0 && win.length) next = 1; // always make progress
-    }
-    const e = all[(start + next) % all.length];
-    if (next >= all.length) _dtuClusterCursor.delete(_fromTier);
-    else _dtuClusterCursor.set(_fromTier, { ts: e.ts, id: e.d.id });
-  }
-
-  clusters.sort((c1, c2) => c2.length - c1.length);
-  return {
-    ok: true,
-    threshold,
-    truncated,
-    clusters: clusters.map(c => ({
-      size: c.length,
-      ids: c.map(x => x.id),
-      titles: c.map(x => x.title).slice(0, 12),
-      scope: _dtuScopeKey(c[0]),
-      tagHints: Array.from(new Set(c.flatMap(x => x.tags || []))).slice(0, 20)
-    }))
-  };
-  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  try { return await clusterDtus(dtusArray(), input, { cursor: _dtuClusterCursor }); }
+  catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { description: "Cluster regular DTUs by topic similarity, partitioned by scope+world+visibility." });
 
 
@@ -29615,7 +29435,7 @@ register("dtu", "gapPromote", async (ctx, input) => {
   // Why clusters were not promoted (logged by _promoteClusterBatch).
   const skipped = {};
   const _growExisting = (node, members, titleSeed) => {
-    const tgt = _consoAbsorbTarget(node, { targetTier, members, scopeKey: _dtuScopeKey });
+    const tgt = _consoAbsorbTarget(node, { targetTier, members, scopeKey: dtuScopeKey });
     if (!tgt) return false;
     if (!tgt.members.length) { _consoBump(skipped, "already_absorbed"); return true; }
     if (dryRun) { absorbedInto.push({ megaId: node.id, memberIds: tgt.members.map(m => m.id), existing: true, dryRun: true }); return true; }
@@ -29678,7 +29498,7 @@ register("dtu", "gapPromote", async (ctx, input) => {
     }
     const tags = Array.from(new Set(members.flatMap(d => Array.isArray(d.tags)?d.tags:[]))).slice(0, 24);
 
-    // Inherit the members' scope envelope (uniform within a partition post-_dtuScopeKey)
+    // Inherit the members' scope envelope (uniform within a partition post-dtuScopeKey)
     // so a MEGA is the SAME class of adaptability as a regular DTU — it carries scope,
     // world, lens, visibility, creator forward instead of dropping them (which would let a
     // private-DTU MEGA leak as published, or strand a world skill out of its world).
@@ -41140,6 +40960,14 @@ if (podJobsEnabled()) {
 // a 500. In-flight requests have already passed this middleware.
 app.use(shutdownHttpMiddleware);
 
+// The heartbeat worker on another machine (workers/heartbeat-worker.js). It has its own
+// token and its own caller check, so it sits ahead of the session, CSRF and replica gates.
+if (db) {app.use("/api/internal/heartbeat", createHeartbeatWorkerRouter({
+  getDb: () => db, readOnly: READ_REPLICA, log: structuredLog,
+  busy: () => heartbeatWorkerLoad(), brief: () => heartbeatWorkerBrief(), apply: heartbeatWorkerOps(),
+  admit: () => admitBackgroundExecution({ kind: "heartbeat-apply" }),
+}));}
+
 // ---- Production Middleware (extracted to ./middleware/index.js) ----
 configureMiddleware(app, {
   express,
@@ -42457,6 +42285,10 @@ function startHeartbeat() {
   // and a waste of the replica's loop, which exists to serve reads fast).
   if (READ_REPLICA) {
     structuredLog("info", "heartbeat_skipped_read_replica", {});
+    return;
+  }
+  if (!heartbeatRunsHere(db)) {
+    structuredLog("info", "heartbeat_skipped_remote_mode", {});
     return;
   }
   if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -47589,6 +47421,7 @@ async function _promoteClusterBatch(ctx, clusters, { tier, minCluster, budgetMs,
 // per-tick budget. Eligibility is wall-clock (see _consolidationDue), so a
 // restart does not wait another 30 ticks and an idle room still compresses.
 async function _runDtuConsolidationCycle(ctx) {
+  if (!heartbeatRunsHere(db)) return { ok: false, reason: "remote_mode" };
   const cycleCtx = ctx || _governorCtx();
   const startedAt = Date.now();
   structuredLog("info", "consolidation_cycle", {
@@ -47638,6 +47471,7 @@ function _startGovernorHeartbeat() {
     // so runtime-introspect doesn't fire ticks during boot.
     if (process.env.CONCORD_DISABLE_HEARTBEAT === "true") return { ok:false, reason:"heartbeat_disabled_env" };
     if (!IS_HEARTBEAT_NODE) return { ok:false, reason:"non_primary_instance", nodeAppInstance: String(NODE_APP_INSTANCE_RAW) };
+    if (!heartbeatRunsHere(db)) return { ok:false, reason:"remote_mode" };
     const s = STATE.settings || {};
     const ms = clamp(Number(s.heartbeatMs ?? 60000), 15000, 10*60*1000);
     if (s.heartbeatEnabled === false) {
@@ -47660,6 +47494,8 @@ function _startGovernorHeartbeat() {
 
 /** Consolidation when the heartbeat isn't there to run it. Shares the tick's overlap guard. */
 async function _consolidationClock() {
+  // Another machine runs the heartbeat, and consolidation with it.
+  if (!heartbeatRunsHere(db)) return { ran: false, reason: "remote_mode" };
   if (_governorTickRunning) return { ran: false, reason: "tick_running" };
   _governorTickRunning = true;
   try {
@@ -47675,6 +47511,74 @@ async function _consolidationClock() {
 if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
   _unrefInTest(setInterval(_consolidationClock, 60_000));
 }
+
+// ---- The heartbeat worker's side of the writer (routes/heartbeat-worker.js) ----
+
+/** Null when the server can take a batch now. */
+function heartbeatWorkerLoad() {
+  const limitMb = Number(process.env.CONCORD_HEARTBEAT_APPLY_MAX_RSS_MB) || 3200;
+  if (process.memoryUsage().rss / 1048576 > limitMb) return { status: 503, reason: "memory_high", retryAfter: 120 };
+  if (eventLoopIsBusy()) return { status: 429, reason: "busy", retryAfter: 15 };
+  return null;
+}
+
+/** What the worker should do now. The owner's own switches still decide. */
+async function heartbeatWorkerBrief() {
+  const s = persistableSettings(STATE) || {};
+  const wanted = !presenceIdle.isIdle() && getBgGovernorStatus().mode !== "killed";
+  return {
+    enabled: s.heartbeatEnabled !== false,
+    think: Object.fromEntries(["autogen", "dream", "evolution", "synth"].map((k) => [k, wanted && Boolean(s[`${k}Enabled`])])),
+    consolidation: {
+      due: shouldRunConsolidation() && await _consolidationDue(),
+      maxItems: 20_000, clusterBudgetMs: 120_000, hyperMinPopulation: CONSOLIDATION.HYPER_MIN_POPULATION,
+      mega: { min: CONSOLIDATION.MEGA_MIN_CLUSTER, max: CONSOLIDATION.MEGA_MAX_PER_CYCLE },
+      hyper: { min: CONSOLIDATION.HYPER_MIN_MEGAS, max: CONSOLIDATION.HYPER_MAX_PER_CYCLE },
+    },
+  };
+}
+
+function heartbeatWorkerOps() { return {
+  // The same promotion the local cycle runs, quality checks and archive moves included.
+  async promote({ tier, clusters }) {
+    if (!["mega", "hyper"].includes(tier) || !Array.isArray(clusters)) return { ok: false, reason: "bad_promote" };
+    const items = await _promoteClusterBatch(_governorCtx(), clusters.map((ids) => ({ ids })), {
+      tier, minCluster: tier === "hyper" ? CONSOLIDATION.HYPER_MIN_MEGAS : CONSOLIDATION.MEGA_MIN_CLUSTER, budgetMs: 4000, startedAt: Date.now(),
+    });
+    return { ok: true, items, gone: [...new Set(clusters.flat())].filter((id) => !STATE.dtus.has(id)) };
+  },
+  async consolidated() {
+    await _markConsolidationRan();
+    return { ok: true };
+  },
+  // A new thought. The worker proposes the content; who owns it, how big it counts and who sees it are set here.
+  async create({ kind, dtu }) {
+    const source = { autogen: "system.autogen", dream: "system.dream", evolution: "system.evolution", synth: "system.synthesize" }[kind];
+    if (!source || !dtu || typeof dtu !== "object") return { ok: false, reason: "bad_create" };
+    const spec = Object.fromEntries(["title", "tags", "core", "human", "machine", "creti", "cretiHuman", "lineage", "epistemic", "meta"].filter((k) => dtu[k] !== undefined).map((k) => [k, dtu[k]]));
+    if (!hasEvidence(spec)) return { ok: false, reason: "no_evidence" };
+    const r = await runMacro("dtu", "create", { ...spec, source, tier: "regular", scope: "local", allowRewrite: true }, _governorCtx());
+    return r?.ok ? { ok: true, items: 1, id: r.dtu?.id } : { ok: false, reason: String(r?.error || "not_saved").slice(0, 100) };
+  },
+}; }
+
+function heartbeatWorkerStatus() {
+  return remoteHeartbeatStatus(db, { lastConsolidationAt: STATE.settings?.consolidationLastRunAt, dtus: STATE.dtus.values() });
+}
+
+// Only with CONCORD_HEARTBEAT_LOCAL_FALLBACK=1: pick the heartbeat up when the worker's lease lapses, and hand it back.
+function superviseHeartbeatFallback() {
+  const here = heartbeatRunsHere(db);
+  if (here && !__governorTimer) {
+    if (_startGovernorHeartbeat()?.ok) { startHeartbeat(); structuredLog("warn", "heartbeat_worker_down_running_here", {}); }
+  } else if (!here && __governorTimer) {
+    stopGovernorDispatcherLive();
+    for (const t of [heartbeatTimer, weeklyTimer, globalTickTimer]) if (t) clearInterval(t);
+    heartbeatTimer = weeklyTimer = globalTickTimer = null;
+    structuredLog("info", "heartbeat_worker_back", {});
+  }
+}
+if (heartbeatIsRemote() && process.env.CONCORD_HEARTBEAT_LOCAL_FALLBACK === "1" && !READ_REPLICA) _unrefInTest(setInterval(superviseHeartbeatFallback, 30_000));
 
 // Live control used by the admin heartbeat toggle (lib/admin-heartbeat.js). _startGovernorHeartbeat() only ever ran
 // once, at boot (T+50s), and returned heartbeat_disabled when the setting was false — so flipping the setting
@@ -63003,6 +62907,10 @@ app.get("/api/system/health", (req, res) => {
       offReason: heartbeatOffReason(STATE),
       lastMaintenanceAt: _lastTick?.at || null,
     };
+    if (heartbeatIsRemote()) {
+      heartbeat.remote = heartbeatWorkerStatus();
+      heartbeat.alive = heartbeat.remote.worker === "working";
+    }
 
     // Substrate tier mix — regular DTUs consolidate into MEGA then HYPER, so
     // (mega + hyper) is the real "compacted" count.
@@ -66782,7 +66690,7 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
-  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }) });
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), remote: () => heartbeatWorkerStatus() });
 
 // Literary (Project Gutenberg) ingest, in-process on the running server's db handle —
 // replaces running scripts/ingest-gutenberg.mjs against the live DB. Admin-only,
@@ -97686,6 +97594,7 @@ export const __TEST__ = Object.freeze({
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
   _consolidationClock, // tests/consolidation-keeps-running.test.js
+  _startGovernorHeartbeat, // tests/heartbeat-worker.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the
   // bare runMacro/MACROS path cannot see; dispatchLensRun drives them through
