@@ -8,6 +8,7 @@ import { useState, useEffect } from 'react';
 import { useHydrated } from '@/lib/hooks/use-hydrated';
 import { usePathname } from 'next/navigation';
 import { installOverlayKeyboard } from '@/lib/a11y/overlay-keyboard';
+import { installAwayMark } from '@/lib/away-mark';
 import dynamic from 'next/dynamic';
 import { useDiegetic } from '@/hooks/useDiegetic';
 import { useWorldHudHidden } from '@/hooks/useWorldHudHidden';
@@ -164,6 +165,7 @@ export function AppShell({ children }: AppShellProps) {
   // navigation / toast. See lib/event-router.ts for the table.
   useEventRouter();
   useEffect(() => installOverlayKeyboard(), []);
+  useEffect(() => installAwayMark(), []);
 
   // Phase 11 (Item 4) — pan-social notification toasts. Subscribes
   // to the social:notification socket event so reactions / comments /

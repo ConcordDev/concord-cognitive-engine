@@ -35,6 +35,7 @@
 import "../lib/ollama-request-guard-install.js"; // brain requests: pinned num_ctx + thread cap (worker has its own fetch)
 import { parentPort, workerData } from "node:worker_threads";
 import { makeQueueingDb } from "./heartbeat-write-queue.js";
+import { runAsBackground, setBackgroundAiLevel } from "../lib/background-ai.js";
 
 let _db = null;
 let _dbReady = false;
@@ -180,7 +181,8 @@ parentPort.on("message", async (msg) => {
       sideEffects.push({ kind: "realtime-emit", event, payload });
     };
 
-    const result = await handler(ctx);
+    setBackgroundAiLevel(ctxSnapshot.backgroundAi);
+    const result = await runAsBackground(moduleId, () => handler(ctx));
     const ok = result == null ? true : (result.ok !== false);
     const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
     parentPort.postMessage({

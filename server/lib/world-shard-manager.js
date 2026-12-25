@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { PARENT_TO_CHILD, CHILD_TO_PARENT, shardingEnabled } from "./world-shard-protocol.js";
 import { getRealCpuCount } from "./cgroup-cpu.js";
 import logger from "../logger.js";
+import { backgroundAiLevel } from "./background-ai.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHARD_ENTRY = path.join(__dirname, "..", "workers", "world-shard.js");
@@ -380,7 +381,7 @@ export function broadcastTick({ tickCount, reason = "interval", settings = {}, a
     if (entry.status === "crashed" || entry.status === "draining") continue;
     if (activeOnly && entry.status !== "ready" && entry.status !== "catching-up") continue;
     try {
-      entry.worker.postMessage({ type: PARENT_TO_CHILD.TICK, tickCount, reason, settings });
+      entry.worker.postMessage({ type: PARENT_TO_CHILD.TICK, tickCount, reason, settings, backgroundAi: backgroundAiLevel() });
       fanout++;
     } catch (err) {
       logger.warn("world-shard-manager", "tick_send_failed", { worldId: entry.worldId, error: err?.message });

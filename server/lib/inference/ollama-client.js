@@ -3,6 +3,7 @@
 // Wraps BRAIN_CONFIG to produce typed BrainHandle objects.
 
 import { BRAIN_CONFIG, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish } from "../brain-config.js";
+import { runAsBackground, subsystemOf } from "../background-ai.js";
 import { coalesceNpcPrompt, isBackgroundCaller } from "../npc-prompt-coalescer.js";
 import { wantsStream, readOllamaStream } from "../llm-stream.js";
 
@@ -149,6 +150,9 @@ function promptToText(prompt) {
   return String(prompt ?? "");
 }
 
+// Background calls are capped and counted by the work they are for (lib/background-ai.js).
+const named = (callerId, fn) => { const name = subsystemOf(callerId); return name ? runAsBackground(name, fn) : fn(); };
+
 /**
  * Build a BrainHandle for use in the agent loop + NPC/emergent generate path.
  * `generate()` routes non-player / NPC / ambient / emergent callers through
@@ -169,7 +173,7 @@ export function makeBrainHandle(brainName, handleOpts = {}) {
     url: config?.url || "",
     priority: config?.priority ?? 2,
     callerId: stampedCallerId,
-    chat: (messages, opts) => ollamaChat(brainName, messages, opts),
+    chat: (messages, opts) => named(stampedCallerId, () => ollamaChat(brainName, messages, opts)),
     /**
      * Convenience single-prompt generate used by NPC / emergent / ambient
      * call sites. Returns model text, or null when adaptive backoff skips.
@@ -190,13 +194,13 @@ export function makeBrainHandle(brainName, handleOpts = {}) {
         interactive,
         critical: !!genOpts.critical,
         generateFn: async () => {
-          const r = await ollamaChat(brainName, [{ role: "user", content: text }], {
+          const r = await named(callerId, () => ollamaChat(brainName, [{ role: "user", content: text }], {
             temperature: genOpts.temperature,
             maxTokens: genOpts.maxTokens,
             timeoutMs: genOpts.timeoutMs,
             signal: genOpts.signal,
             model: genOpts.model,
-          });
+          }));
           if (!r.ok) {
             const err = new Error(r.error || "ollama_generate_failed");
             err.code = "ollama_generate_failed";

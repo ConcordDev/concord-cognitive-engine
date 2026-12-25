@@ -23,6 +23,9 @@ import { emit as traceEmit } from "./tracer.js";
 import { emitRoyaltyEvent, computeContributors } from "./royalty-hook.js";
 import { parseCallerId, admitExecution } from "../background-governor.js";
 import { BRAIN_CONFIG } from "../brain-config.js";
+import { currentAiCaller } from "../ai-caller.js";
+import { isBackgroundAiCall } from "../ai-allowance.js";
+import { backgroundAiRefusal, isHeldBack, runAsBackground } from "../background-ai.js";
 
 /**
  * @param {import('./types.js').InferRequest} req
@@ -36,6 +39,9 @@ export async function infer(req, db) {
   // so every existing caller's `result.error` handling records it.
   const bg = req && !req.brainOverride ? parseCallerId(req.callerId) : null;
   if (!bg) return _infer(req, db);
+  // If nobody asked for this, stop before a brain is probed or a prompt built.
+  const paused = isBackgroundAiCall(currentAiCaller()) ? backgroundAiRefusal(bg.kind) : null;
+  if (paused) return deniedResponse(req, { reason: `background_ai_${paused}`, mode: "enforce" });
   // Route to the dedicated background brain when one is configured
   // (BRAIN_BACKGROUND_URL). CONCORD_BG_BRAIN=0 keeps the caller's role.
   // Routed calls are new under the governor, so they are enforced even in
@@ -45,23 +51,27 @@ export async function infer(req, db) {
   // must not be refused by that agent's per-agent rate limit.
   const gate = admitExecution({ kind: bg.kind, agentId: bg.agentId, enforce: toBackground, skipAgentRate: bg.kind === "critique" });
   if (!gate.allow) {
-    return {
-      inferenceId: req.traceId || `inf_${crypto.randomBytes(8).toString("hex")}`,
-      brainUsed: null, modelUsed: null, steps: [], finalText: "", toolCalls: [],
-      dtuContributors: [], tokensIn: 0, tokensOut: 0, latencyMs: 0, fallbacksUsed: [],
-      error: `bg_governor_denied:${gate.reason}`,
-      governor: { reason: gate.reason, mode: gate.mode },
-    };
+    return deniedResponse(req, gate);
   }
   const routed = toBackground ? { ...req, role: "background" } : req;
   try {
-    const out = await _infer(routed, db);
+    const out = await runAsBackground(bg.kind, () => _infer(routed, db), { inner: true, admitted: true });
     gate.release({ ok: !out?.error, error: out?.error });
     return out;
   } catch (err) {
     gate.release({ ok: false, error: err?.code || err?.message || "error" });
     throw err;
   }
+}
+
+function deniedResponse(req, gate) {
+  return {
+    inferenceId: req.traceId || `inf_${crypto.randomBytes(8).toString("hex")}`,
+    brainUsed: null, modelUsed: null, steps: [], finalText: "", toolCalls: [],
+    dtuContributors: [], tokensIn: 0, tokensOut: 0, latencyMs: 0, fallbacksUsed: [],
+    error: `bg_governor_denied:${gate.reason}`,
+    governor: { reason: gate.reason, mode: gate.mode },
+  };
 }
 
 async function _infer(req, db) {
@@ -122,6 +132,9 @@ async function _infer(req, db) {
     } finally {
       slot.release();
     }
+
+    // Told to wait (lib/background-ai.js): not a failure, so nothing is recorded.
+    if (isHeldBack(loopResult.error)) return deniedResponse(req, { reason: loopResult.error, mode: "enforce" });
 
     const latencyMs = Date.now() - startedAt;
     const dtuContributors = computeContributors(req.dtuRefs, loopResult.steps);

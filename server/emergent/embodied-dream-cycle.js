@@ -26,6 +26,8 @@
 
 import logger from "../logger.js";
 import { tryComposeForUser, WINDOW_HOURS } from "../lib/embodied/dream-engine.js";
+import { backgroundAiOpen } from "../lib/background-ai.js";
+import { isTestUser } from "../lib/presence-idle.js";
 
 export async function runEmbodiedDreamCycle({ db, state: _state, tickCount: _tickCount } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
@@ -56,6 +58,11 @@ export async function runEmbodiedDreamCycle({ db, state: _state, tickCount: _tic
     `).all({ since });
   } catch (err) {
     return { ok: false, reason: "candidate_query_failed", error: err?.message };
+  }
+  // With no demand, only people dream: not citizens, agents or test accounts.
+  if (candidates?.length && !backgroundAiOpen()) {
+    const account = db.prepare("SELECT * FROM users WHERE id = ?");
+    candidates = candidates.filter((c) => { const u = account.get(c.user_id); return u && !isTestUser(u); });
   }
   if (!candidates || candidates.length === 0) {
     return { ok: true, candidates: 0, composed: 0 };
