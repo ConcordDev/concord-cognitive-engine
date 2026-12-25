@@ -150,8 +150,21 @@ describe('the seismic screen', () => {
   const show = () => render(<QueryClientProvider client={client}><SeismicHazardPanel /></QueryClientProvider>);
   it('shows the screen with its limits, beside what USGS answers', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ response: { data: { ss: 1.5, s1: 0.6, sds: 1.2, sd1: 0.68, sdc: 'D', pga: 0.6, tl: 12 } } }) })));
-    show(); await press(/Analyze/);
+    show();
+    fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '37.7749' } });
+    fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '-122.4194' } });
+    await press(/Analyze/);
     await says(/100% adjusted risk/); await says(/not engineering design/); await says(/SDC D/);
     vi.unstubAllGlobals();
+  });
+  it('starts with no example site and waits for one before analyzing', () => {
+    show();
+    expect(screen.getByLabelText('Latitude')).toHaveValue(null);
+    expect(screen.getByLabelText('Longitude')).toHaveValue(null);
+    expect(screen.getAllByRole('button', { name: /Analyze/ })[0]).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '41.7004' } });
+    expect(screen.getAllByRole('button', { name: /Analyze/ })[0]).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '-73.921' } });
+    expect(screen.getAllByRole('button', { name: /Analyze/ })[0]).toBeEnabled();
   });
 });

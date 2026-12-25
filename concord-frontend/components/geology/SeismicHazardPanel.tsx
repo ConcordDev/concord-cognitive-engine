@@ -28,8 +28,14 @@ const SITE_CLASSES = ['A', 'B', 'BC', 'C', 'CD', 'D', 'DE', 'E', 'F'];
 const RISK_COLOR: Record<string, string> = { high: 'text-rose-200', moderate: 'text-amber-200', low: 'text-emerald-200' };
 
 export function SeismicHazardPanel() {
-  const [lat, setLat] = useState(37.7749);
-  const [lon, setLon] = useState(-122.4194);
+  // No example site: a default point (it used to be San Francisco) put a
+  // stranger's risk on screen before anyone typed their own.
+  const [latText, setLatText] = useState('');
+  const [lonText, setLonText] = useState('');
+  const lat = Number(latText), lon = Number(lonText);
+  const siteReady = latText.trim() !== '' && lonText.trim() !== ''
+    && Number.isFinite(lat) && Number.isFinite(lon)
+    && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
   const [soilType, setSoilType] = useState('soft-soil');
   const [buildingCode, setBuildingCode] = useState('IBC 2021');
   const [riskCategory, setRiskCategory] = useState(2);
@@ -42,6 +48,8 @@ export function SeismicHazardPanel() {
       icon={<ShieldAlert className="h-5 w-5 text-red-400" />}
       macroBadge="Screening index + USGS design values"
       accent="red"
+      disabled={!siteReady}
+      disabledHint="Enter the site's latitude and longitude first"
       left={{
         macro: 'seismicRisk',
         buildArtifact: () => ({ data: { latitude: lat, longitude: lon, soilType, buildingCode } }),
@@ -50,9 +58,9 @@ export function SeismicHazardPanel() {
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><ShieldAlert className="h-3 w-3" />Site (any location)</div>
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Latitude</span>
-                <input type="number" step={0.0001} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={lat} onChange={(e) => setLat(Number(e.target.value) || 0)} /></label>
+                <input type="number" step={0.0001} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={latText} placeholder="e.g. 41.7004" onChange={(e) => setLatText(e.target.value)} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Longitude</span>
-                <input type="number" step={0.0001} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={lon} onChange={(e) => setLon(Number(e.target.value) || 0)} /></label>
+                <input type="number" step={0.0001} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={lonText} placeholder="e.g. -73.9210" onChange={(e) => setLonText(e.target.value)} /></label>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" value={soilType} onChange={(e) => setSoilType(e.target.value)}>
