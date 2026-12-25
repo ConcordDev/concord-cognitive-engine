@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Concordia.Aura;
 using Concordia.GameplayCore.Persistence;
 using Concordia.WorldSimulation;
 using NUnit.Framework;
@@ -272,6 +273,67 @@ namespace Concordia.Tests
             live.skills.trainedCount = 2;
             ConcordiaPersistenceService.KeepUnrestoredSections(live, null, new HashSet<string>());
             Assert.AreEqual(2, live.skills.trainedCount);
+    
+        [Test]
+        public void ServerFirstStrip_OmitsQuestsSkillsKitNpcsFactions_KeepsLocal()
+        {
+            var payload = new PersistencePayload();
+            payload.quests.active.Add(new ActiveQuestPersistenceRecord { questId = "q1" });
+            payload.quests.completedIds.Add("q0");
+            payload.skills.activeSkill = "combat";
+            payload.player.inventory.Add(new ItemIdentifierRecord { id = "sword" });
+            payload.player.heldEquipmentId = "sword";
+            payload.player.equippedItemId = "sword";
+            payload.npcs.Add(new NpcPersistenceRecord { actorId = "mara" });
+            payload.world.factionStandings.Add(new FactionStandingPersistenceRecord { factionId = "court", standing = 3f });
+            payload.world.activeWorld = "Sundering";
+            payload.consequences.Add(new ConsequenceEventRecord { eventId = "e1" });
+
+            var omitted = ConcordiaPersistenceService.StripServerOwnedSections(payload);
+
+            Assert.AreEqual(new[] { "quests", "skills", "kit", "npcs", "factionStandings" }, omitted.ToArray());
+            Assert.AreEqual(0, payload.quests.active.Count);
+            Assert.AreEqual(0, payload.quests.completedIds.Count);
+            Assert.IsNull(payload.skills.activeSkill);
+            Assert.AreEqual(0, payload.player.inventory.Count);
+            Assert.IsNull(payload.player.heldEquipmentId);
+            Assert.IsNull(payload.player.equippedItemId);
+            Assert.AreEqual(0, payload.npcs.Count);
+            Assert.AreEqual(0, payload.world.factionStandings.Count);
+            // Local sections survive untouched.
+            Assert.AreEqual("Sundering", payload.world.activeWorld);
+            Assert.AreEqual(1, payload.consequences.Count);
         }
+
+        [Test]
+        public void Capture_FlagOffIsLocal_FlagOnIsServerFirstWithMarker()
+        {
+            ConcordiaFlags.ResetForTests();
+            try
+            {
+                var local = ConcordiaPersistenceService.Capture();
+                Assert.AreEqual("local", local.saveAuthority);
+                Assert.AreEqual(0, local.omittedServerSections.Count);
+
+                ConcordiaFlags.SetLocal(ConcordiaFlags.SaveServerFirst, true);
+                var serverFirst = ConcordiaPersistenceService.Capture();
+                Assert.AreEqual("server-first", serverFirst.saveAuthority);
+                Assert.AreEqual(5, serverFirst.omittedServerSections.Count);
+                Assert.AreEqual(0, serverFirst.payload.quests.active.Count);
+                Assert.AreEqual(0, serverFirst.payload.npcs.Count);
+                Assert.AreEqual(0, serverFirst.payload.player.inventory.Count);
+
+                // Marker round-trips through JSON; pre-P0-21 saves
+                // (no marker fields) decode as local/empty.
+                var decoded = JsonUtility.FromJson<PersistenceEnvelope>(JsonUtility.ToJson(serverFirst));
+                Assert.AreEqual("server-first", decoded.saveAuthority);
+                Assert.AreEqual(5, decoded.omittedServerSections.Count);
+                var legacy = JsonUtility.FromJson<PersistenceEnvelope>(
+                    "{\"schemaVersion\":1,\"payload\":{}}");
+                Assert.IsTrue(string.IsNullOrEmpty(legacy.saveAuthority));
+            }
+            finally { ConcordiaFlags.ResetForTests(); }
+        }
+    }
 }
 }

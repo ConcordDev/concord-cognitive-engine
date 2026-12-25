@@ -37,6 +37,49 @@ namespace Concordia.GameplayCore.Persistence
 
         public static IReadOnlyList<ConsequenceEventRecord> RecordedEvents => RecordedConsequences;
 
+        /// <summary>P0-21: cf.save.serverFirst, default OFF. Flag off =
+        /// legacy capture/restore byte-for-byte behaviour. Flag on =
+        /// the local save stops carrying (and restore stops applying)
+        /// the sections the server owns — quests, skills, kit
+        /// (inventory/equipment), npcs, faction standings — so a quit
+        /// can never overwrite server state with fresh-boot state.
+        /// Those sections come back by re-fetch (P0-22), never from
+        /// this file. Wallet was never in this payload.</summary>
+        public static bool ServerFirstEnabled =>
+            global::Concordia.Aura.ConcordiaFlags.Get(
+                global::Concordia.Aura.ConcordiaFlags.SaveServerFirst, false);
+
+        public static readonly string[] ServerOwnedSections =
+            { "quests", "skills", "kit", "npcs", "factionStandings" };
+
+        /// <summary>Strip every server-owned section from a captured
+        /// payload, in place. Returns the omitted section names for the
+        /// envelope marker. Local sections (world memory, fabric, sim,
+        /// settings-adjacent state, vehicles, consequences) are kept
+        /// and remain labelled local by saveAuthority.</summary>
+        public static List<string> StripServerOwnedSections(PersistencePayload payload)
+        {
+            var omitted = new List<string>();
+            if (payload == null) return omitted;
+            payload.quests = new QuestPersistenceRecord();
+            omitted.Add("quests");
+            payload.skills = new SkillPersistenceRecord();
+            omitted.Add("skills");
+            if (payload.player != null)
+            {
+                payload.player.inventory = new List<ItemIdentifierRecord>();
+                payload.player.heldEquipmentId = null;
+                payload.player.equippedItemId = null;
+            }
+            omitted.Add("kit");
+            payload.npcs = new List<NpcPersistenceRecord>();
+            omitted.Add("npcs");
+            if (payload.world != null)
+                payload.world.factionStandings = new List<FactionStandingPersistenceRecord>();
+            omitted.Add("factionStandings");
+            return omitted;
+        }
+
         public static void NotifyWorldMemoryChanged()
         {
             WorldMemoryRevision++;
@@ -102,6 +145,16 @@ namespace Concordia.GameplayCore.Persistence
             CaptureSkillState(envelope.payload);
             CapturePlotState(envelope.payload);
             CaptureConsequences(envelope.payload);
+            if (ServerFirstEnabled)
+            {
+                envelope.omittedServerSections = StripServerOwnedSections(envelope.payload);
+                envelope.saveAuthority = "server-first";
+            }
+            else
+            {
+                envelope.saveAuthority = "local";
+                envelope.omittedServerSections = new List<string>();
+            }
             return envelope;
         }
 
@@ -178,11 +231,18 @@ namespace Concordia.GameplayCore.Persistence
             if (envelope == null || envelope.payload == null) return;
             Normalize(envelope);
             LastLoadedEnvelope = envelope;
+            // P0-21: under server-first, server-owned sections are
+            // never applied from the local file — even if an older
+            // local save still carries them. They re-fetch (P0-22).
+            bool serverFirst = ServerFirstEnabled;
             RestoreWorldState(envelope.payload.world);
-            RestorePlayer(envelope.payload.player);
-            RestoreQuestState(envelope.payload.quests);
-            RestoreSkillState(envelope.payload.skills);
-            RestoreNpcState(envelope.payload.npcs);
+            RestorePlayer(envelope.payload.player, restoreKit: !serverFirst);
+            if (!serverFirst)
+            {
+                RestoreQuestState(envelope.payload.quests);
+                RestoreSkillState(envelope.payload.skills);
+                RestoreNpcState(envelope.payload.npcs);
+            }
             RestoreWorldSystems(WorldSystemsHost.Active, envelope.payload.worldSystems);
             RestoreWorldSimulation(WorldSimulationHost.Active, envelope.payload.worldSimulation);
             RestoreEconomy(GameplayCoreBridge.Live == null ? null : GameplayCoreBridge.Live.Economy, envelope.payload.economy);
@@ -822,7 +882,7 @@ namespace Concordia.GameplayCore.Persistence
             }
         }
 
-        static void RestorePlayer(PlayerPersistenceRecord record)
+        static void RestorePlayer(PlayerPersistenceRecord record, bool restoreKit = true)
         {
             if (record == null) return;
             var player = ConcordiaPlayer.Live;
@@ -837,10 +897,22 @@ namespace Concordia.GameplayCore.Persistence
             player.hostility = record.hostility;
             if (record.position != null) player.Stand(record.position.ToVector3());
             if (record.rotation != null) player.transform.rotation = record.rotation.ToQuaternion();
-            player.kitWeapon = record.heldEquipmentId;
+            if (restoreKit) player.kitWeapon = record.heldEquipmentId;
             player.talkLog.Clear();
             if (record.talkLog != null) player.talkLog.AddRange(record.talkLog);
 
+            if (!restoreKit)
+            {
+                // Kit is server-owned under P0-21: leave KitBag exactly
+                // as the server re-fetch (P0-22) left it.
+                var bodyOnly = player.GetComponent<LivingBody>();
+                if (bodyOnly)
+                {
+                    bodyOnly.Hunger = Mathf.Clamp01(record.hunger);
+                    bodyOnly.Fatigue = Mathf.Clamp01(record.fatigue);
+                }
+                return;
+            }
             KitBag.Reset();
             KitBag.Art = record.combatArt;
             if (record.inventory != null)
@@ -1352,6 +1424,7 @@ namespace Concordia.GameplayCore.Persistence
 
         static void Normalize(PersistenceEnvelope envelope)
         {
+            if (envelope.omittedServerSections == null) envelope.omittedServerSections = new List<string>();
             if (envelope.payload == null) envelope.payload = new PersistencePayload();
             var payload = envelope.payload;
             if (payload.player == null) payload.player = new PlayerPersistenceRecord();
