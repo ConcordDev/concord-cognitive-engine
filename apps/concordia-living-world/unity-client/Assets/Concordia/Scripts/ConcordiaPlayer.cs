@@ -84,6 +84,9 @@ namespace Concordia
         // AN-F06 crouch (cf.anim.crouch, default off): original capsule
         // captured once so standing restores it exactly.
         Concordia.Aura.CrouchPhase _crouchPhase = Concordia.Aura.CrouchPhase.Standing;
+        // AN-F07 swim (cf.anim.swim, default off). No water volumes yet
+        // (B11): inSwimVolume stays false, resolver wired but Dry.
+        Concordia.Aura.SwimPhase _swimPhase = Concordia.Aura.SwimPhase.Dry;
         float _standHeight = -1f;
         Vector3 _standCenter;
         public string prompt;
@@ -306,6 +309,17 @@ namespace Concordia
                         _standCenter.y - (_standHeight - h) * 0.5f, _standCenter.z);
                     var clip = Concordia.Aura.CrouchAnimState.ClipFor(crouch);
                     Debug.Log("[AN-F06] " + crouch + (clip != null ? " clip=" + clip : ""));
+                }
+            }
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSwim))
+            {
+                var swim = Concordia.Aura.SwimAnimState.Resolve(
+                    false, false, new Vector3(_vel.x, 0f, _vel.z).magnitude);
+                if (swim != _swimPhase)
+                {
+                    _swimPhase = swim;
+                    var clip = Concordia.Aura.SwimAnimState.ClipFor(swim);
+                    Debug.Log("[AN-F07] " + swim + " clip=" + (clip ?? "null (swim-forward clip missing)"));
                 }
             }
             if (grounded && !_wasGrounded) person?.Land();
