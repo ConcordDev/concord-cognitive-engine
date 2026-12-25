@@ -458,6 +458,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.creatureGore — MA-07 Creature gore by family. Default OFF.</summary>
         public const string MatureCreatureGore = "cf.mature.creatureGore";
 
+        /// <summary>cf.content.meshyPlacement — CP-07 Meshy placement tables (66). Default OFF.</summary>
+        public const string ContentMeshyPlacement = "cf.content.meshyPlacement";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -604,6 +607,7 @@ namespace Concordia.Aura
             { AnimCreatureRigAudit, false },
             { AnimCreatureLocomotion, false },
             { MatureCreatureGore, false },
+            { ContentMeshyPlacement, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
