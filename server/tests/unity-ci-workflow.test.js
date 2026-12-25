@@ -161,3 +161,12 @@ test("batch-1: headless JS pins + P0-26 round-trip step + store fallback", () =>
   assert.match(yml, /R2 upload not configured.*workflow artifacts/s);
   assert.doesNotMatch(yml, /R2 upload is not configured on this runner: set/);
 });
+
+test("P0-19 CI_GATES.md records the branch-protection conflict, unresolved", () => {
+  const gates = readFileSync(join(REPO_ROOT, "docs", "concordia", "CI_GATES.md"), "utf8");
+  assert.match(gates, /GB-1556/);
+  assert.match(gates, /RECORD CONFLICT, UNRESOLVED/);
+  assert.match(gates, /merge-blocking is NOT claimed/);
+  assert.match(gates, /Headless pins green/);
+  assert.match(gates, /Save round-trip diff empty \(P0-26\)/);
+});
