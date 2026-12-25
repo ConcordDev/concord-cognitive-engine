@@ -13,12 +13,14 @@ import {
   openSession,
   closeSession,
   submitPetition,
+  petitionRealm,
   listPetitions,
   castVote,
   tallyVotes,
   playerLobby,
   listOpenSessions,
 } from "../lib/council-engine.js";
+import { currentSeasonId, currentYear } from "../emergent/concordia-cycles.js";
 
 export default function registerRealmCouncilMacros(register) {
   register("realm_council", "open_session", async (ctx, input = {}) => {
@@ -45,8 +47,11 @@ export default function registerRealmCouncilMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     if (!userId) return { ok: false, reason: "no_user" };
     const sessionId = String(input?.sessionId || "").trim();
+    const realmId = String(input?.realmId || "").trim();
     const topic = String(input?.topic || "").trim();
-    if (!sessionId || !topic) return { ok: false, reason: "missing_inputs" };
+    if (!(sessionId || realmId) || !topic) return { ok: false, reason: "missing_inputs" };
+    // Naming the realm works whether or not its council is sitting.
+    if (!sessionId) return petitionRealm(db, realmId, { kind: "player", id: userId }, topic, input?.body || null, currentSeasonId(db), currentYear(db));
     return submitPetition(db, sessionId, { kind: "player", id: userId }, topic, input?.body || null);
   });
 
