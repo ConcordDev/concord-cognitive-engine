@@ -178,6 +178,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.play.skillSheet': false, // AD-A31 Skill sheet upgrade
   'cf.play.progressionPresentation': false, // SY-02 Progression presentation server-driven
   'cf.audio.uiSounds': false, // AU-P05 UI sounds
+  'cf.audio.subtitles': false, // AU-P12 Subtitles + text scale
 });
 
 const FLAG_ENV = Object.freeze({
@@ -308,6 +309,7 @@ const FLAG_ENV = Object.freeze({
   'cf.play.skillSheet': 'CONCORDIA_FF_PLAY_SKILL_SHEET',
   'cf.play.progressionPresentation': 'CONCORDIA_FF_PLAY_PROGRESSION_PRESENTATION',
   'cf.audio.uiSounds': 'CONCORDIA_FF_AUDIO_UI_SOUNDS',
+  'cf.audio.subtitles': 'CONCORDIA_FF_AUDIO_SUBTITLES',
 });
 
 /**

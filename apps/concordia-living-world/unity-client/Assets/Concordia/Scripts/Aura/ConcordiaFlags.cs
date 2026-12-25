@@ -407,6 +407,9 @@ namespace Concordia.Aura
         /// <summary>cf.audio.uiSounds — AU-P05 UI sounds. Default OFF.</summary>
         public const string AudioUiSounds = "cf.audio.uiSounds";
 
+        /// <summary>cf.audio.subtitles — AU-P12 Subtitles + text scale. Default OFF.</summary>
+        public const string AudioSubtitles = "cf.audio.subtitles";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -536,6 +539,7 @@ namespace Concordia.Aura
             { PlaySkillSheet, false },
             { PlayProgressionPresentation, false },
             { AudioUiSounds, false },
+            { AudioSubtitles, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

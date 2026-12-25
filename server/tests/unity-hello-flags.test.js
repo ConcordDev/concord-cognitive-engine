@@ -144,6 +144,7 @@ const EXPECTED_FLAGS = {
   "cf.play.skillSheet": false, // AD-A31
   "cf.play.progressionPresentation": false, // SY-02
   "cf.audio.uiSounds": false, // AU-P05
+  "cf.audio.subtitles": false, // AU-P12
 };
 
 const stubDeps = {
