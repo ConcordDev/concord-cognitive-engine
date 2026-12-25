@@ -490,6 +490,7 @@ describe('Keyboard', () => {
     expect(fireEvent.keyDown(list, { key: 'z', ctrlKey: true, shiftKey: true })).toBe(false);
     expect(fireEvent.keyDown(box, { key: 'z', ctrlKey: true })).toBe(true);
     list.remove(); box.remove();
+    h.undo.mockClear(); h.redo.mockClear();
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: 'y', ctrlKey: true });
