@@ -24,7 +24,7 @@ Provision runswmm built from the pinned EPA SWMM 5.2.4 source on PATH, and a dri
 
 ## Health
 
-`health`: one 1-hectare, 100%-impervious subcatchment with zero depression storage under a 25 mm / 1 h storm — with no losses in the input, the outfall volume must match the analytic rainfall volume (250 m^3) within **15%** (SWMM's runoff discretisation).
+`health`: one 1-hectare, 100%-impervious subcatchment with zero depression storage under a 25 mm / 1 h storm — with no losses in the input, the volume leaving at the outfall (the report's External Outflow) must match the analytic rainfall volume (250 m^3) within **15%** (SWMM's runoff discretisation).
 
 ## Absent behaviour
 
