@@ -242,6 +242,9 @@ namespace Concordia.Aura
         /// <summary>cf.creative.conkayBridge — CI-08 ConKay Creative-mode bridge. Default OFF.</summary>
         public const string CreativeConkayBridge = "cf.creative.conkayBridge";
 
+        /// <summary>cf.combat.firearms — SY-C36 Firearms (Creative-mode items). Default OFF.</summary>
+        public const string CombatFirearms = "cf.combat.firearms";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -316,6 +319,7 @@ namespace Concordia.Aura
             { LootDrops, false },
             { LootPickup, false },
             { CreativeConkayBridge, false },
+            { CombatFirearms, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
