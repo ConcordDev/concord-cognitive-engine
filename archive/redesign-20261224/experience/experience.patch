@@ -1,0 +1,2651 @@
+diff --git a/concord-frontend/app/lenses/experience/page.tsx b/concord-frontend/app/lenses/experience/page.tsx
+index 0956b2c065..e30a162240 100644
+--- a/concord-frontend/app/lenses/experience/page.tsx
++++ b/concord-frontend/app/lenses/experience/page.tsx
+@@ -1,120 +1,33 @@
+ 'use client';
+ 
+-/**
+- * /lenses/experience — UX Research Suite + verifiable career portfolio.
+- *
+- * The domain's own header comment (`server/domains/experience.js:3`) scopes
+- * it as "UX-research suite, category leader: Maze / UserTesting" — the 27
+- * stateful research macros (usability tests, click/heatmap studies, card
+- * sorts, surveys, participant panel, highlight reels, prototype analytics)
+- * live in `UXResearchSuite`, and the 4 artifact-bound analytical macros
+- * (journeyMap / usabilityScore / heuristicEval / personaBuilder) live in
+- * `AnalysisTools`.
+- *
+- * A second, separate macro cluster — endorse / analyze / generate_resume /
+- * compare_versions / validate_claims, registered directly in
+- * `server/server.js:40710-40763` rather than in the domain file (so the
+- * static unsurfaced-macro scanner can't see it) — backs the "verifiable
+- * portfolio" feature the lens manifest declares
+- * (`concord-frontend/lib/lenses/manifest.ts`, domain: 'experience'). It
+- * lives in `CareerPortfolio`.
+- *
+- * REMOVED (2026 Wave-3 rebuild): a ~950-line "Creative Portfolio" scaffold
+- * (Portfolio/Skills/History/Insights tabs) that fetched generic
+- * `useLensData('experience', 'portfolio'|'skill'|'history', { seed: [] })`
+- * lists with zero creation UI anywhere on the page — permanently empty in
+- * production (auto-seed is dev-only, `lib/hooks/use-lens-data.ts:88`), plus
+- * a hardcoded blank `PROFILE` constant rendered as if it were real user
+- * data. `CareerPortfolio` replaces it with a real single-artifact flow that
+- * actually creates, edits, and calls the 5 real macros above.
+- */
+-
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { DesignSystemAtlas } from '@/components/experience/DesignSystemAtlas';
+-import { UXResearchSuite } from '@/components/experience/UXResearchSuite';
+-import { AnalysisTools } from '@/components/experience/AnalysisTools';
+-import { CareerPortfolio } from '@/components/experience/CareerPortfolio';
++/** Experience — Journey Storyboard. The emotion line is drawn only from
++ * recorded sessions; a draft journey shows no line. Every percentage
++ * carries its n; personas are built profiles, never real participants. */
+ import { useState } from 'react';
+-import { Plus } from 'lucide-react';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
++import { LensShell } from '@/components/lens/LensShell';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import StoryboardBoard, { ROOMS, type Room } from '@/components/experience/StoryboardBoard';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import { useLensNav } from '@/hooks/useLensNav';
+ 
+-type SectionId = 'portfolio' | 'tools' | 'research' | 'atlas';
++const KEY: Record<Room, string> = {
++  journey: 'j', tests: 't', heatmaps: 'h', cardsort: 'c', surveys: 's', personas: 'p',
++};
+ 
+ export default function ExperienceLensPage() {
+-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('experience');
+-  const [section, setSection] = useState<SectionId>('portfolio');
+-
+-  useLensCommand([
+-    { id: 'sec-portfolio', keys: '1', description: 'Portfolio', category: 'navigation', action: () => setSection('portfolio') },
+-    { id: 'sec-tools', keys: '2', description: 'Analysis tools', category: 'navigation', action: () => setSection('tools') },
+-    { id: 'sec-research', keys: '3', description: 'UX research suite', category: 'navigation', action: () => setSection('research') },
+-    { id: 'sec-atlas', keys: '4', description: 'Design system atlas', category: 'navigation', action: () => setSection('atlas') },
+-  ], { lensId: 'experience' });
+-
+-  const SECTIONS: { id: SectionId; label: string }[] = [
+-    { id: 'portfolio', label: 'Portfolio' },
+-    { id: 'tools', label: 'Analysis Tools' },
+-    { id: 'research', label: 'UX Research Suite' },
+-    { id: 'atlas', label: 'Design System Atlas' },
+-  ];
+-
++  useLensNav('experience');
++  const [room, setRoom] = useState<Room>('journey');
++  useLensCommand(
++    ROOMS.map(([id, description]) => ({
++      id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
++    { lensId: 'experience' },
++  );
+   return (
+     <LensShell lensId="experience" asMain={false}>
+-
+-      <DepthBadge lensId="experience" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="experience"
+-        crumb="Experience"
+-        subtitle="UX research suite and a verifiable career portfolio"
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="experience" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </>
+-        }
+-        tabs={SECTIONS.map((x, i) => ({ id: x.id, label: x.label, keys: String(i + 1) }))}
+-        activeTab={section}
+-        onTab={(id) => setSection(id as SectionId)}
+-        tabsLabel="Experience sections"
+-        cta={{ label: 'Add to portfolio', icon: Plus, onClick: () => setSection('portfolio'), title: 'Open the career portfolio' }}
+-      >
+-        {/* ========== Section Content ========== */}
+-        {section === 'portfolio' && (
+-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+-            <CareerPortfolio />
+-          </section>
+-        )}
+-        {section === 'tools' && (
+-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+-            <AnalysisTools />
+-          </section>
+-        )}
+-        {section === 'research' && (
+-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+-            <UXResearchSuite />
+-          </section>
+-        )}
+-        {section === 'atlas' && (
+-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+-            <DesignSystemAtlas />
+-          </section>
+-        )}
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel domain="experience" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={realtimeInsights} compact />
+-        )}
+-      </NorthStarFrame>
++      <StoryboardBoard room={room} onRoomChange={setRoom} />
++      <CrossLensRecentsPanel lensId="experience" hideWhenEmpty />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/experience/StoryboardBoard.tsx b/concord-frontend/components/experience/StoryboardBoard.tsx
+new file mode 100644
+index 0000000000..3a31f85fa3
+--- /dev/null
++++ b/concord-frontend/components/experience/StoryboardBoard.tsx
+@@ -0,0 +1,1392 @@
++'use client';
++
++/**
++ * Experience — Journey Storyboard.
++ * Warm paper storyboard wall, ink sketch frames, coral reserved for the
++ * primary action in each room. Stage satisfaction and the emotion line are
++ * drawn only from recorded sessions with consent recorded; a draft journey
++ * is frames only. Every percentage carries its n; personas are built
++ * profiles, never real participants.
++ */
++import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  ArrowRight, Check, ClipboardList, Download, Layers, MousePointerClick,
++  Plus, Save, Search, ShieldCheck, Trash2, Upload, UserRound, Users, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['journey', 'Journey'], ['tests', 'Tests'], ['heatmaps', 'Heatmaps'],
++  ['cardsort', 'Card sort'], ['surveys', 'Surveys'], ['personas', 'Personas'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = Record<string, any>;
++interface Board {
++  basis: string; counts: Rec; journeys: Rec[]; personas: Rec[]; tests: Rec[];
++  runs: Rec[]; heatmaps: Rec[]; cardSorts: Rec[]; surveys: Rec[];
++  panel: Rec[]; clips: Rec[]; reels: Rec[]; prototypes: Rec[];
++}
++type Act = (action: string, input: Rec, success: string) => Promise<Rec | null>;
++
++const CORAL = '#e4572e';
++const TEAL = '#1f7a6d';
++const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#d8cbb8] bg-white px-3 py-2 text-sm text-[#2b2620] placeholder:text-[#9a8b76] focus:border-[#1f7a6d] focus:outline-none';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8cbb8] bg-[#fffdf8] px-3 py-2 text-sm font-medium text-[#4a3f30] hover:bg-[#f3ead9] disabled:opacity-50';
++const primaryCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50';
++const cardCls = 'min-w-0 rounded-xl border border-[#e2d5bf] bg-[#fffdf8] p-4 shadow-[0_1px_3px_rgba(74,56,32,0.12)] text-[#2b2620]';
++const fmtMs = (v: unknown) => {
++  const n = Number(v);
++  if (v == null || !Number.isFinite(n)) return 'not recorded';
++  const sec = Math.round(n / 1000);
++  return sec >= 60 ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s` : `${sec}s`;
++};
++const fmtWhen = (v: unknown) => {
++  const d = new Date(Number(v) || String(v || ''));
++  return Number.isNaN(d.getTime()) ? 'time not recorded' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
++};
++function cleanError(raw: unknown): string {
++  const s = String(raw || 'Something went wrong — nothing was recorded.');
++  if (/[A-Z_]{3,}(_KEY|_SECRET|_TOKEN)\b|https?:\/\/|ENOTFOUND|ECONN/i.test(s)) return 'That request failed — nothing was recorded.';
++  return s.slice(0, 360);
++}
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'experience', action, input, inlineError: true })
++    .catch(() => ({ data: { ok: false, error: 'Experience request failed — nothing was recorded.' } }));
++  const data = (res as Rec)?.data ?? res;
++  if (!data || data.ok === false) throw new Error(cleanError(data?.error || data?.message));
++  return (data.result ?? data) as Rec;
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block min-w-0">
++      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7a6a52]">{label}</span>
++      {children}
++    </label>
++  );
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={cardCls}>
++      <h3 className="text-base font-semibold text-[#2b2620]">{title}</h3>
++      {sub ? <p className="mb-3 mt-0.5 text-sm text-[#7a6a52]">{sub}</p> : <div className="mb-3" />}
++      {children}
++    </section>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#d8cbb8] bg-[#faf6ef] px-3 py-3 text-sm text-[#7a6a52]">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
++  const [armed, setArmed] = useState(false);
++  if (!armed) return (
++    <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 py-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setArmed(true)}>
++      <Trash2 className="h-4 w-4" aria-hidden /> Delete
++    </button>
++  );
++  return (
++    <span className="inline-flex flex-wrap items-center gap-1 text-sm">
++      <span className="font-medium text-[#7a271a]">{consequence}</span>
++      <button type="button" className="min-h-11 rounded-lg bg-[#b42318] px-3 py-2 font-semibold text-white" onClick={onConfirm}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
++    </span>
++  );
++}
++function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
++  return <button type="button" disabled={disabled} className={primaryCls} style={{ background: CORAL }} onClick={onClick}>{children}</button>;
++}
++const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
++
++/* ── Journey dashboard pieces ─────────────────────────────────────────── */
++function SketchFrame({ stage, index }: { stage: Rec; index: number }) {
++  return (
++    <div aria-hidden className="mx-auto w-full max-w-[150px] rounded-[18px] border-2 border-[#4a3f30] bg-[#fdfaf3] p-2 shadow-[2px_3px_0_rgba(74,63,48,0.18)]">
++      <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-[#cbbfa8]" />
++      <div className="space-y-1.5">
++        <div className="h-2 w-3/4 rounded bg-[#d8cbb8]" />
++        <div className="h-8 rounded border border-[#d8cbb8] bg-white" />
++        <div className="h-2 w-full rounded bg-[#e7dcc6]" />
++        <div className="h-2 w-2/3 rounded bg-[#e7dcc6]" />
++        <div className="flex gap-1">
++          <div className="h-4 flex-1 rounded" style={{ background: index % 2 ? '#f3ead9' : '#d9ece8' }} />
++          <div className="h-4 flex-1 rounded bg-[#f3ead9]" />
++        </div>
++        <div className="h-2 w-1/2 rounded bg-[#d8cbb8]" />
++      </div>
++      <p className="mt-2 truncate text-center text-[11px] text-[#7a6a52]">{stage.touchpoint || 'Touchpoint not stated'}</p>
++    </div>
++  );
++}
++function EmotionCurve({ journey }: { journey: Rec }) {
++  const stats: Rec[] = journey.stageStats || [];
++  const points = stats.map((s, i) => ({ ...s, i })).filter((s) => s.meanSatisfaction !== null);
++  if (!journey.sessionCount || !points.length) {
++    return (
++      <div>
++        <Empty>No emotion line yet. The emotion line is drawn only from recorded sessions — a draft journey shows no line.</Empty>
++        <p className="mt-2 text-sm text-[#7a6a52]">Based on {journey.sessionCount || 0} recorded sessions.</p>
++      </div>
++    );
++  }
++  const W = 720, H = 190, padX = 56, padTop = 26, padBot = 44;
++  const x = (i: number) => padX + (stats.length <= 1 ? (W - padX * 2) / 2 : (i * (W - padX * 2)) / (stats.length - 1));
++  const y = (v: number) => padTop + ((5 - v) / 4) * (H - padTop - padBot);
++  const path = points.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.meanSatisfaction).toFixed(1)}`).join(' ');
++  return (
++    <div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Emotion across journey, average satisfaction by stage from ${journey.sessionCount} recorded sessions`}>
++        {[5, 3, 1].map((v) => (
++          <g key={v}>
++            <line x1={padX} x2={W - padX} y1={y(v)} y2={y(v)} stroke="#e2d5bf" strokeDasharray="3 4" />
++            <text x={8} y={y(v) + 4} fontSize="11" fill="#7a6a52">{v === 5 ? 'Positive' : v === 3 ? 'Neutral' : 'Frustrated'}</text>
++          </g>
++        ))}
++        <path d={path} fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinejoin="round" />
++        {points.map((p) => (
++          <g key={p.stageId}>
++            <circle cx={x(p.i)} cy={y(p.meanSatisfaction)} r="6" fill="#fffdf8" stroke={TEAL} strokeWidth="2.5" />
++            <text x={x(p.i)} y={H - 24} textAnchor="middle" fontSize="12" fill="#2b2620">{p.stageName}</text>
++            <text x={x(p.i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#7a6a52">{p.meanSatisfaction} / 5 · n={p.rated}</text>
++          </g>
++        ))}
++        {stats.filter((s) => s.meanSatisfaction === null).map((s) => (
++          <text key={s.stageId} x={x(stats.indexOf(s))} y={H - 8} textAnchor="middle" fontSize="11" fill="#9a8b76">no rating · n=0</text>
++        ))}
++      </svg>
++      <p className="text-sm text-[#7a6a52]">
++        The emotion line is drawn only from recorded sessions — a draft journey shows no line.
++        Based on {journey.sessionCount} recorded session{journey.sessionCount === 1 ? '' : 's'}; panel and curve read the same stage mean.
++      </p>
++    </div>
++  );
++}
++
++interface JourneyProps {
++  board: Board; journey: Rec | null; busy: boolean; act: Act;
++  onSelectJourney: (id: string) => void; goRoom: (room: Room, id?: string) => void;
++}
++function JourneyRoom({ board, journey, busy, act, onSelectJourney, goRoom }: JourneyProps) {
++  const [search, setSearch] = useState('');
++  const [selectedStage, setSelectedStage] = useState<string>('');
++  const counts = board.counts;
++  const studies = useMemo(() => [
++    ...board.tests.map((t) => ({ id: t.id, name: t.name, kind: 'Test', room: 'tests' as Room, evidence: `${t.completedRuns} recorded run(s)` })),
++    ...board.heatmaps.map((t) => ({ id: t.id, name: t.name, kind: 'Heatmap', room: 'heatmaps' as Room, evidence: `${t.totalClicks} click(s)` })),
++    ...board.cardSorts.map((t) => ({ id: t.id, name: t.name, kind: 'Card sort', room: 'cardsort' as Room, evidence: `${t.submissions} submission(s)` })),
++    ...board.surveys.map((t) => ({ id: t.id, name: t.name, kind: 'Survey', room: 'surveys' as Room, evidence: `${t.responseCount} response(s)` })),
++  ], [board]);
++  const shown = studies.filter((s) => s.name.toLowerCase().includes(search.trim().toLowerCase()));
++  const nextStageId = journey?.nextStep?.stageId || '';
++  const activeStage = selectedStage && journey?.stages?.some((s: Rec) => s.id === selectedStage) ? selectedStage : nextStageId;
++  const firstTest = board.tests[0]; const firstHeat = board.heatmaps[0];
++  const firstSort = board.cardSorts[0]; const firstSurvey = board.surveys[0];
++  const firstPersona = board.personas[0];
++  return (
++    <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_320px]">
++      <div className="space-y-4">
++        <Section title="Studies" sub={`${counts.studies} studies = Tests ${counts.byKind.tests} + Heatmaps ${counts.byKind.heatmaps} + Card sorts ${counts.byKind.cardSorts} + Surveys ${counts.byKind.surveys}`}>
++          <label className="relative block">
++            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#9a8b76]" aria-hidden />
++            <input aria-label="Search studies" className={`${inputCls} pl-9`} placeholder="Search to narrow" value={search} onChange={(e) => setSearch(e.target.value)} />
++          </label>
++          <ul className="mt-3 space-y-2 text-sm">
++            {[['Tests', counts.byKind.tests, TEAL], ['Heatmaps', counts.byKind.heatmaps, '#c79a2e'], ['Card sorts', counts.byKind.cardSorts, '#8a6d9e'], ['Surveys', counts.byKind.surveys, '#5b7a99']].map(([label, n, color]) => (
++              <li key={String(label)} className="flex items-center justify-between">
++                <span><span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: String(color) }} />{label}</span>
++                <strong>{String(n)}</strong>
++              </li>
++            ))}
++          </ul>
++          <div className="mt-3 space-y-2">
++            {shown.slice(0, 6).map((s) => (
++              <button key={`${s.kind}-${s.id}`} type="button" className="block w-full rounded-lg border border-[#e2d5bf] bg-white px-3 py-2 text-left text-sm hover:bg-[#faf6ef]" onClick={() => goRoom(s.room, s.id)}>
++                <span className="font-medium">{s.name}</span> · {s.kind}
++                <span className="block text-[#7a6a52]">{s.evidence}</span>
++              </button>
++            ))}
++            {!shown.length ? <Empty>{studies.length ? 'No studies match that search.' : 'No studies yet. Create a test, heatmap, card sort, or survey — counts start at zero, nothing is invented.'}</Empty> : null}
++            {shown.length > 6 ? <p className="text-sm text-[#7a6a52]">Showing 6 of {shown.length} matching studies — search to narrow. The aggregate above still counts every study once.</p> : null}
++          </div>
++        </Section>
++        <Section title="Participants" sub={`${counts.participants} participants = Available ${counts.byParticipantStatus.available} + Invited ${counts.byParticipantStatus.invited} + Invite not sent ${counts.byParticipantStatus.invite_not_sent}${counts.byParticipantStatus.other ? ` + Other ${counts.byParticipantStatus.other}` : ''}`}>
++          <p className="flex items-start gap-2 text-sm"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: TEAL }} aria-hidden />
++            Consent recorded for {counts.consentRecorded} of {counts.participants} panel participants. Sessions are logged only with consent recorded.</p>
++          <p className="mt-2 text-sm text-[#7a6a52]">Participants agree before recording. Faces and names are never shown in aggregate views; names and emails appear only in your own panel list in Personas. Retention is whatever you record per participant — no deletion schedule is claimed unless you state one.</p>
++          <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('personas')}><Users className="h-4 w-4" aria-hidden /> Open panel</button>
++        </Section>
++      </div>
++
++      <div className="min-w-0 space-y-4">
++        <Section title={journey ? journey.name : 'Customer journey'}
++          sub={journey ? `${journey.description || 'Storyboard frames'} · ${journey.sessionCount} recorded session(s) · ${journey.completedSessions} completed` : 'No journey yet — build the storyboard frames below. A draft journey shows no emotion line.'}>
++          {board.journeys.length > 1 ? (
++            <Lbl label="Journey">
++              <select aria-label="Select journey" className={inputCls} value={journey?.id || ''} onChange={(e) => { onSelectJourney(e.target.value); setSelectedStage(''); }}>
++                {board.journeys.map((j) => <option key={j.id} value={j.id}>{j.name} · {j.sessionCount} session(s)</option>)}
++              </select>
++            </Lbl>
++          ) : null}
++          {journey ? (
++            <>
++              <div className="mt-2 grid gap-3 sm:grid-cols-2 2xl:grid-cols-5">
++                {journey.stages.map((stage: Rec, i: number) => {
++                  const stat = journey.stageStats[i];
++                  const selected = activeStage === stage.id;
++                  return (
++                    <article key={stage.id} className={`min-w-0 rounded-xl border bg-white p-3 ${selected ? 'border-[#1f7a6d] shadow-[0_0_0_2px_rgba(31,122,109,0.25)]' : 'border-[#e2d5bf]'}`}>
++                      <button type="button" className="w-full text-left" aria-label={`Select stage ${stage.name}`} onClick={() => setSelectedStage(stage.id)}>
++                        <span className="flex items-center gap-2">
++                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f3ead9] text-xs font-bold">{i + 1}</span>
++                          <strong className="truncate">{stage.name}</strong>
++                          {selected ? <span className="rounded-full bg-[#d9ece8] px-2 py-0.5 text-[11px] font-semibold text-[#14554b]">Selected</span> : null}
++                        </span>
++                        <span className="mt-1 block text-xs text-[#7a6a52]">Touchpoint: {stage.touchpoint || 'not stated'}</span>
++                      </button>
++                      <div className="my-3"><SketchFrame stage={stage} index={i} /></div>
++                      <p className="text-xs font-semibold uppercase tracking-wide text-[#7a6a52]">Satisfaction</p>
++                      {stat.meanSatisfaction !== null ? (
++                        <p className="mt-1 text-sm">
++                          <span aria-hidden className="mr-2 tracking-[2px]" style={{ color: TEAL }}>{'●'.repeat(Math.round(stat.meanSatisfaction))}<span className="text-[#d8cbb8]">{'●'.repeat(5 - Math.round(stat.meanSatisfaction))}</span></span>
++                          {stat.meanSatisfaction} / 5 · n={stat.rated}
++                        </p>
++                      ) : <p className="mt-1 text-sm text-[#7a6a52]">No recorded rating yet · n=0</p>}
++                      <p className="mt-1 text-xs text-[#7a6a52]">{stat.stalled} stalled · {stat.notReached} not reached of {journey.sessionCount} session(s)</p>
++                      {stage.pain ? <p className="mt-2 rounded-lg bg-[#fdf0ec] px-2 py-1.5 text-sm"><strong>Pain:</strong> {stage.pain}</p> : null}
++                      {stage.opportunity ? <p className="mt-2 rounded-lg bg-[#eef5f2] px-2 py-1.5 text-sm"><strong>Opportunity:</strong> {stage.opportunity}</p> : null}
++                    </article>
++                  );
++                })}
++              </div>
++              <div className="mt-4 border-t border-[#e2d5bf] pt-3">
++                <h4 className="mb-2 text-sm font-semibold">Emotion across journey <span className="font-normal text-[#7a6a52]">· average satisfaction from recorded sessions</span></h4>
++                <EmotionCurve journey={journey} />
++                <p className="mt-1 text-sm text-[#7a6a52]">{journey.basis}</p>
++              </div>
++              {journey.nextStep ? (
++                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fdf0ec] px-4 py-3">
++                  <p className="text-sm sm:text-base">Next: review the <strong>{journey.nextStep.stageName}</strong> stage — {journey.nextStep.reason}.
++                    {activeStage !== journey.nextStep.stageId ? ' You have a different stage selected above.' : ''}</p>
++                  <Primary disabled={busy} onClick={() => document.getElementById('session-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
++                    Open sessions <ArrowRight className="h-4 w-4" aria-hidden />
++                  </Primary>
++                </div>
++              ) : (
++                <p className="mt-4 rounded-xl bg-[#faf6ef] px-4 py-3 text-sm text-[#7a6a52]">No next step yet — it is named only from recorded sessions (most stalls, else lowest recorded satisfaction).</p>
++              )}
++            </>
++          ) : <Empty>No journey storyboard yet. Add stages below; satisfaction and emotion stay blank until recorded sessions exist.</Empty>}
++        </Section>
++        <JourneyEditor key={journey?.id || 'new-journey'} journey={journey} busy={busy} act={act} onSaved={onSelectJourney} />
++        {journey ? <SessionRecorder key={`${journey.id}-${journey.sessionCount}`} journey={journey} busy={busy} act={act} /> : null}
++      </div>
++
++      <div className="space-y-4">
++        <Section title="Usability test" sub={firstTest ? `${firstTest.name} · n=${firstTest.completedRuns} recorded run(s)` : 'No test yet'}>
++          {firstTest ? (
++            <div className="text-sm">
++              <p className="text-2xl font-bold">{firstTest.taskSuccess.pct === null ? '—' : `${firstTest.taskSuccess.pct}%`}
++                <span className="ml-2 text-base font-medium">{firstTest.fullyCompletedRuns} of {firstTest.completedRuns} completed every task</span></p>
++              <p className="mt-1 text-[#7a6a52]">Task success {firstTest.taskSuccess.success} of {firstTest.taskSuccess.total} recorded tasks · median time {fmtMs(firstTest.medianDurationMs)}
++                {firstTest.durationRangeMs ? ` · range ${fmtMs(firstTest.durationRangeMs.min)}–${fmtMs(firstTest.durationRangeMs.max)}` : ''}</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('tests', firstTest.id)}>Open test <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>Create a test in Tests; completion appears only from recorded runs.</Empty>}
++        </Section>
++        <Section title="Heatmap" sub={firstHeat ? `${firstHeat.name} · ${firstHeat.totalClicks} click(s)` : 'No heatmap study yet'}>
++          {firstHeat ? (
++            <div className="text-sm">
++              <p>{firstHeat.firstClickSuccessRate === null
++                ? 'First-click success not computed yet — it needs a target region and recorded clicks.'
++                : <>First clicks in target: <strong>{firstHeat.targetHits} of {firstHeat.totalClicks} ({firstHeat.firstClickSuccessRate}%)</strong></>}
++              </p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('heatmaps', firstHeat.id)}>Open heatmap <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>First clicks appear only from recorded click points.</Empty>}
++        </Section>
++        <Section title="Card sort" sub={firstSort ? `${firstSort.name} · n=${firstSort.submissions}` : 'No card sort yet'}>
++          {firstSort ? (
++            <div className="text-sm">
++              <p>{firstSort.overallAgreement === null ? 'Agreement not computed — no submissions yet.'
++                : <>Agreement <strong>{firstSort.overallAgreement}%</strong> mean top-category share across {firstSort.cardAgreement.filter((c: Rec) => c.agreement !== null).length} voted card(s), n={firstSort.submissions}</>}</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('cardsort', firstSort.id)}>Open card sort <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>Agreement appears only from submitted sorts.</Empty>}
++        </Section>
++        <Section title="Survey" sub={firstSurvey ? `${firstSurvey.name} · ${firstSurvey.responseCount} response(s)` : 'No survey yet'}>
++          {firstSurvey ? (
++            <div className="text-sm space-y-1">
++              {firstSurvey.nps ? <p>NPS <strong>{firstSurvey.nps.score === null ? 'not computed' : firstSurvey.nps.score}</strong> · Promoters {firstSurvey.nps.promoters} · Passives {firstSurvey.nps.passives} · Detractors {firstSurvey.nps.detractors} · n={firstSurvey.nps.n}</p> : null}
++              {firstSurvey.csat ? <p>CSAT <strong>{firstSurvey.csat.avg === null ? 'not computed' : `${firstSurvey.csat.avg} / 5`}</strong> · n={firstSurvey.csat.n}</p> : null}
++              {!firstSurvey.nps && !firstSurvey.csat ? <p>{firstSurvey.responseCount} response(s) recorded.</p> : null}
++              <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('surveys', firstSurvey.id)}>Open survey <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>NPS/CSAT compute from stored responses, with n beside every score.</Empty>}
++        </Section>
++        <Section title="Persona" sub={firstPersona ? 'Built profile — not a real participant' : 'No persona profile yet'}>
++          {firstPersona ? (
++            <div className="text-sm">
++              <p className="font-semibold">{firstPersona.name}{firstPersona.occupation ? ` — ${firstPersona.occupation}` : ''}</p>
++              <p className="text-[#7a6a52]">{firstPersona.sourceBasis}</p>
++              <p className="mt-2">Profile completeness <strong>{firstPersona.completeness}%</strong>
++                {firstPersona.missingFields.length ? ` · missing ${firstPersona.missingFields.join(', ')}` : ' · all stated fields present'}</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('personas', firstPersona.id)}>Open persona <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>Personas are built profiles labelled as such, never presented as real participants.</Empty>}
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function JourneyEditor({ journey, busy, act, onSaved }: { journey: Rec | null; busy: boolean; act: Act; onSaved: (id: string) => void }) {
++  const [name, setName] = useState(journey?.name || '');
++  const [description, setDescription] = useState(journey?.description || '');
++  const [stages, setStages] = useState<Rec[]>(journey?.stages?.length ? journey.stages : [
++    { name: 'Discover', touchpoint: '', pain: '', opportunity: '' },
++    { name: 'Sign up', touchpoint: '', pain: '', opportunity: '' },
++    { name: 'First task', touchpoint: '', pain: '', opportunity: '' },
++    { name: 'Get stuck', touchpoint: '', pain: '', opportunity: '' },
++    { name: 'Succeed', touchpoint: '', pain: '', opportunity: '' },
++  ]);
++  const setStage = (i: number, key: string, value: string) =>
++    setStages((rows) => rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
++  return (
++    <Section title={journey ? 'Edit storyboard frames' : 'Build journey storyboard'}
++      sub="Frames are the draft. Saving frames records no session and draws no emotion line; satisfaction comes only from recorded sessions below.">
++      <div className="grid gap-3 sm:grid-cols-2">
++        <Lbl label="Journey name"><input aria-label="Journey name" className={inputCls} placeholder="e.g. TEST onboarding journey" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++        <Lbl label="Description"><input aria-label="Journey description" className={inputCls} placeholder="Who this journey is for" value={description} onChange={(e) => setDescription(e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3 space-y-3">
++        {stages.map((stage, i) => (
++          <div key={stage.id || i} className="grid gap-2 rounded-lg border border-[#e2d5bf] bg-white p-3 sm:grid-cols-2 xl:grid-cols-4">
++            <Lbl label={`Stage ${i + 1} name`}><input aria-label={`Stage ${i + 1} name`} className={inputCls} value={stage.name} onChange={(e) => setStage(i, 'name', e.target.value)} /></Lbl>
++            <Lbl label="Touchpoint"><input aria-label={`Stage ${i + 1} touchpoint`} className={inputCls} value={stage.touchpoint || ''} onChange={(e) => setStage(i, 'touchpoint', e.target.value)} /></Lbl>
++            <Lbl label="Pain point"><input aria-label={`Stage ${i + 1} pain`} className={inputCls} value={stage.pain || ''} onChange={(e) => setStage(i, 'pain', e.target.value)} /></Lbl>
++            <Lbl label="Opportunity"><input aria-label={`Stage ${i + 1} opportunity`} className={inputCls} value={stage.opportunity || ''} onChange={(e) => setStage(i, 'opportunity', e.target.value)} /></Lbl>
++          </div>
++        ))}
++      </div>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <Primary disabled={busy || !name.trim()} onClick={async () => {
++          const r = await act('journey-save', { id: journey?.id, name, description, stages }, journey ? 'Storyboard frames saved.' : 'Draft journey saved — frames only until sessions are recorded.');
++          if (r?.journey?.id) onSaved(r.journey.id);
++        }}><Save className="h-4 w-4" aria-hidden /> {journey ? 'Save frames' : 'Save draft journey'}</Primary>
++        <button type="button" className={btnCls} disabled={stages.length >= 12}
++          onClick={() => setStages((rows) => [...rows, { name: '', touchpoint: '', pain: '', opportunity: '' }])}>
++          <Plus className="h-4 w-4" aria-hidden /> Add stage</button>
++        {journey ? (
++          <ArmDelete label={`Delete journey ${journey.name}`}
++            consequence={`Delete this journey and its ${journey.sessionCount} recorded session(s)?`}
++            onConfirm={() => act('journey-delete', { journeyId: journey.id }, 'Journey deleted with its recorded sessions.')} />
++        ) : null}
++      </div>
++    </Section>
++  );
++}
++
++function SessionRecorder({ journey, busy, act }: { journey: Rec; busy: boolean; act: Act }) {
++  const [participant, setParticipant] = useState('');
++  const [consent, setConsent] = useState(false);
++  const [completed, setCompleted] = useState(false);
++  const [durationSec, setDurationSec] = useState('');
++  const [ratings, setRatings] = useState<Rec[]>(journey.stages.map((s: Rec) => ({ stageId: s.id, satisfaction: '', stalled: false, note: '' })));
++  const setRating = (i: number, key: string, value: string | boolean) =>
++    setRatings((rows) => rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
++  return (
++    <div id="session-log" className="space-y-4">
++      <Section title="Record a session" sub="Use a pseudonym like P1, not a real name. Consent must be recorded before a session is logged; blank satisfaction means that stage was not rated.">
++        <div className="grid gap-3 sm:grid-cols-3">
++          <Lbl label="Participant pseudonym"><input aria-label="Session participant pseudonym" className={inputCls} placeholder="e.g. P1" value={participant} onChange={(e) => setParticipant(e.target.value)} /></Lbl>
++          <Lbl label="Duration seconds (optional)"><input aria-label="Session duration seconds" className={inputCls} inputMode="numeric" value={durationSec} onChange={(e) => setDurationSec(e.target.value)} /></Lbl>
++          <div className="flex flex-wrap items-end gap-4 pb-1">
++            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
++              <input type="checkbox" aria-label="Consent recorded for this session" className="h-5 w-5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
++              Consent recorded
++            </label>
++            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
++              <input type="checkbox" aria-label="Session completed the journey" className="h-5 w-5" checked={completed} onChange={(e) => setCompleted(e.target.checked)} />
++              Completed journey
++            </label>
++          </div>
++        </div>
++        <div className="mt-3 space-y-2">
++          {journey.stages.map((stage: Rec, i: number) => (
++            <div key={stage.id} className="grid items-end gap-2 rounded-lg border border-[#e2d5bf] bg-white p-3 sm:grid-cols-[1fr_160px_auto_1fr]">
++              <p className="text-sm font-medium">{i + 1}. {stage.name}</p>
++              <Lbl label="Satisfaction 1–5">
++                <select aria-label={`${stage.name} satisfaction`} className={inputCls} value={ratings[i]?.satisfaction || ''} onChange={(e) => setRating(i, 'satisfaction', e.target.value)}>
++                  <option value="">Not rated</option>
++                  {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v} / 5</option>)}
++                </select>
++              </Lbl>
++              <label className="flex min-h-11 items-center gap-2 text-sm">
++                <input type="checkbox" aria-label={`${stage.name} stalled`} className="h-5 w-5" checked={!!ratings[i]?.stalled} onChange={(e) => setRating(i, 'stalled', e.target.checked)} />
++                Stalled here
++              </label>
++              <Lbl label="Note"><input aria-label={`${stage.name} session note`} className={inputCls} value={ratings[i]?.note || ''} onChange={(e) => setRating(i, 'note', e.target.value)} /></Lbl>
++            </div>
++          ))}
++        </div>
++        <div className="mt-3">
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('journey-session', {
++              journeyId: journey.id, participant, consentRecorded: consent, completed,
++              durationSec: durationSec === '' ? undefined : Number(durationSec),
++              ratings: ratings.map((r) => ({ stageId: r.stageId, satisfaction: r.satisfaction === '' ? null : Number(r.satisfaction), stalled: r.stalled, note: r.note })),
++            }, 'Recorded session logged — stage means and the emotion line now include it.');
++            if (r) { setParticipant(''); setConsent(false); setCompleted(false); setDurationSec(''); }
++          }}><ClipboardList className="h-4 w-4" aria-hidden /> Log recorded session</Primary>
++          {!consent ? <span className="ml-3 text-sm text-[#7a6a52]">Tick “Consent recorded” first — the server refuses sessions without it.</span> : null}
++        </div>
++      </Section>
++      <Section title="Session log" sub={`${journey.sessionCount} recorded session(s) · ${journey.consentSessions} with consent recorded · pseudonyms only`}>
++        {journey.sessions.length ? (
++          <ul className="space-y-2 text-sm">
++            {journey.sessions.map((sess: Rec) => (
++              <li key={sess.id} className="rounded-lg border border-[#e2d5bf] bg-white px-3 py-2">
++                <strong>{sess.participant}</strong> · {sess.completed ? 'completed' : 'did not complete'} · consent {sess.consentRecorded ? 'recorded' : 'not recorded'}
++                {sess.durationSec !== null && sess.durationSec !== undefined ? ` · ${sess.durationSec}s` : ''} · {fmtWhen(sess.at)}
++                <span className="block text-[#7a6a52]">
++                  {sess.ratings.map((r: Rec) => {
++                    const stage = journey.stages.find((s: Rec) => s.id === r.stageId);
++                    return `${stage?.name || 'Stage'}: ${r.satisfaction === null ? 'not rated' : `${r.satisfaction}/5`}${r.stalled ? ' · stalled' : ''}${r.note ? ` · “${r.note}”` : ''}`;
++                  }).join(' · ')}
++                </span>
++              </li>
++            ))}
++          </ul>
++        ) : <Empty>No recorded sessions yet. The storyboard above is a draft — no satisfaction, emotion line, or next step is invented.</Empty>}
++      </Section>
++    </div>
++  );
++}
++
++/* ── Tests room ───────────────────────────────────────────────────────── */
++function TestsRoom({ board, test, busy, act, onSelect }: { board: Board; test: Rec | null; busy: boolean; act: Act; onSelect: (id: string) => void }) {
++  const [name, setName] = useState('');
++  const [tasksText, setTasksText] = useState('');
++  const [targetUrl, setTargetUrl] = useState('');
++  const runs = board.runs.filter((r) => !test || r.testId === test.id);
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Usability tests" sub="Completion and task success come only from recorded runs, with n beside every percentage.">
++          {board.tests.length ? (
++            <div className="space-y-2">
++              {board.tests.map((t) => (
++                <div key={t.id} className={`rounded-lg border bg-white px-3 py-2 text-sm ${test?.id === t.id ? 'border-[#1f7a6d]' : 'border-[#e2d5bf]'}`}>
++                  <button type="button" className="w-full text-left" onClick={() => onSelect(t.id)}>
++                    <strong>{t.name}</strong> · {t.tasks.length} task(s) · {t.completedRuns} recorded run(s)
++                    <span className="block text-[#7a6a52]">
++                      {t.fullyCompletedRuns} of {t.completedRuns} completed every task · task success {t.taskSuccess.success} of {t.taskSuccess.total}
++                      {t.taskSuccess.pct === null ? ' (not computed yet)' : ` (${t.taskSuccess.pct}%)`} · median {fmtMs(t.medianDurationMs)}
++                    </span>
++                  </button>
++                  <ArmDelete label={`Delete test ${t.name}`} consequence={`Delete this test, its ${t.completedRuns} run(s), and clips cut from them?`}
++                    onConfirm={() => act('deleteTest', { testId: t.id }, 'Test deleted with its runs and their clips.')} />
++                </div>
++              ))}
++            </div>
++          ) : <Empty>No usability tests yet.</Empty>}
++          <div className="mt-4 grid gap-3">
++            <Lbl label="New test name"><input aria-label="New test name" className={inputCls} placeholder="e.g. TEST Find your invoice" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++            <Lbl label="Tasks, one per line"><textarea aria-label="New test tasks" className={inputCls} rows={3} placeholder={'Find your invoice\nDownload it'} value={tasksText} onChange={(e) => setTasksText(e.target.value)} /></Lbl>
++            <Lbl label="Target URL (optional)"><input aria-label="New test target URL" className={inputCls} value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} /></Lbl>
++            <div><Primary disabled={busy || !name.trim() || !lines(tasksText).length} onClick={async () => {
++              const r = await act('createTest', { name, tasks: lines(tasksText), targetUrl }, 'Test created. No completion exists until runs are recorded.');
++              if (r?.test?.id) { onSelect(r.test.id); setName(''); setTasksText(''); setTargetUrl(''); }
++            }}><Plus className="h-4 w-4" aria-hidden /> Create test</Primary></div>
++          </div>
++        </Section>
++        {test ? <RunRecorder key={`${test.id}-${test.completedRuns}`} test={test} busy={busy} act={act} /> : (
++          <Section title="Record a run"><Empty>Create or select a test first. A run is a recorded session: pseudonym, consent, per-task success and time.</Empty></Section>
++        )}
++      </div>
++      <Section title="Recorded runs" sub={`${runs.length} run(s) shown · pseudonyms only · consent state on every run`}>
++        {runs.length ? (
++          <ul className="space-y-2 text-sm">
++            {runs.map((r) => (
++              <li key={r.id} className="rounded-lg border border-[#e2d5bf] bg-white px-3 py-2">
++                <strong>{r.participant}</strong> · {r.testName} · {r.successCount} of {r.taskCount} tasks succeeded · {fmtMs(r.totalDurationMs)}
++                · consent {r.consentRecorded ? 'recorded' : 'not recorded'} · {fmtWhen(r.createdAt)}
++                <span className="block text-[#7a6a52]">{r.tasks.map((t: Rec) => `${t.prompt}: ${t.success ? 'succeeded' : 'did not succeed'} (${fmtMs(t.durationMs)}, ${t.clickCount} click(s))`).join(' · ')}</span>
++                <ArmDelete label={`Delete run by ${r.participant}`} consequence="Delete this recorded run and clips cut from it?"
++                  onConfirm={() => act('deleteRun', { runId: r.id }, 'Run deleted with its clips.')} />
++              </li>
++            ))}
++          </ul>
++        ) : <Empty>No recorded runs yet — completion stays blank, never estimated.</Empty>}
++      </Section>
++      <ClipsPanel board={board} busy={busy} act={act} />
++      <AnalysisPanel busy={busy} act={act} />
++    </div>
++  );
++}
++function RunRecorder({ test, busy, act }: { test: Rec; busy: boolean; act: Act }) {
++  const [participant, setParticipant] = useState('');
++  const [consent, setConsent] = useState(false);
++  const [rows, setRows] = useState<Rec[]>(test.tasks.map((t: Rec) => ({ taskId: t.id, success: false, durationSec: '', clicks: '' })));
++  const setRow = (i: number, key: string, value: string | boolean) =>
++    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
++  return (
++    <Section title={`Record a run — ${test.name}`} sub="Pseudonym only. Consent must be recorded; the server refuses a run logged without it.">
++      <div className="grid gap-3 sm:grid-cols-2">
++        <Lbl label="Participant pseudonym"><input aria-label="Run participant pseudonym" className={inputCls} placeholder="e.g. P1" value={participant} onChange={(e) => setParticipant(e.target.value)} /></Lbl>
++        <label className="flex min-h-11 items-end gap-2 pb-1 text-sm font-medium">
++          <input type="checkbox" aria-label="Consent recorded for this run" className="h-5 w-5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
++          Consent recorded
++        </label>
++      </div>
++      <div className="mt-3 space-y-2">
++        {test.tasks.map((task: Rec, i: number) => (
++          <div key={task.id} className="grid items-end gap-2 rounded-lg border border-[#e2d5bf] bg-white p-3 sm:grid-cols-[1fr_auto_140px_120px]">
++            <p className="text-sm font-medium">{i + 1}. {task.prompt}</p>
++            <label className="flex min-h-11 items-center gap-2 text-sm">
++              <input type="checkbox" aria-label={`${task.prompt} succeeded`} className="h-5 w-5" checked={!!rows[i]?.success} onChange={(e) => setRow(i, 'success', e.target.checked)} />
++              Succeeded
++            </label>
++            <Lbl label="Seconds"><input aria-label={`${task.prompt} seconds`} className={inputCls} inputMode="numeric" value={rows[i]?.durationSec || ''} onChange={(e) => setRow(i, 'durationSec', e.target.value)} /></Lbl>
++            <Lbl label="Clicks"><input aria-label={`${task.prompt} clicks`} className={inputCls} inputMode="numeric" value={rows[i]?.clicks || ''} onChange={(e) => setRow(i, 'clicks', e.target.value)} /></Lbl>
++          </div>
++        ))}
++      </div>
++      <div className="mt-3">
++        <Primary disabled={busy} onClick={async () => {
++          const r = await act('recordRun', {
++            testId: test.id, participant: participant || 'Anonymous', consentRecorded: consent,
++            tasks: rows.map((row) => ({
++              taskId: row.taskId, success: !!row.success,
++              durationMs: Math.max(0, Number(row.durationSec) || 0) * 1000,
++              events: Array.from({ length: Math.min(200, Math.max(0, Math.round(Number(row.clicks) || 0))) }, (_, k) => ({ t: k, kind: 'click', x: 0, y: 0 })),
++            })),
++          }, 'Recorded run logged — completion now includes it.');
++          if (r) { setParticipant(''); setConsent(false); }
++        }}><ClipboardList className="h-4 w-4" aria-hidden /> Log recorded run</Primary>
++        {!consent ? <span className="ml-3 text-sm text-[#7a6a52]">Tick “Consent recorded” first.</span> : null}
++      </div>
++    </Section>
++  );
++}
++function ClipsPanel({ board, busy, act }: { board: Board; busy: boolean; act: Act }) {
++  const [runId, setRunId] = useState('');
++  const [label, setLabel] = useState('');
++  const [startSec, setStartSec] = useState('0');
++  const [endSec, setEndSec] = useState('5');
++  const [shareUrl, setShareUrl] = useState('');
++  const [reelName, setReelName] = useState('');
++  const [picked, setPicked] = useState<string[]>([]);
++  const effectiveRun = runId || board.runs[0]?.id || '';
++  return (
++    <Section title="Highlight clips & reels" sub="A clip is a labelled time range cut from a recorded run — the server refuses clips against runs you do not own. Share links are shown once here and never exported.">
++      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
++        <Lbl label="Recorded run">
++          <select aria-label="Clip source run" className={inputCls} value={effectiveRun} onChange={(e) => setRunId(e.target.value)}>
++            {board.runs.map((r) => <option key={r.id} value={r.id}>{r.participant} · {r.testName}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Clip label"><input aria-label="Clip label" className={inputCls} placeholder="e.g. TEST stalled on search" value={label} onChange={(e) => setLabel(e.target.value)} /></Lbl>
++        <Lbl label="Start seconds"><input aria-label="Clip start seconds" className={inputCls} inputMode="numeric" value={startSec} onChange={(e) => setStartSec(e.target.value)} /></Lbl>
++        <Lbl label="End seconds"><input aria-label="Clip end seconds" className={inputCls} inputMode="numeric" value={endSec} onChange={(e) => setEndSec(e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3 flex flex-wrap items-center gap-3">
++        <Primary disabled={busy || !effectiveRun || !label.trim()} onClick={async () => {
++          const r = await act('createClip', { runId: effectiveRun, label, startMs: Math.max(0, Number(startSec) || 0) * 1000, endMs: Math.max(0, Number(endSec) || 0) * 1000 }, 'Clip cut from the recorded run.');
++          if (r?.shareUrl) setShareUrl(r.shareUrl);
++        }}><Plus className="h-4 w-4" aria-hidden /> Cut clip</Primary>
++        {shareUrl ? <p className="text-sm">Share link (anyone with it can view this clip label/range): <code className="rounded bg-[#faf6ef] px-1">{shareUrl}</code></p> : null}
++      </div>
++      {board.clips.length ? (
++        <ul className="mt-3 space-y-2 text-sm">
++          {board.clips.map((c) => (
++            <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e2d5bf] bg-white px-3 py-2">
++              <label className="flex min-h-11 items-center gap-2">
++                <input type="checkbox" aria-label={`Include clip ${c.label} in reel`} className="h-5 w-5" checked={picked.includes(c.id)}
++                  onChange={(e) => setPicked((p) => e.target.checked ? [...p, c.id] : p.filter((id) => id !== c.id))} />
++                <span><strong>{c.label}</strong> · {fmtMs(c.durationMs)} · {c.sentiment}</span>
++              </label>
++              <ArmDelete label={`Delete clip ${c.label}`} consequence="Delete this clip? Reels already built keep their copy."
++                onConfirm={() => act('deleteClip', { clipId: c.id }, 'Clip deleted.')} />
++            </li>
++          ))}
++        </ul>
++      ) : <p className="mt-3"><Empty>No clips yet.</Empty></p>}
++      <div className="mt-3 flex flex-wrap items-end gap-3">
++        <Lbl label="Reel name"><input aria-label="Reel name" className={inputCls} placeholder="e.g. TEST highlights" value={reelName} onChange={(e) => setReelName(e.target.value)} /></Lbl>
++        <button type="button" className={btnCls} disabled={busy || !picked.length} onClick={async () => {
++          const r = await act('buildReel', { name: reelName || 'Highlight reel', clipIds: picked }, 'Reel built from the selected clips.');
++          if (r?.shareUrl) setShareUrl(r.shareUrl);
++        }}>Build reel from {picked.length} clip(s)</button>
++      </div>
++      {board.reels.length ? (
++        <ul className="mt-3 space-y-2 text-sm">
++          {board.reels.map((r) => (
++            <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e2d5bf] bg-white px-3 py-2">
++              <span><strong>{r.name}</strong> · {r.clipCount} clip(s) · {fmtMs(r.totalDurationMs)}</span>
++              <ArmDelete label={`Delete reel ${r.name}`} consequence="Delete this reel? Its clips stay."
++                onConfirm={() => act('deleteReel', { reelId: r.id }, 'Reel deleted; clips kept.')} />
++            </li>
++          ))}
++        </ul>
++      ) : null}
++    </Section>
++  );
++}
++const HEURISTICS = ['Visibility of system status', 'Match between system and real world', 'User control and freedom', 'Consistency and standards', 'Error prevention', 'Recognition rather than recall', 'Flexibility and efficiency', 'Aesthetic and minimalist design', 'Help users recognize errors', 'Help and documentation'];
++function AnalysisPanel({ busy, act }: { busy: boolean; act: Act }) {
++  const [inputs, setInputs] = useState({ taskSuccessRate: '', avgTimeSeconds: '', errorCount: '', satisfactionScore: '' });
++  const [score, setScore] = useState<Rec | null>(null);
++  const [evals, setEvals] = useState<Rec[]>(HEURISTICS.map(() => ({ score: '', severity: '', finding: '' })));
++  const [heuristic, setHeuristic] = useState<Rec | null>(null);
++  const setEval = (i: number, key: string, value: string) => setEvals((rows) => rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Composite usability score" sub="Four stated inputs, one formula. This is not the System Usability Scale questionnaire; the published SUS average of 68 is context only, not the same instrument.">
++        <div className="grid gap-3 sm:grid-cols-2">
++          {([['taskSuccessRate', 'Task success %'], ['avgTimeSeconds', 'Average seconds'], ['errorCount', 'Errors'], ['satisfactionScore', 'Satisfaction %']] as const).map(([key, label]) => (
++            <Lbl key={key} label={label}>
++              <input aria-label={label} className={inputCls} inputMode="decimal" value={inputs[key]}
++                onChange={(e) => setInputs((s) => ({ ...s, [key]: e.target.value }))} />
++            </Lbl>
++          ))}
++        </div>
++        <div className="mt-3">
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('usabilityScore', { ...inputs }, 'Composite score computed from the stated inputs.');
++            if (r) setScore(r);
++          }}>Compute composite score</Primary>
++        </div>
++        {score ? (
++          <div className="mt-3 rounded-lg bg-[#faf6ef] px-3 py-2 text-sm">
++            <p className="text-xl font-bold">{score.susScore} · grade band {score.grade}</p>
++            <p>{score.formula}</p>
++            <p className="text-[#7a6a52]">{score.basis} {score.benchmark}.</p>
++          </div>
++        ) : <p className="mt-3 text-sm text-[#7a6a52]">Blank fields are refused by name — a cleared field never becomes a fresh-looking zero.</p>}
++      </Section>
++      <Section title="Nielsen heuristic evaluation" sub="Score only what you evaluated. Unevaluated heuristics stay blank and are excluded from the average — never counted as zero.">
++        <div className="space-y-2">
++          {HEURISTICS.map((h, i) => (
++            <div key={h} className="grid items-end gap-2 rounded-lg border border-[#e2d5bf] bg-white p-2 sm:grid-cols-[1fr_110px_110px]">
++              <p className="text-sm">{i + 1}. {h}</p>
++              <Lbl label="Score 0–5"><input aria-label={`${h} score`} className={inputCls} inputMode="decimal" value={evals[i].score} onChange={(e) => setEval(i, 'score', e.target.value)} /></Lbl>
++              <Lbl label="Severity 0–4"><input aria-label={`${h} severity`} className={inputCls} inputMode="decimal" value={evals[i].severity} onChange={(e) => setEval(i, 'severity', e.target.value)} /></Lbl>
++            </div>
++          ))}
++        </div>
++        <div className="mt-3">
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('heuristicEval', { evaluations: evals.map((e) => ({ score: e.score === '' ? undefined : Number(e.score), severity: e.severity === '' ? undefined : Number(e.severity), finding: e.finding })) }, 'Heuristic evaluation computed over evaluated heuristics only.');
++            if (r) setHeuristic(r);
++          }}>Evaluate heuristics</Primary>
++        </div>
++        {heuristic ? (
++          <p className="mt-3 rounded-lg bg-[#faf6ef] px-3 py-2 text-sm">
++            Average <strong>{heuristic.avgScore === null ? 'not computed — nothing evaluated' : heuristic.avgScore}</strong> over {heuristic.evaluated} of {heuristic.total} evaluated · {heuristic.criticalIssues} critical (severity ≥ 4). {heuristic.basis}
++          </p>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++/* ── Heatmaps room ────────────────────────────────────────────────────── */
++function HeatmapsRoom({ board, study, busy, act, onSelect }: { board: Board; study: Rec | null; busy: boolean; act: Act; onSelect: (id: string) => void }) {
++  const [name, setName] = useState('');
++  const [question, setQuestion] = useState('');
++  const [target, setTarget] = useState({ x: '0.6', y: '0.1', w: '0.3', h: '0.3' });
++  const [click, setClick] = useState({ x: '0.7', y: '0.2', durationMs: '2000' });
++  const grid = useMemo(() => {
++    const g = Array.from({ length: 10 }, () => new Array(10).fill(0));
++    for (const c of study?.clicks || []) {
++      g[Math.min(9, Math.floor(c.y * 10))][Math.min(9, Math.floor(c.x * 10))] += 1;
++    }
++    return g;
++  }, [study]);
++  const gridMax = Math.max(0, ...grid.flat());
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="First-click / heatmap studies" sub="Click points are recorded coordinates (0–1). First-click success needs a stated target region and recorded clicks; otherwise it is not computed.">
++          {board.heatmaps.length ? (
++            <div className="space-y-2">
++              {board.heatmaps.map((h) => (
++                <div key={h.id} className={`rounded-lg border bg-white px-3 py-2 text-sm ${study?.id === h.id ? 'border-[#1f7a6d]' : 'border-[#e2d5bf]'}`}>
++                  <button type="button" className="w-full text-left" onClick={() => onSelect(h.id)}>
++                    <strong>{h.name}</strong> · {h.totalClicks} click(s)
++                    <span className="block text-[#7a6a52]">{h.question} · {h.firstClickSuccessRate === null ? 'first-click success not computed yet' : `${h.targetHits} of ${h.totalClicks} in target (${h.firstClickSuccessRate}%)`} · average decision {h.avgDecisionMs === null ? 'not recorded' : `${h.avgDecisionMs}ms`}</span>
++                  </button>
++                  <ArmDelete label={`Delete heatmap study ${h.name}`} consequence={`Delete this study and its ${h.totalClicks} recorded click(s)?`}
++                    onConfirm={() => act('deleteHeatmapStudy', { studyId: h.id }, 'Heatmap study deleted with its clicks.')} />
++                </div>
++              ))}
++            </div>
++          ) : <Empty>No heatmap studies yet.</Empty>}
++          <div className="mt-4 grid gap-3">
++            <Lbl label="New study name"><input aria-label="New heatmap study name" className={inputCls} placeholder="e.g. TEST Where is Billing?" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++            <Lbl label="Question"><input aria-label="Heatmap question" className={inputCls} placeholder="Where would you click to…?" value={question} onChange={(e) => setQuestion(e.target.value)} /></Lbl>
++            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
++              {(['x', 'y', 'w', 'h'] as const).map((k) => (
++                <Lbl key={k} label={`Target ${k} (0–1)`}>
++                  <input aria-label={`Heatmap target ${k}`} className={inputCls} inputMode="decimal" value={target[k]}
++                    onChange={(e) => setTarget((s) => ({ ...s, [k]: e.target.value }))} />
++                </Lbl>
++              ))}
++            </div>
++            <div><Primary disabled={busy || !name.trim()} onClick={async () => {
++              const r = await act('createHeatmapStudy', { name, question, target: { x: Number(target.x), y: Number(target.y), w: Number(target.w), h: Number(target.h) } }, 'Heatmap study created with its stated target region.');
++              if (r?.study?.id) { onSelect(r.study.id); setName(''); setQuestion(''); }
++            }}><Plus className="h-4 w-4" aria-hidden /> Create heatmap study</Primary></div>
++          </div>
++        </Section>
++        <Section title={study ? `Click pad — ${study.name}` : 'Click pad'}
++          sub={study ? 'Click the pad to record a point, or type exact coordinates. The grid below counts recorded clicks only; the dashed box is the stated target.' : 'Select or create a study first.'}>
++          {study ? (
++            <>
++              <button type="button" aria-label="Record a click on the pad" disabled={busy}
++                className="relative block aspect-[4/3] w-full overflow-hidden rounded-xl border-2 border-[#4a3f30] bg-[#fdfaf3]"
++                onClick={async (e) => {
++                  const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
++                  const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
++                  const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
++                  await act('recordClick', { studyId: study.id, x, y, durationMs: Number(click.durationMs) || 0 }, `Click recorded at ${x.toFixed(2)}, ${y.toFixed(2)}.`);
++                }}>
++                {study.target ? (
++                  <span aria-hidden className="absolute border-2 border-dashed" style={{
++                    left: `${study.target.x * 100}%`, top: `${study.target.y * 100}%`,
++                    width: `${study.target.w * 100}%`, height: `${study.target.h * 100}%`, borderColor: TEAL,
++                  }} />
++                ) : null}
++                {(study.clicks || []).map((c: Rec, i: number) => (
++                  <span key={i} aria-hidden className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white"
++                    style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, background: i === 0 ? TEAL : '#c79a2e' }} />
++                ))}
++                <span className="absolute bottom-2 left-2 rounded bg-white/85 px-2 py-1 text-xs text-[#4a3f30]">
++                  {study.totalClicks} recorded click(s){study.target ? ' · dashed = target region' : ' · no target stated'}
++                </span>
++              </button>
++              <div className="mt-3 grid grid-cols-3 gap-2">
++                <Lbl label="Click x (0–1)"><input aria-label="Click x coordinate" className={inputCls} inputMode="decimal" value={click.x} onChange={(e) => setClick((s) => ({ ...s, x: e.target.value }))} /></Lbl>
++                <Lbl label="Click y (0–1)"><input aria-label="Click y coordinate" className={inputCls} inputMode="decimal" value={click.y} onChange={(e) => setClick((s) => ({ ...s, y: e.target.value }))} /></Lbl>
++                <Lbl label="Decision ms"><input aria-label="Click decision milliseconds" className={inputCls} inputMode="numeric" value={click.durationMs} onChange={(e) => setClick((s) => ({ ...s, durationMs: e.target.value }))} /></Lbl>
++              </div>
++              <div className="mt-3">
++                <Primary disabled={busy} onClick={() => act('recordClick', { studyId: study.id, x: Number(click.x), y: Number(click.y), durationMs: Number(click.durationMs) || 0 }, `Click recorded at ${click.x}, ${click.y}.`)}>
++                  <MousePointerClick className="h-4 w-4" aria-hidden /> Record click at coordinates
++                </Primary>
++              </div>
++              <div className="mt-4" aria-label="Click density grid">
++                <p className="mb-2 text-sm font-medium">Click density (10 × 10, counts of recorded clicks)</p>
++                <div className="grid grid-cols-10 gap-0.5">
++                  {grid.flatMap((row, gy) => row.map((n, gx) => (
++                    <div key={`${gy}-${gx}`} title={`${n} click(s)`} className="flex aspect-square items-center justify-center rounded-sm text-[10px]"
++                      style={{ background: n === 0 ? '#f3ead9' : `rgba(31,122,109,${0.25 + 0.75 * (gridMax ? n / gridMax : 0)})`, color: n ? '#fff' : '#cbbfa8' }}>
++                      {n || ''}
++                    </div>
++                  )))}
++                </div>
++              </div>
++            </>
++          ) : <Empty>No study selected.</Empty>}
++        </Section>
++      </div>
++      <PrototypesPanel board={board} busy={busy} act={act} />
++    </div>
++  );
++}
++function PrototypesPanel({ board, busy, act }: { board: Board; busy: boolean; act: Act }) {
++  const [name, setName] = useState('');
++  const [embedUrl, setEmbedUrl] = useState('');
++  const [framesText, setFramesText] = useState('');
++  const [protoId, setProtoId] = useState('');
++  const [frameId, setFrameId] = useState('');
++  const [misclick, setMisclick] = useState(false);
++  const proto = board.prototypes.find((p) => p.id === (protoId || board.prototypes[0]?.id)) || null;
++  return (
++    <Section title="Prototype embeds & interaction analytics"
++      sub="Register a prototype URL and its frames, then record interactions against them. Misclick rate is null until interactions exist. The embed itself is not loaded here — recording is by frame, so no third-party frame runs unasked.">
++      <div className="grid gap-3 sm:grid-cols-3">
++        <Lbl label="Prototype name"><input aria-label="Prototype name" className={inputCls} placeholder="e.g. TEST onboarding prototype" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++        <Lbl label="Embed URL"><input aria-label="Prototype embed URL" className={inputCls} placeholder="https://…" value={embedUrl} onChange={(e) => setEmbedUrl(e.target.value)} /></Lbl>
++        <Lbl label="Frames, one per line"><textarea aria-label="Prototype frames" className={inputCls} rows={2} placeholder={'Welcome\nInvoice'} value={framesText} onChange={(e) => setFramesText(e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3">
++        <Primary disabled={busy || !embedUrl.trim()} onClick={async () => {
++          const r = await act('createPrototype', { name: name || 'Prototype', embedUrl, frames: lines(framesText) }, 'Prototype registered with its stated frames.');
++          if (r?.prototype?.id) { setProtoId(r.prototype.id); setName(''); setEmbedUrl(''); setFramesText(''); }
++        }}><Plus className="h-4 w-4" aria-hidden /> Register prototype</Primary>
++      </div>
++      {board.prototypes.length ? (
++        <div className="mt-4 space-y-3">
++          <div className="grid gap-3 sm:grid-cols-3">
++            <Lbl label="Prototype">
++              <select aria-label="Select prototype" className={inputCls} value={proto?.id || ''} onChange={(e) => { setProtoId(e.target.value); setFrameId(''); }}>
++                {board.prototypes.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.interactionCount} interaction(s)</option>)}
++              </select>
++            </Lbl>
++            <Lbl label="Frame">
++              <select aria-label="Interaction frame" className={inputCls} value={frameId || proto?.frames?.[0]?.id || ''} onChange={(e) => setFrameId(e.target.value)}>
++                {(proto?.frames || []).map((f: Rec) => <option key={f.id} value={f.id}>{f.name}</option>)}
++              </select>
++            </Lbl>
++            <label className="flex min-h-11 items-end gap-2 pb-1 text-sm">
++              <input type="checkbox" aria-label="Interaction was a misclick" className="h-5 w-5" checked={misclick} onChange={(e) => setMisclick(e.target.checked)} />
++              Misclick
++            </label>
++          </div>
++          <div className="flex flex-wrap gap-3">
++            <Primary disabled={busy || !proto || !(frameId || proto?.frames?.[0]?.id)} onClick={() =>
++              act('recordInteraction', { prototypeId: proto.id, frameId: frameId || proto.frames[0].id, kind: 'tap', x: 0.5, y: 0.5, misclick }, 'Interaction recorded against the stated frame.')}>
++              Record interaction
++            </Primary>
++            {proto ? (
++              <ArmDelete label={`Delete prototype ${proto.name}`} consequence={`Delete this prototype and its ${proto.interactionCount} recorded interaction(s)?`}
++                onConfirm={() => act('deletePrototype', { prototypeId: proto.id }, 'Prototype deleted with its interactions.')} />
++            ) : null}
++          </div>
++          {proto ? (
++            <p className="text-sm">{proto.name}: {proto.interactionCount} interaction(s) · {proto.misclicks} misclick(s) · misclick rate {proto.misclickRate === null ? 'not computed yet' : `${proto.misclickRate}%`} · frames: {proto.frames.map((f: Rec) => f.name).join(' → ') || 'none stated'}</p>
++          ) : null}
++        </div>
++      ) : <p className="mt-3"><Empty>No prototypes registered yet.</Empty></p>}
++    </Section>
++  );
++}
++
++/* ── Card sort room ───────────────────────────────────────────────────── */
++function CardSortRoom({ board, study, busy, act, onSelect }: { board: Board; study: Rec | null; busy: boolean; act: Act; onSelect: (id: string) => void }) {
++  const [name, setName] = useState('');
++  const [kind, setKind] = useState('closed');
++  const [cardsText, setCardsText] = useState('');
++  const [catsText, setCatsText] = useState('');
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Card sort studies" sub="Open sorts let participants name groups; closed sorts use your categories. Agreement is the mean top-category share across voted cards — null until submissions exist. Tree testing is not a macro here and is not claimed.">
++        {board.cardSorts.length ? (
++          <div className="space-y-2">
++            {board.cardSorts.map((s) => (
++              <div key={s.id} className={`rounded-lg border bg-white px-3 py-2 text-sm ${study?.id === s.id ? 'border-[#1f7a6d]' : 'border-[#e2d5bf]'}`}>
++                <button type="button" className="w-full text-left" onClick={() => onSelect(s.id)}>
++                  <strong>{s.name}</strong> · {s.kind} · {s.cards.length} card(s) · n={s.submissions} submission(s)
++                  <span className="block text-[#7a6a52]">Agreement {s.overallAgreement === null ? 'not computed yet' : `${s.overallAgreement}%`}</span>
++                </button>
++                <ArmDelete label={`Delete card sort ${s.name}`} consequence={`Delete this study and its ${s.submissions} submission(s)?`}
++                  onConfirm={() => act('deleteCardSort', { studyId: s.id }, 'Card sort deleted with its submissions.')} />
++              </div>
++            ))}
++          </div>
++        ) : <Empty>No card sort studies yet.</Empty>}
++        <div className="mt-4 grid gap-3">
++          <Lbl label="New study name"><input aria-label="New card sort name" className={inputCls} placeholder="e.g. TEST navigation sort" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++          <Lbl label="Kind">
++            <select aria-label="Card sort kind" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>
++              <option value="closed">Closed — fixed categories</option>
++              <option value="open">Open — participants name groups</option>
++            </select>
++          </Lbl>
++          <Lbl label="Cards, one per line"><textarea aria-label="Card sort cards" className={inputCls} rows={3} placeholder={'Invoice\nTeam\nSettings'} value={cardsText} onChange={(e) => setCardsText(e.target.value)} /></Lbl>
++          <Lbl label="Categories, one per line (closed sorts)"><textarea aria-label="Card sort categories" className={inputCls} rows={2} placeholder={'Billing\nAccount'} value={catsText} onChange={(e) => setCatsText(e.target.value)} /></Lbl>
++          <div><Primary disabled={busy || !name.trim() || !lines(cardsText).length} onClick={async () => {
++            const r = await act('createCardSort', { name, kind, cards: lines(cardsText), categories: lines(catsText) }, 'Card sort created. Agreement stays blank until submissions exist.');
++            if (r?.study?.id) { onSelect(r.study.id); setName(''); setCardsText(''); setCatsText(''); }
++          }}><Plus className="h-4 w-4" aria-hidden /> Create card sort</Primary></div>
++        </div>
++      </Section>
++      {study ? <SortSubmitter key={`${study.id}-${study.submissions}`} study={study} busy={busy} act={act} /> : (
++        <Section title="Submit a sort"><Empty>Create or select a card sort first.</Empty></Section>
++      )}
++    </div>
++  );
++}
++function SortSubmitter({ study, busy, act }: { study: Rec; busy: boolean; act: Act }) {
++  const [participant, setParticipant] = useState('');
++  const [placement, setPlacement] = useState<Record<string, string>>({});
++  const categories: string[] = study.categories?.length ? study.categories : ['Group 1', 'Group 2', 'Group 3'];
++  return (
++    <Section title={`Sort — ${study.name}`} sub={`Place every card. n=${study.submissions} submission(s) so far · agreement ${study.overallAgreement === null ? 'not computed yet' : `${study.overallAgreement}%`}.`}>
++      <Lbl label="Participant pseudonym"><input aria-label="Card sort participant pseudonym" className={inputCls} placeholder="e.g. P1" value={participant} onChange={(e) => setParticipant(e.target.value)} /></Lbl>
++      <div className="mt-3 space-y-2">
++        {study.cards.map((card: string) => {
++          const stat = study.cardAgreement.find((c: Rec) => c.card === card);
++          return (
++            <div key={card} className="grid items-end gap-2 rounded-lg border border-[#e2d5bf] bg-white p-3 sm:grid-cols-[1fr_220px]">
++              <p className="text-sm"><strong>{card}</strong>
++                <span className="block text-[#7a6a52]">{stat?.agreement === null || stat?.agreement === undefined
++                  ? 'No votes yet'
++                  : `Top: ${stat.topCategory} · ${stat.agreement}% of ${stat.votes} vote(s)`}</span>
++              </p>
++              <Lbl label="Category">
++                {study.kind === 'closed' ? (
++                  <select aria-label={`Category for ${card}`} className={inputCls} value={placement[card] || ''} onChange={(e) => setPlacement((p) => ({ ...p, [card]: e.target.value }))}>
++                    <option value="">Choose…</option>
++                    {categories.map((c) => <option key={c} value={c}>{c}</option>)}
++                  </select>
++                ) : (
++                  <input aria-label={`Category for ${card}`} className={inputCls} placeholder="Name the group" value={placement[card] || ''} onChange={(e) => setPlacement((p) => ({ ...p, [card]: e.target.value }))} />
++                )}
++              </Lbl>
++            </div>
++          );
++        })}
++      </div>
++      <div className="mt-3">
++        <Primary disabled={busy || study.cards.some((c: string) => !placement[c])} onClick={async () => {
++          const groups = categories.concat(Object.values(placement)).filter((v, i, a) => a.indexOf(v) === i)
++            .map((category) => ({ category, cards: study.cards.filter((c: string) => placement[c] === category) }))
++            .filter((g) => g.cards.length);
++          const r = await act('submitCardSort', { studyId: study.id, participant: participant || 'Anonymous', groups }, 'Sort submitted — agreement now includes it.');
++          if (r) { setParticipant(''); setPlacement({}); }
++        }}><Layers className="h-4 w-4" aria-hidden /> Submit sort</Primary>
++      </div>
++      {study.popularCategories?.length ? (
++        <p className="mt-3 text-sm text-[#7a6a52]">Popular categories: {study.popularCategories.map((c: Rec) => `${c.category} (${c.uses} use(s))`).join(' · ')}</p>
++      ) : null}
++    </Section>
++  );
++}
++
++/* ── Surveys room ─────────────────────────────────────────────────────── */
++function SurveysRoom({ board, survey, busy, act, onSelect }: { board: Board; survey: Rec | null; busy: boolean; act: Act; onSelect: (id: string) => void }) {
++  const [name, setName] = useState('');
++  const [template, setTemplate] = useState('nps');
++  const [customPrompt, setCustomPrompt] = useState('');
++  const [results, setResults] = useState<Rec | null>(null);
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Surveys" sub="NPS = (promoters − detractors) ÷ scored responses × 100, computed from stored responses with promoters/passives/detractors and n shown. CSAT averages in-range 1–5 answers only.">
++        {board.surveys.length ? (
++          <div className="space-y-2">
++            {board.surveys.map((s) => (
++              <div key={s.id} className={`rounded-lg border bg-white px-3 py-2 text-sm ${survey?.id === s.id ? 'border-[#1f7a6d]' : 'border-[#e2d5bf]'}`}>
++                <button type="button" className="w-full text-left" onClick={() => { onSelect(s.id); setResults(null); }}>
++                  <strong>{s.name}</strong> · {s.responseCount} response(s)
++                  <span className="block text-[#7a6a52]">
++                    {s.nps ? `NPS ${s.nps.score === null ? 'not computed' : s.nps.score} (P ${s.nps.promoters} · Pa ${s.nps.passives} · D ${s.nps.detractors} · n=${s.nps.n}) ` : ''}
++                    {s.csat ? `CSAT ${s.csat.avg === null ? 'not computed' : `${s.csat.avg}/5`} (n=${s.csat.n})` : ''}
++                  </span>
++                </button>
++                <ArmDelete label={`Delete survey ${s.name}`} consequence={`Delete this survey and its ${s.responseCount} response(s)?`}
++                  onConfirm={() => act('deleteSurvey', { surveyId: s.id }, 'Survey deleted with its responses.')} />
++              </div>
++            ))}
++          </div>
++        ) : <Empty>No surveys yet.</Empty>}
++        <div className="mt-4 grid gap-3">
++          <Lbl label="New survey name"><input aria-label="New survey name" className={inputCls} placeholder="e.g. TEST post-task survey" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
++          <Lbl label="Template">
++            <select aria-label="Survey template" className={inputCls} value={template} onChange={(e) => setTemplate(e.target.value)}>
++              <option value="nps">NPS — recommend 0–10 + reason</option>
++              <option value="csat">CSAT — satisfaction 1–5 + improve</option>
++              <option value="ces">CES — effort rating + detail</option>
++              <option value="custom">Custom single question</option>
++            </select>
++          </Lbl>
++          {template === 'custom' ? (
++            <Lbl label="Question"><input aria-label="Custom survey question" className={inputCls} value={customPrompt} onChange={(e) => setCustomPrompt(e.target.value)} /></Lbl>
++          ) : null}
++          <div><Primary disabled={busy || !name.trim() || (template === 'custom' && !customPrompt.trim())} onClick={async () => {
++            const input = template === 'custom'
++              ? { name, questions: [{ kind: 'text', prompt: customPrompt }] }
++              : { name, template };
++            const r = await act('createSurvey', input, 'Survey created. Scores stay blank until responses are stored.');
++            if (r?.survey?.id) { onSelect(r.survey.id); setName(''); setCustomPrompt(''); }
++          }}><Plus className="h-4 w-4" aria-hidden /> Create survey</Primary></div>
++          <p className="text-sm text-[#7a6a52]">Branching rules exist in the substrate (surveyNext) but are not surfaced in this board; questions here are answered in order and every answer is stored against its question.</p>
++        </div>
++      </Section>
++      {survey ? (
++        <SurveyResponder key={`${survey.id}-${survey.responseCount}`} survey={survey} busy={busy} act={act}
++          results={results} setResults={setResults} />
++      ) : <Section title="Respond"><Empty>Create or select a survey first.</Empty></Section>}
++    </div>
++  );
++}
++function SurveyResponder({ survey, busy, act, results, setResults }: {
++  survey: Rec; busy: boolean; act: Act; results: Rec | null; setResults: (r: Rec | null) => void;
++}) {
++  const [respondent, setRespondent] = useState('');
++  const [answers, setAnswers] = useState<Record<string, string>>({});
++  return (
++    <Section title={`Respond — ${survey.name}`} sub={`${survey.responseCount} response(s) stored. Respondent is a pseudonym; answers store against each question.`}>
++      <Lbl label="Respondent pseudonym"><input aria-label="Survey respondent pseudonym" className={inputCls} placeholder="e.g. P1" value={respondent} onChange={(e) => setRespondent(e.target.value)} /></Lbl>
++      <div className="mt-3 space-y-3">
++        {survey.questions.map((q: Rec) => (
++          <div key={q.id} className="rounded-lg border border-[#e2d5bf] bg-white p-3">
++            <p className="text-sm font-medium">{q.prompt} <span className="font-normal text-[#7a6a52]">({q.kind})</span></p>
++            {q.kind === 'nps' ? (
++              <Lbl label="Score 0–10"><input aria-label={`${q.prompt} answer`} className={inputCls} inputMode="numeric" placeholder="0–10" value={answers[q.id] || ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} /></Lbl>
++            ) : q.kind === 'csat' ? (
++              <Lbl label="Satisfaction 1–5">
++                <select aria-label={`${q.prompt} answer`} className={inputCls} value={answers[q.id] || ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}>
++                  <option value="">Choose…</option>
++                  {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v} / 5</option>)}
++                </select>
++              </Lbl>
++            ) : q.kind === 'rating' || q.kind === 'single' ? (
++              <Lbl label="Answer">
++                <select aria-label={`${q.prompt} answer`} className={inputCls} value={answers[q.id] || ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}>
++                  <option value="">Choose…</option>
++                  {(q.options || []).map((o: string, i: number) => <option key={o} value={q.kind === 'rating' ? i + 1 : o}>{o}</option>)}
++                </select>
++              </Lbl>
++            ) : (
++              <Lbl label="Answer"><input aria-label={`${q.prompt} answer`} className={inputCls} value={answers[q.id] || ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} /></Lbl>
++            )}
++          </div>
++        ))}
++      </div>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <Primary disabled={busy} onClick={async () => {
++          const payload: Rec = {};
++          for (const q of survey.questions) {
++            const v = answers[q.id];
++            if (v === undefined || v === '') continue;
++            payload[q.id] = ['nps', 'csat', 'rating'].includes(q.kind) ? Number(v) : v;
++          }
++          const r = await act('submitSurveyResponse', { surveyId: survey.id, respondent: respondent || 'Anonymous', answers: payload }, 'Response stored — scores recompute from stored responses.');
++          if (r) { setRespondent(''); setAnswers({}); setResults(null); }
++        }}><Check className="h-4 w-4" aria-hidden /> Submit response</Primary>
++        <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++          const r = await act('surveyResults', { surveyId: survey.id }, 'Survey results computed from stored responses.');
++          if (r) setResults(r);
++        }}>Show per-question results</button>
++      </div>
++      {results ? (
++        <div className="mt-4 space-y-2 text-sm">
++          <p className="font-medium">{results.responseCount} response(s)</p>
++          {results.perQuestion.map((q: Rec) => (
++            <div key={q.questionId} className="rounded-lg bg-[#faf6ef] px-3 py-2">
++              <strong>{q.prompt}</strong> · answered {q.answered}
++              {q.kind === 'nps' ? <span className="block">NPS {q.nps === null ? 'not computed — no scored responses' : q.nps} · Promoters {q.promoters} · Passives {q.passives} · Detractors {q.detractors} · n={q.scored}</span> : null}
++              {(q.kind === 'csat' || q.kind === 'rating') ? <span className="block">Average {q.avgScore === null ? 'not computed' : q.avgScore} · satisfied {q.satisfactionPct === null ? 'not computed' : `${q.satisfactionPct}%`} · scored n={q.scored} of {q.answered} answered (out-of-range answers excluded)</span> : null}
++              {q.distribution ? <span className="block">{q.distribution.map((d: Rec) => `${d.option}: ${d.count}`).join(' · ') || 'No answers yet'}</span> : null}
++              {q.samples ? <span className="block text-[#7a6a52]">{q.samples.length ? q.samples.map((s: string) => `“${s}”`).join(' · ') : 'No text answers yet'}</span> : null}
++            </div>
++          ))}
++        </div>
++      ) : null}
++    </Section>
++  );
++}
++
++/* ── Personas room ────────────────────────────────────────────────────── */
++function PersonasRoom({ board, persona, busy, act, onSelect }: { board: Board; persona: Rec | null; busy: boolean; act: Act; onSelect: (id: string) => void }) {
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Persona profiles" sub="Built profiles, never real participants. Completeness counts stated fields; missing fields stay blank and are named.">
++          {board.personas.length ? (
++            <div className="space-y-2">
++              {board.personas.map((p) => (
++                <div key={p.id} className={`rounded-lg border bg-white px-3 py-2 text-sm ${persona?.id === p.id ? 'border-[#1f7a6d]' : 'border-[#e2d5bf]'}`}>
++                  <button type="button" className="w-full text-left" onClick={() => onSelect(p.id)}>
++                    <strong>{p.name}</strong>{p.occupation ? ` — ${p.occupation}` : ''}{p.ageRange ? ` · ${p.ageRange}` : ''}
++                    <span className="block text-[#7a6a52]">{p.label} · completeness {p.completeness}%{p.missingFields.length ? ` · missing ${p.missingFields.join(', ')}` : ''}</span>
++                    <span className="block text-[#7a6a52]">{p.sourceBasis}</span>
++                    {p.goals.length ? <span className="block">Goals: {p.goals.join('; ')}</span> : null}
++                    {p.frustrations.length ? <span className="block">Frustrations: {p.frustrations.join('; ')}</span> : null}
++                  </button>
++                  <ArmDelete label={`Delete persona ${p.name}`} consequence="Delete this built profile? Recorded sessions and panel participants are untouched."
++                    onConfirm={() => act('persona-delete', { personaId: p.id }, 'Persona profile deleted.')} />
++                </div>
++              ))}
++            </div>
++          ) : <Empty>No persona profiles yet. Build one from recorded sessions and state that basis — do not present it as a real person.</Empty>}
++        </Section>
++        <PersonaEditor key={persona?.id || 'new-persona'} persona={persona} busy={busy} act={act} onSaved={onSelect} />
++      </div>
++      <PanelPanel board={board} busy={busy} act={act} />
++    </div>
++  );
++}
++function PersonaEditor({ persona, busy, act, onSaved }: { persona: Rec | null; busy: boolean; act: Act; onSaved: (id: string) => void }) {
++  const [form, setForm] = useState({
++    name: persona?.name || '', ageRange: persona?.ageRange || '', occupation: persona?.occupation || '',
++    context: persona?.context || '', goals: (persona?.goals || []).join('\n'),
++    frustrations: (persona?.frustrations || []).join('\n'), behaviors: (persona?.behaviors || []).join('\n'),
++    quote: persona?.quote || '', sourceBasis: persona?.sourceBasis || '',
++  });
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  return (
++    <Section title={persona ? `Edit profile — ${persona.name}` : 'Build a persona profile'}
++      sub="State the basis (for example, built from N recorded sessions). Anything you leave blank stays blank — no age, occupation, or quote is invented.">
++      <div className="grid gap-3 sm:grid-cols-2">
++        <Lbl label="Profile name"><input aria-label="Persona profile name" className={inputCls} placeholder="e.g. TEST Maya profile" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++        <Lbl label="Age range (optional)"><input aria-label="Persona age range" className={inputCls} placeholder="Leave blank if not evidenced" value={form.ageRange} onChange={(e) => set('ageRange', e.target.value)} /></Lbl>
++        <Lbl label="Occupation (optional)"><input aria-label="Persona occupation" className={inputCls} value={form.occupation} onChange={(e) => set('occupation', e.target.value)} /></Lbl>
++        <Lbl label="Context"><input aria-label="Persona context" className={inputCls} placeholder="e.g. Using the app for the first time" value={form.context} onChange={(e) => set('context', e.target.value)} /></Lbl>
++        <Lbl label="Goals, one per line"><textarea aria-label="Persona goals" className={inputCls} rows={2} value={form.goals} onChange={(e) => set('goals', e.target.value)} /></Lbl>
++        <Lbl label="Frustrations, one per line"><textarea aria-label="Persona frustrations" className={inputCls} rows={2} value={form.frustrations} onChange={(e) => set('frustrations', e.target.value)} /></Lbl>
++        <Lbl label="Behaviors, one per line"><textarea aria-label="Persona behaviors" className={inputCls} rows={2} value={form.behaviors} onChange={(e) => set('behaviors', e.target.value)} /></Lbl>
++        <Lbl label="Quote (only if recorded)"><input aria-label="Persona quote" className={inputCls} placeholder="Leave blank unless a participant said it" value={form.quote} onChange={(e) => set('quote', e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3">
++        <Lbl label="Source basis"><input aria-label="Persona source basis" className={inputCls} placeholder="e.g. Built from 2 recorded TEST sessions; not a real participant" value={form.sourceBasis} onChange={(e) => set('sourceBasis', e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3">
++        <Primary disabled={busy || !form.name.trim()} onClick={async () => {
++          const r = await act('persona-save', {
++            id: persona?.id, name: form.name, ageRange: form.ageRange, occupation: form.occupation,
++            context: form.context, goals: lines(form.goals), frustrations: lines(form.frustrations),
++            behaviors: lines(form.behaviors), quote: form.quote, sourceBasis: form.sourceBasis,
++          }, 'Built profile saved — labelled as a profile, not a participant.');
++          if (r?.persona?.id) onSaved(r.persona.id);
++        }}><UserRound className="h-4 w-4" aria-hidden /> {persona ? 'Save profile' : 'Save built profile'}</Primary>
++      </div>
++    </Section>
++  );
++}
++function PanelPanel({ board, busy, act }: { board: Board; busy: boolean; act: Act }) {
++  const [form, setForm] = useState({ name: '', email: '', device: '', role: '', tags: '', retentionDays: '' });
++  const [consent, setConsent] = useState(false);
++  const [screen, setScreen] = useState({ attribute: 'device', op: 'eq', value: 'mobile' });
++  const [screenResult, setScreenResult] = useState<Rec | null>(null);
++  const [picked, setPicked] = useState<string[]>([]);
++  const [studyName, setStudyName] = useState('');
++  const [armInvite, setArmInvite] = useState(false);
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++  return (
++    <Section title="Participant panel"
++      sub={`${counts.participants} participant(s) = Available ${counts.byParticipantStatus.available} + Invited ${counts.byParticipantStatus.invited} + Invite not sent ${counts.byParticipantStatus.invite_not_sent} · consent recorded for ${counts.consentRecorded} of ${counts.participants}. Names/emails show only here, in your own panel.`}>
++      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++        <Lbl label="Participant name"><input aria-label="Participant name" className={inputCls} placeholder="e.g. TEST Participant One" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++        <Lbl label="Email (for invites)"><input aria-label="Participant email" className={inputCls} placeholder="Leave blank if none" value={form.email} onChange={(e) => set('email', e.target.value)} /></Lbl>
++        <Lbl label="Device attribute"><input aria-label="Participant device" className={inputCls} placeholder="e.g. mobile" value={form.device} onChange={(e) => set('device', e.target.value)} /></Lbl>
++        <Lbl label="Role attribute"><input aria-label="Participant role" className={inputCls} placeholder="e.g. freelancer" value={form.role} onChange={(e) => set('role', e.target.value)} /></Lbl>
++        <Lbl label="Tags, comma separated"><input aria-label="Participant tags" className={inputCls} value={form.tags} onChange={(e) => set('tags', e.target.value)} /></Lbl>
++        <Lbl label="Retention days (optional)"><input aria-label="Participant retention days" className={inputCls} inputMode="numeric" placeholder="Only if you will honour it" value={form.retentionDays} onChange={(e) => set('retentionDays', e.target.value)} /></Lbl>
++      </div>
++      <div className="mt-3 flex flex-wrap items-center gap-4">
++        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
++          <input type="checkbox" aria-label="Consent recorded for this participant" className="h-5 w-5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
++          Consent recorded (agreed before recording/invites)
++        </label>
++        <Primary disabled={busy || !form.name.trim()} onClick={async () => {
++          const attributes: Rec = {};
++          if (form.device.trim()) attributes.device = form.device.trim();
++          if (form.role.trim()) attributes.role = form.role.trim();
++          const r = await act('addParticipant', {
++            name: form.name, email: form.email, attributes, consentRecorded: consent,
++            tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
++            retentionDays: form.retentionDays === '' ? undefined : Number(form.retentionDays),
++          }, consent ? 'Participant added with consent recorded.' : 'Participant added without consent recorded — invites and sessions stay blocked for them.');
++          if (r) { setForm({ name: '', email: '', device: '', role: '', tags: '', retentionDays: '' }); setConsent(false); }
++        }}><Plus className="h-4 w-4" aria-hidden /> Add participant</Primary>
++      </div>
++      {board.panel.length ? (
++        <ul className="mt-4 space-y-2 text-sm">
++          {board.panel.map((p) => (
++            <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e2d5bf] bg-white px-3 py-2">
++              <label className="flex min-h-11 items-center gap-2">
++                <input type="checkbox" aria-label={`Select participant ${p.name} for invite`} className="h-5 w-5" checked={picked.includes(p.id)}
++                  onChange={(e) => setPicked((ids) => e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />
++                <span><strong>{p.name}</strong>{p.email ? ` · ${p.email}` : ' · no email'} · status {p.status.replace(/_/g, ' ')}
++                  · consent {p.consentRecorded ? 'recorded' : 'not recorded'}
++                  {p.attributes?.device ? ` · device ${p.attributes.device}` : ''}{p.attributes?.role ? ` · role ${p.attributes.role}` : ''}
++                  {p.retentionDays ? ` · retention ${p.retentionDays} day(s) as recorded` : ''}
++                  {p.lastInviteError ? ` · last invite: ${p.lastInviteError.replace(/_/g, ' ')}` : ''}</span>
++              </label>
++              <ArmDelete label={`Delete participant ${p.name}`} consequence="Delete this panel participant? Recorded sessions under pseudonyms stay."
++                onConfirm={() => act('deleteParticipant', { participantId: p.id }, 'Participant deleted from the panel.')} />
++            </li>
++          ))}
++        </ul>
++      ) : <p className="mt-4"><Empty>No panel participants yet.</Empty></p>}
++      <div className="mt-4 grid gap-4 xl:grid-cols-2">
++        <div className="rounded-lg bg-[#faf6ef] p-3">
++          <h4 className="text-sm font-semibold">Screener</h4>
++          <div className="mt-2 grid grid-cols-3 gap-2">
++            <Lbl label="Attribute"><input aria-label="Screener attribute" className={inputCls} value={screen.attribute} onChange={(e) => setScreen((s) => ({ ...s, attribute: e.target.value }))} /></Lbl>
++            <Lbl label="Operator">
++              <select aria-label="Screener operator" className={inputCls} value={screen.op} onChange={(e) => setScreen((s) => ({ ...s, op: e.target.value }))}>
++                <option value="eq">equals</option><option value="neq">not equals</option>
++                <option value="gte">at least</option><option value="lte">at most</option>
++              </select>
++            </Lbl>
++            <Lbl label="Value"><input aria-label="Screener value" className={inputCls} value={screen.value} onChange={(e) => setScreen((s) => ({ ...s, value: e.target.value }))} /></Lbl>
++          </div>
++          <button type="button" className={`${btnCls} mt-3`} disabled={busy} onClick={async () => {
++            const r = await act('screenPanel', { rules: [{ attribute: screen.attribute, op: screen.op, value: screen.value }] }, 'Screener run against your panel attributes.');
++            if (r) setScreenResult(r);
++          }}>Screen panel</button>
++          {screenResult ? (
++            <p className="mt-2 text-sm">{screenResult.matchCount} of {screenResult.totalPanel} qualify
++              {screenResult.qualifyRate === null ? ' (rate not computed — empty panel)' : ` (${screenResult.qualifyRate}%)`}
++              {screenResult.matched?.length ? `: ${screenResult.matched.map((p: Rec) => p.name).join(', ')}` : ''}</p>
++          ) : null}
++        </div>
++        <div className="rounded-lg bg-[#faf6ef] p-3">
++          <h4 className="text-sm font-semibold">Invite selected participants</h4>
++          <p className="mt-1 text-sm text-[#7a6a52]">An invite counts only when an email actually sends from your linked Gmail. No email or no consent recorded means nothing sends and the reason is recorded. This is an external send — confirm before it fires.</p>
++          <Lbl label="Study name"><input aria-label="Invite study name" className={inputCls} placeholder="e.g. TEST invoice study" value={studyName} onChange={(e) => setStudyName(e.target.value)} /></Lbl>
++          {!armInvite ? (
++            <button type="button" className={`${btnCls} mt-3`} disabled={busy || !picked.length} onClick={() => setArmInvite(true)}>
++              Invite {picked.length} selected…
++            </button>
++          ) : (
++            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
++              <span className="font-medium text-[#7a271a]">Send invite email to {picked.length} selected participant(s) who have email + consent recorded?</span>
++              <Primary disabled={busy} onClick={async () => {
++                const r = await act('inviteParticipants', { participantIds: picked, studyName }, 'Invite attempt finished — only actually-sent emails count as invited.');
++                if (r) setArmInvite(false);
++              }}>Confirm send invites</Primary>
++              <button type="button" className={btnCls} onClick={() => setArmInvite(false)}>Cancel</button>
++            </div>
++          )}
++        </div>
++      </div>
++    </Section>
++  );
++}
++
++/* ── Board shell ──────────────────────────────────────────────────────── */
++export default function StoryboardBoard({ room, onRoomChange }: { room: Room; onRoomChange: (room: Room) => void }) {
++  const [board, setBoard] = useState<Board | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [ids, setIds] = useState<Record<string, string>>({});
++  const load = useCallback(async () => {
++    try {
++      const result = await run('storyboard-board');
++      setBoard(result as Board);
++      setError('');
++    } catch (e) {
++      setError(cleanError((e as Error).message));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++  const act: Act = useCallback(async (action, input, success) => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result.note || success);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++  const pick = (key: string, rows: Rec[] | undefined) =>
++    (rows || []).find((r) => r.id === ids[key]) || (rows || [])[0] || null;
++  const goRoom = (target: Room, id?: string) => {
++    if (id) {
++      const key = target === 'tests' ? 'test' : target === 'heatmaps' ? 'heatmap'
++        : target === 'cardsort' ? 'sort' : target === 'surveys' ? 'survey' : 'persona';
++      setIds((s) => ({ ...s, [key]: id }));
++    }
++    onRoomChange(target);
++  };
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#faf6ef] p-4 text-[#2b2620]">
++        {error ? (
++          <div className="rounded-xl border border-[#e2d5bf] bg-[#fffdf8] p-4">
++            <p className="font-medium">Storyboard could not load — no studies, sessions, or scores are shown rather than invented.</p>
++            <p className="mt-1 text-sm text-[#7a6a52]">{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className="text-sm text-[#7a6a52]">Loading storyboard…</p>}
++      </div>
++    );
++  }
++  const journey = pick('journey', board.journeys);
++  return (
++    <div className="min-h-full bg-[#faf6ef] p-3 text-[#2b2620] sm:p-4">
++      <nav aria-label="Experience rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#2b2620] bg-[#2b2620] text-white' : 'border-[#d8cbb8] bg-[#fffdf8] text-[#4a3f30] hover:bg-[#f3ead9]'}`}
++            onClick={() => onRoomChange(id)}>
++            {label}
++          </button>
++        ))}
++      </nav>
++      <p className="mt-3 rounded-xl border border-[#e2d5bf] bg-[#fffdf8] px-4 py-3 text-sm">
++        <strong>Journey Storyboard.</strong> The emotion line is drawn only from recorded sessions — a draft journey shows no line.
++        Every percentage carries its n. Personas are built profiles, never real participants.
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-xl bg-[#eef5f2] px-4 py-3 text-sm text-[#14554b]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2" onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'journey' ? (
++          <JourneyRoom board={board} journey={journey} busy={busy} act={act}
++            onSelectJourney={(id) => setIds((s) => ({ ...s, journey: id }))} goRoom={goRoom} />
++        ) : null}
++        {room === 'tests' ? (
++          <TestsRoom board={board} test={pick('test', board.tests)} busy={busy} act={act}
++            onSelect={(id) => setIds((s) => ({ ...s, test: id }))} />
++        ) : null}
++        {room === 'heatmaps' ? (
++          <HeatmapsRoom board={board} study={pick('heatmap', board.heatmaps)} busy={busy} act={act}
++            onSelect={(id) => setIds((s) => ({ ...s, heatmap: id }))} />
++        ) : null}
++        {room === 'cardsort' ? (
++          <CardSortRoom board={board} study={pick('sort', board.cardSorts)} busy={busy} act={act}
++            onSelect={(id) => setIds((s) => ({ ...s, sort: id }))} />
++        ) : null}
++        {room === 'surveys' ? (
++          <SurveysRoom board={board} survey={pick('survey', board.surveys)} busy={busy} act={act}
++            onSelect={(id) => setIds((s) => ({ ...s, survey: id }))} />
++        ) : null}
++        {room === 'personas' ? (
++          <PersonasRoom board={board} persona={pick('persona', board.personas)} busy={busy} act={act}
++            onSelect={(id) => setIds((s) => ({ ...s, persona: id }))} />
++        ) : null}
++      </div>
++      <footer className="mt-4 rounded-xl border border-[#e2d5bf] bg-[#fffdf8] p-4 text-sm text-[#4a3f30]">
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/app-maker">App Maker prototype</Link> ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs findings</Link> ·{' '}
++          <Link className="underline" href="/lenses/messages">Messages participants</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files recordings</Link> — link-only, not counted as transfers.
++          Export below downloads the board JSON; import dedupes by record id and never overwrites. The export includes participant contact details you recorded — handle it as personal data.
++        </p>
++        <p className="mt-2 text-[#7a6a52]">
++          Older Experience panels (career portfolio, design-system atlas, previous research suite) are unmounted, not deleted; their records are preserved.
++          Survey branching (surveyNext) and public clip/reel share pages are not surfaced here beyond the share link shown when a clip or reel is cut.
++          Tree testing has no macro in this substrate and is not claimed. Invites send only through your linked Gmail, only to participants with email and consent recorded, and only after you confirm.
++        </p>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++            try {
++              const result = await run('storyboard-export');
++              const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++              const url = URL.createObjectURL(blob);
++              const a = document.createElement('a');
++              a.href = url; a.download = 'concord-experience-storyboard.json'; a.click();
++              URL.revokeObjectURL(url);
++              setNotice('Export downloaded: journeys with consent-recorded sessions, built profiles, studies, responses, panel, clips/reels without share tokens. It includes participant contact details — handle as personal data.');
++            } catch (e) { setNotice(cleanError((e as Error).message)); }
++          }}><Download className="h-4 w-4" aria-hidden /> Export storyboard JSON</button>
++          <label className={`${btnCls} cursor-pointer`}>
++            <Upload className="h-4 w-4" aria-hidden /> Import storyboard JSON
++            <input type="file" accept="application/json" aria-label="Import storyboard export file" className="sr-only"
++              onChange={async (e) => {
++                const file = e.target.files?.[0];
++                e.target.value = '';
++                if (!file) return;
++                try {
++                  const payload = JSON.parse(await file.text());
++                  await act('storyboard-import', { payload }, 'Import finished — deduped by record id, nothing overwritten.');
++                } catch {
++                  setNotice('Import refused: that file is not a storyboard export JSON.');
++                }
++              }} />
++          </label>
++        </div>
++      </footer>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/experience-storyboard.test.tsx b/concord-frontend/tests/experience-storyboard.test.tsx
+new file mode 100644
+index 0000000000..d8164e8046
+--- /dev/null
++++ b/concord-frontend/tests/experience-storyboard.test.tsx
+@@ -0,0 +1,114 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, waitFor, act } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
++    <a href={href} className={className}>{children}</a>
++  ),
++}));
++
++import StoryboardBoard from '@/components/experience/StoryboardBoard';
++
++const emptyBoard = {
++  basis: 'Every percentage carries its n. Stage satisfaction and the emotion line are drawn only from recorded sessions with consent recorded — a draft journey shows no emotion line.',
++  counts: { studies: 0, byKind: { tests: 0, heatmaps: 0, cardSorts: 0, surveys: 0 }, journeys: 0, personas: 0,
++    participants: 0, byParticipantStatus: { available: 0, invited: 0, invite_not_sent: 0, other: 0 },
++    consentRecorded: 0, runs: 0, responses: 0, clips: 0, reels: 0, prototypes: 0, journeySessions: 0 },
++  journeys: [], personas: [], tests: [], runs: [], heatmaps: [], cardSorts: [], surveys: [],
++  panel: [], clips: [], reels: [], prototypes: [],
++};
++const journey = {
++  id: 'j1', name: 'TEST onboarding', description: 'New users', sessionCount: 2, completedSessions: 1, consentSessions: 2,
++  stages: [
++    { id: 's1', name: 'Discover', touchpoint: 'App store', pain: 'Hard to see fit', opportunity: 'Plain first screen' },
++    { id: 's2', name: 'Get stuck', touchpoint: 'Search', pain: 'No plain-word results', opportunity: 'Synonyms' },
++    { id: 's3', name: 'Succeed', touchpoint: 'Confirmation', pain: '', opportunity: 'Share progress' },
++  ],
++  stageStats: [
++    { stageId: 's1', stageName: 'Discover', rated: 2, reached: 2, stalled: 0, notReached: 0, meanSatisfaction: 4.5 },
++    { stageId: 's2', stageName: 'Get stuck', rated: 2, reached: 2, stalled: 2, notReached: 0, meanSatisfaction: 2.5 },
++    { stageId: 's3', stageName: 'Succeed', rated: 1, reached: 1, stalled: 0, notReached: 1, meanSatisfaction: 5 },
++  ],
++  nextStep: { stageId: 's2', stageName: 'Get stuck', stalled: 2, sessions: 2, reason: '2 of 2 recorded sessions stalled there' },
++  sessions: [], basis: 'Stage satisfaction and the emotion line come from 2 recorded session(s).',
++};
++const populatedBoard = {
++  ...emptyBoard,
++  counts: { ...emptyBoard.counts, studies: 4, byKind: { tests: 1, heatmaps: 1, cardSorts: 1, surveys: 1 },
++    journeys: 1, personas: 1, participants: 2,
++    byParticipantStatus: { available: 2, invited: 0, invite_not_sent: 0, other: 0 }, consentRecorded: 1,
++    runs: 2, responses: 4, journeySessions: 2 },
++  journeys: [journey],
++  tests: [{ id: 't1', name: 'TEST Find invoice', tasks: [{ id: 'a', prompt: 'Find invoice' }], completedRuns: 2,
++    fullyCompletedRuns: 1, taskSuccess: { success: 3, total: 4, pct: 75 }, medianDurationMs: 102000,
++    durationRangeMs: { min: 84000, max: 120000 } }],
++  heatmaps: [{ id: 'h1', name: 'TEST Billing click', question: 'Where is Billing?', totalClicks: 2,
++    targetHits: 1, firstClickSuccessRate: 50, avgDecisionMs: 3000, target: { x: 0.6, y: 0.1, w: 0.3, h: 0.3 }, clicks: [] }],
++  cardSorts: [{ id: 'c1', name: 'TEST sort', kind: 'closed', cards: ['Invoice'], categories: ['Billing'],
++    submissions: 2, overallAgreement: 75, cardAgreement: [{ card: 'Invoice', topCategory: 'Billing', votes: 2, agreement: 100 }],
++    popularCategories: [{ category: 'Billing', uses: 2 }] }],
++  surveys: [{ id: 'sv1', name: 'TEST survey', questions: [], responseCount: 4,
++    nps: { score: 25, promoters: 2, passives: 1, detractors: 1, n: 4 }, csat: null }],
++  personas: [{ id: 'p1', name: 'TEST Maya profile', occupation: 'Freelancer', ageRange: '', context: '',
++    goals: ['Pay invoices quickly'], frustrations: ['Unclear labels'], behaviors: [], quote: '',
++    sourceBasis: 'Built from 2 recorded TEST sessions; not a real participant',
++    label: 'Built profile — not a real participant', completeness: 67, missingFields: ['ageRange', 'context'] }],
++  panel: [],
++};
++function boardResult(board: unknown) {
++  return Promise.resolve({ data: { ok: true, result: board } });
++}
++beforeEach(() => lensRun.mockReset());
++
++describe('Experience Journey Storyboard board', () => {
++  it('rooms once, aggregates reconcile, stage means and next step from recorded sessions, sole coral action', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<StoryboardBoard room="journey" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/4 studies = Tests 1 \+ Heatmaps 1 \+ Card sorts 1 \+ Surveys 1/)).toBeInTheDocument());
++    for (const label of ['Journey', 'Tests', 'Heatmaps', 'Card sort', 'Surveys', 'Personas']) {
++      expect(view!.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(view!.getByText(/2 participants = Available 2 \+ Invited 0 \+ Invite not sent 0/)).toBeInTheDocument();
++    expect(view!.getByText(/Consent recorded for 1 of 2 panel participants/)).toBeInTheDocument();
++    expect(view!.getAllByText(/4\.5 \/ 5 · n=2/).length).toBeGreaterThanOrEqual(2); // panel and curve read the same mean
++    expect(view!.getAllByText(/2\.5 \/ 5 · n=2/).length).toBeGreaterThanOrEqual(2);
++    expect(view!.getByText(/Based on 2 recorded sessions/)).toBeInTheDocument();
++    expect(view!.getByText(/2 of 2 recorded sessions stalled there/)).toBeInTheDocument();
++    expect(view!.getByText(/1 of 2 completed every task/)).toBeInTheDocument();
++    expect(view!.getByText(/Promoters 2 · Passives 1 · Detractors 1 · n=4/)).toBeInTheDocument();
++    expect(view!.getByText(/Built profile — not a real participant/)).toBeInTheDocument();
++    const openSessions = view!.getByRole('button', { name: /Open sessions/ });
++    expect((openSessions as HTMLElement).style.background).toContain('rgb(228, 87, 46)');
++    expect(view!.queryByText(/Last edited 2h ago|128 participants|24 studies|Maya — new freelancer, 26/)).toBeNull();
++  });
++
++  it('empty board is honest: no studies, sessions, emotion line, or scores invented', async () => {
++    lensRun.mockImplementation(() => boardResult(emptyBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<StoryboardBoard room="journey" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/0 studies = Tests 0/)).toBeInTheDocument());
++    expect(view!.getByText(/No journey storyboard yet/)).toBeInTheDocument();
++    expect(view!.getByText(/draft journey shows no line/i)).toBeInTheDocument();
++    expect(view!.getByText(/No studies yet/)).toBeInTheDocument();
++    expect(view!.queryByText(/74%|SUS 78|NPS 38|42 recorded sessions/)).toBeNull();
++  });
++
++  it('tests, surveys, and personas rooms name consent, n, and built-profile boundaries', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<StoryboardBoard room="tests" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Composite usability score/)).toBeInTheDocument());
++    expect(view!.getByText(/not the System Usability Scale questionnaire/)).toBeInTheDocument();
++    expect(view!.getByText(/Unevaluated heuristics stay blank/)).toBeInTheDocument();
++    await act(async () => { view!.rerender(<StoryboardBoard room="surveys" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/NPS = \(promoters − detractors\)/)).toBeInTheDocument());
++    await act(async () => { view!.rerender(<StoryboardBoard room="personas" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Participant panel/)).toBeInTheDocument());
++    expect(view!.getByText(/An invite counts only when an email actually sends/)).toBeInTheDocument();
++    expect(view!.getByText(/link-only, not counted as transfers/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/experience.md b/docs/lens-dossiers/experience.md
+new file mode 100644
+index 0000000000..f5f8ed2279
+--- /dev/null
++++ b/docs/lens-dossiers/experience.md
+@@ -0,0 +1,25 @@
++# Experience — Journey Storyboard
++
++## 1. Identity
++Approved look "Journey Storyboard" (Ramaj 2026-12-22 18:14 ET): warm off-white paper storyboard wall, ink sketch frames, coral sole action colour, teal/mustard data accents. Signature: "The emotion line is drawn only from recorded sessions — a draft journey shows no line." Distinct from Sim Tanks & Pipes (no slate bench, glass tanks, pipes, cyan).
++
++## 2. Rooms
++Journey · Tests · Heatmaps · Card sort · Surveys · Personas, once. Journey is the dashboard: studies aggregate (Tests + Heatmaps + Card sorts + Surveys, one counting rule) with search, participants aggregate by status with consent counts, storyboard stage panels (touchpoint, satisfaction mean with n, stalled/not-reached, pain/opportunity), teal emotion curve from the same stage means, next-step bar, right-rail evidence summaries, journey editor, consent-gated session recorder and log. Tests: usability tests, recorded runs, clips/reels, composite score, heuristic evaluation. Heatmaps: first-click studies with target region, click pad, density grid, prototype register/interactions. Card sort: open/closed sorts with agreement. Surveys: NPS/CSAT/CES/custom templates, responses, per-question results. Personas: built profiles plus participant panel, screener, and arm/confirm invites.
++
++## 3. Substrate
++Server domain `server/domains/experience.js`, per-user collections: journeys (stages + consent-recorded sessions), personas (built profiles), tests/runs, heatmap studies/clicks, card sorts/submissions, surveys/responses, participant panel, clips/reels, prototypes/interactions. New macros: `journey-save`, `journey-session`, `journey-delete`, `persona-save`, `persona-delete`, `storyboard-board` aggregate, `storyboard-export`, `storyboard-import`. Wired existing macros: createTest/listTests/recordRun/listRuns/deleteTest/deleteRun, createHeatmapStudy/recordClick/heatmapResults/deleteHeatmapStudy, createCardSort/submitCardSort/cardSortResults/deleteCardSort, surveyTemplates/createSurvey/listSurveys/submitSurveyResponse/surveyResults/deleteSurvey, addParticipant/listPanel/screenPanel/inviteParticipants/deleteParticipant, createClip/listClips/buildReel/listReels/deleteClip/deleteReel, createPrototype/listPrototypes/recordInteraction/prototypeAnalytics/deletePrototype, and artifact calculators journeyMap/usabilityScore/heuristicEval/personaBuilder with missing-as-null honesty.
++
++## 4. Honesty boundaries
++Every percentage carries its n; empty evidence is null/not computed, never 0 or a default (stage satisfaction, success rate, first-click rate, agreement, NPS/CSAT, qualify rate, misclick rate, heuristic average over evaluated only). Draft journey is frames only: no satisfaction, emotion line, or next step until recorded sessions exist. Sessions and runs require consent recorded (explicit false refused; legacy omitted consent stored as not recorded and counted). Participant pseudonyms in session/run logs; names/emails only in the owner's panel list, never aggregate views. Per-stage rated/stalled/not-reached states drop-off basis without distinguishing not-asked. NPS computes from stored responses with promoters/passives/detractors; CSAT averages in-range answers only and names scored vs answered. Composite usability score is not the SUS questionnaire — formula and benchmark-context basis printed, grade follows displayed score. Personas are built profiles with source basis and missing fields named; no invented age/occupation/quote. Invites count only when email actually sends from the operator's linked Gmail, only with email + consent recorded, after arm/confirm; no-email/no-consent reasons recorded. Retention only as recorded per participant; no blanket deletion claim. Clips cut only from the owner's recorded runs; share tokens never exported, regenerated on import.
++
++## 5. Ecosystem
++App Maker prototype, Docs findings, Messages participants, and Files recordings are link-only in the footer and labelled not counted as transfers. Verified file path is export/import JSON (`concord-experience-storyboard`): journeys with sessions, built profiles, studies, responses, panel, clips/reels without share tokens, prototypes, with provenance warning that participant contact details are personal data. Import dedupes by record id, never overwrites, skips records whose linked test/survey/run is missing with reasons named, refuses wrong kind.
++
++## 6. Held and unsurfaced
++Held for later PR: manifest/Home entry and concept binary (no shared menu/top bar/Home/manifest/shared-hook changes; no new font; money off). Unsurfaced, named on-board: survey branching `surveyNext` (questions answer in order here); public clip/reel share pages beyond the link shown when cut; tree testing (no macro in substrate, not claimed); career-portfolio and design-system-atlas panels unmounted, records preserved, their macros outside this domain untouched. Prototype embed is registered/recorded by frame, not loaded in-board. Sessions/runs/clips are operator-logged records and time ranges, not captured video.
++
++## 7. Proof
++Pins-first honesty suite `server/tests/experience-storyboard-honesty.test.js` (10 tests: empty reconciliation, draft-no-line, consent gate, stage means/drop-off/next-step, persona completeness/no defaults, missing-as-null calculators, composite instrument basis, NPS/CSAT from responses, run completion/median, heatmap/card-sort null-then-computed, consent/status/invite-no-send, export/import dedupe/token strip/isolation). Server suite 69/69 across storyboard honesty + domain parity + full-build + SUS required/scale + depth behavior (heuristic average and invite-consent expectations updated to the honest behaviour). Frontend component suite `tests/experience-storyboard.test.tsx` 3/3. Exact-final live walk, one TEST account: empty honest → draft frames only → session without consent refused → two recorded sessions means/n/drop-off/next-step/sole coral → test + two runs completion/median → clip/reel → composite 80/A basis → heuristic evaluated-only → heatmap 1 of 2 target → prototype misclick → card sort agreement 75% n=2 → survey NPS 25 from 4 responses → persona 83% missing ageRange → panel consent 1 of 2, screener 1 of 2, invite sends nothing with reasons → export content-verified → import deduped → dashboard aggregates → fresh-load true-390 every room overflow 0. Screenshots, side-by-side, critique in `~/workspace/experience-build/` outside the repo. ESLint touched files 0 errors; full typecheck not claimed.
++
++## 8. Product Standard classification
++Stand-alone UX-research product for someone who never heard of Concord: storyboard a journey, log consent-recorded sessions, run tests/heatmaps/card sorts/surveys, build labelled persona profiles, manage a consent-aware panel, export with provenance. Classification: **Not ready** — local held build only; readiness requires a later push choice after Home/stack clears, Ramaj merge/deploy, and an independent live second walk on desktop plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/experience-handoff.md b/docs/lens-handoffs/experience-handoff.md
+new file mode 100644
+index 0000000000..e54990498b
+--- /dev/null
++++ b/docs/lens-handoffs/experience-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Experience · Journey Storyboard (`redesign/experience`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Experience
++- GitHub branch: `redesign/experience` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `1db546fd937ebf1503c81c1964747686d8b546a4`
++- Base main: `d6f8dc82fb52a978a675f23c28a0e4f521a25281`
++- Approved look: `~/workspace/lens-redesign/experience/APPROVED-LOOK.md`
++- Concept picture: `concept-storyboard.webp` in `~/workspace/lens-redesign/experience/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/experience-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/experience/page.tsx` (M)
++- `concord-frontend/components/experience/StoryboardBoard.tsx` (A)
++- `concord-frontend/tests/experience-storyboard.test.tsx` (A)
++- `docs/lens-dossiers/experience.md` (A)
++- `server/domains/experience.js` (M)
++- `server/tests/depth/experience-behavior.test.js` (M)
++- `server/tests/experience-domain-parity.test.js` (M)
++- `server/tests/experience-storyboard-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/experience-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Experience — Journey Storyboard (Tier 3) DONE local
++- Branch `local/experience-held-20261224`, head `1db546fd937ebf1503c81c1964747686d8b546a4`, base/main `d6f8dc82fb52a978a675f23c28a0e4f521a25281` (main moved during build: PR #3385 threads/docs archive, no Experience files in the move; commit `7ff3d434e` on `640e4779a` cherry-picked clean onto latest main, full relevant tests + exact-final walk rerun on new base). Local only, no push/PR/merge/deploy.
++- 8 files: `server/domains/experience.js` (+journey-save/session/delete, persona-save/delete, storyboard-board aggregate, storyboard-export/import; consent gates on sessions/runs/invites; missing-as-null honesty across journeyMap/heuristicEval/listTests/heatmap/cardSort/surveyResults/screenPanel/prototypeAnalytics; personaBuilder invented defaults removed; composite score instrument basis + grade follows displayed score), `server/tests/experience-storyboard-honesty.test.js` (10 pins), updated depth/parity expectations (heuristic evaluated-only average, benchmark wording, invite consent), `components/experience/StoryboardBoard.tsx`, experience page thin shell (career portfolio/design-system atlas/old research suite unmounted, records preserved), `tests/experience-storyboard.test.tsx` (3), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off.
++- Approved Journey Storyboard Ramaj 2026-12-22 18:14 ET. Rooms Journey · Tests · Heatmaps · Card sort · Surveys · Personas once; warm paper, ink sketch frames, sole coral primary, teal emotion curve, signature "The emotion line is drawn only from recorded sessions — a draft journey shows no line." Concept inventions not reproduced: top-bar label/avatar/bell/last-edited/duplicate search, +19-more count contradiction, panel-vs-curve satisfaction disagreement and unexplained n drop, NPS 38 arithmetic, garbled axis, selected-vs-next-step disagreement, coral data line, invented persona, blanket consent/90-day deletion claims, SUS label on a composite score.
++- Depth/honesty: one counting rule studies=Tests+Heatmaps+Card sorts+Surveys, participants=Available+Invited+Invite-not-sent; every percentage with n, empty evidence null never 0/default; draft journey frames only, stage mean/rated/stalled/not-reached from consent-recorded sessions only, panel and curve same mean, next step most stalls else lowest recorded mean and selection agrees or says why not; pseudonyms in logs, names/emails only in owner panel; test completion/task success/median/range from recorded runs; clips only from owned runs, share tokens never exported/regenerated on import; composite formula + not-SUS basis, heuristic evaluated-only; heatmap target hits/grid, prototype frames/misclick null-before-evidence; card-sort agreement mean top-share over voted cards; NPS from stored responses with P/Pa/D/n, CSAT in-range scored-vs-answered; personas built profiles with source basis/completeness/missing named; panel screener qualify rate, invites arm/confirm and count only on actual Gmail send with email+consent, no-send reasons recorded; export provenance warns participant contact details are personal data, import dedupe/never overwrite/linked-record skips named/wrong-kind refused; owner isolation pinned.
++- Ecosystem: App Maker/Docs/Messages/Files link-only labelled, not counted; export/import JSON verified file path.
++- Proof exact-final on cherry-picked head/base: populated TEST walk **22/22** `story50948479`, errors=[] — empty honest rooms once → draft frames only/no line → session without consent refused → two recorded sessions means 4.5/3.5/3.5/2.5/5 with n, Succeed not-reached 1, next step Get stuck 2 of 2, sole coral → test two runs 1 of 2 complete, task 3 of 4 (75%), median 1m42s → clip share link + reel → composite 80/A not-SUS basis → heuristic avg 3 over 2 of 10, 2 critical → heatmap 1 of 2 in target (50%) + grid → prototype misclick 100% → card sort agreement 75% n=2 → survey NPS 25 (P2/Pa1/D1/n4) from stored responses → persona 83% missing ageRange → panel consent 1 of 2, screener 1 of 2 (50%), invite confirm sends nothing (consent-not-recorded + no-email reasons) → export verified (1 journey/2 sessions, 1 persona, 1 test/2 runs, 1 heatmap, 1 sort, 1 survey/4 responses, 2 panel, 1 clip, no shareToken) → import deduped → dashboard aggregates 4 studies/2 participants/evidence rail/next step → fresh-load true-390 new context every room overflow 0, mobile screenshot inspected → zero page errors. Earlier walk failures were notice-before-reload synchronization (run/sort/participant entries) plus composite grade rounding; product fixes: evidence-keyed recorders, notice after board reload, grade from displayed score; exact-final rerun above.
++- Tests on new base: server **69/69**, 20 suites (storyboard honesty, domain parity, full-build, SUS required/scale, depth behavior); frontend **3/3** new board suite; ESLint touched 0 errors/1 warning (set-state-in-effect load pattern); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; stage panels wrap two-across at 1440 (not five-across render), schematic sketch frames, emotion curve below fold on short viewports; sessions/runs/clips operator-logged records/time ranges, no captured video/playback; prototype embed registered/recorded by frame, not loaded in-board; survey branching surveyNext unsurfaced named, tree testing no macro not claimed; invite live-send not walked (no-send paths proved, send only via operator Gmail after confirm); career portfolio/design-system atlas unmounted preserved. Evidence `~/workspace/experience-build/` screenshots 00 side-by-side + 01–10 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk-final.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **33 of 50 done, 17 remaining**. Next: **History**. Quality checkpoint 7 due after Observe, before Telecom.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Experience: Journey Storyboard (held redesign, money off)`
++
++Body outline:
++- One app: Experience redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/experience.js b/server/domains/experience.js
+index 5ec24fb78a..037384f30c 100644
+--- a/server/domains/experience.js
++++ b/server/domains/experience.js
+@@ -29,10 +29,15 @@ export default function registerExperienceActions(registerLensAction) {
+   registerLensAction("experience", "journeyMap", (ctx, artifact, _params) => {
+     const stages = artifact.data?.stages || [];
+     if (stages.length === 0) return { ok: true, result: { message: "Add journey stages with touchpoints and emotions." } };
+-    const mapped = stages.map((s, i) => ({ stage: s.name || `Stage ${i + 1}`, touchpoints: s.touchpoints || [], emotion: s.emotion || "neutral", painPoints: s.painPoints || [], opportunities: s.opportunities || [], satisfactionScore: parseInt(s.satisfaction) || 50 }));
+-    const avgSatisfaction = Math.round(mapped.reduce((sum, s) => sum + s.satisfactionScore, 0) / mapped.length);
+-    const lowestPoint = [...mapped].sort((a, b) => a.satisfactionScore - b.satisfactionScore)[0];
+-    return { ok: true, result: { stages: mapped, totalStages: mapped.length, avgSatisfaction, lowestPoint: lowestPoint?.stage, totalPainPoints: mapped.reduce((s, m) => s + m.painPoints.length, 0), totalOpportunities: mapped.reduce((s, m) => s + m.opportunities.length, 0) } };
++    const mapped = stages.map((s, i) => {
++      const raw = s.satisfaction;
++      const recorded = raw !== undefined && raw !== null && String(raw).trim() !== "" && Number.isFinite(Number(raw));
++      return { stage: s.name || `Stage ${i + 1}`, touchpoints: s.touchpoints || [], emotion: s.emotion || null, painPoints: s.painPoints || [], opportunities: s.opportunities || [], satisfactionScore: recorded ? Number(raw) : null };
++    });
++    const recordedStages = mapped.filter(m => m.satisfactionScore !== null);
++    const avgSatisfaction = recordedStages.length ? Math.round(recordedStages.reduce((sum, m) => sum + m.satisfactionScore, 0) / recordedStages.length) : null;
++    const lowestPoint = recordedStages.length ? [...recordedStages].sort((a, b) => a.satisfactionScore - b.satisfactionScore)[0] : null;
++    return { ok: true, result: { stages: mapped, totalStages: mapped.length, recordedStages: recordedStages.length, avgSatisfaction, lowestPoint: lowestPoint?.stage || null, totalPainPoints: mapped.reduce((s, m) => s + m.painPoints.length, 0), totalOpportunities: mapped.reduce((s, m) => s + m.opportunities.length, 0), basis: "Average and lowest stage use recorded satisfaction only; a stage without a recorded score is null, never a default. A draft journey shows no emotion line." } };
+   });
+   registerLensAction("experience", "usabilityScore", (ctx, artifact, _params) => {
+     const data = artifact.data || {};
+@@ -70,19 +75,23 @@ export default function registerExperienceActions(registerLensAction) {
+       errors: Math.round(errorTerm * 0.25 * 10) / 10,
+       satisfaction: Math.round(satisfaction * 0.25 * 10) / 10,
+     };
+-    const sus = Math.round(taskSuccess * 0.25 + timeTerm * 0.25 + errorTerm * 0.25 + satisfaction * 0.25);
+-    return { ok: true, result: { taskSuccessRate: taskSuccess, avgTimeSeconds: timeOnTask, errorCount: errors, satisfactionScore: satisfaction, susScore: Math.min(100, sus), grade: sus >= 80 ? "A" : sus >= 68 ? "B" : sus >= 50 ? "C" : "D", benchmark: "Industry average SUS score is 68", components, formula: "score = 0.25 × (task success % + max(0, 100 − avg seconds ÷ 2) + max(0, 100 − 10 × errors) + satisfaction %)" } };
++    const sus = Math.min(100, Math.round(taskSuccess * 0.25 + timeTerm * 0.25 + errorTerm * 0.25 + satisfaction * 0.25));
++    return { ok: true, result: { taskSuccessRate: taskSuccess, avgTimeSeconds: timeOnTask, errorCount: errors, satisfactionScore: satisfaction, susScore: sus, grade: sus >= 80 ? "A" : sus >= 68 ? "B" : sus >= 50 ? "C" : "D", benchmark: "Published SUS average is 68, shown for context only", basis: "Composite usability score from the four stated inputs — not the System Usability Scale questionnaire. The SUS 68 benchmark is context only, not the same instrument, so grade bands are this board's shorthand, not a SUS grade.", components, formula: "score = 0.25 × (task success % + max(0, 100 − avg seconds ÷ 2) + max(0, 100 − 10 × errors) + satisfaction %)" } };
+   });
+   registerLensAction("experience", "heuristicEval", (ctx, artifact, _params) => {
+     const heuristics = ["Visibility of system status", "Match between system and real world", "User control and freedom", "Consistency and standards", "Error prevention", "Recognition rather than recall", "Flexibility and efficiency", "Aesthetic and minimalist design", "Help users recognize errors", "Help and documentation"];
+     const evaluations = artifact.data?.evaluations || [];
+-    const scored = heuristics.map((h, i) => { const ev = evaluations[i] || {}; return { heuristic: h, score: parseInt(ev.score) || 0, severity: parseInt(ev.severity) || 0, notes: ev.notes || "", finding: ev.finding || "" }; });
+-    const avgScore = scored.reduce((s, h) => s + h.score, 0) / scored.length;
+-    return { ok: true, result: { heuristics: scored, avgScore: Math.round(avgScore * 10) / 10, criticalIssues: scored.filter(h => h.severity >= 4).length, evaluated: evaluations.length, total: heuristics.length } };
++    const optNum = (v) => (v === undefined || v === null || String(v).trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
++    const scored = heuristics.map((h, i) => { const ev = evaluations[i] || {}; return { heuristic: h, score: optNum(ev.score), severity: optNum(ev.severity), notes: ev.notes || "", finding: ev.finding || "" }; });
++    const evaluatedRows = scored.filter(h => h.score !== null);
++    const avgScore = evaluatedRows.length ? Math.round((evaluatedRows.reduce((s, h) => s + h.score, 0) / evaluatedRows.length) * 10) / 10 : null;
++    return { ok: true, result: { heuristics: scored, avgScore, criticalIssues: scored.filter(h => h.severity !== null && h.severity >= 4).length, evaluated: evaluatedRows.length, total: heuristics.length, basis: "Average uses evaluated heuristics only; unevaluated heuristics are null, not zero." } };
+   });
+   registerLensAction("experience", "personaBuilder", (ctx, artifact, _params) => {
+     const data = artifact.data || {};
+-    return { ok: true, result: { persona: { name: data.name || artifact.title, age: data.age || "30-40", occupation: data.occupation || "Professional", goals: data.goals || [], frustrations: data.frustrations || [], behaviors: data.behaviors || [], techSavvy: data.techSavvy || "moderate", quote: data.quote || "" }, completeness: Math.round(([data.name, data.age, data.occupation, (data.goals || []).length, (data.frustrations || []).length].filter(Boolean).length / 5) * 100) } };
++    const fields = { name: data.name || artifact.title || "", age: data.age || "", occupation: data.occupation || "", goals: data.goals || [], frustrations: data.frustrations || [] };
++    const missingFields = Object.entries(fields).filter(([, v]) => Array.isArray(v) ? v.length === 0 : !String(v).trim()).map(([k]) => k);
++    return { ok: true, result: { persona: { ...fields, behaviors: data.behaviors || [], techSavvy: data.techSavvy || "", quote: data.quote || "", label: "Built profile — not a real participant" }, completeness: Math.round(((5 - missingFields.length) / 5) * 100), missingFields, basis: "Completeness counts stated fields of name, age, occupation, goals, frustrations. Missing fields stay blank; no age, occupation, or tech level is invented." } };
+   });
+ 
+   // ─────────────────────────────────────────────────────────────────────
+@@ -102,6 +111,8 @@ export default function registerExperienceActions(registerLensAction) {
+     if (!(x.clips instanceof Map)) x.clips = new Map();        // userId -> Array<highlight clip>
+     if (!(x.protos instanceof Map)) x.protos = new Map();      // userId -> Array<prototype embed>
+     if (!(x.reels instanceof Map)) x.reels = new Map();        // userId -> Array<highlight reel>
++    if (!(x.journeys instanceof Map)) x.journeys = new Map();  // userId -> Array<journey storyboard>
++    if (!(x.personas instanceof Map)) x.personas = new Map();  // userId -> Array<built persona profile>
+     return x;
+   }
+   function save() {
+@@ -162,7 +173,7 @@ export default function registerExperienceActions(registerLensAction) {
+           ...t,
+           runCount: tRuns.length,
+           completedRuns: completed.length,
+-          successRate: totalTasks ? Math.round((successes / totalTasks) * 100) : 0,
++          successRate: totalTasks ? Math.round((successes / totalTasks) * 100) : null,
+         };
+       });
+       return { ok: true, result: { tests: withStats, count: withStats.length } };
+@@ -175,6 +186,7 @@ export default function registerExperienceActions(registerLensAction) {
+       const tests = arr(x.tests, uid(ctx));
+       const test = tests.find(t => t.id === params.testId);
+       if (!test) return { ok: false, error: "test not found" };
++      if (params.consentRecorded === false) return { ok: false, error: "consent must be recorded before a session is logged" };
+       // params.tasks: [{ taskId, success, durationMs, events:[{t,kind,x,y,target}] }]
+       const taskResults = test.tasks.map((task) => {
+         const submitted = list(params.tasks).find(tr => tr.taskId === task.id) || {};
+@@ -199,6 +211,7 @@ export default function registerExperienceActions(registerLensAction) {
+         testId: test.id,
+         testName: test.name,
+         participant: clean(params.participant || "Anonymous", 120),
++        consentRecorded: params.consentRecorded === true,
+         status: "completed",
+         tasks: taskResults,
+         totalDurationMs: taskResults.reduce((s, t) => s + t.durationMs, 0),
+@@ -295,7 +308,7 @@ export default function registerExperienceActions(registerLensAction) {
+           grid,
+           gridMax: max,
+           firstClickSuccessRate: study.target && total ? Math.round((hits / total) * 100) : null,
+-          avgDecisionMs: total ? Math.round(totalDuration / total) : 0,
++          avgDecisionMs: total ? Math.round(totalDuration / total) : null,
+           target: study.target,
+         },
+       };
+@@ -376,13 +389,14 @@ export default function registerExperienceActions(registerLensAction) {
+         return {
+           card,
+           topCategory: top ? top[0] : null,
+-          agreement: totalVotes && top ? Math.round((top[1] / totalVotes) * 100) : 0,
++          agreement: totalVotes && top ? Math.round((top[1] / totalVotes) * 100) : null,
+           votes: totalVotes,
+         };
+       });
+-      const overallAgreement = cardAgreement.length
+-        ? Math.round(cardAgreement.reduce((s, c) => s + c.agreement, 0) / cardAgreement.length)
+-        : 0;
++      const votedCards = cardAgreement.filter(c => c.agreement !== null);
++      const overallAgreement = votedCards.length
++        ? Math.round(votedCards.reduce((s, c) => s + c.agreement, 0) / votedCards.length)
++        : null;
+       const popularCategories = Object.entries(catCount)
+         .sort((a, b) => b[1] - a[1])
+         .map(([category, uses]) => ({ category, uses }));
+@@ -531,16 +545,18 @@ export default function registerExperienceActions(registerLensAction) {
+           const scores = vals.map(v => num(v)).filter(v => v >= 0 && v <= 10);
+           const promoters = scores.filter(v => v >= 9).length;
+           const detractors = scores.filter(v => v <= 6).length;
+-          out.nps = scores.length ? Math.round(((promoters - detractors) / scores.length) * 100) : 0;
++          out.nps = scores.length ? Math.round(((promoters - detractors) / scores.length) * 100) : null;
++          out.scored = scores.length;
+           out.promoters = promoters;
+           out.passives = scores.length - promoters - detractors;
+           out.detractors = detractors;
+         } else if (q.kind === "csat" || q.kind === "rating") {
+-          const scores = vals.map(v => num(v)).filter(Number.isFinite);
+-          out.avgScore = scores.length ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 10) / 10 : 0;
+           const top = q.kind === "csat" ? 5 : (q.options.length || 5);
++          const scores = vals.map(v => Number(v)).filter(v => Number.isFinite(v) && v >= 1 && v <= top);
++          out.scored = scores.length;
++          out.avgScore = scores.length ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 10) / 10 : null;
+           const satisfied = scores.filter(v => v >= top - 1).length;
+-          out.satisfactionPct = scores.length ? Math.round((satisfied / scores.length) * 100) : 0;
++          out.satisfactionPct = scores.length ? Math.round((satisfied / scores.length) * 100) : null;
+         } else if (q.kind === "single" || q.kind === "multi") {
+           const tally = {};
+           for (const v of vals) {
+@@ -579,6 +595,9 @@ export default function registerExperienceActions(registerLensAction) {
+         // arbitrary screener attributes, e.g. { age: 34, device: "mobile", role: "designer" }
+         attributes: params.attributes && typeof params.attributes === "object" ? params.attributes : {},
+         tags: list(params.tags).map(t => clean(t, 60)).filter(Boolean),
++        consentRecorded: params.consentRecorded === true,
++        consentNote: clean(params.consentNote, 300),
++        retentionDays: Number.isFinite(Number(params.retentionDays)) && Number(params.retentionDays) > 0 ? Math.round(Number(params.retentionDays)) : null,
+         status: "available",
+         invitedCount: 0,
+         addedAt: Date.now(),
+@@ -633,7 +652,7 @@ export default function registerExperienceActions(registerLensAction) {
+           matched,
+           matchCount: matched.length,
+           totalPanel: panel.length,
+-          qualifyRate: panel.length ? Math.round((matched.length / panel.length) * 100) : 0,
++          qualifyRate: panel.length ? Math.round((matched.length / panel.length) * 100) : null,
+         },
+       };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+@@ -653,6 +672,7 @@ export default function registerExperienceActions(registerLensAction) {
+       const notSent = [];
+       for (const p of targets) {
+         if (!p.email) { p.status = "invite_not_sent"; p.lastInviteError = "no_email"; notSent.push({ id: p.id, name: p.name, reason: "no_email" }); continue; }
++        if (p.consentRecorded !== true) { p.lastInviteError = "consent_not_recorded"; notSent.push({ id: p.id, name: p.name, email: p.email, reason: "consent_not_recorded" }); continue; }
+         try {
+           const mail = {
+             to: p.name ? `${p.name} <${p.email}>` : p.email,
+@@ -896,7 +916,7 @@ export default function registerExperienceActions(registerLensAction) {
+           prototypeId: proto.id,
+           name: proto.name,
+           totalInteractions: totalIx,
+-          misclickRate: totalIx ? Math.round((totalMisclicks / totalIx) * 100) : 0,
++          misclickRate: totalIx ? Math.round((totalMisclicks / totalIx) * 100) : null,
+           funnel,
+           hotspots,
+         },
+@@ -1036,4 +1056,390 @@ export default function registerExperienceActions(registerLensAction) {
+       return { ok: true, result: { deleted: proto.id, removedInteractions: (proto.interactions || []).length } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
++  // ════════════════════════════════════════════════════════════════════
++  // 9. Journey Storyboard board — journeys with consent-gated recorded
++  //    sessions, built persona profiles, one aggregate count basis,
++  //    export/import. Emotion/satisfaction exist only where a recorded
++  //    session rated a stage; a draft journey is frames only.
++  // ════════════════════════════════════════════════════════════════════
++  const median = (vals) => {
++    if (!vals.length) return null;
++    const sorted = [...vals].sort((a, b) => a - b);
++    const mid = Math.floor(sorted.length / 2);
++    return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
++  };
++  const round1 = (v) => Math.round(v * 10) / 10;
++
++  function normalizeStages(rawStages, existing = []) {
++    return list(rawStages).slice(0, 12).map((st, i) => ({
++      id: clean(st.id, 80) || existing[i]?.id || gid("stage"),
++      name: clean(st.name, 120),
++      touchpoint: clean(st.touchpoint, 200),
++      pain: clean(st.pain, 400),
++      opportunity: clean(st.opportunity, 400),
++    })).filter(st => st.name);
++  }
++  function journeyView(journey) {
++    const sessions = list(journey.sessions);
++    const stageStats = journey.stages.map((stage) => {
++      const ratings = sessions.map(sess => list(sess.ratings).find(r => r.stageId === stage.id)).filter(Boolean);
++      const scored = ratings.filter(r => r.satisfaction !== null && r.satisfaction !== undefined);
++      const stalled = ratings.filter(r => r.stalled).length;
++      const reached = ratings.length;
++      return {
++        stageId: stage.id, stageName: stage.name,
++        rated: scored.length, reached, stalled,
++        notReached: sessions.length - reached,
++        meanSatisfaction: scored.length ? round1(scored.reduce((s, r) => s + r.satisfaction, 0) / scored.length) : null,
++      };
++    });
++    let nextStep = null;
++    const stalledStages = stageStats.filter(s => s.stalled > 0).sort((a, b) => b.stalled - a.stalled);
++    if (stalledStages.length) {
++      const top = stalledStages[0];
++      nextStep = { stageId: top.stageId, stageName: top.stageName, stalled: top.stalled, sessions: sessions.length,
++        reason: `${top.stalled} of ${sessions.length} recorded sessions stalled there` };
++    } else {
++      const scored = stageStats.filter(s => s.meanSatisfaction !== null).sort((a, b) => a.meanSatisfaction - b.meanSatisfaction);
++      if (scored.length) {
++        const low = scored[0];
++        nextStep = { stageId: low.stageId, stageName: low.stageName, stalled: 0, sessions: sessions.length,
++          reason: `lowest recorded satisfaction ${low.meanSatisfaction} / 5 (n=${low.rated})` };
++      }
++    }
++    return {
++      id: journey.id, name: journey.name, description: journey.description || "",
++      stages: journey.stages, stageStats, nextStep,
++      sessionCount: sessions.length,
++      completedSessions: sessions.filter(s => s.completed).length,
++      consentSessions: sessions.filter(s => s.consentRecorded === true).length,
++      sessions: sessions.map(sess => ({
++        id: sess.id, participant: sess.participant, consentRecorded: sess.consentRecorded === true,
++        completed: !!sess.completed, durationSec: sess.durationSec ?? null, at: sess.at,
++        ratings: sess.ratings,
++      })),
++      createdAt: journey.createdAt, updatedAt: journey.updatedAt || journey.createdAt,
++      basis: sessions.length
++        ? `Stage satisfaction and the emotion line come from ${sessions.length} recorded session(s); per-stage n states who rated that stage, and not-reached counts sessions with no rating or stall recorded there (drop-off or not asked — the record does not distinguish).`
++        : "Draft journey: frames only. No recorded sessions, so no satisfaction, emotion line, or next step is drawn.",
++    };
++  }
++  function personaView(persona) {
++    const fields = {
++      name: persona.name || "", ageRange: persona.ageRange || "", occupation: persona.occupation || "",
++      context: persona.context || "", goals: list(persona.goals), frustrations: list(persona.frustrations),
++    };
++    const missingFields = Object.entries(fields)
++      .filter(([, v]) => Array.isArray(v) ? v.length === 0 : !String(v).trim()).map(([k]) => k);
++    return {
++      ...persona, ...fields,
++      behaviors: list(persona.behaviors), quote: persona.quote || "",
++      label: "Built profile — not a real participant",
++      completeness: Math.round(((6 - missingFields.length) / 6) * 100),
++      missingFields,
++      basis: "Completeness counts stated fields of name, age range, occupation, context, goals, frustrations. Missing fields stay blank.",
++    };
++  }
++  function testView(test, runs) {
++    const tRuns = runs.filter(r => r.testId === test.id);
++    const completed = tRuns.filter(r => r.status === "completed");
++    const successes = completed.reduce((s, r) => s + list(r.tasks).filter(t => t.success).length, 0);
++    const totalTasks = completed.reduce((s, r) => s + list(r.tasks).length, 0);
++    const durations = completed.map(r => num(r.totalDurationMs)).filter(v => v > 0);
++    return {
++      ...test, runCount: tRuns.length, completedRuns: completed.length,
++      fullyCompletedRuns: completed.filter(r => list(r.tasks).length > 0 && list(r.tasks).every(t => t.success)).length,
++      taskSuccess: { success: successes, total: totalTasks, pct: totalTasks ? Math.round((successes / totalTasks) * 100) : null },
++      successRate: totalTasks ? Math.round((successes / totalTasks) * 100) : null,
++      medianDurationMs: median(durations),
++      durationRangeMs: durations.length ? { min: Math.min(...durations), max: Math.max(...durations) } : null,
++      consentRuns: completed.filter(r => r.consentRecorded === true).length,
++    };
++  }
++  function heatmapView(study) {
++    const clicks = list(study.clicks);
++    let hits = 0;
++    if (study.target) {
++      hits = clicks.filter(c => c.x >= study.target.x && c.x <= study.target.x + study.target.w
++        && c.y >= study.target.y && c.y <= study.target.y + study.target.h).length;
++    }
++    return {
++      id: study.id, name: study.name, question: study.question, imageUrl: study.imageUrl || "",
++      target: study.target || null, totalClicks: clicks.length, targetHits: study.target ? hits : null,
++      firstClickSuccessRate: study.target && clicks.length ? Math.round((hits / clicks.length) * 100) : null,
++      avgDecisionMs: clicks.length ? Math.round(clicks.reduce((s, c) => s + num(c.durationMs), 0) / clicks.length) : null,
++      clicks: clicks.slice(-200), createdAt: study.createdAt,
++    };
++  }
++  function sortView(study) {
++    const subs = list(study.submissions);
++    const cardCat = {};
++    for (const card of study.cards) cardCat[card] = {};
++    const catCount = {};
++    for (const sub of subs) for (const g of list(sub.groups)) {
++      catCount[g.category] = (catCount[g.category] || 0) + 1;
++      for (const card of list(g.cards)) {
++        if (!cardCat[card]) cardCat[card] = {};
++        cardCat[card][g.category] = (cardCat[card][g.category] || 0) + 1;
++      }
++    }
++    const cardAgreement = study.cards.map(card => {
++      const votes = Object.entries(cardCat[card] || {}).sort((a, b) => b[1] - a[1]);
++      const totalVotes = votes.reduce((s, [, v]) => s + v, 0);
++      return { card, topCategory: votes[0]?.[0] || null, votes: totalVotes,
++        agreement: totalVotes && votes[0] ? Math.round((votes[0][1] / totalVotes) * 100) : null };
++    });
++    const voted = cardAgreement.filter(c => c.agreement !== null);
++    return {
++      id: study.id, name: study.name, kind: study.kind, cards: study.cards, categories: study.categories,
++      submissions: subs.length, cardAgreement,
++      overallAgreement: voted.length ? Math.round(voted.reduce((s, c) => s + c.agreement, 0) / voted.length) : null,
++      popularCategories: Object.entries(catCount).sort((a, b) => b[1] - a[1]).map(([category, uses]) => ({ category, uses })),
++      createdAt: study.createdAt,
++    };
++  }
++  function surveyView(survey, responses) {
++    const own = responses.filter(r => r.surveyId === survey.id);
++    let nps = null, csat = null;
++    for (const q of survey.questions) {
++      const vals = own.map(r => r.answers?.[q.id]).filter(v => v !== undefined && v !== null && v !== "");
++      if (q.kind === "nps" && !nps) {
++        const scores = vals.map(Number).filter(v => Number.isFinite(v) && v >= 0 && v <= 10);
++        const promoters = scores.filter(v => v >= 9).length;
++        const detractors = scores.filter(v => v <= 6).length;
++        nps = { score: scores.length ? Math.round(((promoters - detractors) / scores.length) * 100) : null,
++          promoters, passives: scores.length - promoters - detractors, detractors, n: scores.length, prompt: q.prompt };
++      }
++      if (q.kind === "csat" && !csat) {
++        const scores = vals.map(Number).filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
++        csat = { avg: scores.length ? round1(scores.reduce((s, v) => s + v, 0) / scores.length) : null, n: scores.length, prompt: q.prompt };
++      }
++    }
++    return { ...survey, responseCount: own.length, nps, csat };
++  }
++
++  registerLensAction("experience", "journey-save", (ctx, _a, params = {}) => {
++    try {
++      const x = xState(); const u = uid(ctx);
++      const journeys = arr(x.journeys, u);
++      const existing = params.id ? journeys.find(j => j.id === params.id) : null;
++      if (params.id && !existing) return { ok: false, error: "journey not found" };
++      const name = clean(params.name, 160);
++      if (!name) return { ok: false, error: "journey name required" };
++      const stages = normalizeStages(params.stages, existing?.stages || []);
++      if (!stages.length) return { ok: false, error: "at least one named stage required" };
++      if (existing) {
++        existing.name = name;
++        existing.description = clean(params.description, 600);
++        existing.stages = stages;
++        existing.updatedAt = Date.now();
++        save();
++        return { ok: true, result: { journey: journeyView(existing), note: "Journey frames saved. Editing frames records no session and draws no emotion line." } };
++      }
++      const journey = { id: gid("journey"), name, description: clean(params.description, 600),
++        stages, sessions: [], createdAt: Date.now(), updatedAt: Date.now() };
++      journeys.unshift(journey);
++      save();
++      return { ok: true, result: { journey: journeyView(journey), note: "Draft journey saved: frames only until recorded sessions are logged with consent." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "journey-session", (ctx, _a, params = {}) => {
++    try {
++      const x = xState();
++      const journey = arr(x.journeys, uid(ctx)).find(j => j.id === params.journeyId);
++      if (!journey) return { ok: false, error: "journey not found" };
++      if (params.consentRecorded !== true) return { ok: false, error: "consent must be recorded before a session is logged" };
++      const participant = clean(params.participant, 120);
++      if (!participant) return { ok: false, error: "participant pseudonym required — use a label like P1, not a real name" };
++      const stageIds = new Set(journey.stages.map(s => s.id));
++      const ratings = [];
++      for (const r of list(params.ratings)) {
++        if (!stageIds.has(r.stageId)) return { ok: false, error: `rating names a stage not in this journey: ${clean(r.stageId, 80)}` };
++        let satisfaction = null;
++        if (r.satisfaction !== undefined && r.satisfaction !== null && String(r.satisfaction).trim() !== "") {
++          satisfaction = Number(r.satisfaction);
++          if (!Number.isFinite(satisfaction) || satisfaction < 1 || satisfaction > 5) {
++            return { ok: false, error: "stage satisfaction must be from 1 to 5, or blank if not rated" };
++          }
++        }
++        if (satisfaction === null && !r.stalled && !clean(r.note, 400)) continue;
++        ratings.push({ stageId: r.stageId, satisfaction, stalled: !!r.stalled, note: clean(r.note, 400) });
++      }
++      if (!ratings.length) return { ok: false, error: "record at least one stage rating, stall, or note — an empty session draws no line" };
++      const durationSec = params.durationSec === undefined || params.durationSec === null || String(params.durationSec).trim() === ""
++        ? null : Number(params.durationSec);
++      if (durationSec !== null && (!Number.isFinite(durationSec) || durationSec < 0)) return { ok: false, error: "durationSec must be 0 or more" };
++      const session = { id: gid("session"), participant, consentRecorded: true,
++        completed: !!params.completed, durationSec, ratings, at: Date.now() };
++      journey.sessions = list(journey.sessions);
++      journey.sessions.unshift(session);
++      journey.updatedAt = Date.now();
++      save();
++      return { ok: true, result: { session, journey: journeyView(journey) } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "journey-delete", (ctx, _a, params = {}) => {
++    try {
++      const x = xState();
++      const journey = removeFrom(x.journeys, uid(ctx), clean(params.journeyId, 80));
++      if (!journey) return { ok: false, error: "journey not found" };
++      save();
++      return { ok: true, result: { deleted: journey.id, removedSessions: list(journey.sessions).length } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "persona-save", (ctx, _a, params = {}) => {
++    try {
++      const x = xState(); const u = uid(ctx);
++      const personas = arr(x.personas, u);
++      const existing = params.id ? personas.find(p => p.id === params.id) : null;
++      if (params.id && !existing) return { ok: false, error: "persona not found" };
++      const name = clean(params.name, 160);
++      if (!name) return { ok: false, error: "persona profile name required" };
++      const record = {
++        id: existing?.id || gid("persona"), name,
++        ageRange: clean(params.ageRange, 60), occupation: clean(params.occupation, 160),
++        context: clean(params.context, 400),
++        goals: list(params.goals).map(g => clean(g, 300)).filter(Boolean).slice(0, 12),
++        frustrations: list(params.frustrations).map(g => clean(g, 300)).filter(Boolean).slice(0, 12),
++        behaviors: list(params.behaviors).map(g => clean(g, 300)).filter(Boolean).slice(0, 12),
++        quote: clean(params.quote, 400),
++        sourceBasis: clean(params.sourceBasis, 600) || "Operator-built profile; no session basis stated",
++        createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(),
++      };
++      if (existing) Object.assign(existing, record); else personas.unshift(record);
++      save();
++      return { ok: true, result: { persona: personaView(existing || record) } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "persona-delete", (ctx, _a, params = {}) => {
++    try {
++      const x = xState();
++      const persona = removeFrom(x.personas, uid(ctx), clean(params.personaId, 80));
++      if (!persona) return { ok: false, error: "persona not found" };
++      save();
++      return { ok: true, result: { deleted: persona.id } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "storyboard-board", (ctx, _a, _params = {}) => {
++    try {
++      const x = xState(); const u = uid(ctx);
++      const tests = arr(x.tests, u), runs = arr(x.runs, u), heatmaps = arr(x.heatmaps, u);
++      const sorts = arr(x.sorts, u), surveys = arr(x.surveys, u), responses = arr(x.responses, u);
++      const panel = arr(x.panel, u), clips = arr(x.clips, u), reels = arr(x.reels, u);
++      const protos = arr(x.protos, u), journeys = arr(x.journeys, u), personas = arr(x.personas, u);
++      const byParticipantStatus = { available: 0, invited: 0, invite_not_sent: 0, other: 0 };
++      for (const p of panel) {
++        if (Object.prototype.hasOwnProperty.call(byParticipantStatus, p.status)) byParticipantStatus[p.status] += 1;
++        else byParticipantStatus.other += 1;
++      }
++      return { ok: true, result: {
++        basis: "Every percentage carries its n. Stage satisfaction and the emotion line are drawn only from recorded sessions with consent recorded — a draft journey shows no emotion line. Personas are built profiles, never real participants. Participant names and emails appear only in your own panel list, never in aggregate counts.",
++        counts: {
++          studies: tests.length + heatmaps.length + sorts.length + surveys.length,
++          byKind: { tests: tests.length, heatmaps: heatmaps.length, cardSorts: sorts.length, surveys: surveys.length },
++          journeys: journeys.length, personas: personas.length,
++          participants: panel.length, byParticipantStatus,
++          consentRecorded: panel.filter(p => p.consentRecorded === true).length,
++          runs: runs.length, responses: responses.length,
++          clips: clips.length, reels: reels.length, prototypes: protos.length,
++          journeySessions: journeys.reduce((s, j) => s + list(j.sessions).length, 0),
++        },
++        journeys: journeys.map(journeyView),
++        personas: personas.map(personaView),
++        tests: tests.map(t => testView(t, runs)),
++        runs: runs.slice(0, 100).map(r => ({
++          id: r.id, testId: r.testId, testName: r.testName, participant: r.participant,
++          consentRecorded: r.consentRecorded === true, status: r.status,
++          successCount: r.successCount, taskCount: list(r.tasks).length,
++          totalDurationMs: r.totalDurationMs, createdAt: r.createdAt,
++          tasks: list(r.tasks).map(t => ({ taskId: t.taskId, prompt: t.prompt, success: !!t.success,
++            durationMs: t.durationMs, clickCount: t.clickCount ?? list(t.events).filter(e => e.kind === "click").length })),
++        })),
++        heatmaps: heatmaps.map(heatmapView),
++        cardSorts: sorts.map(sortView),
++        surveys: surveys.map(sv => surveyView(sv, responses)),
++        panel: panel.map(p => ({
++          id: p.id, name: p.name, email: p.email || "", attributes: p.attributes || {},
++          tags: list(p.tags), status: p.status, consentRecorded: p.consentRecorded === true,
++          consentNote: p.consentNote || "", retentionDays: p.retentionDays ?? null,
++          invitedCount: p.invitedCount || 0, lastInvitedTo: p.lastInvitedTo || null,
++          lastInviteError: p.lastInviteError || null, addedAt: p.addedAt,
++        })),
++        clips: clips.map(c => ({ id: c.id, runId: c.runId, label: c.label, note: c.note,
++          startMs: c.startMs, endMs: c.endMs, durationMs: c.durationMs, sentiment: c.sentiment, createdAt: c.createdAt })),
++        reels: reels.map(r => ({ id: r.id, name: r.name, clipCount: r.clipCount, totalDurationMs: r.totalDurationMs })),
++        prototypes: protos.map(p => {
++          const ix = list(p.interactions);
++          const misclicks = ix.filter(i => i.misclick).length;
++          return { id: p.id, name: p.name, provider: p.provider, embedUrl: p.embedUrl, frames: p.frames,
++            interactionCount: ix.length, misclicks,
++            misclickRate: ix.length ? Math.round((misclicks / ix.length) * 100) : null, createdAt: p.createdAt };
++        }),
++      } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  const EXPORT_COLLECTIONS = ["journeys", "personas", "tests", "runs", "heatmaps", "sorts", "surveys", "responses", "panel", "clips", "reels", "protos"];
++  registerLensAction("experience", "storyboard-export", (ctx, _a, _params = {}) => {
++    try {
++      const x = xState(); const u = uid(ctx);
++      const records = {};
++      for (const key of EXPORT_COLLECTIONS) {
++        records[key] = arr(x[key], u).map(row => {
++          const copy = JSON.parse(JSON.stringify(row));
++          delete copy.shareToken;
++          if (Array.isArray(copy.clips)) for (const c of copy.clips) delete c.shareToken;
++          return copy;
++        });
++      }
++      return { ok: true, result: {
++        kind: "concord-experience-storyboard", version: 1, exportedAt: new Date().toISOString(),
++        provenance: "Experience Journey Storyboard export: journeys with consent-recorded sessions, built persona profiles (not real participants), tests/runs, heatmaps, card sorts, surveys/responses, participant panel (includes contact details you recorded — handle as personal data), clips/reels without share tokens, and prototypes. Percentages in the board recompute from these records with their n.",
++        records,
++      } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("experience", "storyboard-import", (ctx, _a, params = {}) => {
++    try {
++      const payload = params.payload && typeof params.payload === "object" ? params.payload : params;
++      if (!payload || payload.kind !== "concord-experience-storyboard" || !payload.records || typeof payload.records !== "object") {
++        return { ok: false, error: "import refused: not a concord-experience-storyboard export" };
++      }
++      const x = xState(); const u = uid(ctx);
++      let added = 0, skipped = 0;
++      const skippedReasons = [];
++      const known = {};
++      for (const key of EXPORT_COLLECTIONS) known[key] = new Set(arr(x[key], u).map(r => r.id));
++      const refs = [
++        ["runs", "testId", "tests"], ["responses", "surveyId", "surveys"], ["clips", "runId", "runs"],
++      ];
++      for (const key of EXPORT_COLLECTIONS) {
++        for (const row of list(payload.records[key])) {
++          if (!row || typeof row !== "object" || !clean(row.id, 120)) { skipped += 1; skippedReasons.push(`${key}: record without id`); continue; }
++          if (known[key].has(row.id)) { skipped += 1; continue; }
++          const ref = refs.find(([k]) => k === key);
++          if (ref && row[ref[1]] && !known[ref[2]].has(row[ref[1]])) {
++            skipped += 1; skippedReasons.push(`${key} ${row.id}: linked ${ref[2]} record missing`); continue;
++          }
++          if (key === "journeys" && !list(row.stages).length) { skipped += 1; skippedReasons.push(`journeys ${row.id}: no stages`); continue; }
++          const copy = JSON.parse(JSON.stringify(row));
++          if (key === "clips" || key === "reels") copy.shareToken = newShareToken("share");
++          if (key === "reels" && Array.isArray(copy.clips)) for (const c of copy.clips) delete c.shareToken;
++          arr(x[key], u).push(copy);
++          known[key].add(copy.id);
++          added += 1;
++        }
++      }
++      save();
++      return { ok: true, result: { added, skipped, skippedReasons: skippedReasons.slice(0, 20),
++        note: added ? `Imported ${added} record(s); ${skipped} skipped (already present or invalid), nothing overwritten. Share tokens were regenerated, never imported.` : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
+ }
+diff --git a/server/tests/depth/experience-behavior.test.js b/server/tests/depth/experience-behavior.test.js
+index eb609e8815..2ebedf57d5 100644
+--- a/server/tests/depth/experience-behavior.test.js
++++ b/server/tests/depth/experience-behavior.test.js
+@@ -36,7 +36,8 @@ describe("experience — analytical calc contracts (exact computed values)", ()
+     assert.equal(r.result.susScore, 100);
+     assert.equal(r.result.grade, "A");
+     assert.deepEqual(r.result.components, { taskSuccess: 25, time: 25, errors: 25, satisfaction: 25 });
+-    assert.equal(r.result.benchmark, "Industry average SUS score is 68");
++    assert.equal(r.result.benchmark, "Published SUS average is 68, shown for context only");
++    assert.match(r.result.basis, /not the System Usability Scale/);
+   });
+ 
+   it("usabilityScore: a 4% success rate no longer pins the score at 100 (regression for the x25 percent bug)", async () => {
+@@ -101,8 +102,8 @@ describe("experience — analytical calc contracts (exact computed values)", ()
+     assert.equal(r.result.total, 10);
+     assert.equal(r.result.evaluated, 3);
+     assert.equal(r.result.criticalIssues, 2);
+-    // avg = (4+2+3+0*7)/10 = 0.9
+-    assert.equal(r.result.avgScore, 0.9);
++    // avg over evaluated only = (4+2+3)/3 = 3; unevaluated are null, not zero
++    assert.equal(r.result.avgScore, 3);
+   });
+ 
+   it("personaBuilder: completeness reflects the filled fields", async () => {
+@@ -358,7 +359,7 @@ describe("experience — invitations + highlight clips/reels (shared ctx)", () =
+     assert.equal(nm.result.notSent[0].reason, "no_email");
+     const sentMail = [];
+     _setExperienceMailerForTest(async (m) => { sentMail.push(m); return { ok: true }; });
+-    const p1 = await lensRun("experience", "addParticipant", { params: { name: "Invitee", email: "invitee@example.com" } }, ctx);
++    const p1 = await lensRun("experience", "addParticipant", { params: { name: "Invitee", email: "invitee@example.com", consentRecorded: true } }, ctx);
+     const pid = p1.result.participant.id;
+     const inv = await lensRun("experience", "inviteParticipants", {
+       params: { participantIds: [pid], studyName: "Beta Test" },
+diff --git a/server/tests/experience-domain-parity.test.js b/server/tests/experience-domain-parity.test.js
+index e7d4173479..58a3129095 100644
+--- a/server/tests/experience-domain-parity.test.js
++++ b/server/tests/experience-domain-parity.test.js
+@@ -166,7 +166,7 @@ describe("experience — participant recruitment / panel", () => {
+     assert.equal(unsent.ok, true);
+     assert.equal(unsent.result.invited, 0);
+     assert.equal(unsent.result.notSent[0].reason, "no_email");
+-    const em = call("addParticipant", ctxA, { name: "Em", email: "em@example.com" });
++    const em = call("addParticipant", ctxA, { name: "Em", email: "em@example.com", consentRecorded: true });
+     _setExperienceMailerForTest(async () => ({ ok: true }));
+     const invited = await call("inviteParticipants", ctxA, { participantIds: [em.result.participant.id], studyName: "Beta" });
+     _setExperienceMailerForTest(null);
+diff --git a/server/tests/experience-storyboard-honesty.test.js b/server/tests/experience-storyboard-honesty.test.js
+new file mode 100644
+index 0000000000..9a0072b216
+--- /dev/null
++++ b/server/tests/experience-storyboard-honesty.test.js
+@@ -0,0 +1,260 @@
++// Pins-first honesty for Experience Journey Storyboard.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerExperienceActions from "../domains/experience.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`experience.${name}`);
++  if (!fn) throw new Error(`experience.${name} not registered`);
++  return fn(ctx, { id: null, data, meta: {} }, params);
++}
++before(() => { registerExperienceActions(register); });
++beforeEach(() => { if (globalThis._concordSTATE) globalThis._concordSTATE.experienceLens = undefined; });
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function makeJourney(ctx = A) {
++  const r = call("journey-save", ctx, {
++    name: "TEST onboarding",
++    stages: [
++      { name: "Discover", touchpoint: "App store", pain: "Hard to see fit", opportunity: "Plain first screen" },
++      { name: "Get stuck", touchpoint: "Search", pain: "No results in plain words", opportunity: "Synonyms" },
++      { name: "Succeed", touchpoint: "Confirmation", pain: "", opportunity: "Share progress" },
++    ],
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.journey;
++}
++
++describe("experience storyboard honesty", () => {
++  it("empty board counts reconcile and invents no emotion, studies, or participants", () => {
++    const r = call("storyboard-board", A);
++    assert.equal(r.ok, true);
++    const b = r.result;
++    assert.equal(b.counts.studies, 0);
++    assert.equal(b.counts.byKind.tests + b.counts.byKind.heatmaps + b.counts.byKind.cardSorts + b.counts.byKind.surveys, 0);
++    assert.equal(b.counts.participants, 0);
++    assert.equal(b.counts.consentRecorded, 0);
++    assert.deepEqual(b.journeys, []);
++    assert.match(b.basis, /recorded sessions/);
++    assert.match(b.basis, /draft journey shows no emotion line/i);
++  });
++
++  it("draft journey has frames only; consent-gated sessions draw stage means, drop-off, and next step", () => {
++    const j = makeJourney();
++    let b = call("storyboard-board", A).result;
++    let view = b.journeys[0];
++    assert.equal(view.sessionCount, 0);
++    assert.equal(view.stageStats[0].meanSatisfaction, null);
++    assert.equal(view.stageStats[0].rated, 0);
++    assert.equal(view.nextStep, null);
++
++    const refused = call("journey-session", A, {
++      journeyId: j.id, participant: "P1", consentRecorded: false,
++      ratings: [{ stageId: j.stages[0].id, satisfaction: 4 }],
++    });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /consent/i);
++
++    const s1 = call("journey-session", A, {
++      journeyId: j.id, participant: "P1", consentRecorded: true, completed: true, durationSec: 300,
++      ratings: [
++        { stageId: j.stages[0].id, satisfaction: 4 },
++        { stageId: j.stages[1].id, satisfaction: 2, stalled: true, note: "searched invoice" },
++        { stageId: j.stages[2].id, satisfaction: 5 },
++      ],
++    });
++    assert.equal(s1.ok, true, JSON.stringify(s1));
++    const s2 = call("journey-session", A, {
++      journeyId: j.id, participant: "P2", consentRecorded: true, completed: false,
++      ratings: [
++        { stageId: j.stages[0].id, satisfaction: 5 },
++        { stageId: j.stages[1].id, satisfaction: 3, stalled: true },
++      ],
++    });
++    assert.equal(s2.ok, true);
++    b = call("storyboard-board", A).result;
++    view = b.journeys[0];
++    assert.equal(view.sessionCount, 2);
++    assert.equal(view.completedSessions, 1);
++    assert.deepEqual(view.stageStats.map(s => s.rated), [2, 2, 1]);
++    assert.deepEqual(view.stageStats.map(s => s.meanSatisfaction), [4.5, 2.5, 5]);
++    assert.equal(view.stageStats[1].stalled, 2);
++    assert.equal(view.stageStats[2].notReached, 1);
++    assert.equal(view.nextStep.stageName, "Get stuck");
++    assert.match(view.nextStep.reason, /2 of 2 recorded sessions stalled/);
++    const bad = call("journey-session", A, {
++      journeyId: j.id, participant: "P3", consentRecorded: true,
++      ratings: [{ stageId: j.stages[0].id, satisfaction: 9 }],
++    });
++    assert.equal(bad.ok, false);
++  });
++
++  it("personas are built profiles with completeness from stated fields, never invented defaults", () => {
++    const r = call("persona-save", A, {
++      name: "TEST Maya profile", occupation: "Freelancer",
++      goals: ["Pay invoices quickly"], frustrations: ["Unclear labels"],
++      sourceBasis: "Built from 2 recorded TEST sessions; not a real participant",
++    });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.equal(r.result.persona.ageRange, "");
++    assert.equal(r.result.persona.completeness, 67); // name, occupation, goals, frustrations of 6
++    assert.match(r.result.persona.label, /built profile/i);
++    const legacy = call("personaBuilder", A, {}, { name: "X" });
++    assert.equal(legacy.result.persona.age, "");
++    assert.equal(legacy.result.persona.occupation, "");
++    assert.ok(legacy.result.missingFields.includes("age"));
++  });
++
++  it("journeyMap and heuristicEval treat missing scores as missing, not 50 or 0", () => {
++    const jm = call("journeyMap", A, {}, { stages: [{ name: "A", satisfaction: 80 }, { name: "B" }] });
++    assert.equal(jm.result.stages[1].satisfactionScore, null);
++    assert.equal(jm.result.avgSatisfaction, 80);
++    assert.equal(jm.result.recordedStages, 1);
++    const he = call("heuristicEval", A, {}, { evaluations: [{ score: 4, severity: 4 }, {}] });
++    assert.equal(he.result.heuristics[1].score, null);
++    assert.equal(he.result.avgScore, 4);
++    assert.equal(he.result.evaluated, 1);
++    assert.equal(he.result.criticalIssues, 1);
++  });
++
++  it("composite usability score names its instrument and formula, not a SUS questionnaire", () => {
++    const r = call("usabilityScore", A, {}, {
++      taskSuccessRate: 80, avgTimeSeconds: 60, errorCount: 1, satisfactionScore: 75,
++    });
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /not the System Usability Scale/i);
++    assert.match(r.result.basis, /context only/i);
++  });
++
++  it("survey NPS/CSAT compute from stored responses with n; empty is null", () => {
++    const sv = call("createSurvey", A, { name: "TEST survey", template: "nps" }).result.survey;
++    let res = call("surveyResults", A, { surveyId: sv.id }).result;
++    assert.equal(res.perQuestion[0].nps, null);
++    const qid = sv.questions[0].id;
++    for (const v of [10, 9, 8, 3]) {
++      call("submitSurveyResponse", A, { surveyId: sv.id, respondent: "TEST", answers: { [qid]: v } });
++    }
++    res = call("surveyResults", A, { surveyId: sv.id }).result;
++    assert.equal(res.responseCount, 4);
++    assert.equal(res.perQuestion[0].nps, 25); // (2 promoters - 1 detractor) / 4
++    assert.equal(res.perQuestion[0].promoters, 2);
++    assert.equal(res.perQuestion[0].passives, 1);
++    assert.equal(res.perQuestion[0].detractors, 1);
++    const cs = call("createSurvey", A, { name: "TEST csat", template: "csat" }).result.survey;
++    const cq = cs.questions[0].id;
++    for (const v of [5, 4, 99]) call("submitSurveyResponse", A, { surveyId: cs.id, answers: { [cq]: v } });
++    const cres = call("surveyResults", A, { surveyId: cs.id }).result;
++    assert.equal(cres.perQuestion[0].avgScore, 4.5);
++    assert.equal(cres.perQuestion[0].answered, 3);
++    assert.equal(cres.perQuestion[0].scored, 2);
++  });
++
++  it("test completion, task success, and median time come from recorded runs; no runs is null", () => {
++    const t = call("createTest", A, { name: "TEST Find invoice", tasks: ["Find invoice", "Download it"] }).result.test;
++    let listed = call("listTests", A).result.tests[0];
++    assert.equal(listed.successRate, null);
++    const [t1, t2] = t.tasks;
++    call("recordRun", A, { testId: t.id, participant: "P1", consentRecorded: true, tasks: [
++      { taskId: t1.id, success: true, durationMs: 60000, events: [] },
++      { taskId: t2.id, success: true, durationMs: 24000, events: [] }] });
++    call("recordRun", A, { testId: t.id, participant: "P2", consentRecorded: true, tasks: [
++      { taskId: t1.id, success: true, durationMs: 90000, events: [] },
++      { taskId: t2.id, success: false, durationMs: 30000, events: [] }] });
++    const refused = call("recordRun", A, { testId: t.id, participant: "P3", consentRecorded: false, tasks: [] });
++    assert.equal(refused.ok, false);
++    const b = call("storyboard-board", A).result;
++    const view = b.tests[0];
++    assert.equal(view.completedRuns, 2);
++    assert.equal(view.fullyCompletedRuns, 1);
++    assert.equal(view.taskSuccess.success, 3);
++    assert.equal(view.taskSuccess.total, 4);
++    assert.equal(view.taskSuccess.pct, 75);
++    assert.equal(view.medianDurationMs, 102000);
++    assert.equal(b.counts.studies, 1);
++    assert.equal(b.counts.byKind.tests, 1);
++  });
++
++  it("heatmap and card-sort percentages are null before evidence, then computed with n", () => {
++    const hm = call("createHeatmapStudy", A, {
++      name: "TEST first click", question: "Where is Billing?",
++      target: { x: 0.6, y: 0.1, w: 0.3, h: 0.3 },
++    }).result.study;
++    let hr = call("heatmapResults", A, { studyId: hm.id }).result;
++    assert.equal(hr.firstClickSuccessRate, null);
++    assert.equal(hr.avgDecisionMs, null);
++    call("recordClick", A, { studyId: hm.id, x: 0.7, y: 0.2, durationMs: 2000 });
++    call("recordClick", A, { studyId: hm.id, x: 0.1, y: 0.8, durationMs: 4000 });
++    hr = call("heatmapResults", A, { studyId: hm.id }).result;
++    assert.equal(hr.totalClicks, 2);
++    assert.equal(hr.firstClickSuccessRate, 50);
++    assert.equal(hr.avgDecisionMs, 3000);
++
++    const cs = call("createCardSort", A, {
++      name: "TEST sort", kind: "closed", cards: ["Invoice", "Team"],
++      categories: ["Billing", "Account"],
++    }).result.study;
++    let cr = call("cardSortResults", A, { studyId: cs.id }).result;
++    assert.equal(cr.overallAgreement, null);
++    assert.equal(cr.cardAgreement[0].agreement, null);
++    call("submitCardSort", A, { studyId: cs.id, participant: "P1", groups: [
++      { category: "Billing", cards: ["Invoice"] }, { category: "Account", cards: ["Team"] }] });
++    call("submitCardSort", A, { studyId: cs.id, participant: "P2", groups: [
++      { category: "Billing", cards: ["Invoice", "Team"] }] });
++    cr = call("cardSortResults", A, { studyId: cs.id }).result;
++    assert.equal(cr.submissions, 2);
++    assert.equal(cr.cardAgreement.find(c => c.card === "Invoice").agreement, 100);
++    assert.equal(cr.cardAgreement.find(c => c.card === "Team").agreement, 50);
++    assert.equal(cr.overallAgreement, 75);
++  });
++
++  it("participant consent/status counts reconcile; invites without consent or email send nothing", async () => {
++    const p1 = call("addParticipant", A, { name: "TEST No Consent", email: "noconsent@example.com" }).result.participant;
++    const p2 = call("addParticipant", A, { name: "TEST No Email", consentRecorded: true }).result.participant;
++    const b = call("storyboard-board", A).result;
++    assert.equal(b.counts.participants, 2);
++    assert.equal(b.counts.byParticipantStatus.available, 2);
++    assert.equal(b.counts.consentRecorded, 1);
++    const inv = await call("inviteParticipants", A, { participantIds: [p1.id, p2.id], studyName: "TEST study" });
++    assert.equal(inv.ok, true);
++    assert.equal(inv.result.invited, 0);
++    assert.deepEqual(inv.result.notSent.map(n => n.reason).sort(), ["consent_not_recorded", "no_email"]);
++    const panel = call("listPanel", A).result.panel;
++    assert.equal(panel.find(p => p.id === p1.id).status, "available");
++    assert.equal(panel.find(p => p.id === p2.id).status, "invite_not_sent");
++  });
++
++  it("export/import dedupes, strips share tokens, preserves provenance, isolates users", () => {
++    const j = makeJourney();
++    call("journey-session", A, { journeyId: j.id, participant: "P1", consentRecorded: true,
++      ratings: [{ stageId: j.stages[0].id, satisfaction: 4 }] });
++    call("persona-save", A, { name: "TEST profile", goals: ["G"], sourceBasis: "Built from TEST sessions" });
++    const t = call("createTest", A, { name: "TEST t", tasks: ["Do it"] }).result.test;
++    const run = call("recordRun", A, { testId: t.id, participant: "P1", consentRecorded: true,
++      tasks: [{ taskId: t.tasks[0].id, success: true, durationMs: 1000, events: [] }] }).result.run;
++    const clip = call("createClip", A, { runId: run.id, label: "TEST clip", startMs: 0, endMs: 500 }).result.clip;
++    assert.ok(clip.shareToken);
++    const exp = call("storyboard-export", A).result;
++    assert.equal(exp.kind, "concord-experience-storyboard");
++    assert.match(exp.provenance, /consent/i);
++    assert.equal(JSON.stringify(exp).includes(clip.shareToken), false);
++    assert.equal(exp.records.journeys.length, 1);
++    assert.equal(exp.records.runs.length, 1);
++    const again = call("storyboard-import", A, { payload: exp });
++    assert.equal(again.ok, true, JSON.stringify(again));
++    assert.equal(again.result.added, 0);
++    assert.ok(again.result.skipped > 0);
++    const toB = call("storyboard-import", B, { payload: exp });
++    assert.equal(toB.ok, true);
++    assert.ok(toB.result.added >= 5);
++    assert.equal(call("storyboard-board", B).result.counts.studies, 1);
++    const wrong = call("storyboard-import", A, { payload: { kind: "nope", records: {} } });
++    assert.equal(wrong.ok, false);
++    // isolation: B cannot delete A's journey by id through own collection
++    const delB = call("journey-delete", B, { journeyId: j.id });
++    assert.equal(delB.ok, true); // B imported its own copy with same id
++    assert.equal(call("storyboard-board", A).result.journeys.length, 1);
++  });
++});

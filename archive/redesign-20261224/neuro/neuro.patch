@@ -1,0 +1,2210 @@
+diff --git a/concord-frontend/app/lenses/neuro/page.tsx b/concord-frontend/app/lenses/neuro/page.tsx
+index d887444c1a..8f0a0f5069 100644
+--- a/concord-frontend/app/lenses/neuro/page.tsx
++++ b/concord-frontend/app/lenses/neuro/page.tsx
+@@ -1,107 +1,52 @@
+ 'use client';
+-
+-/**
+- * Neuro lens: north-star chrome over every real neuro tool. EEG/MEG analysis
+- * workbench on imported recordings, disclosed-synthetic bench mode, a toy
+- * network trainer, and the research feeds (arXiv q-bio.NC, PubMed, Wikipedia).
+- */
+-
+-import { useCallback, useState } from 'react';
+-import { Activity, BookOpen, Cpu, Waves } from 'lucide-react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import SignalBenchBoard, { ROOMS, type Room } from '@/components/neuro/SignalBenchBoard';
++import { EegWorkbench } from '@/components/neuro/EegWorkbench';
++import { NeuroTrainPanel } from '@/components/neuro/NeuroTrainPanel';
+ import { NeuroFeed } from '@/components/neuro/NeuroFeed';
+ import { ArxivPanel } from '@/components/research/ArxivPanel';
+ import { PubMedPanel } from '@/components/research/PubMedPanel';
+ import { WikipediaSearchPanel } from '@/components/wiki/WikipediaSearchPanel';
+-import { NeuroActionPanel } from '@/components/neuro/NeuroActionPanel';
+-import { NeuroTrainPanel } from '@/components/neuro/NeuroTrainPanel';
+-import { EegWorkbench } from '@/components/neuro/EegWorkbench';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+ 
+-type View = 'eeg' | 'bench' | 'train' | 'research';
++const HOTKEYS: Record<Room, string> = {
++  signals: 's', models: 'm', experiments: 'e', safety: 'y',
++};
+ 
+-
+-export default function NeuroLensPage() {
++export default function NeuroPage() {
+   useLensNav('neuro');
+-  useLensIdentity('neuro');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('neuro');
+-  const [view, setView] = useState<View>('eeg');
+-
+-  const importRecording = useCallback(() => {
+-    setView('eeg');
+-    requestAnimationFrame(() => {
+-      document.querySelector<HTMLElement>('[data-lens-theme="neuro"] input[type="file"]')?.click();
+-    });
+-  }, []);
+-
++  const [room, setRoom] = useState<Room>('signals');
+   useLensCommand(
+-    [
+-      { id: 'view-eeg', keys: '1', description: 'EEG/MEG workbench', category: 'navigation' as const, action: () => setView('eeg') },
+-      { id: 'view-bench', keys: '2', description: 'Synthetic-signal bench', category: 'navigation' as const, action: () => setView('bench') },
+-      { id: 'view-train', keys: '3', description: 'Network trainer', category: 'navigation' as const, action: () => setView('train') },
+-      { id: 'view-research', keys: '4', description: 'Research references', category: 'navigation' as const, action: () => setView('research') },
+-      { id: 'import-recording', keys: 'n', description: 'Import a recording', category: 'actions' as const, action: importRecording },
+-    ],
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
++      category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
+     { lensId: 'neuro' },
+   );
+-
+   return (
+     <LensShell lensId="neuro" asMain={false}>
+-
+-      <DepthBadge lensId="neuro" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="neuro"
+-        crumb="Neuro"
+-        subtitle="EEG/MEG analysis workbench and a real, toy-scale network trainer. Every panel traces to a neuro-domain macro run on an imported recording or an explicitly disclosed synthetic signal."
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="neuro" data={{}} compact />
+-          </>
+-        }
+-        tabs={[
+-          { id: 'eeg', label: 'EEG / MEG', icon: Waves, keys: '1', hint: 'Import, epoch, ERP, time-frequency, source localization' },
+-          { id: 'bench', label: 'Bench', icon: Activity, keys: '2', hint: 'Disclosed-synthetic FFT, connectivity, ERP' },
+-          { id: 'train', label: 'Trainer', icon: Cpu, keys: '3', hint: 'Logistic-regression trainer on a disclosed toy dataset' },
+-          { id: 'research', label: 'Research', icon: BookOpen, keys: '4', hint: 'arXiv, PubMed, Wikipedia and the topic feed' },
+-        ]}
+-        activeTab={view}
+-        onTab={(id) => setView(id as View)}
+-        cta={{ label: 'Import a recording', icon: Waves, onClick: importRecording, title: 'Import a recording (N)' }}
+-      >
+-        <section key={view} className="space-y-6">
+-          {view === 'eeg' && <EegWorkbench />}
+-          {view === 'bench' && (
+-            <PipingProvider>
+-              <NeuroActionPanel />
+-            </PipingProvider>
+-          )}
+-          {view === 'train' && <NeuroTrainPanel />}
+-          {view === 'research' && (
+-            <>
+-              <div className="grid gap-5 xl:grid-cols-2">
+-                <ArxivPanel domain="neuro" title="arXiv · Neuroscience (q-bio.NC)" />
+-                <PubMedPanel domain="neuro" macro="live_pubmed_neuro" title="PubMed · neuroscience" initialQuery="brain plasticity" />
+-              </div>
+-              <div className="grid gap-5 xl:grid-cols-2">
+-                <WikipediaSearchPanel domain="neuro" title="Wikipedia · neuroscience" />
+-                <NeuroFeed />
+-              </div>
+-            </>
+-          )}
+-        </section>
+-
+-        <RealtimeDataPanel domain="neuro" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-      </NorthStarFrame>
++      <CrossLensRecentsPanel lensId="neuro" hideWhenEmpty />
++      <SignalBenchBoard
++        room={room}
++        onRoomChange={setRoom}
++        workbench={<EegWorkbench />}
++        trainer={<NeuroTrainPanel />}
++        references={(
++          <div className="grid gap-4 xl:grid-cols-2">
++            <ArxivPanel domain="neuro" title="arXiv · Neuroscience (q-bio.NC)" />
++            <PubMedPanel domain="neuro" macro="live_pubmed_neuro"
++              title="PubMed · neuroscience" initialQuery="brain plasticity" />
++            <WikipediaSearchPanel domain="neuro" title="Wikipedia · neuroscience" />
++            <NeuroFeed />
++          </div>
++        )}
++      />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/neuro/SignalBenchBoard.tsx b/concord-frontend/components/neuro/SignalBenchBoard.tsx
+new file mode 100644
+index 0000000000..947303d378
+--- /dev/null
++++ b/concord-frontend/components/neuro/SignalBenchBoard.tsx
+@@ -0,0 +1,1001 @@
++'use client';
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  Activity, Download, FlaskConical, Pause, Play, Plus, ShieldCheck, Trash2, Upload, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++import { DTUExportButton } from '@/components/lens/DTUExportButton';
++
++export const ROOMS = [
++  ['signals', 'Signals'], ['models', 'Models'], ['experiments', 'Experiments'], ['safety', 'Safety'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const panel = 'rounded-2xl border border-[#d7ddd6] bg-white/95 p-4 shadow-[0_14px_40px_rgba(60,80,70,0.10)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#c9d4c9] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#c9d4c9] bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-[#eef5ee] disabled:opacity-50';
++const muted = 'text-sm text-zinc-600';
++const ORANGE = '#e85d04';
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'neuro', action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false)) {
++    throw new Error(String(payload?.error || res.data?.error || res.data?.message || `${action} failed`).slice(0, 300));
++  }
++  return payload;
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-900">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#c9d4c9] bg-[#f4f8f4] px-3 py-3 text-sm text-zinc-600">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-800">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Delete?</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++
++const EXAMPLES = [
++  { id: 'resting', label: 'Resting rhythm', measuredFreq: 2.7, measuredAmp: 9, modelFreq: 3 },
++  { id: 'attention', label: 'Attention task', measuredFreq: 5.4, measuredAmp: 8, modelFreq: 6 },
++  { id: 'sleep', label: 'Sleep stage', measuredFreq: 1.4, measuredAmp: 14, modelFreq: 1.5 },
++] as const;
++
++interface BenchState {
++  example: string; frequencyHz: number; amplitudeUv: number; windowSec: number;
++  sourceKind: 'teaching' | 'recording'; recordingId: string; channel: string;
++  measuredSamples: number[]; measuredLabel: string; sampleRate: number;
++  comparison: Rec | null;
++}
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++  bench: BenchState; setBench: (patch: Partial<BenchState>) => void;
++  runComparison: () => Promise<void>;
++  slots: { workbench?: ReactNode; trainer?: ReactNode; references?: ReactNode };
++}
++
++export default function SignalBenchBoard({ room, onRoomChange, workbench, trainer, references }: {
++  room: Room; onRoomChange: (room: Room) => void;
++  workbench?: ReactNode; trainer?: ReactNode; references?: ReactNode;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [bench, setBenchState] = useState<BenchState>({
++    example: 'resting', frequencyHz: 3, amplitudeUv: 12, windowSec: 2,
++    sourceKind: 'teaching', recordingId: '', channel: '',
++    measuredSamples: [], measuredLabel: 'teaching example — not a sensor',
++    sampleRate: 250, comparison: null,
++  });
++  const setBench = useCallback((patch: Partial<BenchState>) => {
++    setBenchState((b) => ({ ...b, ...patch }));
++  }, []);
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('bench-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError((e as Error).message);
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  // Teaching measured trace: deterministic server-generated, labelled.
++  useEffect(() => {
++    if (bench.sourceKind !== 'teaching') return;
++    const ex = EXAMPLES.find((e) => e.id === bench.example) || EXAMPLES[0];
++    let cancelled = false;
++    run('teaching-signal', {
++      example: ex.id, frequencyHz: ex.measuredFreq, amplitudeUv: ex.measuredAmp,
++      windowSec: bench.windowSec, sampleRate: 250,
++    }).then((r) => {
++      if (cancelled) return;
++      setBenchState((b) => (b.sourceKind === 'teaching'
++        ? { ...b, measuredSamples: r.samples, measuredLabel: r.sourceLabel, sampleRate: 250 }
++        : b));
++    }).catch(() => { /* scope shows honest empty until it answers */ });
++    return () => { cancelled = true; };
++  }, [bench.example, bench.windowSec, bench.sourceKind]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice((e as Error).message);
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  const runComparison = useCallback(async () => {
++    setBusy(true);
++    try {
++      const input: Rec = {
++        frequencyHz: bench.frequencyHz, amplitudeUv: bench.amplitudeUv,
++        windowSec: bench.windowSec, sampleRate: bench.sampleRate,
++      };
++      if (bench.sourceKind === 'recording' && bench.recordingId) {
++        input.recordingId = bench.recordingId;
++        input.channel = bench.channel;
++      } else {
++        input.measuredSamples = bench.measuredSamples;
++        input.measuredLabel = bench.measuredLabel;
++      }
++      const result = await run('compare-traces', input);
++      setBenchState((b) => ({ ...b, comparison: result }));
++      setNotice('Comparison run — dashed model and solid measured share one baseline; the shaded gap is the difference to explain. Save unlocks in Experiments.');
++    } catch (e) {
++      setNotice((e as Error).message);
++    } finally {
++      setBusy(false);
++    }
++  }, [bench]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#eef2ee] p-4 text-zinc-900">
++        {error ? (
++          <div className={panel}>
++            <p role="alert" className="font-medium">Signal Bench could not load — no traces or recordings are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Warming up the Signal Bench…</p>}
++      </div>
++    );
++  }
++
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = {
++    board, busy, act, goRoom: handleRoom, bench, setBench, runComparison,
++    slots: { workbench, trainer, references },
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#eef2ee] p-3 text-zinc-900 sm:p-4">
++      <nav aria-label="Neuro rooms" className="flex flex-wrap items-center gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#3f6212] bg-[#3f6212] text-white' : 'border-[#c9d4c9] bg-white/80 text-zinc-700 hover:bg-white'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'signals' && counts.recordings ? ` · ${counts.recordings}` : ''}
++            {id === 'experiments' && counts.experiments ? ` · ${counts.experiments}` : ''}
++          </button>
++        ))}
++        <span className="ml-auto inline-flex min-h-11 items-center rounded-full border border-[#c9d4c9] bg-white/80 px-3 py-2 text-sm text-zinc-700">
++          {bench.windowSec.toFixed(1)} s window · {bench.sampleRate} samples/s ·{' '}
++          {bench.sourceKind === 'recording' ? 'imported recording' : 'teaching example'}
++        </span>
++      </nav>
++      <p className="mt-3 rounded-2xl border border-[#b9cdb9] bg-[#e3efe0] px-4 py-3 text-sm text-[#2f4a12]">
++        <strong>Teaching model — simulated signal, not a medical reading.</strong>{' '}
++        This is a teaching example, not a health result, and not for diagnosis.
++        Model and measured traces are never blended.
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#e3efe0] px-4 py-3 text-sm text-[#2f4a12]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'signals' ? <SignalsRoom {...props} /> : null}
++        {room === 'models' ? <ModelsRoom {...props} /> : null}
++        {room === 'experiments' ? <ExperimentsRoom {...props} /> : null}
++        {room === 'safety' ? <SafetyRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.recordings} imported recording(s) · {counts.channels} channel(s) ·{' '}
++          {counts.events} event marker(s) · {counts.experiments} saved experiment(s).
++          No connected sensor or live hardware is claimed — measured means a labelled
++          teaching example or a recording you imported, named with its import date.
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/lab">Notebook in Lab</Link> ·{' '}
++          <Link className="underline" href="/lenses/analytics">Analyse in Analytics</Link> ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs case file</Link> counted transfer
++          (saved experiment files with model/measured provenance and difference statistics, deduped) ·{' '}
++          <Link className="underline" href="/lenses/files">Files on your computer</Link> ·{' '}
++          <Link className="underline" href="/lenses/healthcare">Healthcare</Link> —{' '}
++          Lab/Analytics/Files/Healthcare link-only (not counted) as transfers. This bench
++          is a room inside Lab in the approved look; standalone route and manifest
++          placement are held for Claude/Home.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          The full EEG recording workbench and network trainer are preserved in
++          Experiments/Models; research references live in Safety. Older bench/action
++          panels are unmounted, not deleted — their macros are wired here.
++        </p>
++        <span className="mt-3 flex flex-wrap items-center gap-2">
++          <ExportImport act={act} busy={busy} />
++          <DTUExportButton domain="neuro" data={{ experiments: board.experiments }}
++            title="Signal Bench experiments" tags={['neuro', 'export']} />
++        </span>
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <span className="flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('bench-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-neuro-signal-bench.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export bench JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import bench JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import bench export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('bench-import', { data }, 'Import complete.');
++            } catch {
++              await act('bench-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </span>
++  );
++}
++
++function Scope({ bench }: { bench: BenchState }) {
++  const [playhead, setPlayhead] = useState(0);
++  const [playing, setPlaying] = useState(false);
++  const rafRef = useRef<number | null>(null);
++  const lastRef = useRef<number>(0);
++  useEffect(() => {
++    if (!playing) return;
++    const step = (ts: number) => {
++      if (lastRef.current) {
++        const dt = (ts - lastRef.current) / 1000;
++        setPlayhead((p) => {
++          const next = p + dt;
++          return next >= bench.windowSec ? 0 : next;
++        });
++      }
++      lastRef.current = ts;
++      rafRef.current = requestAnimationFrame(step);
++    };
++    rafRef.current = requestAnimationFrame(step);
++    return () => {
++      if (rafRef.current) cancelAnimationFrame(rafRef.current);
++      lastRef.current = 0;
++    };
++  }, [playing, bench.windowSec]);
++
++  const cmp = bench.comparison;
++  const modelPoints: Rec[] = cmp?.modelPoints || Array.from(
++    { length: Math.round(bench.windowSec * 100) + 1 },
++    (_, i) => {
++      const t = i / 100;
++      return { t, v: bench.amplitudeUv * Math.sin(2 * Math.PI * bench.frequencyHz * t) };
++    },
++  );
++  const measuredPoints: Rec[] = cmp?.measuredPoints || bench.measuredSamples
++    .filter((_, i) => i % Math.max(1, Math.floor(bench.measuredSamples.length / 500)) === 0)
++    .map((v, i, arr) => ({
++      t: arr.length > 1 ? (i / (arr.length - 1)) * bench.windowSec : 0, v,
++    }));
++  const peak = Math.max(bench.amplitudeUv,
++    ...measuredPoints.map((p) => Math.abs(p.v)), 10);
++  const yMax = Math.ceil((peak * 1.3) / 10) * 10;
++  const W = 760; const H = 420; const L = 56; const R = 16; const T = 18; const B = 44;
++  const x = (t: number) => L + (t / bench.windowSec) * (W - L - R);
++  const y = (v: number) => T + ((yMax - v) / (2 * yMax)) * (H - T - B);
++  const path = (pts: Rec[]) => pts.map((p, i) =>
++    `${i === 0 ? 'M' : 'L'} ${x(Math.min(p.t, bench.windowSec)).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
++  const gapPath = cmp && modelPoints.length && measuredPoints.length
++    ? `${path(modelPoints)} ${[...measuredPoints].reverse().map((p) =>
++        `L ${x(Math.min(p.t, bench.windowSec)).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} Z`
++    : '';
++  const atPlayhead = (pts: Rec[]) => {
++    if (!pts.length) return null;
++    let best = pts[0];
++    for (const p of pts) if (Math.abs(p.t - playhead) < Math.abs(best.t - playhead)) best = p;
++    return best.v;
++  };
++  const modelAt = atPlayhead(modelPoints);
++  const measuredAt = atPlayhead(measuredPoints);
++  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * bench.windowSec);
++  const yTicks = [-yMax, -yMax / 2, 0, yMax / 2, yMax];
++  return (
++    <div>
++      <div className="flex flex-wrap items-center gap-3 text-sm">
++        <span><span className="mr-1 inline-block h-0 w-6 border-t-2 border-dashed border-[#5b7a5b] align-middle" aria-hidden />
++          Model prediction — teaching model</span>
++        <span><span className="mr-1 inline-block h-0 w-6 border-t-2 border-[#2f4a12] align-middle" aria-hidden />
++          Measured — {bench.sourceKind === 'recording' ? 'imported recording' : 'teaching example'}</span>
++        <span className="ml-auto rounded-full bg-[#e3efe0] px-2.5 py-1 text-xs font-medium text-[#2f4a12]">
++          {cmp ? cmp.measuredLabel : bench.measuredLabel}
++        </span>
++      </div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full rounded-xl border border-[#d7ddd6] bg-[#fbfdfb]"
++        role="img"
++        aria-label={`Waveform scope, ${bench.windowSec} second window, dashed teaching model at ${bench.frequencyHz} hertz ${bench.amplitudeUv} microvolts peak, solid measured trace, shared baseline${cmp ? ', shaded difference to explain' : ', comparison not run yet'}`}>
++        {yTicks.map((v) => (
++          <g key={v}>
++            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)}
++              stroke={v === 0 ? '#9db89d' : '#e3eae3'} strokeWidth={v === 0 ? 1.4 : 1} />
++            <text x={L - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#5b6b5b">{v}</text>
++          </g>
++        ))}
++        {xTicks.map((t) => (
++          <g key={t}>
++            <line x1={x(t)} x2={x(t)} y1={T} y2={H - B} stroke="#eef3ee" />
++            <text x={x(t)} y={H - B + 18} textAnchor="middle" fontSize="11" fill="#5b6b5b">
++              {t.toFixed(2).replace(/0$/, '')}
++            </text>
++          </g>
++        ))}
++        <text x={16} y={H / 2} fontSize="11" fill="#5b6b5b"
++          transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">Amplitude (microvolts)</text>
++        <text x={(L + W - R) / 2} y={H - 6} fontSize="11" fill="#5b6b5b" textAnchor="middle">
++          Time (seconds) — {bench.windowSec.toFixed(1)} s window, axis ends at the window
++        </text>
++        {gapPath ? <path d={gapPath} fill="#b9cdb9" opacity="0.45" /> : null}
++        {measuredPoints.length ? (
++          <path d={path(measuredPoints)} fill="none" stroke="#2f4a12" strokeWidth="1.8" />
++        ) : null}
++        <path d={path(modelPoints)} fill="none" stroke="#5b7a5b" strokeWidth="1.8" strokeDasharray="7 5" />
++        <line x1={x(playhead)} x2={x(playhead)} y1={T} y2={H - B} stroke={ORANGE} strokeWidth="2" />
++        {cmp ? (
++          <g>
++            <rect x={x(bench.windowSec * 0.68)} y={y(yMax * 0.62)} width="150" height="24"
++              rx="12" fill="#ffffff" stroke="#b9cdb9" opacity="0.94" />
++            <text x={x(bench.windowSec * 0.68) + 75} y={y(yMax * 0.62) + 16}
++              textAnchor="middle" fontSize="12" fill="#2f4a12"
++              className="font-medium">Difference to explain</text>
++          </g>
++        ) : null}
++      </svg>
++      <div className="mt-2 flex flex-wrap items-center gap-3">
++        <button type="button" className={btnCls} aria-label={playing ? 'Pause playhead' : 'Play playhead'}
++          onClick={() => setPlaying((p) => !p)}>
++          {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
++          {playing ? 'Pause' : 'Play'}
++        </button>
++        <span className="font-mono text-sm">{playhead.toFixed(2)} s / {bench.windowSec.toFixed(2)} s</span>
++        <input type="range" aria-label="Playhead scrubber" className="min-h-11 flex-1"
++          min={0} max={bench.windowSec} step={0.01} value={playhead}
++          onChange={(e) => { setPlaying(false); setPlayhead(Number(e.target.value)); }} />
++        <span className="text-sm text-zinc-600">
++          {modelAt != null ? `model ${modelAt.toFixed(1)} µV` : ''}
++          {measuredAt != null ? ` · measured ${measuredAt.toFixed(1)} µV` : ''}
++          {modelAt != null && measuredAt != null
++            ? ` · difference ${(measuredAt - modelAt).toFixed(1)} µV` : ''}
++        </span>
++      </div>
++      {cmp ? (
++        <div className="mt-2 rounded-lg bg-[#f4f8f4] px-3 py-2 text-sm">
++          <p>
++            RMS difference <strong>{cmp.stats.rmsDifferenceUv} µV</strong> · mean difference{' '}
++            {cmp.stats.meanDifferenceUv} µV (measured mean {cmp.stats.measuredMeanUv} µV
++            names any DC offset; model mean {cmp.stats.modelMeanUv} µV) · max{' '}
++            {cmp.stats.maxAbsDifferenceUv} µV · correlation {cmp.stats.correlation} over{' '}
++            {cmp.sampleCount} samples.
++          </p>
++          <details className="mt-1">
++            <summary className="min-h-11 cursor-pointer py-2 font-medium text-[#2f4a12]">
++              How this difference is calculated
++            </summary>
++            <p className={muted}>{cmp.basis}</p>
++          </details>
++        </div>
++      ) : (
++        <p className={`mt-2 ${muted}`}>Preview only — the gap is not shaded and no
++          difference statistics exist until you run the comparison. Sliders drive the
++          dashed model exactly: {bench.frequencyHz} Hz over {bench.windowSec} s is{' '}
++          {(bench.frequencyHz * bench.windowSec).toFixed(1)} cycles, peak {bench.amplitudeUv} µV.</p>
++      )}
++    </div>
++  );
++}
++
++function SignalsRoom({ board, busy, act, goRoom, bench, setBench, runComparison }: RoomProps) {
++  const [importName, setImportName] = useState('');
++  const [csv, setCsv] = useState('');
++  const [rename, setRename] = useState<Record<string, string>>({});
++  const selectedRec = board.recordings.find((r: Rec) => r.id === bench.recordingId);
++  const pickExample = (id: string) => {
++    const ex = EXAMPLES.find((e) => e.id === id) || EXAMPLES[0];
++    setBench({
++      example: ex.id, sourceKind: 'teaching', frequencyHz: ex.modelFreq,
++      comparison: null,
++    });
++  };
++  const pickRecording = async (recordingId: string, channel: string, meta?: { name?: string; importedAt?: string }) => {
++    setBench({ sourceKind: 'recording', recordingId, channel, comparison: null });
++    if (!recordingId) return;
++    const r = await act('waveformWindow', {
++      recordingId, startSec: 0, windowSec: bench.windowSec, maxPoints: 1000,
++    }, 'Recording window loaded — measured trace is the imported recording, named with its import date.');
++    const trace = r?.traces?.find((t: Rec) => t.channel === channel) || r?.traces?.[0];
++    if (trace) {
++      setBench({
++        measuredSamples: trace.points.map((p: Rec) => p.v),
++        measuredLabel: `imported recording · ${meta?.name || selectedRec?.name || recordingId} · channel ${trace.channel}${meta?.importedAt || selectedRec?.importedAt ? ` · imported ${meta?.importedAt || selectedRec?.importedAt}` : ''}`,
++        sampleRate: r.sampleRate,
++      });
++    }
++  };
++  return (
++    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
++      <div className="space-y-4">
++        <Section title="Signal picker" sub="Choose a teaching example, or measure against an imported recording.">
++          <div className="space-y-2">
++            {EXAMPLES.map((ex) => (
++              <button key={ex.id} type="button" aria-pressed={bench.sourceKind === 'teaching' && bench.example === ex.id}
++                className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${bench.sourceKind === 'teaching' && bench.example === ex.id ? 'border-[#3f6212] bg-[#e3efe0] font-medium' : 'border-[#d7ddd6] bg-white'}`}
++                onClick={() => pickExample(ex.id)}>
++                <Activity className="h-4 w-4 shrink-0 text-[#3f6212]" aria-hidden />
++                <span>{ex.label}
++                  <span className="block text-xs font-normal text-zinc-500">
++                    Teaching example · measured {ex.measuredFreq} Hz / {ex.measuredAmp} µV simulated
++                  </span>
++                </span>
++              </button>
++            ))}
++          </div>
++          <div className="mt-3 space-y-2">
++            <Lbl label="Measured source">
++              <select aria-label="Measured source" className={inputCls}
++                value={bench.sourceKind === 'recording' ? bench.recordingId : 'teaching'}
++                onChange={(e) => {
++                  if (e.target.value === 'teaching') {
++                    setBench({ sourceKind: 'teaching', comparison: null });
++                  } else {
++                    const rec = board.recordings.find((r: Rec) => r.id === e.target.value);
++                    void pickRecording(e.target.value, rec?.channelNames?.[0] || '');
++                  }
++                }}>
++                <option value="teaching">Teaching example (simulated)</option>
++                {board.recordings.map((r: Rec) => (
++                  <option key={r.id} value={r.id}>
++                    Imported: {r.name} ({r.channelCount} ch)
++                  </option>
++                ))}
++              </select>
++            </Lbl>
++            {bench.sourceKind === 'recording' && selectedRec ? (
++              <Lbl label="Recording channel">
++                <select aria-label="Recording channel" className={inputCls} value={bench.channel}
++                  onChange={(e) => void pickRecording(bench.recordingId, e.target.value)}>
++                  {selectedRec.channelNames.map((name: string) => (
++                    <option key={name} value={name}>{name}</option>
++                  ))}
++                </select>
++              </Lbl>
++            ) : null}
++          </div>
++          <h4 className="mt-4 text-sm font-semibold">Adjust teaching model</h4>
++          <p className={muted}>Plain controls — try it. Sliders drive the dashed trace exactly.</p>
++          <Lbl label={`Frequency ${bench.frequencyHz.toFixed(1)} Hz`}>
++            <input type="range" aria-label="Model frequency" className="min-h-11 w-full"
++              min={0.5} max={30} step={0.1} value={bench.frequencyHz}
++              onChange={(e) => setBench({ frequencyHz: Number(e.target.value), comparison: null })} />
++          </Lbl>
++          <span className="flex justify-between text-xs text-zinc-500"><span>Slow</span><span>Fast</span></span>
++          <Lbl label={`Amplitude ${bench.amplitudeUv} µV peak`}>
++            <input type="range" aria-label="Model amplitude" className="min-h-11 w-full"
++              min={1} max={30} step={1} value={bench.amplitudeUv}
++              onChange={(e) => setBench({ amplitudeUv: Number(e.target.value), comparison: null })} />
++          </Lbl>
++          <span className="flex justify-between text-xs text-zinc-500"><span>Smaller</span><span>Larger</span></span>
++          <Lbl label="Window">
++            <select aria-label="Window seconds" className={inputCls} value={bench.windowSec}
++              onChange={(e) => setBench({ windowSec: Number(e.target.value), comparison: null })}>
++              <option value={1}>1 s window</option>
++              <option value={2}>2 s window</option>
++              <option value={4}>4 s window</option>
++            </select>
++          </Lbl>
++          <p className="mt-2 rounded-lg bg-[#f4f8f4] px-3 py-2 text-sm">
++            Window {bench.windowSec.toFixed(1)} s · Sampling {bench.sampleRate} Hz · Measured{' '}
++            {bench.sourceKind === 'recording' ? `imported · ${bench.channel || '—'}` : 'teaching example'}
++          </p>
++          <button type="button" disabled={busy || bench.measuredSamples.length < 2}
++            className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#e85d04] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#cf5203] disabled:opacity-50"
++            onClick={() => void runComparison()}>
++            <Play className="h-4 w-4" aria-hidden /> Run comparison
++          </button>
++          {bench.measuredSamples.length < 2
++            ? <p className={`mt-1 ${muted}`}>Measured trace is still loading — Run unlocks when samples arrive.</p> : null}
++        </Section>
++        <Section title="Import a recording"
++          sub="Paste CSV (header row = channel names; a time_s column becomes the timebase, not a channel) or import a labelled simulated teaching recording. No sensor connection is claimed.">
++          <Lbl label="Recording name">
++            <input aria-label="Recording name" className={inputCls} placeholder="e.g. TEST classroom export"
++              value={importName} onChange={(e) => setImportName(e.target.value)} />
++          </Lbl>
++          <div className="mt-2">
++            <Lbl label="CSV samples">
++              <textarea aria-label="Recording CSV" className={`${inputCls} font-mono text-xs`} rows={4}
++                placeholder={'time_s,Fz,Cz\n0.000,1.2,0.8\n0.004,1.5,0.9'}
++                value={csv} onChange={(e) => setCsv(e.target.value)} />
++            </Lbl>
++          </div>
++          <span className="mt-2 flex flex-wrap gap-2">
++            <button type="button" disabled={busy || !csv.trim()} className={btnCls}
++              onClick={async () => {
++                const r = await act('importSignal', {
++                  format: 'csv', name: importName.trim() || 'Imported recording',
++                  text: csv, sampleRate: 250,
++                }, 'Recording imported — channels and timebase as parsed, named with import date.');
++                if (r?.recordingId) {
++                  setCsv(''); setImportName('');
++                  await pickRecording(r.recordingId, r.channelNames?.[0] || '', { name: r.name, importedAt: r.importedAt });
++                }
++              }}>Import CSV recording</button>
++            <button type="button" disabled={busy} className={btnCls}
++              onClick={async () => {
++                const rows = ['time_s,Fz,Cz'];
++                for (let i = 0; i < 500; i++) {
++                  const t = i / 250;
++                  rows.push(`${t.toFixed(3)},${(9 * Math.sin(2 * Math.PI * 3 * t)).toFixed(3)},${(7 * Math.sin(2 * Math.PI * 3 * t) + 2).toFixed(3)}`);
++                }
++                const r = await act('importSignal', {
++                  format: 'csv', name: 'TEST teaching signal (simulated)',
++                  text: rows.join('\n'), sampleRate: 250,
++                  events: [{ label: 'stimulus', sampleIndex: 125, condition: 'test' }],
++                }, 'Simulated teaching recording imported and labelled simulated in its name.');
++                if (r?.recordingId) await pickRecording(r.recordingId, 'Fz', { name: r.name, importedAt: r.importedAt });
++              }}>Import simulated teaching recording</button>
++          </span>
++          {board.recordings.length ? (
++            <ul className="mt-3 space-y-2 text-sm">
++              {board.recordings.map((r: Rec) => (
++                <li key={r.id} className="rounded-lg border border-[#d7ddd6] bg-white px-3 py-2">
++                  <strong>{r.name}</strong>
++                  <span className="block text-xs text-zinc-500">
++                    {r.channelCount} channel(s) · {r.sampleCount} samples · {r.durationSec}s ·{' '}
++                    {r.sampleRate} Hz · {r.eventCount} event(s) · imported {new Date(r.importedAt).toLocaleDateString()}
++                  </span>
++                  <span className="mt-1 flex flex-wrap gap-2">
++                    <input aria-label={`Rename recording ${r.name}`} className={`${inputCls} max-w-[180px]`}
++                      placeholder="New name" value={rename[r.id] || ''}
++                      onChange={(e) => setRename((m) => ({ ...m, [r.id]: e.target.value }))} />
++                    <button type="button" disabled={busy || !(rename[r.id] || '').trim()} className={btnCls}
++                      aria-label={`Rename ${r.name}`}
++                      onClick={() => void act('renameRecording',
++                        { recordingId: r.id, name: rename[r.id].trim() }, 'Recording renamed.')}>
++                      Rename
++                    </button>
++                    <ArmDelete label={`Delete recording ${r.name}`}
++                      consequence={`Delete recording “${r.name}” with its samples?`}
++                      disabled={busy}
++                      onConfirm={() => void act('deleteRecording', { recordingId: r.id }, 'Recording deleted.')} />
++                  </span>
++                </li>
++              ))}
++            </ul>
++          ) : <div className="mt-3"><Empty>No imported recordings yet — the measured trace is a labelled teaching example.</Empty></div>}
++        </Section>
++      </div>
++      <section className={panel}>
++        <Scope bench={bench} />
++      </section>
++      <div className="space-y-4">
++        <Section title="What am I seeing?">
++          <p className="text-sm text-zinc-700">
++            The dashed line is what the teaching model expects at{' '}
++            {bench.frequencyHz.toFixed(1)} Hz and {bench.amplitudeUv} µV peak. The solid
++            line is {bench.sourceKind === 'recording'
++              ? 'the imported recording channel you picked, named with its import date'
++              : 'a teaching example generated for this bench — not a sensor and not anyone\u2019s brain'}.
++            Both share one baseline and axes; the shaded gap after a run is where they
++            do not match — that is the difference to explain, including any DC offset
++            named in the statistics.
++          </p>
++          <p className="mt-2 rounded-lg bg-[#e3efe0] px-3 py-2 text-sm text-[#2f4a12]">
++            This is a teaching example, not a health result.
++          </p>
++        </Section>
++        <Section title="Experiments">
++          <ol className="space-y-2 text-sm">
++            <li><strong>1 · Record baseline</strong>
++              <span className="block text-zinc-600">Use a teaching example or import a recording.</span></li>
++            <li><strong>2 · Change one thing</strong>
++              <span className="block text-zinc-600">For example, frequency or amplitude — one slider at a time.</span></li>
++            <li><strong>3 · Compare traces</strong>
++              <span className="block text-zinc-600">Run the comparison and look at the shaded difference.</span></li>
++          </ol>
++          <button type="button" disabled={!bench.comparison} className={`${btnCls} mt-3 w-full`}
++            onClick={() => goRoom('experiments')}>
++            {bench.comparison ? 'Save result in Experiments' : 'Save result — unlocks after you run the comparison'}
++          </button>
++          {!bench.comparison
++            ? <p className={`mt-1 ${muted}`}>Button unlocks after you run the comparison, so a saved result always carries its difference statistics.</p> : null}
++        </Section>
++        <Section title="Safety">
++          <ul className="space-y-1 text-sm">
++            <li>✓ Sensor on skin only — and this bench connects no sensor at all.</li>
++            <li>✓ Stop if uncomfortable.</li>
++            <li>✓ Not for diagnosis.</li>
++          </ul>
++          <p className="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-sm">
++            Worried about your health? Talk to a clinician — see{' '}
++            <Link className="font-medium text-[#e85d04] underline" href="/lenses/healthcare">Healthcare</Link>.
++          </p>
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('safety')}>
++            Safety room
++          </button>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function BandBars({ title, channel }: { title: string; channel: Rec }) {
++  if (!channel) return null;
++  return (
++    <div className="rounded-xl border border-[#d7ddd6] bg-white p-3">
++      <h4 className="text-sm font-semibold">{title}</h4>
++      <p className={muted}>
++        Peak {channel.peakFrequency} Hz · dominant band {channel.dominantBand?.name} ·{' '}
++        {channel.sampleCount} samples at {channel.sampleRate} Hz
++      </p>
++      <ul className="mt-2 space-y-1.5 text-sm">
++        {Object.entries(channel.bands || {}).map(([name, band]) => {
++          const b = band as Rec;
++          return (
++            <li key={name} className="grid grid-cols-[72px_minmax(0,1fr)_64px] items-center gap-2">
++              <span className="capitalize">{name}</span>
++              <span className="h-3 overflow-hidden rounded-full bg-[#eef3ee]">
++                <span className="block h-full bg-[#3f6212]"
++                  style={{ width: `${Math.min(100, b.relativePower || 0)}%` }} />
++              </span>
++              <span className="text-right font-mono">{b.relativePower}%</span>
++            </li>
++          );
++        })}
++      </ul>
++      <p className={`mt-2 ${muted}`}>
++        Band association words are teaching labels. Ratio indices are heuristics —
++        not a diagnosis, not a health result.
++      </p>
++    </div>
++  );
++}
++
++function ModelsRoom({ board, busy, bench, slots }: RoomProps) {
++  const [freq, setFreq] = useState<Rec | null>(null);
++  const [conn, setConn] = useState<Rec | null>(null);
++  const [connLabel, setConnLabel] = useState('');
++  const [stats, setStats] = useState<Rec | null>(null);
++  const [groupA, setGroupA] = useState('1, 2, 3, 4');
++  const [groupB, setGroupB] = useState('5, 6, 7, 8');
++  const [localError, setLocalError] = useState('');
++  const [working, setWorking] = useState(false);
++
++  const modelSamples = useMemo(() => Array.from(
++    { length: Math.max(2, Math.round(bench.windowSec * bench.sampleRate)) },
++    (_, i) => bench.amplitudeUv * Math.sin(2 * Math.PI * bench.frequencyHz * (i / bench.sampleRate)),
++  ), [bench.windowSec, bench.sampleRate, bench.amplitudeUv, bench.frequencyHz]);
++
++  const analyseFrequency = async () => {
++    setWorking(true); setLocalError('');
++    try {
++      const result = await run('frequencyAnalysis', {
++        channels: [
++          { name: 'teaching model', samples: modelSamples, sampleRate: bench.sampleRate },
++          { name: bench.sourceKind === 'recording' ? `imported ${bench.channel}` : 'teaching measured', samples: bench.measuredSamples, sampleRate: bench.sampleRate },
++        ],
++      });
++      setFreq(result);
++    } catch (e) { setLocalError((e as Error).message); } finally { setWorking(false); }
++  };
++  const analyseConnectivity = async () => {
++    setWorking(true); setLocalError('');
++    try {
++      let channels: Rec[];
++      const rec = board.recordings.find((r: Rec) => r.id === bench.recordingId);
++      if (bench.sourceKind === 'recording' && rec && rec.channelNames.length >= 2) {
++        const win = await run('waveformWindow', {
++          recordingId: rec.id, startSec: 0, windowSec: bench.windowSec, maxPoints: 1000,
++        });
++        channels = (win.traces || []).slice(0, 8).map((t: Rec) => ({
++          name: t.channel, samples: t.points.map((p: Rec) => p.v), sampleRate: win.sampleRate,
++        }));
++        setConnLabel(`Imported recording ${rec.name}, first ${bench.windowSec} s window (decimated points as rendered).`);
++      } else {
++        channels = [
++          { name: 'teaching measured', samples: bench.measuredSamples, sampleRate: bench.sampleRate },
++          { name: 'teaching model', samples: modelSamples, sampleRate: bench.sampleRate },
++        ];
++        setConnLabel('Teaching pair: measured teaching example vs teaching model — a demonstration of correlation, not brain connectivity.');
++      }
++      setConn(await run('connectivityAnalysis', { channels }));
++    } catch (e) { setLocalError((e as Error).message); } finally { setWorking(false); }
++  };
++  const runStats = async () => {
++    setWorking(true); setLocalError('');
++    try {
++      const parse = (s: string) => s.split(/[,\s]+/).map(Number).filter(Number.isFinite);
++      setStats(await run('statisticalTest', { groupA: parse(groupA), groupB: parse(groupB) }));
++    } catch (e) { setLocalError((e as Error).message); } finally { setWorking(false); }
++  };
++
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Frequency bands — model vs measured"
++          sub="FFT with Hanning window over the exact samples on the bench. Band powers are shares of total power; association words are teaching labels, not findings about a person.">
++          <button type="button" disabled={working || bench.measuredSamples.length < 2}
++            className={btnCls} onClick={() => void analyseFrequency()}>
++            Analyse frequency bands
++          </button>
++          {freq ? (
++            <div className="mt-3 grid gap-3 md:grid-cols-2">
++              <BandBars title="Teaching model" channel={freq.channels?.[0]} />
++              <BandBars title={bench.sourceKind === 'recording' ? 'Imported recording' : 'Teaching measured'}
++                channel={freq.channels?.[1]} />
++              <p className={`md:col-span-2 ${muted}`}>{freq.basis}</p>
++            </div>
++          ) : <div className="mt-3"><Empty>No frequency analysis yet — run it on the current bench samples; nothing is estimated before that.</Empty></div>}
++        </Section>
++        <Section title="Connectivity — correlation, not causation"
++          sub="Pearson correlation between channel series over the window, with cross-correlation peak lag. Lag directionality is an estimate from these samples; it does not prove one area drives another.">
++          <button type="button" disabled={working || bench.measuredSamples.length < 2}
++            className={btnCls} onClick={() => void analyseConnectivity()}>
++            Analyse connectivity
++          </button>
++          {conn ? (
++            <div className="mt-3 text-sm">
++              <p>{connLabel}</p>
++              <p className="mt-1">
++                {conn.totalConnections} connection(s) above |r| 0.3 · average |r|{' '}
++                {conn.networkMetrics?.averageConnectivity} · density {conn.networkMetrics?.density}%
++              </p>
++              <ul className="mt-2 space-y-1">
++                {(conn.significantConnections || []).slice(0, 8).map((c: Rec, i: number) => (
++                  <li key={i} className="rounded-lg bg-[#f4f8f4] px-3 py-2">
++                    {c.from} ↔ {c.to}: r = {c.correlation} ({c.strength}), peak lag {c.lag} samples
++                  </li>
++                ))}
++              </ul>
++              {!(conn.significantConnections || []).length
++                ? <Empty>No pair passed |r| &gt; 0.3 in this window — reported as none, not filled in.</Empty> : null}
++              <p className={`mt-2 ${muted}`}>{conn.basis}</p>
++            </div>
++          ) : <div className="mt-3"><Empty>No connectivity analysis yet. Import a multi-channel recording for channel pairs, or run the labelled teaching pair.</Empty></div>}
++        </Section>
++        <Section title="Statistical test — supplied numbers only"
++          sub="Welch's two-sample t-test. Assumes independent observations and roughly normal group means; a significant result describes these numbers only.">
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Group A observations">
++              <input aria-label="Group A observations" className={inputCls} value={groupA}
++                onChange={(e) => setGroupA(e.target.value)} />
++            </Lbl>
++            <Lbl label="Group B observations">
++              <input aria-label="Group B observations" className={inputCls} value={groupB}
++                onChange={(e) => setGroupB(e.target.value)} />
++            </Lbl>
++          </div>
++          <button type="button" disabled={working} className={`${btnCls} mt-2`}
++            onClick={() => void runStats()}>Run Welch t-test</button>
++          {stats ? (
++            <p className="mt-3 rounded-lg bg-[#f4f8f4] px-3 py-2 text-sm">
++              {stats.test}: t = {stats.tStatistic}, df = {stats.degreesOfFreedom},
++              p = {stats.pValue} ({stats.significance}), Cohen&apos;s d = {stats.cohensD}{' '}
++              ({stats.effectSize}). Group A mean {stats.groupA?.mean} (n {stats.groupA?.n}),
++              group B mean {stats.groupB?.mean} (n {stats.groupB?.n}). {stats.basis}
++            </p>
++          ) : null}
++        </Section>
++        <Section title="Network trainer"
++          sub="Real logistic regression only when a dataset is attached; with hyperparameters alone the curve is a labelled projection, not a trained model.">
++          {slots.trainer || <Empty>Trainer unavailable in this shell — no training result is claimed.</Empty>}
++        </Section>
++      </div>
++      {localError ? <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{localError}</p> : null}
++      <p className={muted}>
++        Deeper recording analysis — ERP epochs, topographic interpolation estimate,
++        preprocessing steps actually applied, epoching with rejection counts,
++        time-frequency frames, and coarse source-localization estimate — lives in the
++        preserved EEG workbench in Experiments, on recordings you import. Interpolation
++        and source estimates are labelled estimates there, never brain imaging or diagnosis.
++        {busy ? ' Working…' : ''}
++      </p>
++    </div>
++  );
++}
++
++function ExperimentsRoom({ board, busy, act, bench, goRoom, slots }: RoomProps) {
++  const [label, setLabel] = useState('');
++  const [changed, setChanged] = useState('');
++  const cmp = bench.comparison;
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
++        <Section title="Save this experiment"
++          sub="1 · Record baseline → 2 · Change one thing → 3 · Compare traces. A saved result always carries its model/measured labels and difference statistics.">
++          {cmp ? (
++            <p className="rounded-lg bg-[#f4f8f4] px-3 py-2 text-sm">
++              Current comparison: {cmp.modelLabel} vs {cmp.measuredLabel} · RMS difference{' '}
++              {cmp.stats.rmsDifferenceUv} µV · correlation {cmp.stats.correlation} ·{' '}
++              {cmp.windowSec} s at {cmp.sampleRate} samples/s.
++            </p>
++          ) : (
++            <Empty>No comparison run yet — Save is disabled until you run one in Signals, so nothing is saved without its statistics.</Empty>
++          )}
++          <div className="mt-3 grid gap-2 sm:grid-cols-2">
++            <Lbl label="Experiment label">
++              <input aria-label="Experiment label" className={inputCls}
++                placeholder="e.g. TEST resting baseline" value={label}
++                onChange={(e) => setLabel(e.target.value)} />
++            </Lbl>
++            <Lbl label="Changed one thing">
++              <input aria-label="Changed one thing" className={inputCls}
++                placeholder="e.g. frequency 3 Hz to 6 Hz" value={changed}
++                onChange={(e) => setChanged(e.target.value)} />
++            </Lbl>
++          </div>
++          <span className="mt-3 flex flex-wrap gap-2">
++            <button type="button" disabled={busy || !cmp || !label.trim()} className={btnCls}
++              onClick={async () => {
++                const r = await act('experiment-save', { label: label.trim(), changed: changed.trim(), comparison: cmp },
++                  'Experiment saved with its difference statistics.');
++                if (r && !r.duplicate) { setLabel(''); setChanged(''); }
++                if (r?.duplicate) setChanged(changed);
++              }}>
++              <Plus className="h-4 w-4" aria-hidden /> Save result
++            </button>
++            {!cmp ? (
++              <button type="button" className={btnCls} onClick={() => goRoom('signals')}>
++                Go run the comparison
++              </button>
++            ) : null}
++          </span>
++          {!cmp ? <p className={`mt-1 ${muted}`}>Save unlocks after a comparison run.</p> : null}
++        </Section>
++        <Section title={`Saved experiments · ${board.counts.experiments}`}
++          sub="Statistics and provenance only — raw samples stay with their recording. Filing to Docs is a counted transfer: verified there, deduped on re-send.">
++          {board.experiments.length ? (
++            <ul className="space-y-2 text-sm">
++              {board.experiments.map((exp: Rec) => (
++                <li key={exp.id} className="rounded-xl border border-[#d7ddd6] bg-white px-3 py-2">
++                  <strong>{exp.label}</strong>
++                  <span className="block text-zinc-600">
++                    Changed: {exp.changed || 'not stated'} · {exp.modelLabel} vs {exp.measuredLabel}
++                  </span>
++                  <span className="block">
++                    RMS difference {exp.stats.rmsDifferenceUv} µV · mean {exp.stats.meanDifferenceUv} µV ·
++                    correlation {exp.stats.correlation} · saved {new Date(exp.createdAt).toLocaleDateString()}
++                  </span>
++                  <span className="mt-1 flex flex-wrap gap-2">
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`File ${exp.label} to Docs`}
++                      onClick={() => void act('experiment-to-docs', { id: exp.id },
++                        'Experiment filed to Docs.')}>
++                      <FlaskConical className="h-4 w-4" aria-hidden /> File to Docs
++                    </button>
++                    <ArmDelete label={`Delete experiment ${exp.label}`}
++                      consequence={`Delete saved experiment “${exp.label}”?`}
++                      disabled={busy}
++                      onConfirm={() => void act('experiment-delete', { id: exp.id }, 'Experiment deleted.')} />
++                  </span>
++                </li>
++              ))}
++            </ul>
++          ) : <Empty>No saved experiments yet — run a comparison in Signals, then save it here.</Empty>}
++        </Section>
++      </div>
++      <Section title="EEG recording workbench"
++        sub="Preserved deep workbench on recordings you import: waveform windows and events, ERP epoch averages with latency-window component labels, topographic interpolation estimate over matched 10-20 electrodes, preprocessing steps actually applied, epoching rejection counts, time-frequency frames, coarse source-localization estimate, and statistical tests. Estimates stay labelled; nothing here is a medical reading or diagnosis.">
++        {slots.workbench || <Empty>Workbench unavailable in this shell — imported recordings still compare in Signals.</Empty>}
++      </Section>
++    </div>
++  );
++}
++
++function SafetyRoom({ slots }: RoomProps) {
++  const [checked, setChecked] = useState<Record<string, boolean>>({});
++  const items = [
++    ['skin', 'Sensor on skin only — and this bench connects no sensor at all; measured means teaching example or imported recording.'],
++    ['stop', 'Stop if uncomfortable. Any real sensor work happens outside this teaching bench, under its own instructions.'],
++    ['diagnosis', 'Not for diagnosis. Band words, indices, correlations and estimates here are teaching labels and supplied-sample statistics.'],
++    ['privacy', 'Imported recordings stay in your account records; bench export carries experiment statistics and recording metadata only, never raw samples.'],
++  ] as const;
++  const done = items.filter(([id]) => checked[id]).length;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Safety checklist"
++        sub="Read before comparing traces. Checking boxes records nothing server-side — it is a reading aid, not a certification.">
++        <ul className="space-y-2 text-sm">
++          {items.map(([id, text]) => (
++            <li key={id}>
++              <label className="flex min-h-11 items-start gap-2 rounded-xl border border-[#d7ddd6] bg-white px-3 py-2">
++                <input type="checkbox" className="mt-1 h-5 w-5" aria-label={`Safety: ${id}`}
++                  checked={Boolean(checked[id])}
++                  onChange={(e) => setChecked((c) => ({ ...c, [id]: e.target.checked }))} />
++                <span>{text}</span>
++              </label>
++            </li>
++          ))}
++        </ul>
++        <p className="mt-2 text-sm">{done} of {items.length} read.</p>
++        <p className="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-sm">
++          <ShieldCheck className="mr-1 inline h-4 w-4" aria-hidden />
++          Worried about your health? Talk to a clinician — see{' '}
++          <Link className="font-medium text-[#e85d04] underline" href="/lenses/healthcare">Healthcare</Link>.
++          This bench cannot assess symptoms and makes no diagnosis claim.
++        </p>
++      </Section>
++      <Section title="What this bench is and is not"
++        sub="Honesty boundaries that apply in every room.">
++        <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-700">
++          <li>Teaching model — simulated signal, not a medical reading. This is a teaching example, not a health result.</li>
++          <li>Model and measured traces are never blended or offset to look alike; any DC offset is named in the statistics.</li>
++          <li>No connected sensor, live hardware, freshness, or channel quality is claimed — provenance is the label on the trace.</li>
++          <li>Frequency band associations and ratio indices are textbook teaching labels and heuristics over supplied samples.</li>
++          <li>Correlation and lag do not prove causation or direction; topographic and source results are interpolation/coarse estimates.</li>
++          <li>Trainer curves without an attached dataset are labelled projections, not trained models.</li>
++        </ul>
++      </Section>
++      <div className="xl:col-span-2">
++        <Section title="Research references"
++          sub="Reference panels preserved from the previous page. External results are source-labelled by those panels; if a source is unavailable it says so plainly and invents nothing.">
++          {slots.references || <Empty>Reference panels unavailable in this shell.</Empty>}
++        </Section>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/neuro-signalbench-board.test.tsx b/concord-frontend/tests/neuro-signalbench-board.test.tsx
+new file mode 100644
+index 0000000000..177efc5349
+--- /dev/null
++++ b/concord-frontend/tests/neuro-signalbench-board.test.tsx
+@@ -0,0 +1,170 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, waitFor, fireEvent } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
++    <a href={typeof href === 'string' ? href : '#'} {...props}>{children}</a>
++  ),
++}));
++vi.mock('@/components/lens/DTUExportButton', () => ({
++  DTUExportButton: () => <button type="button">Export DTU</button>,
++}));
++
++import SignalBenchBoard, { type Room } from '@/components/neuro/SignalBenchBoard';
++
++const emptyBoard = {
++  basis: 'Basis: teaching model, never blended, not for diagnosis.',
++  counts: { recordings: 0, channels: 0, experiments: 0, events: 0 },
++  recordings: [],
++  experiments: [],
++};
++const populatedBoard = {
++  ...emptyBoard,
++  counts: { recordings: 1, channels: 2, experiments: 1, events: 1 },
++  recordings: [{
++    id: 'rec1', name: 'TEST teaching signal (simulated)', format: 'csv',
++    sampleRate: 250, channelCount: 2, sampleCount: 500, durationSec: 2,
++    eventCount: 1, channelNames: ['Fz', 'Cz'], importedAt: '2026-12-24T12:00:00.000Z',
++  }],
++  experiments: [{
++    id: 'exp1', label: 'TEST resting baseline', changed: 'frequency 3 Hz to 6 Hz',
++    frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++    measuredLabel: 'teaching example (resting) — simulated signal, not a sensor, not a medical reading',
++    modelLabel: 'teaching model · 3 Hz · 12 µV peak',
++    stats: {
++      rmsDifferenceUv: 4.25, meanDifferenceUv: 0.1, measuredMeanUv: 0.1,
++      modelMeanUv: 0, maxAbsDifferenceUv: 8.5, correlation: 0.98,
++      modelPeakUv: 12, measuredPeakUv: 9,
++    },
++    createdAt: '2026-12-24T12:00:00.000Z',
++  }],
++};
++const comparison = {
++  frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250, sampleCount: 500,
++  measuredLabel: 'teaching example (resting) — simulated signal, not a sensor, not a medical reading',
++  modelLabel: 'teaching model · 3 Hz · 12 µV peak',
++  modelPoints: [{ t: 0, v: 0 }, { t: 1, v: 0 }, { t: 2, v: 0 }],
++  measuredPoints: [{ t: 0, v: 1 }, { t: 1, v: -1 }, { t: 2, v: 1 }],
++  stats: populatedBoard.experiments[0].stats,
++  basis: 'Shared axes and a shared baseline; shaded gap is the difference to explain.',
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation((spec: { action: string }) => {
++    const action = spec.action;
++    if (action === 'bench-board') return Promise.resolve({ data: { ok: true, result: board } });
++    if (action === 'teaching-signal') {
++      return Promise.resolve({ data: { ok: true, result: {
++        samples: Array.from({ length: 500 }, (_, i) => 9 * Math.sin(i / 10)),
++        sourceLabel: 'teaching example (resting) — simulated signal, not a sensor, not a medical reading',
++      } } });
++    }
++    if (action === 'compare-traces') return Promise.resolve({ data: { ok: true, result: comparison } });
++    if (action === 'experiment-save') {
++      return Promise.resolve({ data: { ok: true, result: { experiment: populatedBoard.experiments[0], duplicate: false } } });
++    }
++    if (action === 'experiment-to-docs') {
++      return Promise.resolve({ data: { ok: true, result: { deduped: false, pageId: 'p1', note: 'Experiment filed to Docs.' } } });
++    }
++    return Promise.resolve({ data: { ok: true, result: {} } });
++  });
++}
++function renderBoard(room: Room = 'signals', onRoomChange = vi.fn()) {
++  return {
++    onRoomChange,
++    ...render(
++      <SignalBenchBoard room={room} onRoomChange={onRoomChange}
++        workbench={<div>EEG workbench slot</div>}
++        trainer={<div>Trainer slot</div>}
++        references={<div>References slot</div>} />,
++    ),
++  };
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('SignalBenchBoard', () => {
++  it('empty Signals: rooms once, teaching banner, sole orange Run, save locked', async () => {
++    mockBoard(emptyBoard);
++    renderBoard();
++    await screen.findByText('Signal picker');
++    for (const room of ['Signals', 'Models', 'Experiments', 'Safety']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Teaching model — simulated signal, not a medical reading/)).toBeInTheDocument();
++    expect(screen.getAllByText(/This is a teaching example, not a health result/).length).toBeGreaterThan(0);
++    expect(screen.getByText(/No imported recordings yet/)).toBeInTheDocument();
++    const runButtons = screen.getAllByRole('button', { name: /Run comparison/ });
++    expect(runButtons).toHaveLength(1);
++    await waitFor(() => expect(runButtons[0]).toBeEnabled());
++    expect(runButtons[0].className).toContain('bg-[#e85d04]');
++    expect(screen.getByRole('button', { name: /Save result — unlocks/ })).toBeDisabled();
++    expect(screen.queryByText(/connected sensor is live/i)).not.toBeInTheDocument();
++    expect(screen.getByText(/Docs case file/)).toBeInTheDocument();
++    expect(screen.getByText(/link-only \(not counted\)/)).toBeInTheDocument();
++  });
++
++  it('run comparison shades difference, names stats, unlocks save and saves', async () => {
++    mockBoard(emptyBoard);
++    const { rerender, onRoomChange } = renderBoard();
++    await screen.findByText('Signal picker');
++    const runButton = screen.getByRole('button', { name: /Run comparison/ });
++    await waitFor(() => expect(runButton).toBeEnabled());
++    fireEvent.click(runButton);
++    await screen.findByText('Difference to explain');
++    expect(screen.getByText(/RMS difference/)).toBeInTheDocument();
++    expect(screen.getByText(/measured mean 0.1 µV names any DC offset/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Save result in Experiments' })).toBeEnabled();
++    rerender(
++      <SignalBenchBoard room="experiments" onRoomChange={onRoomChange}
++        workbench={<div>EEG workbench slot</div>} trainer={<div>Trainer slot</div>}
++        references={<div>References slot</div>} />,
++    );
++    fireEvent.change(screen.getByLabelText('Experiment label'), { target: { value: 'TEST resting baseline' } });
++    fireEvent.change(screen.getByLabelText('Changed one thing'), { target: { value: 'frequency 3 Hz to 6 Hz' } });
++    const save = screen.getByRole('button', { name: /Save result$/ });
++    expect(save).toBeEnabled();
++    fireEvent.click(save);
++    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith(expect.objectContaining({
++      domain: 'neuro', action: 'experiment-save',
++      input: expect.objectContaining({ label: 'TEST resting baseline' }),
++    })));
++    expect(screen.getByText('EEG workbench slot')).toBeInTheDocument();
++  });
++
++  it('populated board reconciles counts and files experiment to Docs', async () => {
++    mockBoard(populatedBoard);
++    renderBoard('experiments');
++    await screen.findByText('TEST resting baseline');
++    expect(screen.getByText(/1 imported recording\(s\) · 2 channel\(s\) · 1 event marker\(s\) · 1 saved experiment\(s\)/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'File TEST resting baseline to Docs' }));
++    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith(expect.objectContaining({
++      domain: 'neuro', action: 'experiment-to-docs', input: { id: 'exp1' },
++    })));
++  });
++
++  it('Models and Safety keep advice boundaries and preserved slots', async () => {
++    mockBoard(emptyBoard);
++    const { rerender, onRoomChange } = renderBoard('models');
++    await screen.findByText(/Frequency bands — model vs measured/);
++    expect(screen.getByText(/correlation, not causation/)).toBeInTheDocument();
++    expect(screen.getByText('Trainer slot')).toBeInTheDocument();
++    rerender(
++      <SignalBenchBoard room="safety" onRoomChange={onRoomChange}
++        workbench={<div>EEG workbench slot</div>} trainer={<div>Trainer slot</div>}
++        references={<div>References slot</div>} />,
++    );
++    await screen.findByText('Safety checklist');
++    expect(screen.getByText(/Sensor on skin only/)).toBeInTheDocument();
++    expect(screen.getByText(/Stop if uncomfortable/)).toBeInTheDocument();
++    expect(screen.getAllByText(/Not for diagnosis/).length).toBeGreaterThan(0);
++    const healthcare = screen.getAllByRole('link', { name: 'Healthcare' });
++    expect(healthcare.some((a) => a.getAttribute('href') === '/lenses/healthcare')).toBe(true);
++    expect(screen.getByText('References slot')).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/neuro.md b/docs/lens-dossiers/neuro.md
+index 1099522ef7..5408c3736e 100644
+--- a/docs/lens-dossiers/neuro.md
++++ b/docs/lens-dossiers/neuro.md
+@@ -1,105 +1,168 @@
+-# Lens dossier — Neuro
+-
+-Filed by B9 on the close of the lens's CB-1451 W2 tickets (2026-11-29), in
+-the CB-1467 template. Sources: the W2 hand-walk of 2026-11-29 against
+-concord-os.org (Tester account), the builder09 empty-state retest the same
+-day, and code read from main 9ff75eadd2 (`server/domains/neuro.js`,
+-`concord-frontend/components/neuro/`, `server/server.js` sanitization).
+-
+-## 1. Purpose
+-
+-An EEG/MEG analysis workbench plus a toy-scale neural-network trainer:
+-import a recording (CSV text), preprocess and epoch it, read ERP
+-components, scalp maps, time-frequency and statistics, and run small
+-network experiments. The lens carries a deprecation banner — it is
+-scheduled to merge into the sim lens as an engine; it still works today
+-and everything made here remains the user's.
+-
+-## 2. Layout map
+-
+-Route `/lenses/neuro` (NorthStarFrame; header action Export; deprecation
+-banner under the header). View tabs: EEG/MEG · Bench · Trainer ·
+-Research.
+-
+-- **EEG/MEG workbench** (`EegWorkbench`): recording header ("RECORDING —
+-  none imported" when empty); Import panel — format select (CSV
+-  channels × samples, EDF-style text), sampling-rate input (Hz), a text
+-  area for the signal text, "Choose File" upload (FileReader into the
+-  same text area), Import button; panels Waveform, Scalp Map,
+-  Preprocess, Epoch, Time-Freq, Source, Statistics; event markers with
+-  defaults (target 512, standard 768) when none are supplied.
+-- **Bench**: synthetic/demo signal tools; ERP readout listing component
+-  labels (N100/P100/N170/P300/N400/P600) with the honesty caveat quoted
+-  in §4.
+-- **Trainer**: small network training on imported or synthetic data.
+-- **Research**: reference/notes surface.
+-- **Export dialog** (shell): "Export as JSON — Full DTU bundle" /
+-  "Export as CSV — Tabular data"; empty state states "Nothing to export
+-  yet. This lens has no saved items or records, so nothing was
+-  downloaded."
+-
+-## 3. Data
+-
+-Server domain `server/domains/neuro.js`: `importSignal` parses CSV text
+-(a header row names the channels; a time-labelled first column is
+-lifted out as the timebase — FIX-neuro-008) with no length cap of its
+-own, and stores the recording per actor; preprocess/epoch/ERP/statistics
+-actions compute over the stored samples; trainer actions run the toy
+-network. The import posts the whole CSV as `params.text` through
+-`/api/lens/run` — which is where the platform sanitizer sits (see §6).
+-Export bundles the actor's recordings via the shared lens exporter.
+-
+-## 4. Core actions
+-
+-- Import a CSV recording and read its waveform — WORKING for small
+-  files; FAILING at walk time for a full-size one (007, §6); fixed in
+-  the W2 stack, pass-after proof is the post-deploy re-walk.
+-- ERP analysis on the synthetic demo — WORKING: each component label
+-  appears exactly once, with units (baseline RMS in μV, SNR stated) and
+-  the verbatim caveat "Named from a single epoch — treat these
+-  component labels as tentative; one noisy epoch cannot reliably
+-  identify components."
+-- Keyboard and labels — WORKING: first Tab focus is "Skip to main
+-  content"; ArrowRight roves the EEG/MEG → Bench tab focus; every
+-  input/select across all views carries a label (full inventory in the
+-  walk report). Caveat: the Upload control's hidden file input is not
+-  exposed in the accessibility tree.
+-- Export — WORKING with recordings (real JSON/CSV files) and WORKING
+-  empty (builder09 retest: "Nothing to export yet…", no download).
+-
+-## 5. Check specs
+-
+-In `~/workspace/cb1451/w2-results.jsonl`: CS-neuro-fix-neuro-007 (import
+-a 512-row CSV and count the samples) and
+-CS-neuro-nt-neuro-export_nothing-029 (empty-state export), in
+-WALK_CHECKS.md form.
+-
+-## 6. Known gaps
+-
+-- **FIX-neuro-007 — fixed in the W2 stack, awaiting deploy + re-walk.**
+-  The platform sanitizer (`sanitizationMiddleware` in server/server.js)
+-  truncated every request-body string at 10,000 characters, so a
+-  512-row CSV (11,729 B) imported as 437 of 512 samples/channel
+-  (1.707 s of 2.0 s), silently, and the default event markers fell
+-  outside the truncated data (0 events). The fix grants a
+-  5,000,000-char allowance scoped to exactly the neuro `importSignal`
+-  action on `/api/lens/run`, following the ConKay STEP precedent in the
+-  code's own comment; all other traffic keeps the 10,000 default.
+-- **FIX-neuro-004 — 390px half unmeasured** at this seat; rides the
+-  office mobile route. Desktop: all four tabs present; the Import
+-  floating button covers no form field.
+-- The deprecation banner's merge-into-sim timeline is a product matter,
+-  not a defect; nothing in this dossier schedules it.
+-
+-## 7. Redesign notes
+-
+-- A silent truncation is the worst failure shape this lens can have:
+-  the import "succeeds" with fewer samples than the file held. Any
+-  future import surface should state the parsed shape (channels ×
+-  samples × duration) against the file's — the walk's own numbers
+-  (437 vs 512) are the comparison a user should never have to make by
+-  hand.
+-- The ERP caveat is the lens at its best — a tentative label that says
+-  so. More of the computed readouts could carry their confidence the
+-  same way.
+-No visual decisions here — look and feel are Ramaj's.
++# Neuro dossier — The Signal Bench
++
++## 1. Identity
++
++The Signal Bench, approved by Ramaj 2026-12-22 12:47 ET
++(`~/workspace/lens-redesign/neuro/APPROVED-LOOK.md`,
++`concept-signalbench.webp`). A teaching bench inside Lab in the approved
++look; the standalone `/lenses/neuro` route is kept and Lab-room/manifest
++placement is held for Claude/Home (shared manifest/menu untouched).
++Lab-coat white, borosilicate green-grey, flame orange as the sole primary
++action (Run comparison). No new font. Money off; nothing is sold, booked,
++or published.
++
++Signature: model vs measured traces are never blended — dashed
++teaching-model prediction and solid measured trace share one baseline and
++axes, the shaded gap is labelled "Difference to explain", and any DC
++offset is named in the statistics instead of being drawn away.
++
++## 2. Substrate classification
++
++Domain `server/domains/neuro.js`. Wired in the board:
++`bench-board`, `teaching-signal`, `compare-traces`, `experiment-save`,
++`experiment-delete`, `experiment-to-docs`, `bench-export`, `bench-import`
++(new); `importSignal` (CSV / edf-json / fif-json, time column lifted out
++as timebase, events clamped, now returns `importedAt`),
++`listRecordings`, `renameRecording`, `deleteRecording`, `waveformWindow`,
++`frequencyAnalysis`, `connectivityAnalysis`, `statisticalTest` (basis
++fields added to the last three).
++
++Preserved mounted, not rewritten: `EegWorkbench` in Experiments
++(waveform/events, `topographicMap`, `preprocess`, `epochData`,
++`erpAnalysis`, `timeFrequency`, `sourceLocalization`, statistics on
++imported recordings), `NeuroTrainPanel` in Models (`train`: real logistic
++regression with a dataset, labelled hyperparameter projection without),
++research references (arXiv/PubMed/Wikipedia/`NeuroFeed`) in Safety, and
++the DTU export control in the footer. Existing per-user recordings keep
++working in the same `neuroLens` records; experiments are a new per-user
++bucket beside them.
++
++Unmounted, not deleted: `NeuroActionPanel` (old bench calculators; its
++macros are wired in Models/Signals). Deletion owed after an import check,
++held for Claude. No macro is silently dropped: every domain action above
++is reachable from the board or the preserved workbench/trainer.
++
++## 3. Rooms and signature moments
++
++- **Signals** — teaching-example picker (Resting/Attention/Sleep, each
++  labelled simulated with its measured frequency/amplitude), measured
++  source choice (teaching example or imported recording + channel),
++  frequency/amplitude sliders that drive the dashed model exactly,
++  window select, sole orange Run comparison, scope hero with legend,
++  provenance chip, playhead/scrubber with one transport state and
++  model/measured/difference values at the playhead, difference statistics
++  with calculation basis behind a disclosure, "What am I seeing?" rail,
++  Experiments 3-step, Safety card. Import recording (paste CSV or a
++  labelled simulated teaching recording), recordings list with
++  rename/delete (arm/confirm).
++- **Models** — frequency bands model vs measured (FFT/Hanning basis, band
++  shares, peak Hz, dominant band), connectivity (Pearson correlation +
++  lag; imported multi-channel pairs or a labelled teaching pair),
++  Welch t-test on supplied observations, preserved network trainer.
++- **Experiments** — record baseline → change one thing → compare traces;
++  Save result disabled until a comparison exists (server also refuses),
++  saved experiments with model/measured labels + difference statistics,
++  file to Docs, delete arm/confirm, preserved EEG workbench.
++- **Safety** — checklist (sensor on skin only / stop if uncomfortable /
++  not for diagnosis / export privacy; reading aid, records nothing),
++  Healthcare referral, what-this-bench-is-and-is-not boundaries,
++  preserved research references.
++
++## 4. Honesty boundaries
++
++- "Teaching model — simulated signal, not a medical reading. This is a
++  teaching example, not a health result, and not for diagnosis" in the
++  banner, footer basis, Docs transfer, and export provenance. No
++  diagnosis, symptom, or health-result claim anywhere.
++- No connected sensor, live hardware, freshness, or channel quality is
++  claimed. Measured means a deterministic labelled teaching example or an
++  imported recording named with channel and import timestamp.
++- Model and measured never blended or offset to look alike; RMS/mean/max
++  difference and correlation are computed sample-by-sample over the
++  stated window; measured mean names any DC offset; window/axis/scrubber
++  clamp to actual samples.
++- Teaching signals are deterministic formulas (peak normalised to the
++  amplitude slider; attention adds a second harmonic, sleep slow
++  amplitude modulation) — stated in the macro basis, repeat calls equal.
++- Band association words and alpha/beta, theta/beta indices are teaching
++  labels/heuristics over supplied samples (basis field); correlation and
++  lag do not prove causation or direction (basis field); Welch test
++  assumptions stated, result describes supplied numbers only (basis
++  field); ERP component labels are latency-window labels on supplied
++  epochs; topographic/source results are interpolation/coarse estimates
++  in the preserved workbench, never brain imaging.
++- Trainer without a dataset is a labelled projection
++  (`simulated:true`), never a trained model.
++- Counts reconcile on one basis: recordings / channels / event markers /
++  experiments from `bench-board`. Export is experiments + recording
++  metadata only — raw samples are not included and import never
++  fabricates recordings; import dedupes, wrong kind refused, owner
++  isolation pinned.
++
++## 5. Ecosystem
++
++Counted transfer: saved experiment → Docs via existing dispatch
++(`docs.page-list/page-create/block-add`, blocks via `text`), carrying
++label, changed-one-thing, model/measured provenance, difference
++statistics, teaching/not-medical caveat, and experiment id; verified in
++the receiving Docs page and deduped by title on second send (walk-proven).
++Link-only, labelled not counted: Lab Notebook, Analytics, Files,
++Healthcare. Export/import JSON content-verified and deduped in the walk.
++
++## 6. Held and unsurfaced
++
++- Lab-room placement, manifest label/tier/icon, concept picture in PR:
++  held for Claude/Home. Shared menu/top bar/Home untouched.
++- `NeuroActionPanel` unmounted-not-deleted; deletion owed after import
++  check. Preserved workbench/trainer keep dark panels; re-skin held.
++- Research reference panels depend on external services answering;
++  failures surface in-panel plainly. A sourced-result second walk where
++  arXiv/PubMed/Wikipedia answer is still owed.
++- No sensor/hardware integration exists or is claimed; importing a
++  recording file is the only measured-data path.
++- Bench export excludes raw samples by design; recordings must be
++  re-imported from their files after a bench import (stated in UI/export).
++
++## 7. Proof
++
++Exact-final populated TEST walk **20/20**, user `bench41671947`,
++errors=[] (`~/workspace/neuro-build/walk.log`): empty honest bench rooms
++once/no fake sensor/counts zero → sliders 6 Hz/15 µV exact preview
++12.0 cycles → comparison gap + stats + basis disclosure + Save unlocks →
++playhead scrub values one transport → experiment save + duplicate dedupe
++→ frequency bands basis → connectivity teaching pair correlation-not-
++causation → Welch assumptions → simulated recording import labelled
++2 ch/500 samples/1 event → imported Cz comparison measured mean 2 µV
++offset named correlation 1 → second experiment → rename persists → Docs
++send + dedupe + receiving page verified (provenance, never-blended, RMS,
++not-medical) → export metadata-only no samples → import deduped counts
++reconcile → Safety checklist 4/4 + Healthcare link + references →
++delete arm/confirm final counts → fresh-load true-390 new context all
++4 rooms overflow 0, desktop + mobile screenshots inspected.
++Walk-caught fixes: provenance chip showed raw recording id (now
++name/channel/import timestamp), difference-label pill, basis disclosure,
++select truncation, readout compaction.
++
++Tests: server **65/65**, 21 suites (signal-bench honesty 10 pins first
++0/10 → 10/10, domain parity, lens macros, epoch-window, import-timebase,
++rename-recording, waveform-window-truth); frontend **25/25**, 6 files
++(board 4 + build-slices + ERP honesty + lens-states + stale-strips +
++wiki-label); ESLint touched 0 errors/1 warning (load effect). Full
++typecheck not claimed. Evidence `~/workspace/neuro-build/` screenshots
++00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md.
++
++Not ready until push choice after Home/stack clears, Ramaj merge/deploy,
++and an independent live second walk on desktop + fresh-load 390px.
++
++## 8. Product Standard classification
++
++Standalone teaching product: a learner who never heard of Concord can
++pick a labelled teaching example or import their own recording, adjust a
++model whose sliders visibly drive the prediction, run a comparison whose
++gap and statistics are traceable to the samples, save the experiment with
++provenance, and file it to Docs — with medical boundaries stated at every
++step and no invented sensor, result, or health claim. Deep analysis
++(ERP/topo/preprocess/epoch/time-frequency/source) remains available in
++the preserved workbench on the same recordings. Classification: meets
++the Product Standard as a teaching bench; readiness still Not ready per
++§7 (merge/deploy + independent live second walk owed).
+diff --git a/docs/lens-handoffs/neuro-handoff.md b/docs/lens-handoffs/neuro-handoff.md
+new file mode 100644
+index 0000000000..68456b92d6
+--- /dev/null
++++ b/docs/lens-handoffs/neuro-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Neuro · The Signal Bench (`redesign/neuro`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Neuro
++- GitHub branch: `redesign/neuro` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `8babdbd8816cebbe9573e98f13fcdc8150a3250d`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/neuro/APPROVED-LOOK.md`
++- Concept picture: `concept-signalbench.webp` in `~/workspace/lens-redesign/neuro/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/neuro-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/neuro/page.tsx` (M)
++- `concord-frontend/components/neuro/SignalBenchBoard.tsx` (A)
++- `concord-frontend/tests/neuro-signalbench-board.test.tsx` (A)
++- `docs/lens-dossiers/neuro.md` (M)
++- `server/domains/neuro.js` (M)
++- `server/tests/neuro-signalbench-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/neuro-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Neuro — The Signal Bench (Tier 3) DONE local
++- Branch `local/neuro-held-20261224`, head `8babdbd8816cebbe9573e98f13fcdc8150a3250d`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before commit; main unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- 6 files: `server/domains/neuro.js` (+bench-board/teaching-signal/compare-traces/experiment-save/delete/experiment-to-docs/bench-export/import, basis on frequencyAnalysis/connectivityAnalysis/statisticalTest, importSignal returns importedAt), `server/tests/neuro-signalbench-honesty.test.js` (10 pins, first 0/10), `components/neuro/SignalBenchBoard.tsx` (1,001 lines), neuro page thin shell (EegWorkbench preserved in Experiments, NeuroTrainPanel in Models, arXiv/PubMed/Wikipedia/NeuroFeed in Safety, DTU export in footer; NeuroActionPanel unmounted not deleted, macros wired; same per-user neuroLens recordings + new experiments bucket), `tests/neuro-signalbench-board.test.tsx` (4), dossier rewritten. No shared menu/top/Home/manifest/hooks; no new font; money off.
++- Approved The Signal Bench Ramaj 2026-12-22 12:47 ET (room inside Lab; standalone route kept, placement held). Rooms Signals · Models · Experiments · Safety once; lab-coat white/borosilicate green-grey, sole flame-orange Run comparison, signature model vs measured never blended — shared baseline/axes, shaded "Difference to explain", DC offset named in statistics. Concept inventions not reproduced: breadcrumb/search/Simulated dropdown/avatar/duplicated chips, vertically offset traces making gap mostly DC offset, 9.8 Hz slider over ~1.3 Hz trace + amplitude matching neither trace (sliders drive model exactly, walk 6 Hz/15 µV = 12.0 cycles peak 15), axis past window end (window/axis/scrubber clamp to samples), Pause beside Play (one transport), "sensor · recorded in Lab" connected-hardware claim (measured = labelled teaching example or imported recording name/channel/import timestamp).
++- Depth/honesty: teaching examples deterministic labelled simulated (resting/attention harmonic/sleep modulation, peak = amplitude slider, repeat-equal pinned); compare sample-by-sample RMS/mean/max/correlation over stated window, measured mean names DC offset (imported Cz mean 2 µV, correlation 1), missing recording/bad channel refused; experiment save refused without comparison, identical save deduped, delete arm/confirm; frequency FFT/Hanning band shares peak/dominant with basis (association words + ratio indices teaching heuristics, not diagnosis/health); connectivity Pearson+lag basis correlation-not-causation (imported pairs or labelled teaching pair); Welch basis assumptions supplied-numbers-only; ERP/topo/preprocess/epoch/time-frequency/source preserved in workbench as latency-label/interpolation/coarse estimates; trainer real-with-dataset vs labelled projection; safety checklist reading-aid records nothing, Healthcare referral; counts recordings/channels/events/experiments one basis; export experiments+recording metadata only no samples, import dedupe wrong-kind refused never fabricates recordings; isolation pinned. Walk-caught fixes: provenance chip showed raw recording id (stale closure → name/channel/import timestamp + importSignal importedAt), difference-label pill, basis behind disclosure, select truncation, readout compaction.
++- Ecosystem: Docs counted transfer — saved experiment with label/changed/model+measured provenance/difference stats/teaching caveat/experiment id via existing dispatch, verified receiving page blocks, deduped by title. Lab/Analytics/Files/Healthcare link-only labelled not counted; export/import JSON verified.
++- Proof exact-final populated TEST walk **20/20** `bench41671947`, errors=[] — empty honest rooms once/no fake sensor/counts zero → sliders exact preview → comparison gap/stats/basis disclosure/Save unlocks → playhead scrub one transport → save + duplicate dedupe → frequency basis → connectivity teaching pair → Welch assumptions → simulated recording import 2ch/500/1event labelled → imported Cz offset named → second experiment → rename persists → Docs send+dedupe+receiving verified → export metadata-only no samples → import deduped counts reconcile → Safety 4/4 + Healthcare + references → delete arm/confirm final counts → fresh-load true-390 new context all 4 rooms overflow 0, desktop+mobile screenshots inspected → zero page errors.
++- Tests: server **65/65**, 21 suites (signal-bench honesty 10, domain parity, lens macros, epoch-window, import-timebase, rename-recording, waveform-window-truth); frontend **25/25**, 6 files (board 4 + build-slices + ERP honesty + lens-states + stale-strips + wiki-label); ESLint touched 0 errors/1 warning (load effect); full typecheck not claimed.
++- Held/unsurfaced: Lab-room placement/manifest/Home/concept binary; NeuroActionPanel deletion owed after import check; preserved workbench/trainer dark panels re-skin held; research panels external-answer second walk owed; no sensor integration exists or is claimed; bench export excludes raw samples by design (re-import recordings from files). Evidence `~/workspace/neuro-build/` screenshots 00 side-by-side + 01–09 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **41 of 50 done, 9 remaining**. Next: **Welding**, after quality checkpoint 8.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Neuro: The Signal Bench (held redesign, money off)`
++
++Body outline:
++- One app: Neuro redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/neuro.js b/server/domains/neuro.js
+index 76533f9f7f..1e4e9f3c5e 100644
+--- a/server/domains/neuro.js
++++ b/server/domains/neuro.js
+@@ -165,7 +165,8 @@ export default function registerNeuroActions(registerLensAction) {
+       };
+     });
+ 
+-    return { ok: true, result: { channels: results, channelCount: results.length } };
++    return { ok: true, result: { channels: results, channelCount: results.length,
++      basis: "FFT with Hanning window over the supplied samples; band powers are shares of total power in textbook EEG bands (delta/theta/alpha/beta/gamma) whose association words are teaching labels, not findings about a person. Alpha/beta and theta/beta indices are ratio heuristics — not a diagnosis, not a health result, and not a medical reading." } };
+     } catch (e) { return handlerFailure(e); }
+ });
+ 
+@@ -272,6 +273,7 @@ export default function registerNeuroActions(registerLensAction) {
+         totalConnections: connections.length,
+         networkMetrics: { averageConnectivity: avgConnectivity, density, strongConnections: connections.filter(c => c.strength === "strong").length },
+         hubs: hubs.slice(0, 5),
++        basis: "Pearson correlation between channel sample series over the supplied window, with cross-correlation peak lag. Correlation is not causation and lag directionality is an estimate from these samples only — it does not prove one area drives another, and it is not a medical reading.",
+       },
+     };
+     } catch (e) { return handlerFailure(e); }
+@@ -575,6 +577,7 @@ export default function registerNeuroActions(registerLensAction) {
+           channelNames: channels.map(c => c.name),
+           timebase: recording.timebase,
+           eventCount: recording.events.length,
++          importedAt: recording.importedAt,
+         },
+       };
+     } catch (e) {
+@@ -1292,6 +1295,7 @@ export default function registerNeuroActions(registerLensAction) {
+           cohensD: Math.round(cohensD * 10000) / 10000,
+           effectSize: effect,
+           meanDifference: Math.round((a.mean - b.mean) * 100000) / 100000,
++          basis: "Welch's two-sample t-test on the supplied observations: assumes independent observations and roughly normal group means; p is two-tailed. A significant result describes these numbers only — it is not a diagnosis or a health claim about any person.",
+         },
+       };
+     } catch (e) {
+@@ -1299,6 +1303,253 @@ export default function registerNeuroActions(registerLensAction) {
+     }
+   });
+ 
++
++  // ── Signal Bench: teaching model vs measured, never blended ─────
++  function experimentBucket(ctx) {
++    const st = neuroState();
++    if (!(st.experiments instanceof Map)) st.experiments = new Map();
++    const uid = neuroActor(ctx);
++    if (!st.experiments.has(uid)) st.experiments.set(uid, []);
++    return st.experiments.get(uid);
++  }
++  function teachingSamples(example, frequencyHz, amplitudeUv, windowSec, sampleRate) {
++    const n = Math.max(2, Math.round(windowSec * sampleRate));
++    const raw = [];
++    for (let i = 0; i < n; i++) {
++      const t = i / sampleRate;
++      const base = Math.sin(2 * Math.PI * frequencyHz * t);
++      let v = base;
++      if (example === "attention") v = base + 0.3 * Math.sin(2 * Math.PI * frequencyHz * 2 * t + 0.6);
++      if (example === "sleep") v = base * (0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t));
++      raw.push(v);
++    }
++    const peak = Math.max(...raw.map(Math.abs)) || 1;
++    return raw.map((v) => Math.round((v / peak) * amplitudeUv * 100000) / 100000);
++  }
++  function benchBoardPayload(ctx) {
++    const recs = [...userRecordings(ctx).values()];
++    const experiments = experimentBucket(ctx);
++    return {
++      basis: "Teaching model — simulated signal, not a medical reading. This is a teaching example, not a health result, and it is not for diagnosis. The dashed teaching-model prediction and the solid measured trace are never blended: they share one baseline and axes, the shaded gap is the difference to explain, and any DC offset is named in the statistics. A measured trace is either a labelled teaching example or an imported recording named with its import date — no connected sensor or live hardware is claimed.",
++      counts: {
++        recordings: recs.length,
++        channels: recs.reduce((sum, r) => sum + (r.channelCount || 0), 0),
++        experiments: experiments.length,
++        events: recs.reduce((sum, r) => sum + (r.events || []).length, 0),
++      },
++      recordings: recs.map((r) => ({
++        id: r.id, name: r.name, format: r.format, sampleRate: r.sampleRate,
++        channelCount: r.channelCount, sampleCount: r.sampleCount,
++        durationSec: r.durationSec, eventCount: (r.events || []).length,
++        channelNames: r.channels.map((c) => c.name),
++        importedAt: r.importedAt,
++      })).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "")),
++      experiments,
++    };
++  }
++
++  registerLensAction("neuro", "bench-board", (ctx) => {
++    try { return { ok: true, result: benchBoardPayload(ctx) }; }
++    catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("neuro", "teaching-signal", (ctx, _artifact, params = {}) => {
++    try {
++      const example = ["resting", "attention", "sleep"].includes(params.example)
++        ? params.example : "resting";
++      const frequencyHz = Math.max(0.1, Math.min(60, Number(params.frequencyHz) || 3));
++      const amplitudeUv = Math.max(0.1, Math.min(200, Number(params.amplitudeUv) || 12));
++      const windowSec = Math.max(0.1, Math.min(10, Number(params.windowSec) || 2));
++      const sampleRate = Math.max(10, Math.min(2000, Math.round(Number(params.sampleRate) || 250)));
++      const samples = teachingSamples(example, frequencyHz, amplitudeUv, windowSec, sampleRate);
++      return { ok: true, result: {
++        example, frequencyHz, amplitudeUv, windowSec, sampleRate, samples,
++        simulated: true,
++        sourceLabel: `teaching example (${example}) — simulated signal, not a sensor, not a medical reading`,
++        basis: "Deterministic teaching waveform generated from the stated frequency and amplitude (peak normalised to the amplitude slider; attention adds a second harmonic, sleep adds slow amplitude modulation). It is a model to compare against, not a recording of anyone.",
++      } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("neuro", "compare-traces", (ctx, _artifact, params = {}) => {
++    try {
++      const frequencyHz = Math.max(0.1, Math.min(60, Number(params.frequencyHz) || 3));
++      const amplitudeUv = Math.max(0.1, Math.min(200, Number(params.amplitudeUv) || 12));
++      const windowSec = Math.max(0.1, Math.min(10, Number(params.windowSec) || 2));
++      let measured = null, sampleRate = Math.round(Number(params.sampleRate) || 250);
++      let measuredLabel = String(params.measuredLabel || "teaching example — not a sensor");
++      if (params.recordingId) {
++        const rec = userRecordings(ctx).get(String(params.recordingId));
++        if (!rec) return { ok: false, error: "Recording not found." };
++        const channelName = String(params.channel || rec.channels[0]?.name || "");
++        const ch = rec.channels.find((c) => c.name === channelName);
++        if (!ch) return { ok: false, error: `Channel "${channelName}" not found in recording.` };
++        sampleRate = rec.sampleRate;
++        measured = ch.samples.slice(0, Math.round(windowSec * sampleRate));
++        measuredLabel = `imported recording · ${rec.name} · channel ${ch.name} · imported ${rec.importedAt}`;
++      } else if (Array.isArray(params.measuredSamples)) {
++        measured = params.measuredSamples.map(Number).filter(Number.isFinite)
++          .slice(0, Math.round(windowSec * sampleRate));
++      }
++      if (!measured || measured.length < 2) {
++        return { ok: false, error: "No measured samples to compare — pick a teaching example or import a recording first." };
++      }
++      const n = measured.length;
++      const actualWindowSec = Math.round((n / sampleRate) * 10000) / 10000;
++      const model = Array.from({ length: n }, (_, i) =>
++        amplitudeUv * Math.sin(2 * Math.PI * frequencyHz * (i / sampleRate)));
++      const mean = (arr) => arr.reduce((s, v) => s + v, 0) / arr.length;
++      const modelMean = mean(model), measuredMean = mean(measured);
++      let sq = 0, maxAbs = 0, cov = 0, varM = 0, varX = 0;
++      for (let i = 0; i < n; i++) {
++        const d = measured[i] - model[i];
++        sq += d * d;
++        maxAbs = Math.max(maxAbs, Math.abs(d));
++        cov += (model[i] - modelMean) * (measured[i] - measuredMean);
++        varM += (model[i] - modelMean) ** 2;
++        varX += (measured[i] - measuredMean) ** 2;
++      }
++      const stride = Math.max(1, Math.ceil(n / 500));
++      const points = (arr) => {
++        const pts = [];
++        for (let i = 0; i < n; i += stride) {
++          pts.push({ t: Math.round((i / sampleRate) * 10000) / 10000, v: Math.round(arr[i] * 100000) / 100000 });
++        }
++        return pts;
++      };
++      const round = (v) => Math.round(v * 1000) / 1000;
++      return { ok: true, result: {
++        frequencyHz, amplitudeUv, windowSec: actualWindowSec,
++        requestedWindowSec: windowSec, sampleRate, sampleCount: n,
++        measuredLabel,
++        modelLabel: `teaching model · ${frequencyHz} Hz · ${amplitudeUv} µV peak`,
++        modelPoints: points(model), measuredPoints: points(measured),
++        stats: {
++          rmsDifferenceUv: round(Math.sqrt(sq / n)),
++          meanDifferenceUv: round(measuredMean - modelMean),
++          measuredMeanUv: round(measuredMean),
++          modelMeanUv: round(modelMean),
++          maxAbsDifferenceUv: round(maxAbs),
++          correlation: varM > 0 && varX > 0 ? round(cov / Math.sqrt(varM * varX)) : 0,
++          modelPeakUv: round(Math.max(...model.map(Math.abs))),
++          measuredPeakUv: round(Math.max(...measured.map(Math.abs))),
++        },
++        basis: "Dashed teaching-model prediction (pure sine at the slider frequency, peak at the slider amplitude) and solid measured trace on shared axes and a shared baseline — never blended or offset to look alike. The shaded gap is the difference to explain; RMS/mean/max difference and correlation are computed sample-by-sample over the stated window, and the measured mean names any DC offset separately. Teaching model — simulated signal, not a medical reading; not for diagnosis.",
++      } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("neuro", "experiment-save", (ctx, _artifact, params = {}) => {
++    try {
++      const cmp = params.comparison;
++      if (!cmp || !cmp.stats || typeof cmp.stats.rmsDifferenceUv !== "number") {
++        return { ok: false, error: "Run the comparison first — Save unlocks after a comparison run, so a saved result always carries its traces' statistics." };
++      }
++      const label = String(params.label || "").trim().slice(0, 160);
++      if (!label) return { ok: false, error: "Experiment label required." };
++      const changed = String(params.changed || "").trim().slice(0, 300);
++      const bucket = experimentBucket(ctx);
++      const dupe = bucket.find((e) => e.label === label && e.changed === changed
++        && e.frequencyHz === cmp.frequencyHz && e.amplitudeUv === cmp.amplitudeUv
++        && e.measuredLabel === cmp.measuredLabel
++        && e.stats.rmsDifferenceUv === cmp.stats.rmsDifferenceUv);
++      if (dupe) return { ok: true, result: { experiment: dupe, duplicate: true, note: 'Already saved — identical experiment deduped, nothing duplicated.' } };
++      const experiment = {
++        id: newId("exp"), label, changed,
++        frequencyHz: cmp.frequencyHz, amplitudeUv: cmp.amplitudeUv,
++        windowSec: cmp.windowSec, sampleRate: cmp.sampleRate,
++        measuredLabel: cmp.measuredLabel, modelLabel: cmp.modelLabel,
++        stats: cmp.stats, createdAt: new Date().toISOString(),
++      };
++      bucket.unshift(experiment);
++      persistNeuro();
++      return { ok: true, result: { experiment, duplicate: false, note: 'Experiment saved with its difference statistics.' } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("neuro", "experiment-delete", (ctx, _artifact, params = {}) => {
++    try {
++      const bucket = experimentBucket(ctx);
++      const idx = bucket.findIndex((e) => e.id === String(params.id || ""));
++      if (idx === -1) return { ok: false, error: "Experiment not found." };
++      bucket.splice(idx, 1);
++      persistNeuro();
++      return { ok: true, result: { deleted: params.id, remaining: bucket.length } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("neuro", "experiment-to-docs", async (ctx, _artifact, params = {}) => {
++    const exp = experimentBucket(ctx).find((e) => e.id === String(params.id || ""));
++    if (!exp) return { ok: false, error: "Experiment not found." };
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Signal Bench experiment — ${exp.label}`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const blocks = [
++      `Experiment filed from Neuro Signal Bench. Label: ${exp.label}. Changed one thing: ${exp.changed || "not stated"}.`,
++      `Teaching model: ${exp.modelLabel} over ${exp.windowSec} s at ${exp.sampleRate} samples/s. Measured: ${exp.measuredLabel}. Model and measured were never blended; they shared one baseline and axes.`,
++      `Difference to explain: RMS difference ${exp.stats.rmsDifferenceUv} µV, mean difference ${exp.stats.meanDifferenceUv} µV (measured mean ${exp.stats.measuredMeanUv} µV names any DC offset), max difference ${exp.stats.maxAbsDifferenceUv} µV, correlation ${exp.stats.correlation}.`,
++      "Teaching model — simulated signal, not a medical reading. This is a teaching example, not a health result, and not for diagnosis. Worried about your health? Talk to a clinician — see Healthcare.",
++      `Provenance: Neuro experiment id ${exp.id}, saved ${exp.createdAt}; original stays in the Signal Bench, this page is a snapshot — re-send is deduped by title.`,
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} },
++        { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Experiment filed to Docs with model/measured provenance and difference statistics." } };
++  });
++
++  registerLensAction("neuro", "bench-export", (ctx) => {
++    const board = benchBoardPayload(ctx);
++    return { ok: true, result: {
++      kind: "concord-neuro-signal-bench", version: 1,
++      exportedAt: new Date().toISOString(),
++      provenance: "Signal Bench experiments and recording metadata. Recording samples are not included — metadata only, so an imported recording must be re-imported from its file; experiment statistics travel with their model/measured labels. Teaching signals stay labelled simulated; nothing here is a medical reading.",
++      records: { experiments: board.experiments, recordings: board.recordings },
++    } };
++  });
++
++  registerLensAction("neuro", "bench-import", (ctx, _artifact, params = {}) => {
++    try {
++      const data = params.data || {};
++      if (data.kind !== "concord-neuro-signal-bench" || !data.records) {
++        return { ok: false, error: "not a concord-neuro-signal-bench export" };
++      }
++      const bucket = experimentBucket(ctx);
++      let added = 0, deduped = 0;
++      const skipped = [];
++      for (const row of (Array.isArray(data.records.experiments) ? data.records.experiments : [])) {
++        if (!row || !row.label || !row.stats) { skipped.push("experiment missing label/stats"); continue; }
++        if (bucket.some((e) => e.id === row.id
++          || (e.label === row.label && e.changed === row.changed
++            && e.stats?.rmsDifferenceUv === row.stats?.rmsDifferenceUv))) { deduped++; continue; }
++        bucket.push({ ...row, id: row.id || newId("exp") });
++        added++;
++      }
++      persistNeuro();
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} experiment(s); ${deduped} already present (deduped). Recording samples are not in the export — re-import recordings from their files.`
++          : "Nothing added — every experiment was already present (deduped), nothing overwritten. Recording samples are not in the export." } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
+   /**
+    * train
+    * Run a training pass for a network artifact. Two honest modes:
+diff --git a/server/tests/neuro-signalbench-honesty.test.js b/server/tests/neuro-signalbench-honesty.test.js
+new file mode 100644
+index 0000000000..fed49705fc
+--- /dev/null
++++ b/server/tests/neuro-signalbench-honesty.test.js
+@@ -0,0 +1,230 @@
++// Signal Bench honesty pins: teaching model vs measured never blended,
++// sliders drive the drawn model exactly, shared baseline with DC offset
++// named, no medical/diagnosis claims, save only after a run.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerNeuroActions from "../domains/neuro.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++async function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`neuro.${name}`);
++  assert.ok(fn, `neuro.${name} not registered`);
++  return fn(ctx, { id: null, data, meta: {} }, params);
++}
++const A = { actor: { userId: "neuro_a" }, userId: "neuro_a" };
++const B = { actor: { userId: "neuro_b" }, userId: "neuro_b" };
++before(() => { registerNeuroActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { neuroLens: { recordings: new Map() } };
++});
++function sine(freq, amp, sr = 250, sec = 2, offset = 0) {
++  return Array.from({ length: sr * sec }, (_, i) =>
++    offset + amp * Math.sin(2 * Math.PI * freq * (i / sr)));
++}
++async function importTeaching() {
++  const rows = ["time_s,Fz,Cz"];
++  const fz = sine(3, 9);
++  const cz = sine(3, 7, 250, 2, 2);
++  for (let i = 0; i < fz.length; i++) rows.push(`${(i / 250).toFixed(3)},${fz[i].toFixed(3)},${cz[i].toFixed(3)}`);
++  return call("importSignal", A, {
++    format: "csv", name: "TEST teaching signal (simulated)",
++    text: rows.join("\n"), sampleRate: 250,
++    events: [{ label: "stimulus", sampleIndex: 125, condition: "test" }],
++  });
++}
++
++describe("signal bench honesty", () => {
++  it("empty board reconciles, basis teaching/not medical/no diagnosis", async () => {
++    const board = (await call("bench-board", A)).result;
++    assert.equal(board.counts.recordings, 0);
++    assert.equal(board.counts.experiments, 0);
++    assert.match(board.basis, /teaching model/i);
++    assert.match(board.basis, /not a medical reading|not a health result/i);
++    assert.match(board.basis, /never blended|separate/i);
++    assert.match(board.basis, /no diagnosis|not for diagnosis/i);
++  });
++
++  it("teaching signal is deterministic, labelled simulated, sliders exact", async () => {
++    const t = (await call("teaching-signal", A, {
++      example: "resting", frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++    })).result;
++    assert.equal(t.simulated, true);
++    assert.match(t.sourceLabel, /teaching example/i);
++    assert.match(t.sourceLabel, /not a sensor|not a medical/i);
++    assert.equal(t.samples.length, 500);
++    const peak = Math.max(...t.samples.map(Math.abs));
++    assert.ok(peak <= 12.001 && peak > 11, `peak ${peak} follows amplitude slider`);
++    // 3 Hz over 2 s = 6 cycles = 12 zero crossings (approx, endpoints aside)
++    let crossings = 0;
++    for (let i = 1; i < t.samples.length; i++) {
++      if ((t.samples[i - 1] < 0) !== (t.samples[i] < 0)) crossings++;
++    }
++    assert.ok(crossings >= 11 && crossings <= 13, `crossings ${crossings}`);
++    const again = (await call("teaching-signal", A, {
++      example: "resting", frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++    })).result;
++    assert.deepEqual(again.samples, t.samples, "deterministic teaching signal");
++  });
++
++  it("compare: model points follow sliders, offset named, gap stats traceable", async () => {
++    const measured = sine(3, 9, 250, 2, 5); // +5 µV DC offset
++    const r = (await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++      measuredSamples: measured, measuredLabel: "teaching example — not a sensor",
++    })).result;
++    assert.equal(r.windowSec, 2);
++    assert.equal(r.modelPoints.length, r.measuredPoints.length);
++    assert.ok(Math.abs(r.modelPoints[0].t) < 1e-9);
++    assert.ok(r.modelPoints[r.modelPoints.length - 1].t <= 2);
++    const modelPeak = Math.max(...r.modelPoints.map((p) => Math.abs(p.v)));
++    assert.ok(modelPeak <= 12.001 && modelPeak > 11);
++    assert.ok(Math.abs(r.stats.measuredMeanUv - 5) < 0.05, "DC offset named, not hidden in gap");
++    assert.ok(Math.abs(r.stats.modelMeanUv) < 0.05);
++    assert.ok(r.stats.rmsDifferenceUv > 0);
++    assert.ok(r.stats.correlation > 0.99, "same frequency/phase correlates");
++    assert.match(r.basis, /shared baseline|same axes/i);
++    assert.match(r.basis, /difference to explain/i);
++    assert.match(r.measuredLabel, /teaching example/i);
++  });
++
++  it("compare from imported recording carries recording provenance", async () => {
++    const imp = await importTeaching();
++    assert.equal(imp.ok, true, JSON.stringify(imp));
++    assert.deepEqual(imp.result.channelNames, ["Fz", "Cz"], "time column is timebase, not a channel");
++    const r = (await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, windowSec: 2,
++      recordingId: imp.result.recordingId, channel: "Fz",
++    })).result;
++    assert.match(r.measuredLabel, /imported recording/i);
++    assert.match(r.measuredLabel, /TEST teaching signal \(simulated\)/);
++    assert.equal(r.sampleRate, 250);
++    const missing = await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, recordingId: "rec_nope", channel: "Fz",
++    });
++    assert.equal(missing.ok, false);
++    const badChannel = await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, recordingId: imp.result.recordingId, channel: "Nope",
++    });
++    assert.equal(badChannel.ok, false);
++    assert.match(badChannel.error, /channel/i);
++  });
++
++  it("experiment save requires a comparison, persists, dedupes identical save", async () => {
++    const refused = await call("experiment-save", A, { label: "no run yet" });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /run the comparison first/i);
++    const cmp = (await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++      measuredSamples: sine(3, 9), measuredLabel: "teaching example — not a sensor",
++    })).result;
++    const saved = await call("experiment-save", A, {
++      label: "TEST baseline vs model", changed: "frequency 3 Hz",
++      comparison: cmp,
++    });
++    assert.equal(saved.ok, true, JSON.stringify(saved));
++    const again = await call("experiment-save", A, {
++      label: "TEST baseline vs model", changed: "frequency 3 Hz", comparison: cmp,
++    });
++    assert.equal(again.result.duplicate, true);
++    const board = (await call("bench-board", A)).result;
++    assert.equal(board.counts.experiments, 1);
++    assert.equal(board.experiments[0].stats.rmsDifferenceUv, cmp.stats.rmsDifferenceUv);
++    assert.match(board.experiments[0].measuredLabel, /teaching example/i);
++    const del = await call("experiment-delete", A, { id: saved.result.experiment.id });
++    assert.equal(del.ok, true);
++    assert.equal((await call("bench-board", A)).result.counts.experiments, 0);
++  });
++
++  it("frequency analysis basis: bands are labels, indices not health", async () => {
++    const r = (await call("frequencyAnalysis", A, {}, {
++      signal: { samples: sine(10, 10, 256, 2), sampleRate: 256, channel: "Fz" },
++    })).result;
++    assert.equal(r.channels[0].dominantBand.name, "alpha");
++    assert.ok(Math.abs(r.channels[0].peakFrequency - 10) < 0.6);
++    assert.match(r.basis, /FFT|Hanning/i);
++    assert.match(r.basis, /not a diagnosis|not.*health|teaching/i);
++    const empty = await call("frequencyAnalysis", A, {}, {});
++    assert.equal(empty.ok, false);
++  });
++
++  it("connectivity basis: correlation is not causation or direction proof", async () => {
++    const a = sine(3, 10);
++    const r = (await call("connectivityAnalysis", A, {}, {
++      channels: [
++        { name: "Fz", samples: a, sampleRate: 250 },
++        { name: "Cz", samples: a.map((v) => v * 0.9), sampleRate: 250 },
++      ],
++    })).result;
++    assert.ok(r.significantConnections[0].correlation > 0.99);
++    assert.match(r.basis, /correlation/i);
++    assert.match(r.basis, /not causation|does not prove/i);
++  });
++
++  it("experiment-to-docs provenance dedupe; export/import experiments only", async () => {
++    const cmp = (await call("compare-traces", A, {
++      frequencyHz: 3, amplitudeUv: 12, windowSec: 2, sampleRate: 250,
++      measuredSamples: sine(3, 9), measuredLabel: "teaching example — not a sensor",
++    })).result;
++    const saved = await call("experiment-save", A, {
++      label: "TEST docs experiment", changed: "amplitude 12 µV", comparison: cmp,
++    });
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_c, _a, params) => {
++        const page = { id: "pg1", title: params.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_c, _a, params) => {
++        pages[0].blocks.push(params);
++        return { ok: true, result: { block: params } };
++      }],
++    ]);
++    const first = await call("experiment-to-docs", A, { id: saved.result.experiment.id });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    const allText = pages[0].blocks.map((b) => b.text || "").join("\n");
++    assert.match(allText, /Signal Bench/);
++    assert.match(allText, /teaching/i);
++    assert.match(allText, /not a medical|not a health/i);
++    assert.match(allText, /RMS difference/i);
++    const second = await call("experiment-to-docs", A, { id: saved.result.experiment.id });
++    assert.equal(second.result.deduped, true);
++    const exp = (await call("bench-export", A)).result;
++    assert.equal(exp.kind, "concord-neuro-signal-bench");
++    assert.match(exp.provenance, /samples are not included|metadata only/i);
++    const imp = (await call("bench-import", A, { data: exp })).result;
++    assert.equal(imp.added, 0);
++    assert.ok(imp.deduped >= 1);
++    assert.equal((await call("bench-import", A, { data: { kind: "nope" } })).ok, false);
++    assert.equal((await call("bench-board", B)).result.counts.experiments, 0, "isolation");
++  });
++
++  it("recordings board counts, rename/delete owner scoped", async () => {
++    const imp = await importTeaching();
++    let board = (await call("bench-board", A)).result;
++    assert.equal(board.counts.recordings, 1);
++    assert.equal(board.counts.channels, 2);
++    assert.equal(board.recordings[0].eventCount, 1);
++    const renamed = await call("renameRecording", A, {
++      recordingId: imp.result.recordingId, name: "TEST renamed (simulated)",
++    });
++    assert.equal(renamed.ok, true);
++    const otherDelete = await call("deleteRecording", B, { recordingId: imp.result.recordingId });
++    assert.equal(otherDelete.ok, false, "another user cannot delete");
++    board = (await call("bench-board", B)).result;
++    assert.equal(board.counts.recordings, 0);
++  });
++
++  it("train projection stays simulated-labelled; stats basis plain", async () => {
++    const proj = (await call("train", A, { epochs: 5 }, {})).result;
++    assert.equal(proj.simulated, true);
++    assert.match(proj.note, /not a trained model/i);
++    const stats = (await call("statisticalTest", A, {
++      groupA: [1, 2, 3, 4], groupB: [5, 6, 7, 8],
++    })).result;
++    assert.ok(stats);
++    assert.match(JSON.stringify(stats), /basis|assumption|normal/i);
++  });
++});

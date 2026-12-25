@@ -1,0 +1,2258 @@
+diff --git a/concord-frontend/app/lenses/atlas/page.tsx b/concord-frontend/app/lenses/atlas/page.tsx
+index 807705291e..c6c65d8580 100644
+--- a/concord-frontend/app/lenses/atlas/page.tsx
++++ b/concord-frontend/app/lenses/atlas/page.tsx
+@@ -2,18 +2,15 @@
+ 
+ import { useEffect, useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { AtlasSection } from '@/components/atlas/AtlasSection';
+-import { useQuery } from '@tanstack/react-query';
+-import { apiHelpers } from '@/lib/api/client';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { useLensNav } from '@/hooks/useLensNav';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { PipingProvider } from '@/components/panel-polish';
++import { useQuery } from '@tanstack/react-query';
++import { apiHelpers } from '@/lib/api/client';
+ import { SafeCard } from '@/components/common/SafeCard';
+ import {
+   Map, Layers, Radio, AlertTriangle, RefreshCw,
+-  Compass, Globe, Radar, Loader2, MapPinned, Info, ShieldCheck, Search,
++  Compass, Globe, Radar, Loader2, Info, ShieldCheck,
+ } from 'lucide-react';
+ import dynamic from 'next/dynamic';
+ import type { MapMarker } from '@/components/common/MapView';
+@@ -25,70 +22,61 @@ import { SignalClassifyForm } from '@/components/atlas/SignalClassifyForm';
+ import AtlasPrivacyMonitor, { type PrivacyMonitorData } from '@/components/chat/AtlasPrivacyMonitor';
+ import { PrivacyVerifyForm } from '@/components/atlas/PrivacyVerifyForm';
+ import { SpatialQueryForm } from '@/components/atlas/SpatialQueryForm';
++import FingerpostBoard, { ROOMS, type Room } from '@/components/atlas/FingerpostBoard';
+ 
+-// Leaflet requires dynamic import (no SSR)
++// Leaflet/MapLibre requires dynamic import (no SSR) — tomography tile map.
+ const MapView = dynamic(() => import('@/components/common/MapView'), { ssr: false });
+ 
+-// ── Types ──────────────────────────────────────────────────────────────────
+-
+ type TomoTab = 'terrain' | 'signals' | 'anomalies' | 'coverage' | 'privacy' | 'query';
+ 
+-// ── Component ──────────────────────────────────────────────────────────────
+-
+-type AtlasView = 'map' | TomoTab;
+-
+-const VIEWS: { id: AtlasView; label: string; keys: string; hint: string; icon: typeof Map }[] = [
+-  { id: 'map', label: 'Map & trips', keys: 'g m', hint: 'Places, trips and navigation', icon: MapPinned },
+-  { id: 'terrain', label: 'Terrain', keys: 'g t', hint: 'Reconstructed terrain and material for a tile', icon: Map },
+-  { id: 'signals', label: 'Signals', keys: 'g s', hint: 'Signal taxonomy, spectrum and classification', icon: Radio },
+-  { id: 'anomalies', label: 'Anomalies', keys: 'g a', hint: 'Detected signal anomalies', icon: AlertTriangle },
+-  { id: 'coverage', label: 'Coverage', keys: 'g c', hint: 'Tomography coverage', icon: Layers },
+-  { id: 'privacy', label: 'Privacy', keys: 'g p', hint: 'Privacy zones and interior-never-generated verification', icon: ShieldCheck },
+-  { id: 'query', label: 'Query', keys: 'g q', hint: 'Spatial queries', icon: Search },
++const TOMO_VIEWS: { id: TomoTab; label: string; icon: typeof Map }[] = [
++  { id: 'terrain', label: 'Terrain', icon: Map },
++  { id: 'signals', label: 'Signals', icon: Radio },
++  { id: 'anomalies', label: 'Anomalies', icon: AlertTriangle },
++  { id: 'coverage', label: 'Coverage', icon: Layers },
++  { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
++  { id: 'query', label: 'Query', icon: Compass },
+ ];
+ 
++const HOTKEYS: Record<Room, string> = {
++  map: 'm', saved: 's', directions: 'd', offline: 'o', tomography: 't',
++};
++
+ export default function AtlasLensPage() {
+   useLensNav('atlas');
+-  const [view, setView] = useState<AtlasView>('map');
+-
++  const [room, setRoom] = useState<Room>('map');
++  const [tomoTab, setTomoTab] = useState<TomoTab>('terrain');
+   useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `atlas-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
+       category: 'navigation' as const,
+-      action: () => setView(v.id),
++      action: () => setRoom(id),
+     })),
+-    { lensId: 'atlas' }
++    { lensId: 'atlas' },
+   );
+-
+-
+   return (
+     <LensShell lensId="atlas" asMain={false}>
+-
+-      <DepthBadge lensId="atlas" size="sm" className="ml-2" />
+-      {/* Two distinct backends live under this one lens: a real Google-Maps-parity
+-          places/trips/directions tool (server/domains/atlas.js) and a signal-tomography
+-          reconstruction product (server/lib/foundation-atlas.js + atlas-signal-cortex.js).
+-          See docs/lens-specs/atlas-capability-map.md for why they stay separate views. */}
+-      <NorthStarFrame
+-        lensId="atlas"
+-        crumb="Atlas"
+-        subtitle={view === 'map' ? 'Places, trips and navigation' : 'Signal tomography and spatial intelligence'}
+-        tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
+-        activeTab={view}
+-        onTab={(id) => setView(id as AtlasView)}
+-        tabsLabel="Atlas views"
+-        cta={{ label: 'Query a tile', icon: Compass, onClick: () => setView('terrain'), title: 'Look up reconstructed terrain for a latitude/longitude' }}
+-      >
+-        {view === 'map' ? (
+-          <PipingProvider>
+-            <AtlasSection />
+-          </PipingProvider>
+-        ) : (
+-          <SignalTomography tab={view} setTab={setView} />
++      <CrossLensRecentsPanel lensId="atlas" hideWhenEmpty />
++      <FingerpostBoard
++        room={room}
++        onRoomChange={setRoom}
++        tomography={(
++          <div>
++            <nav aria-label="Tomography views" className="mb-3 flex flex-wrap gap-2">
++              {TOMO_VIEWS.map((v) => (
++                <button key={v.id} type="button" aria-current={tomoTab === v.id ? 'page' : undefined}
++                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium ${tomoTab === v.id ? 'border-zinc-700 bg-zinc-700 text-white' : 'border-zinc-300 bg-white text-zinc-700'}`}
++                  onClick={() => setTomoTab(v.id)}>
++                  <v.icon className="h-4 w-4" aria-hidden /> {v.label}
++                </button>
++              ))}
++            </nav>
++            <SignalTomography tab={tomoTab} setTab={setTomoTab} />
++          </div>
+         )}
+-      </NorthStarFrame>
++      />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/atlas/FingerpostBoard.tsx b/concord-frontend/components/atlas/FingerpostBoard.tsx
+new file mode 100644
+index 0000000000..912ac85bcc
+--- /dev/null
++++ b/concord-frontend/components/atlas/FingerpostBoard.tsx
+@@ -0,0 +1,1384 @@
++'use client';
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import dynamic from 'next/dynamic';
++import {
++  Bookmark, Car, Compass, Download, Footprints, Bike, MapPin, Navigation,
++  Plus, Route, Search, ShieldCheck, Trash2, Upload, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++import type { MapMarker } from '@/components/common/MapView';
++
++const MapView = dynamic(() => import('@/components/common/MapView'), { ssr: false });
++
++export const ROOMS = [
++  ['map', 'Map'], ['saved', 'Saved'], ['directions', 'Directions'],
++  ['offline', 'Offline'], ['tomography', 'Tomography'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const panel = 'rounded-2xl border border-[#ddd3c0] bg-[#fffdf6]/95 p-4 shadow-[0_14px_40px_rgba(101,80,50,0.13)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#d8cbb2] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8cbb2] bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-[#f5eedd] disabled:opacity-50';
++const muted = 'text-sm text-zinc-600';
++export const CATEGORIES = ['restaurant', 'cafe', 'bar', 'hotel', 'attraction', 'park', 'shop', 'museum', 'transit', 'home', 'work', 'other'];
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'atlas', action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false)) {
++    const raw = payload?.message || payload?.error || res.data?.error || res.data?.message || `${action} failed`;
++    throw new Error(plainExternal(String(raw)));
++  }
++  return payload;
++}
++function plainExternal(message: string): string {
++  if (/unreachable|upstream|fetch|network|timeout|abort/i.test(message)) {
++    return 'OpenStreetMap service unreachable from here — nothing was saved or routed; try again when it answers.';
++  }
++  if (/OSRM \d+|overpass \d+|rate limit/i.test(message)) {
++    return `Routing/map service refused or is rate-limited (${message.slice(0, 80)}) — no route was invented.`;
++  }
++  return message.replace(/https?:\/\/\S+/g, 'the service').slice(0, 300);
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-900">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#d8cbb2] bg-[#faf3e3] px-3 py-3 text-sm text-zinc-600">{children}</p>;
++}
++function Primary({ children, onClick, disabled, label }: {
++  children: ReactNode; onClick: () => void; disabled?: boolean; label?: string;
++}) {
++  return (
++    <button type="button" disabled={disabled} onClick={onClick} aria-label={label}
++      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#8a5a33] px-4 py-2 text-sm font-semibold text-white hover:bg-[#77502c] disabled:opacity-50">
++      {children}
++    </button>
++  );
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-800">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
++  const R = 6371, dLa = (lat2 - lat1) * Math.PI / 180, dLo = (lng2 - lng1) * Math.PI / 180;
++  const a = Math.sin(dLa / 2) ** 2
++    + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
++  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
++}
++function fmtKm(km: number): string {
++  return km < 1 ? `${Math.round(km * 1000)} m` : `${Math.round(km * 10) / 10} km`;
++}
++
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++  selected: Rec | null; onSelect: (id: string) => void;
++  route: Rec | null; setRoute: (r: Rec | null) => void;
++  destId: string; setDestId: (id: string) => void;
++}
++
++export default function FingerpostBoard({ room, onRoomChange, tomography }: {
++  room: Room; onRoomChange: (room: Room) => void; tomography?: ReactNode;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [selectedId, setSelectedId] = useState('');
++  const [route, setRoute] = useState<Rec | null>(null);
++  const [destId, setDestId] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('fingerpost-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError((e as Error).message);
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice((e as Error).message);
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#f4efe2] p-4 text-zinc-900">
++        {error ? (
++          <div className={panel}>
++            <p className="font-medium">Fingerpost could not load — no places or arms are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Loading Fingerpost…</p>}
++      </div>
++    );
++  }
++
++  const selected = board.places.find((p: Rec) => p.id === selectedId) || board.places[0] || null;
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = {
++    board, busy, act, goRoom: handleRoom, selected,
++    onSelect: setSelectedId, route, setRoute, destId, setDestId,
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#f4efe2] p-3 text-zinc-900 sm:p-4">
++      <nav aria-label="Atlas rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#8a5a33] bg-[#8a5a33] text-white' : 'border-[#d8cbb2] bg-white/80 text-zinc-700 hover:bg-white'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'saved' && counts.places ? ` · ${counts.places}` : ''}
++            {id === 'offline' && counts.offlineReady ? ` · ${counts.offlineReady} ready` : ''}
++          </button>
++        ))}
++        <span className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#d8cbb2] bg-white/80 px-3 py-2 text-sm text-zinc-700">
++          <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden />
++          Location off — never shared unless you choose
++        </span>
++      </nav>
++      <p className="mt-3 flex flex-wrap items-start gap-2 rounded-2xl border border-[#ddd3c0] bg-[#fffdf6]/95 px-4 py-3 text-sm">
++        <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[#8a5a33]" aria-hidden />
++        <span className="min-w-0 flex-1"><strong>The Fingerpost.</strong> An arm goes up only
++          when a place is saved or a route returns — a failed save puts up nothing.</span>
++        <span className="text-zinc-600">Your location is never shown to anyone you did not
++          choose; no position is shown while location is off.</span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#f0e2cc] px-4 py-3 text-sm text-[#4a3419]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'map' ? <MapRoom {...props} /> : null}
++        {room === 'saved' ? <SavedRoom {...props} /> : null}
++        {room === 'directions' ? <DirectionsRoom {...props} /> : null}
++        {room === 'offline' ? <OfflineRoom {...props} /> : null}
++        {room === 'tomography' ? (
++          <div>
++            <p className={`mb-3 rounded-2xl border border-[#ddd3c0] bg-[#fffdf6] px-4 py-3 text-sm`}>
++              Signal tomography is Atlas&apos;s second, separate product (mesh-signal terrain
++              reconstruction). It shares no records with Fingerpost places; its panels below
++              honestly return empty until a signal-ingestion pipeline exists.
++            </p>
++            {tomography || <Empty>Tomography view unavailable in this shell.</Empty>}
++          </div>
++        ) : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.places} saved place(s) = {counts.placesInLists} in lists (distinct) +{' '}
++          {counts.placesInNoList} in no list · {counts.lists} list(s), {counts.listMemberships}{' '}
++          membership(s) · {counts.trips} trip(s), {counts.tripStops} stop(s) ·{' '}
++          {counts.offlineAreas} offline area(s) ({counts.offlineReady} ready,{' '}
++          {counts.offlinePending} pending/downloading, {counts.offlineError} error) ·{' '}
++          {counts.recentSearches} recent search(es).
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/travel">Trips in Travel</Link>{' '}
++          counted transfer (Atlas trip sends with stop provenance, deduped by name and
++          destination) · <Link className="underline" href="/lenses/earth">Places in Earth</Link> ·{' '}
++          <Link className="underline" href="/lenses/events">Events nearby</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files on your computer</Link> —
++          Earth/Events/Files link-only (not counted) as transfers. Map data © OpenStreetMap
++          contributors; search/routing via Nominatim, Overpass and OSRM, labelled by source.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Older Atlas panels (section tabs, action panel, graph/share/imagery panels) are
++          unmounted, not deleted; saved places, lists, trips and offline areas are the same
++          records. Legacy calculators are wired in Directions (distance matrix, route order)
++          or superseded named here: regionStats (operator-supplied region figures) and the
++          reference-city geocode remain macro-only. Street imagery and place details run from
++          the selected place in Map when their services answer.
++        </p>
++        <ExportImport act={act} busy={busy} />
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('fingerpost-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-atlas-fingerpost.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export fingerpost JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import fingerpost JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import fingerpost export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('fingerpost-import', { data }, 'Import complete.');
++            } catch {
++              await act('fingerpost-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </div>
++  );
++}
++
++function Fingerpost({ board, selected, onSelect }: {
++  board: Rec; selected: Rec | null; onSelect: (id: string) => void;
++}) {
++  const arms: Rec[] = board.places.slice(0, 5);
++  return (
++    <div>
++      <svg viewBox="0 0 320 340" className="w-full" role="img"
++        aria-label={arms.length
++          ? `Fingerpost with ${arms.length} arms for saved places: ${arms.map((p) => p.name).join(', ')}`
++          : 'Fingerpost with no arms yet — save a place and an arm goes up'}>
++        <ellipse cx="160" cy="322" rx="105" ry="13" fill="#d9cdb2" />
++        <path d="M70 322 Q 120 300 160 318 T 255 320" fill="none" stroke="#8a9a6b" strokeWidth="3" />
++        <rect x="154" y="52" width="12" height="268" rx="4" fill="#3f3a33" />
++        <circle cx="160" cy="42" r="13" fill="#2e2a24" />
++        <rect x="146" y="58" width="28" height="8" rx="3" fill="#575046" />
++        {arms.length === 0 ? (
++          <text x="160" y="180" textAnchor="middle" fill="#6b5d43" fontSize="14">
++            No arms yet — save a place
++          </text>
++        ) : arms.map((p, i) => {
++          const y = 86 + i * 46;
++          const left = i % 2 === 1;
++          const dist = selected && p.id !== selected.id
++            ? fmtKm(haversineKm(selected.lat, selected.lng, p.lat, p.lng)) : null;
++          const label = dist ? `${p.name} · ${dist}` : p.name;
++          return (
++            <g key={p.id} onClick={() => onSelect(p.id)} style={{ cursor: 'pointer' }}>
++              {left ? (
++                <path d={`M160 ${y} H42 L22 ${y + 13} L42 ${y + 26} H160 Z`}
++                  fill={selected && p.id === selected.id ? '#f0e2cc' : '#fffdf6'}
++                  stroke="#8a7a5c" strokeWidth="1.4" />
++              ) : (
++                <path d={`M160 ${y} H278 L298 ${y + 13} L278 ${y + 26} H160 Z`}
++                  fill={selected && p.id === selected.id ? '#f0e2cc' : '#fffdf6'}
++                  stroke="#8a7a5c" strokeWidth="1.4" />
++              )}
++              <text x={left ? 88 : 232} y={y + 17} textAnchor="middle" fill="#3f3423"
++                fontSize="12.5" fontWeight="600">
++                {label.length > 26 ? `${label.slice(0, 25)}…` : label}
++              </text>
++            </g>
++          );
++        })}
++      </svg>
++      <p className={muted}>
++        {arms.length
++          ? `Arms are your ${arms.length} most recent saved place(s)${selected ? `; painted distances are straight-line from ${selected.name}` : ''}.`
++          : 'An arm goes up only when a place is saved or a route returns — a failed save puts up nothing.'}
++      </p>
++    </div>
++  );
++}
++
++function MapRoom({ board, busy, act, goRoom, selected, onSelect, route, setDestId }: RoomProps) {
++  const [query, setQuery] = useState('');
++  const [results, setResults] = useState<Rec[] | null>(null);
++  const [searchNote, setSearchNote] = useState('');
++  const [filter, setFilter] = useState('');
++  const [saveListId, setSaveListId] = useState('');
++  const [details, setDetails] = useState<Rec | null>(null);
++  const counts = board.counts;
++  const q = filter.trim().toLowerCase();
++  const visiblePlaces = board.places.filter((p: Rec) => !q
++    || `${p.name} ${p.category} ${p.address}`.toLowerCase().includes(q));
++  const markers: MapMarker[] = board.places.map((p: Rec) => ({
++    lat: p.lat, lng: p.lng, label: p.name,
++    popup: `${p.category} · ${p.lat}, ${p.lng}`,
++  }));
++  const routeLine: Array<{ lat: number; lng: number }> =
++    (route?.geometry?.coordinates || []).map((c: number[]) => ({ lat: c[1], lng: c[0] }));
++  const center: [number, number] = selected
++    ? [selected.lat, selected.lng] : [41.705, -73.93];
++  const nextStep = counts.places === 0
++    ? 'Save a place — search OpenStreetMap or add coordinates in Saved.'
++    : route
++      ? `Route returned: ${route.distanceKm} km · ${route.durationText} by ${route.mode}. Follow the steps in Directions.`
++      : counts.lists === 0
++        ? 'Save this place to a list, or start directions.'
++        : 'Start directions between saved places, or plan a trip in Saved.';
++
++  const search = async () => {
++    const queryText = query.trim();
++    if (!queryText) return;
++    const r = await act('nominatim-geocode', { query: queryText },
++      'Search answered by OpenStreetMap Nominatim — save a result to put an arm up.');
++    if (r) {
++      setResults(r.places || []);
++      setSearchNote(`${r.count} result(s) from ${r.source} for “${queryText}”. Nothing is saved until you save it.`);
++      await act('recent-searches-record', { query: queryText }, 'Search recorded in recents.');
++    } else {
++      setResults(null);
++      setSearchNote('Search unavailable — no places were invented. Add a place by coordinates in Saved.');
++    }
++  };
++
++  return (
++    <div className="grid gap-4 xl:grid-cols-[310px_minmax(0,1fr)_340px]">
++      <div className="space-y-4">
++        <Section title="Fingerpost" sub={`${counts.places} saved place(s) · arms from confirmed saves only`}>
++          <Fingerpost board={board} selected={selected} onSelect={onSelect} />
++        </Section>
++        <Section title="Saved lists"
++          sub={`${counts.lists} list(s) · ${counts.listMemberships} membership(s) · ${counts.placesInLists} distinct place(s) in lists`}>
++          {board.lists.length === 0
++            ? <Empty>No lists yet — create one in Saved, then save places to it.</Empty>
++            : (
++              <ul className="space-y-1.5 text-sm">
++                {board.lists.map((l: Rec) => (
++                  <li key={l.id} className="flex items-baseline justify-between gap-2 rounded-lg bg-[#faf3e3] px-3 py-2">
++                    <span><Bookmark className="mr-1 inline h-4 w-4 text-[#8a5a33]" aria-hidden />{l.name}</span>
++                    <span className="text-zinc-500">{l.placeCount} place(s)</span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <div className="mt-3">
++            <Lbl label="Search saved places">
++              <span className="relative block">
++                <Search className="pointer-events-none absolute left-2 top-3 h-4 w-4 text-zinc-400" aria-hidden />
++                <input aria-label="Search saved places" className={`${inputCls} pl-8`}
++                  placeholder="Search to narrow" value={filter}
++                  onChange={(e) => setFilter(e.target.value)} />
++              </span>
++            </Lbl>
++          </div>
++          {board.places.length === 0
++            ? <div className="mt-3"><Empty>No saved places yet.</Empty></div>
++            : visiblePlaces.length === 0
++              ? <div className="mt-3"><Empty>No saved places match “{filter}” — {counts.places} on record; clear the search.</Empty></div>
++              : (
++                <ul className="mt-3 space-y-1">
++                  {visiblePlaces.slice(0, 8).map((p: Rec) => (
++                    <li key={p.id}>
++                      <button type="button" onClick={() => onSelect(p.id)}
++                        aria-current={selected && p.id === selected.id ? 'true' : undefined}
++                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selected && p.id === selected.id ? 'border-[#8a5a33] bg-[#f7ecd9]' : 'border-[#ddd3c0] bg-white hover:bg-[#faf3e3]'}`}>
++                        <strong className="text-zinc-900">{p.name}</strong>
++                        <span className="block text-xs text-zinc-500">
++                          {p.category} · {p.lat}, {p.lng}
++                          {selected && p.id !== selected.id
++                            ? ` · ${fmtKm(haversineKm(selected.lat, selected.lng, p.lat, p.lng))} straight-line from ${selected.name}` : ''}
++                        </span>
++                      </button>
++                    </li>
++                  ))}
++                </ul>
++              )}
++          {visiblePlaces.length > 8
++            ? <p className={`mt-2 ${muted}`}>+{visiblePlaces.length - 8} more places — search to narrow.</p> : null}
++          {q && visiblePlaces.length
++            ? <p className={`mt-1 ${muted}`}>Showing {Math.min(8, visiblePlaces.length)} of {visiblePlaces.length} matching place(s).</p> : null}
++        </Section>
++      </div>
++
++      <div className="min-w-0 space-y-4">
++        <Section title="Map"
++          sub={counts.places
++            ? `${counts.places} saved pin(s) on OpenStreetMap${route ? ` · route ${route.distanceKm} km, ${route.durationText} by ${route.mode} (OSRM)` : ''}`
++            : 'OpenStreetMap base — no pins until a place is saved. Centre is a stated default, not your location.'}>
++          <div className="flex flex-wrap gap-2">
++            <span className="min-w-52 flex-1">
++              <Lbl label="Search places (OpenStreetMap)">
++                <input aria-label="Search places" className={inputCls}
++                  placeholder="e.g. Poughkeepsie station" value={query}
++                  onChange={(e) => setQuery(e.target.value)}
++                  onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} />
++              </Lbl>
++            </span>
++            <span className="self-end">
++              <Primary disabled={busy || !query.trim()} onClick={() => void search()}>
++                <Search className="h-4 w-4" aria-hidden /> Search
++              </Primary>
++            </span>
++          </div>
++          {searchNote ? <p className={`mt-2 ${muted}`}>{searchNote}</p> : null}
++          {results && results.length === 0
++            ? <div className="mt-2"><Empty>No OpenStreetMap results for that search — nothing was saved.</Empty></div> : null}
++          {results && results.length ? (
++            <ul className="mt-2 space-y-1.5 text-sm">
++              {results.slice(0, 6).map((r: Rec, i: number) => (
++                <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#ddd3c0] bg-white px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    <strong className="text-zinc-900">{r.name || r.displayName || 'Unnamed result'}</strong>
++                    <span className="block text-xs text-zinc-500">
++                      {r.displayName || r.address || ''} · {r.lat}, {r.lng ?? r.lon}
++                      {r.type ? ` · ${r.type}` : ''} · source openstreetmap-nominatim
++                    </span>
++                  </span>
++                  <button type="button" disabled={busy} className={btnCls}
++                    aria-label={`Save search result ${r.name || r.displayName || i}`}
++                    onClick={async () => {
++                      const saved = await act('places-save', {
++                        name: String(r.name || r.displayName || 'Saved place').slice(0, 120),
++                        lat: Number(r.lat), lng: Number(r.lng ?? r.lon),
++                        category: 'other', address: String(r.displayName || ''),
++                        notes: 'Saved from OpenStreetMap Nominatim search result.',
++                      }, 'Place saved — an arm goes up.');
++                      if (saved?.place?.id) onSelect(saved.place.id);
++                    }}>
++                    <Plus className="h-4 w-4" aria-hidden /> Save place
++                  </button>
++                </li>
++              ))}
++            </ul>
++          ) : null}
++          <div className="mt-3 overflow-hidden rounded-xl border border-[#ddd3c0]">
++            <MapView center={center} zoom={counts.places ? 12 : 10}
++              markers={markers} route={routeLine} className="h-[480px] w-full" />
++          </div>
++          <p className={`mt-1 ${muted}`}>
++            Map data © OpenStreetMap contributors. Pins are saved places only;
++            {route ? ' the brown line is the returned OSRM route geometry.' : ' no route line until directions return one.'}
++            {' '}If base tiles cannot load, pins still sit at their recorded coordinates. Location is off — the map centre is {selected ? `the selected place, ${selected.name}` : 'a stated default'}, not your position.
++          </p>
++          {board.recentSearches.length ? (
++            <p className={`mt-2 ${muted}`}>
++              Recent searches: {board.recentSearches.slice(0, 5).map((r: Rec) => r.query).join(' · ')}
++            </p>
++          ) : null}
++        </Section>
++        <div className={`${panel} flex flex-wrap items-center gap-3`}>
++          <Compass className="h-5 w-5 shrink-0 text-[#8a5a33]" aria-hidden />
++          <p className="min-w-0 flex-1 text-sm"><strong>Next step.</strong>{' '}
++            <span className="text-zinc-700">{nextStep}</span></p>
++          <Primary disabled={counts.places < 2} onClick={() => goRoom('directions')}>
++            <Route className="h-4 w-4" aria-hidden /> Get directions
++          </Primary>
++        </div>
++      </div>
++
++      <div className="space-y-4">
++        {selected ? (
++          <Section title={selected.name} sub="Selected place — your saved record.">
++            <dl className="space-y-1 text-sm">
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Category</dt><dd>{selected.category}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Coordinates</dt><dd>{selected.lat}, {selected.lng}</dd></div>
++              {selected.address ? <div><dt className="text-zinc-500">Address</dt><dd>{selected.address}</dd></div> : null}
++              {selected.notes ? <div><dt className="text-zinc-500">Notes</dt><dd>{selected.notes}</dd></div> : null}
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Your rating</dt>
++                <dd>{selected.rating != null ? `${selected.rating} / 5 (yours)` : 'not rated by you'}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Saved</dt>
++                <dd>{selected.savedAt ? new Date(selected.savedAt).toLocaleDateString() : 'date not recorded'}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">In lists</dt>
++                <dd>{board.lists.filter((l: Rec) => (l.placeIds || []).includes(selected.id))
++                  .map((l: Rec) => l.name).join(', ') || 'no list yet'}</dd></div>
++            </dl>
++            <p className={`mt-2 ${muted}`}>Opening hours and access details are not on this
++              record — they are shown only if OpenStreetMap place details return them.</p>
++            <div className="mt-3 space-y-2">
++              <Lbl label="Save to a list">
++                <select aria-label="Save to list choice" className={inputCls}
++                  value={saveListId} onChange={(e) => setSaveListId(e.target.value)}>
++                  <option value="">Choose a list…</option>
++                  {board.lists.map((l: Rec) => (
++                    <option key={l.id} value={l.id}>{l.name} ({l.placeCount})</option>
++                  ))}
++                </select>
++              </Lbl>
++              <Primary disabled={busy || !saveListId} label="Save to a list"
++                onClick={() => void act('lists-add-place',
++                  { listId: saveListId, placeId: selected.id },
++                  `${selected.name} saved to the list — membership counted once per list.`)}>
++                <Bookmark className="h-4 w-4" aria-hidden /> Save to a list
++              </Primary>
++              <button type="button" className={btnCls} disabled={counts.places < 2}
++                onClick={() => { setDestId(selected.id); goRoom('directions'); }}>
++                <Route className="h-4 w-4" aria-hidden /> Directions to here
++              </button>
++              <button type="button" disabled={busy} className={btnCls}
++                onClick={async () => {
++                  const r = await act('nominatim-reverse',
++                    { latitude: selected.lat, longitude: selected.lng },
++                    'Reverse lookup answered by OpenStreetMap Nominatim.');
++                  if (r) setDetails(r);
++                }}>
++                <MapPin className="h-4 w-4" aria-hidden /> What is at these coordinates?
++              </button>
++              {details ? (
++                <p className="rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++                  {details.displayName || details.name || 'No named feature returned'}
++                  <span className="block text-xs text-zinc-500">
++                    Source {details.source || 'openstreetmap-nominatim'} · {selected.lat}, {selected.lng}
++                  </span>
++                </p>
++              ) : null}
++            </div>
++          </Section>
++        ) : (
++          <Section title="Selected place">
++            <Empty>No place selected — save one and its card, lists and directions appear here.
++              No opening hours, ratings or photos are invented for unsaved places.</Empty>
++          </Section>
++        )}
++        <Section title="Directions"
++          sub={route ? `${route.distanceKm} km · ${route.durationText} by ${route.mode} · source ${route.source}` : 'No route yet — steps appear only when OSRM returns one.'}>
++          {route ? (
++            <ol className="space-y-1 text-sm">
++              {(route.steps || []).slice(0, 8).map((s: Rec, i: number) => (
++                <li key={i}>{i + 1}. {s.instruction}
++                  <span className="text-zinc-500"> · {s.distanceMeters} m</span></li>
++              ))}
++              {(route.steps || []).length > 8
++                ? <li className="text-zinc-500">+{route.steps.length - 8} more step(s) in Directions.</li> : null}
++            </ol>
++          ) : <Empty>Choose two saved places in Directions. Steps, distance and time all come from the one returned route, so they agree.</Empty>}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('directions')}>
++            Directions room
++          </button>
++        </Section>
++        <Section title="Offline map"
++          sub={`${counts.offlineAreas} area(s) · ${counts.offlineReady} ready · ${counts.offlinePending} pending`}>
++          {board.offlineAreas.length === 0
++            ? <Empty>No offline area defined. Ready is claimed only after tiles actually download and cache.</Empty>
++            : (
++              <ul className="space-y-1 text-sm">
++                {board.offlineAreas.slice(0, 3).map((a: Rec) => (
++                  <li key={a.id}>{a.name} — <strong>{a.status}</strong>
++                    <span className="block text-xs text-zinc-500">
++                      {a.tileCount} tile(s), est. {a.estimatedSizeMB} MB
++                      {a.status === 'ready' && a.downloadedAt
++                        ? ` · downloaded ${new Date(a.downloadedAt).toLocaleDateString()} · ${a.cachedTiles} cached`
++                        : ' · not downloaded yet'}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('offline')}>
++            Offline room
++          </button>
++        </Section>
++        <Section title="Location privacy">
++          <p className="text-sm">
++            <ShieldCheck className="mr-1 inline h-4 w-4 text-emerald-700" aria-hidden />
++            Your location is never shown to anyone you did not choose. Location is off;
++            sharing is per-place, per-person, and you can stop it any time. Navigation
++            positions you type or grant are used for that session only.
++          </p>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function SavedRoom({ board, busy, act, selected, onSelect }: RoomProps) {
++  const blank = { name: '', lat: '', lng: '', category: 'other', address: '', notes: '', rating: '' };
++  const [form, setForm] = useState(blank);
++  const [editingId, setEditingId] = useState('');
++  const [listName, setListName] = useState('');
++  const [listDesc, setListDesc] = useState('');
++  const [tripForm, setTripForm] = useState({ name: '', startDate: '', endDate: '' });
++  const [stopPlace, setStopPlace] = useState<Record<string, string>>({});
++  const [planPrompt, setPlanPrompt] = useState('');
++  const [planDays, setPlanDays] = useState('2');
++  const [plan, setPlan] = useState<Rec | null>(null);
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Saved places"
++          sub={`${counts.places} place(s) = ${counts.placesInLists} in lists (distinct) + ${counts.placesInNoList} in no list`}>
++          {board.places.length === 0
++            ? <Empty>No saved places. Add one by coordinates here, or search OpenStreetMap in Map and save a result.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.places.map((p: Rec) => (
++                  <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#ddd3c0] bg-white px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <MapPin className="mr-1 inline h-4 w-4 text-[#8a5a33]" aria-hidden />
++                      <strong className="text-zinc-900">{p.name}</strong>
++                      <span className="block text-xs text-zinc-500">
++                        {p.category} · {p.lat}, {p.lng}
++                        {p.address ? ` · ${p.address}` : ''}
++                        {p.rating != null ? ` · your rating ${p.rating}/5` : ''}
++                        {' · lists: '}{board.lists.filter((l: Rec) => (l.placeIds || []).includes(p.id))
++                          .map((l: Rec) => l.name).join(', ') || 'none'}
++                      </span>
++                      {p.notes ? <span className="block text-xs text-zinc-600">{p.notes}</span> : null}
++                    </span>
++                    <button type="button" className={btnCls} aria-label={`Select place ${p.name}`}
++                      onClick={() => onSelect(p.id)}>Select</button>
++                    <button type="button" className={btnCls} aria-label={`Edit place ${p.name}`}
++                      onClick={() => {
++                        setEditingId(p.id);
++                        setForm({
++                          name: p.name, lat: String(p.lat), lng: String(p.lng),
++                          category: p.category, address: p.address || '',
++                          notes: p.notes || '', rating: p.rating != null ? String(p.rating) : '',
++                        });
++                      }}>Edit</button>
++                    <ArmDelete label={`Delete place ${p.name}`}
++                      consequence={`Delete “${p.name}”? It leaves every list; trip stops keep their recorded name/coords.`}
++                      disabled={busy}
++                      onConfirm={() => void act('places-delete', { id: p.id }, 'Place deleted and removed from lists.')} />
++                  </li>
++                ))}
++              </ul>
++            )}
++          {selected ? <p className={`mt-2 ${muted}`}>Selected: {selected.name} — its arm is highlighted on the fingerpost.</p> : null}
++        </Section>
++        <Section title={editingId ? 'Edit place' : 'Save a place'}
++          sub="Coordinates are the recorded position. A duplicate name at the same coordinates is refused with the standing place named.">
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Place name"><input aria-label="Place name" className={inputCls} placeholder="e.g. TEST Station" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++            <Lbl label="Category">
++              <select aria-label="Place category" className={inputCls} value={form.category} onChange={(e) => set('category', e.target.value)}>
++                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
++              </select>
++            </Lbl>
++            <Lbl label="Latitude"><input aria-label="Place latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.705" value={form.lat} onChange={(e) => set('lat', e.target.value)} /></Lbl>
++            <Lbl label="Longitude"><input aria-label="Place longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.93" value={form.lng} onChange={(e) => set('lng', e.target.value)} /></Lbl>
++            <Lbl label="Address (optional)"><input aria-label="Place address" className={inputCls} value={form.address} onChange={(e) => set('address', e.target.value)} /></Lbl>
++            <Lbl label="Your rating 0–5 (optional)"><input aria-label="Place rating" type="number" min={0} max={5} step="0.5" className={inputCls} value={form.rating} onChange={(e) => set('rating', e.target.value)} /></Lbl>
++          </div>
++          <div className="mt-2">
++            <Lbl label="Notes"><input aria-label="Place notes" className={inputCls} placeholder="Why this place matters" value={form.notes} onChange={(e) => set('notes', e.target.value)} /></Lbl>
++          </div>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <Primary disabled={busy || !form.name.trim() || form.lat === '' || form.lng === ''}
++              onClick={async () => {
++                if (editingId) {
++                  const r = await act('places-update', {
++                    id: editingId, name: form.name.trim(), category: form.category,
++                    address: form.address, notes: form.notes,
++                    ...(form.rating === '' ? {} : { rating: Number(form.rating) }),
++                  }, 'Place updated. Coordinates are not edited here — delete and re-save to move a pin.');
++                  if (r) { setForm(blank); setEditingId(''); }
++                } else {
++                  const r = await act('places-save', {
++                    name: form.name.trim(), lat: Number(form.lat), lng: Number(form.lng),
++                    category: form.category, address: form.address, notes: form.notes,
++                    ...(form.rating === '' ? {} : { rating: Number(form.rating) }),
++                  }, 'Place saved — an arm goes up.');
++                  if (r?.place?.id) { setForm(blank); onSelect(r.place.id); }
++                }
++              }}>
++              <Plus className="h-4 w-4" aria-hidden /> {editingId ? 'Save place changes' : 'Save place'}
++            </Primary>
++            {editingId ? (
++              <button type="button" className={btnCls} onClick={() => { setEditingId(''); setForm(blank); }}>
++                Cancel edit
++              </button>
++            ) : null}
++          </div>
++        </Section>
++      </div>
++
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Lists"
++          sub={`${counts.lists} list(s) · ${counts.listMemberships} membership(s) — a place in two lists counts twice here, once in distinct places`}>
++          {board.lists.length === 0
++            ? <Empty>No lists yet.</Empty>
++            : (
++              <ul className="space-y-3 text-sm">
++                {board.lists.map((l: Rec) => (
++                  <li key={l.id} className="rounded-lg border border-[#ddd3c0] bg-white px-3 py-2">
++                    <span className="flex flex-wrap items-center gap-2">
++                      <strong className="min-w-0 flex-1 text-zinc-900">
++                        <Bookmark className="mr-1 inline h-4 w-4 text-[#8a5a33]" aria-hidden />
++                        {l.name} <span className="font-normal text-zinc-500">· {l.placeCount} place(s)</span>
++                      </strong>
++                      <ArmDelete label={`Delete list ${l.name}`}
++                        consequence={`Delete list “${l.name}”? Places stay saved.`}
++                        disabled={busy}
++                        onConfirm={() => void act('lists-delete', { id: l.id }, 'List deleted; places stay saved.')} />
++                    </span>
++                    {l.description ? <span className="block text-xs text-zinc-500">{l.description}</span> : null}
++                    {l.places.length ? (
++                      <ul className="mt-1 space-y-1">
++                        {l.places.map((p: Rec) => (
++                          <li key={p.id} className="flex flex-wrap items-center gap-2 text-xs">
++                            <span className="min-w-0 flex-1">{p.name} · {p.category}</span>
++                            <button type="button" disabled={busy} className={btnCls}
++                              aria-label={`Remove ${p.name} from ${l.name}`}
++                              onClick={() => void act('lists-remove-place',
++                                { listId: l.id, placeId: p.id },
++                                `${p.name} removed from ${l.name}; the place stays saved.`)}>
++                              Remove
++                            </button>
++                          </li>
++                        ))}
++                      </ul>
++                    ) : <span className="block text-xs text-zinc-500">Empty list — save a place to it from Map.</span>}
++                  </li>
++                ))}
++              </ul>
++            )}
++          <div className="mt-3 grid gap-2 sm:grid-cols-2">
++            <Lbl label="New list name"><input aria-label="List name" className={inputCls} placeholder="e.g. Day out" value={listName} onChange={(e) => setListName(e.target.value)} /></Lbl>
++            <Lbl label="Description (optional)"><input aria-label="List description" className={inputCls} value={listDesc} onChange={(e) => setListDesc(e.target.value)} /></Lbl>
++          </div>
++          <button type="button" disabled={busy || !listName.trim()} className={`${btnCls} mt-3`}
++            onClick={async () => {
++              const r = await act('lists-create', { name: listName.trim(), description: listDesc },
++                'List created — save places to it from Map.');
++              if (r) { setListName(''); setListDesc(''); }
++            }}>
++            <Plus className="h-4 w-4" aria-hidden /> Create list
++          </button>
++        </Section>
++
++        <Section title="Trips"
++          sub={`${counts.trips} trip(s) · ${counts.tripStops} stop(s). Stops record name/coords at add time.`}>
++          {board.trips.length === 0
++            ? <Empty>No trips yet. Create one, add saved places as stops, then send it to Travel.</Empty>
++            : (
++              <ul className="space-y-3 text-sm">
++                {board.trips.map((trip: Rec) => (
++                  <li key={trip.id} className="rounded-lg border border-[#ddd3c0] bg-white px-3 py-2">
++                    <span className="flex flex-wrap items-center gap-2">
++                      <strong className="min-w-0 flex-1 text-zinc-900">{trip.name}
++                        <span className="font-normal text-zinc-500">
++                          {trip.startDate ? ` · ${trip.startDate}` : ''}
++                          {trip.endDate && trip.endDate !== trip.startDate ? ` → ${trip.endDate}` : ''}
++                          {` · ${trip.stops.length} stop(s)`}
++                        </span>
++                      </strong>
++                      <button type="button" disabled={busy || trip.stops.length === 0} className={btnCls}
++                        aria-label={`Send trip to Travel ${trip.name}`}
++                        onClick={() => void act('trip-to-travel', { id: trip.id },
++                          'Trip sent to Travel with stop provenance.')}>
++                        Send to Travel
++                      </button>
++                      <ArmDelete label={`Delete trip ${trip.name}`}
++                        consequence={`Delete trip “${trip.name}”? Saved places stay.`}
++                        disabled={busy}
++                        onConfirm={() => void act('trips-delete', { id: trip.id }, 'Trip deleted; saved places stay.')} />
++                    </span>
++                    {trip.stops.length ? (
++                      <ol className="mt-1 space-y-1">
++                        {trip.stops.map((st: Rec, i: number) => (
++                          <li key={st.id} className="flex flex-wrap items-center gap-2 text-xs">
++                            <span className="min-w-0 flex-1">
++                              {i + 1}. {st.name} · day {st.day} · {st.lat}, {st.lng}
++                              {i > 0 ? ` · ${fmtKm(haversineKm(trip.stops[i - 1].lat, trip.stops[i - 1].lng, st.lat, st.lng))} straight-line from previous` : ''}
++                            </span>
++                            <button type="button" disabled={busy || i === 0} className={btnCls}
++                              aria-label={`Move stop up ${st.name}`}
++                              onClick={() => {
++                                const ids = trip.stops.map((x: Rec) => x.id);
++                                [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
++                                void act('trips-reorder-stops', { tripId: trip.id, stopIds: ids },
++                                  'Stops reordered — every stop listed exactly once.');
++                              }}>Up</button>
++                            <button type="button" disabled={busy || i === trip.stops.length - 1} className={btnCls}
++                              aria-label={`Move stop down ${st.name}`}
++                              onClick={() => {
++                                const ids = trip.stops.map((x: Rec) => x.id);
++                                [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]];
++                                void act('trips-reorder-stops', { tripId: trip.id, stopIds: ids },
++                                  'Stops reordered — every stop listed exactly once.');
++                              }}>Down</button>
++                            <button type="button" disabled={busy} className={btnCls}
++                              aria-label={`Remove stop ${st.name}`}
++                              onClick={() => void act('trips-remove-stop',
++                                { tripId: trip.id, stopId: st.id }, 'Stop removed from trip.')}>
++                              Remove
++                            </button>
++                          </li>
++                        ))}
++                      </ol>
++                    ) : <span className="block text-xs text-zinc-500">No stops yet.</span>}
++                    <span className="mt-2 flex flex-wrap items-end gap-2">
++                      <span className="min-w-48 flex-1">
++                        <Lbl label={`Add stop to ${trip.name}`}>
++                          <select aria-label={`Add stop place ${trip.name}`} className={inputCls}
++                            value={stopPlace[trip.id] || ''}
++                            onChange={(e) => setStopPlace((m) => ({ ...m, [trip.id]: e.target.value }))}>
++                            <option value="">Choose a saved place…</option>
++                            {board.places.map((p: Rec) => (
++                              <option key={p.id} value={p.id}>{p.name}</option>
++                            ))}
++                          </select>
++                        </Lbl>
++                      </span>
++                      <button type="button" disabled={busy || !stopPlace[trip.id]} className={btnCls}
++                        aria-label={`Add stop ${trip.name}`}
++                        onClick={() => void act('trips-add-stop',
++                          { tripId: trip.id, placeId: stopPlace[trip.id], day: 1 },
++                          'Stop added with its recorded name and coordinates.')}>
++                        <Plus className="h-4 w-4" aria-hidden /> Add stop
++                      </button>
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <div className="mt-3 grid gap-2 sm:grid-cols-3">
++            <Lbl label="New trip name"><input aria-label="Trip name" className={inputCls} placeholder="e.g. River day" value={tripForm.name} onChange={(e) => setTripForm((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++            <Lbl label="Start date"><input aria-label="Trip start date" type="date" className={inputCls} value={tripForm.startDate} onChange={(e) => setTripForm((f) => ({ ...f, startDate: e.target.value }))} /></Lbl>
++            <Lbl label="End date"><input aria-label="Trip end date" type="date" className={inputCls} value={tripForm.endDate} onChange={(e) => setTripForm((f) => ({ ...f, endDate: e.target.value }))} /></Lbl>
++          </div>
++          <button type="button" disabled={busy || !tripForm.name.trim()} className={`${btnCls} mt-3`}
++            onClick={async () => {
++              const r = await act('trips-create', {
++                name: tripForm.name.trim(),
++                startDate: tripForm.startDate || undefined,
++                endDate: tripForm.endDate || undefined,
++              }, 'Trip created — add saved places as stops.');
++              if (r) setTripForm({ name: '', startDate: '', endDate: '' });
++            }}>
++            <Plus className="h-4 w-4" aria-hidden /> Create trip
++          </button>
++        </Section>
++      </div>
++
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Plan from saved places"
++          sub="Deterministic itinerary from your saved places only, ranked by prompt keywords and your ratings. Nothing is booked; no place is invented.">
++          <div className="grid gap-2 sm:grid-cols-[1fr_120px]">
++            <Lbl label="What kind of trip?">
++              <input aria-label="Plan prompt" className={inputCls} placeholder="e.g. museum exhibits day"
++                value={planPrompt} onChange={(e) => setPlanPrompt(e.target.value)} />
++            </Lbl>
++            <Lbl label="Days">
++              <input aria-label="Plan days" type="number" min={1} max={14} className={inputCls}
++                value={planDays} onChange={(e) => setPlanDays(e.target.value)} />
++            </Lbl>
++          </div>
++          <Primary disabled={busy || !planPrompt.trim() || counts.places === 0}
++            onClick={async () => {
++              const r = await act('ai-trip-plan',
++                { prompt: planPrompt.trim(), days: Number(planDays) || 1 },
++                'Plan built from saved places only.');
++              if (r) setPlan(r);
++            }}>
++            <Compass className="h-4 w-4" aria-hidden /> Plan itinerary
++          </Primary>
++          {counts.places === 0
++            ? <p className={`mt-2 ${muted}`}>Save places first — the planner builds only from them.</p> : null}
++          {plan ? (
++            <div className="mt-3 rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++              {plan.itinerary.map((d: Rec) => (
++                <p key={d.day}><strong>Day {d.day}:</strong> {d.stops.map((s: Rec) => s.name).join(' → ')}</p>
++              ))}
++              <p className="mt-1">{plan.narration}</p>
++              <p className="mt-1 text-xs text-zinc-600">{plan.basis} Source: {plan.source}.</p>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Recent searches"
++          sub={`${counts.recentSearches} recorded — your searches only, clearable any time`}>
++          {board.recentSearches.length === 0
++            ? <Empty>No recent searches recorded.</Empty>
++            : (
++              <>
++                <ul className="space-y-1 text-sm">
++                  {board.recentSearches.map((r: Rec, i: number) => (
++                    <li key={i}>{r.query}
++                      <span className="text-xs text-zinc-500"> · {new Date(r.at).toLocaleString()}</span>
++                    </li>
++                  ))}
++                </ul>
++                <button type="button" disabled={busy} className={`${btnCls} mt-3`}
++                  onClick={() => void act('recent-searches-clear', {}, 'Recent searches cleared.')}>
++                  Clear recent searches
++                </button>
++              </>
++            )}
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function DirectionsRoom({ board, busy, act, route, setRoute, destId, setDestId, selected }: RoomProps) {
++  const [originId, setOriginId] = useState('');
++  const [mode, setMode] = useState<'driving' | 'walking' | 'cycling'>('driving');
++  const [traffic, setTraffic] = useState<Rec | null>(null);
++  const [transit, setTransit] = useState<Rec | null>(null);
++  const [amenity, setAmenity] = useState('cafe');
++  const [stops, setStops] = useState<Rec | null>(null);
++  const [matrix, setMatrix] = useState<Rec | null>(null);
++  const [optimized, setOptimized] = useState<Rec | null>(null);
++  const [navPos, setNavPos] = useState({ lat: '', lng: '' });
++  const [navResult, setNavResult] = useState<Rec | null>(null);
++  const origin = board.places.find((p: Rec) => p.id === originId) || board.places[0] || null;
++  const dest = board.places.find((p: Rec) => p.id === destId)
++    || board.places.find((p: Rec) => origin && p.id !== origin.id) || null;
++  const waypoints = origin && dest
++    ? [{ lat: origin.lat, lng: origin.lng }, { lat: dest.lat, lng: dest.lng }] : [];
++  const samePlace = origin && dest && origin.id === dest.id;
++  const stepSum = route ? (route.steps || []).reduce((s: number, x: Rec) => s + (x.distanceMeters || 0), 0) : 0;
++
++  return (
++    <div className="space-y-4">
++      <Section title="Directions"
++        sub="Origin and destination are saved places you choose — location is off and no position is assumed. One OSRM route returns distance, time and steps together, so they agree; if no land route reaches the destination, that refusal is shown plainly.">
++        {board.places.length < 2 ? (
++          <Empty>Save at least two places to route between them. No origin is invented from your location.</Empty>
++        ) : (
++          <>
++            <div className="grid gap-2 sm:grid-cols-2">
++              <Lbl label="From (saved place)">
++                <select aria-label="Directions origin" className={inputCls}
++                  value={origin?.id || ''} onChange={(e) => setOriginId(e.target.value)}>
++                  {board.places.map((p: Rec) => <option key={p.id} value={p.id}>{p.name}</option>)}
++                </select>
++              </Lbl>
++              <Lbl label="To (saved place)">
++                <select aria-label="Directions destination" className={inputCls}
++                  value={dest?.id || ''} onChange={(e) => setDestId(e.target.value)}>
++                  {board.places.map((p: Rec) => <option key={p.id} value={p.id}>{p.name}</option>)}
++                </select>
++              </Lbl>
++            </div>
++            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Travel mode">
++              {([
++                ['driving', 'Car', Car], ['walking', 'Walk', Footprints], ['cycling', 'Bike', Bike],
++              ] as const).map(([id, label, Icon]) => (
++                <button key={id} type="button" aria-pressed={mode === id}
++                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium ${mode === id ? 'border-[#8a5a33] bg-[#8a5a33] text-white' : 'border-[#d8cbb2] bg-white text-zinc-700'}`}
++                  onClick={() => setMode(id)}>
++                  <Icon className="h-4 w-4" aria-hidden /> {label}
++                </button>
++              ))}
++              <button type="button" disabled={busy || !origin || !dest || samePlace} className={btnCls}
++                onClick={async () => {
++                  const r = await act('transit-directions', {
++                    start: { lat: origin.lat, lng: origin.lng },
++                    end: { lat: dest.lat, lng: dest.lng },
++                  }, 'Transit stops looked up in OpenStreetMap — stops only, no timetable is invented.');
++                  if (r) setTransit(r);
++                }}>
++                Transit stops
++              </button>
++            </div>
++            {samePlace ? <p className="mt-2 text-sm text-amber-800">Origin and destination are the same place — choose two different saved places.</p> : null}
++            <div className="mt-3 flex flex-wrap gap-2">
++              <Primary disabled={busy || !origin || !dest || samePlace}
++                onClick={async () => {
++                  const r = await act('directions-multimodal', { waypoints, mode },
++                    'Route returned by OSRM — distance, time and steps from the one route.');
++                  if (r) setRoute({ ...r, originName: origin.name, destName: dest.name });
++                }}>
++                <Route className="h-4 w-4" aria-hidden /> Get directions
++              </Primary>
++              <button type="button" disabled={busy || !origin || !dest || samePlace} className={btnCls}
++                onClick={async () => {
++                  const r = await act('live-traffic-eta', { waypoints, mode },
++                    'ETA estimated — OSRM free-flow time adjusted by a time-of-day demand model, not live traffic data.');
++                  if (r) setTraffic(r);
++                }}>
++                Estimate ETA with congestion model
++              </button>
++            </div>
++            {route ? (
++              <div className="mt-4 rounded-xl border border-[#ddd3c0] bg-white p-4">
++                <p className="text-lg font-semibold">
++                  {route.originName} → {route.destName}: {route.durationText} · {route.distanceKm} km
++                  ({route.distanceMiles} mi) by {route.mode}
++                </p>
++                <p className={muted}>
++                  Source {route.source}. Steps below sum to {stepSum} m of the route&apos;s{' '}
++                  {route.distanceMeters} m (step distances are rounded per step).
++                </p>
++                <ol className="mt-2 space-y-1 text-sm">
++                  {(route.steps || []).map((s: Rec, i: number) => (
++                    <li key={i} className="flex flex-wrap justify-between gap-2 border-b border-[#f0e6d2] py-1">
++                      <span>{i + 1}. {s.instruction}{s.roadName ? ` — ${s.roadName}` : ''}</span>
++                      <span className="text-zinc-500">{s.distanceMeters} m · {Math.round(s.durationSeconds / 60)} min</span>
++                    </li>
++                  ))}
++                </ol>
++              </div>
++            ) : null}
++            {traffic ? (
++              <div className="mt-3 rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++                <p>Congestion estimate: {traffic.congestionLevel} (factor ×{traffic.congestionFactor}) ·
++                  ETA {traffic.etaIso ? new Date(traffic.etaIso).toLocaleTimeString() : 'unknown'}.</p>
++                <p className="mt-1 text-xs text-zinc-600">
++                  Source {traffic.source}. This is a time-of-day demand model over OSRM
++                  free-flow time — not live traffic measurement.
++                </p>
++              </div>
++            ) : null}
++            {transit ? (
++              <div className="mt-3 rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++                {transit.feasible === false ? (
++                  <p>{transit.reason} No transit itinerary is invented without stops.</p>
++                ) : (
++                  <>
++                    <p>Transit stops near origin: {(transit.originStops || []).map((s: Rec) => s.name || 'unnamed stop').join(', ') || 'none returned'}.</p>
++                    <p>Transit stops near destination: {(transit.destStops || []).map((s: Rec) => s.name || 'unnamed stop').join(', ') || 'none returned'}.</p>
++                    <p className="mt-1 text-xs text-zinc-600">
++                      Source {transit.source}. Stop discovery only — no timetable, fare or
++                      departure time is claimed.
++                    </p>
++                  </>
++                )}
++              </div>
++            ) : null}
++          </>
++        )}
++      </Section>
++
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Stops along the route"
++          sub="Find an amenity near the returned route's midpoint via Overpass. Suggestions are OpenStreetMap features, not bookings.">
++          <div className="flex flex-wrap items-end gap-2">
++            <span className="min-w-44 flex-1">
++              <Lbl label="Amenity">
++                <select aria-label="Route stop amenity" className={inputCls}
++                  value={amenity} onChange={(e) => setAmenity(e.target.value)}>
++                  {['cafe', 'fuel', 'restaurant', 'parking', 'pharmacy'].map((a) => (
++                    <option key={a} value={a}>{a}</option>
++                  ))}
++                </select>
++              </Lbl>
++            </span>
++            <button type="button" disabled={busy || !origin || !dest || samePlace} className={btnCls}
++              onClick={async () => {
++                const r = await act('route-stops', {
++                  start: { lat: origin.lat, lng: origin.lng },
++                  end: { lat: dest.lat, lng: dest.lng },
++                  amenity, mode,
++                }, 'Route stops looked up along the OSRM route midpoint.');
++                if (r) setStops(r);
++              }}>
++              Find {amenity} stops
++            </button>
++          </div>
++          {stops ? (
++            <div className="mt-3 text-sm">
++              <p>{stops.count} {stops.amenity} stop(s) near the midpoint of the{' '}
++                {stops.routeDistanceKm} km route ({stops.routeDurationText}). Source {stops.source}.</p>
++              <ul className="mt-1 space-y-1">
++                {stops.stops.map((s: Rec, i: number) => (
++                  <li key={i}>{s.name}{s.brand ? ` (${s.brand})` : ''}
++                    <span className="text-zinc-500"> · {s.detourFromMidKm} km from route midpoint · {s.lat}, {s.lng}</span>
++                  </li>
++                ))}
++              </ul>
++              {stops.count === 0 ? <p className={muted}>No {stops.amenity} features returned near the midpoint — none invented.</p> : null}
++            </div>
++          ) : null}
++        </Section>
++
++        <Section title="Saved-place distances and visit order"
++          sub="Straight-line haversine distances between saved places, and a nearest-neighbour + 2-opt visit order. Neither is a road route.">
++          <div className="flex flex-wrap gap-2">
++            <button type="button" disabled={busy || board.places.length < 2} className={btnCls}
++              onClick={async () => {
++                const r = await act('distanceMatrix', {
++                  points: board.places.map((p: Rec) => ({ name: p.name, lat: p.lat, lon: p.lng })),
++                }, 'Distance matrix computed — straight-line haversine, not road distance.');
++                if (r) setMatrix(r);
++              }}>
++              Distance matrix
++            </button>
++            <button type="button" disabled={busy || board.places.length < 2} className={btnCls}
++              onClick={async () => {
++                const r = await act('routeOptimize', {
++                  waypoints: board.places.map((p: Rec) => ({ name: p.name, lat: p.lat, lon: p.lng })),
++                }, 'Visit order optimised on straight-line distances — not a road route.');
++                if (r) setOptimized(r);
++              }}>
++                Optimise visit order
++              </button>
++          </div>
++          {matrix ? (
++            <div className="mt-3 overflow-x-auto text-sm">
++              <table className="min-w-full border-collapse">
++                <thead>
++                  <tr>
++                    <th className="border border-[#ddd3c0] px-2 py-1 text-left">From \ to</th>
++                    {board.places.map((p: Rec) => (
++                      <th key={p.id} className="border border-[#ddd3c0] px-2 py-1 text-left">{p.name}</th>
++                    ))}
++                  </tr>
++                </thead>
++                <tbody>
++                  {board.places.map((p: Rec, i: number) => (
++                    <tr key={p.id}>
++                      <th className="border border-[#ddd3c0] px-2 py-1 text-left">{p.name}</th>
++                      {board.places.map((q: Rec, j: number) => (
++                        <td key={q.id} className="border border-[#ddd3c0] px-2 py-1">
++                          {i === j ? '—' : `${(matrix.matrix?.[i]?.[j] ?? matrix.distances?.[i]?.[j] ?? '?')} km`}
++                        </td>
++                      ))}
++                    </tr>
++                  ))}
++                </tbody>
++              </table>
++              <p className={`mt-1 ${muted}`}>Straight-line haversine kilometres between recorded coordinates.</p>
++            </div>
++          ) : null}
++          {optimized ? (
++            <p className="mt-3 rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++              Visit order: {(optimized.orderedNames || optimized.route?.map((r: Rec) => r.name) || []).join(' → ') || 'returned order in result'}
++              {' '}· total {optimized.totalDistanceKm} km straight-line.
++              <span className="block text-xs text-zinc-600">
++                Nearest-neighbour + 2-opt over haversine distances — a planning order, not
++                turn-by-turn routing.
++              </span>
++            </p>
++          ) : null}
++        </Section>
++      </div>
++
++      <Section title="Navigation session"
++        sub={`Status: ${board.nav.active ? `active by ${board.nav.mode}, ${board.nav.progressMeters} m progressed, ${board.nav.rerouteCount} reroute(s)` : 'no active session'}. Positions are operator-entered coordinates for this session — location stays off unless you grant it in your browser, and nothing is shared.`}>
++        <div className="flex flex-wrap gap-2">
++          <Primary disabled={busy || !origin || !dest || samePlace}
++            onClick={async () => {
++              const r = await act('nav-start', { waypoints, mode },
++                'Navigation session started on the returned OSRM route.');
++              if (r) setNavResult(r);
++            }}>
++            <Navigation className="h-4 w-4" aria-hidden /> Start navigation
++          </Primary>
++          <button type="button" disabled={busy || !board.nav.active} className={btnCls}
++            onClick={() => void act('nav-stop', {}, 'Navigation session stopped; position sharing ends.')}>
++            Stop navigation
++          </button>
++        </div>
++        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
++          <Lbl label="Current latitude (you enter it)">
++            <input aria-label="Nav current latitude" type="number" step="any" className={inputCls}
++              placeholder={origin ? String(origin.lat) : 'e.g. 41.705'} value={navPos.lat}
++              onChange={(e) => setNavPos((f) => ({ ...f, lat: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Current longitude (you enter it)">
++            <input aria-label="Nav current longitude" type="number" step="any" className={inputCls}
++              placeholder={origin ? String(origin.lng) : 'e.g. -73.93'} value={navPos.lng}
++              onChange={(e) => setNavPos((f) => ({ ...f, lng: e.target.value }))} />
++          </Lbl>
++          <span className="self-end">
++            <button type="button" disabled={busy || !board.nav.active || navPos.lat === '' || navPos.lng === ''}
++              className={btnCls} onClick={async () => {
++                const r = await act('nav-update',
++                  { lat: Number(navPos.lat), lng: Number(navPos.lng) },
++                  'Position updated for this session only.');
++                if (r) setNavResult(r);
++              }}>
++              Update position
++            </button>
++          </span>
++        </div>
++        {selected ? (
++          <button type="button" className={`${btnCls} mt-2`}
++            onClick={() => setNavPos({ lat: String(selected.lat), lng: String(selected.lng) })}>
++            Use selected place coordinates ({selected.name})
++          </button>
++        ) : null}
++        {navResult ? (
++          <p className="mt-3 rounded-lg bg-[#faf3e3] px-3 py-2 text-sm">
++            {navResult.arrived
++              ? 'Arrived — entered position is within 35 m of the destination.'
++              : navResult.session
++                ? `Session ${navResult.session.status} · ${navResult.session.totalDistanceMeters} m route · step ${(navResult.session.currentStepIndex ?? 0) + 1} of ${navResult.session.steps?.length ?? 0}${navResult.nextStep ? ` · next: ${navResult.nextStep.instruction}` : ''}${navResult.remainingMeters != null ? ` · ${navResult.remainingMeters} m remaining (estimate)` : ''}${navResult.rerouted ? ' · rerouted from entered position' : ''}`
++                : 'Session updated.'}
++          </p>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++function tileXY(lat: number, lng: number, z: number): { x: number; y: number } {
++  const n = 2 ** z;
++  const x = Math.floor(((lng + 180) / 360) * n);
++  const latRad = (lat * Math.PI) / 180;
++  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
++  return { x: Math.min(n - 1, Math.max(0, x)), y: Math.min(n - 1, Math.max(0, y)) };
++}
++
++function OfflineRoom({ board, busy, act, selected }: RoomProps) {
++  const [form, setForm] = useState({
++    name: '', south: '', west: '', north: '', east: '', minZoom: '12', maxZoom: '14',
++  });
++  const [downloading, setDownloading] = useState('');
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++
++  const downloadTiles = async (area: Rec) => {
++    const urls: string[] = [];
++    for (let z = area.minZoom; z <= area.maxZoom; z++) {
++      const nw = tileXY(area.bbox.north, area.bbox.west, z);
++      const se = tileXY(area.bbox.south, area.bbox.east, z);
++      for (let x = nw.x; x <= se.x; x++) {
++        for (let y = nw.y; y <= se.y; y++) {
++          urls.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
++        }
++      }
++    }
++    if (urls.length > 600) {
++      await act('offline-areas-update-status', { id: area.id, status: 'error', cachedTiles: 0 },
++        `Area needs ${urls.length} tiles — over this board's 600-tile download limit, so nothing was downloaded. Shrink the area or zoom range.`);
++      return;
++    }
++    setDownloading(area.id);
++    await act('offline-areas-update-status', { id: area.id, status: 'downloading' },
++      `Downloading ${urls.length} OpenStreetMap tiles into the browser cache…`);
++    let cached = 0;
++    for (const url of urls) {
++      try {
++        const r = await fetch(url, { mode: 'no-cors', cache: 'force-cache' });
++        if (r) cached++;
++      } catch { /* counted below; partial stays partial */ }
++    }
++    setDownloading('');
++    if (cached >= urls.length && cached > 0) {
++      await act('offline-areas-update-status',
++        { id: area.id, status: 'ready', cachedTiles: cached },
++        `Offline area ready — ${cached} tile(s) actually fetched into the browser cache just now.`);
++    } else {
++      await act('offline-areas-update-status',
++        { id: area.id, status: 'error', cachedTiles: cached },
++        `Only ${cached} of ${urls.length} tile(s) fetched — area is not ready and is not claimed offline.`);
++    }
++  };
++
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Offline areas"
++        sub={`${counts.offlineAreas} area(s) · ${counts.offlineReady} ready · ${counts.offlinePending} pending/downloading · ${counts.offlineError} error. Ready means tiles were actually fetched into this browser's cache and counted — never a label applied without a download.`}>
++        {board.offlineAreas.length === 0
++          ? <Empty>No offline areas defined. Define a bbox below; its tile count and size are estimates until tiles download.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {board.offlineAreas.map((a: Rec) => (
++                <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#ddd3c0] bg-white px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    <Download className="mr-1 inline h-4 w-4 text-[#8a5a33]" aria-hidden />
++                    <strong className="text-zinc-900">{a.name}</strong> — <strong>{a.status}</strong>
++                    <span className="block text-xs text-zinc-500">
++                      bbox {a.bbox.south}, {a.bbox.west} → {a.bbox.north}, {a.bbox.east} ·
++                      zoom {a.minZoom}–{a.maxZoom} · {a.tileCount} tile(s) · est. {a.estimatedSizeMB} MB
++                      {a.status === 'ready'
++                        ? ` · ${a.cachedTiles} cached · downloaded ${a.downloadedAt ? new Date(a.downloadedAt).toLocaleString() : 'date not recorded'}`
++                        : a.cachedTiles ? ` · ${a.cachedTiles} cached so far, not ready` : ' · not downloaded yet'}
++                    </span>
++                    {a.basis ? <span className="block text-xs text-zinc-500">{a.basis}</span> : null}
++                  </span>
++                  <button type="button" disabled={busy || downloading === a.id} className={btnCls}
++                    aria-label={`Download tiles ${a.name}`}
++                    onClick={() => void downloadTiles(a)}>
++                    {downloading === a.id ? 'Downloading…' : a.status === 'ready' ? 'Re-download tiles' : 'Download tiles'}
++                  </button>
++                  <ArmDelete label={`Delete offline area ${a.name}`}
++                    consequence={`Delete offline area “${a.name}”? Cached browser tiles may remain until the browser evicts them.`}
++                    disabled={busy}
++                    onConfirm={() => void act('offline-areas-delete', { id: a.id }, 'Offline area definition deleted.')} />
++                </li>
++              ))}
++            </ul>
++          )}
++        <p className={`mt-3 ${muted}`}>
++          Tiles come from tile.openstreetmap.org into this browser&apos;s HTTP cache.
++          Browsers may evict cached tiles under storage pressure, so a ready area is
++          &ldquo;downloaded on the date shown&rdquo;, never &ldquo;up to date&rdquo; forever.
++          This board refuses downloads over 600 tiles rather than starting one it will not finish.
++        </p>
++      </Section>
++      <Section title="Define an offline area"
++        sub="Bounding box in degrees. Tile count and size are estimates (~18 KB per OSM raster tile) until a download counts real cached tiles.">
++        {selected ? (
++          <button type="button" className={`${btnCls} mb-3`} onClick={() => setForm((f) => ({
++            ...f,
++            name: f.name || `${selected.name} area`,
++            south: String(Math.round((selected.lat - 0.02) * 10000) / 10000),
++            north: String(Math.round((selected.lat + 0.02) * 10000) / 10000),
++            west: String(Math.round((selected.lng - 0.03) * 10000) / 10000),
++            east: String(Math.round((selected.lng + 0.03) * 10000) / 10000),
++          }))}>
++            <MapPin className="h-4 w-4" aria-hidden /> Box around {selected.name} (±0.02° lat, ±0.03° lng)
++          </button>
++        ) : null}
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Area name"><input aria-label="Offline area name" className={inputCls} placeholder="e.g. Downtown" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++          <Lbl label="Zoom range">
++            <span className="flex items-center gap-2">
++              <input aria-label="Offline min zoom" type="number" min={0} max={18} className={inputCls} value={form.minZoom} onChange={(e) => set('minZoom', e.target.value)} />
++              <span aria-hidden>–</span>
++              <input aria-label="Offline max zoom" type="number" min={0} max={19} className={inputCls} value={form.maxZoom} onChange={(e) => set('maxZoom', e.target.value)} />
++            </span>
++          </Lbl>
++          <Lbl label="South"><input aria-label="Offline south" type="number" step="any" className={inputCls} placeholder="e.g. 41.685" value={form.south} onChange={(e) => set('south', e.target.value)} /></Lbl>
++          <Lbl label="North"><input aria-label="Offline north" type="number" step="any" className={inputCls} placeholder="e.g. 41.725" value={form.north} onChange={(e) => set('north', e.target.value)} /></Lbl>
++          <Lbl label="West"><input aria-label="Offline west" type="number" step="any" className={inputCls} placeholder="e.g. -73.96" value={form.west} onChange={(e) => set('west', e.target.value)} /></Lbl>
++          <Lbl label="East"><input aria-label="Offline east" type="number" step="any" className={inputCls} placeholder="e.g. -73.90" value={form.east} onChange={(e) => set('east', e.target.value)} /></Lbl>
++        </div>
++        <Primary disabled={busy || !form.name.trim() || !form.south || !form.west || !form.north || !form.east}
++          onClick={async () => {
++            const r = await act('offline-areas-create', {
++              name: form.name.trim(),
++              south: Number(form.south), west: Number(form.west),
++              north: Number(form.north), east: Number(form.east),
++              minZoom: Number(form.minZoom), maxZoom: Number(form.maxZoom),
++            }, 'Offline area defined as pending — download tiles to make it ready.');
++            if (r) setForm({ name: '', south: '', west: '', north: '', east: '', minZoom: '12', maxZoom: '14' });
++          }}>
++          <Plus className="h-4 w-4" aria-hidden /> Define area (pending)
++        </Primary>
++      </Section>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/atlas-fingerpost.test.tsx b/concord-frontend/tests/atlas-fingerpost.test.tsx
+new file mode 100644
+index 0000000000..cd37a1e3fb
+--- /dev/null
++++ b/concord-frontend/tests/atlas-fingerpost.test.tsx
+@@ -0,0 +1,96 @@
++/**
++ * Fingerpost board contract: rooms once, arms only from saved places,
++ * counts memberships vs distinct, location-off privacy, sole brown
++ * primary, footer Travel counted vs link-only, no invented locale.
++ */
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import { render, screen, waitFor, cleanup } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Record<string, unknown>) =>
++    React.createElement('a', { href, ...rest }, children as React.ReactNode),
++}));
++vi.mock('next/dynamic', () => ({
++  default: () => function MockMap() {
++    return React.createElement('div', { 'data-testid': 'mock-map' }, 'OpenStreetMap base');
++  },
++}));
++
++import FingerpostBoard from '@/components/atlas/FingerpostBoard';
++
++const EMPTY = {
++  ok: true,
++  basis: 'An arm rises only on a confirmed save or route. Your location is never shown to anyone you did not choose: location is off and no position is shown while it is off. Counts: places = places in lists (distinct) + places in no list.',
++  counts: {
++    places: 0, lists: 0, listMemberships: 0, placesInLists: 0, placesInNoList: 0,
++    trips: 0, tripStops: 0, offlineAreas: 0, offlineReady: 0, offlinePending: 0,
++    offlineError: 0, recentSearches: 0,
++  },
++  places: [], lists: [], trips: [], offlineAreas: [], recentSearches: [],
++  byCategory: {}, nav: { active: false, status: null },
++};
++const station = {
++  id: 'place_1', number: 'PL-00001', name: 'TEST Station', lat: 41.705, lng: -73.93,
++  category: 'transit', address: '', notes: 'TEST rail', rating: null, savedAt: '2026-12-24T00:00:00Z',
++};
++const museum = {
++  id: 'place_2', number: 'PL-00002', name: 'TEST Museum', lat: 41.71, lng: -73.925,
++  category: 'museum', address: '', notes: '', rating: 4, savedAt: '2026-12-24T01:00:00Z',
++};
++const POPULATED = {
++  ...EMPTY,
++  counts: {
++    ...EMPTY.counts, places: 2, lists: 1, listMemberships: 2, placesInLists: 2,
++    placesInNoList: 0, trips: 1, tripStops: 2, offlineAreas: 1, offlinePending: 1,
++    recentSearches: 1,
++  },
++  places: [museum, station],
++  lists: [{ id: 'list_1', name: 'TEST Day out', description: '', placeIds: ['place_1', 'place_2'], placeCount: 2, places: [station, museum] }],
++  trips: [{ id: 'trip_1', name: 'TEST River day', startDate: '2026-12-27', endDate: '2026-12-27', stops: [{ id: 'stop_1', name: 'TEST Station', lat: 41.705, lng: -73.93, day: 1 }, { id: 'stop_2', name: 'TEST Museum', lat: 41.71, lng: -73.925, day: 1 }] }],
++  offlineAreas: [{ id: 'area_1', name: 'TEST Downtown', bbox: { south: 41.69, west: -73.95, north: 41.72, east: -73.91 }, minZoom: 12, maxZoom: 14, tileCount: 42, estimatedSizeMB: 0.7, status: 'pending', basis: 'Tile count estimate. Pending means not downloaded.' }],
++  recentSearches: [{ query: 'TEST Station', at: '2026-12-24T02:00:00Z' }],
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation(async (spec?: { action: string }) => {
++    if (!spec || spec.action === 'fingerpost-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: { ok: true } } };
++  });
++}
++beforeEach(() => lensRunMock.mockReset());
++afterEach(() => cleanup());
++
++describe('Fingerpost', () => {
++  it('empty board: rooms once, no arms, location off, nothing invented', async () => {
++    mockBoard(EMPTY);
++    const { container } = render(<FingerpostBoard room="map" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No arms yet/)).toBeInTheDocument());
++    const nav = screen.getByRole('navigation', { name: 'Atlas rooms' });
++    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim()))
++      .toEqual(['Map', 'Saved', 'Directions', 'Offline', 'Tomography']);
++    expect(container.textContent).toMatch(/An arm goes up only when a place is saved or a route returns/);
++    expect(container.textContent).toMatch(/Location off — never shared unless you choose/);
++    expect(container.textContent).toMatch(/0 saved place\(s\) = 0 in lists \(distinct\) \+ 0 in no list/);
++    expect(container.textContent).not.toMatch(/Bath|Harbour Steps|Open now|Up to date|51\.3811/);
++    expect(container.textContent).toMatch(/Trips in Travel counted transfer/);
++    expect(container.textContent).toMatch(/link-only \(not counted\)/);
++  });
++
++  it('populated: arms from saved places, counts agree, sole brown primary', async () => {
++    mockBoard(POPULATED);
++    const { container } = render(<FingerpostBoard room="map" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getAllByText(/TEST Station/).length).toBeGreaterThan(0));
++    expect(container.textContent).toMatch(/2 saved place\(s\) · arms from confirmed saves only/);
++    expect(container.textContent).toMatch(/TEST Day out/);
++    expect(container.textContent).toMatch(/1 list\(s\) · 2 membership\(s\) · 2 distinct place\(s\) in lists/);
++    expect(container.textContent).toMatch(/TEST Downtown — pending/);
++    expect(container.textContent).toMatch(/not downloaded yet/);
++    expect(container.textContent).toMatch(/Your location is never shown to anyone you did not choose/);
++    const primary = screen.getByRole('button', { name: 'Get directions' });
++    expect(primary.className).toMatch(/bg-\[#8a5a33\]/);
++    expect(primary).not.toBeDisabled();
++  });
++});
+diff --git a/docs/lens-dossiers/atlas.md b/docs/lens-dossiers/atlas.md
+new file mode 100644
+index 0000000000..c7771031c3
+--- /dev/null
++++ b/docs/lens-dossiers/atlas.md
+@@ -0,0 +1,131 @@
++# Atlas dossier — The Fingerpost
++
++## 1. Identity
++The Fingerpost, approved Ramaj 2026-12-22 17:27 ET
++(`~/workspace/lens-redesign/atlas/APPROVED-LOOK.md`, concept
++`concept-fingerpost.webp`). Cream paper, white arms, tourist-brown
++sole action. Distinct from Travel Steamer Trunk. Signature: "An arm
++goes up only when a place is saved or a route returns — a failed
++save puts up nothing." Location privacy: never shown to anyone you
++did not choose; location off, no position shown while off.
++
++## 2. Substrate classification
++Domain `server/domains/atlas.js`, route `/lenses/atlas`. Wired:
++places-list/save/update/delete, lists-list/create/add-place/
++remove-place/delete, trips-list/create/add-stop/remove-stop/
++reorder-stops/delete, recent-searches-list/record/clear,
++nominatim-geocode/reverse, overpass-poi (via route-stops/transit),
++directions-multimodal, live-traffic-eta, transit-directions,
++route-stops, distanceMatrix, routeOptimize, ai-trip-plan,
++offline-areas-list/create/update-status/delete, nav-start/update/
++status/stop, plus new fingerpost-board aggregate, trip-to-travel,
++fingerpost-export/import. Offline ready now requires a positive
++cachedTiles count from an actual tile download; ai-trip-plan and
++offline-area basis fields added.
++Preserved: signal tomography (second product, separate records) as
++its own room with Terrain/Signals/Anomalies/Coverage/Privacy/Query
++sub-views and honest empty disclosure.
++Unsurfaced/named: regionStats and reference-city geocode macro-only;
++street-imagery, place-details, graph/share/imagery panels and old
++AtlasSection/action panel unmounted, not deleted; saved records are
++the same per-user state other lenses already write to (Eco/History/
++Telecom place sends land here).
++
++## 3. Rooms and signature moments
++Map · Saved · Directions · Offline · Tomography. Map: fingerpost
++arms (5 most recent saved places, painted straight-line distances
++from selected), saved-lists aggregate + search-to-narrow, OSM map
++with saved pins and returned route geometry, Nominatim search with
++save-result, selected-place card with Save to a list sole brown
++primary, directions/offline summaries, privacy card, next-step bar.
++Saved: places CRUD, lists with memberships, trips with stops/
++reorder/send-to-Travel, deterministic plan from saved places,
++recent searches. Directions: saved-place origin/destination, Car/
++Walk/Bike OSRM route with steps, congestion-model ETA, transit stop
++discovery, route-midpoint amenity stops, distance matrix, visit
++order, navigation session with operator-entered position. Offline:
++bbox areas with tile estimates and real browser-cache tile download
++counted before ready is claimed.
++
++## 4. Honesty boundaries
++- Arms/pins only from confirmed saves; duplicate name+coordinates
++  refused with the standing place named.
++- Counts reconcile: places = distinct-in-lists + in-no-list;
++  memberships per list; trips/stops; offline by status.
++- Location off means no user position anywhere; map centre is the
++  selected place or a stated default. Navigation positions are
++  operator-entered, session-only, never shared.
++- External results labelled by source (Nominatim/Overpass/OSRM);
++  unreachable/refused shown plainly, nothing invented; snap-refusal
++  keeps routes that never reach the destination from rendering.
++- Route distance/time/steps from one OSRM response; step-sum vs
++  total shown. Traffic ETA is a demand model, not live traffic.
++  Transit is stop discovery, no timetable/fare. Matrix/visit-order
++  are straight-line haversine, labelled not road routing.
++- Offline ready only after counted tile fetches into the browser
++  cache, with download date; partial stays error; imported areas
++  return to pending (tiles do not travel); estimate basis stated;
++  600-tile board download limit named.
++- AI plan from saved places only, deterministic order, narration
++  cannot re-sequence; nothing booked. Ratings are the operator's.
++  Opening hours/access only if OSM returns them.
++- Money off. Per-user isolation pinned.
++
++## 5. Ecosystem
++Travel counted transfer: trip-to-travel sends the Atlas trip (name,
++destination = last stop, dates, ordered stops with coordinates/day,
++provenance + snapshot/dedupe caveat) via existing Travel dispatch,
++deduped by name + destination, verified in Travel trip-list in the
++walk. Earth/Events/Files link-only, labelled not counted. Atlas is
++also the receiving surface for Eco/History/Telecom place sends.
++Export downloads places/lists/trips/offline-definitions JSON with
++provenance (tiles/recents/nav excluded); import dedupes by id and
++place name+coords, never overwrites, list memberships filtered to
++existing places, offline areas pending.
++
++## 6. Held and unsurfaced
++Manifest/Home label/icon and concept binary held for the Home pass
++(no shared files touched; no new font; shared MapView reused as-is).
++Clustered pins, place photos/hours enrichment UI, GPS-watch
++navigation on the board, regionStats/geocode UI: unbuilt/macro-only,
++named in critique. Old panel files deletion owed only after import
++check. Tomography ingestion pipeline remains unwired upstream —
++its panels honestly return empty, disclosed in-room.
++
++## 7. Proof
++Exact-final live walk 23/23, TEST user `finger38859701`, errors=[]:
++empty honest rooms once/location-off/no arms/no invented locale;
++3 places saved via UI counts; duplicate refused named; list created,
++2 places saved to it from Map, memberships/distinct agree, sole
++brown rgb(138,90,51); Nominatim search plain unavailable in this
++environment, nothing auto-saved; directions/traffic/transit/
++route-stops/nav all plain refusal (OSM services unreachable here),
++no route/steps invented; distance matrix + visit order straight-line;
++trip stops/reorder; Travel send + dedupe + receiving verified;
++AI plan saved-only; recents empty/cleared; offline area pending with
++estimate, tile download partial (0 fetched) correctly not-ready;
++export content-verified (3 places/1 list/1 trip/1 area) + import
++deduped; tomography room preserved with disclosure; final map
++aggregate; fresh-load true-390 all 5 rooms overflow 0, desktop+
++mobile screenshots inspected.
++External success paths (sourced search/route/download, base tiles)
++were NOT walked — services unreachable in the walk environment;
++refusal honesty was walked and macro contracts are pinned by
++existing stubbed suites. A live sourced second walk is still owed.
++Server 150/150, 52 suites (fingerpost honesty 10 pins + domain
++parity + lens macros + full-build + golden + reverse-validation +
++geocoder-outage). Frontend 15/15, 4 files (board 2 + full-build +
++a11y-names + keep-menu). ESLint 0 errors / 1 warning
++(set-state-in-effect load). Full typecheck not claimed.
++Evidence `~/workspace/atlas-build/` screenshots 00–12 + concept +
++export, critique, walk/test logs.
++
++## 8. Product Standard classification
++Standalone places/maps bench for someone who never heard of
++Concord: saved places on a fingerpost, lists, trips, OSM search and
++routing with source labels, offline areas with counted downloads,
++location privacy by default, plus the separate tomography product
++preserved. Not ready: local held branch only; readiness requires
++later push choice after Home/stack clears, Ramaj merge/deploy, and
++an independent live second walk (desktop + fresh-load 390) where
++OpenStreetMap services answer.
+diff --git a/docs/lens-handoffs/atlas-handoff.md b/docs/lens-handoffs/atlas-handoff.md
+new file mode 100644
+index 0000000000..8a2ef7da33
+--- /dev/null
++++ b/docs/lens-handoffs/atlas-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Atlas · The Fingerpost (`redesign/atlas`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Atlas
++- GitHub branch: `redesign/atlas` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `4cf20cf7b0fb89933417aa058baafadc8e33cfb2`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/atlas/APPROVED-LOOK.md`
++- Concept picture: `concept-fingerpost.webp` in `~/workspace/lens-redesign/atlas/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/atlas-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/atlas/page.tsx` (M)
++- `concord-frontend/components/atlas/FingerpostBoard.tsx` (A)
++- `concord-frontend/tests/atlas-fingerpost.test.tsx` (A)
++- `docs/lens-dossiers/atlas.md` (A)
++- `server/domains/atlas.js` (M)
++- `server/tests/atlas-fingerpost-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/atlas-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Atlas — The Fingerpost (Tier 3) DONE local
++- Branch `local/atlas-held-20261224`, head recorded below, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- 6 files: `server/domains/atlas.js` (+fingerpost-board aggregate one count basis, trip-to-travel dedupe, fingerpost-export/import, offline ready requires cachedTiles>0 from actual download, offline-area + ai-trip-plan basis), `server/tests/atlas-fingerpost-honesty.test.js` (10 pins), `components/atlas/FingerpostBoard.tsx`, atlas page shell (Fingerpost rooms + preserved signal-tomography second product as its own room/sub-views; AtlasSection/action/graph/share panels unmounted not deleted, same saved records Eco/History/Telecom sends land in), `tests/atlas-fingerpost.test.tsx` (2), dossier created. No shared menu/top/Home/manifest/hooks (shared MapView reused as-is); no new font; money off.
++- Approved The Fingerpost Ramaj 2026-12-22 17:27 ET. Rooms Map · Saved · Directions · Offline · Tomography once; cream paper/white arms/tourist-brown sole action (walk-verified rgb(138,90,51)), signature "An arm goes up only when a place is saved or a route returns — a failed save puts up nothing", location-off privacy card. Concept inventions not reproduced: masthead/duplicated rooms/JM avatar, Bath/Harbour Steps/invented coords/dates/UK locale, location-off beside precise user coordinates (none shown), mixed-mode steps not summing to route (one OSRM response, step-sum vs total shown, origin is chosen saved place), list counts vs +42-more contradiction (places=distinct-in-lists+in-no-list, memberships per list, showing-X-of-Y), offline "Up to date" (pending until counted tile download, ready with cached count+date, eviction stated), green Open-now ticks (hours only if OSM returns them).
++- Depth/honesty: places CRUD duplicate name+coords refused named, rating operator's, coords not silently moved on edit; lists memberships/distinct/unlisted reconcile; trips stops recorded name/coords/day, reorder every-stop-once, straight-line legs labelled; Nominatim search/reverse sourced or plain unavailable, save-result explicit, recents dedupe/clear; directions saved-place origin/destination Car/Walk/Bike OSRM steps, snap-refusal preserved, congestion ETA demand-model basis not live traffic, transit stop discovery no timetable/fare, route-midpoint amenity stops sourced, distance matrix + visit order haversine labelled not road routing; nav session operator-entered position session-only; AI plan deterministic saved-places-only narration cannot re-sequence, nothing booked; offline bbox tile estimate basis, board actually fetches tiles to browser cache and counts, partial=error not-ready, 600-tile limit named, imported areas pending; export provenance tiles/recents/nav excluded, import dedupe id+name/coords never overwrite; isolation pinned. Walk-caught fixes: offline ready settable without download (server guard + counted download), raw external errors mapped to plain unavailable, blank base tiles caption (pins at recorded coords), offline assertion race.
++- Ecosystem: Travel counted transfer — trip with ordered stops/coords/dates/provenance via existing dispatch, verified in Travel trip-list, deduped name+destination. Earth/Events/Files link-only labelled; export/import JSON verified.
++- Proof exact-final populated TEST walk **23/23** `finger38859701`, errors=[] — empty honest rooms once/location-off/no arms/no Bath → 3 places UI counts → duplicate refused named → list + 2 saves from Map memberships/distinct agree sole brown → search plain unavailable nothing auto-saved → directions/traffic/transit/route-stops/nav plain refusal (OSM services unreachable in walk environment, no route/steps invented) → matrix + visit order straight-line → trip stops/reorder → Travel send+dedupe+receiving verified → AI plan saved-only → recents empty → offline pending estimate, tile download partial 0 fetched correctly not-ready → export verified 3/1/1/1 → import deduped → tomography preserved disclosure → final map aggregate → fresh-load true-390 new context all 5 rooms overflow 0, desktop+mobile screenshots inspected → zero page errors. **External success paths not walked** (sourced search/route/base-tiles/download unreachable here); refusal honesty walked, macro contracts pinned by existing stubbed suites; live sourced second walk owed and named in critique/dossier.
++- Tests: server **150/150**, 52 suites (fingerpost honesty 10 pins, domain parity, lens macros, full-build, golden, reverse-validation, geocoder-outage); frontend **15/15**, 4 files (board 2 + full-build + a11y-names + keep-menu); ESLint touched 0 errors/1 warning (set-state-in-effect load); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; arms 5 most recent, painted distances straight-line; no clustered pins; photo/hours/access enrichment only via OSM macros; GPS-watch nav panel unmounted (board typed position); regionStats/reference geocode macro-only; street-imagery/place-details/graph/share unmounted; tomography ingestion unwired upstream disclosed; old panel deletion owed after import check. Evidence `~/workspace/atlas-build/` screenshots 00 side-by-side + 01–12 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390 where OSM services answer.
++- Count basis 50 builds incl Restaurant: **38 of 50 done, 12 remaining**. Next: **Ethics**. Quality checkpoint 8 due after Neuro, before Welding.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Atlas: The Fingerpost (held redesign, money off)`
++
++Body outline:
++- One app: Atlas redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/atlas.js b/server/domains/atlas.js
+index 789bdaa7fd..d345d4a4de 100644
+--- a/server/domains/atlas.js
++++ b/server/domains/atlas.js
+@@ -1158,7 +1158,7 @@ export default function registerAtlasActions(registerLensAction) {
+     const itinerary = deterministicPlan();
+     const brain = ctx?.llm?.chat;
+     if (typeof brain !== 'function') {
+-      return { ok: true, result: { itinerary, prompt, days, source: 'deterministic', narration: `Distributed ${places.length} saved places across ${itinerary.length} day(s), ranked by relevance to "${prompt}".` } };
++      return { ok: true, result: { itinerary, prompt, days, source: 'deterministic', basis: 'Deterministic plan from your saved places only, ranked by prompt-keyword match and your ratings — no place is invented and nothing is booked.', narration: `Distributed ${places.length} saved places across ${itinerary.length} day(s), ranked by relevance to "${prompt}".` } };
+     }
+     try {
+       // S4 (F7): the narration describes THE computed itinerary — the
+@@ -1175,9 +1175,9 @@ export default function registerAtlasActions(registerLensAction) {
+         temperature: 0.4, maxTokens: 500,
+       });
+       const narration = String(r?.content || r?.text || '').trim();
+-      return { ok: true, result: { itinerary, prompt, days, source: narration ? 'brain' : 'deterministic', narration: narration || `Distributed ${places.length} saved places across ${itinerary.length} day(s).` } };
++      return { ok: true, result: { itinerary, prompt, days, source: narration ? 'brain' : 'deterministic', basis: 'Itinerary is the deterministic plan from your saved places only; narration may describe that plan but never re-sequences it or adds places. Nothing is booked.', narration: narration || `Distributed ${places.length} saved places across ${itinerary.length} day(s).` } };
+     } catch (_e) {
+-      return { ok: true, result: { itinerary, prompt, days, source: 'deterministic_after_brain_error', narration: `Distributed ${places.length} saved places across ${itinerary.length} day(s).` } };
++      return { ok: true, result: { itinerary, prompt, days, source: 'deterministic_after_brain_error', basis: 'Deterministic plan from your saved places only — narration unavailable, plan unchanged. Nothing is booked.', narration: `Distributed ${places.length} saved places across ${itinerary.length} day(s).` } };
+     }
+   });
+ 
+@@ -1610,6 +1610,7 @@ export default function registerAtlasActions(registerLensAction) {
+       estimatedSizeMB: Math.round(estimatedBytes / 1048576 * 10) / 10,
+       tileUrlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+       status: "pending",
++      basis: "Tile count and size are estimates from the bbox and zoom range (~18 KB per OSM raster tile). Pending means not downloaded — an area is only ready after the client actually fetches and caches its tiles and reports the cached count.",
+       createdAt: isoAt(),
+     };
+     seq.area++;
+@@ -1626,6 +1627,12 @@ export default function registerAtlasActions(registerLensAction) {
+     if (!area) return { ok: false, error: "area not found" };
+     const status = ["pending", "downloading", "ready", "error"].includes(params.status) ? params.status : null;
+     if (!status) return { ok: false, error: "status must be pending|downloading|ready|error" };
++    // Ready is a download claim: it requires a reported cached-tile count
++    // from a client that actually fetched tiles. No cached count, no ready.
++    const cached = Number(params.cachedTiles);
++    if (status === "ready" && !(Number.isFinite(cached) && cached > 0)) {
++      return { ok: false, error: "ready requires cachedTiles > 0 from an actual tile download — nothing was marked downloaded" };
++    }
+     area.status = status;
+     if (status === "ready") area.downloadedAt = isoAt();
+     if (Number.isFinite(Number(params.cachedTiles))) area.cachedTiles = Math.max(0, Number(params.cachedTiles));
+@@ -1834,4 +1841,165 @@ export default function registerAtlasActions(registerLensAction) {
+       },
+     };
+   });
++
++  // ── Fingerpost board — one count basis over saved records ────
++  registerLensAction("atlas", "fingerpost-board", (ctx) => {
++    const s = getAtlasState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = aidAt(ctx);
++    const places = listAt(s.places, userId).slice()
++      .sort((a, b) => (b.savedAt || "").localeCompare(a.savedAt || ""));
++    const listsRaw = listAt(s.lists, userId);
++    const lists = listsRaw.map((l) => ({
++      ...l,
++      placeCount: (l.placeIds || []).length,
++      places: (l.placeIds || []).map((pid) => places.find((p) => p.id === pid)).filter(Boolean),
++    }));
++    const trips = listAt(s.trips, userId).slice()
++      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
++    if (!s.offlineAreas) s.offlineAreas = new Map();
++    const offlineAreas = listAt(s.offlineAreas, userId).slice()
++      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
++    const recentSearches = listAt(s.recentSearches, userId).slice(-20).reverse();
++    const navSession = s.navSessions ? s.navSessions.get(userId) || null : null;
++    const memberships = lists.reduce((sum, l) => sum + l.placeCount, 0);
++    const inLists = new Set(listsRaw.flatMap((l) => l.placeIds || []));
++    const placesInLists = places.filter((p) => inLists.has(p.id)).length;
++    const byCategory = {};
++    for (const p of places) byCategory[p.category] = (byCategory[p.category] || 0) + 1;
++    return {
++      ok: true,
++      result: {
++        basis: "An arm rises only on a confirmed save or route — saved places, lists, trips and offline areas below are your records. Your location is never shown to anyone you did not choose: location is off unless you explicitly start navigation or share a position, and no position is shown while it is off. Search and routing results come from OpenStreetMap services (Nominatim, Overpass, OSRM) and are labelled with their source; when they are unreachable the failure is shown plainly and nothing is invented. Counts: places = places in lists (distinct) + places in no list; list memberships count a place once per list it is in.",
++        counts: {
++          places: places.length,
++          lists: lists.length,
++          listMemberships: memberships,
++          placesInLists,
++          placesInNoList: places.length - placesInLists,
++          trips: trips.length,
++          tripStops: trips.reduce((sum, t) => sum + (t.stops || []).length, 0),
++          offlineAreas: offlineAreas.length,
++          offlineReady: offlineAreas.filter((a) => a.status === "ready").length,
++          offlinePending: offlineAreas.filter((a) => a.status === "pending" || a.status === "downloading").length,
++          offlineError: offlineAreas.filter((a) => a.status === "error").length,
++          recentSearches: recentSearches.length,
++        },
++        places, lists, trips, offlineAreas, recentSearches, byCategory,
++        nav: navSession
++          ? { active: navSession.status === "active", status: navSession.status,
++              mode: navSession.mode, destination: navSession.destination,
++              totalDistanceMeters: navSession.totalDistanceMeters,
++              progressMeters: navSession.progressMeters,
++              rerouteCount: navSession.rerouteCount,
++              currentStepIndex: navSession.currentStepIndex,
++              steps: navSession.steps }
++          : { active: false, status: null },
++      },
++    };
++  });
++
++  /** trip-to-travel — Atlas trip to Travel trips, deduped by name+destination. */
++  registerLensAction("atlas", "trip-to-travel", async (ctx, _a, params = {}) => {
++    const s = getAtlasState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const trip = listAt(s.trips, aidAt(ctx)).find((t) => t.id === String(params.id || ""));
++    if (!trip) return { ok: false, error: "trip not found" };
++    if (!trip.stops || trip.stops.length === 0) {
++      return { ok: false, error: "trip has no stops — add a stop before sending it to Travel" };
++    }
++    const registry = globalThis.__concordLensActions;
++    const tripList = registry && registry.get("travel.trip-list");
++    const tripCreate = registry && registry.get("travel.trip-create");
++    if (!tripList || !tripCreate) {
++      return { ok: false, error: "Travel is unavailable in this runtime — nothing was sent" };
++    }
++    const destination = trip.stops[trip.stops.length - 1].name;
++    const listed = await tripList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.trips || []).find((t) =>
++          t.name.toLowerCase() === trip.name.toLowerCase()
++          && String(t.destination || "").toLowerCase() === destination.toLowerCase())
++      : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, travelTripId: existing.id,
++        note: "Already in Travel — second send created nothing." } };
++    }
++    const notes = [
++      `Sent from Atlas Fingerpost. Stops in order: ${trip.stops.map((st, i) =>
++        `${i + 1}. ${st.name} (${st.lat}, ${st.lng}${st.day ? `, day ${st.day}` : ""})`).join("; ")}.`,
++      `Provenance: Atlas trip id ${trip.id}. Original stays in Atlas; this Travel trip is a snapshot — re-send after edits is deduped by name and destination.`,
++    ].join("\n");
++    const created = await tripCreate(ctx, { id: null, data: {}, meta: {} }, {
++      name: trip.name, destination,
++      startDate: trip.startDate || undefined, endDate: trip.endDate || undefined,
++      notes,
++    });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Travel refused the trip — nothing was sent" };
++    }
++    return { ok: true, result: { deduped: false, travelTripId: created.result.trip.id,
++      note: "Trip sent to Travel with stop provenance." } };
++  });
++
++  /** fingerpost-export — saved places/lists/trips/offline areas. */
++  registerLensAction("atlas", "fingerpost-export", (ctx) => {
++    const s = getAtlasState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = aidAt(ctx);
++    if (!s.offlineAreas) s.offlineAreas = new Map();
++    return { ok: true, result: {
++      kind: "concord-atlas-fingerpost", version: 1,
++      exportedAt: new Date().toISOString(),
++      provenance: "Saved places, lists, trips, and offline-area definitions from Atlas Fingerpost. Offline tiles themselves are not exported — a ready area at the destination must re-download its tiles before it can claim ready. Recent searches and navigation sessions are not exported.",
++      records: {
++        places: listAt(s.places, userId),
++        lists: listAt(s.lists, userId),
++        trips: listAt(s.trips, userId),
++        offlineAreas: listAt(s.offlineAreas, userId),
++      },
++    } };
++  });
++
++  /** fingerpost-import — dedupe by id (places also name+coords), never overwrite. */
++  registerLensAction("atlas", "fingerpost-import", (ctx, _a, params = {}) => {
++    const s = getAtlasState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const data = params.data || {};
++    if (data.kind !== "concord-atlas-fingerpost" || !data.records) {
++      return { ok: false, error: "not a concord-atlas-fingerpost export" };
++    }
++    const userId = aidAt(ctx);
++    if (!s.offlineAreas) s.offlineAreas = new Map();
++    let added = 0, deduped = 0;
++    const skipped = [];
++    const places = listAt(s.places, userId);
++    for (const p of (Array.isArray(data.records.places) ? data.records.places : [])) {
++      if (!p || !p.id || !p.name || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))) {
++        skipped.push(`place ${p?.name || p?.id || "?"}: name/coords invalid`); continue;
++      }
++      if (places.some((x) => x.id === p.id
++          || (x.name.toLowerCase() === String(p.name).toLowerCase() && x.lat === p.lat && x.lng === p.lng))) {
++        deduped++; continue;
++      }
++      places.push(p); added++;
++    }
++    const placeIds = new Set(places.map((p) => p.id));
++    const merge = (map, rows, label, clean) => {
++      const arr = listAt(map, userId);
++      for (const row of (Array.isArray(rows) ? rows : [])) {
++        if (!row || !row.id) { skipped.push(`${label} missing id`); continue; }
++        if (arr.some((x) => x.id === row.id)) { deduped++; continue; }
++        arr.push(clean ? clean(row) : row); added++;
++      }
++    };
++    merge(s.lists, data.records.lists, "list", (l) => ({
++      ...l, placeIds: (l.placeIds || []).filter((pid) => placeIds.has(pid)),
++    }));
++    merge(s.trips, data.records.trips, "trip");
++    // Imported offline areas return to pending: tiles do not travel.
++    merge(s.offlineAreas, data.records.offlineAreas, "offline area", (a) => ({
++      ...a, status: "pending", cachedTiles: 0, downloadedAt: undefined,
++    }));
++    saveAtlas();
++    return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++      note: added ? `Imported ${added} record(s); ${deduped} already present (deduped)${skipped.length ? `; ${skipped.length} skipped named` : ""}, nothing overwritten. Imported offline areas are pending until tiles re-download.`
++        : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++  });
+ }
+diff --git a/server/tests/atlas-fingerpost-honesty.test.js b/server/tests/atlas-fingerpost-honesty.test.js
+new file mode 100644
+index 0000000000..603d8d8301
+--- /dev/null
++++ b/server/tests/atlas-fingerpost-honesty.test.js
+@@ -0,0 +1,200 @@
++// Pins-first honesty for Atlas Fingerpost.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAtlasActions from "../domains/atlas.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`atlas.${name}`);
++  if (!fn) throw new Error(`atlas.${name} not registered`);
++  return fn(ctx, { id: null, data: { ...params, ...data }, meta: {} }, params);
++}
++before(() => { registerAtlasActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function seedPlaces(ctx = A) {
++  const places = [
++    { name: "TEST Station", lat: 41.705, lng: -73.93, category: "transit", address: "TEST platform", notes: "TEST rail" },
++    { name: "TEST Museum", lat: 41.71, lng: -73.925, category: "museum", notes: "TEST exhibits" },
++    { name: "TEST Park", lat: 41.72, lng: -73.92, category: "park", notes: "TEST river" },
++  ];
++  return places.map((p) => {
++    const r = call("places-save", ctx, p);
++    assert.equal(r.ok, true, JSON.stringify(r));
++    return r.result.place;
++  });
++}
++
++describe("atlas fingerpost honesty", () => {
++  it("empty board reconciles, location privacy basis, no position invented", () => {
++    const b = call("fingerpost-board", A).result;
++    assert.equal(b.counts.places, 0);
++    assert.equal(b.counts.lists, 0);
++    assert.equal(b.counts.trips, 0);
++    assert.equal(b.counts.offlineAreas, 0);
++    assert.match(b.basis, /never shown to anyone you did not choose/i);
++    assert.match(b.basis, /no position is shown|location is off/i);
++    assert.equal(b.nav.active, false);
++  });
++
++  it("places/lists counts: memberships vs distinct vs unlisted; duplicate refused", () => {
++    const [station, museum, park] = seedPlaces();
++    const dupe = call("places-save", A, { name: "TEST Station", lat: 41.705, lng: -73.93 });
++    assert.equal(dupe.ok, false);
++    assert.match(dupe.error, /already saved/);
++    const list1 = call("lists-create", A, { name: "TEST Day out" }).result.list;
++    const list2 = call("lists-create", A, { name: "TEST Favourites" }).result.list;
++    call("lists-add-place", A, { listId: list1.id, placeId: station.id });
++    call("lists-add-place", A, { listId: list1.id, placeId: museum.id });
++    call("lists-add-place", A, { listId: list2.id, placeId: museum.id });
++    const b = call("fingerpost-board", A).result;
++    assert.equal(b.counts.places, 3);
++    assert.equal(b.counts.lists, 2);
++    assert.equal(b.counts.listMemberships, 3);
++    assert.equal(b.counts.placesInLists, 2, "museum in two lists counts once distinct");
++    assert.equal(b.counts.placesInNoList, 1);
++    assert.equal(b.counts.placesInLists + b.counts.placesInNoList, b.counts.places);
++    assert.equal(park.category, "park");
++  });
++
++  it("trips stops counted, reorder must list every stop once", () => {
++    const [station, museum] = seedPlaces();
++    const trip = call("trips-create", A, { name: "TEST River day", startDate: "2026-12-27", endDate: "2026-12-27" }).result.trip;
++    call("trips-add-stop", A, { tripId: trip.id, placeId: station.id, day: 1 });
++    const t2 = call("trips-add-stop", A, { tripId: trip.id, placeId: museum.id, day: 1 }).result.trip;
++    assert.equal(t2.stops.length, 2);
++    const bad = call("trips-reorder-stops", A, { tripId: trip.id, stopIds: [t2.stops[0].id] });
++    assert.equal(bad.ok, false);
++    const good = call("trips-reorder-stops", A, {
++      tripId: trip.id, stopIds: [t2.stops[1].id, t2.stops[0].id],
++    });
++    assert.equal(good.ok, true);
++    assert.equal(good.result.trip.stops[0].name, "TEST Museum");
++    const b = call("fingerpost-board", A).result;
++    assert.equal(b.counts.trips, 1);
++    assert.equal(b.counts.tripStops, 2);
++  });
++
++  it("offline area estimate basis; ready refused without cached tiles", () => {
++    const area = call("offline-areas-create", A, {
++      name: "TEST Downtown", south: 41.69, west: -73.95, north: 41.72, east: -73.91,
++      minZoom: 12, maxZoom: 14,
++    }).result.area;
++    assert.equal(area.status, "pending");
++    assert.ok(area.tileCount > 0);
++    assert.match(area.basis, /estimate/i);
++    assert.match(area.basis, /not downloaded|pending/i);
++    const fakeReady = call("offline-areas-update-status", A, { id: area.id, status: "ready" });
++    assert.equal(fakeReady.ok, false, "ready without cached tiles is a fake download claim");
++    assert.match(fakeReady.error, /cached/i);
++    const ready = call("offline-areas-update-status", A, {
++      id: area.id, status: "ready", cachedTiles: area.tileCount,
++    });
++    assert.equal(ready.ok, true, JSON.stringify(ready));
++    assert.equal(ready.result.area.cachedTiles, area.tileCount);
++    assert.ok(ready.result.area.downloadedAt);
++    const b = call("fingerpost-board", A).result;
++    assert.equal(b.counts.offlineAreas, 1);
++    assert.equal(b.counts.offlineReady, 1);
++    assert.equal(b.counts.offlinePending, 0);
++  });
++
++  it("directions validation refuses plainly before any routing claim", async () => {
++    const one = await call("directions-multimodal", A, { waypoints: [{ lat: 41.7, lng: -73.93 }] });
++    assert.equal(one.ok, false);
++    assert.match(one.error, /at least 2 waypoints/);
++    const bad = await call("directions-multimodal", A, {
++      waypoints: [{ lat: "x", lng: -73.93 }, { lat: 41.72, lng: -73.92 }],
++    });
++    assert.equal(bad.ok, false);
++    assert.match(bad.error, /numeric lat\/lng/);
++  });
++
++  it("geocode reference labelled, unknown unresolved; distance matrix haversine", () => {
++    const g = call("geocode", A, {}, {
++      places: [{ name: "New York" }, { name: "TEST Nowhereville" }, { name: "TEST Station", lat: 41.705, lon: -73.93 }],
++      origin: { lat: 41.705, lon: -73.93 },
++    }).result;
++    assert.equal(g.resolvedCount, 2);
++    assert.equal(g.unresolvedCount, 1);
++    assert.equal(g.resolved.find((r) => r.name === "New York").source, "reference");
++    assert.equal(g.resolved.find((r) => r.name === "TEST Station").source, "provided");
++    assert.equal(g.resolved.find((r) => r.name === "TEST Nowhereville").resolved, false);
++    const m = call("distanceMatrix", A, {}, {
++      points: [
++        { name: "TEST Station", lat: 41.705, lon: -73.93 },
++        { name: "TEST Park", lat: 41.72, lon: -73.92 },
++      ],
++    }).result;
++    const km = m.matrix?.[0]?.[1] ?? m.distances?.[0]?.[1];
++    assert.ok(km > 1.5 && km < 2.2, `station-park haversine ~1.85 km, got ${km} ${JSON.stringify(m).slice(0, 300)}`);
++  });
++
++  it("ai trip plan builds only from saved places, refused when none", async () => {
++    const none = await call("ai-trip-plan", B, { prompt: "museum day", days: 1 });
++    assert.equal(none.ok, false);
++    seedPlaces();
++    const plan = await call("ai-trip-plan", A, { prompt: "museum exhibits", days: 2 });
++    assert.equal(plan.ok, true, JSON.stringify(plan));
++    const names = plan.result.itinerary.flatMap((d) => d.stops.map((s) => s.name));
++    assert.deepEqual(names.sort(), ["TEST Museum", "TEST Park", "TEST Station"]);
++    assert.match(plan.result.basis, /saved places only|deterministic/i);
++  });
++
++  it("recent searches dedupe, board counts, clear empties", () => {
++    call("recent-searches-record", A, { query: "TEST Station" });
++    call("recent-searches-record", A, { query: "test station" });
++    call("recent-searches-record", A, { query: "TEST Park" });
++    const b = call("fingerpost-board", A).result;
++    assert.equal(b.counts.recentSearches, 2);
++    assert.equal(b.recentSearches[0].query, "TEST Park");
++    call("recent-searches-clear", A, {});
++    assert.equal(call("fingerpost-board", A).result.counts.recentSearches, 0);
++  });
++
++  it("trip-to-travel provenance and dedupe", async () => {
++    const [station, museum] = seedPlaces();
++    const trip = call("trips-create", A, { name: "TEST River day", startDate: "2026-12-27", endDate: "2026-12-28" }).result.trip;
++    call("trips-add-stop", A, { tripId: trip.id, placeId: station.id, day: 1 });
++    call("trips-add-stop", A, { tripId: trip.id, placeId: museum.id, day: 1 });
++    const travelTrips = [];
++    globalThis.__concordLensActions.set("travel.trip-list", async () => ({ ok: true, result: { trips: travelTrips } }));
++    globalThis.__concordLensActions.set("travel.trip-create", async (_ctx, _a, params) => {
++      const created = { id: "travel_1", ...params };
++      travelTrips.push(created);
++      return { ok: true, result: { trip: created } };
++    });
++    const first = await call("trip-to-travel", A, { id: trip.id });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    assert.equal(first.result.deduped, false);
++    assert.match(travelTrips[0].notes, /Atlas Fingerpost/);
++    assert.match(travelTrips[0].notes, /TEST Station/);
++    assert.equal(travelTrips[0].destination, "TEST Museum");
++    const second = await call("trip-to-travel", A, { id: trip.id });
++    assert.equal(second.result.deduped, true);
++    assert.equal(travelTrips.length, 1);
++  });
++
++  it("export/import dedupes, wrong kind refused, isolation", () => {
++    const [station] = seedPlaces();
++    const list = call("lists-create", A, { name: "TEST Day out" }).result.list;
++    call("lists-add-place", A, { listId: list.id, placeId: station.id });
++    const exp = call("fingerpost-export", A).result;
++    assert.equal(exp.kind, "concord-atlas-fingerpost");
++    assert.equal(exp.records.places.length, 3);
++    assert.match(exp.provenance, /saved places/i);
++    const imp = call("fingerpost-import", A, { data: exp }).result;
++    assert.equal(imp.added, 0);
++    assert.ok(imp.deduped >= 4);
++    assert.equal(call("fingerpost-import", A, { data: { kind: "nope", records: {} } }).ok, false);
++    const other = call("fingerpost-board", B).result;
++    assert.equal(other.counts.places, 0);
++  });
++});

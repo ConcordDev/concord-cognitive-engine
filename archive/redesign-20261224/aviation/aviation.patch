@@ -1,0 +1,2360 @@
+diff --git a/concord-frontend/app/lenses/aviation/page.tsx b/concord-frontend/app/lenses/aviation/page.tsx
+index ed0357e157..c7e6f2fa90 100644
+--- a/concord-frontend/app/lenses/aviation/page.tsx
++++ b/concord-frontend/app/lenses/aviation/page.tsx
+@@ -1,155 +1,33 @@
+ 'use client';
+ 
+-import { useState, type ComponentProps } from 'react';
+-import { AnimatePresence, motion } from 'framer-motion';
+-import {
+-  Plane, BarChart3, Users, Navigation, Wrench, DollarSign, Weight, CloudRain, Map, Plus,
+-} from 'lucide-react';
++/** Aviation: The Kneeboard Chart. Schematic chart from saved plans with
++ * sourced coordinates; older Aviation panels stay unmounted, records
++ * preserved. Nothing here files with ATC. */
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { ShellPreview } from '@/components/lens/ShellPreview';
+-import { useLensNav } from '@/hooks/useLensNav';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import KneeboardChart, { ROOMS, type Room } from '@/components/aviation/KneeboardChart';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensIdentity } from '@/hooks/useLensIdentity';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-import LiveFeed from '@/components/lens/LiveFeed';
+-import type { AvView } from '@/components/aviation/aviation-nav';
+-import DashboardPanel from '@/components/aviation/DashboardPanel';
+-import FlightsPanel from '@/components/aviation/FlightsPanel';
+-import PilotsPanel from '@/components/aviation/PilotsPanel';
+-import FleetOpsPanel from '@/components/aviation/FleetOpsPanel';
+-import MaintenancePanel from '@/components/aviation/MaintenancePanel';
+-import CharterPanel from '@/components/aviation/CharterPanel';
+-import WeightBalancePanel from '@/components/aviation/WeightBalancePanel';
+-import WeatherOpsPanel from '@/components/aviation/WeatherOpsPanel';
+-import EfbPanel from '@/components/aviation/EfbPanel';
++import { useLensNav } from '@/hooks/useLensNav';
+ 
+-const TABS: { id: AvView; label: string; icon: typeof Plane; keys: string }[] = [
+-  { id: 'dashboard', label: 'Dashboard', icon: BarChart3, keys: 'd' },
+-  { id: 'flights', label: 'Flights', icon: Plane, keys: 'f' },
+-  { id: 'pilots', label: 'Pilots', icon: Users, keys: 'p' },
+-  { id: 'fleet', label: 'Fleet', icon: Navigation, keys: 'l' },
+-  { id: 'maintenance', label: 'Maintenance', icon: Wrench, keys: 'm' },
+-  { id: 'charter', label: 'Charter', icon: DollarSign, keys: 'c' },
+-  { id: 'wb', label: 'W&B', icon: Weight, keys: 'b' },
+-  { id: 'weather', label: 'Weather', icon: CloudRain, keys: 'w' },
+-  { id: 'efb', label: 'EFB', icon: Map, keys: 'e' },
+-];
++const KEY: Record<Room, string> = {
++  chart: 'c', briefing: 'b', aircraft: 'a', logbook: 'l', currency: 'u', traffic: 't',
++};
+ 
+ export default function AviationLensPage() {
+   useLensNav('aviation');
+-  useLensIdentity('aviation');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('aviation');
+-  const [active, setActive] = useState<AvView>('dashboard');
+-
++  const [room, setRoom] = useState<Room>('chart');
+   useLensCommand(
+-    TABS.map((t) => ({
+-      id: `mode-${t.id}`,
+-      keys: t.keys,
+-      description: t.label,
+-      category: 'navigation' as const,
+-      action: () => setActive(t.id),
++    ROOMS.map(([id, description]) => ({
++      id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const,
++      action: () => setRoom(id),
+     })),
+     { lensId: 'aviation' },
+   );
+-
+-  const articles = (realtimeData as { articles?: Array<{ pubDate?: string } & Record<string, unknown>> } | null)?.articles;
+-  const feedNow = lastUpdated ? new Date(lastUpdated).getTime() : 0;
+-  const recentSafetyAlerts = feedNow
+-    ? (articles || []).filter((a) => {
+-      const pd = a.pubDate ? new Date(a.pubDate).getTime() : 0;
+-      return pd > 0 && (feedNow - pd) < 7 * 86_400_000;
+-    }).length
+-    : 0;
+-
+-  const reduceMotion = typeof window !== 'undefined'
+-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+-
+-
+   return (
+     <LensShell lensId="aviation" asMain={false}>
+-
+-      <DepthBadge lensId="aviation" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="aviation"
+-        theme="aviation"
+-        crumb="Aviation"
+-        subtitle="Flights, fleet, W&B, weather, moving map."
+-        actions={(
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
+-          </>
+-        )}
+-        tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, keys: t.keys }))}
+-        activeTab={active}
+-        onTab={(id) => setActive(id as AvView)}
+-        tabsLabel="Aviation views"
+-        cta={{ label: 'Plan a flight', icon: Plus, onClick: () => setActive('flights'), title: 'Open flight planning (F)' }}
+-      >
+-        <ShellPreview lensId="aviation" defaultOpen={false} />
+-
+-        <div className="mb-5 space-y-4">
+-          <LiveFeed
+-            articles={articles as ComponentProps<typeof LiveFeed>['articles']}
+-            domain="aviation"
+-            isLive={isLive}
+-            lastUpdated={lastUpdated}
+-            limit={6}
+-          />
+-          <RealtimeDataPanel domain="aviation" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-        </div>
+-
+-        <div id="aviation-main" className="min-w-0">
+-          <AnimatePresence mode="wait">
+-            <motion.div
+-              key={active}
+-              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+-              animate={{ opacity: 1, y: 0 }}
+-              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+-              transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
+-            >
+-              <AviationView active={active} onNavigate={setActive} recentSafetyAlerts={recentSafetyAlerts} />
+-            </motion.div>
+-          </AnimatePresence>
+-        </div>
+-
+-        <LensFeedButton domain="aviation" label="Live aviation feed" />
+-      </NorthStarFrame>
++      <KneeboardChart room={room} onRoomChange={setRoom} />
++      <CrossLensRecentsPanel lensId="aviation" hideWhenEmpty />
+     </LensShell>
+   );
+ }
+-
+-function AviationView({
+-  active,
+-  onNavigate,
+-  recentSafetyAlerts,
+-}: {
+-  active: AvView;
+-  onNavigate: (view: AvView) => void;
+-  recentSafetyAlerts: number;
+-}) {
+-  switch (active) {
+-    case 'dashboard':
+-      return <DashboardPanel onNavigate={onNavigate} recentSafetyAlerts={recentSafetyAlerts} />;
+-    case 'flights':
+-      return <FlightsPanel />;
+-    case 'pilots':
+-      return <PilotsPanel />;
+-    case 'fleet':
+-      return <FleetOpsPanel />;
+-    case 'maintenance':
+-      return <MaintenancePanel />;
+-    case 'charter':
+-      return <CharterPanel />;
+-    case 'wb':
+-      return <WeightBalancePanel />;
+-    case 'weather':
+-      return <WeatherOpsPanel />;
+-    case 'efb':
+-      return <EfbPanel />;
+-  }
+-}
+diff --git a/concord-frontend/components/aviation/KneeboardChart.tsx b/concord-frontend/components/aviation/KneeboardChart.tsx
+new file mode 100644
+index 0000000000..6d3728c063
+--- /dev/null
++++ b/concord-frontend/components/aviation/KneeboardChart.tsx
+@@ -0,0 +1,1178 @@
++'use client';
++
++/**
++ * Aviation — The Kneeboard Chart.
++ * Sectional-style schematic chart drawn only from saved flight plans
++ * whose endpoint coordinates came from a named source. A route line
++ * appears only when a flight plan is saved; drafts and unsourced plans
++ * draw nothing, and no airspace, TFR, terrain, or aircraft position is
++ * ever invented. Briefing weather is aviationweather.gov raw reports
++ * with source + report time, or plain unavailable. Filing records are
++ * rehearsals — nothing is filed with ATC. Currency is a labelled
++ * simplified day-count model, not a legal determination. W&B checks
++ * only against recorded limits; missing limits cannot pass.
++ */
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import {
++  CalendarPlus, CloudSun, Download, Gauge, Map as MapIcon, Plane,
++  Radar, Route, Scale, Search, ShieldAlert, Trash2, Upload, Wind,
++} from 'lucide-react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['chart', 'Chart'], ['briefing', 'Briefing'], ['aircraft', 'Aircraft'],
++  ['logbook', 'Logbook'], ['currency', 'Currency'], ['traffic', 'Traffic'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = Record<string, any>;
++interface Board {
++  basis: string; safety: string; counts: Rec;
++  plans: Rec[]; routeLines: Rec[]; aircraft: Rec[]; logbook: Rec[];
++  totals: Rec; currency: Rec; currencyEvents: Rec[]; tracks: Rec[];
++  watched: Rec[]; filings: Rec[]; endorsements: Rec[]; ratings: Rec[];
++}
++
++const MAGENTA = '#c2187a';
++const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#d8cfb8] bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#8a7a4a] focus:outline-none';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8cfb8] bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-[#faf6ea] disabled:opacity-50';
++const cardCls = 'min-w-0 rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 shadow-[0_1px_2px_rgba(90,74,30,0.08)]';
++
++// External sources get a hard client timeout: a hanging upstream must
++// surface as plain unavailable, never a forever-pending briefing.
++async function externalRun(action: string, input: Rec) {
++  try {
++    return await lensRun({ domain: 'aviation', action, input, inlineError: true, signal: AbortSignal.timeout(25000) });
++  } catch {
++    return { data: { ok: false, result: null, error: 'source timed out' } };
++  }
++}
++function cleanError(raw: unknown): string {
++  const s = String(raw || 'Something went wrong — nothing was recorded.');
++  if (/[A-Z_]{3,}(_KEY|_SECRET|_TOKEN|_ID)\b|api\.|https?:\/\/|\b\d{3}\b.*\b(host|status)\b/i.test(s)) {
++    return 'That source is unavailable right now — no data was loaded, and absence here does not mean absence in the real world. Check official sources.';
++  }
++  return s.slice(0, 300);
++}
++function fmtWhen(v: unknown): string {
++  if (!v) return '—';
++  // TAF validity arrives as epoch seconds; never print raw epoch numbers.
++  const n = typeof v === 'number' ? v : /^\d{10}$/.test(String(v)) ? Number(v) : null;
++  const d = n !== null ? new Date(n * 1000) : new Date(String(v));
++  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
++}
++function ageWords(v: unknown): string {
++  if (!v) return '';
++  const n = typeof v === 'number' ? v : /^\d{10}$/.test(String(v)) ? Number(v) : null;
++  const t = n !== null ? n * 1000 : new Date(String(v)).getTime();
++  if (!Number.isFinite(t)) return '';
++  const mins = Math.round((Date.now() - t) / 60000);
++  if (mins < 0) return 'timestamp is in the future — treat with caution';
++  if (mins < 90) return `${mins} min old`;
++  const hrs = Math.round(mins / 60);
++  return hrs < 48 ? `${hrs} h old — stale for flight decisions` : `${Math.round(hrs / 24)} days old — stale`;
++}
++function num(v: unknown, digits = 0): string {
++  const n = Number(v);
++  return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—';
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block min-w-0">
++      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</span>
++      {children}
++    </label>
++  );
++}
++function Section({ title, sub, children, action }: { title: string; sub?: string; children: ReactNode; action?: ReactNode }) {
++  return (
++    <section className={cardCls} aria-label={title}>
++      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
++        <div className="min-w-0">
++          <h3 className="text-base font-semibold text-stone-900">{title}</h3>
++          {sub ? <p className="mt-0.5 text-sm text-stone-500">{sub}</p> : null}
++        </div>
++        {action}
++      </div>
++      {children}
++    </section>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg bg-[#faf6ea] px-3 py-3 text-sm text-stone-600">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
++  const [armed, setArmed] = useState(false);
++  if (!armed) {
++    return (
++      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-700 hover:bg-red-50" onClick={() => setArmed(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2">
++      <span className="text-sm text-red-800">{consequence}</span>
++      <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white" onClick={onConfirm}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
++    </span>
++  );
++}
++
++/** Schematic kneeboard chart: lat/lng grid + saved route lines only. */
++function ChartHero({ board, selectedPlanId, onSelect }: { board: Board; selectedPlanId: string | null; onSelect: (id: string) => void }) {
++  const lines = board.routeLines;
++  const W = 720; const H = 440; const PAD = 56;
++  let bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null = null;
++  if (lines.length) {
++    const lats = lines.flatMap((l) => [l.fromCoords.lat, l.toCoords.lat]);
++    const lngs = lines.flatMap((l) => [l.fromCoords.lng, l.toCoords.lng]);
++    const latPad = Math.max(0.35, (Math.max(...lats) - Math.min(...lats)) * 0.25);
++    const lngPad = Math.max(0.45, (Math.max(...lngs) - Math.min(...lngs)) * 0.25);
++    bounds = {
++      minLat: Math.min(...lats) - latPad, maxLat: Math.max(...lats) + latPad,
++      minLng: Math.min(...lngs) - lngPad, maxLng: Math.max(...lngs) + lngPad,
++    };
++  }
++  const x = (lng: number) => bounds ? PAD + ((lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * (W - PAD * 2) : 0;
++  const y = (lat: number) => bounds ? H - PAD - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * (H - PAD * 2) : 0;
++  const gridSteps = [0, 0.25, 0.5, 0.75, 1];
++  return (
++    <figure className="min-w-0 overflow-hidden rounded-xl border border-[#cfc39f] bg-[#f7f1dc] shadow-inner" aria-label="Kneeboard chart">
++      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={lines.length ? `Schematic chart with ${lines.length} saved route line${lines.length === 1 ? '' : 's'}` : 'Schematic chart with no saved route lines'}>
++        <defs>
++          <pattern id="kb-paper" width="36" height="36" patternUnits="userSpaceOnUse">
++            <path d="M36 0H0V36" fill="none" stroke="#e7dcbc" strokeWidth="1" />
++          </pattern>
++        </defs>
++        <rect width={W} height={H} fill="#f7f1dc" />
++        <rect width={W} height={H} fill="url(#kb-paper)" />
++        {bounds ? gridSteps.map((t) => {
++          const lat = bounds!.minLat + t * (bounds!.maxLat - bounds!.minLat);
++          const lng = bounds!.minLng + t * (bounds!.maxLng - bounds!.minLng);
++          return (
++            <g key={t} fontSize="11" fill="#8a7a4a">
++              <line x1={PAD} x2={W - PAD} y1={y(lat)} y2={y(lat)} stroke="#cbbd8f" strokeDasharray="3 5" />
++              <line x1={x(lng)} x2={x(lng)} y1={PAD} y2={H - PAD} stroke="#cbbd8f" strokeDasharray="3 5" />
++              <text x={8} y={y(lat) + 4}>{lat.toFixed(2)}°</text>
++              <text x={x(lng) - 18} y={H - 14}>{lng.toFixed(2)}°</text>
++            </g>
++          );
++        }) : null}
++        {lines.map((l) => {
++          const selected = l.planId === selectedPlanId;
++          return (
++            <g key={l.planId}>
++              <line x1={x(l.fromCoords.lng)} y1={y(l.fromCoords.lat)} x2={x(l.toCoords.lng)} y2={y(l.toCoords.lat)}
++                stroke={MAGENTA} strokeWidth={selected ? 4 : 2.5} strokeLinecap="round" opacity={selected ? 1 : 0.55} />
++              {[[l.from, l.fromCoords], [l.to, l.toCoords]].map(([ident, c]: [string, Rec]) => (
++                <g key={`${l.planId}-${ident}`}>
++                  <circle cx={x(c.lng)} cy={y(c.lat)} r="13" fill="none" stroke="#5b4a1f" strokeWidth="1.6" />
++                  <path d={`M${x(c.lng) - 8} ${y(c.lat)}h16M${x(c.lng)} ${y(c.lat) - 8}v16`} stroke="#5b4a1f" strokeWidth="1.2" />
++                  <text x={x(c.lng) + 17} y={y(c.lat) - 8} fontSize="15" fontWeight="700" fill="#3d3212">{ident}</text>
++                  <text x={x(c.lng) + 17} y={y(c.lat) + 10} fontSize="10" fill="#8a7a4a">{c.lat.toFixed(3)}, {c.lng.toFixed(3)}</text>
++                </g>
++              ))}
++              <text x={(x(l.fromCoords.lng) + x(l.toCoords.lng)) / 2} y={(y(l.fromCoords.lat) + y(l.toCoords.lat)) / 2 - 10}
++                textAnchor="middle" fontSize="12" fontWeight="600" fill={MAGENTA}>
++                {l.distance_nm != null ? `${l.distance_nm} NM direct` : 'distance not computed'}
++                {l.ete_minutes != null ? ` · ${l.ete_minutes} min still-air` : ''}
++              </text>
++              <rect x={Math.min(x(l.fromCoords.lng), x(l.toCoords.lng))} y={Math.min(y(l.fromCoords.lat), y(l.toCoords.lat)) - 14}
++                width={Math.max(44, Math.abs(x(l.toCoords.lng) - x(l.fromCoords.lng)))}
++                height={Math.max(44, Math.abs(y(l.toCoords.lat) - y(l.fromCoords.lat)) + 28)}
++                fill="transparent" style={{ cursor: 'pointer' }} onClick={() => onSelect(l.planId)}>
++                <title>{`Select saved plan ${l.from} to ${l.to}`}</title>
++              </rect>
++            </g>
++          );
++        })}
++        {!lines.length ? (
++          <g textAnchor="middle">
++            <text x={W / 2} y={H / 2 - 12} fontSize="19" fontWeight="600" fill="#6b5a2a">No saved route on this chart</text>
++            <text x={W / 2} y={H / 2 + 16} fontSize="13" fill="#8a7a4a">
++              {board.counts.draftPlans > 0
++                ? `${board.counts.draftPlans} draft plan${board.counts.draftPlans === 1 ? '' : 's'} on the kneeboard — drafts draw no line.`
++                : board.counts.savedPlansWithoutCoords > 0
++                  ? 'Saved plans exist, but endpoint coordinates were not sourced — no line is guessed.'
++                  : 'Save a flight plan with sourced airport coordinates and its route line appears here.'}
++            </text>
++          </g>
++        ) : null}
++        <g fontSize="11" fill="#6b5a2a">
++          <rect x={14} y={14} width="252" height="64" rx="8" fill="#fffdf6" stroke="#cfc39f" />
++          <line x1={26} x2={62} y1={36} y2={36} stroke={MAGENTA} strokeWidth="3.5" strokeLinecap="round" />
++          <text x={70} y={40}>Saved route (direct, sourced coords)</text>
++          <circle cx={44} cy={60} r="8" fill="none" stroke="#5b4a1f" strokeWidth="1.4" />
++          <text x={70} y={64}>Airport at recorded coordinates</text>
++        </g>
++        <text x={W - 14} y={28} textAnchor="end" fontSize="11" fill="#8a7a4a">SCHEMATIC — not a sectional chart</text>
++        <text x={W - 14} y={46} textAnchor="end" fontSize="11" fill="#8a7a4a">No airspace / TFR / terrain layer loaded</text>
++      </svg>
++      <figcaption className="border-t border-[#e2d9c3] bg-[#fffdf6] px-4 py-2.5 text-sm text-stone-700">
++        A route line appears only when a flight plan is saved.
++        {lines.length ? <> Coordinates: {Array.from(new Set(lines.map((l) => l.coordSource).filter(Boolean))).join('; ') || 'source not recorded'}.</> : null}
++        {' '}This schematic is drawn from your saved plans — it is not an FAA sectional and shows no airspace, TFRs, or terrain.
++      </figcaption>
++    </figure>
++  );
++}
++
++export default function KneeboardChart({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) => void }) {
++  const [board, setBoard] = useState<Board | null>(null);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
++  const [planSearch, setPlanSearch] = useState('');
++  const [showAllPlans, setShowAllPlans] = useState(false);
++  const importRef = useRef<HTMLInputElement>(null);
++
++  // Plan form
++  const [pf, setPf] = useState({ from: '', to: '', waypoints: '', alternates: '', altitude: '', tas: '', fuelGallons: '', fuelBurnGph: '', reserveMinutes: '', aircraftId: '', departureAt: '', notes: '' });
++  const [airportIdent, setAirportIdent] = useState('');
++  const [airportResult, setAirportResult] = useState<Rec | null>(null);
++  const [airportError, setAirportError] = useState<string | null>(null);
++  // Briefing
++  const [briefIds, setBriefIds] = useState('');
++  const [metars, setMetars] = useState<Rec | null>(null);
++  const [tafs, setTafs] = useState<Rec | null>(null);
++  const [briefError, setBriefError] = useState<string | null>(null);
++  const [notamResult, setNotamResult] = useState<string | null>(null);
++  const [tfrResult, setTfrResult] = useState<Rec | string | null>(null);
++  const [windsResult, setWindsResult] = useState<Rec | string | null>(null);
++  const [platesResult, setPlatesResult] = useState<Rec | string | null>(null);
++  const [catalogResult, setCatalogResult] = useState<Rec | string | null>(null);
++  // Aircraft / W&B / perf / fuel
++  const [acForm, setAcForm] = useState({ tail: '', make: '', model: '', cruiseKts: '', fuelBurnGph: '', fuelCapacityGal: '', maxTakeoffWeightLbs: '', emptyWeightLbs: '', hobbsHours: '' });
++  const [wb, setWb] = useState({ emptyWeight: '', emptyArm: '', pilotWeight: '', pilotArm: '', copilotWeight: '', copilotArm: '', fuelWeight: '', fuelArm: '', cargoWeight: '', cargoArm: '', maxGross: '', fwdCGLimit: '', aftCGLimit: '' });
++  const [wbResult, setWbResult] = useState<Rec | null>(null);
++  const [perf, setPerf] = useState({ pressureAlt: '', oat: '', weight: '', headwind: '' });
++  const [perfResult, setPerfResult] = useState<Rec | null>(null);
++  const [fuelForm, setFuelForm] = useState({ aircraftId: '', totalDistanceNm: '', reserveMinutes: '45' });
++  const [fuelResult, setFuelResult] = useState<Rec | null>(null);
++  // Logbook / tracks / endorsements
++  const [logForm, setLogForm] = useState({ aircraftId: '', date: '', from: '', to: '', totalHours: '', pic: '', night: '', crossCountry: '', instrument: '', dayLandings: '', nightLandings: '', remarks: '' });
++  const [trackForm, setTrackForm] = useState({ aircraftId: '', from: '', to: '', lat: '', lng: '', altitudeFt: '', groundSpeedKts: '' });
++  const [endorseForm, setEndorseForm] = useState({ kind: 'complex', cfiName: '', date: '', notes: '' });
++  const [ratingForm, setRatingForm] = useState({ kind: 'private_pilot', date: '', notes: '' });
++  // Currency / traffic / filing rehearsal
++  const [currForm, setCurrForm] = useState({ kind: 'flight_review', date: '', cfi: '', notes: '' });
++  const [watchIdent, setWatchIdent] = useState('');
++  const [feedResult, setFeedResult] = useState<string | null>(null);
++  const [fileForm, setFileForm] = useState({ pilotName: '', departureTime: '', flightRules: 'VFR', soulsOnBoard: '1' });
++
++  const load = useCallback(async () => {
++    const r = await lensRun({ domain: 'aviation', action: 'kneeboard-board', input: {}, inlineError: true });
++    if (r.data?.ok && r.data.result) {
++      setBoard(r.data.result as Board);
++      setLoadError(null);
++    } else {
++      setLoadError(cleanError(r.data?.error));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const run = useCallback(async (action: string, input: Rec, successNote?: string) => {
++    setBusy(true);
++    try {
++      const r = await lensRun({ domain: 'aviation', action, input, inlineError: true });
++      if (!r.data?.ok) {
++        setNotice(cleanError(r.data?.error || r.data?.message));
++        return null;
++      }
++      if (successNote) setNotice(successNote);
++      else if (r.data.result?.note) setNotice(String(r.data.result.note));
++      await load();
++      return r.data.result as Rec;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  const selectedPlan = useMemo(
++    () => board?.plans.find((p) => p.id === selectedPlanId) || board?.plans.find((p) => p.status === 'saved') || board?.plans[0] || null,
++    [board, selectedPlanId],
++  );
++  const filteredPlans = useMemo(() => {
++    if (!board) return [];
++    const q = planSearch.trim().toLowerCase();
++    return q ? board.plans.filter((p) => `${p.from} ${p.to} ${(p.waypoints || []).join(' ')} ${p.status}`.toLowerCase().includes(q)) : board.plans;
++  }, [board, planSearch]);
++
++  if (!board) {
++    return (
++      <div className="min-w-0 bg-[#f3ecd7] p-4 sm:p-6">
++        <p className="rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 text-sm text-stone-700" role="status">
++          {loadError ? `Kneeboard could not load: ${loadError}` : 'Loading the kneeboard…'}
++        </p>
++      </div>
++    );
++  }
++  const c = board.counts;
++  const tailFor = (id: string | null) => board.aircraft.find((a) => a.id === id)?.tail || null;
++
++  async function savePlan(status: 'saved' | 'draft') {
++    const numOrUndef = (v: string) => (v.trim() === '' ? undefined : Number(v));
++    const res = await run('plan-create', {
++      from: pf.from.trim().toUpperCase(), to: pf.to.trim().toUpperCase(),
++      waypoints: pf.waypoints.split(/[,\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean),
++      alternates: pf.alternates.split(/[,\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean),
++      altitude: numOrUndef(pf.altitude), tas: numOrUndef(pf.tas),
++      fuelGallons: numOrUndef(pf.fuelGallons), fuelBurnGph: numOrUndef(pf.fuelBurnGph),
++      reserveMinutes: numOrUndef(pf.reserveMinutes),
++      aircraftId: pf.aircraftId || undefined,
++      departureAt: pf.departureAt ? new Date(pf.departureAt).toISOString() : undefined,
++      notes: pf.notes, status,
++    });
++    if (res?.plan) {
++      setSelectedPlanId(res.plan.id);
++      const missing = (res.plan.missingInputs || []).join(', ');
++      setNotice(status === 'draft'
++        ? `Draft plan ${res.plan.from} → ${res.plan.to} recorded — drafts draw no route line.${missing ? ` Missing inputs: ${missing}.` : ''}`
++        : `Flight plan saved: ${res.plan.from} → ${res.plan.to}.${res.plan.distance_nm != null ? ` Direct ${res.plan.distance_nm} NM from sourced coordinates.` : ' Endpoint coordinates were not sourced, so no route line or distance is guessed.'}${missing ? ` Missing inputs: ${missing}.` : ''} Not filed with ATC.`);
++      setPf({ from: '', to: '', waypoints: '', alternates: '', altitude: '', tas: '', fuelGallons: '', fuelBurnGph: '', reserveMinutes: '', aircraftId: '', departureAt: '', notes: '' });
++    }
++  }
++
++  async function lookupAirport() {
++    setAirportError(null); setAirportResult(null);
++    const r = await externalRun('airport-lookup', { ident: airportIdent.trim().toUpperCase() });
++    if (r.data?.ok && r.data.result?.airport) setAirportResult(r.data.result);
++    else setAirportError(`No airport record returned for “${airportIdent.trim().toUpperCase()}” — it may not exist in the source, or the source is unavailable. Nothing is guessed.`);
++  }
++
++  async function fetchBriefing() {
++    const ids = (briefIds.trim() || (selectedPlan ? `${selectedPlan.from},${selectedPlan.to}` : '')).toUpperCase();
++    if (!ids) { setBriefError('Enter station idents (e.g. KPOU,KALB) or save/select a plan first.'); return; }
++    setBriefError(null); setMetars(null); setTafs(null);
++    const [m, t] = await Promise.all([
++      externalRun('weather-metar', { ids }),
++      externalRun('weather-taf', { ids }),
++    ]);
++    if (m.data?.ok) setMetars(m.data.result); else setBriefError('METAR source unavailable — no weather is shown rather than guessed. Check aviationweather.gov or your official briefing source.');
++    if (t.data?.ok) setTafs(t.data.result);
++    else if (m.data?.ok) setBriefError('TAF source unavailable — METARs below are shown with their report times; absence of a TAF here is not a forecast.');
++  }
++
++  async function exportBoard() {
++    const r = await lensRun({ domain: 'aviation', action: 'kneeboard-export', input: {}, inlineError: true });
++    if (!r.data?.ok || !r.data.result?.export) { setNotice(cleanError(r.data?.error)); return; }
++    const blob = new Blob([JSON.stringify(r.data.result.export, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = 'aviation-kneeboard-export.json'; a.click();
++    URL.revokeObjectURL(url);
++    setNotice('Export downloaded — domain records only; certificate numbers and filing rehearsals excluded. Importing it back dedupes by record id.');
++  }
++  async function importFile(file: File) {
++    try {
++      const parsed = JSON.parse(await file.text());
++      await run('kneeboard-import', { export: parsed });
++    } catch {
++      setNotice('That file is not a readable Kneeboard Chart export — nothing was imported.');
++    }
++  }
++
++  const planList = showAllPlans ? filteredPlans : filteredPlans.slice(0, 6);
++
++  return (
++    <div className="min-w-0 overflow-x-clip bg-[#f3ecd7] text-stone-900">
++      <div className="mx-auto min-w-0 max-w-[1500px] px-3 py-4 sm:px-5">
++        <nav aria-label="Aviation rooms" className="mb-3 flex flex-wrap gap-1.5">
++          {ROOMS.map(([id, label]) => (
++            <button key={id} type="button" aria-pressed={room === id} onClick={() => onRoomChange(id)}
++              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${room === id ? 'bg-[#3d3212] text-[#f7f1dc]' : 'border border-[#d8cfb8] bg-[#fffdf6] text-stone-700 hover:bg-[#faf6ea]'}`}>
++              {label}
++            </button>
++          ))}
++        </nav>
++
++        <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950" role="note">
++          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
++          <span>Planning aid — check official sources before flight. Not filed with ATC unless filing is confirmed by the filing service itself; Concord filing records are rehearsals and transmit nothing.</span>
++        </p>
++        {notice ? (
++          <p className="mb-3 rounded-xl border border-[#d8cfb8] bg-[#fffdf6] px-4 py-3 text-sm text-stone-800" role="status">{notice}</p>
++        ) : null}
++
++        {room === 'chart' ? (
++          <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
++            <div className="min-w-0 space-y-4">
++              <Section title="Flight plans" sub={`${c.savedPlans} saved · ${c.draftPlans} draft · ${c.routeLines} route line${c.routeLines === 1 ? '' : 's'} on chart`}>
++                <div className="relative mb-2">
++                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-stone-400" aria-hidden />
++                  <input aria-label="Search flight plans" className={`${inputCls} pl-9`} placeholder="Search plans (KPOU, draft…)" value={planSearch} onChange={(e) => setPlanSearch(e.target.value)} />
++                </div>
++                {planList.length ? (
++                  <ul className="space-y-2">
++                    {planList.map((p) => (
++                      <li key={p.id} className={`rounded-lg border p-3 ${selectedPlan?.id === p.id ? 'border-[#c2187a] bg-white' : 'border-[#e2d9c3] bg-white/70'}`}>
++                        <button type="button" className="min-h-11 w-full text-left" aria-label={`Select plan ${p.from} to ${p.to}`} onClick={() => setSelectedPlanId(p.id)}>
++                          <span className="font-semibold">{p.from} → {p.to}</span>
++                          <span className="ml-2 text-sm text-stone-600">{p.status === 'draft' ? 'Draft — no route line' : 'Saved'}</span>
++                          <span className="block text-sm text-stone-600">
++                            {p.distance_nm != null ? `${p.distance_nm} NM direct` : 'distance not computed'}
++                            {p.ete_minutes != null ? ` · ${p.ete_minutes} min still-air` : ''}
++                            {p.altitude != null ? ` · ${num(p.altitude)} ft` : ' · altitude not recorded'}
++                            {tailFor(p.aircraftId) ? ` · ${tailFor(p.aircraftId)}` : ''}
++                          </span>
++                          {p.missingInputs?.length ? <span className="block text-sm text-amber-800">Missing: {p.missingInputs.join(', ')}</span> : null}
++                        </button>
++                        <div className="mt-1 flex flex-wrap gap-1">
++                          {p.status === 'draft' ? (
++                            <button type="button" className={btnCls} disabled={busy} onClick={() => void run('plan-set-status', { id: p.id, status: 'saved' })}>Save plan</button>
++                          ) : (
++                            <button type="button" className={btnCls} disabled={busy} onClick={() => void run('plan-set-status', { id: p.id, status: 'draft' })}>Back to draft</button>
++                          )}
++                          <button type="button" className={btnCls} disabled={busy} aria-label={`Send plan ${p.from} to ${p.to} to Calendar`} onClick={() => void run('kneeboard-calendar-plan', { planId: p.id })}>
++                            <CalendarPlus className="h-4 w-4" aria-hidden /> Calendar
++                          </button>
++                          <ArmDelete label={`Delete plan ${p.from} to ${p.to}`} consequence="Delete this plan record? Filing rehearsals naming it stay as history."
++                            onConfirm={() => void run('plan-delete', { id: p.id }, `Plan ${p.from} → ${p.to} deleted.`)} />
++                        </div>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>{board.plans.length ? 'No plans match that search.' : 'No flight plans yet. Fill in the plan form — saving draws the route line when airport coordinates are sourced; a draft draws nothing.'}</Empty>}
++                {filteredPlans.length > planList.length ? (
++                  <button type="button" className={`${btnCls} mt-2 w-full`} onClick={() => setShowAllPlans(true)}>
++                    +{filteredPlans.length - planList.length} more — show all, or search to narrow
++                  </button>
++                ) : null}
++              </Section>
++
++              <Section title="Fleet" sub={`${c.aircraft} aircraft record${c.aircraft === 1 ? '' : 's'} — status words come from records, never dots`}>
++                {board.aircraft.length ? (
++                  <ul className="space-y-2 text-sm">
++                    {board.aircraft.map((a) => (
++                      <li key={a.id} className="rounded-lg border border-[#e2d9c3] bg-white/70 p-3">
++                        <span className="font-semibold">{a.tail}</span> {a.make} {a.model}
++                        <span className="block text-stone-600">
++                          {a.cruiseKts ? `${a.cruiseKts} kt cruise` : 'cruise not recorded'} · {a.fuelBurnGph ? `${a.fuelBurnGph} gph` : 'burn not recorded'} · Hobbs {num(a.hobbsHours, 1)}
++                        </span>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No aircraft records. Add one in the Aircraft room — performance figures stay “not recorded” until you enter them from the POH.</Empty>}
++                <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('aircraft')}><Plane className="h-4 w-4" aria-hidden /> Aircraft room</button>
++              </Section>
++
++              <Section title="Airports" sub="Lookup from FAA NASR via aviationapi.com, OurAirports CC0 fallback — source named on every result">
++                <div className="flex gap-2">
++                  <input aria-label="Airport ident" className={inputCls} placeholder="KPOU" value={airportIdent} onChange={(e) => setAirportIdent(e.target.value)} />
++                  <button type="button" className={btnCls} disabled={busy || !airportIdent.trim()} onClick={() => void lookupAirport()}>Look up</button>
++                </div>
++                {airportError ? <p className="mt-2 text-sm text-amber-900">{airportError}</p> : null}
++                {airportResult ? (
++                  <div className="mt-2 rounded-lg bg-[#faf6ea] p-3 text-sm">
++                    <p className="font-semibold">{airportResult.airport.ident} — {airportResult.airport.name}</p>
++                    <p className="text-stone-600">{airportResult.airport.city} · {num(airportResult.airport.elev_ft)} ft · {airportResult.airport.lat?.toFixed?.(3)}, {airportResult.airport.lng?.toFixed?.(3)}</p>
++                    {airportResult.airport.runways?.length ? <p className="text-stone-600">Runways: {airportResult.airport.runways.map((r: Rec) => `${r.id} ${num(r.length)} ft ${r.surface}`).join('; ')}</p> : <p className="text-stone-600">Runways not in this source record.</p>}
++                    {airportResult.airport.fuel?.length ? <p className="text-stone-600">Fuel types listed by source: {airportResult.airport.fuel.join(', ')} (availability/price not confirmed)</p> : null}
++                    <p className="mt-1 text-xs text-stone-500">Source: {airportResult.source}. Verify in the Chart Supplement before flight.</p>
++                    <div className="mt-2 flex flex-wrap gap-2">
++                      <button type="button" className={btnCls} onClick={() => setPf((s) => ({ ...s, from: airportResult.airport.ident }))}>Use as departure</button>
++                      <button type="button" className={btnCls} onClick={() => setPf((s) => ({ ...s, to: airportResult.airport.ident }))}>Use as destination</button>
++                    </div>
++                  </div>
++                ) : null}
++              </Section>
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <ChartHero board={board} selectedPlanId={selectedPlan?.id || null} onSelect={setSelectedPlanId} />
++              <Section title="New flight plan" sub="Blank fields stay blank — missing inputs are named on the saved plan, never filled with assumed cruise, fuel, or altitude">
++                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++                  <Lbl label="From (ICAO)"><input aria-label="From airport" className={inputCls} placeholder="KPOU" value={pf.from} onChange={(e) => setPf({ ...pf, from: e.target.value })} /></Lbl>
++                  <Lbl label="To (ICAO)"><input aria-label="To airport" className={inputCls} placeholder="KALB" value={pf.to} onChange={(e) => setPf({ ...pf, to: e.target.value })} /></Lbl>
++                  <Lbl label="Aircraft">
++                    <select aria-label="Plan aircraft" className={inputCls} value={pf.aircraftId} onChange={(e) => setPf({ ...pf, aircraftId: e.target.value })}>
++                      <option value="">Not assigned</option>
++                      {board.aircraft.map((a) => <option key={a.id} value={a.id}>{a.tail} — {a.make} {a.model}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="Waypoints (comma separated)"><input aria-label="Waypoints" className={inputCls} placeholder="KPSF, KORE" value={pf.waypoints} onChange={(e) => setPf({ ...pf, waypoints: e.target.value })} /></Lbl>
++                  <Lbl label="Alternates"><input aria-label="Alternates" className={inputCls} placeholder="KSWF" value={pf.alternates} onChange={(e) => setPf({ ...pf, alternates: e.target.value })} /></Lbl>
++                  <Lbl label="Departure date/time (for Calendar)"><input aria-label="Departure date and time" type="datetime-local" className={inputCls} value={pf.departureAt} onChange={(e) => setPf({ ...pf, departureAt: e.target.value })} /></Lbl>
++                  <Lbl label="Altitude ft"><input aria-label="Altitude feet" type="number" className={inputCls} placeholder="e.g. 5500" value={pf.altitude} onChange={(e) => setPf({ ...pf, altitude: e.target.value })} /></Lbl>
++                  <Lbl label="TAS kt"><input aria-label="True airspeed knots" type="number" className={inputCls} placeholder="e.g. 110" value={pf.tas} onChange={(e) => setPf({ ...pf, tas: e.target.value })} /></Lbl>
++                  <Lbl label="Fuel on board gal"><input aria-label="Fuel gallons" type="number" className={inputCls} placeholder="e.g. 40" value={pf.fuelGallons} onChange={(e) => setPf({ ...pf, fuelGallons: e.target.value })} /></Lbl>
++                  <Lbl label="Fuel burn gph"><input aria-label="Fuel burn gallons per hour" type="number" className={inputCls} placeholder="e.g. 8.5" value={pf.fuelBurnGph} onChange={(e) => setPf({ ...pf, fuelBurnGph: e.target.value })} /></Lbl>
++                  <Lbl label="Reserve minutes"><input aria-label="Reserve minutes" type="number" className={inputCls} placeholder="e.g. 45" value={pf.reserveMinutes} onChange={(e) => setPf({ ...pf, reserveMinutes: e.target.value })} /></Lbl>
++                  <Lbl label="Notes"><input aria-label="Plan notes" className={inputCls} placeholder="Notes for this plan" value={pf.notes} onChange={(e) => setPf({ ...pf, notes: e.target.value })} /></Lbl>
++                </div>
++                <p className="mt-2 text-sm text-stone-600">Distance is direct great-circle between sourced endpoint coordinates — waypoint legs are not included, and ETE is still-air at your stated TAS with no wind correction. Reserve guidance: 14 CFR 91.151 (30 min day VFR / 45 min night) — you enter the reserve, nothing is assumed.</p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button type="button" disabled={busy || !pf.from.trim() || !pf.to.trim()} onClick={() => void savePlan('saved')}
++                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: MAGENTA }}>
++                    <Route className="h-4 w-4" aria-hidden /> Save flight plan
++                  </button>
++                  <button type="button" className={btnCls} disabled={busy || !pf.from.trim() || !pf.to.trim()} onClick={() => void savePlan('draft')}>Save draft (no route line)</button>
++                </div>
++              </Section>
++              {selectedPlan ? (
++                <Section title={`Selected plan ${selectedPlan.from} → ${selectedPlan.to}`} sub={selectedPlan.status === 'draft' ? 'Draft — recorded, draws no route line, not filed with ATC' : 'Saved — route line shown when coordinates are sourced; not filed with ATC'}>
++                  <dl className="grid gap-2 text-sm sm:grid-cols-2">
++                    <div><dt className="font-semibold">Route</dt><dd>{[selectedPlan.from, ...(selectedPlan.waypoints || []), selectedPlan.to].join(' → ')}{selectedPlan.alternates?.length ? ` · Alternate ${selectedPlan.alternates.join(', ')}` : ''}</dd></div>
++                    <div><dt className="font-semibold">Distance / ETE</dt><dd>{selectedPlan.distance_nm != null ? `${selectedPlan.distance_nm} NM (${selectedPlan.distanceBasis || 'direct, sourced coords'})` : 'Not computed — endpoint coordinates not sourced'}{selectedPlan.ete_minutes != null ? ` · ${selectedPlan.ete_minutes} min (${selectedPlan.eteBasis || 'still-air'})` : ''}</dd></div>
++                    <div><dt className="font-semibold">Altitude / TAS</dt><dd>{selectedPlan.altitude != null ? `${num(selectedPlan.altitude)} ft` : 'Altitude not recorded'} · {selectedPlan.tas ? `${selectedPlan.tas} kt TAS` : 'TAS not recorded'}</dd></div>
++                    <div><dt className="font-semibold">Fuel</dt><dd>{selectedPlan.fuelGallons ? `${selectedPlan.fuelGallons} gal on board` : 'Fuel on board not recorded'}{selectedPlan.estFuelBurn_gal != null ? ` · est. burn ${selectedPlan.estFuelBurn_gal} gal` : ''}{selectedPlan.reserveFuel_gal != null ? ` · reserve ${selectedPlan.reserveFuel_gal} gal` : ''}</dd></div>
++                    <div><dt className="font-semibold">Departure</dt><dd>{selectedPlan.departureAt ? fmtWhen(selectedPlan.departureAt) : 'Not recorded — Calendar send will refuse rather than invent one'}{selectedPlan.calendarEventId ? ' · on Calendar (second send dedupes)' : ''}</dd></div>
++                    <div><dt className="font-semibold">Coordinates</dt><dd>{selectedPlan.coordSource ? `Source: ${selectedPlan.coordSource}` : 'Not sourced — no line guessed'}</dd></div>
++                  </dl>
++                  {selectedPlan.missingInputs?.length ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Missing inputs: {selectedPlan.missingInputs.join(', ')}. Calculations needing them were not performed.</p> : null}
++                  {selectedPlan.notes ? <p className="mt-2 text-sm text-stone-600">Notes: {selectedPlan.notes}</p> : null}
++                </Section>
++              ) : null}
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="Briefing snapshot" sub="Raw METARs from aviationweather.gov with report time — or plain unavailable">
++                <button type="button" className={btnCls} disabled={busy} onClick={() => { onRoomChange('briefing'); void fetchBriefing(); }}>
++                  <CloudSun className="h-4 w-4" aria-hidden /> Brief {selectedPlan ? `${selectedPlan.from} / ${selectedPlan.to}` : 'stations'}
++                </button>
++                {metars?.reports?.length ? (
++                  <ul className="mt-2 space-y-2 text-sm">
++                    {metars.reports.map((m: Rec) => (
++                      <li key={m.icaoId} className="rounded-lg bg-[#faf6ea] p-3">
++                        <span className="font-semibold">{m.icaoId}</span> <span className="text-stone-600">{fmtWhen(m.reportTime)} · {ageWords(m.reportTime)}</span>
++                        <span className="block font-mono text-xs">{m.rawText}</span>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <p className="mt-2 text-sm text-stone-600">No briefing loaded yet. Nothing here is a go/no-go decision — get an official briefing before flight.</p>}
++              </Section>
++              <Section title="Weight & balance" sub="Checked only against recorded POH limits — missing limits cannot pass">
++                <p className="text-sm text-stone-600">{wbResult ? wbResult.message : 'No W&B check run yet this session. Enter empty weight/arm, station loads, max gross, and the CG envelope from the POH in the Aircraft room.'}</p>
++                <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('aircraft')}><Scale className="h-4 w-4" aria-hidden /> Run W&B check</button>
++              </Section>
++              <Section title="Currency" sub="Simplified day-count model — not a legal determination">
++                <ul className="space-y-1.5 text-sm">
++                  <li>Flight review: <strong>{board.currency.flightReview.state}</strong>{board.currency.flightReview.lastDate ? ` (last ${board.currency.flightReview.lastDate})` : ''}</li>
++                  <li>Medical: <strong>{board.currency.medical.state}</strong>{board.currency.medical.lastDate ? ` (last ${board.currency.medical.lastDate})` : ''}</li>
++                  <li>Passenger day: <strong>{board.currency.passenger90.dayState}</strong></li>
++                  <li>Passenger night: <strong>{board.currency.passenger90.nightState}</strong></li>
++                </ul>
++                <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('currency')}>Currency room</button>
++              </Section>
++              <Section title="Logbook totals" sub={board.totals.overlapNote}>
++                <dl className="grid grid-cols-2 gap-2 text-sm">
++                  <div><dt className="text-stone-500">Total time</dt><dd className="text-lg font-semibold">{num(board.totals.totalHours, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Flights</dt><dd className="text-lg font-semibold">{board.totals.totalFlights}</dd></div>
++                  <div><dt className="text-stone-500">PIC</dt><dd>{num(board.totals.pic, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Night</dt><dd>{num(board.totals.night, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Cross-country</dt><dd>{num(board.totals.crossCountry, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Landings day/night</dt><dd>{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
++                </dl>
++                <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('logbook')}>Logbook room</button>
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'briefing' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="METAR / TAF" sub="aviationweather.gov raw reports with issued/report times. Stale is labelled stale; unavailable is plain — never a guessed sky">
++              <div className="flex flex-wrap gap-2">
++                <input aria-label="Briefing station idents" className={`${inputCls} max-w-xs`} placeholder={selectedPlan ? `${selectedPlan.from},${selectedPlan.to}` : 'KPOU,KALB'} value={briefIds} onChange={(e) => setBriefIds(e.target.value)} />
++                <button type="button" className={btnCls} disabled={busy} onClick={() => void fetchBriefing()}><CloudSun className="h-4 w-4" aria-hidden /> Fetch briefing</button>
++              </div>
++              {briefError ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{briefError}</p> : null}
++              {metars ? (
++                metars.reports?.length ? (
++                  <ul className="mt-3 space-y-2">
++                    {metars.reports.map((m: Rec) => (
++                      <li key={m.icaoId} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
++                        <p><span className="font-semibold">{m.icaoId} METAR</span> <span className="text-stone-600">reported {fmtWhen(m.reportTime)} · {ageWords(m.reportTime)} · source {metars.source}</span></p>
++                        <p className="mt-1 font-mono text-xs">{m.rawText}</p>
++                        <p className="mt-1 text-stone-600">
++                          Wind {m.windDir ?? '—'}° at {m.windSpd ?? '—'} kt{m.windGust ? ` gusting ${m.windGust}` : ''} · visibility {m.visibilityMi ?? '—'} mi · temp/dewpoint {m.tempC ?? '—'}°C / {m.dewpC ?? '—'}°C · altimeter {m.altim ?? '—'}
++                          {m.flightCategory && m.flightCategory !== 'UNK' ? ` · category as reported by source: ${m.flightCategory}` : ' · flight category not reported'}
++                        </p>
++                        {m.clouds?.length ? <p className="text-stone-600">Clouds: {m.clouds.map((cl: Rec) => `${cl.cover}${cl.base != null ? ` ${num(cl.base)} ft` : ''}`).join(', ')}</p> : null}
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>The source returned no METARs for those stations. That is not “clear skies” — check the station idents and an official briefing.</Empty>
++              ) : null}
++              {tafs ? (
++                tafs.forecasts?.length ? (
++                  <ul className="mt-3 space-y-2">
++                    {tafs.forecasts.map((t: Rec) => (
++                      <li key={t.icaoId} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
++                        <p><span className="font-semibold">{t.icaoId} TAF</span> <span className="text-stone-600">issued {fmtWhen(t.issueTime)} · {ageWords(t.issueTime)} · valid {fmtWhen(t.validTimeFrom)} → {fmtWhen(t.validTimeTo)} · source {tafs.source}</span></p>
++                        <p className="mt-1 font-mono text-xs">{t.rawText}</p>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>The source returned no TAFs for those stations — many small fields have none. Absence here is not a forecast.</Empty>
++              ) : null}
++            </Section>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="NOTAMs" sub="FAA NOTAM API when the operator has configured it — otherwise plainly unavailable, never “no NOTAMs”">
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const icao = (briefIds.split(',')[0] || selectedPlan?.from || '').trim().toUpperCase();
++                  if (!icao) { setNotamResult('Enter a station ident above or select a plan first.'); return; }
++                  const r = await externalRun('notams-fetch', { icao });
++                  if (r.data?.ok) setNotamResult(`${icao}: ${r.data.result.totalCount ?? r.data.result.items?.length ?? 0} NOTAM(s) from ${r.data.result.source}. Read each NOTAM in full before flight.`);
++                  else setNotamResult(`NOTAMs for ${icao} are unavailable in Concord right now (operator key not configured or source down). That does NOT mean there are no NOTAMs — check NOTAM Search / your official briefing.`);
++                }}>Fetch NOTAMs</button>
++                {notamResult ? <p className="mt-2 text-sm text-stone-700">{notamResult}</p> : null}
++              </Section>
++
++              <Section title="TFRs & airspace" sub="TFR list from tfr.faa.gov when reachable. No airspace shapes are drawn on the schematic — absence of a layer is not empty sky">
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const r = await externalRun('airspace-tfrs', {});
++                  if (r.data?.ok) setTfrResult(r.data.result);
++                  else setTfrResult('TFR source unavailable right now — that does NOT mean there are no TFRs. Check tfr.faa.gov before flight.');
++                }}><Radar className="h-4 w-4" aria-hidden /> Fetch current TFRs</button>
++                {typeof tfrResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{tfrResult}</p> : null}
++                {tfrResult && typeof tfrResult !== 'string' ? (
++                  <div className="mt-2 text-sm">
++                    <p className="text-stone-600">{tfrResult.count} TFR(s) listed by {tfrResult.source}, fetched {fmtWhen(tfrResult.fetchedAt)}. This list is not plotted on the schematic and may not cover your route — verify on official charts.</p>
++                    <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto">
++                      {(tfrResult.tfrs || []).slice(0, 25).map((t: Rec, i: number) => (
++                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{t.title || t.name || t.notamId || t.id || 'TFR'} {t.state ? `· ${t.state}` : ''} {t.effective ? `· effective ${t.effective}` : ''}</li>
++                      ))}
++                    </ul>
++                    {(tfrResult.tfrs || []).length > 25 ? <p className="mt-1 text-stone-500">+{(tfrResult.tfrs || []).length - 25} more in the source list — narrow on tfr.faa.gov.</p> : null}
++                  </div>
++                ) : null}
++              </Section>
++
++              <Section title="Winds aloft" sub="Open-Meteo modelled winds at pressure levels for the selected plan’s departure coordinates — a model, not a winds-aloft forecast product">
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const line = board.routeLines.find((l) => l.planId === selectedPlan?.id) || board.routeLines[0];
++                  const coords = selectedPlan?.fromCoords || line?.fromCoords;
++                  if (!coords) { setWindsResult('No sourced departure coordinates on the selected plan — winds aloft are not fetched for a guessed position.'); return; }
++                  const r = await externalRun('wx-overlay', { lat: coords.lat, lng: coords.lng });
++                  if (r.data?.ok && r.data.result?.windsAloft?.length) setWindsResult(r.data.result);
++                  else setWindsResult('Winds-aloft model unavailable right now — use the official FB winds-aloft forecast for planning.');
++                }}><Wind className="h-4 w-4" aria-hidden /> Fetch modelled winds aloft</button>
++                {typeof windsResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{windsResult}</p> : null}
++                {windsResult && typeof windsResult !== 'string' ? (
++                  <div className="mt-2 text-sm">
++                    <p className="text-stone-600">Source: {windsResult.source}. Modelled values at pressure levels — compare with the official FB product before flight.</p>
++                    <ul className="mt-2 space-y-1">
++                      {windsResult.windsAloft.map((w: Rec, i: number) => (
++                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">
++                          {w.altitudeFt ? `${num(w.altitudeFt)} ft` : w.level || w.hpa ? `${w.hpa} hPa` : 'Level'}: wind {w.windDirection_deg ?? w.windDir ?? '—'}° at {w.windSpeed_kt ?? '—'} kt{w.temperature_c != null || w.tempC != null ? ` · ${w.temperature_c ?? w.tempC}°C` : ''}
++                        </li>
++                      ))}
++                    </ul>
++                  </div>
++                ) : null}
++              </Section>
++
++              <Section title="Approach plates & chart editions" sub="Plate index from aviationapi.com (FAA d-TPP); chart editions from the FAA catalog when reachable. Always fly with current official charts">
++                <div className="flex flex-wrap gap-2">
++                  <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                    const apt = (briefIds.split(',')[0] || selectedPlan?.to || '').trim().toUpperCase();
++                    if (!apt) { setPlatesResult('Enter a station ident above or select a plan first.'); return; }
++                    const r = await externalRun('approach-plates', { apt });
++                    if (r.data?.ok) setPlatesResult(r.data.result);
++                    else setPlatesResult(`No plate index returned for ${apt} — the field may have no published terminal procedures, or the source is unavailable. Verify in the Chart Supplement / d-TPP.`);
++                  }}>Plate index</button>
++                  <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                    const r = await externalRun('chart-catalog', { kind: 'sectional' });
++                    if (r.data?.ok) setCatalogResult(r.data.result);
++                    else setCatalogResult('Chart edition catalog unavailable right now — check the FAA chart cycle before relying on any chart date.');
++                  }}><MapIcon className="h-4 w-4" aria-hidden /> Sectional editions</button>
++                </div>
++                {typeof platesResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{platesResult}</p> : null}
++                {platesResult && typeof platesResult !== 'string' ? (
++                  <div className="mt-2 text-sm">
++                    <p className="text-stone-600">Source: {platesResult.source}. Index only — open the current plate from an official source before use.</p>
++                    <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
++                      {(platesResult.plates || platesResult.procedures || []).slice(0, 30).map((pl: Rec, i: number) => (
++                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{pl.name || pl.title || pl.chartName || JSON.stringify(pl).slice(0, 120)}</li>
++                      ))}
++                    </ul>
++                  </div>
++                ) : null}
++                {typeof catalogResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{catalogResult}</p> : null}
++                {catalogResult && typeof catalogResult !== 'string' ? (
++                  <div className="mt-2 text-sm">
++                    <p className="text-stone-600">Source: {catalogResult.source}. {catalogResult.note}</p>
++                    {catalogResult.editions?.length ? (
++                      <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
++                        {catalogResult.editions.slice(0, 20).map((e: Rec, i: number) => (
++                          <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{e.name || e.title || e.chart || 'Edition'}{e.editionDate || e.date ? ` · ${e.editionDate || e.date}` : ''}{e.expirationDate ? ` · expires ${e.expirationDate}` : ''}</li>
++                        ))}
++                      </ul>
++                    ) : <p className="mt-1 text-stone-600">Edition index returned no entries — layer descriptors only. Do not treat this as a current-edition confirmation.</p>}
++                  </div>
++                ) : null}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'aircraft' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <div className="min-w-0 space-y-4">
++              <Section title="Aircraft records" sub="Performance figures are operator-entered from the POH; blank stays “not recorded” and calculators refuse rather than assume">
++                {board.aircraft.length ? (
++                  <ul className="space-y-2">
++                    {board.aircraft.map((a) => (
++                      <li key={a.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
++                        <p><span className="font-semibold">{a.tail}</span> {a.make} {a.model}{a.year ? ` (${a.year})` : ''}</p>
++                        <p className="text-stone-600">
++                          Cruise {a.cruiseKts ? `${a.cruiseKts} kt` : 'not recorded'} · burn {a.fuelBurnGph ? `${a.fuelBurnGph} gph` : 'not recorded'} · capacity {a.fuelCapacityGal ? `${a.fuelCapacityGal} gal` : 'not recorded'} ·
++                          max takeoff {a.maxTakeoffWeightLbs ? `${num(a.maxTakeoffWeightLbs)} lb` : 'not recorded'} · empty {a.emptyWeightLbs ? `${num(a.emptyWeightLbs)} lb` : 'not recorded'} · Hobbs {num(a.hobbsHours, 1)} · Tach {num(a.tachHours, 1)}
++                        </p>
++                        <div className="mt-1 flex flex-wrap gap-1">
++                          <button type="button" className={btnCls} onClick={() => setWb((s) => ({ ...s, emptyWeight: a.emptyWeightLbs ? String(a.emptyWeightLbs) : s.emptyWeight, maxGross: a.maxTakeoffWeightLbs ? String(a.maxTakeoffWeightLbs) : s.maxGross }))}>
++                            Prefill W&B from record
++                          </button>
++                          <ArmDelete label={`Delete aircraft ${a.tail}`} consequence="Delete this aircraft record? Logbook entries naming it stay, labelled “aircraft record removed” — your logbook is not deleted with the airplane."
++                            onConfirm={() => void run('aircraft-delete', { id: a.id }, `Aircraft ${a.tail} deleted; logbook entries preserved.`)} />
++                        </div>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No aircraft records yet.</Empty>}
++                <div className="mt-4 grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Tail number"><input aria-label="Tail number" className={inputCls} placeholder="N12345" value={acForm.tail} onChange={(e) => setAcForm({ ...acForm, tail: e.target.value })} /></Lbl>
++                  <Lbl label="Make"><input aria-label="Aircraft make" className={inputCls} placeholder="Cessna" value={acForm.make} onChange={(e) => setAcForm({ ...acForm, make: e.target.value })} /></Lbl>
++                  <Lbl label="Model"><input aria-label="Aircraft model" className={inputCls} placeholder="172S" value={acForm.model} onChange={(e) => setAcForm({ ...acForm, model: e.target.value })} /></Lbl>
++                  <Lbl label="Cruise kt (POH)"><input aria-label="Cruise knots" type="number" className={inputCls} value={acForm.cruiseKts} onChange={(e) => setAcForm({ ...acForm, cruiseKts: e.target.value })} /></Lbl>
++                  <Lbl label="Fuel burn gph (POH)"><input aria-label="Fuel burn gph" type="number" className={inputCls} value={acForm.fuelBurnGph} onChange={(e) => setAcForm({ ...acForm, fuelBurnGph: e.target.value })} /></Lbl>
++                  <Lbl label="Fuel capacity gal"><input aria-label="Fuel capacity gallons" type="number" className={inputCls} value={acForm.fuelCapacityGal} onChange={(e) => setAcForm({ ...acForm, fuelCapacityGal: e.target.value })} /></Lbl>
++                  <Lbl label="Max takeoff weight lb"><input aria-label="Max takeoff weight" type="number" className={inputCls} value={acForm.maxTakeoffWeightLbs} onChange={(e) => setAcForm({ ...acForm, maxTakeoffWeightLbs: e.target.value })} /></Lbl>
++                  <Lbl label="Empty weight lb"><input aria-label="Empty weight" type="number" className={inputCls} value={acForm.emptyWeightLbs} onChange={(e) => setAcForm({ ...acForm, emptyWeightLbs: e.target.value })} /></Lbl>
++                  <Lbl label="Hobbs hours"><input aria-label="Hobbs hours" type="number" className={inputCls} value={acForm.hobbsHours} onChange={(e) => setAcForm({ ...acForm, hobbsHours: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !acForm.tail.trim() || !acForm.make.trim() || !acForm.model.trim()} onClick={async () => {
++                  const n = (v: string) => (v.trim() === '' ? undefined : Number(v));
++                  const res = await run('aircraft-add', {
++                    tail: acForm.tail, make: acForm.make, model: acForm.model,
++                    cruiseKts: n(acForm.cruiseKts), fuelBurnGph: n(acForm.fuelBurnGph),
++                    fuelCapacityGal: n(acForm.fuelCapacityGal), maxTakeoffWeightLbs: n(acForm.maxTakeoffWeightLbs),
++                    emptyWeightLbs: n(acForm.emptyWeightLbs), hobbsHours: n(acForm.hobbsHours),
++                  });
++                  if (res?.aircraft) {
++                    setNotice(`Aircraft ${res.aircraft.tail} recorded. Figures left blank stay “not recorded” — calculators will refuse rather than assume them.`);
++                    setAcForm({ tail: '', make: '', model: '', cruiseKts: '', fuelBurnGph: '', fuelCapacityGal: '', maxTakeoffWeightLbs: '', emptyWeightLbs: '', hobbsHours: '' });
++                  }
++                }}><Plane className="h-4 w-4" aria-hidden /> Add aircraft record</button>
++              </Section>
++
++              <Section title="Fuel stops" sub="Arithmetic from the aircraft record’s cruise/burn/capacity plus your reserve — refuses when any input is unrecorded. Fuel availability and prices are never claimed">
++                <div className="grid gap-3 sm:grid-cols-3">
++                  <Lbl label="Aircraft">
++                    <select aria-label="Fuel stops aircraft" className={inputCls} value={fuelForm.aircraftId} onChange={(e) => setFuelForm({ ...fuelForm, aircraftId: e.target.value })}>
++                      <option value="">Choose aircraft</option>
++                      {board.aircraft.map((a) => <option key={a.id} value={a.id}>{a.tail}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="Total distance NM"><input aria-label="Total distance nautical miles" type="number" className={inputCls} value={fuelForm.totalDistanceNm} onChange={(e) => setFuelForm({ ...fuelForm, totalDistanceNm: e.target.value })} /></Lbl>
++                  <Lbl label="Reserve minutes"><input aria-label="Fuel reserve minutes" type="number" className={inputCls} value={fuelForm.reserveMinutes} onChange={(e) => setFuelForm({ ...fuelForm, reserveMinutes: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !fuelForm.aircraftId || !fuelForm.totalDistanceNm} onClick={async () => {
++                  const r = await lensRun({ domain: 'aviation', action: 'fuel-stops-calc', input: { aircraftId: fuelForm.aircraftId, totalDistanceNm: Number(fuelForm.totalDistanceNm), reserveMinutes: Number(fuelForm.reserveMinutes) || undefined }, inlineError: true });
++                  setFuelResult(r.data?.ok ? r.data.result : { error: cleanError(r.data?.error) });
++                }}>Calculate fuel stops</button>
++                {fuelResult ? (
++                  fuelResult.error || fuelResult.notComputed || fuelResult.missingInputs ? (
++                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{fuelResult.message || fuelResult.error || `Not computed — missing: ${(fuelResult.missingInputs || []).join(', ')}`}</p>
++                  ) : (
++                    <p className="mt-2 rounded-lg bg-[#faf6ea] px-3 py-2 text-sm">
++                      {num(fuelResult.totalDistanceNm)} NM at {fuelResult.cruiseKts} kt / {fuelResult.fuelBurnGph} gph: {fuelResult.totalTimeHr} h, {fuelResult.totalFuelGal} gal including {fuelResult.reserveGal} gal reserve.
++                      Max leg {num(fuelResult.maxLegNm)} NM on {fuelResult.usableFuelGal} usable gal → <strong>{fuelResult.fuelStopsRequired} fuel stop(s)</strong> by arithmetic.
++                      Still-air, no wind, no taxi/climb allowance — plan stops at airports whose fuel you have verified.
++                    </p>
++                  )
++                ) : null}
++              </Section>
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="Weight & balance check" sub="Gross = empty + stations; CG = total moment ÷ gross. “Within limits” only when max gross and the CG envelope are recorded and the arithmetic passes">
++                <div className="grid gap-3 sm:grid-cols-2">
++                  {([
++                    ['emptyWeight', 'Empty weight lb'], ['emptyArm', 'Empty arm in'],
++                    ['pilotWeight', 'Pilot lb'], ['pilotArm', 'Pilot arm in'],
++                    ['copilotWeight', 'Copilot / front pax lb'], ['copilotArm', 'Copilot arm in'],
++                    ['fuelWeight', 'Fuel lb (gal × 6 for avgas)'], ['fuelArm', 'Fuel arm in'],
++                    ['cargoWeight', 'Cargo lb'], ['cargoArm', 'Cargo arm in'],
++                    ['maxGross', 'Max gross lb (POH)'], ['fwdCGLimit', 'Forward CG limit in'], ['aftCGLimit', 'Aft CG limit in'],
++                  ] as const).map(([key, label]) => (
++                    <Lbl key={key} label={label}>
++                      <input aria-label={label} type="number" className={inputCls} value={wb[key]} onChange={(e) => setWb({ ...wb, [key]: e.target.value })} />
++                    </Lbl>
++                  ))}
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy} onClick={async () => {
++                  const n = (v: string) => (v.trim() === '' ? undefined : Number(v));
++                  const r = await lensRun({
++                    domain: 'aviation', action: 'validate-wb', inlineError: true,
++                    input: {
++                      emptyWeight: n(wb.emptyWeight), emptyArm: n(wb.emptyArm),
++                      pilotWeight: n(wb.pilotWeight), pilotArm: n(wb.pilotArm),
++                      copilotWeight: n(wb.copilotWeight), copilotArm: n(wb.copilotArm),
++                      fuelWeight: n(wb.fuelWeight), fuelArm: n(wb.fuelArm),
++                      cargoWeight: n(wb.cargoWeight), cargoArm: n(wb.cargoArm),
++                      maxGross: n(wb.maxGross), fwdCGLimit: n(wb.fwdCGLimit), aftCGLimit: n(wb.aftCGLimit),
++                    },
++                  });
++                  setWbResult(r.data?.ok ? r.data.result : { message: cleanError(r.data?.message || r.data?.error) });
++                }}><Scale className="h-4 w-4" aria-hidden /> Check weight & balance</button>
++                {wbResult ? (
++                  <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${wbResult.withinEnvelope === true ? 'bg-emerald-50 text-emerald-950' : wbResult.withinEnvelope === false ? 'bg-red-50 text-red-950' : 'bg-amber-50 text-amber-950'}`} role="status">
++                    {wbResult.grossWeight != null ? <p className="font-semibold">Gross {num(wbResult.grossWeight, 1)} lb · CG {num(wbResult.cg, 2)} in</p> : null}
++                    <p>{wbResult.message}</p>
++                    {wbResult.issues?.length ? <ul className="mt-1 list-disc pl-5">{wbResult.issues.map((i: Rec, ix: number) => <li key={ix}>{i.message}</li>)}</ul> : null}
++                    <p className="mt-1 text-xs">Arms and limits must come from this aircraft’s POH and weight-and-balance record. A blank station counts as 0 lb — check every station before flight.</p>
++                  </div>
++                ) : null}
++              </Section>
++
++              <Section title="Takeoff / landing performance" sub="Simplified Cessna 172 model only (1,500–2,550 lb), density altitude by the FAA-H-8083-25 approximation. Not your aircraft’s POH numbers">
++                <div className="grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Pressure altitude ft"><input aria-label="Pressure altitude feet" type="number" className={inputCls} value={perf.pressureAlt} onChange={(e) => setPerf({ ...perf, pressureAlt: e.target.value })} /></Lbl>
++                  <Lbl label="Outside air temp °C"><input aria-label="Outside air temperature Celsius" type="number" className={inputCls} value={perf.oat} onChange={(e) => setPerf({ ...perf, oat: e.target.value })} /></Lbl>
++                  <Lbl label="Weight lb"><input aria-label="Performance weight pounds" type="number" className={inputCls} value={perf.weight} onChange={(e) => setPerf({ ...perf, weight: e.target.value })} /></Lbl>
++                  <Lbl label="Headwind kt (blank = 0, stated)"><input aria-label="Headwind knots" type="number" className={inputCls} value={perf.headwind} onChange={(e) => setPerf({ ...perf, headwind: e.target.value })} /></Lbl>
++                </div>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  {(['perf-takeoff', 'perf-landing'] as const).map((action) => (
++                    <button key={action} type="button" className={btnCls} disabled={busy} onClick={async () => {
++                      const n = (v: string) => (v.trim() === '' ? undefined : Number(v));
++                      const r = await lensRun({ domain: 'aviation', action, inlineError: true, input: { pressureAlt: n(perf.pressureAlt), oat: n(perf.oat), weight: n(perf.weight), headwind: n(perf.headwind) } });
++                      setPerfResult(r.data?.ok ? { ...r.data.result, kind: action } : { error: cleanError(r.data?.error) });
++                    }}><Gauge className="h-4 w-4" aria-hidden /> {action === 'perf-takeoff' ? 'Takeoff estimate' : 'Landing estimate'}</button>
++                  ))}
++                </div>
++                {perfResult ? (
++                  perfResult.error || perfResult.notComputed || perfResult.missingInputs ? (
++                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{perfResult.message || perfResult.error || `Not computed — missing: ${(perfResult.missingInputs || []).join(', ')}. Nothing is assumed.`}</p>
++                  ) : (
++                    <div className="mt-2 rounded-lg bg-[#faf6ea] px-3 py-2 text-sm">
++                      <p className="font-semibold">{perfResult.kind === 'perf-takeoff' ? 'Takeoff' : 'Landing'} ground roll ≈ {num(perfResult.groundRoll_ft)} ft · over 50 ft obstacle ≈ {num(perfResult.over50ft_ft)} ft</p>
++                      <p className="text-stone-600">Inputs: pressure altitude {num(perfResult.inputs?.pressureAlt)} ft, OAT {perfResult.inputs?.oat}°C, weight {num(perfResult.inputs?.weight)} lb, headwind {perfResult.inputs?.headwind} kt. Density altitude ≈ {num(perfResult.densityAltitude_ft)} ft ({perfResult.densityAltitudeMethod}).</p>
++                      {perfResult.assumptions?.length ? <p className="text-stone-600">Assumptions: {perfResult.assumptions.join('; ')}.</p> : null}
++                      <p className="font-medium">{perfResult.notes} Runway surface, slope, and technique are not modelled.</p>
++                    </div>
++                  )
++                ) : null}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'logbook' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <div className="min-w-0 space-y-4">
++              <Section title="Logbook" sub={`${c.logbookEntries} entries · ${num(board.totals.totalHours, 1)} h total. ${board.totals.overlapNote}`}>
++                <dl className="mb-3 grid grid-cols-3 gap-2 text-sm">
++                  <div><dt className="text-stone-500">PIC</dt><dd className="font-semibold">{num(board.totals.pic, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">SIC</dt><dd className="font-semibold">{num(board.totals.sic, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Cross-country</dt><dd className="font-semibold">{num(board.totals.crossCountry, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Night</dt><dd className="font-semibold">{num(board.totals.night, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Instrument</dt><dd className="font-semibold">{num(board.totals.instrument, 1)} h</dd></div>
++                  <div><dt className="text-stone-500">Landings D/N</dt><dd className="font-semibold">{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
++                </dl>
++                {board.logbook.length ? (
++                  <ul className="space-y-2">
++                    {board.logbook.slice(0, 30).map((e) => (
++                      <li key={e.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
++                        <p><span className="font-semibold">{e.date} · {e.from} → {e.to}</span> · {num(e.totalHours, 1)} h · {e.tail || 'aircraft record removed'}</p>
++                        <p className="text-stone-600">
++                          PIC {num(e.pic, 1)} · XC {num(e.crossCountry, 1)} · night {num(e.night, 1)} · instrument {num(e.instrument, 1)} · landings {e.dayLandings} day / {e.nightLandings} night
++                          {e.conditions ? ` · conditions as logged: ${e.conditions}` : ''}
++                        </p>
++                        {e.remarks ? <p className="text-stone-600">{e.remarks}</p> : null}
++                        <ArmDelete label={`Delete logbook entry ${e.date} ${e.from} to ${e.to}`} consequence="Delete this logbook entry? Hobbs on the aircraft rolls back by its recorded hours. This is your record — Concord cannot restore it."
++                          onConfirm={() => void run('logbook-delete', { id: e.id }, 'Logbook entry deleted; Hobbs rolled back by its recorded hours.')} />
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No logbook entries yet. Totals above are honestly zero — add your first flight below. This logbook is a personal record, not a substitute for your official logbook.</Empty>}
++                {board.logbook.length > 30 ? <p className="mt-2 text-sm text-stone-500">Showing newest 30 of {board.logbook.length} — export carries every entry.</p> : null}
++              </Section>
++
++              <Section title="Track logs" sub="Operator-entered points only, each timestamped when recorded. No device GPS is read and no live position is claimed">
++                {board.tracks.length ? (
++                  <ul className="space-y-2 text-sm">
++                    {board.tracks.slice(0, 10).map((t) => (
++                      <li key={t.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
++                        <p><span className="font-semibold">{t.tail}</span> {t.from || '—'} → {t.to || '—'} · {t.endedAt ? `ended ${fmtWhen(t.endedAt)}` : 'open track'}</p>
++                        <p className="text-stone-600">{t.points?.length || 0} recorded point(s) · {num(t.totalDistanceNm, 2)} NM between recorded points · max altitude {num(t.maxAltitudeFt)} ft as entered</p>
++                        {t.points?.length ? <p className="text-stone-600">Last point {t.points[t.points.length - 1].lat}, {t.points[t.points.length - 1].lng} at {fmtWhen(t.points[t.points.length - 1].timestamp)} (operator-entered)</p> : null}
++                        {!t.endedAt ? (
++                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
++                            <Lbl label="Latitude"><input aria-label={`Track latitude ${t.tail}`} type="number" className={inputCls} value={trackForm.lat} onChange={(e) => setTrackForm({ ...trackForm, lat: e.target.value })} /></Lbl>
++                            <Lbl label="Longitude"><input aria-label={`Track longitude ${t.tail}`} type="number" className={inputCls} value={trackForm.lng} onChange={(e) => setTrackForm({ ...trackForm, lng: e.target.value })} /></Lbl>
++                            <Lbl label="Altitude ft"><input aria-label={`Track altitude ${t.tail}`} type="number" className={inputCls} value={trackForm.altitudeFt} onChange={(e) => setTrackForm({ ...trackForm, altitudeFt: e.target.value })} /></Lbl>
++                            <Lbl label="Ground speed kt"><input aria-label={`Track ground speed ${t.tail}`} type="number" className={inputCls} value={trackForm.groundSpeedKts} onChange={(e) => setTrackForm({ ...trackForm, groundSpeedKts: e.target.value })} /></Lbl>
++                            <div className="flex flex-wrap gap-2 sm:col-span-2">
++                              <button type="button" className={btnCls} disabled={busy || !trackForm.lat || !trackForm.lng} onClick={() => void run('track-logs-append', { trackId: t.id, lat: Number(trackForm.lat), lng: Number(trackForm.lng), altitudeFt: Number(trackForm.altitudeFt) || undefined, groundSpeedKts: Number(trackForm.groundSpeedKts) || undefined }, 'Track point recorded with its timestamp. It is operator-entered, not a live GPS fix.')}>Record point</button>
++                              <button type="button" className={btnCls} disabled={busy} onClick={() => void run('track-logs-end', { trackId: t.id }, 'Track ended. Distance is between recorded points only.')}>End track</button>
++                            </div>
++                          </div>
++                        ) : null}
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No track logs. Start one below and record points by hand — Concord does not read your device GPS here.</Empty>}
++                <div className="mt-3 grid gap-3 sm:grid-cols-3">
++                  <Lbl label="Aircraft">
++                    <select aria-label="Track aircraft" className={inputCls} value={trackForm.aircraftId} onChange={(e) => setTrackForm({ ...trackForm, aircraftId: e.target.value })}>
++                      <option value="">Choose aircraft</option>
++                      {board.aircraft.map((a) => <option key={a.id} value={a.id}>{a.tail}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="From"><input aria-label="Track from" className={inputCls} placeholder="KPOU" value={trackForm.from} onChange={(e) => setTrackForm({ ...trackForm, from: e.target.value })} /></Lbl>
++                  <Lbl label="To"><input aria-label="Track to" className={inputCls} placeholder="KALB" value={trackForm.to} onChange={(e) => setTrackForm({ ...trackForm, to: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !trackForm.aircraftId} onClick={() => void run('track-logs-start', { aircraftId: trackForm.aircraftId, from: trackForm.from || undefined, to: trackForm.to || undefined }, 'Track started. Record points by hand — no live position is being tracked.')}>Start track log</button>
++              </Section>
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="Add logbook entry" sub="Adding rolls the aircraft Hobbs forward by total hours; deleting the entry rolls it back by the same amount">
++                <div className="grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Aircraft">
++                    <select aria-label="Logbook aircraft" className={inputCls} value={logForm.aircraftId} onChange={(e) => setLogForm({ ...logForm, aircraftId: e.target.value })}>
++                      <option value="">Choose aircraft</option>
++                      {board.aircraft.map((a) => <option key={a.id} value={a.id}>{a.tail} — {a.make} {a.model}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="Date"><input aria-label="Logbook date" type="date" className={inputCls} value={logForm.date} onChange={(e) => setLogForm({ ...logForm, date: e.target.value })} /></Lbl>
++                  <Lbl label="From"><input aria-label="Logbook from" className={inputCls} placeholder="KPOU" value={logForm.from} onChange={(e) => setLogForm({ ...logForm, from: e.target.value })} /></Lbl>
++                  <Lbl label="To"><input aria-label="Logbook to" className={inputCls} placeholder="KALB" value={logForm.to} onChange={(e) => setLogForm({ ...logForm, to: e.target.value })} /></Lbl>
++                  <Lbl label="Total hours"><input aria-label="Total hours" type="number" step="0.1" className={inputCls} value={logForm.totalHours} onChange={(e) => setLogForm({ ...logForm, totalHours: e.target.value })} /></Lbl>
++                  <Lbl label="PIC hours"><input aria-label="PIC hours" type="number" step="0.1" className={inputCls} value={logForm.pic} onChange={(e) => setLogForm({ ...logForm, pic: e.target.value })} /></Lbl>
++                  <Lbl label="Cross-country hours"><input aria-label="Cross-country hours" type="number" step="0.1" className={inputCls} value={logForm.crossCountry} onChange={(e) => setLogForm({ ...logForm, crossCountry: e.target.value })} /></Lbl>
++                  <Lbl label="Night hours"><input aria-label="Night hours" type="number" step="0.1" className={inputCls} value={logForm.night} onChange={(e) => setLogForm({ ...logForm, night: e.target.value })} /></Lbl>
++                  <Lbl label="Instrument hours"><input aria-label="Instrument hours" type="number" step="0.1" className={inputCls} value={logForm.instrument} onChange={(e) => setLogForm({ ...logForm, instrument: e.target.value })} /></Lbl>
++                  <Lbl label="Day landings"><input aria-label="Day landings" type="number" className={inputCls} value={logForm.dayLandings} onChange={(e) => setLogForm({ ...logForm, dayLandings: e.target.value })} /></Lbl>
++                  <Lbl label="Night landings"><input aria-label="Night landings" type="number" className={inputCls} value={logForm.nightLandings} onChange={(e) => setLogForm({ ...logForm, nightLandings: e.target.value })} /></Lbl>
++                  <Lbl label="Remarks"><input aria-label="Logbook remarks" className={inputCls} placeholder="TEST flight" value={logForm.remarks} onChange={(e) => setLogForm({ ...logForm, remarks: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !logForm.aircraftId || !logForm.date || !logForm.from || !logForm.to || !logForm.totalHours} onClick={async () => {
++                  const n = (v: string) => (v.trim() === '' ? undefined : Number(v));
++                  const res = await run('logbook-add', {
++                    aircraftId: logForm.aircraftId, date: logForm.date,
++                    from: logForm.from.toUpperCase(), to: logForm.to.toUpperCase(),
++                    totalHours: Number(logForm.totalHours), pic: n(logForm.pic), night: n(logForm.night),
++                    crossCountry: n(logForm.crossCountry), instrument: n(logForm.instrument),
++                    dayLandings: n(logForm.dayLandings), nightLandings: n(logForm.nightLandings),
++                    remarks: logForm.remarks,
++                  });
++                  if (res?.entry) {
++                    setNotice(`Logged ${res.entry.from} → ${res.entry.to}, ${res.entry.totalHours} h. Hobbs rolled forward by the same hours.`);
++                    setLogForm({ aircraftId: '', date: '', from: '', to: '', totalHours: '', pic: '', night: '', crossCountry: '', instrument: '', dayLandings: '', nightLandings: '', remarks: '' });
++                  }
++                }}>Add logbook entry</button>
++              </Section>
++
++              <Section title="Endorsements & ratings" sub="Your records of privileges — Concord does not verify them against FAA records, and an entry here grants nothing">
++                {board.endorsements.length || board.ratings.length ? (
++                  <ul className="space-y-2 text-sm">
++                    {board.ratings.map((r) => (
++                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
++                        <span><strong>Rating:</strong> {String(r.kind).replaceAll('_', ' ')}{r.date ? ` · ${r.date}` : ''}{r.notes ? ` · ${r.notes}` : ''}</span>
++                        <ArmDelete label={`Delete rating ${r.kind}`} consequence="Delete this rating record?" onConfirm={() => void run('rating-delete', { id: r.id }, 'Rating record deleted.')} />
++                      </li>
++                    ))}
++                    {board.endorsements.map((e) => (
++                      <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
++                        <span><strong>Endorsement:</strong> {String(e.kind).replaceAll('_', ' ')} · CFI {e.cfiName}{e.date ? ` · ${e.date}` : ''}{e.notes ? ` · ${e.notes}` : ''}</span>
++                        <ArmDelete label={`Delete endorsement ${e.kind}`} consequence="Delete this endorsement record?" onConfirm={() => void run('endorsement-delete', { id: e.id }, 'Endorsement record deleted.')} />
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No endorsement or rating records yet.</Empty>}
++                <div className="mt-4 grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Endorsement kind">
++                    <select aria-label="Endorsement kind" className={inputCls} value={endorseForm.kind} onChange={(e) => setEndorseForm({ ...endorseForm, kind: e.target.value })}>
++                      {['solo', 'solo_cross_country', 'complex', 'high_performance', 'tailwheel', 'high_altitude', 'flight_review', 'ipc', 'checkride_recommendation', 'knowledge_test', 'practical_test', 'type_specific', 'other'].map((k) => <option key={k} value={k}>{k.replaceAll('_', ' ')}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="CFI name"><input aria-label="Endorsement CFI name" className={inputCls} value={endorseForm.cfiName} onChange={(e) => setEndorseForm({ ...endorseForm, cfiName: e.target.value })} /></Lbl>
++                  <Lbl label="Date"><input aria-label="Endorsement date" type="date" className={inputCls} value={endorseForm.date} onChange={(e) => setEndorseForm({ ...endorseForm, date: e.target.value })} /></Lbl>
++                  <Lbl label="Notes"><input aria-label="Endorsement notes" className={inputCls} value={endorseForm.notes} onChange={(e) => setEndorseForm({ ...endorseForm, notes: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-2`} disabled={busy || !endorseForm.cfiName.trim()} onClick={() => void run('endorsement-add', { kind: endorseForm.kind, cfiName: endorseForm.cfiName, date: endorseForm.date || undefined, notes: endorseForm.notes }, 'Endorsement recorded as your record — not verified against FAA records.')}>Record endorsement</button>
++                <div className="mt-4 grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Rating kind">
++                    <select aria-label="Rating kind" className={inputCls} value={ratingForm.kind} onChange={(e) => setRatingForm({ ...ratingForm, kind: e.target.value })}>
++                      {['student_pilot', 'sport_pilot', 'recreational_pilot', 'private_pilot', 'commercial_pilot', 'atp', 'instrument_airplane', 'multi_engine_land', 'single_engine_sea', 'multi_engine_sea', 'cfi', 'cfii', 'mei', 'type_rating', 'glider', 'rotorcraft', 'other'].map((k) => <option key={k} value={k}>{k.replaceAll('_', ' ')}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="Date"><input aria-label="Rating date" type="date" className={inputCls} value={ratingForm.date} onChange={(e) => setRatingForm({ ...ratingForm, date: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-2`} disabled={busy} onClick={() => void run('rating-add', { kind: ratingForm.kind, date: ratingForm.date || undefined, notes: ratingForm.notes }, 'Rating recorded as your record — not verified against FAA records.')}>Record rating</button>
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'currency' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Currency — simplified model" sub={board.currency.basis}>
++              <ul className="space-y-3 text-sm">
++                {([
++                  ['Flight review', board.currency.flightReview],
++                  ['Instrument proficiency check', board.currency.ipc],
++                  ['Medical', board.currency.medical],
++                ] as const).map(([label, v]) => (
++                  <li key={label} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
++                    <span className="font-semibold">{label}:</span> {v.state}
++                    {v.lastDate ? <span className="text-stone-600"> · last recorded {v.lastDate}{v.daysSince != null ? ` (${v.daysSince} days ago)` : ''}{v.kind ? ` · ${String(v.kind).replaceAll('_', ' ')}` : ''}</span> : <span className="text-stone-600"> · add the event record below — “no record” never reads as current</span>}
++                  </li>
++                ))}
++                <li className="rounded-lg border border-[#e2d9c3] bg-white p-3">
++                  <span className="font-semibold">Passenger carrying (from logbook landings):</span>
++                  <span className="block text-stone-700">Day — {board.currency.passenger90.dayState}. Night — {board.currency.passenger90.nightState}.</span>
++                  <span className="text-stone-600">Takeoffs and full-stop status are not recorded separately, so this counts recorded landings only. 14 CFR 61.57 requires 3 takeoffs and landings (full-stop at night) — verify against your logbook.</span>
++                </li>
++                <li className="rounded-lg border border-[#e2d9c3] bg-white p-3">
++                  <span className="font-semibold">IFR experience:</span> {board.currency.ifr180.state}.
++                  <span className="block text-stone-600">Holding procedures and course tracking are not recorded here, so this can never by itself establish IFR currency.</span>
++                </li>
++              </ul>
++            </Section>
++            <div className="min-w-0 space-y-4">
++              <Section title="Record a currency event" sub="Dates only — certificate numbers are never asked for, and any legacy number on file is stripped from board and export">
++                <div className="grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Event kind">
++                    <select aria-label="Currency event kind" className={inputCls} value={currForm.kind} onChange={(e) => setCurrForm({ ...currForm, kind: e.target.value })}>
++                      <option value="flight_review">Flight review</option>
++                      <option value="ipc">IPC</option>
++                      <option value="medical_first_class">Medical — first class</option>
++                      <option value="medical_second_class">Medical — second class</option>
++                      <option value="medical_third_class">Medical — third class</option>
++                      <option value="checkride">Checkride</option>
++                      <option value="training">Training</option>
++                    </select>
++                  </Lbl>
++                  <Lbl label="Date"><input aria-label="Currency event date" type="date" className={inputCls} value={currForm.date} onChange={(e) => setCurrForm({ ...currForm, date: e.target.value })} /></Lbl>
++                  <Lbl label="CFI / examiner (optional)"><input aria-label="Currency CFI" className={inputCls} value={currForm.cfi} onChange={(e) => setCurrForm({ ...currForm, cfi: e.target.value })} /></Lbl>
++                  <Lbl label="Notes"><input aria-label="Currency notes" className={inputCls} value={currForm.notes} onChange={(e) => setCurrForm({ ...currForm, notes: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !currForm.date} onClick={async () => {
++                  const res = await run('currency-event-add', { kind: currForm.kind, date: currForm.date, cfi: currForm.cfi, notes: currForm.notes });
++                  if (res?.event) setNotice(`Currency event recorded: ${String(res.event.kind).replaceAll('_', ' ')} on ${res.event.date}. The simplified model above now counts from it — it is still not a legal determination.`);
++                }}>Record currency event</button>
++              </Section>
++              <Section title="Currency event history" sub={`${c.currencyEvents} event record(s)`}>
++                {board.currencyEvents.length ? (
++                  <ul className="space-y-2 text-sm">
++                    {board.currencyEvents.map((e) => (
++                      <li key={e.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
++                        <span className="font-semibold">{String(e.kind).replaceAll('_', ' ')}</span> · {e.date}
++                        {e.cfi ? <span className="text-stone-600"> · {e.cfi}</span> : null}
++                        {e.notes ? <span className="block text-stone-600">{e.notes}</span> : null}
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No currency events recorded. Medical, flight review, and IPC all read “no record” until you add them.</Empty>}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'traffic' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Watchlist" sub="Callsigns/tails you chose to watch. A watchlist entry is not live tracking — no position exists until a real source reports one">
++              <div className="flex flex-wrap gap-2">
++                <input aria-label="Watch callsign or tail" className={`${inputCls} max-w-xs`} placeholder="TEST123 or N12345" value={watchIdent} onChange={(e) => setWatchIdent(e.target.value)} />
++                <button type="button" className={btnCls} disabled={busy || !watchIdent.trim()} onClick={async () => {
++                  const res = await run('live-flights-watch', { ident: watchIdent.trim().toUpperCase() });
++                  if (res) { setNotice(`Watching ${res.ident} — watchlist entry only; no position source has reported it, so nothing is shown as live.`); setWatchIdent(''); }
++                }}><Radar className="h-4 w-4" aria-hidden /> Watch</button>
++              </div>
++              {board.watched.length ? (
++                <ul className="mt-3 space-y-2 text-sm">
++                  {board.watched.map((w) => (
++                    <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
++                      <span>
++                        <span className="font-semibold">{w.ident}</span>
++                        <span className="block text-stone-600">{w.positionWords}{w.lastSeenAt ? ` · last seen ${fmtWhen(w.lastSeenAt)} (${ageWords(w.lastSeenAt)})` : ' · never seen by a source'}</span>
++                      </span>
++                      <button type="button" className={btnCls} disabled={busy} aria-label={`Stop watching ${w.ident}`} onClick={() => void run('live-flights-unwatch', { ident: w.ident }, `Stopped watching ${w.ident}.`)}>Unwatch</button>
++                    </li>
++                  ))}
++                </ul>
++              ) : <Empty>No watched flights. Watching a callsign records your interest only — Concord does not stream its position.</Empty>}
++              <div className="mt-4 rounded-lg bg-[#faf6ea] p-3 text-sm">
++                <p className="font-semibold">OpenSky feed ingest</p>
++                <p className="text-stone-600">Pulls a small sample of currently broadcasting aircraft from the OpenSky Network into Concord as public feed records, with source named. It does not track your watchlist and positions age immediately — never use it for traffic avoidance.</p>
++                <button type="button" className={`${btnCls} mt-2`} disabled={busy} onClick={async () => {
++                  const r = await externalRun('feed', { limit: 5 });
++                  if (r.data?.ok) setFeedResult(`OpenSky sample ingested: ${r.data.result.ingested} new feed record(s), ${r.data.result.skipped} already seen. Source: ${r.data.result.source}. These are feed records, not live positions for your watchlist.`);
++                  else setFeedResult('OpenSky is unavailable right now — no traffic data was loaded. Absence here says nothing about real traffic.');
++                }}>Ingest OpenSky sample</button>
++                {feedResult ? <p className="mt-2 text-stone-700">{feedResult}</p> : null}
++              </div>
++            </Section>
++
++            <Section title="Filing rehearsal" sub="Practice the filing fields against a saved plan. Nothing is transmitted to ATC, DUATS, or any filing service — the reference is local to Concord">
++              {selectedPlan ? (
++                <>
++                  <p className="text-sm text-stone-700">Plan: <strong>{selectedPlan.from} → {selectedPlan.to}</strong>{selectedPlan.status === 'draft' ? ' (draft — save it first for a meaningful rehearsal)' : ''}</p>
++                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
++                    <Lbl label="Pilot name (rehearsal only, never exported)"><input aria-label="Filing rehearsal pilot name" className={inputCls} value={fileForm.pilotName} onChange={(e) => setFileForm({ ...fileForm, pilotName: e.target.value })} /></Lbl>
++                    <Lbl label="Departure time"><input aria-label="Filing rehearsal departure time" type="datetime-local" className={inputCls} value={fileForm.departureTime} onChange={(e) => setFileForm({ ...fileForm, departureTime: e.target.value })} /></Lbl>
++                    <Lbl label="Flight rules">
++                      <select aria-label="Filing rehearsal flight rules" className={inputCls} value={fileForm.flightRules} onChange={(e) => setFileForm({ ...fileForm, flightRules: e.target.value })}>
++                        <option value="VFR">VFR</option><option value="IFR">IFR</option>
++                      </select>
++                    </Lbl>
++                    <Lbl label="Souls on board"><input aria-label="Souls on board" type="number" className={inputCls} value={fileForm.soulsOnBoard} onChange={(e) => setFileForm({ ...fileForm, soulsOnBoard: e.target.value })} /></Lbl>
++                  </div>
++                  <button type="button" className={`${btnCls} mt-3`} disabled={busy || !fileForm.pilotName.trim() || !fileForm.departureTime} onClick={async () => {
++                    const res = await run('plan-file', {
++                      planId: selectedPlan.id, pilotName: fileForm.pilotName,
++                      departureTime: new Date(fileForm.departureTime).toISOString(),
++                      flightRules: fileForm.flightRules, soulsOnBoard: Number(fileForm.soulsOnBoard) || 1,
++                    });
++                    if (res?.filing) setNotice(`Filing rehearsal recorded for ${selectedPlan.from} → ${selectedPlan.to} with local reference ${res.filing.confirmation}. NOT filed with ATC — file through an official service before flight.${res.filing.validationIssues?.length ? ` Rehearsal issues: ${res.filing.validationIssues.join('; ')}.` : ''}`);
++                  }}>Record filing rehearsal (not ATC)</button>
++                </>
++              ) : <Empty>Save a flight plan on the Chart first — a rehearsal needs a real plan to check against.</Empty>}
++              {board.filings.length ? (
++                <ul className="mt-4 space-y-2 text-sm">
++                  {board.filings.map((f) => (
++                    <li key={f.id} className="rounded-lg border border-amber-300 bg-amber-50 p-3">
++                      <p><span className="font-semibold">Local reference {f.localReference}</span> · {f.flightRules} · departure {f.departureTime ? fmtWhen(f.departureTime) : '—'} · recorded {fmtWhen(f.recordedAt)}</p>
++                      <p className="font-medium text-amber-950">{f.statusWords}</p>
++                      {f.issues?.length ? <p className="text-amber-900">Rehearsal issues: {f.issues.join('; ')}</p> : null}
++                    </li>
++                  ))}
++                </ul>
++              ) : <p className="mt-3 text-sm text-stone-600">No filing rehearsals recorded. Your plans are not filed with ATC.</p>}
++            </Section>
++          </div>
++        ) : null}
++
++        <footer className="mt-4 rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 text-sm text-stone-600">
++          <p>{board.basis}</p>
++          <p className="mt-1">
++            Ecosystem: Calendar transfer is real when a saved plan carries a departure — populated, verified on Calendar, deduped on second send, provenance in the event text.
++            {' '}<Link className="font-medium text-stone-800 underline" href="/lenses/forecast">Forecast</Link> and{' '}
++            <Link className="font-medium text-stone-800 underline" href="/lenses/atlas">Atlas</Link> are link-only from here (no record transfer claimed).
++            Charter/booking and payments are off — no booking, payment, or ATC filing happens in this lens.
++          </p>
++          <p className="mt-1">
++            Older Aviation panels (Dashboard, Flights, Pilots, Fleet Ops, Maintenance, Charter, EFB) are unmounted in this redesign; their domain records above are preserved.
++            Unsurfaced substrate, named: duty-time/flight-summary/slip benches and synthetic-vision attitude (derived attitude must never read as a certified instrument), maintenance-due bench (record estimate, not airworthiness), route advisor (prior-logbook suggestions live in your logbook history).
++          </p>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <button type="button" className={btnCls} disabled={busy} onClick={() => void exportBoard()}><Download className="h-4 w-4" aria-hidden /> Export kneeboard JSON</button>
++            <button type="button" className={btnCls} disabled={busy} onClick={() => importRef.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Import kneeboard JSON</button>
++            <input ref={importRef} type="file" accept="application/json" className="hidden" aria-label="Import kneeboard export file"
++              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
++          </div>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/aviation-kneeboard.test.tsx b/concord-frontend/tests/aviation-kneeboard.test.tsx
+new file mode 100644
+index 0000000000..970de7d071
+--- /dev/null
++++ b/concord-frontend/tests/aviation-kneeboard.test.tsx
+@@ -0,0 +1,149 @@
++/**
++ * Aviation — The Kneeboard Chart contract.
++ * Route line only for a saved plan with sourced coordinates; drafts
++ * draw nothing; safety copy visible; filing is a rehearsal, never
++ * ATC-filed; currency reads "no record" honestly; sole magenta
++ * primary is Save flight plan.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const mocks = vi.hoisted(() => ({ lensRun: vi.fn() }));
++vi.mock('@/lib/api/client', () => ({ lensRun: mocks.lensRun }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++
++import KneeboardChart from '@/components/aviation/KneeboardChart';
++
++function boardFixture(over: Record<string, unknown> = {}) {
++  return {
++    basis: 'Counts are this account\u2019s aviation domain records only.',
++    safety: 'Planning aid — check official sources before flight. Not filed with ATC unless filing is confirmed.',
++    counts: {
++      plans: 2, draftPlans: 1, savedPlans: 1, savedPlansWithoutCoords: 0, routeLines: 1,
++      aircraft: 1, logbookEntries: 1, totalHours: 1.5, tracks: 0, activeTracks: 0,
++      watched: 1, filingRehearsals: 1, endorsements: 0, ratings: 0, currencyEvents: 0,
++    },
++    plans: [
++      {
++        id: 'plan_saved', from: 'KPOU', to: 'KALB', waypoints: [], alternates: ['KSWF'],
++        status: 'saved', aircraftId: 'ac1', departureAt: '2026-12-26T15:00:00.000Z', notes: 'TEST plan',
++        fromCoords: { lat: 41.626, lng: -73.884 }, toCoords: { lat: 42.748, lng: -73.802 },
++        coordSource: 'OurAirports (CC0) fallback', distance_nm: 68, ete_minutes: 37,
++        distanceBasis: 'direct great-circle between sourced endpoint coordinates; waypoint legs not included',
++        eteBasis: 'still-air at stated TAS; no wind correction',
++        altitude: 5500, tas: 110, fuelGallons: 40, missingInputs: [], createdAt: '2026-12-24T12:00:00Z',
++      },
++      {
++        id: 'plan_draft', from: 'KPOU', to: 'KSWF', waypoints: [], alternates: [],
++        status: 'draft', aircraftId: null, departureAt: null, notes: '',
++        fromCoords: { lat: 41.626, lng: -73.884 }, toCoords: { lat: 41.504, lng: -74.105 },
++        coordSource: 'OurAirports (CC0) fallback', distance_nm: 12, ete_minutes: null,
++        altitude: null, tas: null, fuelGallons: null,
++        missingInputs: ['altitude', 'tas', 'fuelBurnGph', 'reserveMinutes', 'fuelGallons'],
++        createdAt: '2026-12-24T11:00:00Z',
++      },
++    ],
++    routeLines: [{
++      planId: 'plan_saved', from: 'KPOU', to: 'KALB',
++      fromCoords: { lat: 41.626, lng: -73.884 }, toCoords: { lat: 42.748, lng: -73.802 },
++      coordSource: 'OurAirports (CC0) fallback', distance_nm: 68, ete_minutes: 37,
++    }],
++    aircraft: [{ id: 'ac1', tail: 'NTEST1', make: 'Cessna', model: '172S', cruiseKts: 110, fuelBurnGph: 8.5, fuelCapacityGal: 53, maxTakeoffWeightLbs: 2550, emptyWeightLbs: 1663, hobbsHours: 101.5, tachHours: 90 }],
++    logbook: [{ id: 'log1', aircraftId: 'ac1', tail: 'NTEST1', aircraftRecordPresent: true, date: '2026-12-20', from: 'KPOU', to: 'KALB', totalHours: 1.5, pic: 1.5, crossCountry: 1.5, night: 0.5, instrument: 0, dayLandings: 2, nightLandings: 1, conditions: 'VFR', remarks: 'TEST flight' }],
++    totals: {
++      totalHours: 1.5, pic: 1.5, sic: 0, crossCountry: 1.5, night: 0.5, instrument: 0, simulated: 0,
++      totalFlights: 1, dayLandings: 2, nightLandings: 1,
++      overlapNote: 'PIC, SIC, cross-country, night, instrument and simulated overlap total time — never summed into total hours.',
++    },
++    currency: {
++      basis: 'Simplified day-count model. This is not a legal currency determination.',
++      flightReview: { lastDate: null, daysSince: null, state: 'no record' },
++      ipc: { lastDate: null, daysSince: null, state: 'no record' },
++      medical: { lastDate: null, kind: null, daysSince: null, validityDays: null, state: 'no record' },
++      passenger90: { dayLandings: 2, nightLandings: 1, dayState: '2 of 3 day landings recorded in 90 days', nightState: '1 of 3 night landings recorded in 90 days' },
++      ifr180: { approaches: 0, state: '0 of 6 approaches recorded in 180 days' },
++    },
++    currencyEvents: [],
++    tracks: [],
++    watched: [{ id: 'w1', ident: 'TEST123', addedAt: '2026-12-24T12:00:00Z', lastSeenAt: null, lastPosition: null, positionKnown: false, positionWords: 'no position source has reported this flight — watchlist entry only, not live tracking' }],
++    filings: [{
++      id: 'f1', planId: 'plan_saved', localReference: 'CCTEST1', rawStatus: 'filed',
++      statusWords: 'Filing rehearsal record — NOT filed with ATC. Nothing was transmitted; the reference is local to Concord.',
++      flightRules: 'VFR', departureTime: '2026-12-26T15:00:00Z', recordedAt: '2026-12-24T12:30:00Z', issues: [],
++    }],
++    endorsements: [],
++    ratings: [],
++    ...over,
++  };
++}
++
++beforeEach(() => {
++  mocks.lensRun.mockReset();
++  mocks.lensRun.mockImplementation(async (spec: { action: string }) => {
++    if (spec.action === 'kneeboard-board') return { data: { ok: true, result: boardFixture(), error: null } };
++    return { data: { ok: true, result: {}, error: null } };
++  });
++});
++
++describe('Kneeboard Chart', () => {
++  it('renders rooms once, safety copy, caption, and only the saved route line', async () => {
++    render(<KneeboardChart room="chart" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/A route line appears only when a flight plan is saved/)).toBeTruthy());
++    for (const label of ['Chart', 'Briefing', 'Aircraft', 'Logbook', 'Currency', 'Traffic']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Planning aid — check official sources before flight\. Not filed with ATC/)).toBeTruthy();
++    expect(screen.getByText(/SCHEMATIC — not a sectional chart/)).toBeTruthy();
++    expect(screen.getByText(/No airspace \/ TFR \/ terrain layer loaded/)).toBeTruthy();
++    expect(screen.getAllByText(/68 NM direct/).length).toBeGreaterThanOrEqual(1);
++    // Draft is listed as a draft with missing inputs, and draws no line:
++    expect(screen.getByText(/Draft — no route line/)).toBeTruthy();
++    expect(screen.getByText(/Missing: altitude, tas/)).toBeTruthy();
++    // Chart SVG carries exactly one saved route line (the draft's
++    // record distance may list, but it draws nothing):
++    expect(screen.getByLabelText(/Schematic chart with 1 saved route line/)).toBeTruthy();
++    // Sole magenta primary:
++    const save = screen.getByRole('button', { name: /Save flight plan/ });
++    expect((save as HTMLElement).style.backgroundColor).toBeTruthy();
++    // Currency no-record honesty on chart rail:
++    expect(screen.getAllByText(/no record/).length).toBeGreaterThanOrEqual(2);
++  });
++
++  it('traffic room: watchlist claims no live position and filing is a rehearsal', async () => {
++    render(<KneeboardChart room="traffic" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/TEST123/)).toBeTruthy());
++    expect(screen.getAllByText(/not live tracking/).length).toBeGreaterThanOrEqual(1);
++    expect(screen.getByText(/never seen by a source/)).toBeTruthy();
++    expect(screen.getByText(/Filing rehearsal record — NOT filed with ATC/)).toBeTruthy();
++    expect(screen.getByRole('button', { name: /Record filing rehearsal \(not ATC\)/ })).toBeTruthy();
++  });
++
++  it('currency room states the simplified-model boundary', async () => {
++    render(<KneeboardChart room="currency" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/not a legal currency determination/)).toBeTruthy());
++    expect(screen.getByText(/2 of 3 day landings recorded in 90 days/)).toBeTruthy();
++    expect(screen.getByText(/certificate numbers are never asked for/)).toBeTruthy();
++  });
++
++  it('empty board is honest: no route, no invented fleet or totals', async () => {
++    mocks.lensRun.mockImplementation(async () => ({
++      data: {
++        ok: true, error: null,
++        result: boardFixture({
++          counts: { plans: 0, draftPlans: 0, savedPlans: 0, savedPlansWithoutCoords: 0, routeLines: 0, aircraft: 0, logbookEntries: 0, totalHours: 0, tracks: 0, activeTracks: 0, watched: 0, filingRehearsals: 0, endorsements: 0, ratings: 0, currencyEvents: 0 },
++          plans: [], routeLines: [], aircraft: [], logbook: [], watched: [], filings: [],
++          totals: { totalHours: 0, pic: 0, sic: 0, crossCountry: 0, night: 0, instrument: 0, simulated: 0, totalFlights: 0, dayLandings: 0, nightLandings: 0, overlapNote: 'Categories overlap total time.' },
++        }),
++      },
++    }));
++    render(<KneeboardChart room="chart" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No saved route on this chart/)).toBeTruthy());
++    expect(screen.getByText(/No flight plans yet/)).toBeTruthy();
++    expect(screen.getByText(/No aircraft records/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Logbook' }));
++  });
++});
+diff --git a/docs/lens-dossiers/aviation.md b/docs/lens-dossiers/aviation.md
+new file mode 100644
+index 0000000000..c6235c997e
+--- /dev/null
++++ b/docs/lens-dossiers/aviation.md
+@@ -0,0 +1,158 @@
++# Aviation lens dossier — The Kneeboard Chart
++
++Approved look: Kneeboard Chart, Ramaj 2026-12-22 18:03 ET
++(`~/workspace/lens-redesign/aviation/APPROVED-LOOK.md`, concept-kneeboard.webp).
++Local held build 2026-12-24; Not ready until push choice after Home/stack clears,
++Ramaj merges/deploys, and an independent live second walk passes desktop + fresh 390px.
++
++## 1. What it is
++
++A pilot's kneeboard: a sectional-style schematic chart drawn only from saved flight
++plans whose endpoint coordinates came from a named source, with flight plans, fleet,
++and airport lookup on the left and briefing / weight-and-balance / currency / logbook
++totals on the right. It records plans (draft vs saved), aircraft, logbook entries,
++currency events, endorsements, ratings, track logs, a traffic watchlist, and filing
++rehearsals. Booking, charter, payments, and ATC filing are off — nothing in this lens
++books, charges, or files anything. The safety line is always visible: "Planning aid —
++check official sources before flight. Not filed with ATC unless filing is confirmed by
++the filing service itself; Concord filing records are rehearsals and transmit nothing."
++
++## 2. Rooms
++
++Chart · Briefing · Aircraft · Logbook · Currency · Traffic, once. Chart is the
++three-column hero (plans aggregate with search and "+N more" · schematic chart with
++lat/lng grid, legend, and the verbatim caption "A route line appears only when a
++flight plan is saved" · briefing snapshot, W&B, currency, logbook totals) with the
++plan form and selected-plan detail below; sole magenta primary "Save flight plan",
++draft saving is neutral. Briefing holds METAR/TAF raw reports, NOTAMs, TFR list,
++modelled winds aloft, approach-plate index, and chart editions — each sourced with
++timestamps or plainly unavailable. Aircraft holds aircraft records, the W&B check,
++simplified C172 performance, and fuel-stop arithmetic. Logbook holds entries, totals,
++track logs, endorsements, and ratings. Currency holds the simplified-model status,
++event recording, and history. Traffic holds the watchlist, OpenSky feed ingest, and
++the filing rehearsal.
++
++## 3. Where the numbers come from
++
++One record basis: this account's aviation domain records via `kneeboard-board` —
++plans by draft/saved state, route lines (saved plans with sourced endpoint
++coordinates only), aircraft, logbook entries and category totals, currency events,
++tracks, watchlist, filing rehearsals, endorsements, ratings. Generic artifact
++records are a separate basis and are never summed in; the board states this.
++Derived values state their basis: plan distance is direct great-circle between
++sourced endpoint coordinates (aviationapi.com FAA NASR, OurAirports CC0 fallback,
++source stored on the plan; waypoint legs not included), ETE is still-air at the
++stated TAS with no wind correction, reserve/estimated burn compute only from
++supplied burn/reserve/ETE, and missing inputs (altitude, TAS, fuel, burn, reserve)
++are named on the plan instead of defaulted — the old invented 7,500 ft cruise
++altitude is gone. Logbook category totals (PIC/SIC/cross-country/night/instrument/
++simulated) overlap total time and are never summed into it. Hobbs rolls forward on
++logbook add and back on delete by the same recorded hours. Fuel stops are arithmetic
++from the aircraft record's cruise/burn/capacity plus the operator's reserve and
++refuse when any input is unrecorded.
++
++## 4. Honesty boundaries
++
++- The hero is a labelled schematic, not an FAA sectional: no terrain, airspace
++  rings, TFR hatching, or airport positions are invented. Airspace/TFR shapes are
++  not drawn at all; the TFR list is fetched from tfr.faa.gov with fetch time or
++  plainly unavailable, and absence of a layer is never presented as empty sky.
++  Concept render errors (misplaced Class B, "Palo Alto (Moffett)", scrambled
++  airports, 407° heading, leg times not summing, garbled CG axes, invented tails
++  and "Synced") are not reproduced.
++- A route line exists only for a saved plan with sourced coordinates. Drafts draw
++  nothing even when coordinates exist; saved plans without sourced coordinates are
++  counted and named, never placed by guess. No own-aircraft position marker exists;
++  track points are operator-entered with timestamps, labelled as such.
++- Filing: `plan-file` transmits nothing — it validates fields and assigns a local
++  reference. The board relabels every filing record "Filing rehearsal record — NOT
++  filed with ATC", the UI never shows the raw "filed" status as a filing, pilot name
++  stays out of board/export, and filing rehearsals are excluded from export.
++- Briefing: METAR/TAF are aviationweather.gov raw reports with report/issue times
++  and age words (stale labelled stale); flight category is shown only as reported by
++  the source. NOTAMs require an operator-configured FAA key and otherwise read
++  plainly unavailable — never "no NOTAMs". Winds aloft are Open-Meteo modelled
++  pressure-level values, labelled a model, not the FB product. Plate index and chart
++  editions are sourced indexes, not current-chart confirmation. Every external call
++  has a client timeout so a hanging upstream becomes plain unavailable.
++- Weight & balance: gross = empty + stations, CG = moment ÷ gross, reconciled in
++  pins. "Within limits — checked against this aircraft's recorded limits" appears
++  only when max gross and the CG envelope are recorded and arithmetic passes;
++  missing limits return canCheck=false / withinEnvelope=null with the missing limits
++  named (previously missing limits read as a pass). Blank stations count as 0 lb and
++  the UI says to check every station. Performance is a simplified C172-only model
++  (1,500–2,550 lb) with density-altitude method cited and "Always consult POH";
++  headwind 0 is stated as an assumption when none is supplied.
++- Currency is a simplified day-count model (flight review 730 d, IPC 183 d, medical
++  365/365/730 d by class, passenger 3 recorded landings/90 d from the logbook, IFR
++  6 approaches/180 d) with the basis printed in the room: not a legal determination,
++  takeoffs/full-stop/holding/tracking not recorded, age/class medical rules not
++  modelled. "No record" never reads as current. Certificate numbers are never asked
++  for and are stripped from board/export if a legacy record carries one.
++- Traffic watchlist entries carry no position until a real source reports one —
++  "watchlist entry only, not live tracking", never seen is stated. OpenSky ingest
++  creates public feed records with source named; it does not track the watchlist and
++  is never for traffic avoidance. Endorsements/ratings are operator records, not
++  verified privileges. Aircraft deletion preserves logbook entries, labelled
++  "aircraft record removed". Deletes arm/confirm with consequences.
++
++## 5. Ecosystem connections
++
++Calendar is the counted connection: a saved plan with a recorded departure sends a
++populated event (route, tail, distance/ETE basis, missing inputs, not-filed warning)
++through the existing `calendar.events-create` dispatch, verified in the receiving
++surface during the walk, deduped on second send via the plan's stored event id.
++Plans without a departure are refused — no departure is invented. Forecast and Atlas
++are link-only from the footer and labelled as such; no record transfer is claimed.
++Export is a compact domain-records JSON with provenance (certificate numbers and
++filing rehearsals excluded); import dedupes by record id and never overwrites.
++
++## 6. Substrate classification
++
++Wired: plan create/list/delete/set-status, aircraft CRUD, logbook CRUD/totals,
++currency status/events, track logs, airport lookup, METAR/TAF, briefing sources
++(NOTAM/TFR/winds/plates/chart catalog), W&B calculate/validate, perf takeoff/landing,
++fuel stops, route lines from stored sourced coordinates, watchlist, OpenSky feed
++ingest, filing rehearsal, endorsements/ratings, kneeboard board/export/import/
++calendar. Unsurfaced, named in the footer: duty-time, flight-summary, slip-utilization
++and currency/maintenance/hobbs/weather benches (artifact-shape calculators whose
++record-based equivalents above are the honest basis; maintenance-due is an estimate,
++not airworthiness), synthetic-vision EFIS attitude (derived attitude must never read
++as a certified instrument), route advisor (prior-logbook suggestions; history lives
++in the Logbook room), graphical briefing aggregator (its METAR/TAF sources are wired
++directly with raw reports), charter/booking panels (money off). Older panels
++(Dashboard, Flights, Pilots, Fleet Ops, Maintenance, Charter, W&B, Weather, EFB) are
++unmounted; their domain records are preserved and listed above. No shared
++menu/top/Home/manifest/hooks touched; no new font.
++
++## 7. Proof
++
++Pins first: `server/tests/aviation-kneeboard-honesty.test.js` (9) — counts/isolation/
++anon, draft and unsourced plans draw no line, altitude not invented, filing relabel +
++pilot-name/certificate stripping, currency model derivation, watchlist no-position,
++W&B missing-limits/over-gross/arithmetic, Hobbs rollback, export/import dedupe,
++Calendar refuse-without-departure + dedupe. Frontend
++`tests/aviation-kneeboard.test.tsx` (4) — rooms once, safety/caption, saved-only line,
++traffic/currency wording, honest empty. Exact-final populated TEST walk on the VM dev
++server (see overnight log for counts): empty honest → aircraft → W&B within/missing
++limits → perf/fuel → airport lookup sourced → draft no line → saved plan route line
++from OurAirports coordinates → Calendar verified + deduped → briefing/NOTAM/TFR
++sourced-or-plain → logbook/totals → endorsement/rating → track points → currency →
++watchlist → filing rehearsal → export verified → import deduped → fresh-load 390px
++every room overflow 0 → zero page errors. Screenshots and concept side-by-side in
++`~/workspace/aviation-build/screenshots/` with `CONCEPT-CRITIQUE.md`. Full relevant
++server/frontend suites and ESLint counts in the overnight log; full typecheck not
++claimed (targeted grep clean).
++
++## 8. Product Standard classification
++
++Standalone pilot planning/record product: a pilot who never heard of Concord can
++save plans, see an honest schematic route, brief from sourced raw weather, check W&B
++against recorded limits, log flights, and track currency records — with every number
++traceable to a record, a named source, or a stated calculation, and every absence
++labelled instead of filled. It deliberately does not file flight plans, stream
++traffic, draw airspace, or determine legal currency/airworthiness; those boundaries
++are printed in the product, not buried. Classification: **deep record/planning
++product with sourced external data; not a certified EFB, filing service, or legal
++currency authority. Not ready** until push/merge/deploy and an independent live
++second walk.
+diff --git a/docs/lens-handoffs/aviation-handoff.md b/docs/lens-handoffs/aviation-handoff.md
+new file mode 100644
+index 0000000000..1781bf4069
+--- /dev/null
++++ b/docs/lens-handoffs/aviation-handoff.md
+@@ -0,0 +1,66 @@
++# Handoff — Aviation · The Kneeboard Chart (`redesign/aviation`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Aviation
++- GitHub branch: `redesign/aviation` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `1384f4f1bc77953a96662bd2214535536b4db44d`
++- Base main: `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576`
++- Approved look: `~/workspace/lens-redesign/aviation/APPROVED-LOOK.md`
++- Concept picture: `concept-kneeboard.webp` in `~/workspace/lens-redesign/aviation/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/aviation-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/aviation/page.tsx` (M)
++- `concord-frontend/components/aviation/KneeboardChart.tsx` (A)
++- `concord-frontend/tests/aviation-kneeboard.test.tsx` (A)
++- `docs/lens-dossiers/aviation.md` (A)
++- `server/domains/aviation.js` (M)
++- `server/tests/aviation-kneeboard-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/aviation-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Aviation — The Kneeboard Chart (Tier 3) DONE local
++- Branch `local/aviation-held-20261224`, head `1384f4f1bc77953a96662bd2214535536b4db44d`, base/main `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR. Count basis: **28 of 50 done incl Restaurant; 22 remaining**, next Public Safety.
++- 6 files: `server/domains/aviation.js` (+kneeboard-board/export/import/calendar-plan/plan-set-status; plan-create status/aircraft/departure/notes + stored sourced coords with OurAirports fallback + distance/ETE basis; invented 7500 ft altitude default removed; validate-wb missing limits canCheck=false/withinEnvelope=null; logbook-delete Hobbs rollback), `server/tests/aviation-kneeboard-honesty.test.js` (9 pins), `components/aviation/KneeboardChart.tsx`, aviation page thin shell (old Dashboard/Flights/Pilots/Fleet/Maintenance/Charter/W&B/Weather/EFB panels unmounted, records preserved), `tests/aviation-kneeboard.test.tsx` (4), dossier created (none existed). No shared menu/top/Home/manifest/hooks; no new font.
++- Approved Kneeboard Chart Ramaj 2026-12-22 18:03 ET. Rooms Chart · Briefing · Aircraft · Logbook · Currency · Traffic once; chart-paper schematic hero (lat/lng grid from saved-plan coords, legend, verbatim route-line caption, SCHEMATIC/no-airspace-TFR-terrain printed on chart), left plans aggregate/search/+N + fleet + airport lookup, right briefing/W&B/currency/logbook totals, sole magenta Save flight plan, safety banner every room.
++- Depth/honesty: route line only saved plan + sourced coords (draft with coords draws nothing, pin + walk); distance direct great-circle basis, ETE still-air, missing inputs named; filing substrate transmits nothing so board/UI relabel every record filing-rehearsal NOT filed with ATC, local reference only, pilot name + certificate numbers stripped from board/export, rehearsals excluded from export; METAR/TAF raw aviationweather.gov with report/issue times + age/stale words (walk sourced real KPOU/KALB reports), NOTAM plain unavailable never "no NOTAMs", TFR sourced list tfr.faa.gov (47 in walk) never plotted, winds aloft Open-Meteo model labelled, plates/chart editions sourced indexes; external calls 25s client timeout after walk-1 hang; W&B arithmetic reconciles, within-limits only vs recorded limits, missing limits cannot pass; perf simplified C172 + POH + headwind assumption stated; fuel stops refuse unrecorded inputs, no availability/price claim; currency simplified day-count model printed, no-record honest, passenger from logbook landings with takeoff/full-stop gap named; logbook totals overlap never summed, Hobbs add/delete symmetric; track points operator-entered timestamped, no live position; watchlist no-position words, OpenSky feed records not tracking; endorsements/ratings unverified records; aircraft delete preserves logbook labelled; deletes arm/confirm; export provenance/exclusions, import dedupe.
++- Proof exact-final populated TEST walk **24/24** `knee29877921`, errors=[] (rerun after epoch-time polish; walk-1 21/24 failures fixed: briefing hang timeout, calendar verify via events-list description, briefing wait outcome states): empty honest → aircraft → W&B 2,083.0 lb/CG 40.26 within recorded limits → missing limits cannot check → perf/fuel arithmetic → KPOU lookup sourced OurAirports → draft no line/missing named → saved KPOU→KALB route line 67 NM/37 min still-air drawn → Calendar verified events-list 1 event tail+not-filed after two sends deduped → METAR/TAF sourced, NOTAM plain, TFR sourced → logbook/totals → endorsement/rating → track point/end → currency no-record→simplified window, passenger 3+ day → watchlist never seen → filing rehearsal local ref NOT filed → export verified (2 plans, no pilot name) → import deduped → fresh-load 390 every room overflow 0, mobile screenshot inspected → zero errors.
++- Tests: server **113/113** 7 aviation suites; frontend **32/32** 7 suites; ESLint 0 errors/1 warning (set-state-in-effect load pattern); targeted tsc grep clean, full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; real sectional tiles/airspace/TFR plotting (no editioned source wired — schematic named); NOTAMs need operator FAA key; FB winds product; live traffic positions; duty/flight-summary/slip/currency/maintenance/hobbs/weather benches + synthetic-vision EFIS + route advisor + graphical-briefing aggregator unsurfaced named in footer/dossier; charter/booking/payments off. Calendar counted; Forecast/Atlas link-only labelled. Evidence `~/workspace/aviation-build/` screenshots 00 side-by-side + 01–08 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk-final.log, server/frontend-tests.log. Not ready until push/merge/deploy + independent live second walk.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Aviation: The Kneeboard Chart (held redesign, money off)`
++
++Body outline:
++- One app: Aviation redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/aviation.js b/server/domains/aviation.js
+index 1fa2b6a13c..3889ee06c6 100644
+--- a/server/domains/aviation.js
++++ b/server/domains/aviation.js
+@@ -527,17 +527,35 @@ export default function registerAviationActions(registerLensAction) {
+       });
+     }
+ 
++    // Missing limits can never read as a pass: without a recorded max
++    // gross and CG envelope there is nothing to check against.
++    const missingLimits = [
++      ...(maxGross == null ? ['max gross weight'] : []),
++      ...(cgFwd == null || cgAft == null ? ['CG envelope (forward/aft limits)'] : []),
++      ...(emptyWeight > 0 ? [] : ['empty weight']),
++    ];
++    if (missingLimits.length > 0) {
++      issues.push({
++        severity: 'warning', kind: 'limits-not-recorded',
++        message: `Cannot check limits — not recorded: ${missingLimits.join(', ')}. Enter the aircraft's POH limits; no within-limits verdict is possible without them.`,
++      });
++    }
++    const canCheck = missingLimits.length === 0;
+     const result = {
+       validatedAt: new Date().toISOString(),
+       aircraft: ac.tailNumber || '(unknown)',
+       grossWeight: Math.round(grossWeight * 10) / 10,
+       cg: Math.round(cg * 100) / 100,
+-      withinEnvelope: issues.filter(i => i.severity === 'critical').length === 0,
++      canCheck,
++      missingLimits,
++      withinEnvelope: canCheck ? issues.filter(i => i.severity === 'critical').length === 0 : null,
+       issues,
+       overallSeverity: issues.some(i => i.severity === 'critical') ? 'critical' : issues.length > 0 ? 'warning' : 'ok',
+-      message: issues.length === 0
+-        ? 'Within limits. Gross weight and CG within envelope.'
+-        : issues.map(i => i.message).join(' '),
++      message: !canCheck
++        ? issues.map(i => i.message).join(' ')
++        : issues.length === 0
++          ? 'Within limits — checked against this aircraft\'s recorded limits. Gross weight and CG within envelope.'
++          : issues.map(i => i.message).join(' '),
+     };
+     if (artifact.data) artifact.data.lastWBValidation = result;
+     return { ok: true, result };
+@@ -932,9 +950,9 @@ export default function registerAviationActions(registerLensAction) {
+     if (!from || !to) return { ok: false, error: "from and to required (ICAO ids)" };
+     if (from.length > 4 || to.length > 4) return { ok: false, error: "ICAO codes max 4 chars" };
+     const waypoints = Array.isArray(params.waypoints) ? params.waypoints.slice(0, 50).map(String) : [];
+-    const altitude = Number(params.altitude) || 7500;
++    const altitude = params.altitude == null || params.altitude === "" ? null : Number(params.altitude); // no invented cruise altitude
+     const tas = Number(params.tas) || null; // kt true airspeed — no assumed 110 kt
+-    if (altitude < 0 || altitude > 50_000) return { ok: false, error: "altitude 0-50000 ft" };
++    if (altitude !== null && (!Number.isFinite(altitude) || altitude < 0 || altitude > 50_000)) return { ok: false, error: "altitude 0-50000 ft" };
+     if (tas !== null && (tas < 50 || tas > 600)) return { ok: false, error: "tas 50-600 kt" };
+     const alternates = Array.isArray(params.alternates) ? params.alternates.slice(0, 5).map((x) => String(x).toUpperCase()) : [];
+     const fuelGallons = Number(params.fuelGallons) || null; // no assumed C172 53 gal
+@@ -958,7 +976,16 @@ export default function registerAviationActions(registerLensAction) {
+         return { lat, lng };
+       } catch (_e) { return null; }
+     }
+-    const [fromAirport, toAirport] = await Promise.all([airportCoords(from), airportCoords(to)]);
++    async function coordsWithFallback(ident) {
++      const primary = await airportCoords(ident);
++      if (primary) return { ...primary, source: "aviationapi.com (FAA NASR)" };
++      const fb = await ourAirportsFallback(ident).catch(() => null);
++      if (fb && Number.isFinite(fb.lat) && Number.isFinite(fb.lng) && (fb.lat !== 0 || fb.lng !== 0)) {
++        return { lat: fb.lat, lng: fb.lng, source: "OurAirports (CC0) fallback" };
++      }
++      return null;
++    }
++    const [fromAirport, toAirport] = await Promise.all([coordsWithFallback(from), coordsWithFallback(to)]);
+     if (fromAirport && toAirport) {
+       const R = 3440.065; // nm
+       const lat1 = fromAirport.lat * Math.PI / 180;
+@@ -973,6 +1000,17 @@ export default function registerAviationActions(registerLensAction) {
+     const plan = {
+       id: nextAvId("plan"),
+       from, to, waypoints, alternates,
++      // Kneeboard Chart: a route line exists only for a saved plan.
++      // Drafts are records too, but they draw nothing.
++      status: params.status === "draft" ? "draft" : "saved",
++      aircraftId: params.aircraftId ? String(params.aircraftId) : null,
++      departureAt: params.departureAt ? String(params.departureAt) : null,
++      notes: String(params.notes || "").slice(0, 1000),
++      fromCoords: fromAirport ? { lat: fromAirport.lat, lng: fromAirport.lng } : null,
++      toCoords: toAirport ? { lat: toAirport.lat, lng: toAirport.lng } : null,
++      coordSource: fromAirport && toAirport ? (fromAirport.source === toAirport.source ? fromAirport.source : `${fromAirport.source} + ${toAirport.source}`) : null,
++      distanceBasis: fromAirport && toAirport ? "direct great-circle between sourced endpoint coordinates; waypoint legs not included" : null,
++      eteBasis: tas && fromAirport && toAirport ? "still-air at stated TAS; no wind correction" : null,
+       altitude, tas, fuelGallons,
+       distance_nm, ete_minutes,
+       // No assumed 8.5 gph burn / 5 gal reserve: computed only from the caller's
+@@ -980,7 +1018,7 @@ export default function registerAviationActions(registerLensAction) {
+       reserveFuel_gal: burnGph && reserveMin ? Math.round(burnGph * reserveMin / 60 * 10) / 10 : null,
+       estBurn_gph: burnGph,
+       estFuelBurn_gal: ete_minutes && burnGph ? Math.round((ete_minutes / 60) * burnGph * 10) / 10 : null,
+-      missingInputs: [...(tas ? [] : ["tas"]), ...(burnGph ? [] : ["fuelBurnGph"]), ...(reserveMin ? [] : ["reserveMinutes"]), ...(fuelGallons ? [] : ["fuelGallons"])],
++      missingInputs: [...(altitude === null ? ["altitude"] : []), ...(tas ? [] : ["tas"]), ...(burnGph ? [] : ["fuelBurnGph"]), ...(reserveMin ? [] : ["reserveMinutes"]), ...(fuelGallons ? [] : ["fuelGallons"])],
+       createdAt: nowIsoAv(),
+       updatedAt: nowIsoAv(),
+     };
+@@ -1129,7 +1167,11 @@ export default function registerAviationActions(registerLensAction) {
+     const list = ensureAvBucket(s, "logbook", userId);
+     const idx = list.findIndex(e => e.id === id);
+     if (idx < 0) return { ok: false, error: "log entry not found" };
+-    list.splice(idx, 1);
++    const [removedEntry] = list.splice(idx, 1);
++    // Adding an entry rolled Hobbs forward; deleting it rolls back by the
++    // same recorded hours so the meter never counts a deleted flight.
++    const ac = ensureAvBucket(s, "aircraft", userId).find(a => a.id === removedEntry.aircraftId);
++    if (ac) ac.hobbsHours = Math.max(0, Math.round((ac.hobbsHours - (Number(removedEntry.totalHours) || 0)) * 10) / 10);
+     saveAviationState();
+     return { ok: true, result: { id, deleted: true } };
+   });
+@@ -2084,4 +2126,264 @@ export default function registerAviationActions(registerLensAction) {
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+ });
++
++  // ── Kneeboard Chart board / export / import / calendar ─────────
++  // One aggregate over the domain records. Honesty rules baked in:
++  // a route line exists only for a SAVED plan with sourced endpoint
++  // coordinates; filing records are rehearsals, never ATC filings
++  // (plan-file transmits nothing); certificate numbers never leave
++  // the server in board/export shapes; watched flights carry no
++  // position until a real source supplies one; currency is a
++  // simplified day-count model, not a legal determination.
++  function kbPlans(s, userId) {
++    const map = s.plans instanceof Map ? s.plans.get(userId) : null;
++    return map ? Array.from(map.values()) : [];
++  }
++  function kbPlanStatus(plan) { return plan.status === "draft" ? "draft" : "saved"; }
++  function kbStripEvent(e) {
++    const { certificateNumber, ...rest } = e || {};
++    return rest;
++  }
++  function kbCurrency(s, userId) {
++    const events = ensureAvBucket(s, "currencyEvents", userId);
++    const logbook = ensureAvBucket(s, "logbook", userId);
++    const today = Date.now();
++    const day = 86400000;
++    const latest = (pred) => events.filter(pred).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
++    const daysSince = (e) => e ? Math.floor((today - new Date(e.date).getTime()) / day) : null;
++    const bfr = latest((e) => e.kind === "flight_review");
++    const ipc = latest((e) => e.kind === "ipc");
++    const med = latest((e) => String(e.kind).startsWith("medical_"));
++    const medValidity = med ? (med.kind === "medical_third_class" ? 730 : 365) : null;
++    const last90 = logbook.filter((e) => { const t = new Date(e.date).getTime(); return Number.isFinite(t) && t <= today && (today - t) < 90 * day; });
++    const dayLandings90 = last90.reduce((sum, e) => sum + (e.dayLandings || 0), 0);
++    const nightLandings90 = last90.reduce((sum, e) => sum + (e.nightLandings || 0), 0);
++    const last180 = logbook.filter((e) => { const t = new Date(e.date).getTime(); return Number.isFinite(t) && t <= today && (today - t) < 180 * day; });
++    const approaches180 = last180.reduce((sum, e) => sum + (Array.isArray(e.approaches) ? e.approaches.length : 0), 0);
++    const state = (e, limit) => {
++      if (!e) return "no record";
++      const d = daysSince(e);
++      if (d === null || d < 0) return "record date in future — check the record";
++      return d < limit ? "within the simplified window" : "outside the simplified window";
++    };
++    return {
++      basis: "Simplified day-count model from your records: flight review 730 days, IPC 183 days, medical 365 days (first/second class) or 730 days (third class), passenger currency 3 recorded landings in 90 days from the logbook (takeoffs are not recorded separately), IFR approaches 6 in 180 days (holding/tracking not recorded). This is not a legal currency determination — check 14 CFR Part 61, your certificates, and age/class rules before flight.",
++      flightReview: { lastDate: bfr?.date || null, daysSince: daysSince(bfr), state: state(bfr, 730) },
++      ipc: { lastDate: ipc?.date || null, daysSince: daysSince(ipc), state: state(ipc, 183) },
++      medical: { lastDate: med?.date || null, kind: med?.kind || null, daysSince: daysSince(med), validityDays: medValidity, state: med ? state(med, medValidity) : "no record" },
++      passenger90: {
++        dayLandings: dayLandings90, nightLandings: nightLandings90,
++        dayState: dayLandings90 >= 3 ? "3+ day landings recorded in 90 days" : `${dayLandings90} of 3 day landings recorded in 90 days`,
++        nightState: nightLandings90 >= 3 ? "3+ night landings recorded in 90 days" : `${nightLandings90} of 3 night landings recorded in 90 days`,
++      },
++      ifr180: { approaches: approaches180, state: approaches180 >= 6 ? "6+ approaches recorded in 180 days (holding/tracking not recorded)" : `${approaches180} of 6 approaches recorded in 180 days` },
++    };
++  }
++  function kbBoard(s, userId) {
++    const plans = kbPlans(s, userId).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
++    const aircraft = ensureAvBucket(s, "aircraft", userId);
++    const logbookRaw = ensureAvBucket(s, "logbook", userId);
++    const tailById = new Map(aircraft.map((a) => [a.id, a.tail]));
++    const logbook = logbookRaw.slice().reverse().map((e) => ({
++      ...e,
++      tail: tailById.get(e.aircraftId) || null,
++      aircraftRecordPresent: tailById.has(e.aircraftId),
++    }));
++    const sum = (key) => Math.round(logbookRaw.reduce((acc, e) => acc + (Number(e[key]) || 0), 0) * 10) / 10;
++    const tracks = ensureAvBucket(s, "trackLogs", userId).slice().reverse();
++    const watched = ensureAvBucket(s, "watchedFlights", userId).map((w) => ({
++      ...w,
++      positionKnown: Boolean(w.lastPosition),
++      positionWords: w.lastPosition ? "position from a recorded source" : "no position source has reported this flight — watchlist entry only, not live tracking",
++    }));
++    const filingsRaw = (s.flightFilings instanceof Map ? s.flightFilings.get(userId) || [] : []).slice().reverse();
++    const filings = filingsRaw.map((f) => ({
++      id: f.id,
++      planId: f.planId,
++      localReference: f.confirmation || null,
++      rawStatus: f.status,
++      statusWords: "Filing rehearsal record — NOT filed with ATC. Nothing was transmitted; the reference is local to Concord.",
++      flightRules: f.flightRules || null,
++      departureTime: f.departureTime || null,
++      recordedAt: f.filedAt || null,
++      issues: Array.isArray(f.validationIssues) ? f.validationIssues : (Array.isArray(f.issues) ? f.issues : []),
++    }));
++    const saved = plans.filter((p) => kbPlanStatus(p) === "saved");
++    const routeLines = saved
++      .filter((p) => p.fromCoords && p.toCoords)
++      .map((p) => ({
++        planId: p.id, from: p.from, to: p.to,
++        fromCoords: p.fromCoords, toCoords: p.toCoords,
++        coordSource: p.coordSource || null,
++        distance_nm: p.distance_nm ?? null,
++        ete_minutes: p.ete_minutes ?? null,
++      }));
++    return {
++      basis: "Counts are this account's aviation domain records only (plans, aircraft, logbook, currency events, track logs, watchlist, filing rehearsals, endorsements, ratings). Generic artifact records are a separate basis and are never summed in. A route line appears only for a saved plan whose endpoint coordinates came from a named source.",
++      safety: "Planning aid — check official sources before flight. Not filed with ATC unless filing is confirmed by the filing service itself; Concord filing records are rehearsals and transmit nothing.",
++      counts: {
++        plans: plans.length,
++        draftPlans: plans.length - saved.length,
++        savedPlans: saved.length,
++        savedPlansWithoutCoords: saved.length - routeLines.length,
++        routeLines: routeLines.length,
++        aircraft: aircraft.length,
++        logbookEntries: logbookRaw.length,
++        totalHours: sum("totalHours"),
++        tracks: tracks.length,
++        activeTracks: tracks.filter((t) => !t.endedAt).length,
++        watched: watched.length,
++        filingRehearsals: filings.length,
++        endorsements: ensureAvBucket(s, "endorsements", userId).length,
++        ratings: ensureAvBucket(s, "ratings", userId).length,
++        currencyEvents: ensureAvBucket(s, "currencyEvents", userId).length,
++      },
++      plans: plans.map((p) => ({ ...p, status: kbPlanStatus(p) })),
++      routeLines,
++      aircraft,
++      logbook,
++      totals: {
++        totalHours: sum("totalHours"), pic: sum("pic"), sic: sum("sic"),
++        crossCountry: sum("crossCountry"), night: sum("night"),
++        instrument: sum("instrument"), simulated: sum("simulated"),
++        totalFlights: logbookRaw.length,
++        dayLandings: logbookRaw.reduce((acc, e) => acc + (e.dayLandings || 0), 0),
++        nightLandings: logbookRaw.reduce((acc, e) => acc + (e.nightLandings || 0), 0),
++        overlapNote: "PIC, SIC, cross-country, night, instrument and simulated overlap total time and each other — they are never summed into total hours.",
++      },
++      currency: kbCurrency(s, userId),
++      currencyEvents: ensureAvBucket(s, "currencyEvents", userId).slice().reverse().map(kbStripEvent),
++      tracks,
++      watched,
++      filings,
++      endorsements: ensureAvBucket(s, "endorsements", userId).slice().reverse(),
++      ratings: ensureAvBucket(s, "ratings", userId).slice().reverse(),
++    };
++  }
++
++  registerLensAction("aviation", "kneeboard-board", (ctx, _a, _p = {}) => {
++    const s = getAviationState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: kbBoard(s, avActor(ctx)) };
++  });
++
++  registerLensAction("aviation", "plan-set-status", (ctx, _a, params = {}) => {
++    const s = getAviationState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = avActor(ctx);
++    const map = s.plans instanceof Map ? s.plans.get(userId) : null;
++    const plan = map ? map.get(String(params.id || "")) : null;
++    if (!plan) return { ok: false, error: "plan not found" };
++    if (!["draft", "saved"].includes(params.status)) return { ok: false, error: "status must be draft or saved" };
++    plan.status = params.status;
++    plan.updatedAt = nowIsoAv();
++    saveAviationState();
++    return { ok: true, result: { plan: { ...plan, status: kbPlanStatus(plan) }, note: params.status === "saved" ? "Plan saved — its route line can appear on the chart when endpoint coordinates are sourced." : "Plan back to draft — its route line is removed from the chart." } };
++  });
++
++  registerLensAction("aviation", "kneeboard-export", (ctx, _a, _p = {}) => {
++    const s = getAviationState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = avActor(ctx);
++    const b = kbBoard(s, userId);
++    return {
++      ok: true,
++      result: {
++        export: {
++          kind: "concord-aviation-kneeboard",
++          version: 1,
++          exportedAt: nowIsoAv(),
++          provenance: "Exported from Aviation — The Kneeboard Chart. Domain records only; certificate numbers and filing rehearsals (which may carry a pilot name) are excluded. Route coordinates keep their named source. Importing this file back dedupes by record id.",
++          records: {
++            plans: b.plans,
++            aircraft: b.aircraft,
++            logbook: b.logbook.map(({ tail, aircraftRecordPresent, ...e }) => e),
++            currencyEvents: b.currencyEvents,
++            tracks: b.tracks,
++            watched: b.watched.map(({ positionKnown, positionWords, ...w }) => w),
++            endorsements: b.endorsements,
++            ratings: b.ratings,
++          },
++        },
++      },
++    };
++  });
++
++  registerLensAction("aviation", "kneeboard-import", (ctx, _a, params = {}) => {
++    const s = getAviationState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = avActor(ctx);
++    const payload = params.export && typeof params.export === "object" ? params.export : params;
++    if (payload.kind !== "concord-aviation-kneeboard" || !payload.records) {
++      return { ok: false, error: "not a Kneeboard Chart export (kind concord-aviation-kneeboard with records required)" };
++    }
++    const added = {}; const skipped = {};
++    const importList = (key, bucketKey) => {
++      const incoming = Array.isArray(payload.records[key]) ? payload.records[key] : [];
++      const bucket = ensureAvBucket(s, bucketKey, userId);
++      const seen = new Set(bucket.map((r) => r.id));
++      added[key] = 0; skipped[key] = 0;
++      for (const rec of incoming) {
++        if (!rec || typeof rec !== "object" || !rec.id || seen.has(rec.id)) { skipped[key]++; continue; }
++        const clean = { ...rec };
++        delete clean.certificateNumber;
++        bucket.push(clean);
++        seen.add(rec.id);
++        added[key]++;
++      }
++    };
++    if (!(s.plans instanceof Map)) s.plans = new Map();
++    if (!s.plans.has(userId)) s.plans.set(userId, new Map());
++    const planMap = s.plans.get(userId);
++    added.plans = 0; skipped.plans = 0;
++    for (const plan of Array.isArray(payload.records.plans) ? payload.records.plans : []) {
++      if (!plan || !plan.id || planMap.has(plan.id)) { skipped.plans++; continue; }
++      planMap.set(plan.id, { ...plan, status: kbPlanStatus(plan) });
++      added.plans++;
++    }
++    importList("aircraft", "aircraft");
++    importList("logbook", "logbook");
++    importList("currencyEvents", "currencyEvents");
++    importList("tracks", "trackLogs");
++    importList("watched", "watchedFlights");
++    importList("endorsements", "endorsements");
++    importList("ratings", "ratings");
++    saveAviationState();
++    const totalAdded = Object.values(added).reduce((a, n) => a + n, 0);
++    return { ok: true, result: { added, skipped, totalAdded, note: totalAdded === 0 ? "Nothing added — every record id was already present (deduped)." : `Imported ${totalAdded} record(s); existing ids were skipped, not overwritten.` } };
++  });
++
++  registerLensAction("aviation", "kneeboard-calendar-plan", async (ctx, _a, params = {}) => {
++    const s = getAviationState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const userId = avActor(ctx);
++    const map = s.plans instanceof Map ? s.plans.get(userId) : null;
++    const plan = map ? map.get(String(params.planId || "")) : null;
++    if (!plan) return { ok: false, error: "plan not found" };
++    if (!plan.departureAt) return { ok: false, error: "plan has no departure date/time — set one on the plan before sending to Calendar; no departure is invented" };
++    const start = new Date(plan.departureAt);
++    if (!Number.isFinite(start.getTime())) return { ok: false, error: "plan departureAt is not a valid date/time" };
++    if (plan.calendarEventId) {
++      return { ok: true, result: { deduped: true, eventId: plan.calendarEventId, note: "Already on Calendar — second send created nothing." } };
++    }
++    const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof fn !== "function") return { ok: false, error: "Calendar is not available in this deployment — nothing was sent." };
++    const ac = plan.aircraftId ? ensureAvBucket(s, "aircraft", userId).find((a) => a.id === plan.aircraftId) : null;
++    const minutes = Number.isFinite(plan.ete_minutes) && plan.ete_minutes > 0 ? plan.ete_minutes : 60;
++    const res = await fn(ctx, { id: null, data: {}, meta: {} }, {
++      title: `Flight ${plan.from} → ${plan.to}${ac ? ` (${ac.tail})` : ""}`,
++      description: [
++        `Saved flight plan from Aviation — The Kneeboard Chart: ${plan.from} to ${plan.to}${plan.waypoints?.length ? ` via ${plan.waypoints.join(", ")}` : ""}.`,
++        plan.distance_nm != null ? `Direct distance ${plan.distance_nm} NM (${plan.distanceBasis || "sourced endpoint coordinates"}).` : "Distance not computed — endpoint coordinates were not sourced.",
++        plan.ete_minutes != null ? `Still-air ETE ${plan.ete_minutes} min at stated TAS; no wind correction.` : "ETE not computed — the calendar block length is not an ETE.",
++        plan.missingInputs?.length ? `Missing plan inputs: ${plan.missingInputs.join(", ")}.` : "",
++        "Planning aid only — not filed with ATC. Check official sources before flight.",
++      ].filter(Boolean).join(" "),
++      start: start.toISOString(),
++      end: new Date(start.getTime() + minutes * 60000).toISOString(),
++      allDay: false,
++    });
++    const event = res?.result?.event || res?.event || null;
++    if (!res?.ok || !event?.id) return { ok: false, error: "Calendar refused the event — nothing was sent." };
++    plan.calendarEventId = event.id;
++    plan.calendarSentAt = nowIsoAv();
++    saveAviationState();
++    return { ok: true, result: { deduped: false, eventId: event.id, eventTitle: event.title || null, note: "Saved plan is on Calendar at its recorded departure. Sending again dedupes. This does not file anything with ATC." } };
++  });
++
+ };
+diff --git a/server/tests/aviation-kneeboard-honesty.test.js b/server/tests/aviation-kneeboard-honesty.test.js
+new file mode 100644
+index 0000000000..d24b08a9b4
+--- /dev/null
++++ b/server/tests/aviation-kneeboard-honesty.test.js
+@@ -0,0 +1,224 @@
++// Kneeboard Chart honesty pins — a route line exists only for a saved
++// plan with sourced coordinates, drafts draw nothing, filing records
++// are rehearsals that never claim ATC filing, certificate numbers
++// never leave in board/export, watched flights claim no position
++// without a source, W&B missing limits can never pass, logbook
++// deletion rolls Hobbs back, counts reconcile/isolation/anon empty,
++// export/import dedupes, Calendar departure transfer dedupes and
++// refuses to invent a departure.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerAviationActions from "../domains/aviation.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "aviation");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`aviation.${name} not registered`);
++  return fn(ctx, { id: null, domain: "aviation", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => registerAviationActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  // No network: airport coordinate lookups fail, plans save with null
++  // distance/coords rather than invented geography.
++  globalThis.fetch = async () => { throw new Error("network disabled in test"); };
++  delete globalThis.__concordLensActions;
++});
++const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
++const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
++const ctxAnon = { actor: { userId: "anon" }, userId: "anon" };
++
++async function seedAircraft(ctx, over = {}) {
++  const r = call("aircraft-add", ctx, { tail: "NTEST1", make: "Cessna", model: "172S", cruiseKts: 110, fuelBurnGph: 8.5, fuelCapacityGal: 53, maxTakeoffWeightLbs: 2550, emptyWeightLbs: 1663, hobbsHours: 100, ...over });
++  assert.equal(r.ok, true);
++  return r.result.aircraft;
++}
++
++describe("kneeboard board — counts, isolation, anon", () => {
++  it("counts reconcile with listed records; other user and anon see none of them", async () => {
++    const ac = await seedAircraft(ctxA);
++    await call("plan-create", ctxA, { from: "KPOU", to: "KALB", altitude: 5500, tas: 110, aircraftId: ac.id });
++    await call("plan-create", ctxA, { from: "KPOU", to: "KSWF", status: "draft" });
++    call("logbook-add", ctxA, { aircraftId: ac.id, date: "2026-12-20", from: "KPOU", to: "KALB", totalHours: 1.5, pic: 1.5, night: 0.5, dayLandings: 2, nightLandings: 1 });
++    const b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.counts.plans, 2);
++    assert.equal(b.counts.savedPlans, 1);
++    assert.equal(b.counts.draftPlans, 1);
++    assert.equal(b.counts.aircraft, 1);
++    assert.equal(b.counts.logbookEntries, 1);
++    assert.equal(b.counts.totalHours, 1.5);
++    assert.equal(b.totals.pic, 1.5);
++    assert.match(b.totals.overlapNote, /never summed/i);
++    assert.match(b.basis, /domain records only/i);
++    assert.match(b.safety, /Not filed with ATC/i);
++    const other = call("kneeboard-board", ctxB).result;
++    assert.equal(other.counts.plans, 0);
++    assert.equal(other.counts.aircraft, 0);
++    const anon = call("kneeboard-board", ctxAnon).result;
++    assert.equal(anon.counts.plans, 0);
++    assert.equal(anon.routeLines.length, 0);
++  });
++
++  it("draft plans and unsourced saved plans draw no route line; missing inputs named, altitude not invented", async () => {
++    const saved = (await call("plan-create", ctxA, { from: "KPOU", to: "KALB" })).result.plan;
++    assert.equal(saved.status, "saved");
++    assert.equal(saved.altitude, null, "no invented 7500 ft cruise altitude");
++    assert.ok(saved.missingInputs.includes("altitude"));
++    assert.ok(saved.missingInputs.includes("tas"));
++    assert.equal(saved.distance_nm, null, "no sourced coords in test => no distance");
++    assert.equal(saved.fromCoords, null);
++    const draft = (await call("plan-create", ctxA, { from: "KPOU", to: "KSWF", status: "draft", altitude: 3500 })).result.plan;
++    let b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.routeLines.length, 0, "draft + unsourced saved plan draw nothing");
++    assert.equal(b.counts.savedPlansWithoutCoords, 1);
++    // Simulate sourced coords arriving on the saved plan only.
++    const state = globalThis._concordSTATE.aviationLens;
++    const stored = state.plans.get("user_a").get(saved.id);
++    stored.fromCoords = { lat: 41.626, lng: -73.884 };
++    stored.toCoords = { lat: 42.748, lng: -73.802 };
++    stored.coordSource = "OurAirports (CC0) fallback";
++    const storedDraft = state.plans.get("user_a").get(draft.id);
++    storedDraft.fromCoords = { lat: 41.626, lng: -73.884 };
++    storedDraft.toCoords = { lat: 41.504, lng: -74.105 };
++    b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.routeLines.length, 1, "only the saved plan draws, even though the draft has coords");
++    assert.equal(b.routeLines[0].planId, saved.id);
++    assert.match(b.routeLines[0].coordSource, /OurAirports/);
++    // Back to draft removes the line.
++    call("plan-set-status", ctxA, { id: saved.id, status: "draft" });
++    b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.routeLines.length, 0);
++  });
++});
++
++describe("kneeboard honesty — filing, currency, watchlist, W&B", () => {
++  it("filing record is relabelled rehearsal, never ATC-filed; pilot name and certificate number stay out of board/export", async () => {
++    const plan = (await call("plan-create", ctxA, { from: "KPOU", to: "KALB", altitude: 5500 })).result.plan;
++    const f = call("plan-file", ctxA, { planId: plan.id, departureTime: "2026-12-25T15:00:00Z", pilotName: "TEST Pilot", flightRules: "VFR" });
++    assert.equal(f.ok, true);
++    call("currency-event-add", ctxA, { kind: "medical_third_class", date: "2026-06-01", certificateNumber: "SECRET-CERT-123" });
++    const b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.filings.length, 1);
++    assert.match(b.filings[0].statusWords, /NOT filed with ATC/);
++    assert.match(b.filings[0].statusWords, /rehearsal/i);
++    assert.equal(b.filings[0].pilotName, undefined);
++    const boardJson = JSON.stringify(b);
++    assert.ok(!boardJson.includes("SECRET-CERT-123"), "certificate number never in board");
++    assert.ok(!boardJson.includes("TEST Pilot"), "pilot name never in board filings");
++    const exp = call("kneeboard-export", ctxA).result.export;
++    const expJson = JSON.stringify(exp);
++    assert.ok(!expJson.includes("SECRET-CERT-123"));
++    assert.ok(!expJson.includes("TEST Pilot"));
++    assert.equal(exp.records.filings, undefined, "filing rehearsals excluded from export");
++    assert.match(exp.provenance, /excluded/i);
++  });
++
++  it("currency is a labelled simplified model derived from records; no record reads as no record", async () => {
++    const ac = await seedAircraft(ctxA);
++    let b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.currency.flightReview.state, "no record");
++    assert.equal(b.currency.medical.state, "no record");
++    assert.match(b.currency.basis, /not a legal currency determination/i);
++    const recent = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
++    call("currency-event-add", ctxA, { kind: "flight_review", date: recent });
++    call("logbook-add", ctxA, { aircraftId: ac.id, date: recent, from: "KPOU", to: "KPOU", totalHours: 1, dayLandings: 3, nightLandings: 0 });
++    b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.currency.flightReview.state, "within the simplified window");
++    assert.equal(b.currency.passenger90.dayLandings, 3);
++    assert.match(b.currency.passenger90.dayState, /3\+ day landings/);
++    assert.match(b.currency.passenger90.nightState, /0 of 3/);
++  });
++
++  it("watched flight claims no position without a source", () => {
++    call("live-flights-watch", ctxA, { ident: "TEST123" });
++    const b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.watched.length, 1);
++    assert.equal(b.watched[0].positionKnown, false);
++    assert.match(b.watched[0].positionWords, /not live tracking/i);
++  });
++
++  it("W&B: missing limits cannot pass; over-gross and out-of-envelope flagged; arithmetic reconciles", () => {
++    const noLimits = call("validate-wb", ctxA, {
++      aircraft: { emptyWeight: 1663, emptyArm: 39.5 },
++      loading: [{ station: "Pilot", weight: 180, arm: 37 }],
++    }).result;
++    assert.equal(noLimits.canCheck, false);
++    assert.equal(noLimits.withinEnvelope, null);
++    assert.match(noLimits.message, /Cannot check limits/);
++    assert.ok(!/Within limits/.test(noLimits.message));
++    const over = call("validate-wb", ctxA, {
++      aircraft: { emptyWeight: 1663, emptyArm: 39.5, maxGrossWeight: 2550, cgEnvelope: { fwd: 35, aft: 47.3 } },
++      loading: [{ station: "Cargo", weight: 1200, arm: 95 }],
++    }).result;
++    assert.equal(over.grossWeight, 2863);
++    assert.equal(over.withinEnvelope, false);
++    assert.ok(over.issues.some((i) => i.kind === "over-gross"));
++    const okLoad = call("validate-wb", ctxA, {
++      aircraft: { emptyWeight: 1663, emptyArm: 39.5, maxGrossWeight: 2550, cgEnvelope: { fwd: 35, aft: 47.3 } },
++      loading: [{ station: "Pilot", weight: 180, arm: 37 }, { station: "Fuel", weight: 240, arm: 48 }],
++    }).result;
++    assert.equal(okLoad.grossWeight, 2083);
++    // moment 1663*39.5 + 180*37 + 240*48 = 65688.5+6660+11520=83868.5; cg=40.26
++    assert.equal(okLoad.cg, 40.26);
++    assert.equal(okLoad.withinEnvelope, true);
++    assert.match(okLoad.message, /checked against this aircraft's recorded limits/);
++  });
++
++  it("logbook deletion rolls Hobbs back by the recorded hours", async () => {
++    const ac = await seedAircraft(ctxA);
++    const entry = call("logbook-add", ctxA, { aircraftId: ac.id, date: "2026-12-20", from: "KPOU", to: "KALB", totalHours: 2.5 }).result.entry;
++    let b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.aircraft[0].hobbsHours, 102.5);
++    call("logbook-delete", ctxA, { id: entry.id });
++    b = call("kneeboard-board", ctxA).result;
++    assert.equal(b.aircraft[0].hobbsHours, 100);
++    assert.equal(b.counts.logbookEntries, 0);
++  });
++});
++
++describe("kneeboard export/import + calendar", () => {
++  it("export/import dedupes by id and preserves provenance fields", async () => {
++    const ac = await seedAircraft(ctxA);
++    await call("plan-create", ctxA, { from: "KPOU", to: "KALB", altitude: 5500, tas: 110, aircraftId: ac.id, departureAt: "2026-12-26T15:00:00.000Z" });
++    call("logbook-add", ctxA, { aircraftId: ac.id, date: "2026-12-20", from: "KPOU", to: "KALB", totalHours: 1.5, remarks: "TEST flight" });
++    const exp = call("kneeboard-export", ctxA).result.export;
++    assert.equal(exp.kind, "concord-aviation-kneeboard");
++    const first = call("kneeboard-import", ctxB, { export: exp }).result;
++    assert.ok(first.totalAdded >= 3);
++    const second = call("kneeboard-import", ctxB, { export: exp }).result;
++    assert.equal(second.totalAdded, 0, "second import dedupes completely");
++    assert.match(second.note, /deduped/i);
++    const bB = call("kneeboard-board", ctxB).result;
++    assert.equal(bB.counts.plans, 1);
++    assert.equal(bB.counts.aircraft, 1);
++    assert.equal(bB.logbook[0].remarks, "TEST flight");
++    const bad = call("kneeboard-import", ctxB, { export: { kind: "nope", records: {} } });
++    assert.equal(bad.ok, false);
++  });
++
++  it("calendar transfer refuses without departure, then dedupes on second send", async () => {
++    const noDep = (await call("plan-create", ctxA, { from: "KPOU", to: "KALB", altitude: 5500 })).result.plan;
++    const refused = await call("kneeboard-calendar-plan", ctxA, { planId: noDep.id });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /no departure/i);
++    const plan = (await call("plan-create", ctxA, { from: "KPOU", to: "KALB", altitude: 5500, tas: 110, departureAt: "2026-12-26T15:00:00.000Z" })).result.plan;
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async (_ctx, _art, params) => {
++      created++;
++      assert.match(params.title, /Flight KPOU/);
++      assert.match(params.description, /not filed with ATC/i);
++      return { ok: true, result: { event: { id: "evt_test_1", title: params.title } } };
++    }]]);
++    const first = await call("kneeboard-calendar-plan", ctxA, { planId: plan.id });
++    assert.equal(first.ok, true);
++    assert.equal(first.result.deduped, false);
++    const second = await call("kneeboard-calendar-plan", ctxA, { planId: plan.id });
++    assert.equal(second.result.deduped, true);
++    assert.equal(created, 1, "second send created nothing");
++  });
++});

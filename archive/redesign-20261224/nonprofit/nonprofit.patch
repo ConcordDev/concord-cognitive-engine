@@ -1,0 +1,2699 @@
+diff --git a/concord-frontend/app/lenses/nonprofit/page.tsx b/concord-frontend/app/lenses/nonprofit/page.tsx
+index f73021acc4..f6f628c156 100644
+--- a/concord-frontend/app/lenses/nonprofit/page.tsx
++++ b/concord-frontend/app/lenses/nonprofit/page.tsx
+@@ -1,116 +1,27 @@
+ 'use client';
+ 
+-/* ------------------------------------------------------------------ */
+-/*  Nonprofit lens — donor CRM, recurring giving, campaigns, grants,   */
+-/*  volunteers, P2P fundraising, and ProPublica 990 lookup.            */
+-/*  All 49 `nonprofit.*` macros are real (server/domains/nonprofit.js).*/
+-/*  Every value rendered here comes from a real macro call — no seed/  */
+-/*  mock data. See docs/lens-specs/nonprofit-capability-map.md.        */
+-/* ------------------------------------------------------------------ */
++/**
++ * Nonprofit — The Giving Tree (approved Ramaj 2026-12-22
++ * 18:01 ET). Bright daylight cream/leaf-green/bark-brown, apricot
++ * sole primary. Rooms: Campaigns · Donors · Giving page · Grants ·
++ * Volunteers · Receipts. Payments are not open yet — a record of
++ * giving, no money moves here.
++ */
+ 
+-import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { SessionRail } from '@/components/lens/SessionRail';
+ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { PropublicaSearch } from '@/components/nonprofit/PropublicaSearch';
+-import { NonprofitActionPanel } from '@/components/nonprofit/NonprofitActionPanel';
+-import { CampaignManager } from '@/components/nonprofit/CampaignManager';
+-import { NonprofitWorkbench } from '@/components/nonprofit/NonprofitWorkbench';
+-import { NonprofitOverviewPanel } from '@/components/nonprofit/NonprofitOverviewPanel';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import {
+-  Heart, LayoutDashboard, Users, Megaphone, Sparkles, HeartHandshake,
+-} from 'lucide-react';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+-
+-/* ------------------------------------------------------------------ */
+-/*  Tabs — every tab below is backed by a real, macro-calling          */
+-/*  component (no generic artifact-store CRUD). Overview aggregates    */
+-/*  nonprofit-dashboard + donor-list + volunteer-list; Workbench is     */
+-/*  the Bloomerang/Givebutter donor-CRM + recurring-giving + comms +    */
+-/*  receipts + donation-pages + volunteers + P2P surface; Campaigns is  */
+-/*  campaign CRUD + donation log; Analysis is the ad-hoc retention/     */
+-/*  grant/pace calculators + ProPublica EIN lookup + mint/DM/publish/   */
+-/*  agent; Explorer is the ProPublica name-search browser.              */
+-/* ------------------------------------------------------------------ */
+-
+-type ModeTab = 'Overview' | 'Workbench' | 'Campaigns' | 'Analysis' | 'Explorer';
+-
+-const MODE_TABS: { id: ModeTab; icon: typeof Heart; label: string }[] = [
+-  { id: 'Overview', icon: LayoutDashboard, label: 'Overview' },
+-  { id: 'Workbench', icon: Users, label: 'Workbench' },
+-  { id: 'Campaigns', icon: Megaphone, label: 'Campaigns' },
+-  { id: 'Analysis', icon: Sparkles, label: 'Quick Analysis' },
+-  { id: 'Explorer', icon: HeartHandshake, label: '990 Explorer' },
+-];
++import GivingTree from '@/components/nonprofit/GivingTree';
+ 
+ export default function NonprofitLensPage() {
+-  useLensNav('nonprofit');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights: realtimeInsights } = useRealtimeLens('nonprofit');
+-
+-  const [mode, setMode] = useState<ModeTab>('Overview');
+-
+-  useLensCommand(
+-    MODE_TABS.map((tab, i) => ({
+-      id: `tab-${tab.id}`,
+-      keys: String(i + 1),
+-      description: `Switch to ${tab.label}`,
+-      category: 'navigation' as const,
+-      action: () => setMode(tab.id),
+-    })),
+-    { lensId: 'nonprofit' },
+-  );
+-
+   return (
+     <LensShell lensId="nonprofit" asMain={false}>
+-<DepthBadge lensId="nonprofit" size="sm" className="ml-2" />
+       <NorthStarFrame
+         lensId="nonprofit"
+         crumb="Nonprofit"
+-        subtitle="Donors, gifts, grants, campaigns, volunteers and 990 research"
+-        actions={
+-          <>
+-            {/* The per-view LIVE pill is removed (Badge Settlement,
+-                register A2 — the Marketing S1 / Services S8 standard):
+-                the DepthBadge above is this page's one tier statement;
+-                a second live-claim in the header duplicated it and
+-                painted the load flicker. isLive still feeds the
+-                RealtimeDataPanel below, which is a data panel. */}
+-            {/* FIX-nonprofit-009: keep the .dtu button above the toolbar
+-                Export menu's drop zone so the open menu never covers it. */}
+-            <DTUExportButton domain="nonprofit" data={realtimeData || {}} compact className="relative z-[60]" />
+-          </>
+-        }
+-        tabs={MODE_TABS}
+-        activeTab={mode}
+-        onTab={(id) => setMode(id as ModeTab)}
+-        tabsLabel="Nonprofit views"
+-        cta={{ label: 'Record a gift', icon: Heart, onClick: () => setMode('Workbench'), title: 'Open the donor workbench' }}
++        subtitle="The Giving Tree — campaigns as branches, leaves only from confirmed donations, payments not open."
+       >
+-        {mode === 'Overview' && <NonprofitOverviewPanel />}
+-        {mode === 'Workbench' && <NonprofitWorkbench />}
+-        {mode === 'Campaigns' && <CampaignManager />}
+-        {mode === 'Analysis' && (
+-          <PipingProvider>
+-            <NonprofitActionPanel />
+-          </PipingProvider>
+-        )}
+-        {mode === 'Explorer' && (
+-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+-            <PropublicaSearch />
+-          </section>
+-        )}
+-
+-        {realtimeData && (
+-          <RealtimeDataPanel domain="nonprofit" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={realtimeInsights} compact />
+-        )}
++        <GivingTree />
+       </NorthStarFrame>
+-      <SessionRail lensId="nonprofit" hideWhenEmpty className="mt-4" />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/nonprofit/GivingTree.tsx b/concord-frontend/components/nonprofit/GivingTree.tsx
+new file mode 100644
+index 0000000000..acfee35168
+--- /dev/null
++++ b/concord-frontend/components/nonprofit/GivingTree.tsx
+@@ -0,0 +1,1622 @@
++'use client';
++
++import Link from 'next/link';
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import { lensRun } from '@/lib/api/client';
++
++/**
++ * Nonprofit — The Giving Tree (approved Ramaj 2026-12-22 18:01 ET).
++ * Bright daylight cream / leaf-green / bark-brown, apricot sole
++ * primary. A leaf appears only when a donation is confirmed — nothing
++ * grows on a typed number. Payments are not open yet: this is a
++ * record of giving, no money moves here. Campaign, donor, page and
++ * event totals are separate bases that may overlap, never summed.
++ */
++
++type Any = Record<string, any>;
++const ROOMS = ['Campaigns', 'Donors', 'Giving page', 'Grants', 'Volunteers', 'Receipts'] as const;
++type Room = (typeof ROOMS)[number];
++
++async function run(action: string, input: Any = {}): Promise<Any> {
++  const r = await lensRun({ domain: 'nonprofit', action, input, inlineError: true } as never);
++  const data = (r as Any)?.data ?? {};
++  if (!data.ok) throw new Error(data.message || data.error || `${action} refused`);
++  return data.result ?? {};
++}
++function download(filename: string, content: string, type = 'application/json') {
++  const url = URL.createObjectURL(new Blob([content], { type }));
++  const a = document.createElement('a');
++  a.href = url; a.download = filename; a.click();
++  URL.revokeObjectURL(url);
++}
++function plainExternal(msg: unknown): string {
++  const m = String(msg || '');
++  if (/not found/i.test(m)) return m.slice(0, 240);
++  if (/unreachable|fetch|network|ECONN|ETIMEDOUT|private|resolves|propublica \d/i.test(m)) {
++    return 'ProPublica Nonprofit Explorer did not answer successfully from this server just now. Nothing is invented in its place.';
++  }
++  return m.replace(/https?:\/\/\S+/g, '[source]').replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]').slice(0, 240);
++}
++const money = (n: unknown) => {
++  const v = Number(n) || 0;
++  return `$${v.toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
++};
++const inputCls = 'min-h-11 w-full rounded-md border border-[#CDBFA3] bg-[#FFFDF6] px-3 py-2 text-[14px] text-[#2E2418] placeholder:text-[#96876C]';
++const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#7A5A38] px-4 py-2 text-[14px] font-bold text-[#5C4020] hover:bg-[#F3E8D2] disabled:opacity-50';
++const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[#F2A65A] px-5 py-2 text-[14px] font-bold text-[#3A2205] hover:bg-[#E8943F] disabled:opacity-50';
++const cardCls = 'rounded-xl border border-[#E0D3B8] bg-[#FFFDF6] p-4 shadow-[0_1px_2px_rgba(90,64,32,0.08)]';
++const labelCls = 'mb-1 block text-[12px] font-bold uppercase tracking-[0.08em] text-[#7A6A4F]';
++const chipCls = 'inline-block rounded-full bg-[#E4EFDB] px-2.5 py-1 text-[12px] font-bold text-[#35512B]';
++const SEGMENTS: [string, string][] = [
++  ['major', 'Major'], ['recurring', 'Recurring'], ['firstTime', 'First-time'],
++  ['lapsed', 'Lapsed'], ['midLevel', 'Mid-level'], ['prospect', 'Prospect'],
++];
++const dueWords = (s: string) => ({
++  overdue: 'Report overdue', due_soon: 'Report due soon', upcoming: 'Report upcoming',
++  on_track: 'Report on track', closed: 'Closed', no_date: 'No report date',
++}[s] || s);
++const commReason = (r: string) => ({
++  no_email: 'no email on file', no_gmail_linked: 'Gmail not linked',
++}[r] || r || 'not sent');
++
++function TreeCanopy({ campaigns, donationCount }: { campaigns: Any[]; donationCount: number }) {
++  const leaves = campaigns.length === 0 ? 22 : Math.min(170, 64 + donationCount * 10);
++  const branchEnds = [[150, 190], [245, 120], [395, 105], [500, 180], [320, 70], [205, 255], [455, 265], [320, 160]];
++  const leafEls = useMemo(() => Array.from({ length: leaves }, (_, i) => {
++    const a = (i * 137.508) % 360;
++    const rad = 18 + ((i * 41) % 105);
++    const cx = campaigns.length === 0 ? 320 : branchEnds[i % branchEnds.length][0];
++    const cy = campaigns.length === 0 ? 205 : branchEnds[i % branchEnds.length][1];
++    const spread = campaigns.length === 0 ? 0.72 : 0.58;
++    const x = cx + Math.cos((a * Math.PI) / 180) * rad * spread + (320 - cx) * 0.22;
++    const y = cy + Math.sin((a * Math.PI) / 180) * rad * spread * 0.72 + (205 - cy) * 0.18;
++    const r = 12 + ((i * 29) % 18);
++    const fill = ['#5E8F4C', '#6FA35A', '#4C7A3F', '#86B96E', '#3E6B34'][i % 5];
++    return <ellipse key={i} cx={x} cy={y} rx={r * 1.25} ry={r * 0.72} fill={fill} opacity={0.86} transform={`rotate(${(i * 47) % 160 - 80} ${x} ${y})`} />;
++  }), [leaves, campaigns.length]);
++  return (
++    <svg viewBox="0 0 640 520" role="img" className="h-auto w-full"
++      aria-label={`Giving tree with ${campaigns.length} campaign branch(es); canopy density follows ${donationCount} recorded campaign donation(s) in aggregate, not one leaf per person`}>
++      <rect x="0" y="0" width="640" height="520" rx="18" fill="#EAF3E2" />
++      <ellipse cx="320" cy="478" rx="300" ry="42" fill="#DCEBCB" />
++      <path d="M306 478 C312 400 314 340 318 285 C322 340 328 405 338 478 Z" fill="#6B4A2F" />
++      {campaigns.slice(0, 8).map((c, i) => {
++        const [x, y] = branchEnds[i % branchEnds.length];
++        return <path key={c.id} d={`M320 300 Q ${(320 + x) / 2} ${(300 + y) / 2 - 24} ${x} ${y}`}
++          stroke="#6B4A2F" strokeWidth={i < 3 ? 13 : 9} fill="none" strokeLinecap="round" />;
++      })}
++      {campaigns.length === 0 ? (
++        <path d="M320 300 Q 285 245 245 225 M320 285 Q 355 235 398 218" stroke="#6B4A2F"
++          strokeWidth="7" fill="none" strokeLinecap="round" />
++      ) : null}
++      {leafEls}
++      <ellipse cx="320" cy="486" rx="150" ry="16" fill="#C9DFB2" />
++    </svg>
++  );
++}
++
++export default function GivingTree() {
++  const [board, setBoard] = useState<Any | null>(null);
++  const [room, setRoom] = useState<Room>('Campaigns');
++  const [notice, setNotice] = useState('');
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [campaignSearch, setCampaignSearch] = useState('');
++  const [donorSearch, setDonorSearch] = useState('');
++  const [volunteerSearch, setVolunteerSearch] = useState('');
++  const [campaignId, setCampaignId] = useState('');
++  const [donorId, setDonorId] = useState('');
++  const [pageId, setPageId] = useState('');
++  const [grantId, setGrantId] = useState('');
++  const [campaignForm, setCampaignForm] = useState({ name: '', goal: '', deadline: '' });
++  const [donationForm, setDonationForm] = useState({ amount: '', donor: '', recurring: false });
++  const [campaignGoal, setCampaignGoal] = useState('');
++  const [pace, setPace] = useState<Any | null>(null);
++  const [eventForm, setEventForm] = useState({ name: '', date: '', goal: '', type: 'fundraiser' });
++  const [teamForm, setTeamForm] = useState({ eventId: '', captain: '', teamName: '', personalGoal: '' });
++  const [teamGift, setTeamGift] = useState({ eventId: '', teamId: '', amount: '', donor: '' });
++  const [donorForm, setDonorForm] = useState({ name: '', email: '', phone: '', type: 'Individual', notes: '' });
++  const [giftForm, setGiftForm] = useState({ amount: '', fund: 'General', method: 'check', campaign: '', date: '' });
++  const [pledgeForm, setPledgeForm] = useState({ amount: '', frequency: 'monthly', fund: 'General' });
++  const [commForm, setCommForm] = useState({ kind: 'thank_you', subject: '', body: '', cause: '' });
++  const [commPreview, setCommPreview] = useState<Any | null>(null);
++  const [retentionBench, setRetentionBench] = useState<Any | null>(null);
++  const [pageForm, setPageForm] = useState({ title: '', story: '', goal: '', suggestedAmounts: '10, 25, 50, 100' });
++  const [pageGift, setPageGift] = useState({ amount: '', donor: '', recurring: false });
++  const [publicCheck, setPublicCheck] = useState<Any | null>(null);
++  const [grantForm, setGrantForm] = useState({
++    name: '', funder: '', amount: '', status: 'prospect', reportDue: '',
++    deliverables: '', metrics: '', notes: '',
++  });
++  const [grantBench, setGrantBench] = useState<Any | null>(null);
++  const [orgSearch, setOrgSearch] = useState({ query: '', state: '' });
++  const [orgResults, setOrgResults] = useState<Any | null>(null);
++  const [ein, setEin] = useState('');
++  const [einResult, setEinResult] = useState<Any | null>(null);
++  const [volForm, setVolForm] = useState({ name: '', email: '', skills: '', availability: '' });
++  const [shiftForm, setShiftForm] = useState({ volunteerId: '', role: '', date: '', startTime: '09:00', endTime: '12:00', hours: '3' });
++  const [logHours, setLogHours] = useState<Record<string, string>>({});
++  const [matchForm, setMatchForm] = useState({ volunteerId: '', program: '', skill: '', schedule: '' });
++  const [matchResult, setMatchResult] = useState<Any | null>(null);
++  const [receiptResult, setReceiptResult] = useState<Any | null>(null);
++  const [annualForm, setAnnualForm] = useState({ donorId: '', year: String(new Date().getFullYear()) });
++  const [importText, setImportText] = useState('');
++  const [confirmDelete, setConfirmDelete] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const b = await run('givingtree-board');
++      setBoard(b);
++      return b;
++    } catch (e) {
++      const msg = e instanceof Error ? e.message : '';
++      if (/guest|sign up|sign in/i.test(msg)) {
++        const empty = {
++          viewer: { signedIn: false }, basisNote: '',
++          counts: { campaigns: 0, campaignsActive: 0, campaignRaised: 0, campaignDonations: 0, anonymousCampaignGifts: 0, donors: 0, primarySegments: {}, donorGiftTotal: 0, donorGifts: 0, pages: 0, pagesDraft: 0, pagesPublished: 0, pageRaised: 0, pledges: 0, pledgesActive: 0, pledgeMonthlyValue: 0, volunteers: 0, volunteerHours: 0, shiftsScheduled: 0, shiftsCompleted: 0, grants: 0, grantsOverdue: 0, grantsDueSoon: 0, events: 0, eventRaised: 0, teams: 0, receiptsReady: 0, receiptsIssued: 0, thankyouPending: 0, thankyouAcknowledged: 0, commsSent: 0, commsNotSent: 0 },
++          retention: { rate: null, retained: 0, priorTotal: 0, currentTotal: 0, period: null },
++          campaigns: [], donors: [], pages: [], pledges: [], volunteers: [], volunteerRoles: [], grants: [], events: [], receiptQueue: [],
++        };
++        setBoard(empty);
++        return empty;
++      }
++      throw e;
++    }
++  }, []);
++
++  useEffect(() => {
++    load().catch((e) => setError(e instanceof Error ? e.message : 'Giving tree could not be opened'));
++  }, [load]);
++
++  const act = useCallback(async (action: string, input: Any, okNotice: string,
++    errorMapper?: (message: string) => string) => {
++    setBusy(true); setError('');
++    try {
++      const r = await run(action, input);
++      if (r?.board) setBoard(r.board); else await load();
++      if (okNotice || r?.note) setNotice(r?.note || okNotice);
++      return r;
++    } catch (e) {
++      const message = e instanceof Error ? e.message : `${action} refused`;
++      setError(errorMapper ? errorMapper(message) : message);
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const confirmOrArm = (key: string, runDelete: () => void) => {
++    if (confirmDelete !== key) {
++      setConfirmDelete(key);
++      setNotice('Delete armed — click Confirm delete to remove this record. Nothing deleted yet.');
++      return;
++    }
++    setConfirmDelete('');
++    runDelete();
++  };
++
++  const counts = board?.counts ?? {};
++  const campaigns: Any[] = board?.campaigns ?? [];
++  const donors: Any[] = board?.donors ?? [];
++  const pages: Any[] = board?.pages ?? [];
++  const grants: Any[] = board?.grants ?? [];
++  const volunteers: Any[] = board?.volunteers ?? [];
++  const events: Any[] = board?.events ?? [];
++  const campaign = campaigns.find((c) => c.id === campaignId) ?? campaigns[0] ?? null;
++  const donor = donors.find((d) => d.id === donorId) ?? donors[0] ?? null;
++  const page = pages.find((p) => p.id === pageId) ?? pages[0] ?? null;
++  const grant = grants.find((g) => g.id === grantId) ?? grants[0] ?? null;
++  const filteredCampaigns = campaigns.filter((c) => !campaignSearch
++    || c.name.toLowerCase().includes(campaignSearch.toLowerCase()));
++  const shownCampaigns = filteredCampaigns.slice(0, 5);
++  const filteredDonors = donors.filter((d) => !donorSearch
++    || `${d.name} ${d.email} ${d.primarySegment}`.toLowerCase().includes(donorSearch.toLowerCase()));
++  const shownDonors = filteredDonors.slice(0, 8);
++  const filteredVolunteers = volunteers.filter((v) => !volunteerSearch
++    || `${v.name} ${(v.skills || []).join(' ')}`.toLowerCase().includes(volunteerSearch.toLowerCase()));
++  const segmentSum = SEGMENTS.reduce((n, [key]) => n + (counts.primarySegments?.[key] ?? 0), 0);
++
++  if (!board) {
++    return (
++      <section aria-label="Nonprofit Giving Tree" className="rounded-2xl border border-[#E0D3B8] bg-[#FBF7EA] p-6 text-[#2E2418]">
++        <p role="status" className="font-serif text-xl font-bold">Growing the giving tree…</p>
++        {error ? (
++          <>
++            <p role="alert" className="mt-2 text-sm font-bold text-[#8A4B12]">{error}</p>
++            <button type="button" className={`${primaryCls} mt-4`}
++              onClick={() => { setError(''); load().catch((e) => setError(e instanceof Error ? e.message : 'Giving tree could not be opened')); }}>
++              Retry
++            </button>
++          </>
++        ) : null}
++      </section>
++    );
++  }
++  const signedIn = board.viewer?.signedIn !== false;
++  const retention = board.retention ?? {};
++
++  return (
++    <section aria-label="Nonprofit Giving Tree" className="min-w-0 overflow-x-clip rounded-2xl border border-[#E0D3B8] bg-[#FBF7EA] p-4 text-[#2E2418] sm:p-5 [&_h3]:font-serif">
++      <nav aria-label="Nonprofit rooms" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-[#E0D3B8] pb-2">
++        {ROOMS.map((r) => (
++          <button key={r} type="button" onClick={() => setRoom(r)} aria-current={room === r ? 'page' : undefined}
++            className={`min-h-11 rounded-full px-4 font-serif text-[16px] ${room === r ? 'bg-[#E4EFDB] font-bold text-[#35512B]' : 'text-[#5C4A32] hover:bg-[#F3E8D2]'}`}>
++            {r}
++          </button>
++        ))}
++        <span className="ml-auto font-mono text-[12.5px] text-[#7A6A4F]">
++          {counts.campaignsActive ?? 0} active campaign{(counts.campaignsActive ?? 0) === 1 ? '' : 's'} · {counts.donors ?? 0} donor{(counts.donors ?? 0) === 1 ? '' : 's'} · {counts.receiptsReady ?? 0} receipt{(counts.receiptsReady ?? 0) === 1 ? '' : 's'} ready
++        </span>
++      </nav>
++      <p className="mt-3 rounded-lg border border-[#E8D9B8] bg-[#FFF6DF] px-4 py-2.5 text-[14px] font-bold text-[#6B4A12]">
++        Payments are not open yet — this is a record of giving, no money moves here.
++      </p>
++      {!signedIn ? (
++        <p className="mt-3 rounded-lg bg-[#E4EFDB] px-4 py-3 text-[14px]">Sign in to open your giving tree. Nothing is shown for a guest — no sample campaigns or donors are invented.</p>
++      ) : null}
++      {notice ? <p role="status" className="mt-3 rounded-lg bg-[#E4EFDB] px-4 py-2.5 text-[14px] font-bold text-[#35512B]">{notice}</p> : null}
++      {error ? <p role="alert" className="mt-3 rounded-lg bg-[#FBE3C8] px-4 py-2.5 text-[14px] font-bold text-[#8A4B12]">{error}</p> : null}
++
++      {room === 'Campaigns' && (
++        <>
++          <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[320px_minmax(0,1fr)_340px]">
++            <div className="space-y-4">
++              <div className={cardCls}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="text-[19px] font-bold">Campaigns</h3>
++                  <span className={chipCls}>{counts.campaignsActive ?? 0} active</span>
++                </div>
++                <label className={`${labelCls} mt-3`} htmlFor="gt-campaign-search">Search campaigns</label>
++                <input id="gt-campaign-search" aria-label="Search campaigns" className={inputCls}
++                  value={campaignSearch} onChange={(e) => setCampaignSearch(e.target.value)} placeholder="Search to narrow" />
++                <div className="mt-3 space-y-3">
++                  {shownCampaigns.map((c) => (
++                    <button key={c.id} type="button" onClick={() => setCampaignId(c.id)}
++                      className={`min-h-11 w-full rounded-lg border p-3 text-left ${campaign?.id === c.id ? 'border-[#7A5A38] bg-[#F3E8D2]' : 'border-[#E0D3B8] bg-[#FFFDF6]'}`}>
++                      <span className="flex flex-wrap justify-between gap-2">
++                        <span className="font-serif text-[15.5px] font-bold">{c.name}</span>
++                        <span className="font-mono text-[12px]">{c.progressPct}%</span>
++                      </span>
++                      <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-[#E8DCC2]" role="img" aria-label={`${c.name} ${c.progressPct}% of goal`}>
++                        <span className="block h-full bg-[#5E8F4C]" style={{ width: `${Math.min(100, c.progressPct)}%` }} />
++                      </span>
++                      <span className="mt-1 block text-[12.5px] text-[#7A6A4F]">
++                        {money(c.raised)} of {money(c.goal)} recorded · {c.donorCount} donation(s)
++                        {c.deadline ? ` · ends ${c.deadline}` : ''} · {c.status}
++                        {c.status === 'active' && c.deadline && (new Date(c.deadline).getTime() - Date.now()) / 86400000 <= 14 && (new Date(c.deadline).getTime() - Date.now()) >= 0 ? ' · ending soon' : ''}
++                      </span>
++                    </button>
++                  ))}
++                  {filteredCampaigns.length === 0 ? (
++                    <p className="text-[13.5px] text-[#7A6A4F]">No campaigns yet. Plant the first branch below — the tree stays a sapling until a donation is recorded.</p>
++                  ) : null}
++                  {filteredCampaigns.length > shownCampaigns.length ? (
++                    <p className="text-[13px] font-bold text-[#7A6A4F]">+{filteredCampaigns.length - shownCampaigns.length} more campaign(s) — search to narrow ({shownCampaigns.length} of {filteredCampaigns.length} shown)</p>
++                  ) : null}
++                </div>
++                <p className="mt-3 border-t border-dashed border-[#E0D3B8] pt-2 text-[12.5px] text-[#7A6A4F]">
++                  Campaign basis: {money(counts.campaignRaised)} across {counts.campaignDonations ?? 0} recorded donation(s),
++                  including {counts.anonymousCampaignGifts ?? 0} anonymous. Donor, page and event totals are separate bases below — never summed.
++                </p>
++              </div>
++              <div className={cardCls}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="text-[18px] font-bold">Donors</h3>
++                  <span className={chipCls}>{counts.donors ?? 0} total</span>
++                </div>
++                <dl className="mt-3 space-y-1.5 text-[14px]">
++                  {SEGMENTS.map(([key, label]) => (
++                    <div key={key} className="flex items-baseline justify-between gap-3">
++                      <dt>{label}</dt>
++                      <dd className="font-mono font-bold">{counts.primarySegments?.[key] ?? 0}</dd>
++                    </div>
++                  ))}
++                </dl>
++                <p className="mt-2 text-[12.5px] text-[#7A6A4F]">
++                  Primary segments sum to {segmentSum} of {counts.donors ?? 0} donors (one primary segment each;
++                  overlapping tags live on each donor record). Anonymous campaign gifts ({counts.anonymousCampaignGifts ?? 0}) are not donor records.
++                </p>
++                <div className="mt-3 rounded-lg bg-[#E4EFDB] p-3 text-[13.5px]">
++                  {retention.rate == null ? (
++                    <p><span className="font-bold">Retention:</span> no prior-year donor basis yet — no rate claimed.
++                      Analysis is based on recorded donor gifts only.</p>
++                  ) : (
++                    <p><span className="font-bold">Retention: {retention.rate}%</span> — {retention.retained} of {retention.priorTotal} prior-year
++                      donors gave again ({retention.period}, recorded donor gifts).</p>
++                  )}
++                  <button type="button" className={`${btnCls} mt-2`} onClick={() => setRoom('Donors')}>Open donors</button>
++                </div>
++              </div>
++            </div>
++
++            <div className="overflow-hidden rounded-xl border border-[#D8E4C8] bg-[#EAF3E2]">
++              <div className="flex flex-wrap items-start justify-between gap-2 p-4 pb-0">
++                <div>
++                  <h3 className="text-[20px] font-bold text-[#35512B]">Giving Tree — overview</h3>
++                  <p className="text-[13px] text-[#5C6B4F]">Each branch is a campaign. Leaves are confirmed donations, in aggregate.</p>
++                </div>
++                <span className="rounded-full bg-[#FFFDF6]/85 px-3 py-1.5 text-[12px] font-bold text-[#35512B]">Tree updated from recorded donations</span>
++              </div>
++              <div className="relative">
++                <TreeCanopy campaigns={campaigns} donationCount={counts.campaignDonations ?? 0} />
++                <div className="absolute right-3 top-3 max-w-[240px] rounded-lg bg-[#FFFDF6]/95 p-3 text-[13px] font-bold text-[#35512B] shadow">
++                  A leaf appears only when a donation is confirmed — nothing grows on a typed number.
++                </div>
++                <div className="absolute inset-x-3 bottom-3 hidden gap-2 md:grid md:grid-cols-2">
++                  {campaigns.slice(0, 4).map((c) => (
++                    <button key={c.id} type="button" onClick={() => setCampaignId(c.id)}
++                      className="min-h-11 rounded-lg bg-[#FFFDF6]/95 p-3 text-left shadow">
++                      <span className="block font-serif text-[15px] font-bold">{c.name}</span>
++                      <span className="block text-[12.5px] text-[#7A6A4F]">{money(c.raised)} of {money(c.goal)} · {c.progressPct}%{c.deadline ? ` · ends ${c.deadline}` : ''} · {c.status}</span>
++                    </button>
++                  ))}
++                </div>
++              </div>
++              <div className="grid gap-2 p-3 md:hidden">
++                {campaigns.slice(0, 4).map((c) => (
++                  <p key={c.id} className="rounded-lg bg-[#FFFDF6] p-3 text-[13.5px]">
++                    <span className="font-serif font-bold">{c.name}</span> — {money(c.raised)} of {money(c.goal)} · {c.progressPct}% · {c.status}
++                  </p>
++                ))}
++              </div>
++              <p className="px-4 pb-4 text-[12.5px] text-[#5C6B4F]">
++                Canopy density follows {counts.campaignDonations ?? 0} recorded campaign donation(s) in aggregate —
++                leaves shown in aggregate, not per person, and no donor is named on the tree.
++                {campaigns.length > 4 ? ` Branch tags show 4 of ${campaigns.length} campaigns; search the list to narrow.` : ''}
++              </p>
++            </div>
++
++            <div className="space-y-4">
++              <div className={cardCls}>
++                <h3 className="text-[18px] font-bold">Giving page designer</h3>
++                {page ? (
++                  <>
++                    <div className="mt-3 rounded-xl border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                      <p className="font-serif text-[16px] font-bold">{page.title}</p>
++                      <p className="mt-1 line-clamp-3 text-[13px] text-[#7A6A4F]">{page.story || 'No story written yet.'}</p>
++                      <div className="mt-2 flex flex-wrap gap-1.5">
++                        {(page.suggestedAmounts || []).map((a: number) => (
++                          <span key={a} className="rounded-md border border-[#CDBFA3] bg-[#FFFDF6] px-2.5 py-1 font-mono text-[12.5px]">{money(a)}</span>
++                        ))}
++                      </div>
++                      <button type="button" disabled className="mt-3 min-h-11 w-full rounded-md bg-[#CDBFA3] px-4 py-2 text-[14px] font-bold text-[#5C4A32]">
++                        Give (preview — payments not open)
++                      </button>
++                      <p className="mt-1 text-center text-[12px] text-[#7A6A4F]">Public page preview — not a checkout</p>
++                    </div>
++                    <p className="mt-3 text-[13.5px]">
++                      <span className={chipCls}>{page.published ? 'Published' : 'Draft — not published yet'}</span>{' '}
++                      {money(page.raised)} recorded on this page basis · {page.donorCount} donation(s)
++                    </p>
++                    <p className="mt-1 text-[12.5px] text-[#7A6A4F]">A draft changes nothing donors see. Publishing shares the page story and suggested amounts; it opens no payment rail.</p>
++                    {!page.published ? (
++                      <button type="button" className={`${primaryCls} mt-3 w-full`} disabled={busy}
++                        onClick={() => act('donation-page-update', { id: page.id, published: true },
++                          `Giving page "${page.title}" published at /give/${page.slug}. Payments are still not open — the page records giving received elsewhere.`)}>
++                        Publish giving page
++                      </button>
++                    ) : (
++                      <button type="button" className={`${btnCls} mt-3 w-full`} onClick={() => setRoom('Giving page')}>Open giving page</button>
++                    )}
++                  </>
++                ) : (
++                  <>
++                    <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No giving page yet. Draft one with a headline and suggested amounts — suggested amounts are org-configured records, never a checkout while money is off.</p>
++                    <button type="button" className={`${primaryCls} mt-3 w-full`} onClick={() => setRoom('Giving page')}>Draft giving page</button>
++                  </>
++                )}
++              </div>
++              <div className={cardCls}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="text-[18px] font-bold">Grants</h3>
++                  <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold text-[#35512B] underline" onClick={() => setRoom('Grants')}>View all</button>
++                </div>
++                {grants.slice(0, 3).map((g) => (
++                  <p key={g.id} className="mt-2 border-b border-dashed border-[#E0D3B8] pb-2 text-[13.5px]">
++                    <span className="font-bold">{g.funder || g.name}</span>
++                    <span className="block text-[#7A6A4F]">{g.name} · {g.status}{g.reportDue ? ` · report due ${g.reportDue}` : ''} · {dueWords(g.dueState)}</span>
++                  </p>
++                ))}
++                {grants.length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No grant records yet. Source research: ProPublica / IRS Form 990 in Grants.</p> : null}
++                <p className="mt-2 text-[12.5px] text-[#7A6A4F]">{counts.grantsOverdue ?? 0} overdue · {counts.grantsDueSoon ?? 0} due soon, from report dates on file.</p>
++              </div>
++              <div className={cardCls}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="text-[18px] font-bold">Volunteers</h3>
++                  <span className={chipCls}>{counts.volunteers ?? 0} signed up</span>
++                </div>
++                {(board.volunteerRoles ?? []).slice(0, 5).map((r: Any) => (
++                  <p key={r.role} className="mt-2 flex justify-between gap-3 border-b border-dashed border-[#E0D3B8] pb-1.5 text-[13.5px]">
++                    <span>{r.role}</span>
++                    <span className="font-mono text-[12.5px]">{r.loggedHours} hrs logged · {r.signups} signed up</span>
++                  </p>
++                ))}
++                {(board.volunteerRoles ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No shifts yet. Role rows derive from scheduled shifts; hours count only when logged.</p> : null}
++                <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Volunteers')}>Open volunteers</button>
++              </div>
++              <div className={cardCls}>
++                <div className="flex items-baseline justify-between gap-2">
++                  <h3 className="text-[18px] font-bold">Receipts &amp; thank-yous</h3>
++                  <span className={chipCls}>{counts.receiptsReady ?? 0} to issue</span>
++                </div>
++                {(board.receiptQueue ?? []).slice(0, 3).map((q: Any) => (
++                  <p key={q.giftId} className="mt-2 flex flex-wrap justify-between gap-2 border-b border-dashed border-[#E0D3B8] pb-1.5 text-[13.5px]">
++                    <span>{q.fund} — {money(q.amount)}</span>
++                    <span className={chipCls}>{q.receiptIssued ? 'Receipt issued' : 'Ready to issue'}</span>
++                  </p>
++                ))}
++                {(board.receiptQueue ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No donor gifts yet. Receipts generate only from recorded donations.</p> : null}
++                <p className="mt-2 text-[12.5px] text-[#7A6A4F]">
++                  {counts.receiptsReady ?? 0} ready + {counts.receiptsIssued ?? 0} issued = {counts.donorGifts ?? 0} donor gift(s) ·
++                  thank-yous {counts.thankyouPending ?? 0} pending + {counts.thankyouAcknowledged ?? 0} acknowledged.
++                </p>
++                <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Receipts')}>Review receipts</button>
++              </div>
++            </div>
++          </div>
++
++          <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-3">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Plant a campaign</h3>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Campaign name" className={inputCls} placeholder="Campaign name" value={campaignForm.name}
++                  onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })} />
++                <input aria-label="Campaign goal" className={inputCls} placeholder="Goal amount recorded ($)" inputMode="decimal" value={campaignForm.goal}
++                  onChange={(e) => setCampaignForm({ ...campaignForm, goal: e.target.value })} />
++                <label className={labelCls} htmlFor="gt-campaign-deadline">Campaign deadline</label>
++                <input id="gt-campaign-deadline" aria-label="Campaign deadline" type="date" className={inputCls} value={campaignForm.deadline}
++                  onChange={(e) => setCampaignForm({ ...campaignForm, deadline: e.target.value })} />
++                <button type="button" className={primaryCls} disabled={busy || !campaignForm.name.trim()} onClick={async () => {
++                  const r = await act('campaign-create', {
++                    name: campaignForm.name, goal: Number(campaignForm.goal) || 0,
++                    deadline: campaignForm.deadline || undefined,
++                  }, '');
++                  if (r?.campaign) {
++                    setCampaignId(r.campaign.id);
++                    setNotice(`Campaign "${campaignForm.name}" planted as a branch. It grows only when a donation is recorded.`);
++                    setCampaignForm({ name: '', goal: '', deadline: '' });
++                  }
++                }}>Plant campaign</button>
++              </div>
++              {campaign ? (
++                <div className="mt-5 border-t border-[#E0D3B8] pt-4">
++                  <h4 className="font-serif text-[16px] font-bold">Record a donation received elsewhere</h4>
++                  <p className="mt-1 text-[12.5px] text-[#7A6A4F]">For {campaign.name}. This records a confirmed gift; no payment is taken here.</p>
++                  <div className="mt-2 space-y-2">
++                    <input aria-label="Donation amount" className={inputCls} placeholder="Amount ($)" inputMode="decimal" value={donationForm.amount}
++                      onChange={(e) => setDonationForm({ ...donationForm, amount: e.target.value })} />
++                    <input aria-label="Donation donor name" className={inputCls} placeholder="Donor name (blank = Anonymous)" value={donationForm.donor}
++                      onChange={(e) => setDonationForm({ ...donationForm, donor: e.target.value })} />
++                    <label className="flex min-h-11 items-center gap-2 text-[13.5px] font-bold">
++                      <input type="checkbox" aria-label="Donation recurring" checked={donationForm.recurring}
++                        onChange={(e) => setDonationForm({ ...donationForm, recurring: e.target.checked })} />
++                      Recurring gift record
++                    </label>
++                    <button type="button" className={primaryCls} disabled={busy || !(Number(donationForm.amount) > 0)} onClick={async () => {
++                      const r = await act('donation-log', {
++                        campaignId: campaign.id, amount: Number(donationForm.amount),
++                        donor: donationForm.donor || undefined, recurring: donationForm.recurring,
++                      }, '');
++                      if (r) {
++                        setNotice(`Donation of ${money(donationForm.amount)} recorded for ${campaign.name} — a leaf appears from the confirmed record.`);
++                        setDonationForm({ amount: '', donor: '', recurring: false });
++                      }
++                    }}>Record confirmed donation</button>
++                  </div>
++                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
++                    <select aria-label={`Status for ${campaign.name}`} className={inputCls} value={campaign.status}
++                      onChange={(e) => act('campaign-update', { id: campaign.id, status: e.target.value },
++                        `Campaign "${campaign.name}" is now ${e.target.value}.`)}>
++                      {['active', 'paused', 'complete'].map((s) => <option key={s} value={s}>{s}</option>)}
++                    </select>
++                    <div className="flex gap-2">
++                      <input aria-label="Campaign goal update" className={inputCls} placeholder={`Goal ${money(campaign.goal)}`} inputMode="decimal"
++                        value={campaignGoal} onChange={(e) => setCampaignGoal(e.target.value)} />
++                      <button type="button" className={btnCls} disabled={busy || campaignGoal === ''}
++                        onClick={() => act('campaign-update', { id: campaign.id, goal: Number(campaignGoal) || 0 },
++                          `Campaign goal updated to ${money(campaignGoal)}. Progress recomputes from recorded donations.`)}>
++                        Set goal
++                      </button>
++                    </div>
++                  </div>
++                  <div className="mt-3 flex flex-wrap gap-2">
++                    <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                      const r = await act('campaignProgress', {
++                        goalAmount: campaign.goal, raisedAmount: campaign.raised,
++                        donorCount: campaign.donorCount, startDate: campaign.createdAt,
++                        endDate: campaign.deadline || undefined,
++                      }, '');
++                      if (r) setPace({ ...r, ageDays: (Date.now() - new Date(campaign.createdAt).getTime()) / 86400000, hasDeadline: Boolean(campaign.deadline) });
++                    }}>Pace bench</button>
++                    <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                      aria-label={`Delete campaign ${campaign.name}`}
++                      onClick={() => confirmOrArm(`campaign:${campaign.id}`, () => act('campaign-delete', { id: campaign.id },
++                        `Campaign "${campaign.name}" and its campaign-basis donation records deleted. Donor records stay.`))}>
++                      {confirmDelete === `campaign:${campaign.id}` ? 'Confirm delete campaign' : 'Delete campaign'}
++                    </button>
++                  </div>
++                  {pace ? (
++                    <p className="mt-2 text-[13px] text-[#7A6A4F]">
++                      Pace bench: {pace.percentComplete}% of goal.
++                      {pace.ageDays >= 1 && pace.hasDeadline
++                        ? <> {money(pace.dailyRate)}/day recorded pace · arithmetic projection {money(pace.projected)} if that pace continued to the deadline. A projection is arithmetic, not a promise.</>
++                        : <> Daily pace and projection need at least a full day of recorded campaign history{pace.hasDeadline ? '' : ' and a deadline'} before they mean anything — none is claimed yet.</>}
++                    </p>
++                  ) : null}
++                  {(campaign.donations || []).slice(-5).reverse().map((d: Any) => (
++                    <p key={d.id} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1 text-[13px]">
++                      {money(d.amount)} — {d.donor || 'Anonymous'}{d.recurring ? ' · recurring record' : ''}
++                      <span className="block font-mono text-[11.5px] text-[#7A6A4F]">{new Date(d.at).toLocaleString()}</span>
++                    </p>
++                  ))}
++                </div>
++              ) : null}
++            </div>
++
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Events &amp; peer-to-peer</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Team totals in aggregate — no leaderboard, no donor wall. Gifts record money received elsewhere; no tickets are sold here.</p>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Event name" className={inputCls} placeholder="Event name" value={eventForm.name}
++                  onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })} />
++                <div className="grid gap-2 sm:grid-cols-2">
++                  <input aria-label="Event date" type="date" className={inputCls} value={eventForm.date}
++                    onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })} />
++                  <input aria-label="Event goal" className={inputCls} placeholder="Goal ($)" inputMode="decimal" value={eventForm.goal}
++                    onChange={(e) => setEventForm({ ...eventForm, goal: e.target.value })} />
++                </div>
++                <button type="button" className={primaryCls} disabled={busy || !eventForm.name.trim()} onClick={async () => {
++                  const r = await act('event-create', {
++                    name: eventForm.name, date: eventForm.date || undefined,
++                    goal: Number(eventForm.goal) || 0, type: eventForm.type,
++                  }, '');
++                  if (r?.event) {
++                    setTeamForm({ ...teamForm, eventId: r.event.id });
++                    setTeamGift({ ...teamGift, eventId: r.event.id });
++                    setNotice(`Event "${eventForm.name}" filed. Teams raise in aggregate; no ranking is shown.`);
++                    setEventForm({ name: '', date: '', goal: '', type: 'fundraiser' });
++                  }
++                }}>File event</button>
++              </div>
++              {events.map((e) => (
++                <div key={e.id} className="mt-3 rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                  <p className="flex flex-wrap justify-between gap-2">
++                    <span className="font-serif font-bold">{e.name}</span>
++                    <span className="font-mono text-[12px]">{money(e.raised)} of {money(e.goal)} · {e.progressPct}%</span>
++                  </p>
++                  <p className="text-[12.5px] text-[#7A6A4F]">{e.date || 'No date'} · {e.teamCount} team(s) · {e.donorCount} recorded gift(s) · event basis</p>
++                  {(e.teams || []).map((t: Any) => (
++                    <p key={t.id} className="mt-1 text-[13px]">{t.teamName} ({t.captain}) — {money(t.raised)} of {money(t.personalGoal)} · {(t.donations || []).length} gift(s)</p>
++                  ))}
++                  <button type="button" className="mt-1 min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
++                    aria-label={`Delete event ${e.name}`}
++                    onClick={() => confirmOrArm(`event:${e.id}`, () => act('event-delete', { id: e.id }, `Event "${e.name}" deleted with its team records.`))}>
++                    {confirmDelete === `event:${e.id}` ? 'Confirm delete event' : 'Delete event'}
++                  </button>
++                </div>
++              ))}
++              {events.length ? (
++                <div className="mt-4 space-y-2 border-t border-[#E0D3B8] pt-3">
++                  <select aria-label="Team event" className={inputCls} value={teamForm.eventId || events[0].id}
++                    onChange={(e) => setTeamForm({ ...teamForm, eventId: e.target.value })}>
++                    {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
++                  </select>
++                  <input aria-label="Team captain" className={inputCls} placeholder="Team captain" value={teamForm.captain}
++                    onChange={(e) => setTeamForm({ ...teamForm, captain: e.target.value })} />
++                  <div className="grid gap-2 sm:grid-cols-2">
++                    <input aria-label="Team name" className={inputCls} placeholder="Team name" value={teamForm.teamName}
++                      onChange={(e) => setTeamForm({ ...teamForm, teamName: e.target.value })} />
++                    <input aria-label="Team personal goal" className={inputCls} placeholder="Team goal ($)" inputMode="decimal" value={teamForm.personalGoal}
++                      onChange={(e) => setTeamForm({ ...teamForm, personalGoal: e.target.value })} />
++                  </div>
++                  <button type="button" className={btnCls} disabled={busy || !teamForm.captain.trim()} onClick={async () => {
++                    const eventId = teamForm.eventId || events[0].id;
++                    const r = await act('p2p-team-create', {
++                      eventId, captain: teamForm.captain,
++                      teamName: teamForm.teamName || undefined,
++                      personalGoal: Number(teamForm.personalGoal) || undefined,
++                    }, '');
++                    if (r?.team) {
++                      setTeamGift({ ...teamGift, eventId, teamId: r.team.id });
++                      setNotice(`Team "${r.team.teamName}" filed under the event — aggregate totals only, no leaderboard.`);
++                      setTeamForm({ eventId, captain: '', teamName: '', personalGoal: '' });
++                    }
++                  }}>File team</button>
++                  <select aria-label="Team gift event" className={inputCls} value={teamGift.eventId || events[0].id}
++                    onChange={(e) => setTeamGift({ ...teamGift, eventId: e.target.value, teamId: '' })}>
++                    {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
++                  </select>
++                  <select aria-label="Team gift team" className={inputCls}
++                    value={teamGift.teamId || (events.find((e) => e.id === (teamGift.eventId || events[0].id))?.teams?.[0]?.id ?? '')}
++                    onChange={(e) => setTeamGift({ ...teamGift, teamId: e.target.value })}>
++                    {(events.find((e) => e.id === (teamGift.eventId || events[0].id))?.teams || []).map((t: Any) => (
++                      <option key={t.id} value={t.id}>{t.teamName}</option>
++                    ))}
++                  </select>
++                  <div className="grid gap-2 sm:grid-cols-2">
++                    <input aria-label="Team gift amount" className={inputCls} placeholder="Amount received ($)" inputMode="decimal" value={teamGift.amount}
++                      onChange={(e) => setTeamGift({ ...teamGift, amount: e.target.value })} />
++                    <input aria-label="Team gift donor" className={inputCls} placeholder="Donor (blank = Anonymous)" value={teamGift.donor}
++                      onChange={(e) => setTeamGift({ ...teamGift, donor: e.target.value })} />
++                  </div>
++                  <button type="button" className={primaryCls} disabled={busy || !(Number(teamGift.amount) > 0)} onClick={async () => {
++                    const eventId = teamGift.eventId || events[0].id;
++                    const teamId = teamGift.teamId
++                      || events.find((e) => e.id === eventId)?.teams?.[0]?.id;
++                    if (!teamId) { setError('File a team before recording a team gift.'); return; }
++                    const r = await act('p2p-donate', {
++                      eventId, teamId, amount: Number(teamGift.amount),
++                      donor: teamGift.donor || undefined,
++                    }, '');
++                    if (r) {
++                      setNotice(`Team gift of ${money(teamGift.amount)} recorded as received elsewhere. Event basis now ${money(r.eventRaised)}.`);
++                      setTeamGift({ ...teamGift, amount: '', donor: '' });
++                    }
++                  }}>Record team gift received</button>
++                </div>
++              ) : null}
++            </div>
++
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Giving tree file</h3>
++              <p className="mt-1 text-[13px] text-[#7A6A4F]">
++                Export carries campaigns, donors with contact details and comm log, pages, volunteers,
++                events and grants as recorded — keep the file private. Import dedupes by natural key.
++              </p>
++              <button type="button" className={`${primaryCls} mt-3`} disabled={busy} onClick={async () => {
++                const r = await act('givingtree-export', {}, '');
++                if (r?.content) { download(r.filename || 'givingtree.json', r.content); setNotice(r.note); }
++              }}>Export giving tree JSON</button>
++              <label className={`${labelCls} mt-4`} htmlFor="gt-import">Import giving tree JSON</label>
++              <textarea id="gt-import" aria-label="Import giving tree JSON" rows={5} className={`${inputCls} font-mono`}
++                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste a givingtree.json…" />
++              <button type="button" className={`${btnCls} mt-2`} disabled={busy || !importText.trim()} onClick={async () => {
++                const r = await act('givingtree-import', { content: importText }, '');
++                if (r) setImportText('');
++              }}>Import giving tree</button>
++              <div className="mt-5 border-t border-[#E0D3B8] pt-3 text-[13px] text-[#7A6A4F]">
++                <p><span className="font-bold text-[#2E2418]">Bases, kept apart:</span> campaign {money(counts.campaignRaised)} ·
++                  donor gifts {money(counts.donorGiftTotal)} · giving pages {money(counts.pageRaised)} ·
++                  events {money(counts.eventRaised)}. These may overlap and are never summed.</p>
++              </div>
++            </div>
++          </div>
++        </>
++      )}
++
++      {room === 'Donors' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[360px_minmax(0,1fr)]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Add a donor record</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Contact details stay in your account and travel only in your private export. No donor wall is published.</p>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Donor name" className={inputCls} placeholder="Donor name" value={donorForm.name}
++                  onChange={(e) => setDonorForm({ ...donorForm, name: e.target.value })} />
++                <input aria-label="Donor email" className={inputCls} placeholder="Email (for receipts/thank-yous you send)" value={donorForm.email}
++                  onChange={(e) => setDonorForm({ ...donorForm, email: e.target.value })} />
++                <div className="grid gap-2 sm:grid-cols-2">
++                  <input aria-label="Donor phone" className={inputCls} placeholder="Phone (optional)" value={donorForm.phone}
++                    onChange={(e) => setDonorForm({ ...donorForm, phone: e.target.value })} />
++                  <select aria-label="Donor type" className={inputCls} value={donorForm.type}
++                    onChange={(e) => setDonorForm({ ...donorForm, type: e.target.value })}>
++                    {['Individual', 'Foundation', 'Corporate', 'Community'].map((t) => <option key={t} value={t}>{t}</option>)}
++                  </select>
++                </div>
++                <textarea aria-label="Donor notes" rows={2} className={inputCls} placeholder="Notes (private)" value={donorForm.notes}
++                  onChange={(e) => setDonorForm({ ...donorForm, notes: e.target.value })} />
++                <button type="button" className={primaryCls} disabled={busy || !donorForm.name.trim()} onClick={async () => {
++                  const r = await act('donor-create', donorForm, '');
++                  if (r?.donor) {
++                    setDonorId(r.donor.id);
++                    setNotice(`Donor record filed for ${donorForm.name}. Segment starts as prospect until a gift is recorded.`);
++                    setDonorForm({ name: '', email: '', phone: '', type: 'Individual', notes: '' });
++                  }
++                }}>File donor</button>
++              </div>
++            </div>
++            <div className={cardCls}>
++              <div className="flex items-baseline justify-between gap-2">
++                <h3 className="text-[18px] font-bold">Donors</h3>
++                <span className={chipCls}>{counts.donors ?? 0} total</span>
++              </div>
++              <label className={`${labelCls} mt-3`} htmlFor="gt-donor-search">Search donors</label>
++              <input id="gt-donor-search" aria-label="Search donors" className={inputCls}
++                value={donorSearch} onChange={(e) => setDonorSearch(e.target.value)} placeholder="Search to narrow" />
++              <div className="mt-3 space-y-2">
++                {shownDonors.map((d) => (
++                  <button key={d.id} type="button" onClick={() => setDonorId(d.id)}
++                    className={`min-h-11 w-full rounded-lg border p-3 text-left ${donor?.id === d.id ? 'border-[#7A5A38] bg-[#F3E8D2]' : 'border-[#E0D3B8] bg-[#FFFDF6]'}`}>
++                    <span className="flex flex-wrap justify-between gap-2">
++                      <span className="font-serif font-bold">{d.label || d.name}</span>
++                      <span className="font-mono text-[12.5px]">{money(d.totalGiven)} · {d.giftCount} gift(s)</span>
++                    </span>
++                    <span className="block text-[12.5px] text-[#7A6A4F]">
++                      {SEGMENTS.find(([k]) => k === d.primarySegment)?.[1] || d.primarySegment}
++                      {(d.tags || []).length ? ` · tags: ${d.tags.join(', ')}` : ''}
++                      {d.lastGiftAt ? ` · last gift ${String(d.lastGiftAt).slice(0, 10)}` : ' · no gifts recorded'}
++                    </span>
++                  </button>
++                ))}
++                {filteredDonors.length === 0 ? <p className="text-[13.5px] text-[#7A6A4F]">No donor records match. Anonymous campaign gifts are counted on the tree, not as donor records.</p> : null}
++                {filteredDonors.length > shownDonors.length ? (
++                  <p className="text-[13px] font-bold text-[#7A6A4F]">+{filteredDonors.length - shownDonors.length} more donor(s) — search to narrow ({shownDonors.length} of {filteredDonors.length} shown)</p>
++                ) : null}
++              </div>
++              <div className="mt-4 border-t border-[#E0D3B8] pt-3">
++                <h4 className="font-serif text-[16px] font-bold">Retention bench</h4>
++                <p className="mt-1 text-[12.5px] text-[#7A6A4F]">From recorded donor gift dates only. No prior-year donors means no rate — never an invented 0%.</p>
++                <button type="button" className={`${btnCls} mt-2`} disabled={busy} onClick={async () => {
++                  const givingHistory = donors.flatMap((d) => (d.gifts || []).map((g: Any) => ({
++                    donorId: d.id, date: String(g.at).slice(0, 10),
++                  })));
++                  const r = await act('donorRetention', {
++                    givingHistory, year: new Date().getUTCFullYear(),
++                  }, '');
++                  if (r) setRetentionBench(r);
++                }}>Run retention bench</button>
++                {retentionBench ? (
++                  <p className="mt-2 text-[13.5px]">
++                    {retentionBench.priorTotal > 0
++                      ? <>Retention {retentionBench.retentionRate}% — {retentionBench.retained} of {retentionBench.priorTotal} prior-year donors gave again ({retentionBench.period}).</>
++                      : <>No prior-year donor basis in {retentionBench.period} — retention rate not claimed. Current-year donors: {retentionBench.currentTotal}.</>}
++                  </p>
++                ) : null}
++              </div>
++            </div>
++          </div>
++
++          {donor ? (
++            <div className={cardCls}>
++              <div className="flex flex-wrap items-baseline justify-between gap-2">
++                <h3 className="text-[21px] font-bold">{donor.name}</h3>
++                <span className="font-mono text-[12.5px] text-[#7A6A4F]">
++                  {money(donor.totalGiven)} recorded · {donor.giftCount} gift(s) · avg {money(donor.avgGift)}
++                </span>
++              </div>
++              <p className="mt-1 text-[13.5px] text-[#7A6A4F]">
++                {donor.type}{donor.email ? ` · ${donor.email}` : ' · no email on file'}
++                {donor.phone ? ` · ${donor.phone}` : ''}
++                {' · '}primary segment {SEGMENTS.find(([k]) => k === donor.primarySegment)?.[1] || donor.primarySegment}
++                {(donor.tags || []).length ? ` · tags ${donor.tags.join(', ')}` : ''}
++              </p>
++              {donor.notes ? <p className="mt-2 text-[14px]">{donor.notes}</p> : null}
++              <div className="mt-4 grid gap-4 lg:grid-cols-2">
++                <div className="rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                  <h4 className="font-serif text-[16px] font-bold">Record a gift received elsewhere</h4>
++                  <div className="mt-2 space-y-2">
++                    <input aria-label="Gift amount" className={inputCls} placeholder="Amount ($)" inputMode="decimal" value={giftForm.amount}
++                      onChange={(e) => setGiftForm({ ...giftForm, amount: e.target.value })} />
++                    <div className="grid gap-2 sm:grid-cols-2">
++                      <input aria-label="Gift fund" className={inputCls} placeholder="Fund" value={giftForm.fund}
++                        onChange={(e) => setGiftForm({ ...giftForm, fund: e.target.value })} />
++                      <select aria-label="Gift method" className={inputCls} value={giftForm.method}
++                        onChange={(e) => setGiftForm({ ...giftForm, method: e.target.value })}>
++                        {['check', 'cash', 'wire', 'money_order', 'other'].map((m) => <option key={m} value={m}>{m.replace('_', ' ')}</option>)}
++                      </select>
++                    </div>
++                    <select aria-label="Gift campaign" className={inputCls} value={giftForm.campaign}
++                      onChange={(e) => setGiftForm({ ...giftForm, campaign: e.target.value })}>
++                      <option value="">No campaign link</option>
++                      {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
++                    </select>
++                    <label className={labelCls} htmlFor="gt-gift-date">Gift date</label>
++                    <input id="gt-gift-date" aria-label="Gift date" type="date" className={inputCls} value={giftForm.date}
++                      onChange={(e) => setGiftForm({ ...giftForm, date: e.target.value })} />
++                    <button type="button" className={primaryCls} disabled={busy || !(Number(giftForm.amount) > 0)} onClick={async () => {
++                      const r = await act('donor-gift-log', {
++                        donorId: donor.id, amount: Number(giftForm.amount), fund: giftForm.fund,
++                        method: giftForm.method, campaign: giftForm.campaign || undefined,
++                        date: giftForm.date || undefined,
++                      }, '');
++                      if (r) {
++                        setNotice(`Gift of ${money(giftForm.amount)} recorded for ${donor.name}${giftForm.campaign ? ' and linked to the campaign basis' : ''}. Receipt and thank-you queue updated.`);
++                        setGiftForm({ amount: '', fund: 'General', method: 'check', campaign: '', date: '' });
++                      }
++                    }}>Record confirmed gift</button>
++                  </div>
++                  <h4 className="mt-5 font-serif text-[16px] font-bold">Giving history</h4>
++                  {(donor.gifts || []).slice().reverse().map((g: Any) => (
++                    <p key={g.id} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1 text-[13.5px]">
++                      {money(g.amount)} · {g.fund} · {g.method} · {String(g.at).slice(0, 10)}
++                      <span className="block text-[12px] text-[#7A6A4F]">
++                        receipt {g.receiptIssued ? 'issued' : 'ready to issue'} · thank-you {g.ackSent ? 'acknowledged' : 'pending'}
++                      </span>
++                    </p>
++                  ))}
++                  {(donor.gifts || []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No gifts recorded for this donor yet.</p> : null}
++                </div>
++                <div className="space-y-4">
++                  <div className="rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                    <h4 className="font-serif text-[16px] font-bold">Recurring pledge record</h4>
++                    <p className="mt-1 text-[12.5px] text-[#7A6A4F]">A pledge is a record, not a charge. Installments record offline payments already received; card/processor methods are refused.</p>
++                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
++                      <input aria-label="Pledge amount" className={inputCls} placeholder="Amount ($)" inputMode="decimal" value={pledgeForm.amount}
++                        onChange={(e) => setPledgeForm({ ...pledgeForm, amount: e.target.value })} />
++                      <select aria-label="Pledge frequency" className={inputCls} value={pledgeForm.frequency}
++                        onChange={(e) => setPledgeForm({ ...pledgeForm, frequency: e.target.value })}>
++                        {['weekly', 'monthly', 'quarterly', 'annual'].map((f) => <option key={f} value={f}>{f}</option>)}
++                      </select>
++                      <input aria-label="Pledge fund" className={inputCls} placeholder="Fund" value={pledgeForm.fund}
++                        onChange={(e) => setPledgeForm({ ...pledgeForm, fund: e.target.value })} />
++                    </div>
++                    <button type="button" className={`${primaryCls} mt-2`} disabled={busy || !(Number(pledgeForm.amount) > 0)} onClick={async () => {
++                      const r = await act('pledge-create', {
++                        donorId: donor.id, amount: Number(pledgeForm.amount),
++                        frequency: pledgeForm.frequency, fund: pledgeForm.fund,
++                      }, '');
++                      if (r) {
++                        setNotice(`Pledge record filed: ${money(pledgeForm.amount)} ${pledgeForm.frequency} for ${donor.name}. Nothing will be charged from here.`);
++                        setPledgeForm({ amount: '', frequency: 'monthly', fund: 'General' });
++                      }
++                    }}>File pledge record</button>
++                    {(donor.pledges || []).map((p: Any) => (
++                      <div key={p.id} className="mt-3 border-t border-dashed border-[#E0D3B8] pt-2 text-[13.5px]">
++                        <p><span className="font-bold">{money(p.amount)} {p.frequency}</span> · {p.fund} · {p.status}
++                          {' · '}{p.payments} installment(s) recorded · {money(p.paid)} received
++                          {p.nextDue ? ` · next due ${String(p.nextDue).slice(0, 10)}` : ''}</p>
++                        <div className="mt-1 flex flex-wrap gap-1">
++                          {p.status === 'active' ? (
++                            <>
++                              <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
++                                aria-label={`Record offline installment for ${donor.name}`}
++                                onClick={() => act('pledge-charge', { donorId: donor.id, pledgeId: p.id, method: 'check' },
++                                  'Offline installment recorded manually as already received. No charge was made here.')}>
++                                Record check installment received
++                              </button>
++                              <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
++                                aria-label={`Pause pledge for ${donor.name}`}
++                                onClick={() => act('pledge-update', { donorId: donor.id, pledgeId: p.id, status: 'paused' }, 'Pledge record paused.')}>
++                                Pause
++                              </button>
++                            </>
++                          ) : p.status === 'paused' ? (
++                            <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
++                              aria-label={`Resume pledge for ${donor.name}`}
++                              onClick={() => act('pledge-update', { donorId: donor.id, pledgeId: p.id, status: 'active' }, 'Pledge record active again.')}>
++                              Resume
++                            </button>
++                          ) : null}
++                          {p.status !== 'cancelled' ? (
++                            <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
++                              aria-label={`Cancel pledge for ${donor.name}`}
++                              onClick={() => act('pledge-cancel', { donorId: donor.id, pledgeId: p.id }, 'Pledge record cancelled. Past recorded installments stay.')}>
++                              Cancel pledge
++                            </button>
++                          ) : null}
++                        </div>
++                      </div>
++                    ))}
++                  </div>
++                  <div className="rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                    <h4 className="font-serif text-[16px] font-bold">Donor message</h4>
++                    <p className="mt-1 text-[12.5px] text-[#7A6A4F]">
++                      Compose previews without sending. Send uses your linked Gmail only;
++                      without an email or linked Gmail the log says not sent with the reason.{' '}
++                      <Link className="font-bold underline" href="/lenses/integrations">Connect Gmail in the Integrations lens</Link> if it is not linked yet.
++                    </p>
++                    <div className="mt-2 space-y-2">
++                      <select aria-label="Message kind" className={inputCls} value={commForm.kind}
++                        onChange={(e) => setCommForm({ ...commForm, kind: e.target.value })}>
++                        <option value="thank_you">Thank-you</option>
++                        <option value="appeal">Appeal</option>
++                        <option value="receipt">Receipt note</option>
++                        <option value="custom">Custom</option>
++                      </select>
++                      {commForm.kind === 'appeal' ? (
++                        <input aria-label="Appeal cause" className={inputCls} placeholder="Cause" value={commForm.cause}
++                          onChange={(e) => setCommForm({ ...commForm, cause: e.target.value })} />
++                      ) : null}
++                      {commForm.kind === 'custom' ? (
++                        <>
++                          <input aria-label="Message subject" className={inputCls} placeholder="Subject (required)" value={commForm.subject}
++                            onChange={(e) => setCommForm({ ...commForm, subject: e.target.value })} />
++                          <textarea aria-label="Message body" rows={3} className={inputCls} placeholder="Body (required)" value={commForm.body}
++                            onChange={(e) => setCommForm({ ...commForm, body: e.target.value })} />
++                        </>
++                      ) : null}
++                      <div className="flex flex-wrap gap-2">
++                        <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                          const r = await act('comm-compose', { donorId: donor.id, ...commForm }, '');
++                          if (r) setCommPreview(r);
++                        }}>Preview message</button>
++                        <button type="button" className={primaryCls} disabled={busy} onClick={async () => {
++                          const r = await act('comm-send', { donorId: donor.id, ...commForm }, '');
++                          if (r) {
++                            setNotice(r.status === 'sent'
++                              ? `Message sent to ${donor.name} through your linked Gmail and logged.`
++                              : `Message not sent — ${commReason(r.reason)}. The attempt is logged; nothing is claimed delivered.`);
++                          }
++                        }}>Send via linked Gmail</button>
++                      </div>
++                      {commPreview ? (
++                        <div className="rounded-lg border border-[#E0D3B8] bg-[#FFFDF6] p-3 text-[13.5px]">
++                          <p className="font-bold">{commPreview.subject}</p>
++                          <p className="mt-1 whitespace-pre-wrap">{commPreview.body}</p>
++                          <p className="mt-1 text-[12px] text-[#7A6A4F]">Preview only — nothing sent.</p>
++                        </div>
++                      ) : null}
++                    </div>
++                    <h4 className="mt-4 font-serif text-[16px] font-bold">Communication log</h4>
++                    {(donor.comms || []).slice().reverse().slice(0, 6).map((c: Any) => (
++                      <p key={c.id} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1 text-[13px]">
++                        {c.kind.replace('_', ' ')} — {c.status === 'sent' ? 'sent' : `not sent (${commReason(c.reason)})`}
++                        <span className="block text-[#7A6A4F]">{c.subject} · {new Date(c.attemptedAt).toLocaleString()}</span>
++                      </p>
++                    ))}
++                    {(donor.comms || []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No messages logged for this donor.</p> : null}
++                  </div>
++                  <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                    aria-label={`Delete donor ${donor.name}`}
++                    onClick={() => confirmOrArm(`donor:${donor.id}`, () => act('donor-delete', { id: donor.id },
++                      `Donor record for ${donor.name} deleted; their linked campaign donations leave campaign totals too.`))}>
++                    {confirmDelete === `donor:${donor.id}` ? 'Confirm delete donor record' : 'Delete donor record'}
++                  </button>
++                </div>
++              </div>
++            </div>
++          ) : (
++            <div className={cardCls}><p className="text-[14px] text-[#7A6A4F]">No donor selected. File a donor record and their gifts, pledges and message log live here.</p></div>
++          )}
++        </div>
++      )}
++
++      {room === 'Giving page' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[380px_minmax(0,1fr)]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Draft a giving page</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Headline, story and suggested amounts only. No card fields, checkout or payment logos — payments are not open.</p>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Giving page headline" className={inputCls} placeholder="Headline" value={pageForm.title}
++                  onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} />
++                <textarea aria-label="Giving page story" rows={4} className={inputCls} placeholder="Story donors will read" value={pageForm.story}
++                  onChange={(e) => setPageForm({ ...pageForm, story: e.target.value })} />
++                <input aria-label="Giving page goal" className={inputCls} placeholder="Goal amount recorded ($)" inputMode="decimal" value={pageForm.goal}
++                  onChange={(e) => setPageForm({ ...pageForm, goal: e.target.value })} />
++                <input aria-label="Suggested amounts" className={inputCls} placeholder="Suggested amounts, comma separated" value={pageForm.suggestedAmounts}
++                  onChange={(e) => setPageForm({ ...pageForm, suggestedAmounts: e.target.value })} />
++                <button type="button" className={primaryCls} disabled={busy || !pageForm.title.trim()} onClick={async () => {
++                  const suggestedAmounts = pageForm.suggestedAmounts.split(',').map((x) => Number(x.trim())).filter((n) => n > 0);
++                  const r = await act('donation-page-create', {
++                    title: pageForm.title, story: pageForm.story,
++                    goal: Number(pageForm.goal) || 0, suggestedAmounts,
++                  }, '');
++                  if (r?.page) {
++                    setPageId(r.page.id);
++                    setNotice(`Giving page draft filed at /give/${r.page.slug}. Draft — not published yet; a draft changes nothing donors see.`);
++                    setPageForm({ title: '', story: '', goal: '', suggestedAmounts: '10, 25, 50, 100' });
++                  }
++                }}>File draft page</button>
++              </div>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Pages <span className="font-mono text-[13px]">{counts.pagesDraft ?? 0} draft · {counts.pagesPublished ?? 0} published</span></h3>
++              {pages.map((p) => (
++                <button key={p.id} type="button" onClick={() => setPageId(p.id)}
++                  className={`mt-2 min-h-11 w-full rounded-lg border p-3 text-left ${page?.id === p.id ? 'border-[#7A5A38] bg-[#F3E8D2]' : 'border-[#E0D3B8] bg-[#FFFDF6]'}`}>
++                  <span className="block font-serif font-bold">{p.title}</span>
++                  <span className="block text-[12.5px] text-[#7A6A4F]">
++                    /give/{p.slug} · {p.published ? 'Published' : 'Draft'} · {money(p.raised)} recorded · {p.donorCount} donation(s)
++                  </span>
++                </button>
++              ))}
++              {pages.length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No giving pages yet.</p> : null}
++            </div>
++          </div>
++          {page ? (
++            <div className="grid min-w-0 gap-4 [&>*]:min-w-0 lg:grid-cols-[340px_minmax(0,1fr)]">
++              <div className={cardCls}>
++                <h3 className="text-[18px] font-bold">Phone preview</h3>
++                <div className="mx-auto mt-3 max-w-[300px] rounded-[24px] border border-[#CDBFA3] bg-[#FBF7EA] p-4 shadow">
++                  <p className="text-center font-serif text-[13px] font-bold text-[#35512B]">The Giving Tree</p>
++                  <div className="mt-3 rounded-lg bg-[#DCEBCB] px-3 py-6 text-center font-serif text-[15px] font-bold text-[#35512B]">
++                    Leaves grow from confirmed donations
++                  </div>
++                  <p className="mt-3 font-serif text-[18px] font-bold leading-snug">{page.title}</p>
++                  <p className="mt-1 text-[13px] text-[#7A6A4F]">{page.story || 'No story written yet.'}</p>
++                  <div className="mt-3 flex flex-wrap gap-1.5">
++                    {(page.suggestedAmounts || []).map((a: number) => (
++                      <span key={a} className="rounded-md border border-[#CDBFA3] bg-[#FFFDF6] px-2.5 py-1.5 font-mono text-[13px]">{money(a)}</span>
++                    ))}
++                  </div>
++                  <button type="button" disabled className="mt-3 min-h-11 w-full rounded-md bg-[#CDBFA3] px-4 py-2 text-[14px] font-bold text-[#5C4A32]">
++                    Give (preview — payments not open)
++                  </button>
++                  <p className="mt-1 text-center text-[12px] text-[#7A6A4F]">
++                    {page.published ? `Published at /give/${page.slug} — story only, no checkout` : 'Draft — not published yet'}
++                  </p>
++                </div>
++                <p className="mt-3 text-[13px] text-[#7A6A4F]">
++                  Page basis: {money(page.raised)} of {money(page.goal)} · {page.progressPct}% · {page.donorCount} recorded donation(s).
++                  Suggested amounts are org-configured; selecting one charges nothing.
++                </p>
++              </div>
++              <div className={cardCls}>
++                <div className="flex flex-wrap items-baseline justify-between gap-2">
++                  <h3 className="text-[20px] font-bold">{page.title}</h3>
++                  <span className={chipCls}>{page.published ? 'Published' : 'Draft — not published yet'}</span>
++                </div>
++                <p className="mt-1 font-mono text-[12.5px] text-[#7A6A4F]">/give/{page.slug}</p>
++                <div className="mt-3 space-y-2">
++                  <input aria-label="Edit giving page headline" className={inputCls} defaultValue={page.title} key={`title-${page.id}-${page.title}`}
++                    onBlur={(e) => { if (e.target.value.trim() && e.target.value !== page.title) act('donation-page-update', { id: page.id, title: e.target.value }, 'Headline updated.'); }} />
++                  <textarea aria-label="Edit giving page story" rows={4} className={inputCls} defaultValue={page.story} key={`story-${page.id}-${page.story}`}
++                    onBlur={(e) => { if (e.target.value !== page.story) act('donation-page-update', { id: page.id, story: e.target.value }, 'Story updated.'); }} />
++                  <div className="grid gap-2 sm:grid-cols-2">
++                    <input aria-label="Edit giving page goal" className={inputCls} placeholder={`Goal ${money(page.goal)}`} inputMode="decimal"
++                      onBlur={(e) => { if (e.target.value !== '') act('donation-page-update', { id: page.id, goal: Number(e.target.value) || 0 }, 'Page goal updated; progress recomputes from recorded page donations.'); }} />
++                    <input aria-label="Edit suggested amounts" className={inputCls} defaultValue={(page.suggestedAmounts || []).join(', ')} key={`amts-${page.id}-${(page.suggestedAmounts || []).join(',')}`}
++                      onBlur={(e) => {
++                        const suggestedAmounts = e.target.value.split(',').map((x) => Number(x.trim())).filter((n) => n > 0);
++                        if (suggestedAmounts.length) act('donation-page-update', { id: page.id, suggestedAmounts }, 'Suggested amounts updated — still no checkout.');
++                      }} />
++                  </div>
++                </div>
++                <div className="mt-4 flex flex-wrap gap-2">
++                  {!page.published ? (
++                    <button type="button" className={primaryCls} disabled={busy}
++                      onClick={() => act('donation-page-update', { id: page.id, published: true },
++                        `Giving page published at /give/${page.slug}. Payments are still not open.`)}>
++                      Publish giving page
++                    </button>
++                  ) : (
++                    <button type="button" className={btnCls} disabled={busy}
++                      onClick={() => act('donation-page-update', { id: page.id, published: false },
++                        'Giving page unpublished back to draft. Recorded page donations stay on the page basis.')}>
++                      Unpublish to draft
++                    </button>
++                  )}
++                  <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                    try {
++                      const r = await run('donation-page-public', { slug: page.slug });
++                      setPublicCheck(r);
++                      setNotice('Public page check returned the published story with no donor identities and online payments off.');
++                    } catch (e) {
++                      setPublicCheck(null);
++                      setError(e instanceof Error ? e.message : 'Public page not available');
++                    }
++                  }}>Check public page</button>
++                  <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                    aria-label={`Delete giving page ${page.title}`}
++                    onClick={() => confirmOrArm(`page:${page.id}`, () => act('donation-page-delete', { id: page.id }, `Giving page "${page.title}" deleted with its page-basis records.`))}>
++                    {confirmDelete === `page:${page.id}` ? 'Confirm delete page' : 'Delete page'}
++                  </button>
++                </div>
++                {publicCheck ? (
++                  <p className="mt-3 rounded-lg bg-[#E4EFDB] p-3 text-[13.5px]">
++                    Public view: {publicCheck.page.title} · {money(publicCheck.page.raised)} recorded · {publicCheck.page.donorCount} donation(s) ·
++                    accepts online payments: {publicCheck.acceptsOnlinePayments ? 'yes' : 'no'} · no donor names in the public payload.
++                  </p>
++                ) : null}
++                <div className="mt-5 border-t border-[#E0D3B8] pt-4">
++                  <h4 className="font-serif text-[16px] font-bold">Record a page gift received elsewhere</h4>
++                  <p className="mt-1 text-[12.5px] text-[#7A6A4F]">
++                    {page.published
++                      ? 'For a confirmed gift that arrived outside Concord. Recording it grows the page basis; no payment is taken here.'
++                      : 'Publish the page first — an unpublished page refuses gift records, so a draft can never look live.'}
++                  </p>
++                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
++                    <input aria-label="Page gift amount" className={inputCls} placeholder="Amount received ($)" inputMode="decimal" value={pageGift.amount}
++                      onChange={(e) => setPageGift({ ...pageGift, amount: e.target.value })} />
++                    <input aria-label="Page gift donor" className={inputCls} placeholder="Donor (blank = Anonymous)" value={pageGift.donor}
++                      onChange={(e) => setPageGift({ ...pageGift, donor: e.target.value })} />
++                  </div>
++                  <label className="mt-1 flex min-h-11 items-center gap-2 text-[13.5px] font-bold">
++                    <input type="checkbox" aria-label="Page gift recurring" checked={pageGift.recurring}
++                      onChange={(e) => setPageGift({ ...pageGift, recurring: e.target.checked })} />
++                    Recurring gift record
++                  </label>
++                  <button type="button" className={primaryCls} disabled={busy || !(Number(pageGift.amount) > 0)} onClick={async () => {
++                    const r = await act('donation-page-give', {
++                      pageId: page.id, amount: Number(pageGift.amount),
++                      donor: pageGift.donor || undefined, recurring: pageGift.recurring,
++                    }, '');
++                    if (r) {
++                      setNotice(`Page gift of ${money(pageGift.amount)} recorded as received elsewhere. Page basis now ${money(r.raised)} (${r.progressPct}%).`);
++                      setPageGift({ amount: '', donor: '', recurring: false });
++                    }
++                  }}>Record page gift received</button>
++                  {(page.donations || []).slice(-5).reverse().map((d: Any) => (
++                    <p key={d.id} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1 text-[13px]">
++                      {money(d.amount)} — {d.donor || 'Anonymous'}{d.recurring ? ' · recurring record' : ''}
++                      <span className="block font-mono text-[11.5px] text-[#7A6A4F]">{new Date(d.at).toLocaleString()} · organiser record, not shown publicly by name</span>
++                    </p>
++                  ))}
++                </div>
++              </div>
++            </div>
++          ) : (
++            <div className={cardCls}><p className="text-[14px] text-[#7A6A4F]">No giving page selected. Draft one and its phone preview, publish state and page-basis records live here.</p></div>
++          )}
++        </div>
++      )}
++
++      {room === 'Grants' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[380px_minmax(0,1fr)]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">File a grant record</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Prospect to closed, with report date, deliverables and metrics. The amount is a recorded figure — no money moves here and nothing is submitted to a funder.</p>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Grant name" className={inputCls} placeholder="Grant name" value={grantForm.name}
++                  onChange={(e) => setGrantForm({ ...grantForm, name: e.target.value })} />
++                <input aria-label="Grant funder" className={inputCls} placeholder="Funder" value={grantForm.funder}
++                  onChange={(e) => setGrantForm({ ...grantForm, funder: e.target.value })} />
++                <div className="grid gap-2 sm:grid-cols-2">
++                  <input aria-label="Grant amount recorded" className={inputCls} placeholder="Amount recorded ($)" inputMode="decimal" value={grantForm.amount}
++                    onChange={(e) => setGrantForm({ ...grantForm, amount: e.target.value })} />
++                  <select aria-label="Grant status" className={inputCls} value={grantForm.status}
++                    onChange={(e) => setGrantForm({ ...grantForm, status: e.target.value })}>
++                    {['prospect', 'applied', 'awarded', 'reporting', 'closed'].map((s) => <option key={s} value={s}>{s}</option>)}
++                  </select>
++                </div>
++                <label className={labelCls} htmlFor="gt-grant-due">Grant report due</label>
++                <input id="gt-grant-due" aria-label="Grant report due" type="date" className={inputCls} value={grantForm.reportDue}
++                  onChange={(e) => setGrantForm({ ...grantForm, reportDue: e.target.value })} />
++                <textarea aria-label="Grant deliverables" rows={3} className={inputCls} placeholder="Deliverables, one per line" value={grantForm.deliverables}
++                  onChange={(e) => setGrantForm({ ...grantForm, deliverables: e.target.value })} />
++                <textarea aria-label="Grant metrics" rows={2} className={inputCls} placeholder="Metrics, one per line: name | target | actual" value={grantForm.metrics}
++                  onChange={(e) => setGrantForm({ ...grantForm, metrics: e.target.value })} />
++                <button type="button" className={primaryCls} disabled={busy || !grantForm.name.trim()} onClick={async () => {
++                  const deliverables = grantForm.deliverables.split('\n').map((x) => x.trim()).filter(Boolean)
++                    .map((label) => ({ label, status: 'pending' }));
++                  const metrics = grantForm.metrics.split('\n').map((x) => x.trim()).filter(Boolean).map((line) => {
++                    const [name, target, actual] = line.split('|').map((x) => x.trim());
++                    return { name, target: Number(target) || 0, actual: Number(actual) || 0 };
++                  }).filter((m) => m.name);
++                  const r = await act('givingtree-grant-create', {
++                    name: grantForm.name, funder: grantForm.funder,
++                    amount: Number(grantForm.amount) || 0, status: grantForm.status,
++                    reportDue: grantForm.reportDue || undefined, deliverables, metrics,
++                  }, '');
++                  if (r?.grant) {
++                    setGrantId(r.grant.id);
++                    setGrantForm({ name: '', funder: '', amount: '', status: 'prospect', reportDue: '', deliverables: '', metrics: '', notes: '' });
++                  }
++                }}>File grant record</button>
++              </div>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Grants <span className="font-mono text-[13px]">{counts.grantsOverdue ?? 0} overdue · {counts.grantsDueSoon ?? 0} due soon</span></h3>
++              {grants.map((g) => (
++                <button key={g.id} type="button" onClick={() => setGrantId(g.id)}
++                  className={`mt-2 min-h-11 w-full rounded-lg border p-3 text-left ${grant?.id === g.id ? 'border-[#7A5A38] bg-[#F3E8D2]' : 'border-[#E0D3B8] bg-[#FFFDF6]'}`}>
++                  <span className="block font-serif font-bold">{g.name}</span>
++                  <span className="block text-[12.5px] text-[#7A6A4F]">
++                    {g.funder || 'No funder named'} · {g.status} · {money(g.amount)} recorded
++                    {g.reportDue ? ` · report due ${g.reportDue}` : ''} · {dueWords(g.dueState)}
++                    {g.daysRemaining != null && g.dueState !== 'closed' ? ` (${g.daysRemaining} day(s))` : ''}
++                  </span>
++                </button>
++              ))}
++              {grants.length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No grant records yet.</p> : null}
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Nonprofit research</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Source: ProPublica Nonprofit Explorer / IRS Form 990. Results are sourced records; a failed lookup says so plainly and invents nothing.</p>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Search nonprofit organisations" className={inputCls} placeholder="Organisation name (3+ characters)" value={orgSearch.query}
++                  onChange={(e) => setOrgSearch({ ...orgSearch, query: e.target.value })} />
++                <input aria-label="Search nonprofit state" className={inputCls} placeholder="State code (optional, e.g. NY)" value={orgSearch.state}
++                  onChange={(e) => setOrgSearch({ ...orgSearch, state: e.target.value })} />
++                <button type="button" className={btnCls} disabled={busy || orgSearch.query.trim().length < 3} onClick={async () => {
++                  const r = await act('search-orgs', { query: orgSearch.query, state: orgSearch.state || undefined }, '', plainExternal);
++                  if (r) setOrgResults(r);
++                }}>Search ProPublica</button>
++                {orgResults ? (
++                  <div className="text-[13.5px]">
++                    <p className="font-bold">{orgResults.totalResults} sourced result(s) for “{orgResults.query}”</p>
++                    {(orgResults.orgs || []).slice(0, 8).map((o: Any) => (
++                      <p key={o.ein} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1">
++                        {o.name} <span className="text-[#7A6A4F]">· EIN {o.ein}{o.city ? ` · ${o.city}` : ''}{o.state ? `, ${o.state}` : ''}{o.nteeCode ? ` · NTEE ${o.nteeCode}` : ''}</span>
++                      </p>
++                    ))}
++                    {(orgResults.orgs || []).length === 0 ? <p className="mt-1 text-[#7A6A4F]">No organisations match in ProPublica — an empty sourced result, not an outage.</p> : null}
++                    <p className="mt-1 text-[12px] text-[#7A6A4F]">Source: ProPublica Nonprofit Explorer / IRS Form 990.</p>
++                  </div>
++                ) : null}
++                <input aria-label="Lookup EIN" className={inputCls} placeholder="9-digit EIN" inputMode="numeric" value={ein}
++                  onChange={(e) => setEin(e.target.value)} />
++                <button type="button" className={btnCls} disabled={busy || ein.replace(/\D/g, '').length !== 9} onClick={async () => {
++                  const r = await act('lookup-org-by-ein', { ein }, '', plainExternal);
++                  if (r) setEinResult(r);
++                }}>Look up EIN</button>
++                {einResult ? (
++                  <div className="text-[13.5px]">
++                    <p className="font-serif text-[16px] font-bold">{einResult.name}</p>
++                    <p className="text-[#7A6A4F]">
++                      EIN {einResult.ein} · {einResult.taxExemptStatus}
++                      {einResult.nteeCode ? ` · NTEE ${einResult.nteeCode}` : ''}
++                      {einResult.address?.city ? ` · ${einResult.address.city}, ${einResult.address.state}` : ''}
++                    </p>
++                    {(einResult.filings || []).slice(0, 4).map((f: Any) => (
++                      <p key={f.taxPeriod} className="mt-1 border-b border-dashed border-[#E0D3B8] pb-1">
++                        {f.year}: revenue {money(f.totalRevenue)} · expenses {money(f.totalExpenses)} · assets {money(f.totalAssets)}
++                      </p>
++                    ))}
++                    <p className="mt-1 text-[12px] text-[#7A6A4F]">Source: ProPublica Nonprofit Explorer / IRS Form 990 filings. Figures are as filed, not audited here.</p>
++                  </div>
++                ) : null}
++              </div>
++            </div>
++          </div>
++          {grant ? (
++            <div className={cardCls}>
++              <div className="flex flex-wrap items-baseline justify-between gap-2">
++                <h3 className="text-[21px] font-bold">{grant.name}</h3>
++                <span className={chipCls}>{dueWords(grant.dueState)}</span>
++              </div>
++              <p className="mt-1 text-[13.5px] text-[#7A6A4F]">
++                {grant.funder || 'No funder named'} · {money(grant.amount)} recorded grant figure · {grant.status}
++                {grant.reportDue ? ` · report due ${grant.reportDue}` : ' · no report date'}
++                {grant.daysRemaining != null && grant.dueState !== 'closed' ? ` · ${grant.daysRemaining} day(s) remaining` : ''}
++              </p>
++              <div className="mt-3 grid gap-2 sm:grid-cols-2">
++                <select aria-label={`Status for grant ${grant.name}`} className={inputCls} value={grant.status}
++                  onChange={(e) => act('givingtree-grant-update', { id: grant.id, status: e.target.value },
++                    `Grant "${grant.name}" is now ${e.target.value}.`)}>
++                  {['prospect', 'applied', 'awarded', 'reporting', 'closed'].map((s) => <option key={s} value={s}>{s}</option>)}
++                </select>
++                <input aria-label={`Report due for grant ${grant.name}`} type="date" className={inputCls}
++                  defaultValue={grant.reportDue || ''} key={`due-${grant.id}-${grant.reportDue || ''}`}
++                  onBlur={(e) => { if (e.target.value !== (grant.reportDue || '')) act('givingtree-grant-update', { id: grant.id, reportDue: e.target.value || null }, 'Report due date updated; due state recomputes from the date on file.'); }} />
++              </div>
++              <h4 className="mt-5 font-serif text-[17px] font-bold">Deliverables <span className="font-mono text-[13px]">{grant.completedDeliverables}/{grant.totalDeliverables} · {grant.deliverableProgress}%</span></h4>
++              {(grant.deliverables || []).map((d: Any, i: number) => (
++                <label key={`${d.label || d.name}-${i}`} className="mt-1 flex min-h-11 items-center gap-2 border-b border-dashed border-[#E0D3B8] text-[14px]">
++                  <input type="checkbox" aria-label={`Deliverable ${d.label || d.name}`}
++                    key={`${grant.id}-${d.label || d.name}-${d.status}`}
++                    defaultChecked={d.status === 'completed'}
++                    onChange={async (e) => {
++                      const deliverables = (grant.deliverables || []).map((x: Any, j: number) =>
++                        j === i ? { ...x, status: e.target.checked ? 'completed' : 'pending' } : x);
++                      const r = await act('givingtree-grant-update', { id: grant.id, deliverables },
++                        `Deliverable "${d.label || d.name}" marked ${e.target.checked ? 'completed' : 'pending'} on the grant record.`);
++                      if (!r) load().catch(() => {});
++                    }} />
++                  <span className={d.status === 'completed' ? 'line-through opacity-70' : ''}>{d.label || d.name}</span>
++                  <span className="ml-auto text-[12px] font-bold text-[#7A6A4F]">{d.status}</span>
++                </label>
++              ))}
++              {(grant.deliverables || []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No deliverables on this grant record.</p> : null}
++              <h4 className="mt-5 font-serif text-[17px] font-bold">Metrics</h4>
++              {(grant.metrics || []).map((m: Any) => (
++                <p key={m.name} className="mt-1.5 border-b border-dashed border-[#E0D3B8] pb-1 text-[14px]">
++                  {m.name} — <span className="font-mono">{m.actual} of {m.target}</span>
++                  <span className="text-[#7A6A4F]"> {Number(m.actual) >= Number(m.target) ? '· target met on record' : '· below target on record'}</span>
++                </p>
++              ))}
++              {(grant.metrics || []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No metrics on this grant record.</p> : null}
++              <div className="mt-5 flex flex-wrap gap-2">
++                <button type="button" className={primaryCls} disabled={busy || !grant.reportDue} onClick={async () => {
++                  const r = await act('givingtree-calendar', { kind: 'grant', id: grant.id }, '');
++                  if (r) setNotice(r.confirmed
++                    ? `Calendar reminder confirmed for grant report "${grant.name}"${r.deduped ? ' — already on Calendar, deduped' : ''}.`
++                    : (r.note || 'Calendar reminder was not confirmed; the grant record stands.'));
++                }}>Add report reminder to Calendar</button>
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const r = await act('grantReporting', {
++                    funder: grant.funder, amount: grant.amount,
++                    deliverables: grant.deliverables, impactMetrics: grant.metrics,
++                  }, '');
++                  if (r) setGrantBench(r);
++                }}>Reporting bench</button>
++                <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                  aria-label={`Delete grant ${grant.name}`}
++                  onClick={() => confirmOrArm(`grant:${grant.id}`, () => act('givingtree-grant-delete', { id: grant.id }, `Grant record "${grant.name}" deleted.`))}>
++                  {confirmDelete === `grant:${grant.id}` ? 'Confirm delete grant' : 'Delete grant'}
++                </button>
++              </div>
++              {grantBench ? (
++                <p className="mt-3 rounded-lg bg-[#E4EFDB] p-3 text-[13.5px]">
++                  Reporting bench: {grantBench.completedDeliverables} of {grantBench.totalDeliverables} deliverables
++                  ({grantBench.deliverableProgress}%) · {(grantBench.impactSummary || []).map((m: Any) =>
++                    `${m.name} ${m.actual}/${m.target}${m.achieved ? ' met' : ''}`).join(' · ') || 'no metrics'}.
++                  Computed from this grant record only; nothing submitted.
++                </p>
++              ) : null}
++            </div>
++          ) : (
++            <div className={cardCls}><p className="text-[14px] text-[#7A6A4F]">No grant selected. File a grant record and its report date, deliverables, metrics and Calendar reminder live here.</p></div>
++          )}
++        </div>
++      )}
++
++      {room === 'Volunteers' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[380px_minmax(0,1fr)]">
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Sign up a volunteer</h3>
++              <div className="mt-2 space-y-2">
++                <input aria-label="Volunteer name" className={inputCls} placeholder="Volunteer name" value={volForm.name}
++                  onChange={(e) => setVolForm({ ...volForm, name: e.target.value })} />
++                <input aria-label="Volunteer email" className={inputCls} placeholder="Email (optional, private)" value={volForm.email}
++                  onChange={(e) => setVolForm({ ...volForm, email: e.target.value })} />
++                <input aria-label="Volunteer skills" className={inputCls} placeholder="Skills, comma separated" value={volForm.skills}
++                  onChange={(e) => setVolForm({ ...volForm, skills: e.target.value })} />
++                <input aria-label="Volunteer availability" className={inputCls} placeholder="Availability (e.g. Sat mornings)" value={volForm.availability}
++                  onChange={(e) => setVolForm({ ...volForm, availability: e.target.value })} />
++                <button type="button" className={primaryCls} disabled={busy || !volForm.name.trim()} onClick={async () => {
++                  const r = await act('volunteer-signup', volForm, '');
++                  if (r?.volunteer) {
++                    setShiftForm({ ...shiftForm, volunteerId: r.volunteer.id });
++                    setMatchForm({ ...matchForm, volunteerId: r.volunteer.id });
++                    setNotice(`Volunteer ${volForm.name} signed up. Hours count only when logged after a shift.`);
++                    setVolForm({ name: '', email: '', skills: '', availability: '' });
++                  }
++                }}>Sign up volunteer</button>
++              </div>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">By role</h3>
++              {(board.volunteerRoles ?? []).map((r: Any) => (
++                <p key={r.role} className="mt-2 flex flex-wrap justify-between gap-2 border-b border-dashed border-[#E0D3B8] pb-1.5 text-[14px]">
++                  <span>{r.role}</span>
++                  <span className="font-mono text-[12.5px]">{r.signups} signed up · {r.shifts} shift(s) · {r.loggedHours} hrs logged</span>
++                </p>
++              ))}
++              {(board.volunteerRoles ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">No shifts yet, so no role rows. Role sign-ups count distinct volunteers with a shift in that role.</p> : null}
++              <p className="mt-3 text-[13px] text-[#7A6A4F]">
++                {counts.volunteers ?? 0} volunteer(s) · {counts.volunteerHours ?? 0} logged hour(s) ·
++                {' '}{counts.shiftsScheduled ?? 0} scheduled + {counts.shiftsCompleted ?? 0} completed shift(s).
++                Hours are time given, never cash raised.
++              </p>
++              <label className={`${labelCls} mt-3`} htmlFor="gt-vol-search">Search volunteers</label>
++              <input id="gt-vol-search" aria-label="Search volunteers" className={inputCls}
++                value={volunteerSearch} onChange={(e) => setVolunteerSearch(e.target.value)} placeholder="Search to narrow" />
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Match bench</h3>
++              <p className="mt-1 text-[12.5px] text-[#7A6A4F]">Checks a volunteer&apos;s recorded skills and availability against one stated program need. A match score is arithmetic on those inputs, not a placement.</p>
++              <div className="mt-2 space-y-2">
++                <select aria-label="Match volunteer" className={inputCls} value={matchForm.volunteerId || volunteers[0]?.id || ''}
++                  onChange={(e) => setMatchForm({ ...matchForm, volunteerId: e.target.value })}>
++                  {volunteers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
++                </select>
++                <input aria-label="Match program" className={inputCls} placeholder="Program" value={matchForm.program}
++                  onChange={(e) => setMatchForm({ ...matchForm, program: e.target.value })} />
++                <input aria-label="Match required skill" className={inputCls} placeholder="Required skill" value={matchForm.skill}
++                  onChange={(e) => setMatchForm({ ...matchForm, skill: e.target.value })} />
++                <input aria-label="Match schedule" className={inputCls} placeholder="Schedule (must match availability text)" value={matchForm.schedule}
++                  onChange={(e) => setMatchForm({ ...matchForm, schedule: e.target.value })} />
++                <button type="button" className={btnCls} disabled={busy || !volunteers.length || !matchForm.skill.trim()} onClick={async () => {
++                  const v = volunteers.find((x) => x.id === (matchForm.volunteerId || volunteers[0]?.id));
++                  if (!v) return;
++                  const r = await act('volunteerMatch', {
++                    skills: v.skills || [],
++                    availability: v.availability ? [v.availability] : [],
++                    programNeeds: [{ program: matchForm.program || 'Program', skill: matchForm.skill, schedule: matchForm.schedule || undefined }],
++                  }, '');
++                  if (r) setMatchResult({ ...r, volunteer: v.name });
++                }}>Run match bench</button>
++                {matchResult ? (
++                  <p className="rounded-lg bg-[#E4EFDB] p-3 text-[13.5px]">
++                    {matchResult.volunteer}: match score {matchResult.matchScore}% — {(matchResult.matches || []).map((m: Any) =>
++                      `${m.program} needs ${m.requiredSkill}: skill ${m.matched ? 'matched' : 'not on record'}, availability ${m.availabilityMatch ? 'matched' : 'differs'}`).join('; ')}.
++                  </p>
++                ) : null}
++              </div>
++            </div>
++          </div>
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Schedule a shift</h3>
++              <div className="mt-2 grid gap-2 sm:grid-cols-2">
++                <select aria-label="Shift volunteer" className={inputCls} value={shiftForm.volunteerId || volunteers[0]?.id || ''}
++                  onChange={(e) => setShiftForm({ ...shiftForm, volunteerId: e.target.value })}>
++                  {volunteers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
++                </select>
++                <input aria-label="Shift role" className={inputCls} placeholder="Role" value={shiftForm.role}
++                  onChange={(e) => setShiftForm({ ...shiftForm, role: e.target.value })} />
++                <input aria-label="Shift date" type="date" className={inputCls} value={shiftForm.date}
++                  onChange={(e) => setShiftForm({ ...shiftForm, date: e.target.value })} />
++                <div className="grid grid-cols-3 gap-2">
++                  <input aria-label="Shift start time" type="time" className={inputCls} value={shiftForm.startTime}
++                    onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
++                  <input aria-label="Shift end time" type="time" className={inputCls} value={shiftForm.endTime}
++                    onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
++                  <input aria-label="Shift scheduled hours" className={inputCls} placeholder="Hrs" inputMode="decimal" value={shiftForm.hours}
++                    onChange={(e) => setShiftForm({ ...shiftForm, hours: e.target.value })} />
++                </div>
++              </div>
++              <button type="button" className={`${primaryCls} mt-3`} disabled={busy || !volunteers.length || !shiftForm.role.trim()} onClick={async () => {
++                const volunteerId = shiftForm.volunteerId || volunteers[0]?.id;
++                const r = await act('shift-schedule', {
++                  volunteerId, role: shiftForm.role, date: shiftForm.date || undefined,
++                  startTime: shiftForm.startTime, endTime: shiftForm.endTime,
++                  hours: Number(shiftForm.hours) || 0,
++                }, '');
++                if (r?.shift) {
++                  setNotice(`Shift scheduled: ${r.shift.role} on ${r.shift.date} for ${r.volunteer}. Scheduled hours are not logged hours.`);
++                  setShiftForm({ ...shiftForm, role: '', date: '' });
++                }
++              }}>Schedule shift</button>
++            </div>
++            {filteredVolunteers.map((v) => (
++              <div key={v.id} className={cardCls}>
++                <div className="flex flex-wrap items-baseline justify-between gap-2">
++                  <h3 className="text-[18px] font-bold">{v.name}</h3>
++                  <span className="font-mono text-[12.5px] text-[#7A6A4F]">{v.totalHours} hr(s) logged · {(v.shifts || []).length} shift(s)</span>
++                </div>
++                <p className="mt-1 text-[13px] text-[#7A6A4F]">
++                  {(v.skills || []).length ? `Skills: ${v.skills.join(', ')}` : 'No skills recorded'}
++                  {v.availability ? ` · Availability: ${v.availability}` : ''}
++                </p>
++                {(v.shifts || []).map((sh: Any) => (
++                  <div key={sh.id} className="mt-2 rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-3">
++                    <p className="flex flex-wrap justify-between gap-2 text-[14px]">
++                      <span><span className="font-bold">{sh.role}</span> · {sh.date}{sh.startTime ? ` ${sh.startTime}` : ''}{sh.endTime ? `–${sh.endTime}` : ''}</span>
++                      <span className={chipCls}>{sh.status}</span>
++                    </p>
++                    <p className="mt-1 text-[12.5px] text-[#7A6A4F]">{sh.scheduledHours} hr(s) scheduled · {sh.loggedHours} hr(s) logged</p>
++                    <div className="mt-2 flex flex-wrap items-center gap-2">
++                      <input aria-label={`Hours to log for ${v.name} ${sh.role}`} className={`${inputCls} max-w-[130px]`}
++                        placeholder="Hours" inputMode="decimal" value={logHours[sh.id] ?? ''}
++                        onChange={(e) => setLogHours({ ...logHours, [sh.id]: e.target.value })} />
++                      <button type="button" className={btnCls} disabled={busy || !(Number(logHours[sh.id]) > 0)} onClick={async () => {
++                        const hrs = Number(logHours[sh.id]);
++                        const r = await act('shift-log-hours', { volunteerId: v.id, shiftId: sh.id, hours: hrs }, '');
++                        if (r) {
++                          setNotice(`${hrs} hour(s) logged for ${v.name}; total ${r.totalHours} hour(s). Time given, not cash.`);
++                          setLogHours({ ...logHours, [sh.id]: '' });
++                        }
++                      }}>Log hours</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const r = await act('givingtree-calendar', { kind: 'shift', id: sh.id }, '');
++                        if (r) setNotice(r.confirmed
++                          ? `Calendar reminder confirmed for ${v.name}'s ${sh.role} shift${r.deduped ? ' — already on Calendar, deduped' : ''}.`
++                          : (r.note || 'Calendar reminder was not confirmed; the shift record stands.'));
++                      }}>Add shift to Calendar</button>
++                    </div>
++                  </div>
++                ))}
++                {(v.shifts || []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#7A6A4F]">Signed up, no shifts scheduled yet.</p> : null}
++                <button type="button" className="mt-2 min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
++                  aria-label={`Delete volunteer ${v.name}`}
++                  onClick={() => confirmOrArm(`volunteer:${v.id}`, () => act('volunteer-delete', { id: v.id }, `Volunteer record for ${v.name} deleted with their shifts and logged hours.`))}>
++                  {confirmDelete === `volunteer:${v.id}` ? 'Confirm delete volunteer' : 'Delete volunteer'}
++                </button>
++              </div>
++            ))}
++            {filteredVolunteers.length === 0 ? (
++              <div className={cardCls}><p className="text-[14px] text-[#7A6A4F]">No volunteers match. Sign one up and schedule a shift — hours appear only when logged.</p></div>
++            ) : null}
++          </div>
++        </div>
++      )}
++
++      {room === 'Receipts' && (
++        <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1fr)_380px]">
++          <div className={cardCls}>
++            <h3 className="text-[19px] font-bold">Receipts &amp; thank-yous queue</h3>
++            <p className="mt-1 text-[13px] text-[#7A6A4F]">
++              Receipts generate only from recorded donor donations and make no representation about tax treatment.
++              Thank-you acknowledgement flips only when a message is accepted by your linked Gmail.
++            </p>
++            <div className="mt-3 grid gap-2 text-center sm:grid-cols-4">
++              <p className="rounded-lg bg-[#E4EFDB] p-3"><span className="block font-serif text-[22px] font-bold">{counts.receiptsReady ?? 0}</span>ready to issue</p>
++              <p className="rounded-lg bg-[#FBF7EA] p-3"><span className="block font-serif text-[22px] font-bold">{counts.receiptsIssued ?? 0}</span>receipts issued</p>
++              <p className="rounded-lg bg-[#FFF6DF] p-3"><span className="block font-serif text-[22px] font-bold">{counts.thankyouPending ?? 0}</span>thank-yous pending</p>
++              <p className="rounded-lg bg-[#FBF7EA] p-3"><span className="block font-serif text-[22px] font-bold">{counts.thankyouAcknowledged ?? 0}</span>acknowledged</p>
++            </div>
++            <p className="mt-2 text-[12.5px] font-bold text-[#7A6A4F]">
++              {counts.receiptsReady ?? 0} ready + {counts.receiptsIssued ?? 0} issued = {counts.donorGifts ?? 0} donor gift(s) ·
++              {' '}{counts.thankyouPending ?? 0} pending + {counts.thankyouAcknowledged ?? 0} acknowledged = {counts.donorGifts ?? 0}.
++              Messages logged: {counts.commsSent ?? 0} sent, {counts.commsNotSent ?? 0} not sent.
++            </p>
++            <div className="mt-3">
++              {(board.receiptQueue ?? []).map((q: Any) => (
++                <div key={q.giftId} className="flex flex-wrap items-center gap-2 border-b border-dashed border-[#E0D3B8] py-2.5">
++                  <p className="min-w-[220px] flex-1 text-[14px]">
++                    <span className="font-bold">{q.donorName}</span> — {money(q.amount)} · {q.fund} · {q.method}
++                    <span className="block text-[12.5px] text-[#7A6A4F]">
++                      {String(q.at).slice(0, 10)} · receipt {q.receiptIssued ? 'issued' : 'ready to issue'} ·
++                      thank-you {q.ackSent ? 'acknowledged' : 'pending'}
++                    </span>
++                  </p>
++                  <button type="button" className={q.receiptIssued ? btnCls : primaryCls} disabled={busy}
++                    aria-label={`Generate receipt for ${q.donorName} ${money(q.amount)}`}
++                    onClick={async () => {
++                      const r = await act('receipt-generate', { donorId: q.donorId, giftId: q.giftId }, '');
++                      if (r?.receipt) {
++                        setReceiptResult(r.receipt);
++                        download(`receipt-${r.receipt.receiptNo}.json`, JSON.stringify(r.receipt, null, 2));
++                        setNotice(`Receipt ${r.receipt.receiptNo} issued from the recorded gift and downloaded. It makes no tax-treatment claim.`);
++                      }
++                    }}>
++                    {q.receiptIssued ? 'Re-download receipt' : 'Issue receipt'}
++                  </button>
++                </div>
++              ))}
++              {(board.receiptQueue ?? []).length === 0 ? (
++                <p className="text-[13.5px] text-[#7A6A4F]">No donor gifts yet, so the queue is honestly empty. Record a confirmed gift in Donors and it appears here.</p>
++              ) : null}
++              {(counts.donorGifts ?? 0) > (board.receiptQueue ?? []).length ? (
++                <p className="mt-2 text-[13px] font-bold text-[#7A6A4F]">Showing {(board.receiptQueue ?? []).length} most recent of {counts.donorGifts} donor gift(s).</p>
++              ) : null}
++            </div>
++            {receiptResult ? (
++              <div className="mt-4 rounded-lg border border-[#E0D3B8] bg-[#FBF7EA] p-4 text-[14px]">
++                <p className="font-serif text-[17px] font-bold">Receipt {receiptResult.receiptNo}</p>
++                <p className="mt-1">{receiptResult.donorName} — {money(receiptResult.amount)} · {receiptResult.fund} · {receiptResult.method} · {String(receiptResult.giftDate).slice(0, 10)}</p>
++                <p className="mt-1 text-[#7A6A4F]">{receiptResult.statement}</p>
++              </div>
++            ) : null}
++          </div>
++          <div className="space-y-4">
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Thank-you sweep</h3>
++              <p className="mt-1 text-[13px] text-[#7A6A4F]">
++                Emails each donor with unacknowledged gifts from your linked Gmail.
++                Without an email or linked Gmail, each attempt logs not sent with its reason and acknowledgement stays pending.{' '}
++                <Link className="font-bold underline" href="/lenses/integrations">Connect Gmail in the Integrations lens</Link> if it is not linked yet.
++              </p>
++              <button type="button" className={`${primaryCls} mt-3`} disabled={busy} onClick={async () => {
++                const r = await act('thankyou-run', {}, '');
++                if (r) {
++                  const reasons = (r.reasons || []).map((x: Any) => `${x.donor}: ${commReason(x.reason)}`).join('; ');
++                  setNotice(`Thank-you sweep: ${r.sent} sent, ${r.notSent} not sent.${reasons ? ` ${reasons}.` : ''} Acknowledgement flips only on accepted delivery.`);
++                }
++              }}>Run thank-you sweep</button>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Annual giving statement</h3>
++              <p className="mt-1 text-[13px] text-[#7A6A4F]">Totals contributions recorded for one donor in one calendar year. It summarises records; it makes no tax claim.</p>
++              <div className="mt-2 space-y-2">
++                <select aria-label="Annual statement donor" className={inputCls} value={annualForm.donorId || donors[0]?.id || ''}
++                  onChange={(e) => setAnnualForm({ ...annualForm, donorId: e.target.value })}>
++                  {donors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
++                </select>
++                <input aria-label="Annual statement year" className={inputCls} placeholder="Year" inputMode="numeric" value={annualForm.year}
++                  onChange={(e) => setAnnualForm({ ...annualForm, year: e.target.value })} />
++                <button type="button" className={btnCls} disabled={busy || !donors.length} onClick={async () => {
++                  const donorId = annualForm.donorId || donors[0]?.id;
++                  const r = await act('receipt-annual', { donorId, year: Number(annualForm.year) || undefined }, '');
++                  if (r?.statement) {
++                    download(`annual-statement-${r.statement.year}.json`, JSON.stringify(r.statement, null, 2));
++                    setNotice(`Annual statement downloaded: ${r.statement.giftCount} recorded gift(s), ${money(r.statement.totalRecorded)} total recorded in ${r.statement.year}.`);
++                  }
++                }}>Download annual statement</button>
++              </div>
++            </div>
++            <div className={cardCls}>
++              <h3 className="text-[18px] font-bold">Files</h3>
++              <p className="mt-1 text-[13px] text-[#7A6A4F]">The giving tree JSON export/import lives in Campaigns, with its keep-private warning for donor contact details.</p>
++              <button type="button" className={`${btnCls} mt-2`} onClick={() => setRoom('Campaigns')}>Open export / import</button>
++            </div>
++          </div>
++        </div>
++      )}
++
++      <footer className="mt-4 rounded-xl border border-[#E0D3B8] bg-[#F3E8D2] px-4 py-3">
++        <p className="text-[14px]">
++          <span className="font-serif font-bold">Next step: </span>
++          {(counts.grantsOverdue ?? 0) > 0
++            ? `${counts.grantsOverdue} grant report(s) overdue — open Grants and file the report date honestly.`
++            : (counts.receiptsReady ?? 0) > 0
++              ? `${counts.receiptsReady} receipt(s) ready to issue from recorded gifts.`
++              : (counts.pagesDraft ?? 0) > 0
++                ? `${counts.pagesDraft} giving page draft(s) unpublished — a draft changes nothing donors see.`
++                : (counts.campaigns ?? 0) === 0
++                  ? 'plant the first campaign branch, then record a confirmed donation to grow a leaf.'
++                  : 'record the next confirmed donation, gift, shift or grant report as it happens — the tree follows records only.'}
++        </p>
++        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px]">
++          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/calendar">Calendar</Link>
++          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/messages">Messages donors</Link>
++          <button type="button" className="min-h-11 font-bold underline" onClick={() => setRoom('Campaigns')}>Files (export / import)</button>
++          <button type="button" className="min-h-11 font-bold underline" onClick={() => setRoom('Campaigns')}>Events peer-to-peer</button>
++        </p>
++        <p className="mt-1 text-[12.5px] text-[#7A6A4F]">
++          Calendar counts only when a grant/shift reminder is confirmed there and deduped on a second add.
++          Files counts when the export downloads and re-import dedupes. Messages is link-only here —
++          donor email sends only through your linked Gmail in Donors. {board.basisNote}{' '}
++          Amounts are shown as recorded; no currency conversion, fee or payment processing happens here.
++          Recurring/anonymous/peer-to-peer page toggles from the concept are held: the page record has no such
++          fields, so no fake switches are shown. The old Overview/Workbench/Campaigns/Analysis/Explorer panels
++          are unmounted with records preserved; the fake-queued acknowledgment bench and the ranked
++          leaderboard stay unsurfaced by design.
++        </p>
++      </footer>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/nonprofit-givingtree.test.tsx b/concord-frontend/tests/nonprofit-givingtree.test.tsx
+new file mode 100644
+index 0000000000..723197a985
+--- /dev/null
++++ b/concord-frontend/tests/nonprofit-givingtree.test.tsx
+@@ -0,0 +1,120 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const h = vi.hoisted(() => ({ failBoard: false, calls: [] as any[] }));
++
++const board = {
++  viewer: { signedIn: true },
++  basisNote: 'Campaign, donor, giving-page and event totals are separate record bases that may overlap; they are never summed into one raised figure. Payments are not open here — amounts record giving received elsewhere.',
++  retention: { rate: null, retained: 0, priorTotal: 0, currentTotal: 1, period: '2025-2026' },
++  counts: {
++    campaigns: 1, campaignsActive: 1, campaignRaised: 400, campaignDonations: 3,
++    anonymousCampaignGifts: 1, donors: 2,
++    primarySegments: { major: 0, recurring: 0, firstTime: 1, lapsed: 0, midLevel: 0, prospect: 1 },
++    donorGiftTotal: 100, donorGifts: 1, pages: 1, pagesDraft: 1, pagesPublished: 0,
++    pageRaised: 0, pledges: 0, pledgesActive: 0, pledgeMonthlyValue: 0,
++    volunteers: 1, volunteerHours: 3, shiftsScheduled: 0, shiftsCompleted: 1,
++    grants: 1, grantsOverdue: 0, grantsDueSoon: 1, events: 0, eventRaised: 0,
++    teams: 0, receiptsReady: 1, receiptsIssued: 0, thankyouPending: 1,
++    thankyouAcknowledged: 0, commsSent: 0, commsNotSent: 1,
++  },
++  campaigns: [{
++    id: 'cmp1', name: 'Community Food Pantry TEST', goal: 1000, raised: 400,
++    donorCount: 3, progressPct: 40, deadline: '2027-03-14', status: 'active',
++    createdAt: '2026-12-24T00:00:00Z',
++    donations: [{ id: 'd1', amount: 250, donor: 'Ana TEST', at: '2026-12-24T01:00:00Z' }],
++  }],
++  donors: [{
++    id: 'dnr1', name: 'Ana TEST', email: '', phone: '', type: 'Individual', notes: '',
++    gifts: [{ id: 'g1', amount: 100, fund: 'General', method: 'check', at: '2026-12-24T01:00:00Z', receiptIssued: false, ackSent: false }],
++    comms: [], pledges: [], totalGiven: 100, giftCount: 1, avgGift: 100,
++    lastGiftAt: '2026-12-24T01:00:00Z', primarySegment: 'firstTime', tags: ['first-time'],
++  }, {
++    id: 'dnr2', name: 'Prospect TEST', email: '', phone: '', type: 'Individual', notes: '',
++    gifts: [], comms: [], pledges: [], totalGiven: 0, giftCount: 0, avgGift: 0,
++    lastGiftAt: null, primarySegment: 'prospect', tags: ['prospect'],
++  }],
++  pages: [{
++    id: 'pg1', title: 'Help the pantry TEST', slug: 'help-the-pantry-test',
++    story: 'Stock the shelves TEST.', goal: 500, raised: 0, donorCount: 0,
++    progressPct: 0, suggestedAmounts: [10, 25, 50], published: false, donations: [],
++    acceptsOnlinePayments: false,
++  }],
++  pledges: [],
++  volunteers: [{
++    id: 'vol1', name: 'Sam TEST', email: '', skills: ['driving'], availability: 'Sat mornings',
++    totalHours: 3, shifts: [{ id: 'sh1', role: 'Driver', date: '2026-12-26', startTime: '09:00', endTime: '12:00', scheduledHours: 3, loggedHours: 3, status: 'completed' }],
++  }],
++  volunteerRoles: [{ role: 'Driver', signups: 1, shifts: 1, loggedHours: 3 }],
++  grants: [{
++    id: 'grt1', name: 'Pantry grant TEST', funder: 'Marigold TEST', amount: 2000,
++    status: 'reporting', reportDue: '2026-12-30', dueState: 'due_soon', daysRemaining: 6,
++    deliverables: [{ label: 'Report TEST', status: 'pending' }, { label: 'Photos TEST', status: 'completed' }],
++    metrics: [{ name: 'Meals', target: 100, actual: 40 }],
++    deliverableProgress: 50, completedDeliverables: 1, totalDeliverables: 2,
++  }],
++  events: [],
++  receiptQueue: [{
++    giftId: 'g1', donorId: 'dnr1', donorName: 'Ana TEST', amount: 100,
++    at: '2026-12-24T01:00:00Z', fund: 'General', method: 'check',
++    receiptIssued: false, ackSent: false,
++  }],
++};
++
++vi.mock('@/lib/api/client', () => ({
++  lensRun: vi.fn(async (spec: any) => {
++    h.calls.push(spec);
++    if (spec.action === 'givingtree-board' && h.failBoard) {
++      return { data: { ok: false, error: 'giving store offline' } };
++    }
++    if (spec.action === 'givingtree-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: {} } };
++  }),
++}));
++
++import GivingTree from '@/components/nonprofit/GivingTree';
++
++beforeEach(() => {
++  h.failBoard = false;
++  h.calls = [];
++});
++
++describe('Nonprofit Giving Tree', () => {
++  it('renders rooms once, payments banner, leaf caption, and reconciled bases', async () => {
++    render(<GivingTree />);
++    expect(await screen.findByText('Giving Tree — overview')).toBeInTheDocument();
++    for (const room of ['Campaigns', 'Donors', 'Giving page', 'Grants', 'Volunteers', 'Receipts']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Payments are not open yet — this is a record of giving, no money moves here/)).toBeInTheDocument();
++    expect(screen.getByText(/A leaf appears only when a donation is confirmed/)).toBeInTheDocument();
++    expect(screen.getByText(/Primary segments sum to 2 of 2 donors/)).toBeInTheDocument();
++    expect(screen.getByText(/no prior-year donor basis yet — no rate claimed/)).toBeInTheDocument();
++    expect(screen.queryByText(/68%|1,284|A\. Rivera/)).not.toBeInTheDocument();
++    expect(screen.getByText(/1 ready \+ 0 issued = 1 donor gift/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: /Give \(preview/ })).toBeDisabled();
++    expect(screen.queryByLabelText(/card number/i)).not.toBeInTheDocument();
++  });
++
++  it('publish dispatches donation-page-update and keeps payments-off copy', async () => {
++    render(<GivingTree />);
++    fireEvent.click(await screen.findByRole('button', { name: 'Publish giving page' }));
++    await waitFor(() => expect(h.calls.some((c) => c.action === 'donation-page-update')).toBe(true));
++    expect(h.calls.find((c) => c.action === 'donation-page-update')).toMatchObject({
++      domain: 'nonprofit', action: 'donation-page-update', inlineError: true,
++      input: { id: 'pg1', published: true },
++    });
++    expect(await screen.findByText(/Payments are still not open/)).toBeInTheDocument();
++  });
++
++  it('board failure is an alert with a working Retry, not a silent empty tree', async () => {
++    h.failBoard = true;
++    render(<GivingTree />);
++    expect(await screen.findByRole('alert')).toHaveTextContent('giving store offline');
++    h.failBoard = false;
++    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
++    expect(await screen.findByText('Giving Tree — overview')).toBeInTheDocument();
++    expect(h.calls.filter((c) => c.action === 'givingtree-board')).toHaveLength(2);
++  });
++});
+diff --git a/docs/lens-dossiers/nonprofit.md b/docs/lens-dossiers/nonprofit.md
+new file mode 100644
+index 0000000000..240ae1e613
+--- /dev/null
++++ b/docs/lens-dossiers/nonprofit.md
+@@ -0,0 +1,149 @@
++# Lens dossier — Nonprofit
++
++## 1. Purpose
++Nonprofit is the organiser's record of giving: campaigns, donor CRM
++with gifts/pledges/messages, giving pages, grants with report dates,
++volunteers and shifts, peer-to-peer events/teams, receipts and
++thank-yous, and ProPublica/IRS Form 990 research. Payments are not
++open — amounts record giving received elsewhere, no money moves
++here, no checkout, ticket sale, card charge or payout exists.
++
++## 2. Layout map
++The Giving Tree (approved Ramaj 2026-12-22 18:01 ET): bright
++daylight cream/leaf-green/bark-brown, apricot sole primary. Rooms
++once: Campaigns · Donors · Giving page · Grants · Volunteers ·
++Receipts.
++
++- **Campaigns** — aggregate campaign list (5 + "+N more — search to
++  narrow", raised/goal/one %/deadline/status words), centre tree
++  (branch per campaign, canopy density from recorded donations in
++  aggregate, leaf caption verbatim), donors aggregate with primary
++  segments summing to total + retention basis, giving-page designer
++  summary, grants/volunteers/receipts summaries, plant campaign,
++  record confirmed donation, status/goal/pace bench, events &
++  peer-to-peer teams aggregate (no leaderboard), export/import.
++- **Donors** — donor records (contact private, no donor wall),
++  search, primary segment + overlapping tags, gift log with optional
++  campaign link, giving history, pledge records with offline
++  installment recording (card/processor refused), message
++  compose-preview/send via linked Gmail with not-sent reasons and
++  comm log, retention bench, arm/confirm delete with cascade copy.
++- **Giving page** — draft/publish lifecycle, phone preview with
++  disabled Give (preview — payments not open), editable headline/
++  story/goal/suggested amounts, public-page check
++  (`acceptsOnlinePayments: false`, no donor identities), record page
++  gift received elsewhere (published pages only).
++- **Grants** — grant records prospect→closed, report due state in
++  words (overdue/due soon/upcoming/on track/closed/no date),
++  deliverables check-off, metrics target/actual, reporting bench,
++  Calendar report reminder confirmed + deduped, ProPublica search +
++  EIN lookup sourced-or-plain-unavailable.
++- **Volunteers** — sign-up, role aggregate (distinct sign-ups,
++  shifts, logged hours), shift schedule, Calendar shift reminder
++  confirmed + deduped, log hours (time given, never cash), match
++  bench on stated skills/availability/program need, search.
++- **Receipts** — queue axes reconciling to donor gifts
++  (ready+issued, pending+acknowledged), issue/re-download receipt
++  JSON (no tax-treatment representation), thank-you sweep
++  (ack flips only on accepted Gmail delivery), annual statement
++  download (recorded total, no tax claim).
++
++## 3. Data
++Server domain `nonprofit` (`server/domains/nonprofit.js`), per-user
++state: campaigns (embedded donations), donors (gifts/comms/pledges),
++donationPages, volunteers (shifts), events (teams), plus Giving Tree
++grants and Calendar receipts. `givingtree-board` derives counts,
++mutually exclusive primary donor segments, retention (rate null
++without prior-year recorded donors), role aggregates, grant due
++states and the receipt queue server-side; anonymous viewers get an
++empty signed-out board. Campaign, donor, giving-page and event
++totals are separate bases that may overlap and are never summed.
++Export is `concord-givingtree` JSON with provenance warning that
++donor contact details and comm log travel with the file; import
++dedupes by natural key with donor-id remap. External facts:
++ProPublica Nonprofit Explorer / IRS Form 990 (search + EIN filings),
++plain-unavailable with sanitised errors when unreachable.
++
++## 4. Core actions
++Walked populated end-to-end in one TEST account on the VM dev server
++(exact-final rewalk after second polish): empty honest tree →
++campaign plant → $250 named + $50 anonymous donations ($300/30%) →
++pace bench refuses young-campaign projection → donor Ana + prospect
++→ $100 gift linked to campaign (campaign basis $400, donor basis
++separate, segments sum 2/2, retention no basis) → $20 pledge +
++offline check installment ($120 donor total, no charge) → message
++preview + send not-sent (no email) ack pending → event/team/$75
++team gift aggregate → giving page draft/preview-disabled/publish/
++public check payments-off/$25 recorded gift → grant reporting due
++soon, deliverables completed, reporting bench, Calendar confirmed +
++deduped → ProPublica search + EIN sourced filings → volunteer
++sign-up/shift/Calendar deduped/3 hrs logged/role aggregate/match
++bench 100% stated inputs → receipt queue reconcile, thank-you sweep
++0 sent/1 not sent, receipt + annual downloads content-verified
++($120, 2 gifts, no tax claim) → export verified (4,677 bytes) →
++import deduped counts unchanged → fresh-load true-390 every room
++overflow 0 → zero page errors. 24/24.
++
++## 5. Check specs
++- `server/tests/nonprofit-givingtree-honesty.test.js` — board counts
++  reconcile across bases, primary segments sum, retention null
++  without prior basis, receipt/thank-you axes, grant due/overdue/
++  deliverable progress, money-off refusals (unpublished page give,
++  pledge card charge), public page payments-off/no identities,
++  receipt no-tax-claim, export/import dedupe + anon refusal,
++  Calendar grant/shift confirmed + deduped with real dispatch shape.
++- `concord-frontend/tests/nonprofit-givingtree.test.tsx` — rooms
++  once, payments banner + leaf caption, segment/receipt reconciled
++  text, retention no-basis, no concept inventions, preview Give
++  disabled/no card fields, publish dispatch, board failure alert +
++  working Retry.
++- Existing suites kept green: server campaign/domain parity,
++  set-007-009-012 (009/012 re-pinned to the Giving Tree shell/Gmail
++  route), depth behaviour; frontend explorer/honesty/coverage,
++  delete-confirm, a11y-names, slice-b6.
++
++## 6. Known gaps
++- Giving-page Recurring/Anonymous/Peer-to-peer toggles held: no such
++  fields on the page record, so no fake switches. Old
++  Overview/Workbench/Campaigns/Analysis/Explorer panels unmounted;
++  records preserved in the same per-user state.
++- `send-acknowledgment` (claims queued, sends nothing) and ranked
++  `p2p-leaderboard` unsurfaced by design. Artifact benches
++  `view-giving-history`/`grant-deadline-check`/`impact-report` and
++  list/dashboard macros are covered by the board; the dashboard
++  recurring-donor count's double-count basis is not presented.
++- Amounts have no currency field; shown as recorded, no conversion/
++  fee/processing. Volunteer dollar-value estimate not shown (assumed
++  rate); hours only. Pledge next-due is fixed-day record arithmetic,
++  not billing. Annual statement year uses local calendar year of
++  gift date. Export can exceed the ~10k lens-input cap for very
++  large trees; import of a large export may need splitting.
++- Comm/thank-you success needs the user's linked Gmail; ProPublica
++  needs server egress — both plain/sanitised on refusal. Manifest/
++  Home label and concept binary held for the PR/Home pass. Full
++  typecheck not claimed.
++
++## 7. Redesign notes
++Identity distinct from Security Night Watch Desk (daylight tree, no
++dark desk/log/lamp) and from Database/Government cream registers
++(living canopy hero, aggregate leaves). Concept inventions,
++overlapping segment basis and receipt-count contradiction not
++reproduced — see build critique. Walk-caught fixes: grant
++deliverable label shape, flat bench dispatch shapes, pace-projection
++guard, deliverable checkbox async state, delete arm/confirm parity,
++Gmail connect route, canopy distribution. Second polish then
++exact-final rewalk.
++
++## 8. Product Standard classification
++Standalone shelf product: a person who never heard of Concord can
++run a small nonprofit's giving records — campaigns, donors, pages,
++grants, volunteers, receipts — with reconciled bases and honest
++payments-off state. Ecosystem: Calendar grant/shift reminders
++confirmed + deduped and Files giving-tree export
++download-verified/import-deduped are counted; Messages donors is
++link-only (donor email sends only through linked Gmail in Donors),
++Events peer-to-peer is the internal team surface. Money: off —
++record only, no buying/selling/payouts/fees. Readiness: Not ready
++until a later push choice after Home/stack clears, Ramaj
++merge/deploy, and an independent live second walk on desktop +
++fresh-load 390px.
+diff --git a/docs/lens-handoffs/nonprofit-handoff.md b/docs/lens-handoffs/nonprofit-handoff.md
+new file mode 100644
+index 0000000000..2bd8852f68
+--- /dev/null
++++ b/docs/lens-handoffs/nonprofit-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Nonprofit · The Giving Tree (`redesign/nonprofit`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Nonprofit
++- GitHub branch: `redesign/nonprofit` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `2044ef782f52c3c1c435cf7e9fa84fa43ea1a240`
++- Base main: `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576`
++- Approved look: `~/workspace/lens-redesign/nonprofit/APPROVED-LOOK.md`
++- Concept picture: `concept-givingtree.webp` in `~/workspace/lens-redesign/nonprofit/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/nonprofit-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/nonprofit/page.tsx` (M)
++- `concord-frontend/components/nonprofit/GivingTree.tsx` (A)
++- `concord-frontend/tests/nonprofit-givingtree.test.tsx` (A)
++- `docs/lens-dossiers/nonprofit.md` (A)
++- `server/domains/nonprofit.js` (M)
++- `server/tests/nonprofit-givingtree-honesty.test.js` (A)
++- `server/tests/nonprofit-set-007-009-012.test.js` (M)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/nonprofit-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Nonprofit — The Giving Tree (Tier 3) DONE local
++- Branch `local/nonprofit-held-20261224`, head `2044ef782f52c3c1c435cf7e9fa84fa43ea1a240`, base/main `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576` (main moved 14f742fcc → 8ad5588d2, PR #3381 visual batch, during build; commit cherry-picked clean onto latest main, affected server/frontend tests rerun, backend restarted on new base buildSha=2044ef782, exact-final walk rerun). Local only, no push/PR.
++- 7 files: `server/domains/nonprofit.js` (+givingtree-board/grant-create/update/delete/export/import/calendar over the 50-macro substrate; grants were missing records, now real), `server/tests/nonprofit-givingtree-honesty.test.js` (4 pins), `server/tests/nonprofit-set-007-009-012.test.js` (009/012 re-pinned to Giving Tree shell + Gmail route), `components/nonprofit/GivingTree.tsx`, nonprofit page thin shell (old Overview/Workbench/Campaigns/Analysis/Explorer panels unmounted, records preserved), `tests/nonprofit-givingtree.test.tsx` (3), dossier created (none existed). No shared menu/top/Home/manifest/hooks; no new font.
++- Approved Giving Tree Ramaj 2026-12-22 18:01 ET. Rooms Campaigns · Donors · Giving page · Grants · Volunteers · Receipts once; daylight cream/leaf-green/bark-brown, apricot sole primary, centre tree branch-per-campaign with aggregate canopy + verbatim leaf caption, payments-not-open banner, preview Give disabled neutral, no donor wall/leaderboard/faces.
++- Depth/honesty: campaign/donor/page/event bases separate, may overlap, never summed (board basisNote + UI equations); primary donor segments mutually exclusive sum to donors, overlapping tags labelled, anonymous campaign gifts not donor records; retention rate null without prior-year recorded donors (never 0%/68%); donations/gifts/page gifts/team gifts record giving received elsewhere only, unpublished page refuses gift records, public page acceptsOnlinePayments false + no donor identities; pledge installments offline recorded-manually, card/processor refused pinned; comm sent only on Gmail acceptance else not_sent reason + comm log, ack flips only on accepted thank-you, fake-queued send-acknowledgment unsurfaced; receipts/annual no tax-treatment representation; grants due-state words/deliverables/metrics/reporting bench; ProPublica search+EIN sourced IRS 990 or plain sanitised (walk got sourced filings); volunteers role sign-ups/shifts/logged hours reconcile, hours never cash, dollar-value estimate not shown; pace projection guarded (needs ≥1 day history + deadline, walk caught $1.7B young-campaign projection); deletes arm/confirm with basis consequences; export provenance donor-contact private warning, import natural-key dedupe.
++- Proof exact-final populated TEST walk **24/24** `tree9346063` on cherry-picked base after second polish (canopy distribution/leaf ellipses, viewport evidence shots): empty honest sapling no A. Rivera/1,284/68% → campaign $250+$50=$300/30% → pace guard → Ana+prospect, $100 linked gift campaign $400 vs donor basis apart, segments 2/2, retention no basis → pledge $20 offline installment $120 no charge → comm preview + not-sent no-email ack pending → event/team/$75 aggregate no rank → page draft/preview disabled/publish/public payments-off/$25 recorded → grant due-soon deliverables 2/2 bench Calendar confirmed+deduped → ProPublica sourced → volunteer shift Calendar deduped 3hrs role aggregate match 100% stated inputs → receipt queue axes reconcile, sweep 0 sent/1 not sent, receipt+annual downloads verified $120/2 gifts/no tax claim → export 4,662 bytes verified → import deduped counts unchanged → fresh-load true-390 every room overflow 0 → zero page errors. Earlier walk failures fixed/disclosed: grant deliverable label-vs-name shape, flat bench dispatch shapes (volunteerMatch/donorRetention), deliverable checkbox async state, comm kind wording.
++- Tests: server **99/99** across 6 nonprofit suites (4 new pins + parity/set/depth); frontend **84/84** across 7 suites (3 new + explorer/honesty/coverage/delete-confirm/a11y/slice-b6); ESLint touched 0 errors/7 warnings; full typecheck not claimed.
++- Held/unbuilt: manifest/Home label, concept binary for PR, giving-page Recurring/Anonymous/Peer-to-peer toggles (no such page-record fields, no fake switches), old panels unmounted records preserved, send-acknowledgment + ranked p2p-leaderboard unsurfaced by design, artifact history/deadline/impact benches + dashboard double-count recurring figure board-covered/not presented, amounts no currency field shown as recorded, comm success needs linked Gmail, export >~10k input cap for very large trees. Calendar (grant+shift confirmed+deduped) + Files (export/receipt/annual downloads verified, import deduped) counted; Messages link-only, Events peer-to-peer internal.
++- Evidence: `~/workspace/nonprofit-build/screenshots/00-concept-vs-build.png` + 01–09 + concept, `CONCEPT-CRITIQUE.md`, `walk.mjs`, `walk-final.log`, `server-tests.log`, `frontend-tests.log`.
++- Count basis 50 incl. Restaurant: done 26, remaining 24 of 50 (Tier 1: 0, Tier 3: 24), next Agriculture after quality checkpoint 5. Not ready: later push choice after Home/stack, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Nonprofit: The Giving Tree (held redesign, money off)`
++
++Body outline:
++- One app: Nonprofit redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/nonprofit.js b/server/domains/nonprofit.js
+index d1ee80f936..a663c86dcd 100644
+--- a/server/domains/nonprofit.js
++++ b/server/domains/nonprofit.js
+@@ -1147,4 +1147,371 @@ export default function registerNonprofitActions(registerLensAction) {
+       },
+     };
+   });
++
++  // ─── Giving Tree board / grants / export / calendar ────────────────
++  // Money is off: every amount below is a record of giving received
++  // elsewhere. Campaign, donor, giving-page and event totals are
++  // separate bases that may overlap (a donor gift linked to a campaign
++  // sits in both) and are never summed into one raised figure.
++  const gtMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
++  const GRANT_STATUS = ["prospect", "applied", "awarded", "reporting", "closed"];
++  function gtGrants(s, u) { return npList(npMap(s, "grants"), u); }
++  function gtDeliverables(v) {
++    return (Array.isArray(v) ? v : []).slice(0, 50).map((d) => ({
++      label: npClean(d?.label, 160),
++      status: ["pending", "in_progress", "completed"].includes(d?.status) ? d.status : "pending",
++    })).filter((d) => d.label);
++  }
++  function gtMetrics(v) {
++    return (Array.isArray(v) ? v : []).slice(0, 50).map((m) => ({
++      name: npClean(m?.name, 120),
++      target: npNum(m?.target), actual: npNum(m?.actual),
++    })).filter((m) => m.name);
++  }
++  function grantView(g) {
++    const deliverables = g.deliverables || [];
++    const completed = deliverables.filter((d) => d.status === "completed").length;
++    let daysRemaining = null, dueState = "no_date";
++    if (g.reportDue) {
++      const ms = new Date(`${g.reportDue}T12:00:00Z`).getTime() - Date.now();
++      if (Number.isFinite(ms)) {
++        daysRemaining = Math.ceil(ms / 86400000);
++        dueState = g.status === "closed" ? "closed"
++          : daysRemaining < 0 ? "overdue"
++          : daysRemaining <= 7 ? "due_soon"
++          : daysRemaining <= 30 ? "upcoming" : "on_track";
++      }
++    }
++    return { ...g, daysRemaining, dueState,
++      deliverableProgress: deliverables.length ? Math.round((completed / deliverables.length) * 100) : 0,
++      completedDeliverables: completed, totalDeliverables: deliverables.length };
++  }
++  function primarySegment(d, stats) {
++    if (stats.giftCount === 0) return "prospect";
++    if (stats.totalGiven >= 1000) return "major";
++    if (stats.lastGiftAt && (Date.now() - new Date(stats.lastGiftAt).getTime()) / 86400000 > 365) return "lapsed";
++    if ((d.pledges || []).some((p) => p.status === "active")) return "recurring";
++    if (stats.giftCount === 1) return "firstTime";
++    return "midLevel";
++  }
++  function donorTags(d, stats) {
++    const tags = [];
++    if (stats.totalGiven >= 1000) tags.push("major");
++    if (stats.giftCount === 1) tags.push("first-time");
++    if (stats.giftCount === 0) tags.push("prospect");
++    if (stats.lastGiftAt && (Date.now() - new Date(stats.lastGiftAt).getTime()) / 86400000 > 365) tags.push("lapsed");
++    if ((d.pledges || []).some((p) => p.status === "active")) tags.push("recurring");
++    if (stats.totalGiven > 0 && stats.totalGiven < 1000) tags.push("mid-level");
++    return tags;
++  }
++  function givingBoard(s, ctx) {
++    const actor = npActor(ctx);
++    const emptySegments = { major: 0, recurring: 0, firstTime: 0, lapsed: 0, midLevel: 0, prospect: 0 };
++    const emptyCounts = {
++      campaigns: 0, campaignsActive: 0, campaignRaised: 0, campaignDonations: 0,
++      anonymousCampaignGifts: 0, donors: 0, primarySegments: emptySegments,
++      donorGiftTotal: 0, donorGifts: 0, pages: 0, pagesDraft: 0, pagesPublished: 0,
++      pageRaised: 0, pledges: 0, pledgesActive: 0, pledgeMonthlyValue: 0,
++      volunteers: 0, volunteerHours: 0, shiftsScheduled: 0, shiftsCompleted: 0,
++      grants: 0, grantsOverdue: 0, grantsDueSoon: 0, events: 0, eventRaised: 0,
++      teams: 0, receiptsReady: 0, receiptsIssued: 0, thankyouPending: 0,
++      thankyouAcknowledged: 0, commsSent: 0, commsNotSent: 0,
++    };
++    const basisNote = "Campaign, donor, giving-page and event totals are separate record bases that may overlap; they are never summed into one raised figure. Payments are not open here — amounts record giving received elsewhere.";
++    if (actor === "anon") {
++      return { viewer: { signedIn: false }, counts: emptyCounts, basisNote,
++        retention: { rate: null, retained: 0, priorTotal: 0, currentTotal: 0, period: null },
++        campaigns: [], donors: [], pages: [], pledges: [], volunteers: [],
++        volunteerRoles: [], grants: [], events: [], receiptQueue: [] };
++    }
++    const campaigns = npCampaigns(s, actor).map((c) => {
++      const raised = gtMoney((c.donations || []).reduce((n, d) => n + (Number(d.amount) || 0), 0));
++      return { ...c, raised, donorCount: (c.donations || []).length,
++        progressPct: c.goal > 0 ? Math.round((raised / c.goal) * 100) : 0 };
++    });
++    const donorsRaw = npList(npMap(s, "donors"), actor);
++    const donors = donorsRaw.map((d) => {
++      const stats = donorStats(d);
++      return { ...d, ...stats, totalGiven: gtMoney(stats.totalGiven),
++        primarySegment: primarySegment(d, stats), tags: donorTags(d, stats),
++        commCount: (d.comms || []).length };
++    });
++    const primarySegments = { ...emptySegments };
++    for (const d of donors) primarySegments[d.primarySegment] += 1;
++    const year = new Date().getUTCFullYear();
++    const currentDonors = new Set(), priorDonors = new Set();
++    for (const d of donorsRaw) for (const g of d.gifts || []) {
++      const y = new Date(g.at).getUTCFullYear();
++      if (y === year) currentDonors.add(d.id);
++      if (y === year - 1) priorDonors.add(d.id);
++    }
++    const retained = [...priorDonors].filter((id) => currentDonors.has(id)).length;
++    const retention = {
++      rate: priorDonors.size ? Math.round((retained / priorDonors.size) * 100) : null,
++      retained, priorTotal: priorDonors.size, currentTotal: currentDonors.size,
++      period: `${year - 1}-${year}`,
++    };
++    const pages = npList(npMap(s, "donationPages"), actor).map((p) => ({
++      ...p, raised: gtMoney(p.raised), donorCount: (p.donations || []).length,
++      progressPct: p.goal > 0 ? Math.round((p.raised / p.goal) * 100) : 0,
++      publicUrl: `/give/${p.slug}`, acceptsOnlinePayments: false,
++    }));
++    const pledges = donorsRaw.flatMap((d) => (d.pledges || []).map((p) => ({
++      ...p, donorId: d.id, donorName: d.name })));
++    const volunteers = npList(npMap(s, "volunteers"), actor);
++    const roleMap = new Map();
++    for (const v of volunteers) for (const sh of v.shifts || []) {
++      if (!roleMap.has(sh.role)) roleMap.set(sh.role, { role: sh.role, volunteers: new Set(), shifts: 0, loggedHours: 0 });
++      const r = roleMap.get(sh.role);
++      r.volunteers.add(v.id); r.shifts += 1; r.loggedHours += Number(sh.loggedHours) || 0;
++    }
++    const volunteerRoles = [...roleMap.values()].map((r) => ({
++      role: r.role, signups: r.volunteers.size, shifts: r.shifts,
++      loggedHours: gtMoney(r.loggedHours),
++    })).sort((a, b) => b.loggedHours - a.loggedHours);
++    const grants = gtGrants(s, actor).map(grantView);
++    const events = npList(npMap(s, "events"), actor).map((e) => ({ ...e, ...eventStats(e) }));
++    const receiptQueue = donorsRaw.flatMap((d) => (d.gifts || []).map((g) => ({
++      giftId: g.id, donorId: d.id, donorName: d.name, amount: g.amount, at: g.at,
++      fund: g.fund, method: g.method, receiptIssued: g.receiptIssued === true,
++      ackSent: g.ackSent === true,
++    }))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100);
++    const allDonorGifts = donorsRaw.flatMap((d) => d.gifts || []);
++    const allComms = donorsRaw.flatMap((d) => d.comms || []);
++    const campaignDonations = campaigns.flatMap((c) => c.donations || []);
++    return {
++      viewer: { signedIn: true }, basisNote, retention,
++      counts: {
++        campaigns: campaigns.length,
++        campaignsActive: campaigns.filter((c) => c.status === "active").length,
++        campaignRaised: gtMoney(campaigns.reduce((n, c) => n + c.raised, 0)),
++        campaignDonations: campaignDonations.length,
++        anonymousCampaignGifts: campaignDonations.filter((d) => !d.donorId
++          && String(d.donor || "Anonymous").toLowerCase() === "anonymous").length,
++        donors: donors.length, primarySegments,
++        donorGiftTotal: gtMoney(allDonorGifts.reduce((n, g) => n + (Number(g.amount) || 0), 0)),
++        donorGifts: allDonorGifts.length,
++        pages: pages.length,
++        pagesDraft: pages.filter((p) => !p.published).length,
++        pagesPublished: pages.filter((p) => p.published).length,
++        pageRaised: gtMoney(pages.reduce((n, p) => n + p.raised, 0)),
++        pledges: pledges.length,
++        pledgesActive: pledges.filter((p) => p.status === "active").length,
++        pledgeMonthlyValue: gtMoney(pledges.filter((p) => p.status === "active")
++          .reduce((n, p) => n + p.amount * ({ weekly: 4.33, monthly: 1, quarterly: 1 / 3, annual: 1 / 12 }[p.frequency] || 1), 0)),
++        volunteers: volunteers.length,
++        volunteerHours: gtMoney(volunteers.reduce((n, v) => n + (Number(v.totalHours) || 0), 0)),
++        shiftsScheduled: volunteers.flatMap((v) => v.shifts || []).filter((sh) => sh.status === "scheduled").length,
++        shiftsCompleted: volunteers.flatMap((v) => v.shifts || []).filter((sh) => sh.status === "completed").length,
++        grants: grants.length,
++        grantsOverdue: grants.filter((g) => g.dueState === "overdue").length,
++        grantsDueSoon: grants.filter((g) => g.dueState === "due_soon").length,
++        events: events.length,
++        eventRaised: gtMoney(events.reduce((n, e) => n + e.raised, 0)),
++        teams: events.reduce((n, e) => n + e.teamCount, 0),
++        receiptsReady: allDonorGifts.filter((g) => !g.receiptIssued).length,
++        receiptsIssued: allDonorGifts.filter((g) => g.receiptIssued).length,
++        thankyouPending: allDonorGifts.filter((g) => !g.ackSent).length,
++        thankyouAcknowledged: allDonorGifts.filter((g) => g.ackSent).length,
++        commsSent: allComms.filter((c) => c.status === "sent").length,
++        commsNotSent: allComms.filter((c) => c.status === "not_sent").length,
++      },
++      campaigns, donors, pages, pledges, volunteers, volunteerRoles,
++      grants, events, receiptQueue,
++    };
++  }
++
++  registerLensAction("nonprofit", "givingtree-board", (ctx) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    return { ok: true, result: givingBoard(s, ctx) };
++  });
++
++  registerLensAction("nonprofit", "givingtree-grant-create", (ctx, _a, params = {}) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const name = npClean(params.name, 160);
++    if (!name) return { ok: false, error: "grant name required" };
++    const grant = {
++      id: npId("grt"), name, funder: npClean(params.funder, 160),
++      amount: Math.max(0, npNum(params.amount)),
++      status: GRANT_STATUS.includes(params.status) ? params.status : "prospect",
++      reportDue: npClean(params.reportDue, 30) || null,
++      deliverables: gtDeliverables(params.deliverables),
++      metrics: gtMetrics(params.metrics),
++      notes: npClean(params.notes, 2000), createdAt: npIso(),
++    };
++    gtGrants(s, npActor(ctx)).push(grant); saveNonprofit();
++    return { ok: true, result: { grant: grantView(grant),
++      note: "Grant record filed. Amount is the recorded grant figure — no money moves here." } };
++  });
++
++  registerLensAction("nonprofit", "givingtree-grant-update", (ctx, _a, params = {}) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const g = gtGrants(s, npActor(ctx)).find((x) => x.id === params.id);
++    if (!g) return { ok: false, error: "grant not found" };
++    if (params.name != null) g.name = npClean(params.name, 160) || g.name;
++    if (params.funder != null) g.funder = npClean(params.funder, 160);
++    if (params.amount != null) g.amount = Math.max(0, npNum(params.amount));
++    if (GRANT_STATUS.includes(params.status)) g.status = params.status;
++    if (params.reportDue !== undefined) g.reportDue = npClean(params.reportDue, 30) || null;
++    if (params.deliverables !== undefined) g.deliverables = gtDeliverables(params.deliverables);
++    if (params.metrics !== undefined) g.metrics = gtMetrics(params.metrics);
++    if (params.notes != null) g.notes = npClean(params.notes, 2000);
++    saveNonprofit();
++    return { ok: true, result: { grant: grantView(g) } };
++  });
++
++  registerLensAction("nonprofit", "givingtree-grant-delete", (ctx, _a, params = {}) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const arr = gtGrants(s, npActor(ctx));
++    const i = arr.findIndex((x) => x.id === params.id);
++    if (i < 0) return { ok: false, error: "grant not found" };
++    arr.splice(i, 1); saveNonprofit();
++    return { ok: true, result: { deleted: params.id } };
++  });
++
++  registerLensAction("nonprofit", "givingtree-export", (ctx) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = npActor(ctx);
++    if (u === "anon") return { ok: false, error: "sign in to export the giving tree" };
++    const payload = {
++      kind: "concord-givingtree", version: 1, exportedAt: npIso(),
++      provenance: "Giving Tree export from Concord Nonprofit: campaigns, donors (including contact details and communication log), giving pages, volunteers, events and grants as recorded. Donor contact data travels with the file — keep it private. Amounts record giving received elsewhere; no payment credentials are included.",
++      campaigns: npCampaigns(s, u),
++      donors: npList(npMap(s, "donors"), u),
++      pages: npList(npMap(s, "donationPages"), u),
++      volunteers: npList(npMap(s, "volunteers"), u),
++      events: npList(npMap(s, "events"), u),
++      grants: gtGrants(s, u),
++    };
++    return { ok: true, result: { filename: "givingtree.json",
++      content: JSON.stringify(payload),
++      note: "Giving tree exported. Donor contact details are in the file — keep it private." } };
++  });
++
++  registerLensAction("nonprofit", "givingtree-import", (ctx, _a, params = {}) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = npActor(ctx);
++    if (u === "anon") return { ok: false, error: "sign in to import a giving tree" };
++    let payload;
++    try { payload = JSON.parse(String(params.content || "")); }
++    catch { return { ok: false, error: "import file is not valid JSON" }; }
++    if (!payload || payload.kind !== "concord-givingtree") {
++      return { ok: false, error: "not a Concord givingtree file" };
++    }
++    const added = { campaigns: 0, donors: 0, pages: 0, volunteers: 0, events: 0, grants: 0 };
++    const donorIdMap = new Map();
++    const donors = npList(npMap(s, "donors"), u);
++    for (const pd of (Array.isArray(payload.donors) ? payload.donors : []).slice(0, 1000)) {
++      const name = npClean(pd.name, 160); if (!name) continue;
++      const email = npClean(pd.email, 160).toLowerCase();
++      const existing = donors.find((d) => (email && String(d.email || "").toLowerCase() === email)
++        || (d.name === name && d.createdAt === pd.createdAt));
++      if (existing) { donorIdMap.set(pd.id, existing.id); continue; }
++      const donor = { ...pd, id: npId("dnr"), name,
++        gifts: Array.isArray(pd.gifts) ? pd.gifts.slice(0, 1000) : [],
++        comms: Array.isArray(pd.comms) ? pd.comms.slice(0, 500) : [],
++        pledges: Array.isArray(pd.pledges) ? pd.pledges.slice(0, 200) : [] };
++      donors.push(donor); donorIdMap.set(pd.id, donor.id); added.donors++;
++    }
++    const campaigns = npCampaigns(s, u);
++    for (const pc of (Array.isArray(payload.campaigns) ? payload.campaigns : []).slice(0, 500)) {
++      const name = npClean(pc.name, 160); if (!name) continue;
++      if (campaigns.some((c) => c.name === name && c.createdAt === pc.createdAt)) continue;
++      campaigns.push({ ...pc, id: npId("cmp"), name,
++        donations: (Array.isArray(pc.donations) ? pc.donations : []).slice(0, 2000)
++          .map((d) => ({ ...d, donorId: d.donorId ? (donorIdMap.get(d.donorId) || null) : d.donorId })) });
++      added.campaigns++;
++    }
++    const pages = npList(npMap(s, "donationPages"), u);
++    for (const pp of (Array.isArray(payload.pages) ? payload.pages : []).slice(0, 200)) {
++      const title = npClean(pp.title, 160); if (!title) continue;
++      if (pages.some((p) => p.slug === pp.slug || (p.title === title && p.createdAt === pp.createdAt))) continue;
++      pages.push({ ...pp, id: npId("pag"), title,
++        donations: Array.isArray(pp.donations) ? pp.donations.slice(0, 2000) : [] });
++      added.pages++;
++    }
++    const volunteers = npList(npMap(s, "volunteers"), u);
++    for (const pv of (Array.isArray(payload.volunteers) ? payload.volunteers : []).slice(0, 1000)) {
++      const name = npClean(pv.name, 160); if (!name) continue;
++      const email = npClean(pv.email, 160).toLowerCase();
++      if (volunteers.some((v) => (email && String(v.email || "").toLowerCase() === email)
++        || (v.name === name && v.signedUpAt === pv.signedUpAt))) continue;
++      volunteers.push({ ...pv, id: npId("vol"), name,
++        shifts: Array.isArray(pv.shifts) ? pv.shifts.slice(0, 500) : [] });
++      added.volunteers++;
++    }
++    const events = npList(npMap(s, "events"), u);
++    for (const pe of (Array.isArray(payload.events) ? payload.events : []).slice(0, 200)) {
++      const name = npClean(pe.name, 160); if (!name) continue;
++      if (events.some((e) => e.name === name && e.createdAt === pe.createdAt)) continue;
++      events.push({ ...pe, id: npId("evt"), name,
++        teams: Array.isArray(pe.teams) ? pe.teams.slice(0, 200) : [] });
++      added.events++;
++    }
++    const grants = gtGrants(s, u);
++    for (const pg of (Array.isArray(payload.grants) ? payload.grants : []).slice(0, 500)) {
++      const name = npClean(pg.name, 160); if (!name) continue;
++      if (grants.some((g) => g.name === name && g.funder === pg.funder && g.createdAt === pg.createdAt)) continue;
++      grants.push({ ...pg, id: npId("grt"), name,
++        deliverables: gtDeliverables(pg.deliverables), metrics: gtMetrics(pg.metrics) });
++      added.grants++;
++    }
++    saveNonprofit();
++    const total = Object.values(added).reduce((n, x) => n + x, 0);
++    return { ok: true, result: { added, deduped: total === 0, board: givingBoard(s, ctx),
++      note: total === 0 ? "Same giving tree already filed — nothing duplicated."
++        : `Filed ${added.campaigns} campaign(s), ${added.donors} donor(s), ${added.pages} page(s), ${added.volunteers} volunteer(s), ${added.events} event(s), ${added.grants} grant(s).` } };
++  });
++
++  registerLensAction("nonprofit", "givingtree-calendar", async (ctx, _a, params = {}) => {
++    const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const u = npActor(ctx);
++    if (u === "anon") return { ok: false, error: "sign in to add a Calendar reminder" };
++    const kind = params.kind === "shift" ? "shift" : "grant";
++    let title, description, start;
++    if (kind === "grant") {
++      const g = gtGrants(s, u).find((x) => x.id === params.id);
++      if (!g) return { ok: false, error: "grant not found" };
++      if (!g.reportDue) return { ok: false, error: "grant has no report due date to remind about" };
++      title = `Grant report due: ${g.name}`;
++      description = `Giving Tree grant${g.funder ? ` from ${g.funder}` : ""} — report due ${g.reportDue}. Record only; nothing is submitted from Concord. /lenses/nonprofit`;
++      start = new Date(`${g.reportDue}T14:00:00Z`);
++    } else {
++      let found = null;
++      for (const v of npList(npMap(s, "volunteers"), u)) {
++        const sh = (v.shifts || []).find((x) => x.id === params.id);
++        if (sh) { found = { v, sh }; break; }
++      }
++      if (!found) return { ok: false, error: "shift not found" };
++      title = `Volunteer shift: ${found.sh.role} (${found.v.name})`;
++      description = `Giving Tree volunteer shift on ${found.sh.date}${found.sh.startTime ? ` at ${found.sh.startTime}` : ""}. Log hours in Concord Nonprofit after the shift. /lenses/nonprofit`;
++      start = new Date(`${found.sh.date}T${/^\d{2}:\d{2}/.test(found.sh.startTime || "") ? found.sh.startTime : "09:00"}:00`);
++    }
++    if (Number.isNaN(start.getTime())) return { ok: false, error: "record date is not a valid calendar date" };
++    const receipts = npList(npMap(s, "givingCalendarReceipts"), u);
++    const key = `${kind}:${params.id}`;
++    if (receipts.includes(key)) {
++      return { ok: true, result: { confirmed: true, deduped: true,
++        note: "Already in Calendar — one reminder per record." } };
++    }
++    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof dispatch !== "function") {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar dispatch unavailable — reminder stays a desk record only, none claimed." } };
++    }
++    try {
++      const calParams = { title, description, start: start.toISOString(),
++        end: new Date(start.getTime() + 3600000).toISOString(),
++        source: { product: "nonprofit", kind, id: params.id } };
++      const r = await dispatch(ctx, { id: null, data: calParams, meta: {} }, calParams);
++      if (r?.ok !== true) throw new Error(r?.error || "calendar refused");
++    } catch {
++      return { ok: true, result: { confirmed: false, recordOnly: true,
++        note: "Calendar did not confirm — no reminder claimed." } };
++    }
++    receipts.push(key); saveNonprofit();
++    return { ok: true, result: { confirmed: true, deduped: false,
++      note: "Reminder in Calendar — confirmed once, deduped on repeat." } };
++  });
++
+ };
+diff --git a/server/tests/nonprofit-givingtree-honesty.test.js b/server/tests/nonprofit-givingtree-honesty.test.js
+new file mode 100644
+index 0000000000..e5d8e274b5
+--- /dev/null
++++ b/server/tests/nonprofit-givingtree-honesty.test.js
+@@ -0,0 +1,170 @@
++// Nonprofit — The Giving Tree honesty pins: leaves/counts derive from
++// recorded donations on stated bases (campaign vs donor vs page vs
++// event totals never silently summed), primary donor segments sum to
++// the donor total, retention has no rate without a prior-year basis,
++// grants carry report-due state, receipts make no tax claim, pledge
++// processor charges refused, export/import dedupe with contact-data
++// warning, Calendar dedupe, anon empty + isolation.
++import { describe, it, before } from "node:test";
++import assert from "node:assert/strict";
++import registerNonprofitActions from "../domains/nonprofit.js";
++
++const handlers = new Map();
++function registerLensAction(domain, action, fn) { handlers.set(`${domain}.${action}`, fn); }
++registerNonprofitActions(registerLensAction);
++const run = (action, ctx, params) => handlers.get(`nonprofit.${action}`)(ctx, null, params || {});
++const A = { actor: { userId: "tree-a" } };
++const B = { actor: { userId: "tree-b" } };
++const ANON = { actor: {} };
++let campaignId, donorId, pageId, grantId, volunteerId, shiftId;
++
++describe("Giving Tree board honesty", () => {
++  before(() => {
++    globalThis._concordSTATE = { dtus: new Map() };
++    const campaign = run("campaign-create", A, {
++      name: "Community Food Pantry TEST", goal: 1000, deadline: "2027-03-14",
++    }).result.campaign;
++    campaignId = campaign.id;
++    run("donation-log", A, { campaignId, amount: 250, donor: "Ana TEST" });
++    run("donation-log", A, { campaignId, amount: 50 }); // anonymous
++    const donor = run("donor-create", A, {
++      name: "Ana TEST", email: "ana-test@example.com", type: "Individual",
++    }).result.donor;
++    donorId = donor.id;
++    // Donor gift linked to the same campaign: donor basis and campaign
++    // basis both include it; the board must not sum the bases.
++    run("donor-gift-log", A, {
++      donorId, amount: 100, campaign: campaignId, method: "check",
++      date: new Date().toISOString().slice(0, 10),
++    });
++    run("donor-create", A, { name: "Prospect TEST" });
++    const page = run("donation-page-create", A, {
++      title: "Help our shelves TEST", goal: 500, suggestedAmounts: [10, 25, 50],
++    }).result.page;
++    pageId = page.id;
++    const vol = run("volunteer-signup", A, {
++      name: "Sam TEST", skills: ["sorting"], availability: "Saturday",
++    }).result.volunteer;
++    volunteerId = vol.id;
++    const shift = run("shift-schedule", A, {
++      volunteerId, role: "Food pantry sorting", date: "2027-01-09",
++      startTime: "09:00", endTime: "12:00", hours: 3,
++    }).result.shift;
++    shiftId = shift.id;
++    run("shift-log-hours", A, { volunteerId, shiftId, hours: 3 });
++  });
++
++  it("board counts reconcile on stated bases; segments sum; retention basis honest", () => {
++    const b = run("givingtree-board", A).result;
++    assert.equal(b.viewer.signedIn, true);
++    assert.equal(b.counts.campaigns, 1);
++    assert.equal(b.counts.campaignRaised, 400, "250 + 50 anonymous + 100 donor-linked");
++    assert.equal(b.counts.campaignDonations, 3);
++    assert.equal(b.counts.anonymousCampaignGifts, 1);
++    assert.equal(b.counts.donors, 2);
++    assert.equal(b.counts.donorGiftTotal, 100, "donor basis separate from campaign basis");
++    assert.equal(b.counts.donorGifts, 1);
++    const segSum = Object.values(b.counts.primarySegments).reduce((n, x) => n + x, 0);
++    assert.equal(segSum, b.counts.donors, "primary segments are mutually exclusive");
++    assert.equal(b.counts.primarySegments.firstTime, 1);
++    assert.equal(b.counts.primarySegments.prospect, 1);
++    assert.equal(b.retention.rate, null, "no prior-year donors -> no invented 0% rate");
++    assert.equal(b.retention.priorTotal, 0);
++    assert.equal(b.counts.receiptsReady + b.counts.receiptsIssued, b.counts.donorGifts);
++    assert.equal(b.counts.thankyouPending + b.counts.thankyouAcknowledged, b.counts.donorGifts);
++    assert.equal(b.counts.volunteers, 1);
++    assert.equal(b.counts.volunteerHours, 3);
++    assert.equal(b.counts.pagesDraft, 1);
++    assert.equal(b.counts.pagesPublished, 0);
++    assert.match(b.basisNote, /may overlap|never summed/i);
++    const other = run("givingtree-board", B).result;
++    assert.equal(other.counts.campaigns, 0, "isolation");
++    const anon = run("givingtree-board", ANON).result;
++    assert.equal(anon.viewer.signedIn, false);
++    assert.equal(anon.campaigns.length, 0);
++    assert.equal(anon.donors.length, 0);
++  });
++
++  it("grant records carry report-due state and deliverable progress", () => {
++    const grant = run("givingtree-grant-create", A, {
++      name: "General operating TEST", funder: "Marigold Foundation TEST",
++      amount: 5000, status: "reporting", reportDue: "2020-01-01",
++      deliverables: [
++        { label: "Q1 report TEST", status: "completed" },
++        { label: "Final report TEST", status: "pending" },
++      ],
++      metrics: [{ name: "Meals TEST", target: 1000, actual: 750 }],
++    });
++    assert.equal(grant.ok, true, JSON.stringify(grant));
++    grantId = grant.result.grant.id;
++    const b = run("givingtree-board", A).result;
++    const g = b.grants.find((x) => x.id === grantId);
++    assert.equal(g.dueState, "overdue");
++    assert.ok(g.daysRemaining < 0);
++    assert.equal(g.deliverableProgress, 50);
++    assert.equal(b.counts.grantsOverdue, 1);
++    const upd = run("givingtree-grant-update", A, {
++      id: grantId, status: "closed", reportDue: "2027-03-15",
++    });
++    assert.equal(upd.ok, true, JSON.stringify(upd));
++    const b2 = run("givingtree-board", A).result;
++    assert.equal(b2.counts.grantsOverdue, 0);
++    assert.equal(run("givingtree-grant-create", A, { name: "" }).ok, false);
++  });
++
++  it("money stays off: unpublished page refuses, processor pledge refused, receipt no tax claim", async () => {
++    const unpublished = run("donation-page-give", A, { pageId, amount: 25, donor: "Ana TEST" });
++    assert.equal(unpublished.ok, false);
++    assert.match(unpublished.error, /not published/);
++    run("donation-page-update", A, { id: pageId, published: true });
++    const recorded = run("donation-page-give", A, { pageId, amount: 25, donor: "Ana TEST" });
++    assert.equal(recorded.ok, true, JSON.stringify(recorded));
++    const pub = run("donation-page-public", ANON, { slug: recorded.result.page?.slug || "help-our-shelves-test" });
++    if (pub.ok) {
++      assert.equal(pub.result.acceptsOnlinePayments, false);
++      assert.equal(JSON.stringify(pub.result).includes("Ana TEST"), false, "public page carries no donor identity");
++    }
++    const pledge = run("pledge-create", A, { donorId, amount: 20, frequency: "monthly" }).result.pledge;
++    const card = run("pledge-charge", A, { donorId, pledgeId: pledge.id, method: "card" });
++    assert.equal(card.ok, false);
++    assert.match(card.error, /not taken here|already received/);
++    const offline = run("pledge-charge", A, { donorId, pledgeId: pledge.id, method: "check" });
++    assert.equal(offline.ok, true, JSON.stringify(offline));
++    assert.equal(offline.result.recordedManually, true);
++    const donor = run("donor-list", A).result.donors.find((d) => d.id === donorId);
++    const receipt = run("receipt-generate", A, { donorId, giftId: donor.gifts[0].id }).result.receipt;
++    assert.match(receipt.statement, /no representation about.*tax/i);
++    assert.doesNotMatch(receipt.statement, /tax-deductible/i);
++  });
++
++  it("export/import dedupes with contact warning; calendar dedupes; anon refused", async () => {
++    const ex = run("givingtree-export", A).result;
++    const payload = JSON.parse(ex.content);
++    assert.equal(payload.kind, "concord-givingtree");
++    assert.match(payload.provenance, /contact|private/i);
++    const first = run("givingtree-import", B, { content: ex.content }).result;
++    assert.ok(first.added.campaigns >= 1 && first.added.donors >= 1 && first.added.grants >= 1, JSON.stringify(first));
++    const second = run("givingtree-import", B, { content: ex.content }).result;
++    assert.equal(second.deduped, true);
++    assert.equal(run("givingtree-import", B, { content: "{\"kind\":\"nope\"}" }).ok, false);
++    assert.equal(run("givingtree-export", ANON).ok, false);
++
++    let calls = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create",
++      async (_ctx, artifact, params) => {
++        calls++;
++        assert.equal(artifact.data.title, params.title, "real dispatch shape");
++        return { ok: true, result: { event: { id: "ev1" } } };
++      },
++    ]]);
++    const c1 = await run("givingtree-calendar", A, { kind: "grant", id: grantId });
++    const c2 = await run("givingtree-calendar", A, { kind: "grant", id: grantId });
++    assert.equal(c1.result.confirmed, true, JSON.stringify(c1));
++    assert.equal(c2.result.deduped, true);
++    assert.equal(calls, 1);
++    assert.equal((await run("givingtree-calendar", A, { kind: "grant", id: "nope" })).ok, false);
++    const v1 = await run("givingtree-calendar", A, { kind: "shift", id: shiftId });
++    assert.equal(v1.result.confirmed, true, JSON.stringify(v1));
++    assert.equal(calls, 2);
++  });
++});
+diff --git a/server/tests/nonprofit-set-007-009-012.test.js b/server/tests/nonprofit-set-007-009-012.test.js
+index 91a3c84265..04f21cbf91 100644
+--- a/server/tests/nonprofit-set-007-009-012.test.js
++++ b/server/tests/nonprofit-set-007-009-012.test.js
+@@ -1,6 +1,6 @@
+ // Nonprofit set pins (Pair 7 draw 5, B4 filings):
+ // 007 donor-delete cascade must recalculate campaign aggregates.
+-// 009 the .dtu button must stay above the Export menu drop zone.
++// 009 Giving Tree shell mounts the tree; export lives in-component as givingtree JSON.
+ // 012 Communications must offer the Gmail connect route on the surface.
+ import { test } from 'node:test';
+ import assert from 'node:assert';
+@@ -28,13 +28,15 @@ test('007: deleting a donor removes their campaign donations and raised total',
+   assert.equal(after.donorCount, 0, 'campaign donor count recomputes after donor delete');
+ });
+ 
+-test('009: the nonprofit .dtu button carries the above-menu stacking class', () => {
++test('009: the nonprofit page is the Giving Tree shell with payments-off copy', () => {
+   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'lenses', 'nonprofit', 'page.tsx'), 'utf8');
+-  assert.match(src, /DTUExportButton[^>]*className="relative z-\[60\]"/);
++  assert.match(src, /<GivingTree \/>/);
++  assert.match(src, /payments not open/);
++  assert.doesNotMatch(src, /DTUExportButton|NonprofitWorkbench|CampaignManager/);
+ });
+ 
+ test('012: Communications offers the Gmail connect route outside the failure branch', () => {
+-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'nonprofit', 'NonprofitWorkbench.tsx'), 'utf8');
+-  const automation = src.slice(src.indexOf('Thank-you automation'), src.indexOf('Run thank-you sweep'));
++  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'nonprofit', 'GivingTree.tsx'), 'utf8');
++  const automation = src.slice(src.indexOf('Donor message'), src.indexOf('Communication log'));
+   assert.match(automation, /Connect Gmail in the Integrations lens/);
+ });

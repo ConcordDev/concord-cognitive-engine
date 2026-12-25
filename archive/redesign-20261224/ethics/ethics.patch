@@ -1,0 +1,2544 @@
+diff --git a/concord-frontend/app/lenses/ethics/page.tsx b/concord-frontend/app/lenses/ethics/page.tsx
+index 80cbc979e7..1ee308d609 100644
+--- a/concord-frontend/app/lenses/ethics/page.tsx
++++ b/concord-frontend/app/lenses/ethics/page.tsx
+@@ -1,28 +1,32 @@
+-/* eslint-disable lensManifest/lens-page-uses-shell -- redirect page: it renders no lens body (router.replace to /lenses/legal); there is no shell to mount. */
+ 'use client';
++import { useState } from 'react';
++import { LensShell } from '@/components/lens/LensShell';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import DeliberationTableBoard, { ROOMS, type Room } from '@/components/ethics/DeliberationTableBoard';
+ 
+-/**
+- * Ethics — folded into Chambers (Legal dossier step 13).
+- * Old links keep working: this route redirects to the intake room on /lenses/legal.
+- */
+-import { useEffect } from 'react';
+-import { useRouter } from 'next/navigation';
+-import Link from 'next/link';
+-
+-export default function EthicsLensRedirect() {
+-  const router = useRouter();
+-  useEffect(() => {
+-    router.replace('/lenses/legal?room=intake');
+-  }, [router]);
++const HOTKEYS: Record<Room, string> = {
++  dilemma: 'd', stakeholders: 's', matrix: 'm', review: 'r', cases: 'c', bias: 'b',
++};
+ 
++export default function EthicsPage() {
++  useLensNav('ethics');
++  const [room, setRoom] = useState<Room>('dilemma');
++  useLensCommand(
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
++      category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
++    { lensId: 'ethics' },
++  );
+   return (
+-    <main className="flex min-h-full items-center justify-center p-8">
+-      <p className="text-sm text-zinc-400">
+-        Ethics is now part of Chambers. Taking you there.{' '}
+-        <Link href="/lenses/legal?room=intake" className="text-cyan-300 underline underline-offset-2">
+-          Continue to Chambers
+-        </Link>
+-      </p>
+-    </main>
++    <LensShell lensId="ethics" asMain={false}>
++      <CrossLensRecentsPanel lensId="ethics" hideWhenEmpty />
++      <DeliberationTableBoard room={room} onRoomChange={setRoom} />
++    </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/ethics/DeliberationTableBoard.tsx b/concord-frontend/components/ethics/DeliberationTableBoard.tsx
+new file mode 100644
+index 0000000000..5c7b23181c
+--- /dev/null
++++ b/concord-frontend/components/ethics/DeliberationTableBoard.tsx
+@@ -0,0 +1,1435 @@
++'use client';
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  Archive, Download, Gavel, MessageSquareWarning, Plus, Scale, Search,
++  ShieldAlert, Trash2, Upload, Users, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['dilemma', 'Dilemma'], ['stakeholders', 'Stakeholders'], ['matrix', 'Matrix'],
++  ['review', 'Review'], ['cases', 'Cases'], ['bias', 'Bias Audit'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const panel = 'rounded-2xl border border-[#e0d6da] bg-[#fffcfb]/95 p-4 shadow-[0_14px_40px_rgba(75,33,66,0.12)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#d8c6d2] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8c6d2] bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-[#f7eef4] disabled:opacity-50';
++const muted = 'text-sm text-zinc-600';
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'ethics', action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false)) {
++    throw new Error(String(payload?.error || res.data?.error || res.data?.message || `${action} failed`).slice(0, 300));
++  }
++  return payload;
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-900">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#d8c6d2] bg-[#faf2f7] px-3 py-3 text-sm text-zinc-600">{children}</p>;
++}
++function Primary({ children, onClick, disabled, label }: {
++  children: ReactNode; onClick: () => void; disabled?: boolean; label?: string;
++}) {
++  return (
++    <button type="button" disabled={disabled} onClick={onClick} aria-label={label}
++      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#4b2142] px-4 py-2 text-sm font-semibold text-white hover:bg-[#3d1b36] disabled:opacity-50">
++      {children}
++    </button>
++  );
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-800">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++function ScoreBar({ label, score }: { label: string; score: number }) {
++  return (
++    <span className="flex items-center gap-2 text-xs">
++      <span className="w-28 shrink-0 text-zinc-600">{label}</span>
++      <span className="h-2.5 flex-1 overflow-hidden rounded bg-[#eee2ea]" aria-hidden>
++        <span className="block h-full rounded bg-[#7a4a6e]"
++          style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
++      </span>
++      <span className="w-8 text-right font-medium">{score}</span>
++    </span>
++  );
++}
++
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++}
++
++export default function DeliberationTableBoard({ room, onRoomChange }: {
++  room: Room; onRoomChange: (room: Room) => void;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('table-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError((e as Error).message);
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice((e as Error).message);
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#f6f0ee] p-4 text-zinc-900">
++        {error ? (
++          <div className={panel}>
++            <p className="font-medium">Deliberation Table could not load — no dilemma, arcs or verdicts are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Loading Deliberation Table…</p>}
++      </div>
++    );
++  }
++
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = { board, busy, act, goRoom: handleRoom };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#f6f0ee] p-3 text-zinc-900 sm:p-4">
++      <nav aria-label="Ethics rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#4b2142] bg-[#4b2142] text-white' : 'border-[#d8c6d2] bg-white/80 text-zinc-700 hover:bg-white'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'review' && counts.reviewsDecided ? ` · ${counts.reviewsDecided} decided` : ''}
++            {id === 'cases' && counts.cases ? ` · ${counts.cases}` : ''}
++          </button>
++        ))}
++        <span className="ml-auto inline-flex min-h-11 items-center rounded-full border border-[#d8c6d2] bg-white/80 px-3 py-2 text-sm text-zinc-700">
++          Practice workspace — simulated cases stay labelled
++        </span>
++      </nav>
++      <p className="mt-3 flex flex-wrap items-start gap-2 rounded-2xl border border-[#e0d6da] bg-[#fffcfb]/95 px-4 py-3 text-sm">
++        <Scale className="mt-0.5 h-4 w-4 shrink-0 text-[#4b2142]" aria-hidden />
++        <span className="min-w-0 flex-1"><strong>The Deliberation Table.</strong> Dissent is
++          kept visible; the seal appears only after a recorded verdict.</span>
++        <span className="text-zinc-600">Framework scores structure deliberation — they are
++          heuristics, not a moral verdict or professional advice.</span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#f0e0ec] px-4 py-3 text-sm text-[#3d1b36]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'dilemma' ? <DilemmaRoom {...props} /> : null}
++        {room === 'stakeholders' ? <StakeholdersRoom {...props} /> : null}
++        {room === 'matrix' ? <MatrixRoom {...props} /> : null}
++        {room === 'review' ? <ReviewRoom {...props} /> : null}
++        {room === 'cases' ? <CasesRoom {...props} /> : null}
++        {room === 'bias' ? <BiasRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.analyses} dilemma analysis(es) ({counts.unscoredOptions} unscored option(s)
++          kept unscored) · {counts.maps} stakeholder map(s), {counts.stakeholderRows} row(s) ·{' '}
++          {counts.matrices} decision matrix(es) · {counts.checklists} bias checklist(s),{' '}
++          {counts.flaggedBiasItems} flagged item(s) · {counts.reviews} review(s) ={' '}
++          {counts.reviewsOpen} open + {counts.reviewsDeliberating} deliberating +{' '}
++          {counts.reviewsDecided} decided · {counts.opinions} opinion(s),{' '}
++          {counts.dissentingOpinions} dissenting (reject) · {counts.cases} archived case(s).
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/council">Council proposal</Link> ·{' '}
++          <Link className="underline" href="/lenses/research">Research claims</Link> ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs case file</Link> counted transfer
++          (decided verdict sends with dissent preserved, deduped) ·{' '}
++          <Link className="underline" href="/lenses/analytics">Analytics bias audit</Link> —{' '}
++          Council/Research/Analytics link-only (not counted) as transfers.{' '}
++          <Link className="underline" href="/lenses/legal?room=intake">Chambers (Legal) intake</Link>{' '}
++          remains available; this table replaces the old Ethics redirect per the approved
++          Deliberation Table look — the fold/manifest decision is held for Claude/Home.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Older Ethics panels (decision toolkit, philosophy stack) are unmounted, not deleted;
++          every macro they called is wired in these rooms except stakeholderImpact, superseded
++          by stakeholderMap group totals. Reviews are your own deliberation log — there is no
++          cross-account sharing, and an opinion is always attributed to you; a perspective
++          label is stored separately and never impersonates another person.
++        </p>
++        <ExportImport act={act} busy={busy} />
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('table-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-ethics-deliberation-table.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export table JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import table JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import table export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('table-import', { data }, 'Import complete.');
++            } catch {
++              await act('table-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </div>
++  );
++}
++
++const ARC_COLOURS = ['#4a5568', '#8b93a7', '#b6bcc9', '#7a4a6e', '#a98aa5', '#c9b8c4'];
++function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
++  const pt = (deg: number) => {
++    const rad = ((deg - 90) * Math.PI) / 180;
++    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
++  };
++  const [x1, y1] = pt(startDeg);
++  const [x2, y2] = pt(endDeg);
++  const large = endDeg - startDeg > 180 ? 1 : 0;
++  return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
++}
++
++function RoundTable({ board }: { board: Rec }) {
++  const groups: Rec[] = board.stakeholderGroups || [];
++  const total = groups.reduce((s, g) => s + g.members, 0);
++  const latest = board.analyses[0] || null;
++  const dissent = board.reviews.flatMap((r: Rec) => (r.opinions || [])
++    .filter((o: Rec) => o.stance === 'reject')
++    .map((o: Rec) => ({ ...o, reviewTitle: r.title })))[0] || null;
++  const shares = groups.map((g) => (total ? g.members / total : 0));
++  const arcs = groups.map((g, i) => {
++    const share = shares[i];
++    const start = shares.slice(0, i).reduce((sum, x) => sum + x, 0) * 360;
++    const end = start + share * 360;
++    return { ...g, share, start, end: Math.max(start + 1, end - 2), colour: ARC_COLOURS[i % ARC_COLOURS.length] };
++  });
++  return (
++    <div className="relative mx-auto max-w-[660px]">
++      <svg viewBox="0 0 640 560" className="w-full" role="img"
++        aria-label={total
++          ? `Round table with stakeholder arcs proportional to group size: ${groups.map((g) => `${g.group} ${g.members}`).join(', ')}`
++          : 'Round table with no stakeholder arcs yet — add a stakeholder map'}>
++        <circle cx="320" cy="280" r="252" fill="#efe8e2" />
++        <circle cx="320" cy="280" r="252" fill="none" stroke="#5b6472" strokeWidth="10" />
++        {total === 0 ? (
++          <>
++            <circle cx="320" cy="280" r="205" fill="none" stroke="#b6bcc9"
++              strokeWidth="34" strokeDasharray="6 8" />
++          </>
++        ) : arcs.map((a) => (
++          <path key={a.group} d={arcPath(320, 280, 205, a.start, a.end)}
++            fill="none" stroke={a.colour} strokeWidth="46" strokeLinecap="butt" />
++        ))}
++        <circle cx="320" cy="280" r="168" fill="#fbf7f2" stroke="#ddd3da" />
++      </svg>
++      <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[640/560] items-center justify-center p-8">
++        <div className="max-w-[340px] rounded-2xl border border-[#e0d6da] bg-white/95 p-4 text-center shadow">
++          <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
++            {latest ? 'Latest dilemma — practice, not a real decision' : 'Simulated case — practice, not a real decision'}
++          </p>
++          {latest ? (
++            <>
++              <p className="mt-1 font-serif text-lg leading-snug text-zinc-900">{latest.dilemma}</p>
++              <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
++                Options under deliberation
++              </p>
++              <ul className="mt-1 space-y-1 text-left text-sm">
++                {latest.options.map((o: Rec) => (
++                  <li key={o.name} className="rounded-lg bg-[#faf2f7] px-2.5 py-1.5">
++                    {o.name}
++                    {o.unscored
++                      ? <span className="block text-xs text-amber-800">Unscored — insufficient input, no score invented</span>
++                      : <span className="block text-xs text-zinc-500">
++                          composite {o.composite} · {o.agreement}
++                          {latest.recommended === o.name ? ' · highest composite (heuristic)' : ''}
++                        </span>}
++                  </li>
++                ))}
++              </ul>
++            </>
++          ) : (
++            <p className="mt-1 text-sm text-zinc-600">
++              No dilemma analysed yet. Frame one below — options with no stated
++              benefit, harm or keyword signal stay unscored.
++            </p>
++          )}
++        </div>
++      </div>
++      {total > 0 ? (
++        <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
++          {arcs.map((a) => (
++            <li key={a.group}>
++              <span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle"
++                style={{ background: a.colour }} aria-hidden />
++              {a.group} <strong>{a.members}</strong>
++              <span className="text-zinc-500"> · {Math.round(a.share * 100)}% of {total} stakeholder row(s)
++                {a.vulnerable ? ` · ${a.vulnerable} vulnerable` : ''}</span>
++            </li>
++          ))}
++        </ul>
++      ) : null}
++      {total === 0 ? (
++        <p className="mt-1 text-center text-sm font-medium text-zinc-700">
++          No stakeholder arcs yet — add a stakeholder map and arc length will follow group size.
++        </p>
++      ) : null}
++      <p className={`mt-1 text-center ${muted}`}>
++        Scale: arc length ∝ group size. {total} stakeholder row(s) aggregated
++        across {board.counts.maps} map(s) · {groups.length} group(s). A group
++        with no rows has no arc — missing groups are named in Bias Audit, not drawn at zero.
++      </p>
++      {dissent ? (
++        <div className="mt-3 rounded-xl border-l-4 border-[#4b2142] bg-white px-4 py-3 text-sm">
++          <p>
++            <MessageSquareWarning className="mr-1 inline h-4 w-4 text-[#4b2142]" aria-hidden />
++            <strong>Dissent kept:</strong> reject on “{dissent.reviewTitle}”
++            {dissent.perspective ? ` (perspective: ${dissent.perspective})` : ''} — reason recorded.
++          </p>
++          <p className="mt-1 text-zinc-700">{dissent.rationale || 'No rationale recorded.'}</p>
++          <p className={`mt-1 ${muted}`}>
++            {board.counts.dissentingOpinions} dissenting opinion(s) of {board.counts.opinions} —
++            dissent stays in every tally and in the Docs verdict record.
++          </p>
++        </div>
++      ) : (
++        <p className={`mt-3 ${muted}`}>
++          No dissenting opinion recorded yet. When a reject opinion exists it stays
++          visible here and in the verdict tally — never averaged away.
++        </p>
++      )}
++    </div>
++  );
++}
++
++function DilemmaRoom({ board, busy, act, goRoom }: RoomProps) {
++  const [dilemma, setDilemma] = useState('');
++  const [options, setOptions] = useState([
++    { name: '', description: '', benefitScore: '', harmScore: '' },
++    { name: '', description: '', benefitScore: '', harmScore: '' },
++    { name: '', description: '', benefitScore: '', harmScore: '' },
++  ]);
++  const [actionText, setActionText] = useState('');
++  const [framework, setFramework] = useState<Rec | null>(null);
++  const latest = board.analyses[0] || null;
++  const latestMatrix = board.matrices[0] || null;
++  const counts = board.counts;
++  const setOpt = (i: number, k: string, v: string) =>
++    setOptions((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
++  const nextStep = counts.reviewsDecided && counts.cases === 0
++    ? 'Archive the decided review as a case, or send its verdict to Docs.'
++    : counts.reviews > counts.reviewsDecided
++      ? 'Record your verdict and reason — dissent stays with the record.'
++      : counts.analyses === 0
++        ? 'Frame a dilemma with options and stated benefit/harm.'
++        : 'Map stakeholders, then open a review and record opinions.';
++  return (
++    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++      <div className="min-w-0 space-y-4">
++        <Section title="Deliberation table"
++          sub="Round table, stakeholder arcs by group, dilemma at the centre. Simulated/practice cases stay labelled.">
++          <RoundTable board={board} />
++        </Section>
++        <div className={`${panel} flex flex-wrap items-center gap-3`}>
++          <Gavel className="h-5 w-5 shrink-0 text-[#4b2142]" aria-hidden />
++          <p className="min-w-0 flex-1 text-sm"><strong>Next step.</strong>{' '}
++            <span className="text-zinc-700">{nextStep}</span>
++            <span className="block text-xs text-zinc-500">
++              Seal appears only after a verdict is recorded.
++            </span>
++          </p>
++          <Primary onClick={() => goRoom('review')}>
++            <Gavel className="h-4 w-4" aria-hidden /> Record verdict
++          </Primary>
++        </div>
++        <Section title="Analyse a dilemma"
++          sub="Three framework lenses (utilitarian, deontological, virtue) over your options. Benefit/harm are your stated 0–100 estimates; an option with no stated scores and no keyword signal stays unscored — no midpoint is invented.">
++          <Lbl label="Dilemma">
++            <textarea aria-label="Dilemma text" className={inputCls} rows={2}
++              placeholder="e.g. Should anonymised usage data be shared with researchers?"
++              value={dilemma} onChange={(e) => setDilemma(e.target.value)} />
++          </Lbl>
++          <div className="mt-3 space-y-3">
++            {options.map((o, i) => (
++              <fieldset key={i} className="rounded-lg border border-[#e0d6da] p-3">
++                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
++                  Option {i + 1}{i === 2 ? ' (optional)' : ''}
++                </legend>
++                <div className="grid gap-2 sm:grid-cols-2">
++                  <Lbl label={`Option ${i + 1} name`}>
++                    <input aria-label={`Option ${i + 1} name`} className={inputCls}
++                      placeholder={i === 0 ? 'e.g. Share with consent' : i === 1 ? 'e.g. Do not share' : 'e.g. Share aggregate only'}
++                      value={o.name} onChange={(e) => setOpt(i, 'name', e.target.value)} />
++                  </Lbl>
++                  <Lbl label={`Option ${i + 1} description`}>
++                    <input aria-label={`Option ${i + 1} description`} className={inputCls}
++                      placeholder="What it does, in plain words"
++                      value={o.description} onChange={(e) => setOpt(i, 'description', e.target.value)} />
++                  </Lbl>
++                  <Lbl label={`Option ${i + 1} benefit 0–100 (stated)`}>
++                    <input aria-label={`Option ${i + 1} benefit`} type="number" min={0} max={100}
++                      className={inputCls} placeholder="blank = keyword signal only"
++                      value={o.benefitScore} onChange={(e) => setOpt(i, 'benefitScore', e.target.value)} />
++                  </Lbl>
++                  <Lbl label={`Option ${i + 1} harm 0–100 (stated)`}>
++                    <input aria-label={`Option ${i + 1} harm`} type="number" min={0} max={100}
++                      className={inputCls} placeholder="blank = keyword signal only"
++                      value={o.harmScore} onChange={(e) => setOpt(i, 'harmScore', e.target.value)} />
++                  </Lbl>
++                </div>
++              </fieldset>
++            ))}
++          </div>
++          <Primary disabled={busy || !dilemma.trim() || !options[0].name.trim()}
++            onClick={async () => {
++              const r = await act('multiFrameworkDilemma', {
++                dilemma: dilemma.trim(),
++                options: options.filter((o) => o.name.trim()).map((o) => ({
++                  name: o.name.trim(), description: o.description.trim(),
++                  ...(o.benefitScore === '' ? {} : { benefitScore: Number(o.benefitScore) }),
++                  ...(o.harmScore === '' ? {} : { harmScore: Number(o.harmScore) }),
++                })),
++              }, 'Dilemma analysed — unscored options stay unscored, reasoning shown per framework.');
++              if (r) {
++                setDilemma('');
++                setOptions(options.map(() => ({ name: '', description: '', benefitScore: '', harmScore: '' })));
++              }
++            }}>
++            <Scale className="h-4 w-4" aria-hidden /> Analyse dilemma
++          </Primary>
++          {latest ? (
++            <div className="mt-4 space-y-3">
++              <p className="text-sm"><strong>Latest analysis:</strong> {latest.dilemma}
++                {latest.recommended
++                  ? <> · highest composite <strong>{latest.recommended}</strong> (heuristic, not a verdict)</>
++                  : latest.unscored ? ' · all options unscored — insufficient input' : ''}
++                {latest.conflicted?.length
++                  ? ` · frameworks conflict on: ${latest.conflicted.join(', ')}` : ''}
++              </p>
++              {latest.options.map((o: Rec) => (
++                <div key={o.name} className="rounded-lg bg-[#faf2f7] px-3 py-2 text-sm">
++                  <p><strong>{o.name}</strong>
++                    {o.unscored
++                      ? <span className="text-amber-800"> — unscored (insufficient input)</span>
++                      : <span className="text-zinc-600"> · composite {o.composite} · {o.agreement} ·
++                          stated benefit {o.benefit}, harm {o.harm}</span>}
++                  </p>
++                  {o.scores ? (
++                    <div className="mt-1 space-y-1">
++                      <ScoreBar label="Utilitarian" score={o.scores.utilitarian} />
++                      <ScoreBar label="Deontological" score={o.scores.deontological} />
++                      <ScoreBar label="Virtue" score={o.scores.virtue} />
++                      <p className="text-xs text-zinc-600">{o.reasoning.utilitarian}</p>
++                      <p className="text-xs text-zinc-600">{o.reasoning.deontological}</p>
++                      <p className="text-xs text-zinc-600">{o.reasoning.virtue}</p>
++                    </div>
++                  ) : null}
++                </div>
++              ))}
++              <ArmDelete label="Delete latest analysis"
++                consequence="Delete this analysis record?"
++                disabled={busy}
++                onConfirm={() => void act('deleteAnalysis', { analysisId: latest.id }, 'Analysis deleted.')} />
++            </div>
++          ) : null}
++        </Section>
++        <Section title="One action, four frameworks"
++          sub="Utilitarian, Kantian, virtue and care lenses over a single action. Keyword-and-input heuristic — a deliberation prompt, not a moral verdict.">
++          <Lbl label="Action description">
++            <textarea aria-label="Framework action" className={inputCls} rows={2}
++              placeholder="e.g. Share anonymised data with consent and transparency to help safety research"
++              value={actionText} onChange={(e) => setActionText(e.target.value)} />
++          </Lbl>
++          <button type="button" disabled={busy || !actionText.trim()} className={`${btnCls} mt-3`}
++            onClick={async () => {
++              const r = await act('frameworkAnalysis', {
++                action: { description: actionText.trim(), consequences: [], stakeholders: [], principles: [] },
++              }, 'Framework check run — scores are keyword heuristics with basis shown.');
++              if (r) setFramework(r);
++            }}>
++            Run framework check
++          </button>
++          {framework ? (
++            <div className="mt-3 space-y-2 text-sm">
++              {Object.values(framework.frameworks).map((f: Rec) => (
++                <div key={f.name}>
++                  <ScoreBar label={f.name} score={Math.max(0, f.score)} />
++                  <p className="text-xs text-zinc-500">{f.assessment} · score {f.score}</p>
++                </div>
++              ))}
++              <p>Overall {framework.overallScore} · {framework.consensus}. {framework.recommendation}</p>
++              {framework.tensions?.length
++                ? <p className="text-amber-800">Tensions: {framework.tensions.join('; ')}</p> : null}
++              <p className="text-xs text-zinc-600">{framework.basis}</p>
++              <p className={muted}>No consequences/stakeholders were stated in this quick check,
++                so utilitarian/care lenses read keywords and defaults — state them in a
++                dilemma analysis or stakeholder map for a fuller picture.</p>
++            </div>
++          ) : null}
++        </Section>
++      </div>
++
++      <div className="space-y-4">
++        <Section title="Decision matrix"
++          sub={latestMatrix ? latestMatrix.title : 'No matrix yet'}>
++          {latestMatrix ? (
++            <>
++              <ul className="space-y-1.5 text-sm">
++                {latestMatrix.options.map((o: Rec) => (
++                  <li key={o.name} className="flex flex-wrap items-baseline justify-between gap-2">
++                    <span>{o.name}{latestMatrix.winner === o.name ? ' · highest total' : ''}</span>
++                    <span className="text-zinc-500">{o.total} / 10 · {o.percent}%</span>
++                    <span className="flex w-full gap-1" aria-hidden>
++                      {o.breakdown.map((b: Rec) => (
++                        <span key={b.criterion} title={`${b.criterion}: ${b.raw}/10`}
++                          className="h-2.5 w-2.5 rounded-full"
++                          style={{ background: b.raw >= 7 ? '#4b2142' : b.raw >= 4 ? '#a98aa5' : '#e3d5df' }} />
++                      ))}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++              {latestMatrix.tie
++                ? <p className="mt-1 text-sm text-amber-800">Tie at the top: {latestMatrix.tie.join(', ')} — no winner crowned.</p> : null}
++              <p className={`mt-1 ${muted}`}>Dots show relative assessment per criterion
++                ({latestMatrix.criteria.map((c: Rec) => `${c.name} ${Math.round(c.weight * 100)}%`).join(' · ')});
++                totals are your stated scores weighted — not an ethical score.</p>
++            </>
++          ) : <Empty>No decision matrix yet — score options against weighted criteria in Matrix.</Empty>}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('matrix')}>
++            Matrix room
++          </button>
++        </Section>
++        <Section title="Reviewer check"
++          sub={latest ? 'Latest dilemma, framework agreement per option' : 'No analysis yet'}>
++          {latest ? (
++            <ul className="space-y-1.5 text-sm">
++              {latest.options.map((o: Rec) => (
++                <li key={o.name}>
++                  <strong>{o.name}</strong>{' '}
++                  {o.unscored
++                    ? <span className="text-amber-800">unscored — insufficient input</span>
++                    : <span className="text-zinc-600">
++                        utilitarian {o.scores.utilitarian} · deontological {o.scores.deontological} ·
++                        virtue {o.scores.virtue} · {o.agreement}
++                      </span>}
++                </li>
++              ))}
++            </ul>
++          ) : <Empty>Analyse a dilemma and framework agreement appears here with reasoning.</Empty>}
++          <p className={`mt-2 ${muted}`}>Agreement is spread across heuristic scores, not
++            frameworks &ldquo;agreeing&rdquo; in any moral sense.</p>
++        </Section>
++        <Section title="Bias Audit">
++          <p className="text-sm"><strong>Who might be missing?</strong></p>
++          {board.stakeholderGroups.length ? (
++            <p className={`mt-1 ${muted}`}>
++              Groups at the table: {board.stakeholderGroups.map((g: Rec) => g.group).join(', ')}.
++              Anyone affected who is not in a group — future users, non-users, people who
++              cannot consent — has no arc until you add them.
++            </p>
++          ) : (
++            <p className={`mt-1 ${muted}`}>No stakeholder groups yet — everyone affected is
++              currently missing from the table.</p>
++          )}
++          <div className="mt-2 flex flex-wrap gap-2">
++            <button type="button" className={btnCls} onClick={() => goRoom('stakeholders')}>
++              <Users className="h-4 w-4" aria-hidden /> Add group
++            </button>
++            <button type="button" className={btnCls} onClick={() => goRoom('bias')}>
++              <ShieldAlert className="h-4 w-4" aria-hidden /> Bias Audit room
++            </button>
++          </div>
++        </Section>
++        <Section title="Cases"
++          sub={`${counts.cases} archived case(s) · ${counts.reviewsDecided} decided review(s)`}>
++          {board.cases.length === 0
++            ? <Empty>No archived cases yet. Archive a decided review and it becomes a searchable case with its dissent.</Empty>
++            : (
++              <ul className="space-y-1.5 text-sm">
++                {board.cases.slice(0, 4).map((c: Rec) => (
++                  <li key={c.id}>
++                    <Archive className="mr-1 inline h-4 w-4 text-[#4b2142]" aria-hidden />
++                    {c.title}
++                    <span className="block text-xs text-zinc-500">
++                      {c.resolution} · archived {new Date(c.archivedAt).toLocaleDateString()}
++                      {c.tags?.length ? ` · ${c.tags.join(', ')}` : ''}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('cases')}>
++            Cases room
++          </button>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function StakeholdersRoom({ board, busy, act }: RoomProps) {
++  const [title, setTitle] = useState('');
++  const [optA, setOptA] = useState('');
++  const [optB, setOptB] = useState('');
++  const [rows, setRows] = useState([
++    { name: '', group: '', vulnerability: '0', impactA: '', impactB: '' },
++    { name: '', group: '', vulnerability: '0', impactA: '', impactB: '' },
++    { name: '', group: '', vulnerability: '0', impactA: '', impactB: '' },
++  ]);
++  const setRow = (i: number, k: string, v: string) =>
++    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
++  const total = board.stakeholderGroups.reduce((s: number, g: Rec) => s + g.members, 0);
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Stakeholder groups at the table"
++          sub={`${total} stakeholder row(s) across ${board.counts.maps} map(s) · arc length ∝ group size`}>
++          {board.stakeholderGroups.length === 0
++            ? <Empty>No stakeholder groups yet. Who might be missing — future users, non-users, people who cannot consent?</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.stakeholderGroups.map((g: Rec, i: number) => (
++                  <li key={g.group}>
++                    <span className="flex items-baseline justify-between gap-2">
++                      <span>
++                        <span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle"
++                          style={{ background: ARC_COLOURS[i % ARC_COLOURS.length] }} aria-hidden />
++                        {g.group}
++                      </span>
++                      <span className="text-zinc-500">
++                        {g.members} row(s) · {total ? Math.round((g.members / total) * 100) : 0}%
++                        {g.vulnerable ? ` · ${g.vulnerable} vulnerable` : ''}
++                      </span>
++                    </span>
++                    <span className="mt-0.5 block h-2.5 overflow-hidden rounded bg-[#eee2ea]" aria-hidden>
++                      <span className="block h-full"
++                        style={{
++                          width: `${total ? (g.members / total) * 100 : 0}%`,
++                          background: ARC_COLOURS[i % ARC_COLOURS.length],
++                        }} />
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <p className={`mt-2 ${muted}`}>Percentages are row shares with the denominator
++            shown — a group with no rows is missing, not drawn at 0%.</p>
++        </Section>
++        <Section title="Map stakeholders"
++          sub="Impact per option is your stated −100…100 estimate. Negative impact on a vulnerable stakeholder is amplified by their vulnerability (weighted = raw × (1 + vulnerability/100)); raw and weighted both show.">
++          <div className="grid gap-2 sm:grid-cols-3">
++            <Lbl label="Map title"><input aria-label="Stakeholder map title" className={inputCls} placeholder="e.g. Data sharing map" value={title} onChange={(e) => setTitle(e.target.value)} /></Lbl>
++            <Lbl label="Option A"><input aria-label="Stakeholder option A" className={inputCls} placeholder="e.g. Share" value={optA} onChange={(e) => setOptA(e.target.value)} /></Lbl>
++            <Lbl label="Option B"><input aria-label="Stakeholder option B" className={inputCls} placeholder="e.g. Do not share" value={optB} onChange={(e) => setOptB(e.target.value)} /></Lbl>
++          </div>
++          <div className="mt-3 space-y-3">
++            {rows.map((r, i) => (
++              <fieldset key={i} className="rounded-lg border border-[#e0d6da] p-3">
++                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
++                  Stakeholder {i + 1}{i === 2 ? ' (optional)' : ''}
++                </legend>
++                <div className="grid gap-2 sm:grid-cols-2">
++                  <Lbl label={`Stakeholder ${i + 1} name`}>
++                    <input aria-label={`Stakeholder ${i + 1} name`} className={inputCls}
++                      placeholder={i === 0 ? 'e.g. Researchers' : i === 1 ? 'e.g. Vulnerable users' : 'e.g. Future users'}
++                      value={r.name} onChange={(e) => setRow(i, 'name', e.target.value)} />
++                  </Lbl>
++                  <Lbl label={`Stakeholder ${i + 1} group`}>
++                    <input aria-label={`Stakeholder ${i + 1} group`} className={inputCls}
++                      placeholder={i === 0 ? 'e.g. research' : i === 1 ? 'e.g. affected' : 'e.g. future'}
++                      value={r.group} onChange={(e) => setRow(i, 'group', e.target.value)} />
++                  </Lbl>
++                  <Lbl label={`Stakeholder ${i + 1} vulnerability 0–100`}>
++                    <input aria-label={`Stakeholder ${i + 1} vulnerability`} type="number" min={0} max={100}
++                      className={inputCls} value={r.vulnerability}
++                      onChange={(e) => setRow(i, 'vulnerability', e.target.value)} />
++                  </Lbl>
++                  <span className="grid grid-cols-2 gap-2">
++                    <Lbl label={`Impact of ${optA || 'A'} −100…100`}>
++                      <input aria-label={`Stakeholder ${i + 1} impact A`} type="number" min={-100} max={100}
++                        className={inputCls} value={r.impactA}
++                        onChange={(e) => setRow(i, 'impactA', e.target.value)} />
++                    </Lbl>
++                    <Lbl label={`Impact of ${optB || 'B'} −100…100`}>
++                      <input aria-label={`Stakeholder ${i + 1} impact B`} type="number" min={-100} max={100}
++                        className={inputCls} value={r.impactB}
++                        onChange={(e) => setRow(i, 'impactB', e.target.value)} />
++                    </Lbl>
++                  </span>
++                </div>
++              </fieldset>
++            ))}
++          </div>
++          <Primary disabled={busy || !optA.trim() || !optB.trim() || !rows[0].name.trim()}
++            onClick={async () => {
++              const a = optA.trim(); const b = optB.trim();
++              const r = await act('stakeholderMap', {
++                title: title.trim() || 'Untitled map',
++                options: [a, b],
++                stakeholders: rows.filter((x) => x.name.trim()).map((x) => ({
++                  name: x.name.trim(), group: x.group.trim() || 'ungrouped',
++                  vulnerability: Number(x.vulnerability) || 0,
++                  impacts: {
++                    [a]: x.impactA === '' ? 0 : Number(x.impactA),
++                    [b]: x.impactB === '' ? 0 : Number(x.impactB),
++                  },
++                })),
++              }, 'Stakeholder map saved — arcs and totals from these rows, blank impact read as stated 0.');
++              if (r) {
++                setTitle(''); setOptA(''); setOptB('');
++                setRows(rows.map(() => ({ name: '', group: '', vulnerability: '0', impactA: '', impactB: '' })));
++              }
++            }}>
++            <Users className="h-4 w-4" aria-hidden /> Save stakeholder map
++          </Primary>
++        </Section>
++      </div>
++      <Section title="Saved maps"
++        sub={`${board.counts.maps} map(s). Net impact sums weighted impacts; a tie at the top is labelled a tie, never crowned.`}>
++        {board.maps.length === 0
++          ? <Empty>No stakeholder maps yet.</Empty>
++          : (
++            <ul className="space-y-3 text-sm">
++              {board.maps.map((m: Rec) => (
++                <li key={m.id} className="rounded-lg border border-[#e0d6da] bg-white px-3 py-2">
++                  <span className="flex flex-wrap items-center gap-2">
++                    <strong className="min-w-0 flex-1 text-zinc-900">{m.title}
++                      <span className="font-normal text-zinc-500">
++                        {' '}· {m.bestOption ? `highest net impact: ${m.bestOption}` : m.tie ? `tie: ${m.tie.join(', ')}` : ''}
++                      </span>
++                    </strong>
++                    <ArmDelete label={`Delete stakeholder map ${m.title}`}
++                      consequence={`Delete map “${m.title}”?`}
++                      disabled={busy}
++                      onConfirm={() => void act('deleteStakeholderMap', { mapId: m.id }, 'Stakeholder map deleted.')} />
++                  </span>
++                  <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
++                    {m.optionTotals.map((t: Rec) => (
++                      <span key={t.option}>
++                        {t.option}: net {t.netImpact} · {t.benefited} benefited · {t.harmed} harmed
++                        {t.vulnerableHarmed ? ` · ${t.vulnerableHarmed} vulnerable harmed` : ''}
++                      </span>
++                    ))}
++                  </span>
++                  <ul className="mt-1 space-y-0.5 text-xs text-zinc-600">
++                    {m.stakeholders.map((s: Rec) => (
++                      <li key={s.name}>
++                        {s.name} ({s.group}, vulnerability {s.vulnerability}):{' '}
++                        {m.options.map((opt: string) =>
++                          `${opt} raw ${s.impacts[opt].raw} → weighted ${s.impacts[opt].weighted}`).join(' · ')}
++                        {' '}· net exposure {s.netExposure}
++                      </li>
++                    ))}
++                  </ul>
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++    </div>
++  );
++}
++
++function MatrixRoom({ board, busy, act }: RoomProps) {
++  const [title, setTitle] = useState('');
++  const [criteria, setCriteria] = useState([
++    { name: 'Benefit', weight: '2' }, { name: 'Rights', weight: '1' }, { name: 'Care', weight: '1' },
++  ]);
++  const [options, setOptions] = useState([
++    { name: '', scores: ['', '', ''] },
++    { name: '', scores: ['', '', ''] },
++  ]);
++  const setCrit = (i: number, k: string, v: string) =>
++    setCriteria((cs) => cs.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
++  const setOptName = (i: number, v: string) =>
++    setOptions((os) => os.map((o, j) => (j === i ? { ...o, name: v } : o)));
++  const setScore = (i: number, j: number, v: string) =>
++    setOptions((os) => os.map((o, k) => (k === i
++      ? { ...o, scores: o.scores.map((s, m) => (m === j ? v : s)) } : o)));
++  const blankCell = options.some((o) => o.name.trim() && o.scores.some((s) => s === ''));
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Decision matrix"
++        sub="Your stated 0–10 scores against weighted criteria (weights normalised to sum to 1). Every cell must be rated — a blank cell is refused here rather than silently read as 0. A tie is labelled a tie.">
++        <Lbl label="Matrix title">
++          <input aria-label="Matrix title" className={inputCls} placeholder="e.g. Data sharing matrix"
++            value={title} onChange={(e) => setTitle(e.target.value)} />
++        </Lbl>
++        <div className="mt-3 grid gap-2 sm:grid-cols-3">
++          {criteria.map((c, i) => (
++            <span key={i} className="grid grid-cols-[1fr_76px] gap-2">
++              <Lbl label={`Criterion ${i + 1}`}>
++                <input aria-label={`Criterion ${i + 1} name`} className={inputCls}
++                  value={c.name} onChange={(e) => setCrit(i, 'name', e.target.value)} />
++              </Lbl>
++              <Lbl label="Weight">
++                <input aria-label={`Criterion ${i + 1} weight`} type="number" min={0} step="0.5"
++                  className={inputCls} value={c.weight}
++                  onChange={(e) => setCrit(i, 'weight', e.target.value)} />
++              </Lbl>
++            </span>
++          ))}
++        </div>
++        <div className="mt-3 space-y-3">
++          {options.map((o, i) => (
++            <fieldset key={i} className="rounded-lg border border-[#e0d6da] p-3">
++              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
++                Option {i + 1}
++              </legend>
++              <Lbl label={`Matrix option ${i + 1} name`}>
++                <input aria-label={`Matrix option ${i + 1} name`} className={inputCls}
++                  placeholder={i === 0 ? 'e.g. Share' : 'e.g. Do not share'}
++                  value={o.name} onChange={(e) => setOptName(i, e.target.value)} />
++              </Lbl>
++              <div className="mt-2 grid grid-cols-3 gap-2">
++                {criteria.map((c, j) => (
++                  <Lbl key={j} label={`${c.name || `Criterion ${j + 1}`} 0–10`}>
++                    <input aria-label={`Matrix option ${i + 1} score ${c.name || j + 1}`}
++                      type="number" min={0} max={10} className={inputCls}
++                      value={o.scores[j]} onChange={(e) => setScore(i, j, e.target.value)} />
++                  </Lbl>
++                ))}
++              </div>
++            </fieldset>
++          ))}
++        </div>
++        {blankCell ? (
++          <p className="mt-2 text-sm text-amber-800">
++            Rate every cell first — an unrated cell is not a 0, and this form will not
++            send it as one.
++          </p>
++        ) : null}
++        <Primary disabled={busy || blankCell || !options[0].name.trim() || !options[1].name.trim()}
++          onClick={async () => {
++            const r = await act('decisionMatrix', {
++              title: title.trim() || 'Untitled matrix',
++              criteria: criteria.map((c) => ({ name: c.name.trim() || 'Criterion', weight: Number(c.weight) || 0 })),
++              options: options.map((o) => ({
++                name: o.name.trim(),
++                scores: Object.fromEntries(criteria.map((c, j) =>
++                  [c.name.trim() || 'Criterion', Number(o.scores[j])])),
++              })),
++            }, 'Matrix scored — totals are your stated scores weighted, ties labelled.');
++            if (r) {
++              setTitle('');
++              setOptions([{ name: '', scores: ['', '', ''] }, { name: '', scores: ['', '', ''] }]);
++            }
++          }}>
++          <Scale className="h-4 w-4" aria-hidden /> Score matrix
++        </Primary>
++      </Section>
++      <Section title="Saved matrices" sub={`${board.counts.matrices} matrix(es)`}>
++        {board.matrices.length === 0
++          ? <Empty>No decision matrices yet.</Empty>
++          : (
++            <ul className="space-y-3 text-sm">
++              {board.matrices.map((m: Rec) => (
++                <li key={m.id} className="rounded-lg border border-[#e0d6da] bg-white px-3 py-2">
++                  <span className="flex flex-wrap items-center gap-2">
++                    <strong className="min-w-0 flex-1 text-zinc-900">{m.title}
++                      <span className="font-normal text-zinc-500">
++                        {' '}· {m.winner ? `highest total: ${m.winner}` : m.tie ? `tie: ${m.tie.join(', ')} — no winner crowned` : ''}
++                      </span>
++                    </strong>
++                    <ArmDelete label={`Delete matrix ${m.title}`}
++                      consequence={`Delete matrix “${m.title}”?`}
++                      disabled={busy}
++                      onConfirm={() => void act('deleteDecisionMatrix', { matrixId: m.id }, 'Matrix deleted.')} />
++                  </span>
++                  <span className="block text-xs text-zinc-500">
++                    Criteria: {m.criteria.map((c: Rec) => `${c.name} ${Math.round(c.weight * 100)}%`).join(' · ')}
++                  </span>
++                  <ul className="mt-1 space-y-1">
++                    {m.options.map((o: Rec) => (
++                      <li key={o.name}>
++                        {o.name}: <strong>{o.total} / 10 · {o.percent}%</strong>
++                        <span className="block text-xs text-zinc-500">
++                          {o.breakdown.map((b: Rec) =>
++                            `${b.criterion} ${b.raw}/10 → weighted ${b.weighted}`).join(' · ')}
++                        </span>
++                      </li>
++                    ))}
++                  </ul>
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++    </div>
++  );
++}
++
++function ReviewRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ title: '', dilemma: '', options: '' });
++  const [opinion, setOpinion] = useState<Record<string, { stance: string; perspective: string; rationale: string }>>({});
++  const [verdict, setVerdict] = useState<Record<string, { decision: string; rationale: string }>>({});
++  const counts = board.counts;
++  const getOpinion = (id: string) => opinion[id] || { stance: 'approve', perspective: '', rationale: '' };
++  const getVerdict = (id: string) => verdict[id] || { decision: '', rationale: '' };
++  return (
++    <div className="space-y-4">
++      <Section title="Open a review"
++        sub="Your own deliberation log — no cross-account sharing. Opinions are always attributed to you; a perspective label is stored separately and never impersonates another person.">
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Review title">
++            <input aria-label="Review title" className={inputCls} placeholder="e.g. Data sharing"
++              value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Options (comma separated)">
++            <input aria-label="Review options" className={inputCls} placeholder="e.g. Share with consent, Do not share"
++              value={form.options} onChange={(e) => setForm((f) => ({ ...f, options: e.target.value }))} />
++          </Lbl>
++        </div>
++        <div className="mt-2">
++          <Lbl label="Dilemma">
++            <textarea aria-label="Review dilemma" className={inputCls} rows={2}
++              placeholder="The decision under deliberation, in plain words"
++              value={form.dilemma} onChange={(e) => setForm((f) => ({ ...f, dilemma: e.target.value }))} />
++          </Lbl>
++        </div>
++        <Primary disabled={busy || !form.title.trim() || !form.dilemma.trim()}
++          onClick={async () => {
++            const r = await act('submitReview', {
++              title: form.title.trim(), dilemma: form.dilemma.trim(),
++              options: form.options.split(',').map((s) => s.trim()).filter(Boolean),
++            }, 'Review opened — record opinions, dissent included, before any verdict.');
++            if (r) setForm({ title: '', dilemma: '', options: '' });
++          }}>
++          <Plus className="h-4 w-4" aria-hidden /> Open review
++        </Primary>
++      </Section>
++      <Section title="Reviews"
++        sub={`${counts.reviews} review(s) = ${counts.reviewsOpen} open + ${counts.reviewsDeliberating} deliberating + ${counts.reviewsDecided} decided · ${counts.dissentingOpinions} dissenting opinion(s) kept visible`}>
++        {board.reviews.length === 0
++          ? <Empty>No reviews yet. Open one above; the seal appears only after a recorded verdict.</Empty>
++          : (
++            <ul className="space-y-4 text-sm">
++              {board.reviews.map((rev: Rec) => {
++                const op = getOpinion(rev.id);
++                const vd = getVerdict(rev.id);
++                const tally = { approve: 0, reject: 0, abstain: 0, amend: 0 } as Record<string, number>;
++                for (const o of rev.opinions || []) tally[o.stance] = (tally[o.stance] || 0) + 1;
++                return (
++                  <li key={rev.id} className="rounded-xl border border-[#e0d6da] bg-white p-4">
++                    <span className="flex flex-wrap items-start gap-2">
++                      <span className="min-w-0 flex-1">
++                        <strong className="text-base text-zinc-900">{rev.title}</strong>
++                        <span className="ml-2 rounded-full bg-[#f0e0ec] px-2 py-0.5 text-xs font-medium text-[#4b2142]">
++                          {rev.status}
++                        </span>
++                        {rev.verdict ? (
++                          <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#4b2142] px-2 py-0.5 text-xs font-semibold text-white">
++                            <Gavel className="h-3.5 w-3.5" aria-hidden /> Sealed verdict
++                          </span>
++                        ) : null}
++                        <span className="block text-zinc-700">{rev.dilemma}</span>
++                        <span className="block text-xs text-zinc-500">
++                          Options: {(rev.options || []).join('; ') || 'none recorded'} ·
++                          tally approve {tally.approve}, reject {tally.reject},
++                          abstain {tally.abstain}, amend {tally.amend}
++                        </span>
++                      </span>
++                      <ArmDelete label={`Delete review ${rev.title}`}
++                        consequence={`Delete review “${rev.title}” with its opinions${rev.verdict ? ' and verdict' : ''}?`}
++                        disabled={busy}
++                        onConfirm={() => void act('deleteReview', { reviewId: rev.id }, 'Review deleted.')} />
++                    </span>
++                    {rev.opinions?.length ? (
++                      <ul className="mt-2 space-y-1.5">
++                        {rev.opinions.map((o: Rec) => (
++                          <li key={o.id} className={`rounded-lg px-3 py-2 ${o.stance === 'reject' ? 'border-l-4 border-[#4b2142] bg-[#faf2f7]' : 'bg-[#faf7f5]'}`}>
++                            <strong>{o.stance}</strong>
++                            {o.perspective ? <span className="text-zinc-500"> · perspective: {o.perspective}</span> : null}
++                            <span className="text-zinc-500"> · recorded by you · {new Date(o.createdAt).toLocaleString()}</span>
++                            <span className="block text-zinc-700">{o.rationale || 'No rationale recorded.'}</span>
++                          </li>
++                        ))}
++                      </ul>
++                    ) : <p className={`mt-2 ${muted}`}>No opinions yet — dissent, when recorded, stays visible here.</p>}
++                    {rev.verdict ? (
++                      <div className="mt-3 rounded-lg bg-[#f7eef4] px-3 py-2">
++                        <p><strong>Decision:</strong> {rev.verdict.decision}</p>
++                        <p className="text-zinc-700">{rev.verdict.rationale || 'No rationale recorded.'}</p>
++                        <p className="text-xs text-zinc-500">
++                          Sealed {new Date(rev.verdict.decidedAt).toLocaleString()} ·
++                          tally at verdict approve {rev.verdict.tally.approve},
++                          reject {rev.verdict.tally.reject}, abstain {rev.verdict.tally.abstain},
++                          amend {rev.verdict.tally.amend} — dissent preserved.
++                        </p>
++                        <span className="mt-2 flex flex-wrap gap-2">
++                          <button type="button" disabled={busy} className={btnCls}
++                            aria-label={`Archive case ${rev.title}`}
++                            onClick={() => void act('archiveCase', {
++                              title: rev.title, dilemma: rev.dilemma,
++                              reasoning: (rev.opinions || []).map((o: Rec) =>
++                                `${o.stance}${o.perspective ? ` (${o.perspective})` : ''}: ${o.rationale}`).join(' | '),
++                              resolution: rev.verdict.decision,
++                              framework: '', tags: [], sourceReviewId: rev.id,
++                            }, 'Case archived — archiving the same review again returns the standing case.')}>
++                            <Archive className="h-4 w-4" aria-hidden /> Archive as case
++                          </button>
++                          <button type="button" disabled={busy} className={btnCls}
++                            aria-label={`Send verdict to Docs ${rev.title}`}
++                            onClick={() => void act('verdict-to-docs', { reviewId: rev.id },
++                              'Verdict sent to Docs with dissent preserved.')}>
++                            Send verdict to Docs
++                          </button>
++                        </span>
++                      </div>
++                    ) : (
++                      <>
++                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
++                          <Lbl label={`Opinion stance ${rev.title}`}>
++                            <select aria-label={`Opinion stance ${rev.title}`} className={inputCls}
++                              value={op.stance}
++                              onChange={(e) => setOpinion((m) => ({ ...m, [rev.id]: { ...op, stance: e.target.value } }))}>
++                              {['approve', 'reject', 'abstain', 'amend'].map((s) => (
++                                <option key={s} value={s}>{s}</option>
++                              ))}
++                            </select>
++                          </Lbl>
++                          <Lbl label={`Opinion perspective ${rev.title}`}>
++                            <input aria-label={`Opinion perspective ${rev.title}`} className={inputCls}
++                              placeholder="e.g. affected user (label only)"
++                              value={op.perspective}
++                              onChange={(e) => setOpinion((m) => ({ ...m, [rev.id]: { ...op, perspective: e.target.value } }))} />
++                          </Lbl>
++                          <Lbl label={`Opinion rationale ${rev.title}`}>
++                            <input aria-label={`Opinion rationale ${rev.title}`} className={inputCls}
++                              placeholder="Reason, kept with the record"
++                              value={op.rationale}
++                              onChange={(e) => setOpinion((m) => ({ ...m, [rev.id]: { ...op, rationale: e.target.value } }))} />
++                          </Lbl>
++                        </div>
++                        <button type="button" disabled={busy} className={`${btnCls} mt-2`}
++                          aria-label={`Record opinion ${rev.title}`}
++                          onClick={async () => {
++                            const r = await act('addReviewOpinion', {
++                              reviewId: rev.id, stance: op.stance,
++                              perspective: op.perspective.trim() || undefined,
++                              rationale: op.rationale.trim(),
++                            }, 'Opinion recorded under your name; perspective is a label only.');
++                            if (r) setOpinion((m) => ({ ...m, [rev.id]: { stance: 'approve', perspective: '', rationale: '' } }));
++                          }}>
++                          <Plus className="h-4 w-4" aria-hidden /> Record opinion
++                        </button>
++                        <div className="mt-4 grid gap-2 sm:grid-cols-2">
++                          <Lbl label={`Verdict decision ${rev.title}`}>
++                            <input aria-label={`Verdict decision ${rev.title}`} className={inputCls}
++                              placeholder="e.g. Share only with explicit consent"
++                              value={vd.decision}
++                              onChange={(e) => setVerdict((m) => ({ ...m, [rev.id]: { ...vd, decision: e.target.value } }))} />
++                          </Lbl>
++                          <Lbl label={`Verdict rationale ${rev.title}`}>
++                            <input aria-label={`Verdict rationale ${rev.title}`} className={inputCls}
++                              placeholder="Reason — kept with the dissent record"
++                              value={vd.rationale}
++                              onChange={(e) => setVerdict((m) => ({ ...m, [rev.id]: { ...vd, rationale: e.target.value } }))} />
++                          </Lbl>
++                        </div>
++                        <Primary disabled={busy || !vd.decision.trim()}
++                          label={`Record verdict ${rev.title}`}
++                          onClick={() => void act('recordVerdict', {
++                            reviewId: rev.id, decision: vd.decision.trim(),
++                            rationale: vd.rationale.trim(),
++                          }, 'Verdict recorded and sealed with its tally — dissent preserved, review closed.')}>
++                          <Gavel className="h-4 w-4" aria-hidden /> Record verdict
++                        </Primary>
++                        <p className={`mt-1 ${muted}`}>Seal appears only after this verdict is
++                          recorded; a decided review cannot be re-opined or re-verdicted.</p>
++                      </>
++                    )}
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++      </Section>
++    </div>
++  );
++}
++
++function CasesRoom({ board, busy, act }: RoomProps) {
++  const [query, setQuery] = useState('');
++  const [tag, setTag] = useState('');
++  const [frameworkFilter, setFrameworkFilter] = useState('');
++  const [found, setFound] = useState<Rec | null>(null);
++  const [form, setForm] = useState({ title: '', dilemma: '', reasoning: '', resolution: '', framework: '', tags: '' });
++  const cases = found ? found.cases : board.cases;
++  const allTags: string[] = found?.allTags || [...new Set(board.cases.flatMap((c: Rec) => c.tags || []))];
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Archived cases"
++        sub={`${board.counts.cases} case(s) archived. Archiving the same review again returns the standing case — never a duplicate. Search reads your cases only.`}>
++        <div className="grid gap-2 sm:grid-cols-3">
++          <Lbl label="Search cases">
++            <input aria-label="Search cases" className={inputCls} placeholder="e.g. consent"
++              value={query} onChange={(e) => setQuery(e.target.value)} />
++          </Lbl>
++          <Lbl label="Tag filter">
++            <input aria-label="Case tag filter" className={inputCls} placeholder="e.g. data"
++              value={tag} onChange={(e) => setTag(e.target.value)} />
++          </Lbl>
++          <Lbl label="Framework filter">
++            <input aria-label="Case framework filter" className={inputCls} placeholder="e.g. utilitarian"
++              value={frameworkFilter} onChange={(e) => setFrameworkFilter(e.target.value)} />
++          </Lbl>
++        </div>
++        <span className="mt-2 flex flex-wrap gap-2">
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={async () => {
++              const r = await act('searchCases', {
++                query: query.trim(), tag: tag.trim(), framework: frameworkFilter.trim(),
++              }, 'Case search run over your archived cases.');
++              if (r) setFound(r);
++            }}>
++            <Search className="h-4 w-4" aria-hidden /> Search cases
++          </button>
++          {found ? (
++            <button type="button" className={btnCls} onClick={() => setFound(null)}>
++              Show all {board.counts.cases}
++            </button>
++          ) : null}
++        </span>
++        {found ? (
++          <p className={`mt-2 ${muted}`}>{found.total} matching case(s)
++            {allTags.length ? ` · tags in your archive: ${allTags.join(', ')}` : ''}.</p>
++        ) : allTags.length ? (
++          <p className={`mt-2 ${muted}`}>Tags in your archive: {allTags.join(', ')}.</p>
++        ) : null}
++        {cases.length === 0
++          ? <div className="mt-3"><Empty>{found
++              ? 'No cases match that search — nothing invented to fill the rail.'
++              : 'No archived cases yet. Archive a decided review from the Review room, or record a past case manually.'}</Empty></div>
++          : (
++            <ul className="mt-3 space-y-2 text-sm">
++              {cases.map((c: Rec) => (
++                <li key={c.id} className="rounded-lg border border-[#e0d6da] bg-white px-3 py-2">
++                  <span className="flex flex-wrap items-start gap-2">
++                    <span className="min-w-0 flex-1">
++                      <strong className="text-zinc-900">{c.title}</strong>
++                      <span className="block text-zinc-700">{c.dilemma}</span>
++                      <span className="block">Resolution: {c.resolution}</span>
++                      {c.reasoning ? <span className="block text-zinc-600">Reasoning: {c.reasoning}</span> : null}
++                      <span className="block text-xs text-zinc-500">
++                        {c.framework ? `${c.framework} · ` : ''}
++                        archived {new Date(c.archivedAt).toLocaleDateString()}
++                        {c.tags?.length ? ` · tags ${c.tags.join(', ')}` : ''}
++                        {c.sourceReviewId ? ' · from a sealed review (dissent in reasoning)' : ' · manual case'}
++                      </span>
++                    </span>
++                    <ArmDelete label={`Delete case ${c.title}`}
++                      consequence={`Delete archived case “${c.title}”?`}
++                      disabled={busy}
++                      onConfirm={async () => {
++                        const r = await act('deleteCase', { caseId: c.id }, 'Case deleted.');
++                        if (r) setFound(null);
++                      }} />
++                  </span>
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++      <Section title="Archive a past case manually"
++        sub="For a decision made elsewhere: your record of it, labelled manual. Reasoning should keep any dissent you know of — it is not reconstructed here.">
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Case title">
++            <input aria-label="Case title" className={inputCls} placeholder="e.g. Transport data sharing"
++              value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Case framework">
++            <input aria-label="Case framework" className={inputCls} placeholder="e.g. utilitarian"
++              value={form.framework} onChange={(e) => setForm((f) => ({ ...f, framework: e.target.value }))} />
++          </Lbl>
++        </div>
++        <div className="mt-2 space-y-2">
++          <Lbl label="Case dilemma">
++            <textarea aria-label="Case dilemma" className={inputCls} rows={2}
++              placeholder="The dilemma as it stood"
++              value={form.dilemma} onChange={(e) => setForm((f) => ({ ...f, dilemma: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Case reasoning (dissent included)">
++            <textarea aria-label="Case reasoning" className={inputCls} rows={2}
++              placeholder="Reasons for and against, dissent kept"
++              value={form.reasoning} onChange={(e) => setForm((f) => ({ ...f, reasoning: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Case resolution">
++            <input aria-label="Case resolution" className={inputCls} placeholder="e.g. Share with opt-out"
++              value={form.resolution} onChange={(e) => setForm((f) => ({ ...f, resolution: e.target.value }))} />
++          </Lbl>
++          <Lbl label="Case tags (comma separated)">
++            <input aria-label="Case tags" className={inputCls} placeholder="e.g. data, consent"
++              value={form.tags} onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))} />
++          </Lbl>
++        </div>
++        <Primary disabled={busy || !form.title.trim() || !form.dilemma.trim()}
++          onClick={async () => {
++            const r = await act('archiveCase', {
++              title: form.title.trim(), dilemma: form.dilemma.trim(),
++              reasoning: form.reasoning.trim(), resolution: form.resolution.trim(),
++              framework: form.framework.trim(),
++              tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean),
++            }, 'Manual case archived and searchable.');
++            if (r) {
++              setForm({ title: '', dilemma: '', reasoning: '', resolution: '', framework: '', tags: '' });
++              setFound(null);
++            }
++          }}>
++          <Archive className="h-4 w-4" aria-hidden /> Archive case
++        </Primary>
++      </Section>
++    </div>
++  );
++}
++
++function BiasRoom({ board, busy, act, goRoom }: RoomProps) {
++  const template: Rec[] = board.biasTemplate || [];
++  const [decision, setDecision] = useState('');
++  const [flagged, setFlagged] = useState<Record<string, boolean>>({});
++  const [notes, setNotes] = useState<Record<string, string>>({});
++  const [attribute, setAttribute] = useState('cohort');
++  const [dataset, setDataset] = useState('');
++  const [audit, setAudit] = useState<Rec | null>(null);
++  const parseDataset = () => dataset.split('\n').map((l) => l.trim()).filter(Boolean)
++    .map((line) => {
++      const idx = line.lastIndexOf(',');
++      return { group: line.slice(0, idx).trim(), outcome: line.slice(idx + 1).trim() };
++    }).filter((r) => r.group && r.outcome);
++  const rows = parseDataset();
++  return (
++    <div className="space-y-4">
++      <Section title="Who might be missing?">
++        {board.stakeholderGroups.length ? (
++          <p className={muted}>
++            Groups at the table: {board.stakeholderGroups.map((g: Rec) => `${g.group} (${g.members})`).join(', ')}.
++            Anyone affected who is not in a group — future users, non-users, people who
++            cannot consent, people the data describes but never asked — has no arc and no
++            voice in the totals until you add them.
++          </p>
++        ) : (
++          <p className={muted}>No stakeholder groups yet — everyone affected is currently
++            missing from the table.</p>
++        )}
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('stakeholders')}>
++          <Users className="h-4 w-4" aria-hidden /> Add group in Stakeholders
++        </button>
++      </Section>
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Bias checklist"
++          sub="Ten cognitive biases, self-reported. Risk score is the share of items you flag — a prompt to slow down, not a measured bias level. Unanswered counts as not flagged, so an untouched checklist reads low by construction.">
++          <Lbl label="Decision under check">
++            <input aria-label="Checklist decision" className={inputCls}
++              placeholder="e.g. Share anonymised data with researchers"
++              value={decision} onChange={(e) => setDecision(e.target.value)} />
++          </Lbl>
++          <ul className="mt-3 space-y-2 text-sm">
++            {template.map((item) => (
++              <li key={item.key} className="rounded-lg border border-[#e0d6da] bg-white px-3 py-2">
++                <label className="flex min-h-11 items-start gap-2">
++                  <input type="checkbox" className="mt-1 h-5 w-5 shrink-0"
++                    aria-label={`Flag ${item.label}`}
++                    checked={!!flagged[item.key]}
++                    onChange={(e) => setFlagged((m) => ({ ...m, [item.key]: e.target.checked }))} />
++                  <span>
++                    <strong>{item.label}</strong>
++                    <span className="block text-xs text-zinc-500">Ask: {item.prompt}</span>
++                  </span>
++                </label>
++                {flagged[item.key] ? (
++                  <input aria-label={`Note for ${item.label}`} className={`${inputCls} mt-1`}
++                    placeholder="How it might be showing up here"
++                    value={notes[item.key] || ''}
++                    onChange={(e) => setNotes((m) => ({ ...m, [item.key]: e.target.value }))} />
++                ) : null}
++              </li>
++            ))}
++          </ul>
++          <Primary disabled={busy || !decision.trim()}
++            onClick={async () => {
++              const r = await act('biasChecklist', {
++                decision: decision.trim(),
++                responses: Object.fromEntries(template.map((item) => [item.key, {
++                  flagged: !!flagged[item.key], note: (notes[item.key] || '').trim(),
++                }])),
++              }, 'Checklist recorded — risk score is the self-reported flagged share.');
++              if (r) { setDecision(''); setFlagged({}); setNotes({}); }
++            }}>
++            <ShieldAlert className="h-4 w-4" aria-hidden /> Record bias checklist
++          </Primary>
++          {board.checklists.length ? (
++            <ul className="mt-4 space-y-2 text-sm">
++              {board.checklists.map((c: Rec) => (
++                <li key={c.id} className="rounded-lg bg-[#faf2f7] px-3 py-2">
++                  <span className="flex flex-wrap items-start gap-2">
++                    <span className="min-w-0 flex-1">
++                      <strong>{c.decision}</strong> — risk {c.riskScore}% ({c.riskLevel}),
++                      {' '}{c.flaggedCount} of {c.totalCount} flagged (self-reported)
++                      <span className="block text-xs text-zinc-600">
++                        {(c.items || []).filter((r: Rec) => r.flagged)
++                          .map((r: Rec) => `${r.label}${r.note ? `: ${r.note}` : ''}`).join(' · ')
++                          || 'No items flagged — reads low by construction.'}
++                      </span>
++                      <span className="block text-xs text-zinc-500">{c.basis}</span>
++                    </span>
++                    <ArmDelete label={`Delete checklist ${c.decision}`}
++                      consequence="Delete this bias checklist?"
++                      disabled={busy}
++                      onConfirm={() => void act('deleteBiasChecklist', { checklistId: c.id }, 'Bias checklist deleted.')} />
++                  </span>
++                </li>
++              ))}
++            </ul>
++          ) : <div className="mt-3"><Empty>No bias checklists recorded yet.</Empty></div>}
++        </Section>
++        <Section title="Outcome disparity audit"
++          sub="Statistical audit of decisions you supply: positive-outcome rate per group, disparate-impact ratio (lowest ÷ highest rate) against the four-fifths (0.8) rule, chi-square. It flags disparity — it does not prove intent or causation, and small groups swing rates. At least 10 decisions; unrecognized outcomes are refused by name.">
++          <Lbl label="Group attribute name">
++            <input aria-label="Audit attribute name" className={inputCls}
++              placeholder="e.g. cohort"
++              value={attribute} onChange={(e) => setAttribute(e.target.value)} />
++          </Lbl>
++          <div className="mt-2">
++            <Lbl label="Decisions, one per line: group,outcome">
++              <textarea aria-label="Audit decisions" className={`${inputCls} font-mono text-xs`} rows={8}
++                placeholder={'TEST A,approved\nTEST A,denied\nTEST B,approved'}
++                value={dataset} onChange={(e) => setDataset(e.target.value)} />
++            </Lbl>
++          </div>
++          <p className={`mt-1 ${muted}`}>{rows.length} decision row(s) parsed.
++            Outcomes read as positive: approved, granted, yes, pass, positive, 1, true.
++            Negative: denied, rejected, no, fail, negative, 0, false. Anything else is
++            refused by name — never guessed.</p>
++          <Primary disabled={busy || !attribute.trim() || rows.length === 0}
++            onClick={async () => {
++              const attr = attribute.trim();
++              const r = await act('biasDetection', {
++                protectedAttributes: [attr],
++                decisions: rows.map((row) => ({
++                  attributes: { [attr]: row.group }, outcome: row.outcome,
++                })),
++              }, 'Disparity audit run over the supplied decisions only.');
++              if (r) setAudit(r);
++            }}>
++            <ShieldAlert className="h-4 w-4" aria-hidden /> Run disparity audit
++          </Primary>
++          {audit ? (
++            <div className="mt-4 space-y-2 text-sm">
++              <p>Overall assessment: <strong>{String(audit.overallAssessment).replaceAll('_', ' ')}</strong>
++                {audit.biasedAttributes?.length ? ` · disparity flagged on: ${audit.biasedAttributes.join(', ')}` : ' · no attribute flagged in this dataset'}</p>
++              {Object.entries(audit.attributes).map(([attr, res]: [string, Rec]) => (
++                <div key={attr} className="rounded-lg bg-[#faf2f7] px-3 py-2">
++                  <p><strong>{attr}</strong> — disparate-impact ratio{' '}
++                    {res.disparateImpactRatio ?? 'n/a'} · four-fifths rule{' '}
++                    <strong>{res.fourFifthsRule}</strong>
++                    {res.chiSquared != null ? ` · chi-square ${res.chiSquared}` : ''}
++                    {res.pValueApprox != null ? ` · p ≈ ${res.pValueApprox}${res.pValueApprox < 0.05 ? ' (significant at p<0.05)' : ' (not significant at p<0.05)'}` : ''}
++                  </p>
++                  <ul className="mt-1 space-y-1">
++                    {(res.groups || []).map((g: Rec) => (
++                      <li key={g.group}>
++                        {g.group}: {Math.round((g.positiveRate / 100) * g.total)} of {g.total} positive ({g.positiveRate}%)
++                        {g.total < 20 ? <span className="text-amber-800"> · small group — rate swings easily</span> : null}
++                      </li>
++                    ))}
++                  </ul>
++                  {res.favoredGroup ? (
++                    <p className="text-xs text-zinc-600">
++                      Highest rate: {res.favoredGroup} · lowest: {res.disadvantagedGroup} ·
++                      parity difference {Math.round(res.statisticalParityDifference * 1000) / 10} points · severity {res.severity}.
++                    </p>
++                  ) : null}
++                </div>
++              ))}
++              {audit.recommendations?.length ? (
++                <ul className="list-disc pl-5 text-zinc-700">
++                  {audit.recommendations.map((r: string) => <li key={r}>{r}</li>)}
++                </ul>
++              ) : null}
++              <p className="text-xs text-zinc-600">{audit.basis}</p>
++              <p className={muted}>Audit is computed over {audit.totalDecisions} supplied
++                decision(s) and is not stored as a case — archive the reasoning manually
++                if it should be kept.</p>
++            </div>
++          ) : null}
++        </Section>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/ethics-deliberation-table.test.tsx b/concord-frontend/tests/ethics-deliberation-table.test.tsx
+new file mode 100644
+index 0000000000..5c95b8b2b5
+--- /dev/null
++++ b/concord-frontend/tests/ethics-deliberation-table.test.tsx
+@@ -0,0 +1,193 @@
++/**
++ * Deliberation Table board contract: rooms once, simulated/practice label,
++ * dissent visible, seal only on decided review, counts reconcile, sole
++ * aubergine Record verdict, Docs counted vs link-only, Chambers link kept,
++ * no invented cases/avatars/session.
++ */
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Record<string, unknown>) =>
++    React.createElement('a', { href, ...rest }, children as React.ReactNode),
++}));
++
++import DeliberationTableBoard from '@/components/ethics/DeliberationTableBoard';
++
++const BIAS = [
++  { key: 'confirmation', label: 'Confirmation bias', prompt: 'Did you seek contradicting evidence?' },
++  { key: 'groupthink', label: 'Groupthink', prompt: 'Did dissenting views get genuine airtime?' },
++];
++const EMPTY = {
++  ok: true,
++  basis: 'A deliberation table for simulated/practice dilemmas and your own recorded decisions. Framework scores are keyword-and-operator-input heuristics that structure deliberation — not a moral verdict and not legal, medical or professional advice. Dissent is kept visible in every tally; the seal appears only after a recorded verdict, and a decided review cannot be re-opined or re-verdicted. Counts: reviews = open + deliberating + decided; opinions tally by stance across all reviews.',
++  counts: {
++    analyses: 0, unscoredOptions: 0, maps: 0, stakeholderRows: 0, matrices: 0,
++    checklists: 0, flaggedBiasItems: 0, reviews: 0, reviewsOpen: 0,
++    reviewsDeliberating: 0, reviewsDecided: 0, opinions: 0,
++    dissentingOpinions: 0, cases: 0,
++  },
++  stakeholderGroups: [],
++  analyses: [], maps: [], matrices: [], checklists: [], reviews: [], cases: [],
++  biasTemplate: BIAS,
++};
++const analysis = {
++  id: 'mfa_1', dilemma: 'Should TEST data be shared?', recommended: 'Share with consent',
++  conflicted: [], createdAt: '2026-12-24T00:00:00Z',
++  options: [
++    {
++      name: 'Share with consent', description: '', composite: 72, agreement: 'consensus',
++      benefit: 80, harm: 20,
++      scores: { utilitarian: 80, deontological: 74, virtue: 62 },
++      reasoning: {
++        utilitarian: 'Net welfare decides: benefit 80 − harm 20 → 80 (50 + (benefit − harm) / 2).',
++        deontological: 'duty keywords +12/−0 → 62.',
++        virtue: 'benefit exceeds harm (+8) → 62.',
++      },
++    },
++    { name: 'Zebra option', description: '', unscored: true, reason: 'insufficient_input' },
++  ],
++};
++const review = {
++  id: 'rev_1', title: 'TEST data sharing', dilemma: 'Should TEST data be shared?',
++  options: ['Share with consent', 'Do not share'], status: 'decided',
++  opinions: [
++    { id: 'op_1', by: 'u1', stance: 'approve', perspective: 'researcher', rationale: 'Consent protects people.', createdAt: '2026-12-24T01:00:00Z' },
++    { id: 'op_2', by: 'u1', stance: 'reject', perspective: 'affected user', rationale: 'Privacy risk outweighs gain.', createdAt: '2026-12-24T02:00:00Z' },
++  ],
++  verdict: {
++    decision: 'Share only with explicit consent', rationale: 'Consent is the floor.',
++    tally: { approve: 1, reject: 1, abstain: 0, amend: 0 },
++    decidedAt: '2026-12-24T03:00:00Z',
++  },
++};
++const POPULATED = {
++  ...EMPTY,
++  counts: {
++    ...EMPTY.counts, analyses: 1, unscoredOptions: 1, maps: 1, stakeholderRows: 3,
++    matrices: 1, checklists: 1, flaggedBiasItems: 2, reviews: 1, reviewsDecided: 1,
++    opinions: 2, dissentingOpinions: 1, cases: 1,
++  },
++  stakeholderGroups: [
++    { group: 'affected', members: 2, vulnerable: 1 },
++    { group: 'research', members: 1, vulnerable: 0 },
++  ],
++  analyses: [analysis],
++  maps: [{
++    id: 'smap_1', title: 'TEST map', options: ['Share', 'Do not share'],
++    bestOption: 'Do not share', createdAt: '2026-12-24T00:00:00Z',
++    optionTotals: [
++      { option: 'Do not share', netImpact: 10, harmed: 0, benefited: 1, vulnerableHarmed: 0 },
++      { option: 'Share', netImpact: -50, harmed: 1, benefited: 1, vulnerableHarmed: 1 },
++    ],
++    stakeholders: [{
++      name: 'Vulnerable users', group: 'affected', vulnerability: 80, netExposure: -35,
++      impacts: { Share: { raw: -50, weighted: -90 }, 'Do not share': { raw: 20, weighted: 20 } },
++    }],
++  }],
++  matrices: [{
++    id: 'mtx_1', title: 'TEST matrix', winner: 'Share with consent',
++    criteria: [{ name: 'Benefit', weight: 0.5 }, { name: 'Rights', weight: 0.5 }],
++    options: [{
++      name: 'Share with consent', total: 8, percent: 80,
++      breakdown: [
++        { criterion: 'Benefit', raw: 8, weighted: 4 },
++        { criterion: 'Rights', raw: 8, weighted: 4 },
++      ],
++    }],
++    createdAt: '2026-12-24T00:00:00Z',
++  }],
++  checklists: [{
++    id: 'bchk_1', decision: 'Share TEST data', flaggedCount: 2, totalCount: 10,
++    riskScore: 20, riskLevel: 'moderate',
++    basis: 'Risk score is the share of the 10 checklist items you self-reported as flagged — a prompt to slow down, not a measured bias level. Unanswered items count as not flagged, so an untouched checklist reads low by construction.',
++    items: [
++      { key: 'confirmation', label: 'Confirmation bias', prompt: 'x', flagged: true, note: 'Sought only supporting studies' },
++      { key: 'groupthink', label: 'Groupthink', prompt: 'y', flagged: true, note: '' },
++    ],
++    createdAt: '2026-12-24T00:00:00Z',
++  }],
++  reviews: [review],
++  cases: [{
++    id: 'case_1', title: 'TEST data sharing', dilemma: 'Should TEST data be shared?',
++    reasoning: 'approve: consent | reject: privacy', resolution: 'Share only with explicit consent',
++    framework: '', tags: ['data'], sourceReviewId: 'rev_1', archivedAt: '2026-12-24T04:00:00Z',
++  }],
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation(async (spec?: { action: string }) => {
++    if (!spec || spec.action === 'table-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: { ok: true } } };
++  });
++}
++beforeEach(() => lensRunMock.mockReset());
++afterEach(() => cleanup());
++
++describe('Deliberation Table', () => {
++  it('empty: rooms once, practice label, no seal, no invented cases', async () => {
++    mockBoard(EMPTY);
++    const { container } = render(<DeliberationTableBoard room="dilemma" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No dilemma analysed yet/)).toBeInTheDocument());
++    const nav = screen.getByRole('navigation', { name: 'Ethics rooms' });
++    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim()))
++      .toEqual(['Dilemma', 'Stakeholders', 'Matrix', 'Review', 'Cases', 'Bias Audit']);
++    expect(container.textContent).toMatch(/Simulated case — practice, not a real decision/);
++    expect(container.textContent).toMatch(/No stakeholder arcs yet/);
++    expect(container.textContent).toMatch(/No archived cases yet/);
++    expect(container.textContent).not.toMatch(/Sealed verdict|Transport data sharing|Health triage|Session 04|Last saved|Facilitator view/);
++    expect(container.textContent).toMatch(/0 review\(s\) = 0 open \+ 0 deliberating \+ 0 decided/);
++    expect(container.textContent).toMatch(/Docs case file.*counted transfer/);
++    expect(container.textContent).toMatch(/link-only \(not counted\)/);
++    expect(screen.getByRole('link', { name: /Chambers \(Legal\) intake/ }))
++      .toHaveAttribute('href', '/lenses/legal?room=intake');
++    const primary = screen.getByRole('button', { name: 'Record verdict' });
++    expect(primary.className).toMatch(/bg-\[#4b2142\]/);
++  });
++
++  it('populated dilemma: arcs proportional with denominator, unscored kept, dissent visible', async () => {
++    mockBoard(POPULATED);
++    const { container } = render(<DeliberationTableBoard room="dilemma" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getAllByText(/Should TEST data be shared\?/).length).toBeGreaterThan(0));
++    expect(container.textContent).toMatch(/affected 2 · 67% of 3 stakeholder row\(s\) · 1 vulnerable/);
++    expect(container.textContent).toMatch(/research 1 · 33% of 3 stakeholder row\(s\)/);
++    expect(container.textContent).toMatch(/Unscored — insufficient input, no score invented/);
++    expect(container.textContent).toMatch(/Dissent kept: reject on “TEST data sharing”/);
++    expect(container.textContent).toMatch(/Privacy risk outweighs gain\./);
++    expect(container.textContent).toMatch(/1 dissenting opinion\(s\) of 2/);
++    expect(container.textContent).toMatch(/1 review\(s\) = 0 open \+ 0 deliberating \+ 1 decided/);
++    expect(container.textContent).toMatch(/highest composite Share with consent \(heuristic, not a verdict\)/);
++  });
++
++  it('review room: seal only on decided, tally keeps dissent, decided closed', async () => {
++    mockBoard(POPULATED);
++    const { container } = render(<DeliberationTableBoard room="review" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/Sealed verdict/)).toBeInTheDocument());
++    expect(container.textContent).toMatch(/tally approve 1, reject 1, abstain 0, amend 0/);
++    expect(container.textContent).toMatch(/dissent preserved/);
++    expect(screen.queryByRole('button', { name: /Record verdict TEST/ })).toBeNull();
++    expect(screen.getByRole('button', { name: /Send verdict to Docs/ })).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: /Archive case/ })).toBeInTheDocument();
++  });
++
++  it('stakeholders + bias rooms: weighted harm raw vs weighted, checklist basis', async () => {
++    mockBoard(POPULATED);
++    const { container, rerender } = render(
++      <DeliberationTableBoard room="stakeholders" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/TEST map/)).toBeInTheDocument());
++    expect(container.textContent).toMatch(/Share raw -50 → weighted -90/);
++    expect(container.textContent).toMatch(/highest net impact: Do not share/);
++    rerender(<DeliberationTableBoard room="bias" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/Who might be missing\?/)).toBeInTheDocument());
++    expect(container.textContent).toMatch(/risk 20% \(moderate\), 2 of 10 flagged \(self-reported\)/);
++    expect(container.textContent).toMatch(/not a measured bias level/);
++    expect(container.textContent).toMatch(/four-fifths \(0\.8\) rule/);
++    fireEvent.change(screen.getByLabelText('Audit decisions'), {
++      target: { value: 'TEST A,approved\nTEST B,denied' },
++    });
++    expect(container.textContent).toMatch(/2 decision row\(s\) parsed/);
++  });
++});
+diff --git a/docs/lens-dossiers/ethics.md b/docs/lens-dossiers/ethics.md
+index 7d35cf9b15..beea4449e9 100644
+--- a/docs/lens-dossiers/ethics.md
++++ b/docs/lens-dossiers/ethics.md
+@@ -1,197 +1,129 @@
+-# Ethics — lens dossier
++# Ethics dossier — The Deliberation Table
+ 
+-## 1. Purpose
++## 1. Identity
++The Deliberation Table, approved Ramaj 2026-12-22 12:16 ET
++(`~/workspace/lens-redesign/ethics/APPROVED-LOOK.md`, concept
++`concept-deliberationtable.webp`). Warm paper, slate stakeholder arcs,
++aubergine sole action. Distinct from Council Meeting Hall and Legal
++Chambers. Signature: dissent kept visible; the seal appears only after
++a recorded verdict. Simulated/practice cases stay labelled.
+ 
+-Ethics is the decision-analysis workbench: nine tools for examining
+-a decision before (or after) making it — a dilemma scored through
+-three ethical lenses, stakeholder mapping and impact analysis, a
+-weighted decision matrix, a cognitive-bias checklist, a personal
+-deliberation log with verdicts, a searchable case library, a
+-four-framework analysis of a single action, and a dataset-level
+-bias audit. The lens runs Simulated tier by declaration (F1: the
+-banner says Simulated over a live, writable substrate; the flip
+-rides the founder/product queue, not a builder repair). Everything
+-a user creates here is theirs — reviews deliberate in a personal
+-log ("A perspective is a label you write, not another person") and
+-every record is owner-scoped.
++## 2. Substrate classification
++Domain `server/domains/ethics.js`, route `/lenses/ethics` (previously a
++redirect to Chambers/Legal intake; standalone table restored per the
++approved look, Chambers intake link kept visible in the footer).
++Wired: frameworkAnalysis, multiFrameworkDilemma/listMultiFramework,
++stakeholderMap/listStakeholderMaps, decisionMatrix/
++listDecisionMatrices, biasChecklistTemplate/biasChecklist/
++listBiasChecklists, biasDetection, submitReview/addReviewOpinion/
++recordVerdict/listReviews, archiveCase/searchCases, owner-only deletes
++for analyses/maps/matrices/checklists/reviews/cases, plus new
++table-board aggregate, verdict-to-docs, table-export/import. Basis
++fields added to frameworkAnalysis, biasDetection, biasChecklist.
++Unsurfaced/named: stakeholderImpact superseded by stakeholderMap group
++totals (named in footer); DecisionToolkit and PhilosophyStack panels
++unmounted, not deleted — every macro they called is wired in the rooms
++except stakeholderImpact. Saved records are the same per-user
++ethicsLens state; nothing was migrated or dropped.
+ 
+-## 2. Layout map
++## 3. Rooms and signature moments
++Dilemma · Stakeholders · Matrix · Review · Cases · Bias Audit.
++Dilemma: round table with stakeholder arcs proportional to group rows
++(denominator shown), centre dilemma card labelled practice, dissent
++card, right rail matrix/reviewer-check/bias/cases, next-step bar with
++sole aubergine Record verdict, dilemma analysis form (stated
++benefit/harm, unscored options kept unscored, per-framework reasoning),
++one-action four-framework check. Stakeholders: group arcs/bars,
++map builder with vulnerability-weighted harm (raw vs weighted),
++option totals, tie labelled. Matrix: weighted criteria normalised,
++every cell rated (blank refused in form, never sent as 0), breakdowns,
++tie no winner. Review: open review, opinions with stance/perspective
++label/rationale, dissent visible, tally, Record verdict seals only
++then, decided closed, archive case, send verdict to Docs. Cases:
++search by query/tag/framework, manual archive labelled manual,
++source-review dedupe. Bias Audit: who-might-be-missing prompt, ten-item
++self-reported checklist, outcome disparity audit over supplied
++decisions (four-fifths rule, chi-square, refusals plain).
+ 
+-- **Nine tabs** (letter hotkeys): Multi-Framework (m) ·
+-  Stakeholder Map (s) · Decision Matrix (d) · Bias Checklist (b) ·
+-  Ethics Review (r) · Case Library (c) · Framework Analysis (f) ·
+-  Stakeholder Impact (i) · Bias Audit (a). Each tab is one tool:
+-  a form above, its saved records (where the tool persists) below.
+-- **Multi-Framework**: dilemma text + option rows (name,
+-  description, Benefit 0–100, Harm 0–100) → Analyze. Records show
+-  the recommendation, a grouped bar chart (Deontological /
+-  Utilitarian / Virtue per option), composite + agreement per
+-  option, and — since this batch — each framework's verdict text
+-  under the option.
+-- **Stakeholder Map**: title, comma-separated options, stakeholder
+-  rows (name, group, vulnerability, per-option impact) → per-option
+-  totals cards and a "Best:" headline (a tie since this batch).
+-- **Decision Matrix**: criteria with weights, options scored 0–10
+-  per criterion → totals as percentages of the attainable maximum,
+-  per-criterion breakdowns, and a Winner headline (a Tie headline
+-  since this batch).
+-- **Ethics Review**: record a deliberation → add perspectives
+-  (stance + label + rationale) → record a verdict (tally exact) →
+-  the decided card; since this batch it also carries Archive as
+-  case, filing the review into the Case Library.
+-- **Case Library**: search + tag filter over archived cases, plus
+-  a standalone Archive Case create form.
+-- **Framework Analysis**: one action, four frameworks (utilitarian,
+-  Kantian deontological, virtue, care) with consequences and
+-  stakeholders; ephemeral result.
+-- **Stakeholder Impact**: stakeholder rows (power, interest,
+-  impact, vulnerability) → equity headline, quadrant chart, and a
+-  table with quadrant, Mitchell-Agle-Wood class (since this batch),
+-  salience with its derivation printed (since this batch), priority,
+-  weighted impact.
+-- **Bias Audit**: paste a CSV (header starting "outcome") →
+-  per-attribute group rates, four-fifths rule, disparate-impact
+-  ratio, parity difference, χ² with its p-value; ephemeral result.
+-- A Philosophy Q&A panel (Stack Exchange, cached copy) sits under
+-  every tab.
++## 4. Honesty boundaries
++- Framework scores are keyword-and-operator-input heuristics that
++  structure deliberation — not a moral verdict, not legal/medical/
++  professional advice. Recommendation is highest composite only;
++  unscored options stay unscored, no midpoint invented.
++- Arc length ∝ stakeholder rows; percentages carry their denominator;
++  a missing group has no arc and is named as missing, not drawn at 0%.
++- Vulnerability amplifies stated negative impact
++  (weighted = raw × (1 + vulnerability/100)); raw and weighted both
++  shown. Blank impact reads as stated 0 and the notice says so.
++- Matrix totals are stated scores weighted; blank cells refused in
++  the form; zero total weight and all-zero scores refused by macro;
++  ties labelled, never crowned. Same tie rule for stakeholder maps.
++- Reviews are the caller's own deliberation log, no cross-account
++  sharing; opinion `by` is always the caller, perspective is a label
++  only and never impersonates another person. Dissent (reject) stays
++  in every tally, the archive reasoning, and the Docs verdict record.
++- Seal only after a server-recorded verdict; decided reviews refuse
++  new opinions and second verdicts; verdict-to-docs refuses open
++  reviews. Archiving the same review returns the standing case.
++- Bias checklist risk is the self-reported flagged share, not measured
++  bias; unanswered counts not flagged. Disparity audit flags disparity
++  in supplied decisions against the four-fifths rule with chi-square
++  df = groups − 1; it does not prove intent/causation; small groups
++  named; <10 decisions and unrecognized outcomes refused by name.
++- Counts reconcile: reviews = open + deliberating + decided; opinions
++  and dissenting opinions; analyses with unscored options; maps/rows;
++  matrices; checklists/flagged items; cases. Money off; nothing sold.
+ 
+-## 3. Data
++## 5. Ecosystem
++Docs counted transfer: a decided verdict sends to Docs via existing
++docs.page-list/page-create/block-add dispatch with dilemma, options,
++decision, tally, every opinion (dissent preserved), decided-at,
++heuristic caveat and provenance review id; deduped by title, second
++send creates nothing; receiving page verified in the walk.
++Council, Research, Analytics and Chambers (Legal) intake are
++link-only, labelled not counted as transfers. Export
++`concord-ethics-deliberation-table.json` content-verified; import
++dedupes by record id, never overwrites, wrong kind refused.
+ 
+-- **Toolkit records** persist per user in the ethics lens store
+-  (analyses, maps, matrices, checklists, reviews, cases), each with
+-  owner-only CRUD; deletes are two-step in the panel.
+-- **Scoring inputs**: Multi-Framework options score from explicit
+-  benefit/harm numbers or ethical keywords in the text; an option
+-  with neither comes back UNSCORED (insufficient_input) rather than
+-  midpoint defaults — a standing honesty rule of this lens.
+-- **Framework Analysis / Stakeholder Impact / Bias Audit** are
+-  compute-only: no saved records; results live in the panel.
+-- **The standing exhibit**: the 2026-11-02 trolley analysis
+-  (composites 63/31) is a stored record; its numbers are its own
+-  and are not recomputed when scoring rules change.
++## 6. Held and unsurfaced
++Held for Claude/Home: manifest label/tier/icon and Home re-entry for
++Ethics as a standalone lens vs the Chambers fold (shared manifest/
++menu/top/Home untouched); concept picture to include in PR (binary
++not in branch). Unsurfaced: stakeholderImpact (superseded, named);
++old toolkit/stack panels unmounted do-not-rewire without checking
++room coverage. Unbuilt: cross-account review sharing (substrate has
++none — not faked), storing disparity audits as cases (named in UI),
++framework quick-check consequences/stakeholders inputs (limitation
++shown; dilemma/map rooms carry stated inputs).
+ 
+-## 4. Core actions — marked with evidence
++## 7. Proof
++Exact-final walk 20/20, TEST user table32620529, errors=[]: empty
++honest table/no seal/no invented cases → dilemma scored+unscored with
++reasoning → four-framework check basis → stakeholder map weighted
++harm −50→−90 and group denominators → round-table arcs → matrix
++blank-cell refusal then normalised weights/totals → bias checklist
++2/10 flagged risk 20% moderate → disparity audit 16/20 vs 8/20,
++ratio 0.5, four-fifths FAILED, bad-outcome and <10 refusals →
++review approve+reject dissent, no seal → verdict seals, tally keeps
++dissent, decided closed → archive dedupe → verdict to Docs verified
++in receiving page + dedupe → case search + manual case → export
++content-verified → import deduped, final counts reconcile.
++Fresh-load true-390 new context, all 6 rooms overflow 0, mobile
++screenshot inspected. Server 106/106 (34 suites: honesty pins 10,
++parity, lens-macros, decision-matrix-validation, batch1-repairs,
++a6-values). Frontend 17/17 (4 files: new board 4, lens-states 7,
++unscored-guidance 2, batch1-repairs 4 — old-panel tests prove the
++unmounted toolkit only). ESLint 0 errors / 1 warning (load effect).
++Screenshots `~/workspace/ethics-build/screenshots/` 00 side-by-side,
++01–12, concept, export.json; critique
++`~/workspace/ethics-build/CONCEPT-CRITIQUE.md`.
++Walk-found defect fixed and re-proven: verdict-to-docs blocks now use
++the Docs `text` contract (was empty `content`).
+ 
+-- **Multi-Framework analysis** — WORKING with two defects repaired
+-  this batch (F3): composites are exact means and the Utilitarian
+-  bar tracks its inputs, but the Deontological score read only
+-  duty keywords, printing 50 for pulling the lever and 50 for not
+-  pulling — the framework that should discriminate most did not
+-  move — and no per-framework reasoning existed. Now: duty also
+-  reads the act/omission structure the option's own words mark
+-  (harm done weighs ×0.4, harm allowed ×0.05; unmarked text keeps
+-  the keyword-only score), and every scored option carries each
+-  framework's verdict text with its rule and numbers. On the
+-  trolley the duty scores now read 42 (pull) vs 46 (do not pull).
+-- **Decision Matrix** — arithmetic WORKING (weighted totals exact,
+-  printed as percentages of the maximum); F4/F5 repaired this
+-  batch: an exact tie declared "Winner: Option A" with no tie
+-  label, and a blank rating was silently coerced to 0,
+-  manufacturing a second awarded tie. Now ties render as ties
+-  (here and on the Stakeholder Map headline), and the form refuses
+-  a blank rating in words before anything is computed.
+-- **Stakeholder Impact** — weighted impact WORKING (exact:
+-  −20 × 1.4 = −28); F6 repaired this batch: the tool cited
+-  Mitchell-Agle-Wood but named no salience class, printed Salience
+-  and Equity without derivations, and counted "0 vulnerable
+-  harmed" over a Vulnerability-40 stakeholder at −20 because its
+-  counter gated on vulnerability > 50, a threshold stated nowhere.
+-  Now the MAW class is computed and printed (the probe stakeholder
+-  is "dominant": power + legitimacy present, urgency not), both
+-  derivations print with their numbers, and vulnerable-harmed
+-  counts any vulnerability carried with a negative impact (the
+-  probe now counts 1; its equity reads 60 with the deduction lines
+-  shown).
+-- **Bias Audit** — the word-form engine WORKING and exact (80/40,
+-  ratio 0.5, χ² 3.333); F2 repaired this batch: the 1/0 outcome
+-  encoding was silently not counted (both groups 0%, "no
+-  significant bias" over an engineered disparity), and the printed
+-  p was df=2's value (0.1889) whatever the table. Now 1/0 and
+-  true/false count alongside the word forms, unrecognized outcome
+-  values are refused BY NAME, the p-value is computed at the
+-  table's true degrees of freedom (the 2×2 gender table now reads
+-  ≈0.068), and favored/disadvantaged labels print only when rates
+-  actually differ.
+-- **Review lifecycle** — WORKING entire (open → deliberating →
+-  decided; tally exact; forms retire on decision); F7 repaired
+-  this batch: the decided card carried only Delete — archiving
+-  existed only as a separate Library create form. The card now
+-  carries Archive as case (title/dilemma/verdict pre-filled,
+-  source-linked; a second archive returns the standing case
+-  instead of duplicating it).
+-- **Ask grounding** — the Ask answered "4 frameworks incl. Care
+-  ethics" for the Multi-Framework tool (that set belongs to
+-  Framework Analysis); the two tools' descriptions — in the domain
+-  and in the answering layer's catalogue, which had NO
+-  multi-framework entry at all — are now mutually exclusive and
+-  the catalogue names the three-lens tool explicitly. The
+-  Assistant's empty answer is the platform answering layer (genus
+-  #22), not this lens's code.
+-- **Activity Timeline** — credited by the checker as the family's
+-  best: this session's writes named by title. Named gaps (not
+-  repaired here): Bias Audit runs and Ask/Assistant exchanges leave
+-  no entries; the Case Library search logs once per keystroke.
+-
+-## 5. Check specs
+-
+-- Bias Audit: the walk's two datasets — 1/0 reads female 80% /
+-  male 40%, ratio 0.5, χ² 3.333, p≈0.068; word form identical
+-  statistics; an outcome value outside the vocabulary refuses,
+-  naming the value.
+-- Multi-Framework: the fresh trolley — duty 42 (pull) vs 46 (do
+-  not pull); each option shows three reasoning lines; composites
+-  remain exact means of the displayed scores.
+-- Matrix: 5/5 vs 5/5 renders "Tie: Option A · Option B"; a blank
+-  cell refuses in words and computes nothing.
+-- Impact: the probe stakeholder (P50 I50 −20 V40) — weighted −28,
+-  salience 63 with its derivation printed, class "dominant",
+-  "1 vulnerable harmed", equity 60 with its derivation printed.
+-- Lifecycle: decide a review → Archive as case on its card → the
+-  case is findable in the Case Library search; archiving again
+-  does not duplicate it.
+-- Unit gates shipped with this repair:
+-  server/tests/ethics-batch1-repairs.test.js (11) ·
+-  concord-frontend/tests/ethics-batch1-repairs.test.tsx (4); the
+-  standing ethics suites (macros 35 · matrix-validation 5 ·
+-  domain-parity 20 · FE states/guidance) stay green on the patched
+-  tree — two environment failures pre-date the stack and are
+-  named in the builder's progress record, not charged to it.
+-
+-## 6. Known gaps
+-
+-- F1 stands: the Simulated declaration over a live substrate; the
+-  flip is the founder/product queue's, not a repair.
+-- ethics-010's shell leg (shared-shell controls under 44px at
+-  390px) stays in the shell queue by assignment; this seat's
+-  390px leg (2026-12-02) confirms no horizontal overflow and that
+-  the sub-40px targets are the shared shell's, not the lens's.
+-- The Bias Audit and the Ask/Assistant exchanges leave no Activity
+-  Timeline entries, and the Library search logs per keystroke —
+-  timeline-coverage items, recorded here, not repaired in this set.
+-- The matrix macro keeps its pinned contracts for direct callers
+-  (partial scoring answers; non-numeric scores clamp) — the
+-  blank-rating refusal is the form's, by design, and the record
+-  says so at the macro.
+-- The deontological model's rates (act ×0.4, omission ×0.05) are
+-  a stated modelling choice, printed in every verdict text it
+-  produces — a future recalibration changes the text with the
+-  numbers, never one without the other.
+-
+-## 7. Redesign notes
+-
+-- No visual decisions are made here (founder decides look and
+-  feel). The tier is REDESIGN per the checker's standing grade.
+-- The lens's identity is instruments that show their work: every
+-  number this batch touched now carries its derivation on the
+-  surface (salience, equity, p, framework verdicts). Any redesign
+-  should treat "no unexplained numbers" as the lens's invariant,
+-  not a feature.
+-- Two of the nine tools are near-namesakes (Multi-Framework vs
+-  Framework Analysis; Stakeholder Map vs Stakeholder Impact) and
+-  the confusion is real — it reached the platform's own Ask. The
+-  descriptions now disambiguate in words; whether the names
+-  themselves change is a product call above this dossier.
+-- The deliberation log's honesty line ("A perspective is a label
+-  you write, not another person") is the lens's trust anchor for
+-  its most social-looking surface — preserve it verbatim through
+-  any redesign.
++## 8. Product Standard classification
++Standalone deliberation product: a person who never heard of Concord
++can frame a dilemma, map who is affected, weigh options, record
++dissent and a verdict, archive the case, and audit outcomes for
++disparity — with heuristic limits stated at every score. Not ready
++until push choice after Home/stack clears, Ramaj merges/deploys, and
++an independent live second walk passes desktop + fresh-load 390.
+diff --git a/docs/lens-handoffs/ethics-handoff.md b/docs/lens-handoffs/ethics-handoff.md
+new file mode 100644
+index 0000000000..2a755a01df
+--- /dev/null
++++ b/docs/lens-handoffs/ethics-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Ethics · The Deliberation Table (`redesign/ethics`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Ethics
++- GitHub branch: `redesign/ethics` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `709e4451682eabad6c4d3fcef0a596dbc2fb0538`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/ethics/APPROVED-LOOK.md`
++- Concept picture: `concept-deliberationtable.webp` in `~/workspace/lens-redesign/ethics/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/ethics-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/ethics/page.tsx` (M)
++- `concord-frontend/components/ethics/DeliberationTableBoard.tsx` (A)
++- `concord-frontend/tests/ethics-deliberation-table.test.tsx` (A)
++- `docs/lens-dossiers/ethics.md` (M)
++- `server/domains/ethics.js` (M)
++- `server/tests/ethics-deliberation-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/ethics-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Ethics — The Deliberation Table (Tier 3) DONE local
++- Branch `local/ethics-held-20261224`, head `709e4451682eabad6c4d3fcef0a596dbc2fb0538`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before commit; main unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- 6 files: `server/domains/ethics.js` (+table-board aggregate one count basis with stakeholder group arcs, verdict-to-docs dispatch dedupe, table-export/import, basis fields on frameworkAnalysis/biasDetection/biasChecklist), `server/tests/ethics-deliberation-honesty.test.js` (10 pins), `components/ethics/DeliberationTableBoard.tsx` (1,435 lines), ethics page thin shell replacing Chambers redirect (Chambers/Legal intake link kept visible in footer; DecisionToolkit/PhilosophyStack unmounted not deleted, same per-user ethicsLens records), `tests/ethics-deliberation-table.test.tsx` (4), dossier rewritten. No shared menu/top/Home/manifest/hooks; no new font; money off.
++- Approved The Deliberation Table Ramaj 2026-12-22 12:16 ET. Rooms Dilemma · Stakeholders · Matrix · Review · Cases · Bias Audit once; warm paper, slate arcs, sole aubergine Record verdict, signature dissent kept visible + seal only after recorded verdict, simulated/practice labelled. Concept inventions not reproduced: breadcrumb wordmark/avatar/session/last-saved/version/plant/sidebar duplicating Cases+Audit, wrong percentages (2,400/2,644 as 72%) and non-proportional arcs (arcs ∝ stakeholder rows, denominator shown, missing group has no arc not a huge dashed zero), invented cases/dates/3-of-4 framework agreement (agreement = heuristic score spread, labelled).
++- Depth/honesty: dilemma options stated benefit/harm, unscored option stays unscored no midpoint, per-framework reasoning formulas/keywords/act-vs-omission, recommendation highest composite heuristic only; four-framework check keyword/input basis, not a moral verdict/professional advice, quick-check input limitation shown; stakeholder map vulnerability-weighted harm raw vs weighted (−50 at vuln 80 → −90), option totals harmed/benefited/vulnerable-harmed, tie bestOption null; matrix weights normalised, blank cell refused in form never sent as 0, zero-weight/all-zero refused, tie winner null, breakdowns; bias checklist 10 items self-reported flagged share risk basis (unanswered = not flagged, untouched reads low by construction); disparity audit supplied decisions only, group rates with denominators, ratio 0.5 four-fifths FAILED, chi-square df=groups−1, flags disparity not intent/causation, small groups named, <10 and unrecognized outcomes refused by name; reviews own log no cross-account share, opinion by=caller perspective label only, dissent in tally/archive/Docs, seal only server-recorded verdict, decided refuses opinion/second verdict, archive dedupe by sourceReviewId; counts reviews=open+deliberating+decided, opinions/dissenting, analyses/unscored, maps/rows, matrices, checklists/flagged, cases reconcile; export provenance dissent+heuristics, import dedupe id never overwrite wrong-kind refused; isolation pinned. Walk-caught fix: verdict-to-docs sent Docs blocks as `content` while Docs block-add reads `text` — receiving page was empty; fixed to `text`, pin strengthened to real Docs contract, receiving page re-verified. Visual polish: empty-state words moved out from behind centre card, table constrained.
++- Ecosystem: Docs counted transfer — decided verdict with dilemma/options/decision/tally/every opinion incl. dissent/provenance review id via existing dispatch, verified in receiving Docs page blocks, deduped by title second send. Council/Research/Analytics/Chambers-intake link-only labelled not counted; export/import JSON verified.
++- Proof exact-final populated TEST walk **20/20** `table32620529`, errors=[] — empty honest rooms once/practice label/no seal/no invented cases/Chambers link → dilemma scored+unscored reasoning recommendation heuristic → four-framework basis → stakeholder map weighted harm + group denominators → round-table arcs proportional → matrix blank-cell refusal then normalised 50/25/25 totals 8/10 → bias checklist 2/10 risk 20% moderate basis → disparity 16/20 vs 8/20 ratio 0.5 FAILED + bad-outcome/<10 refusals → review approve+reject dissent deliberating no seal → verdict seals tally dissent preserved decided closed → archive dedupe count 1 → Docs send+dedupe+receiving verified → case search consent + manual case labelled tags → export content-verified (1 review dissent, 2 cases) → import deduped final counts reconcile → fresh-load true-390 new context all 6 rooms overflow 0, desktop+mobile screenshots inspected → zero page errors.
++- Tests: server **106/106**, 34 suites (deliberation honesty 10 pins, domain parity, lens macros, decision-matrix validation, batch1 repairs, a6 values); frontend **17/17**, 4 files (board 4 + lens-states 7 + unscored-guidance 2 + batch1-repairs 4, old-panel tests prove unmounted toolkit only); ESLint touched 0 errors/1 warning (set-state-in-effect load); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home re-entry vs Chambers fold decision + concept binary held for Claude/Home (shared manifest/menu untouched, Chambers link preserved); stakeholderImpact superseded by stakeholderMap named in footer/dossier; old toolkit/stack deletion owed after import check; cross-account review sharing has no substrate and is not faked; disparity audit not stored as case (named in UI); framework quick-check consequences/stakeholders inputs unbuilt with limitation shown. Evidence `~/workspace/ethics-build/` screenshots 00 side-by-side + 01–12 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **39 of 50 done, 11 remaining**. Next: **Commonsense**. Quality checkpoint 8 due after Neuro, before Welding.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Ethics: The Deliberation Table (held redesign, money off)`
++
++Body outline:
++- One app: Ethics redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/ethics.js b/server/domains/ethics.js
+index a6cf4b61a1..c729a4bd97 100644
+--- a/server/domains/ethics.js
++++ b/server/domains/ethics.js
+@@ -147,7 +147,8 @@ export default function registerEthicsActions(registerLensAction) {
+     return {
+       ok: true, result: {
+         frameworks, overallScore, consensus, tensions,
+-        recommendation: overallScore >= 60 ? "Ethically supportable across frameworks"
++        basis: "Keyword-and-operator-input heuristic: utilitarian score from stated consequences, deontology/virtue from duty/virtue keywords in the text, care from stated vulnerable stakeholders. A deliberation prompt, not a moral verdict — it does not decide the action for you.",
++      recommendation: overallScore >= 60 ? "Ethically supportable across frameworks"
+           : overallScore >= 30 ? "Proceed with caution — ethical concerns identified"
+             : "Significant ethical concerns — reconsider approach",
+       },
+@@ -432,6 +433,7 @@ export default function registerEthicsActions(registerLensAction) {
+         overallAssessment: biasedAttributes.length === 0 ? "no_significant_bias"
+           : biasedAttributes.length <= 1 ? "isolated_bias"
+             : "systemic_bias_concern",
++        basis: "Statistical audit of the supplied decisions: disparate-impact ratio is min/max group positive rate against the four-fifths (0.8) rule, with chi-square at df = groups - 1. It flags disparity in this dataset; it does not prove intent or causation, and small groups swing rates.",
+         recommendations: [
+           ...biasedAttributes.map(a => `Review "${a}" — disparate impact detected (ratio: ${biasResults[a].disparateImpactRatio})`),
+           ...(biasedAttributes.length > 0 ? ["Consider bias mitigation: re-weighting, threshold adjustment, or criteria review"] : []),
+@@ -846,6 +848,7 @@ export default function registerEthicsActions(registerLensAction) {
+       flaggedCount: flaggedItems.length,
+       totalCount: items.length,
+       riskScore, riskLevel,
++      basis: "Risk score is the share of the 10 checklist items you self-reported as flagged — a prompt to slow down, not a measured bias level. Unanswered items count as not flagged, so an untouched checklist reads low by construction.",
+       createdAt: enow(),
+     };
+     elist(st.checklists, eid(ctx)).unshift(record);
+@@ -1046,4 +1049,139 @@ export default function registerEthicsActions(registerLensAction) {
+   registerLensAction("ethics", "deleteBiasChecklist", ownerDelete("checklists", "checklistId", "checklist not found"));
+   registerLensAction("ethics", "deleteReview", ownerDelete("reviews", "reviewId", "review not found"));
+   registerLensAction("ethics", "deleteCase", ownerDelete("cases", "caseId", "case not found"));
++
++  // ── Deliberation Table board — one count basis ───────────────
++  registerLensAction("ethics", "table-board", ewrap((ctx) => {
++    const st = getEthicsState();
++    const userId = eid(ctx);
++    const analyses = elist(st.analyses, userId);
++    const maps = elist(st.maps, userId);
++    const matrices = elist(st.matrices, userId);
++    const checklists = elist(st.checklists, userId);
++    const reviews = elist(st.reviews, userId);
++    const cases = elist(st.cases, userId);
++    const groupCounts = new Map();
++    for (const map of maps) {
++      for (const row of (map.stakeholders || [])) {
++        const g = row.group || "ungrouped";
++        if (!groupCounts.has(g)) groupCounts.set(g, { group: g, members: 0, vulnerable: 0 });
++        const entry = groupCounts.get(g);
++        entry.members++;
++        if ((row.vulnerability || 0) > 0) entry.vulnerable++;
++      }
++    }
++    const opinions = reviews.flatMap((r) => r.opinions || []);
++    return { ok: true, result: {
++      basis: "A deliberation table for simulated/practice dilemmas and your own recorded decisions. Framework scores are keyword-and-operator-input heuristics that structure deliberation — not a moral verdict and not legal, medical or professional advice. Dissent is kept visible in every tally; the seal appears only after a recorded verdict, and a decided review cannot be re-opined or re-verdicted. Counts: reviews = open + deliberating + decided; opinions tally by stance across all reviews.",
++      counts: {
++        analyses: analyses.length,
++        unscoredOptions: analyses.reduce((sum, a) =>
++          sum + (a.options || []).filter((o) => o.unscored).length, 0),
++        maps: maps.length,
++        stakeholderRows: maps.reduce((sum, m) => sum + (m.stakeholders || []).length, 0),
++        matrices: matrices.length,
++        checklists: checklists.length,
++        flaggedBiasItems: checklists.reduce((sum, c) => sum + (c.flaggedCount || 0), 0),
++        reviews: reviews.length,
++        reviewsOpen: reviews.filter((r) => r.status === "open").length,
++        reviewsDeliberating: reviews.filter((r) => r.status === "deliberating").length,
++        reviewsDecided: reviews.filter((r) => r.status === "decided").length,
++        opinions: opinions.length,
++        dissentingOpinions: opinions.filter((o) => o.stance === "reject").length,
++        cases: cases.length,
++      },
++      stakeholderGroups: [...groupCounts.values()].sort((a, b) => b.members - a.members),
++      analyses, maps, matrices, checklists, reviews, cases,
++      biasTemplate: BIAS_ITEMS,
++    } };
++  }));
++
++  /** verdict-to-docs — decided review to Docs, dissent preserved, deduped. */
++  registerLensAction("ethics", "verdict-to-docs", async (ctx, _artifact, params = {}) => {
++    const st = getEthicsState();
++    const rev = elist(st.reviews, eid(ctx)).find((r) => r.id === String(params.reviewId || ""));
++    if (!rev) return { ok: false, error: "review not found" };
++    if (rev.status !== "decided" || !rev.verdict) {
++      return { ok: false, error: "no recorded verdict yet — the seal and this document come only after a verdict is recorded" };
++    }
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Ethics verdict — ${rev.title}`;
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((p) => p.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const tally = rev.verdict.tally || {};
++    const blocks = [
++      `Verdict record sent from Ethics Deliberation Table. Dilemma: ${rev.dilemma}`,
++      `Options considered: ${(rev.options || []).join("; ") || "none recorded"}.`,
++      `Decision: ${rev.verdict.decision}. Rationale: ${rev.verdict.rationale || "none recorded"}.`,
++      `Opinion tally at verdict: approve ${tally.approve || 0}, reject ${tally.reject || 0}, abstain ${tally.abstain || 0}, amend ${tally.amend || 0}. Dissent is preserved below, not averaged away.`,
++      ...(rev.opinions || []).map((o) =>
++        `Opinion (${o.stance}${o.perspective ? `, perspective: ${o.perspective}` : ""}): ${o.rationale || "no rationale recorded"}`),
++      `Decided at ${rev.verdict.decidedAt}. Framework scores in Ethics are deliberation heuristics, not a moral verdict. Provenance: Ethics review id ${rev.id}; original stays in Ethics, this page is a snapshot — re-send is deduped by title.`,
++    ];
++    for (const content of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} },
++        { pageId, type: "paragraph", text: content });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Verdict sent to Docs with dissent preserved." } };
++  });
++
++  /** table-export — analyses/maps/matrices/checklists/reviews/cases. */
++  registerLensAction("ethics", "table-export", ewrap((ctx) => {
++    const st = getEthicsState();
++    const userId = eid(ctx);
++    return { ok: true, result: {
++      kind: "concord-ethics-deliberation-table", version: 1,
++      exportedAt: new Date().toISOString(),
++      provenance: "Deliberation records from Ethics Deliberation Table, dissent and verdict tallies included. Framework scores travel as the heuristics they are, with their reasoning; importing them does not make them verdicts.",
++      records: {
++        analyses: elist(st.analyses, userId),
++        maps: elist(st.maps, userId),
++        matrices: elist(st.matrices, userId),
++        checklists: elist(st.checklists, userId),
++        reviews: elist(st.reviews, userId),
++        cases: elist(st.cases, userId),
++      },
++    } };
++  }));
++
++  /** table-import — dedupe by record id, never overwrite. */
++  registerLensAction("ethics", "table-import", ewrap((ctx, _artifact, params = {}) => {
++    const data = params.data || {};
++    if (data.kind !== "concord-ethics-deliberation-table" || !data.records) {
++      return { ok: false, error: "not a concord-ethics-deliberation-table export" };
++    }
++    const st = getEthicsState();
++    const userId = eid(ctx);
++    let added = 0, deduped = 0;
++    const skipped = [];
++    for (const bucket of ["analyses", "maps", "matrices", "checklists", "reviews", "cases"]) {
++      const rows = elist(st[bucket], userId);
++      for (const row of (Array.isArray(data.records[bucket]) ? data.records[bucket] : [])) {
++        if (!row || !row.id) { skipped.push(`${bucket} record missing id`); continue; }
++        if (rows.some((x) => x.id === row.id)) { deduped++; continue; }
++        rows.push(row); added++;
++      }
++    }
++    saveEthics();
++    return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++      note: added ? `Imported ${added} record(s); ${deduped} already present (deduped)${skipped.length ? `; ${skipped.length} skipped named` : ""}, nothing overwritten.`
++        : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++  }));
+ }
+diff --git a/server/tests/ethics-deliberation-honesty.test.js b/server/tests/ethics-deliberation-honesty.test.js
+new file mode 100644
+index 0000000000..b9f397d5b9
+--- /dev/null
++++ b/server/tests/ethics-deliberation-honesty.test.js
+@@ -0,0 +1,272 @@
++// Pins-first honesty for Ethics Deliberation Table.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerEthicsActions from "../domains/ethics.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`ethics.${name}`);
++  if (!fn) throw new Error(`ethics.${name} not registered`);
++  return fn(ctx, { id: null, data: { ...params, ...data }, meta: {} }, params);
++}
++before(() => { registerEthicsActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function seedReview(ctx = A) {
++  const rev = call("submitReview", ctx, {
++    title: "TEST Data sharing",
++    dilemma: "TEST Should anonymised usage data be shared with researchers?",
++    options: ["Share with consent", "Do not share"],
++  }).result;
++  call("addReviewOpinion", ctx, {
++    reviewId: rev.id, stance: "approve", perspective: "TEST researcher",
++    rationale: "TEST Consent and transparency protect dignity.",
++  });
++  call("addReviewOpinion", ctx, {
++    reviewId: rev.id, stance: "reject", perspective: "TEST affected user",
++    rationale: "TEST Re-identification risk harms vulnerable users.",
++  });
++  return rev;
++}
++
++describe("ethics deliberation table honesty", () => {
++  it("empty board reconciles, practice/dissent/seal basis", () => {
++    const b = call("table-board", A).result;
++    assert.equal(b.counts.analyses, 0);
++    assert.equal(b.counts.reviews, 0);
++    assert.equal(b.counts.cases, 0);
++    assert.match(b.basis, /simulated|practice/i);
++    assert.match(b.basis, /dissent/i);
++    assert.match(b.basis, /seal appears only after a recorded verdict/i);
++    assert.match(b.basis, /not.*moral|heuristic/i);
++  });
++
++  it("dilemma: unscored option stays unscored, recommendation only from scored", () => {
++    const r = call("multiFrameworkDilemma", A, {
++      dilemma: "TEST Share anonymised data?",
++      options: [
++        { name: "Share with consent", description: "TEST consent transparent protect benefit", benefitScore: 80, harmScore: 20 },
++        { name: "Quietly sell it", description: "TEST deceive exploit harm", benefitScore: 30, harmScore: 90 },
++        { name: "Option three", description: "TEST TBD" },
++      ],
++    }).result;
++    const unscored = r.options.find((o) => o.name === "Option three");
++    assert.equal(unscored.unscored, true);
++    assert.equal(unscored.reason, "insufficient_input");
++    assert.equal(r.recommended, "Share with consent");
++    const top = r.options[0];
++    assert.match(top.reasoning.utilitarian, /benefit 80/);
++    assert.ok(top.scores.utilitarian > r.options[1].scores.utilitarian);
++    const b = call("table-board", A).result;
++    assert.equal(b.counts.analyses, 1);
++    assert.equal(b.counts.unscoredOptions, 1);
++  });
++
++  it("stakeholder map: vulnerability weights harm, tie has no best, group arcs counted", () => {
++    const map = call("stakeholderMap", A, {
++      title: "TEST Data sharing map",
++      options: ["Share", "Do not share"],
++      stakeholders: [
++        { name: "TEST Researchers", group: "research", vulnerability: 10, impacts: { Share: 60, "Do not share": -20 } },
++        { name: "TEST Vulnerable users", group: "affected", vulnerability: 80, impacts: { Share: -50, "Do not share": 30 } },
++        { name: "TEST Future users", group: "future", vulnerability: 50, impacts: { Share: 10, "Do not share": 10 } },
++      ],
++    }).result;
++    const vulnerable = map.stakeholders.find((s) => s.name === "TEST Vulnerable users");
++    assert.equal(vulnerable.impacts.Share.raw, -50);
++    assert.equal(vulnerable.impacts.Share.weighted, -90, "harm amplified by vulnerability 80%");
++    const share = map.optionTotals.find((t) => t.option === "Share");
++    assert.equal(share.vulnerableHarmed, 1);
++    assert.equal(share.harmed, 1);
++    assert.equal(share.benefited, 2);
++    const tie = call("stakeholderMap", A, {
++      title: "TEST Tie", options: ["Left", "Right"],
++      stakeholders: [{ name: "TEST One", group: "g", vulnerability: 0, impacts: { Left: 10, Right: 10 } }],
++    }).result;
++    assert.equal(tie.bestOption, null);
++    assert.deepEqual(tie.tie.sort(), ["Left", "Right"]);
++    const b = call("table-board", A).result;
++    assert.equal(b.counts.maps, 2);
++    const groups = Object.fromEntries(b.stakeholderGroups.map((g) => [g.group, g.members]));
++    assert.equal(groups.research, 1);
++    assert.equal(groups.affected, 1);
++    assert.equal(groups.future, 1);
++  });
++
++  it("matrix: weights normalised, tie no winner, zero weights and no scores refused", () => {
++    const m = call("decisionMatrix", A, {
++      title: "TEST Matrix",
++      criteria: [{ name: "Benefit", weight: 2 }, { name: "Rights", weight: 1 }, { name: "Care", weight: 1 }],
++      options: [
++        { name: "Share", scores: { Benefit: 8, Rights: 6, Care: 5 } },
++        { name: "Do not share", scores: { Benefit: 3, Rights: 9, Care: 8 } },
++      ],
++    }).result;
++    const weightSum = m.criteria.reduce((s, c) => s + c.weight, 0);
++    assert.ok(Math.abs(weightSum - 1) < 0.001);
++    assert.equal(m.options[0].name, "Share");
++    assert.equal(m.winner, "Share");
++    const tie = call("decisionMatrix", A, {
++      title: "TEST Tie matrix",
++      criteria: [{ name: "Benefit", weight: 1 }],
++      options: [{ name: "A", scores: { Benefit: 5 } }, { name: "B", scores: { Benefit: 5 } }],
++    }).result;
++    assert.equal(tie.winner, null);
++    assert.deepEqual(tie.tie.sort(), ["A", "B"]);
++    assert.equal(call("decisionMatrix", A, {
++      title: "x", criteria: [{ name: "Benefit", weight: 0 }],
++      options: [{ name: "A", scores: { Benefit: 5 } }],
++    }).ok, false);
++    assert.equal(call("decisionMatrix", A, {
++      title: "x", criteria: [{ name: "Benefit", weight: 1 }],
++      options: [{ name: "A", scores: {} }],
++    }).ok, false);
++  });
++
++  it("bias checklist flagged risk from answered items", () => {
++    const template = call("biasChecklistTemplate", A).result;
++    assert.equal(template.items.length, 10);
++    const check = call("biasChecklist", A, {
++      decision: "TEST Share data",
++      responses: {
++        confirmation: { flagged: true, note: "TEST only sought supportive studies" },
++        groupthink: { flagged: true, note: "TEST dissent rushed" },
++      },
++    }).result;
++    assert.equal(check.flaggedCount, 2);
++    assert.equal(check.totalCount, 10);
++    assert.equal(check.riskScore, 20);
++    assert.equal(check.riskLevel, "moderate");
++    assert.match(check.basis, /self-reported|flagged/i);
++  });
++
++  it("bias detection: four-fifths, small sample and bad outcomes refused", () => {
++    const decisions = [];
++    for (let i = 0; i < 20; i++) decisions.push({ attributes: { cohort: "TEST A" }, outcome: i < 16 ? "approved" : "denied" });
++    for (let i = 0; i < 20; i++) decisions.push({ attributes: { cohort: "TEST B" }, outcome: i < 8 ? "approved" : "denied" });
++    const r = call("biasDetection", A, {}, { decisions, protectedAttributes: ["cohort"] }).result;
++    const g = r.attributes?.cohort || r.biasResults?.cohort || r.results?.cohort;
++    assert.ok(g, JSON.stringify(r).slice(0, 400));
++    assert.equal(g.disparateImpactRatio, 0.5);
++    assert.equal(g.fourFifthsRule, "FAILED");
++    assert.match(r.basis, /four-fifths|statistical/i);
++    assert.equal(call("biasDetection", A, {}, {
++      decisions: decisions.slice(0, 5), protectedAttributes: ["cohort"],
++    }).ok, false);
++    const bad = decisions.map((d) => ({ ...d, outcome: "maybe" }));
++    assert.equal(call("biasDetection", A, {}, { decisions: bad, protectedAttributes: ["cohort"] }).ok, false);
++  });
++
++  it("review: dissent preserved in tally, seal only on verdict, decided is closed", () => {
++    const rev = seedReview();
++    let b = call("table-board", A).result;
++    assert.equal(b.counts.reviewsOpen + b.counts.reviewsDeliberating, 1);
++    assert.equal(b.counts.reviewsDecided, 0);
++    assert.equal(b.counts.dissentingOpinions, 1);
++    const decided = call("recordVerdict", A, {
++      reviewId: rev.id, decision: "Share only with explicit consent",
++      rationale: "TEST Dissent on re-identification kept as a condition.",
++    }).result;
++    assert.equal(decided.status, "decided");
++    assert.equal(decided.verdict.tally.approve, 1);
++    assert.equal(decided.verdict.tally.reject, 1, "dissent stays in the sealed tally");
++    assert.equal(decided.opinions.length, 2);
++    assert.equal(decided.opinions[0].by, "user_a");
++    assert.equal(decided.opinions[0].perspective, "TEST researcher");
++    assert.equal(call("addReviewOpinion", A, {
++      reviewId: rev.id, stance: "approve", rationale: "late",
++    }).ok, false);
++    assert.equal(call("recordVerdict", A, {
++      reviewId: rev.id, decision: "again", rationale: "",
++    }).ok, false);
++    b = call("table-board", A).result;
++    assert.equal(b.counts.reviewsDecided, 1);
++  });
++
++  it("archive case dedupes by source review, search finds it", () => {
++    const rev = seedReview();
++    call("recordVerdict", A, { reviewId: rev.id, decision: "Share with consent", rationale: "TEST" });
++    const first = call("archiveCase", A, {
++      title: "TEST Data sharing case", dilemma: rev.dilemma,
++      reasoning: "TEST consent vs re-identification", resolution: "Share only with explicit consent",
++      framework: "care", tags: ["data", "consent"], sourceReviewId: rev.id,
++    }).result;
++    const second = call("archiveCase", A, {
++      title: "TEST Data sharing case", dilemma: rev.dilemma,
++      reasoning: "again", resolution: "Share only with explicit consent",
++      sourceReviewId: rev.id,
++    }).result;
++    assert.equal(second.id, first.id);
++    assert.equal(second.duplicate, true);
++    const found = call("searchCases", A, { query: "consent" }).result;
++    assert.equal(found.total, 1);
++    assert.ok(found.allTags.includes("data"));
++    assert.equal(call("table-board", A).result.counts.cases, 1);
++  });
++
++  it("verdict-to-docs provenance with dissent, deduped", async () => {
++    const rev = seedReview();
++    call("recordVerdict", A, {
++      reviewId: rev.id, decision: "Share only with explicit consent",
++      rationale: "TEST Dissent kept as condition.",
++    });
++    const pages = [];
++    globalThis.__concordLensActions.set("docs.page-list", async () => ({ ok: true, result: { pages } }));
++    globalThis.__concordLensActions.set("docs.page-create", async (_ctx, _a, params) => {
++      const page = { id: "page_1", title: params.title, blocks: [] };
++      pages.push(page);
++      return { ok: true, result: { page } };
++    });
++    globalThis.__concordLensActions.set("docs.block-add", async (_ctx, _a, params) => {
++      const page = pages.find((p) => p.id === params.pageId);
++      page.blocks.push(params);
++      return { ok: true, result: { block: params } };
++    });
++    const first = await call("verdict-to-docs", A, { reviewId: rev.id });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    assert.equal(first.result.deduped, false);
++    const allText = pages[0].blocks.map((b) => b.text || "").join("\n"); // Docs block-add contract is params.text
++    assert.match(allText, /Ethics Deliberation Table/);
++    assert.match(allText, /reject 1/);
++    assert.match(allText, /re-identification/i);
++    const second = await call("verdict-to-docs", A, { reviewId: rev.id });
++    assert.equal(second.result.deduped, true);
++    assert.equal(pages.length, 1);
++    const open = call("submitReview", A, { title: "TEST Open", dilemma: "TEST undecided" }).result;
++    const refused = await call("verdict-to-docs", A, { reviewId: open.id });
++    assert.equal(refused.ok, false, "no seal/doc verdict before a recorded verdict");
++  });
++
++  it("export/import dedupes, framework basis heuristic, isolation", () => {
++    seedReview();
++    call("multiFrameworkDilemma", A, {
++      dilemma: "TEST Share?", options: [{ name: "Share", description: "consent benefit", benefitScore: 70, harmScore: 20 }],
++    });
++    const fa = call("frameworkAnalysis", A, {}, {
++      action: {
++        description: "Share with consent and transparency to help research",
++        consequences: [{ impact: 5, affectedCount: 100, probability: 0.8 }, { impact: -3, affectedCount: 10, probability: 0.5 }],
++        stakeholders: [{ name: "TEST users", vulnerable: true, impact: -1 }],
++        principles: ["consent", "dignity"],
++      },
++    }).result;
++    assert.match(fa.basis, /keyword|heuristic/i);
++    assert.match(fa.basis, /not a moral verdict|does not decide/i);
++    const exp = call("table-export", A).result;
++    assert.equal(exp.kind, "concord-ethics-deliberation-table");
++    assert.equal(exp.records.reviews.length, 1);
++    assert.match(exp.provenance, /dissent/i);
++    const imp = call("table-import", A, { data: exp }).result;
++    assert.equal(imp.added, 0);
++    assert.ok(imp.deduped >= 2);
++    assert.equal(call("table-import", A, { data: { kind: "nope", records: {} } }).ok, false);
++    assert.equal(call("table-board", B).result.counts.reviews, 0);
++  });
++});

@@ -1,0 +1,2473 @@
+diff --git a/concord-frontend/app/lenses/lock/page.tsx b/concord-frontend/app/lenses/lock/page.tsx
+index c93fca9b7c..ab6050c846 100644
+--- a/concord-frontend/app/lenses/lock/page.tsx
++++ b/concord-frontend/app/lenses/lock/page.tsx
+@@ -1,103 +1,66 @@
+ 'use client';
+ 
+ /**
+- * Lock — one sovereignty + concurrency-profiler app.
++ * Lock — The Key Cabinet (approved Ramaj 2026-12-22).
+  *
+- * Single view union (sovereignty | profiler | security). Profiler and
+- * SecurityRepos accordion folded into active. Page is a thin shell.
++ * Thin shell: room state + hotkeys here, the cabinet board owns its
++ * live endpoint checks. The pre-existing sovereignty panel, concurrency
++ * profiler, and security-tooling reference are preserved mounted in
++ * the Audit room — no capability was dropped in the redesign.
+  */
+ 
+-import { useMemo, useState, type ReactNode } from 'react';
+-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+-import { Lock, Activity, ShieldAlert } from 'lucide-react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { useLensNav } from '@/hooks/useLensNav';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+ import { LiveIndicator } from '@/components/lens/LiveIndicator';
+ import { DTUExportButton } from '@/components/lens/DTUExportButton';
++import { KeyCabinetBoard, CABINET_ROOMS, type CabinetRoom } from '@/components/lock/KeyCabinetBoard';
+ import { SovereigntyPanel } from '@/components/lock/SovereigntyPanel';
+ import { LockProfiler } from '@/components/lock/LockProfiler';
+ import { SecurityRepos } from '@/components/lock/SecurityRepos';
+-
+-type LockView = 'sovereignty' | 'profiler' | 'security';
+-
+-const VIEWS: { id: LockView; label: string; keys: string; hint: string; icon: typeof Lock }[] = [
+-  { id: 'sovereignty', label: 'Sovereignty', keys: '1', hint: '70% lock + invariants', icon: Lock },
+-  { id: 'profiler', label: 'Profiler', keys: '2', hint: 'Concurrency lock traces', icon: Activity },
+-  { id: 'security', label: 'Security', keys: '3', hint: 'External tooling reference', icon: ShieldAlert },
+-];
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+ 
+ export default function LockLensPage() {
+   useLensNav('lock');
+   const { latestData: realtimeData, alerts: realtimeAlerts, isLive, lastUpdated } = useRealtimeLens('lock');
+-  const reduceMotion = useReducedMotion();
+-  const [active, setActive] = useState<LockView>('sovereignty');
++  const [room, setRoom] = useState<CabinetRoom>('devices');
+ 
+   useLensCommand(
+-    [
+-      ...VIEWS.map((v) => ({
+-        id: `view-${v.id}`,
+-        keys: v.keys,
+-        description: `${v.label} — ${v.hint}`,
+-        category: 'navigation' as const,
+-        action: () => setActive(v.id),
+-      })),
+-      { id: 'open-setup', keys: 's', description: 'Open sovereignty setup', category: 'actions' as const, action: () => setActive('sovereignty') },
+-    ],
++    CABINET_ROOMS.map((r, i) => ({
++      id: `lock-room-${r.id}`,
++      keys: String(i + 1),
++      description: `${r.label} — ${r.hint}`,
++      category: 'navigation' as const,
++      action: () => setRoom(r.id),
++    })),
+     { lensId: 'lock' },
+   );
+ 
+-  const motionProps = useMemo(
+-    () => (reduceMotion
+-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
+-      : {
+-          initial: { opacity: 0, y: 8 },
+-          animate: { opacity: 1, y: 0 },
+-          exit: { opacity: 0, y: -6 },
+-          transition: { duration: 0.16 },
+-        }),
+-    [reduceMotion],
+-  );
+-
+-  let body: ReactNode = null;
+-  if (active === 'sovereignty') body = <SovereigntyPanel />;
+-  else if (active === 'profiler') body = <LockProfiler />;
+-  else body = <SecurityRepos />;
+-
+   return (
+     <LensShell lensId="lock" asMain={false}>
+-
+-      <DepthBadge lensId="lock" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="lock"
+-        crumb="Lock"
+-        subtitle="70% sovereignty lock and a JFR-style concurrency profiler"
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="lock" data={realtimeData || {}} compact />
+-            {realtimeAlerts.length > 0 && (
+-              <span className="rounded bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
+-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
+-              </span>
+-            )}
+-          </>
+-        }
+-        tabs={VIEWS}
+-        activeTab={active}
+-        onTab={(id) => setActive(id as LockView)}
+-        tabsLabel="Lock views"
+-        cta={{ label: 'Open setup', icon: Lock, onClick: () => setActive('sovereignty'), title: 'Open the sovereignty setup' }}
+-      >
+-        <AnimatePresence mode="wait">
+-          <motion.div key={active} {...motionProps} className="pt-4">
+-            {body}
+-          </motion.div>
+-        </AnimatePresence>
+-      </NorthStarFrame>
++      <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
++        <DepthBadge lensId="lock" size="sm" />
++        <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
++        {realtimeAlerts.length > 0 && (
++          <span className="rounded bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
++            {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
++          </span>
++        )}
++        <span className="ml-auto">
++          <DTUExportButton domain="lock" data={realtimeData || {}} compact />
++        </span>
++      </div>
++      <KeyCabinetBoard
++        room={room}
++        onRoomChange={setRoom}
++        sovereigntySlot={<SovereigntyPanel />}
++        profilerSlot={<LockProfiler />}
++        securitySlot={<SecurityRepos />}
++      />
++      <CrossLensRecentsPanel lensId="lock" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/lock/KeyCabinetBoard.tsx b/concord-frontend/components/lock/KeyCabinetBoard.tsx
+new file mode 100644
+index 0000000000..5c994b43b4
+--- /dev/null
++++ b/concord-frontend/components/lock/KeyCabinetBoard.tsx
+@@ -0,0 +1,1185 @@
++'use client';
++
++/**
++ * The Key Cabinet — Lock's approved identity (Ramaj, 2026-12-22).
++ *
++ * Every fact here comes from a live endpoint checked on load:
++ * Concord Local paired devices, the current account, masked API-key
++ * metadata, 2FA/recovery status, and the caller's recorded lock trace.
++ * No secrets are ever rendered: no device tokens, API key values,
++ * passwords, TOTP secrets, or recovery codes. A turned tag means the
++ * device registry server-confirmed that device online; there is no
++ * per-device auth-session list endpoint, so none is invented —
++ * revoke-all-sessions is account-wide and labelled as such.
++ */
++
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++import { csrfFetch } from '@/lib/api/csrf-fetch';
++
++export type CabinetRoom = 'devices' | 'keys' | 'sessions' | 'recovery' | 'audit';
++
++export const CABINET_ROOMS: { id: CabinetRoom; label: string; hint: string }[] = [
++  { id: 'devices', label: 'Devices', hint: 'Paired Concord Local devices on their hooks' },
++  { id: 'keys', label: 'Keys', hint: 'Masked API keys and device grants' },
++  { id: 'sessions', label: 'Sessions', hint: 'Current account and account-wide revocation' },
++  { id: 'recovery', label: 'Recovery', hint: '2FA and recovery-code status, never the codes' },
++  { id: 'audit', label: 'Audit', hint: 'Trace, sovereignty, profiler, security reference' },
++];
++
++interface DeviceGrant {
++  id?: string;
++  exec?: boolean;
++  mode?: string;
++  access?: string;
++  [key: string]: unknown;
++}
++
++interface CabinetDevice {
++  id: string;
++  name: string;
++  platform: string;
++  lastSeen: string | null;
++  online: boolean;
++  paused: boolean;
++  grants: DeviceGrant[];
++  revoked: boolean;
++  version: string | null;
++  createdAt: string | null;
++  rootChanged?: boolean;
++  rootPolicyDenied?: boolean;
++}
++
++interface ApiKeyMeta {
++  id: string;
++  keyPrefix: string;
++  name: string;
++  scopes: string[] | string;
++  createdAt: string | null;
++  lastUsedAt: string | null;
++}
++
++interface CabinetSummary {
++  basis: string;
++  counts: {
++    traceEvents: number;
++    threads: number;
++    locks: number;
++    acquire: number;
++    wait: number;
++    release: number;
++    totalWaitMs: number;
++    totalHoldMs: number;
++  };
++  lastEventAt: string | null;
++  recentEvents: {
++    id: string;
++    thread: string;
++    lock: string;
++    action: string;
++    waitMs: number;
++    holdMs: number;
++    ts: number | null;
++  }[];
++}
++
++type DeviceState = 'online' | 'paused' | 'offline' | 'revoked';
++
++function deviceState(d: CabinetDevice): DeviceState {
++  if (d.revoked) return 'revoked';
++  if (d.paused) return 'paused';
++  if (d.online) return 'online';
++  return 'offline';
++}
++
++const STATE_LABEL: Record<DeviceState, string> = {
++  online: 'Server-confirmed online',
++  paused: 'Paused on the device',
++  offline: 'No confirmed session',
++  revoked: 'Revoked — token dead',
++};
++
++const GROUP_ORDER = ['Phones', 'Laptops', 'Local computers', 'Shared workstations', 'Other devices'];
++
++function deviceGroup(d: CabinetDevice): string {
++  const p = `${d.platform || ''} ${d.name || ''}`.toLowerCase();
++  if (/shared|workstation/.test(p)) return 'Shared workstations';
++  if (/iphone|android|ios|phone|mobile|pixel|galaxy/.test(p)) return 'Phones';
++  if (/laptop|macbook|notebook|thinkpad|latitude|xps/.test(p)) return 'Laptops';
++  if (/darwin|macos|mac os|windows|win32|linux|desktop|pc\b/.test(p)) return 'Local computers';
++  return 'Other devices';
++}
++
++function fmtDate(value: string | number | null | undefined): string {
++  if (value == null || value === '') return 'not recorded';
++  const ms = typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : Date.parse(value);
++  if (!Number.isFinite(ms)) return 'not recorded';
++  return new Date(ms).toLocaleString(undefined, {
++    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
++  });
++}
++
++async function readJson(res: Response): Promise<Record<string, unknown>> {
++  try {
++    return (await res.json()) as Record<string, unknown>;
++  } catch {
++    return {};
++  }
++}
++
++function plainError(status: number, data: Record<string, unknown>, what: string): string {
++  if (status === 401) return `${what} is unavailable — sign in to check it. Nothing is shown in its place.`;
++  if (status === 403) return `${what} was refused for this account's role. Nothing is shown in its place.`;
++  const msg = typeof data.error === 'string' ? data.error : typeof data.message === 'string' ? data.message : '';
++  return msg && msg.length < 180
++    ? `${what} is unavailable: ${msg}`
++    : `${what} is unavailable right now (HTTP ${status}). Nothing is shown in its place.`;
++}
++
++const btn =
++  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#8a6a42]/50 bg-white/70 px-3 py-2 text-sm font-medium text-[#3d2c17] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8a6a42] disabled:cursor-not-allowed disabled:opacity-50';
++const inputCls =
++  'min-h-11 w-full rounded-lg border border-[#8a6a42]/40 bg-white/85 px-3 py-2 text-sm text-[#3d2c17] placeholder:text-[#8a6a42]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8a6a42]';
++const card = 'rounded-2xl border border-[#8a6a42]/30 bg-[#fffaf0]/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.7)]';
++
++export function KeyCabinetBoard({
++  room: controlledRoom,
++  onRoomChange,
++  sovereigntySlot,
++  profilerSlot,
++  securitySlot,
++}: {
++  room?: CabinetRoom;
++  onRoomChange?: (room: CabinetRoom) => void;
++  sovereigntySlot?: ReactNode;
++  profilerSlot?: ReactNode;
++  securitySlot?: ReactNode;
++} = {}) {
++  const [innerRoom, setInnerRoom] = useState<CabinetRoom>('devices');
++  const room = controlledRoom ?? innerRoom;
++  const setRoom = useCallback(
++    (next: CabinetRoom) => {
++      setInnerRoom(next);
++      onRoomChange?.(next);
++    },
++    [onRoomChange],
++  );
++
++  const [loading, setLoading] = useState(true);
++  const [lastChecked, setLastChecked] = useState<Date | null>(null);
++  const [devices, setDevices] = useState<CabinetDevice[]>([]);
++  const [devicesError, setDevicesError] = useState<string | null>(null);
++  const [me, setMe] = useState<{ username?: string; role?: string; scopes?: string[] } | null>(null);
++  const [meError, setMeError] = useState<string | null>(null);
++  const [apiKeys, setApiKeys] = useState<ApiKeyMeta[]>([]);
++  const [keysError, setKeysError] = useState<string | null>(null);
++  const [twoFactor, setTwoFactor] = useState<{
++    enabled: boolean;
++    pending: boolean;
++    confirmedAt: string | number | null;
++    recoveryCodesRemaining: number;
++  } | null>(null);
++  const [recoveryError, setRecoveryError] = useState<string | null>(null);
++  const [summary, setSummary] = useState<CabinetSummary | null>(null);
++  const [summaryError, setSummaryError] = useState<string | null>(null);
++
++  const [search, setSearch] = useState('');
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
++  const [notice, setNotice] = useState<string | null>(null);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [armRevokeDevice, setArmRevokeDevice] = useState<string | null>(null);
++  const [armRevokeKey, setArmRevokeKey] = useState<string | null>(null);
++  const [armRevokeAll, setArmRevokeAll] = useState(false);
++  const [signedOut, setSignedOut] = useState(false);
++  const [pairing, setPairing] = useState<{ code: string; expiresAt: string | null; revealed: boolean } | null>(null);
++  const importRef = useRef<HTMLInputElement | null>(null);
++
++  const load = useCallback(async () => {
++    setLoading(true);
++    const [devRes, meRes, keysRes, tfRes, summaryRes] = await Promise.allSettled([
++      csrfFetch('/api/local/devices'),
++      csrfFetch('/api/auth/me'),
++      csrfFetch('/api/auth/api-keys'),
++      csrfFetch('/api/auth/2fa/status'),
++      lensRun<CabinetSummary>({ domain: 'lock', action: 'cabinet-summary', input: {}, inlineError: true }),
++    ]);
++
++    if (devRes.status === 'fulfilled') {
++      const data = await readJson(devRes.value);
++      const list = (data.devices || (data.result as Record<string, unknown> | undefined)?.devices) as CabinetDevice[] | undefined;
++      if (devRes.value.ok && Array.isArray(list)) {
++        setDevices(list);
++        setDevicesError(null);
++      } else {
++        setDevices([]);
++        setDevicesError(plainError(devRes.value.status, data, 'The paired-device list'));
++      }
++    } else {
++      setDevices([]);
++      setDevicesError('The paired-device list is unavailable — the check did not complete. Nothing is shown in its place.');
++    }
++
++    if (meRes.status === 'fulfilled') {
++      const data = await readJson(meRes.value);
++      const user = data.user as { username?: string; role?: string; scopes?: string[] } | undefined;
++      if (meRes.value.ok && user) {
++        setMe(user);
++        setMeError(null);
++        setSignedOut(false);
++      } else {
++        setMe(null);
++        setMeError(plainError(meRes.value.status, data, 'The current account'));
++      }
++    } else {
++      setMe(null);
++      setMeError('The current account is unavailable — the check did not complete.');
++    }
++
++    if (keysRes.status === 'fulfilled') {
++      const data = await readJson(keysRes.value);
++      const list = data.apiKeys as ApiKeyMeta[] | undefined;
++      if (keysRes.value.ok && Array.isArray(list)) {
++        setApiKeys(list);
++        setKeysError(null);
++      } else {
++        setApiKeys([]);
++        setKeysError(plainError(keysRes.value.status, data, 'The API-key list'));
++      }
++    } else {
++      setApiKeys([]);
++      setKeysError('The API-key list is unavailable — the check did not complete.');
++    }
++
++    if (tfRes.status === 'fulfilled') {
++      const data = await readJson(tfRes.value);
++      if (tfRes.value.ok && typeof data.enabled === 'boolean') {
++        setTwoFactor({
++          enabled: data.enabled,
++          pending: data.pending === true,
++          confirmedAt: (data.confirmedAt as string | number | null) ?? null,
++          recoveryCodesRemaining: Number(data.recoveryCodesRemaining) || 0,
++        });
++        setRecoveryError(null);
++      } else {
++        setTwoFactor(null);
++        setRecoveryError(plainError(tfRes.value.status, data, '2FA and recovery status'));
++      }
++    } else {
++      setTwoFactor(null);
++      setRecoveryError('2FA and recovery status is unavailable — the check did not complete.');
++    }
++
++    if (summaryRes.status === 'fulfilled' && summaryRes.value.data.ok && summaryRes.value.data.result) {
++      setSummary(summaryRes.value.data.result);
++      setSummaryError(null);
++    } else {
++      setSummary(null);
++      setSummaryError('The recorded lock-trace summary is unavailable — no trace counts are shown in its place.');
++    }
++
++    setLastChecked(new Date());
++    setLoading(false);
++  }, []);
++
++  useEffect(() => {
++    void load();
++  }, [load]);
++
++  const counts = useMemo(() => {
++    const by: Record<DeviceState, number> = { online: 0, paused: 0, offline: 0, revoked: 0 };
++    for (const d of devices) by[deviceState(d)] += 1;
++    return { ...by, total: devices.length, active: devices.length - by.revoked };
++  }, [devices]);
++
++  const filteredDevices = useMemo(() => {
++    const q = search.trim().toLowerCase();
++    if (!q) return devices;
++    return devices.filter((d) =>
++      `${d.name} ${d.platform} ${deviceGroup(d)} ${STATE_LABEL[deviceState(d)]}`.toLowerCase().includes(q),
++    );
++  }, [devices, search]);
++
++  const filteredKeys = useMemo(() => {
++    const q = search.trim().toLowerCase();
++    if (!q) return apiKeys;
++    return apiKeys.filter((k) =>
++      `${k.name} ${k.keyPrefix} ${Array.isArray(k.scopes) ? k.scopes.join(' ') : k.scopes}`.toLowerCase().includes(q),
++    );
++  }, [apiKeys, search]);
++
++  const selected = useMemo(
++    () =>
++      devices.find((d) => d.id === selectedId) ||
++      devices.find((d) => deviceState(d) === 'online') ||
++      devices.find((d) => !d.revoked) ||
++      devices[0] ||
++      null,
++    [devices, selectedId],
++  );
++
++  const groups = useMemo(() => {
++    const map = new Map<string, CabinetDevice[]>();
++    for (const name of GROUP_ORDER) map.set(name, []);
++    for (const d of filteredDevices) {
++      if (d.revoked) continue;
++      map.get(deviceGroup(d))?.push(d);
++    }
++    return GROUP_ORDER.filter((name) => name !== 'Other devices' || (map.get(name)?.length ?? 0) > 0).map(
++      (name) => ({ name, devices: map.get(name) || [] }),
++    );
++  }, [filteredDevices]);
++
++  const revokedDevices = filteredDevices.filter((d) => d.revoked);
++  const grantCount = devices.filter((d) => !d.revoked).reduce((n, d) => n + (d.grants?.length || 0), 0);
++
++  async function runAction(label: string, fn: () => Promise<string>) {
++    setBusy(label);
++    setActionError(null);
++    try {
++      const message = await fn();
++      setNotice(message);
++    } catch (e) {
++      setActionError(e instanceof Error ? e.message : 'That action did not complete. Nothing was changed by this screen.');
++    } finally {
++      setBusy(null);
++    }
++  }
++
++  const pairDevice = () =>
++    runAction('pair', async () => {
++      const res = await csrfFetch('/api/local/pair/start', { method: 'POST' });
++      const data = await readJson(res);
++      const nested = data.result as Record<string, unknown> | undefined;
++      const code = (data.code || nested?.code) as string | undefined;
++      if (!res.ok || !code) throw new Error(plainError(res.status, data, 'Pairing'));
++      setPairing({
++        code,
++        expiresAt: ((data.expiresAt || nested?.expiresAt) as string | undefined) ?? null,
++        revealed: false,
++      });
++      return 'Pairing code created. It stays masked here until you reveal it; enter it only in the Concord Local daemon on the device you are pairing.';
++    });
++
++  const revokeDevice = (device: CabinetDevice) =>
++    runAction(`revoke-device-${device.id}`, async () => {
++      const res = await csrfFetch(`/api/local/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' });
++      const data = await readJson(res);
++      if (!res.ok) throw new Error(plainError(res.status, data, `Revoking ${device.name}`));
++      setArmRevokeDevice(null);
++      await load();
++      return `${device.name} is revoked. Its device token is dead; it must pair again before it can connect.`;
++    });
++
++  const revokeKey = (key: ApiKeyMeta) =>
++    runAction(`revoke-key-${key.id}`, async () => {
++      const res = await csrfFetch(`/api/auth/api-keys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
++      const data = await readJson(res);
++      if (!res.ok) throw new Error(plainError(res.status, data, `Revoking API key ${key.name}`));
++      setArmRevokeKey(null);
++      await load();
++      return `API key “${key.name}” (${key.keyPrefix}) is revoked. Anything still using it will be refused.`;
++    });
++
++  const revokeAllSessions = () =>
++    runAction('revoke-all', async () => {
++      const res = await csrfFetch('/api/auth/revoke-all-sessions', { method: 'POST' });
++      const data = await readJson(res);
++      if (!res.ok) throw new Error(plainError(res.status, data, 'Revoking all sessions'));
++      setArmRevokeAll(false);
++      setMe(null);
++      setSignedOut(true);
++      setLastChecked(new Date());
++      return 'All sessions revoked, including this one. Sign in again to keep using Concord; paired devices and API keys were not changed by this action.';
++    });
++
++  const exportTrace = () =>
++    runAction('export', async () => {
++      const r = await lensRun<Record<string, unknown>>({
++        domain: 'lock', action: 'cabinet-export', input: {}, inlineError: true,
++      });
++      if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || 'Export was refused.');
++      const blob = new Blob([JSON.stringify(r.data.result, null, 2)], { type: 'application/json' });
++      const url = URL.createObjectURL(blob);
++      const a = document.createElement('a');
++      a.href = url;
++      a.download = 'concord-lock-key-cabinet.json';
++      a.click();
++      URL.revokeObjectURL(url);
++      return 'Trace export downloaded. It carries recorded lock events only — no device tokens, API key values, passwords, TOTP secrets, or recovery codes.';
++    });
++
++  const importTrace = async (file: File) => {
++    await runAction('import', async () => {
++      let parsed: unknown;
++      try {
++        parsed = JSON.parse(await file.text());
++      } catch {
++        throw new Error('That file is not JSON, so nothing was imported.');
++      }
++      const r = await lensRun<{ added: number; deduped: number; note: string }>({
++        domain: 'lock', action: 'cabinet-import', input: { data: parsed }, inlineError: true,
++      });
++      if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || 'Import was refused; nothing was added.');
++      await load();
++      return r.data.result.note;
++    });
++  };
++
++  const fileToDocs = () =>
++    runAction('docs', async () => {
++      const r = await lensRun<{ deduped: boolean; note: string }>({
++        domain: 'lock', action: 'cabinet-to-docs', input: {}, inlineError: true,
++      });
++      if (!r.data.ok || !r.data.result) throw new Error(r.data.message || r.data.error || 'Docs refused the snapshot; nothing was sent.');
++      return r.data.result.note;
++    });
++
++  const nextStep = signedOut
++    ? 'Next step: sign in again — every session, including this one, was revoked.'
++    : devicesError
++      ? 'Next step: restore the paired-device check; the cabinet will not guess who can get in.'
++      : counts.active === 0
++        ? 'Next step: pair your first Concord Local device, or check Recovery before you need it.'
++        : twoFactor && !twoFactor.enabled
++          ? 'Next step: turn on two-factor authentication in Account & Security — recovery status is only as strong as that enrolment.'
++          : counts.online > 0
++            ? 'Next step: review the turned tags — those devices are server-confirmed online — and their grants in Keys.'
++            : 'Next step: no device is confirmed online; file an audit snapshot or review revoked tags.';
++
++  return (
++    <section aria-label="The Key Cabinet" className="min-w-0 rounded-[1.75rem] border-4 border-[#8a6a42]/50 bg-[repeating-linear-gradient(90deg,#f7f0df_0,#f7f0df_72px,#f3e8cf_72px,#f3e8cf_74px)] p-3 text-[#3d2c17] shadow-[0_18px_50px_rgba(61,44,23,.16)] sm:p-5">
++      <div className="flex flex-wrap items-start justify-between gap-3">
++        <div className="min-w-0">
++          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#8a6a42]">Lock · who can get in</p>
++          <h2 className="mt-1 font-serif text-3xl leading-tight sm:text-4xl">The Key Cabinet</h2>
++          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#6b543a]">
++            Hooks are your paired Concord Local devices. A turned tag means the registry server-confirmed
++            that device online; a straight tag means no confirmed session. Counts reconcile on that basis —
++            nothing here is a stock “all systems normal”.
++          </p>
++        </div>
++        <div className="rounded-2xl border border-[#8a6a42]/30 bg-white/65 px-4 py-3 text-sm">
++          <p className="font-semibold">
++            {counts.total} device{counts.total === 1 ? '' : 's'} = {counts.online} online + {counts.paused} paused +{' '}
++            {counts.offline} offline + {counts.revoked} revoked
++          </p>
++          <p className="mt-1 text-[#6b543a]">
++            {loading
++              ? 'Checking live endpoints…'
++              : lastChecked
++                ? `Last checked ${lastChecked.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })} — older than that is stale.`
++                : 'Not checked yet.'}
++          </p>
++          <button type="button" className={`${btn} mt-2`} onClick={() => void load()} disabled={loading}>
++            Recheck cabinet
++          </button>
++        </div>
++      </div>
++
++      <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Key Cabinet rooms">
++        {CABINET_ROOMS.map((r) => (
++          <button
++            key={r.id}
++            type="button"
++            role="tab"
++            aria-selected={room === r.id}
++            title={r.hint}
++            onClick={() => setRoom(r.id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8a6a42] ${
++              room === r.id
++                ? 'border-[#3d2c17] bg-[#3d2c17] text-[#fffaf0]'
++                : 'border-[#8a6a42]/45 bg-white/65 text-[#3d2c17] hover:bg-white'
++            }`}
++          >
++            {r.label}
++          </button>
++        ))}
++        <label className="min-w-[220px] flex-1 sm:max-w-sm">
++          <span className="sr-only">Search devices and keys</span>
++          <input
++            aria-label="Search devices and keys"
++            className={inputCls}
++            value={search}
++            onChange={(e) => setSearch(e.target.value)}
++            placeholder="Search devices and keys…"
++          />
++        </label>
++      </div>
++      {search.trim() && (
++        <p className="mt-2 text-sm text-[#6b543a]">
++          Search shows {filteredDevices.length} of {devices.length} devices and {filteredKeys.length} of {apiKeys.length} API keys.
++        </p>
++      )}
++
++      {notice && (
++        <p role="status" className="mt-4 rounded-xl border border-emerald-800/25 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
++          {notice}
++        </p>
++      )}
++      {actionError && (
++        <p role="alert" className="mt-4 rounded-xl border border-red-800/25 bg-red-50 px-4 py-3 text-sm text-red-950">
++          {actionError}
++        </p>
++      )}
++
++      {room === 'devices' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className="min-w-0 rounded-3xl border border-[#8a6a42]/45 bg-[linear-gradient(180deg,#fffaf0,#f3e6c8)] p-3 sm:p-4">
++            {devicesError ? (
++              <div className={card}>
++                <h3 className="font-serif text-xl">Cabinet check unavailable</h3>
++                <p className="mt-2 text-sm leading-6">{devicesError}</p>
++              </div>
++            ) : counts.total === 0 && !loading ? (
++              <div className={card}>
++                <h3 className="font-serif text-xl">No paired devices on the hooks</h3>
++                <p className="mt-2 text-sm leading-6">
++                  This account has no Concord Local devices in the registry — that is the checked result, not a
++                  placeholder. Pair a device to give it a hook; until then, no device can connect as you.
++                </p>
++              </div>
++            ) : null}
++
++            <div className="mt-3 grid gap-3 md:grid-cols-2">
++              {groups.map((group) => {
++                const shown = expanded[group.name] ? group.devices : group.devices.slice(0, 6);
++                const hidden = group.devices.length - shown.length;
++                const onlineInGroup = group.devices.filter((d) => deviceState(d) === 'online').length;
++                return (
++                  <section key={group.name} aria-label={`${group.name} hooks`} className="rounded-2xl border border-[#8a6a42]/35 bg-[#fffdf7]/80 p-3">
++                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed border-[#8a6a42]/35 pb-2">
++                      <h3 className="font-serif text-lg">{group.name}</h3>
++                      <p className="text-xs font-semibold uppercase tracking-wide text-[#8a6a42]">
++                        {group.devices.length} hook{group.devices.length === 1 ? '' : 's'} · {onlineInGroup} turned
++                      </p>
++                    </div>
++                    <div aria-hidden className="mt-3 flex items-center gap-5 px-1">
++                      {Array.from({ length: 6 }).map((_, i) => (
++                        <span key={i} className="h-2.5 w-2.5 shrink-0 rounded-full border border-[#8a6a42] bg-[radial-gradient(circle_at_35%_35%,#ffe9a8,#b8862f)] shadow-sm" />
++                      ))}
++                      <span className="h-px flex-1 bg-[#b8862f]/50" />
++                    </div>
++                    {group.devices.length === 0 ? (
++                      <p className="py-5 text-sm text-[#6b543a]">No {group.name.toLowerCase()} paired on this account — hooks empty, nothing invented to fill them.</p>
++                    ) : (
++                      <div className="flex flex-wrap gap-3 pt-4">
++                        {shown.map((device) => {
++                          const state = deviceState(device);
++                          const turned = state === 'online';
++                          return (
++                            <button
++                              key={device.id}
++                              type="button"
++                              aria-label={`Select device ${device.name}, ${STATE_LABEL[state]}`}
++                              aria-pressed={selected?.id === device.id}
++                              onClick={() => setSelectedId(device.id)}
++                              className={`relative min-h-24 w-36 rounded-b-xl rounded-t-md border px-3 pb-3 pt-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8a6a42] ${
++                                turned
++                                  ? '-rotate-6 border-teal-800/60 bg-teal-50'
++                                  : state === 'paused'
++                                    ? 'border-amber-700/50 bg-amber-50'
++                                    : 'border-[#8a6a42]/40 bg-white'
++                              } ${selected?.id === device.id ? 'outline outline-2 outline-[#3d2c17]' : ''}`}
++                            >
++                              <span aria-hidden className="absolute left-1/2 top-1.5 h-3 w-3 -translate-x-1/2 rounded-full border border-[#8a6a42] bg-[radial-gradient(circle_at_35%_35%,#ffe9a8,#b8862f)]" />
++                              <span className="block break-words text-sm font-bold leading-5">{device.name}</span>
++                              <span className="mt-1 block text-xs leading-4 text-[#6b543a]">{device.platform || 'platform not recorded'}</span>
++                              <span className={`mt-2 block text-xs font-semibold ${turned ? 'text-teal-900' : 'text-[#6b543a]'}`}>
++                                {turned ? 'Turned tag — server-confirmed online' : STATE_LABEL[state]}
++                              </span>
++                            </button>
++                          );
++                        })}
++                      </div>
++                    )}
++                    {hidden > 0 && (
++                      <button type="button" className={`${btn} mt-3`} onClick={() => setExpanded((s) => ({ ...s, [group.name]: true }))}>
++                        +{hidden} more in {group.name}
++                      </button>
++                    )}
++                    {expanded[group.name] && group.devices.length > 6 && (
++                      <button type="button" className={`${btn} mt-3`} onClick={() => setExpanded((s) => ({ ...s, [group.name]: false }))}>
++                        Show fewer in {group.name}
++                      </button>
++                    )}
++                  </section>
++                );
++              })}
++            </div>
++
++            {revokedDevices.length > 0 && (
++              <section aria-label="Revoked device tags" className="mt-3 rounded-2xl border border-[#8a6a42]/30 bg-white/55 p-3">
++                <h3 className="font-serif text-lg">Revoked tags</h3>
++                <p className="text-sm text-[#6b543a]">Off the hooks. Their tokens are dead; selecting one shows the record, not a live session.</p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  {revokedDevices.map((device) => (
++                    <button
++                      key={device.id}
++                      type="button"
++                      aria-label={`Select revoked device ${device.name}`}
++                      onClick={() => setSelectedId(device.id)}
++                      className="min-h-11 rounded-lg border border-stone-400/60 bg-stone-100 px-3 py-2 text-sm font-medium text-stone-700 line-through decoration-stone-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8a6a42]"
++                    >
++                      {device.name} · revoked
++                    </button>
++                  ))}
++                </div>
++              </section>
++            )}
++
++            <div className={`${card} mt-3`}>
++              <div className="flex flex-wrap items-center justify-between gap-3">
++                <div>
++                  <h3 className="font-serif text-xl">Pair a device</h3>
++                  <p className="mt-1 max-w-2xl text-sm leading-6 text-[#6b543a]">
++                    Creates a short-lived pairing code for the Concord Local daemon on that device. The code is a
++                    secret while it lives: it stays masked here, is never exported, and should only be entered on
++                    the device you mean to pair.
++                  </p>
++                </div>
++                <button type="button" className={btn} disabled={busy === 'pair'} onClick={() => void pairDevice()}>
++                  {busy === 'pair' ? 'Creating code…' : 'Pair a device'}
++                </button>
++              </div>
++              {pairing && (
++                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#8a6a42]/35 bg-white/75 px-4 py-3">
++                  <p className="text-sm">
++                    Pairing code:{' '}
++                    <strong className="font-mono text-base tracking-widest">
++                      {pairing.revealed ? pairing.code : '••••••••'}
++                    </strong>
++                    {pairing.expiresAt ? <span className="text-[#6b543a]"> · expires {fmtDate(pairing.expiresAt)}</span> : null}
++                  </p>
++                  <button
++                    type="button"
++                    className={btn}
++                    aria-label={pairing.revealed ? 'Hide pairing code' : 'Reveal pairing code'}
++                    onClick={() => setPairing((p) => (p ? { ...p, revealed: !p.revealed } : p))}
++                  >
++                    {pairing.revealed ? 'Hide code' : 'Reveal code'}
++                  </button>
++                  <button type="button" className={btn} onClick={() => void load()}>
++                    I paired it — recheck hooks
++                  </button>
++                </div>
++              )}
++            </div>
++          </div>
++
++          <aside className="min-w-0 space-y-4">
++            <div className={card}>
++              <h3 className="font-serif text-xl">Who can get in now</h3>
++              {meError ? (
++                <p className="mt-2 text-sm leading-6">{meError}</p>
++              ) : me ? (
++                <p className="mt-2 text-sm leading-6">
++                  Signed in as <strong>{me.username || 'this account'}</strong>
++                  {me.role ? <> · role {me.role}</> : null}. That is the current account from the live check — not a
++                  list of every sign-in, because no per-device auth-session list endpoint exists.
++                </p>
++              ) : (
++                <p className="mt-2 text-sm leading-6">Checking the current account…</p>
++              )}
++              <ul className="mt-3 space-y-2 text-sm leading-6">
++                <li>
++                  <strong>{counts.online}</strong> paired device{counts.online === 1 ? '' : 's'} server-confirmed online
++                  {counts.online > 0
++                    ? `: ${devices.filter((d) => deviceState(d) === 'online').map((d) => d.name).join(', ')}.`
++                    : '.'}
++                </li>
++                <li>
++                  <strong>{counts.active}</strong> paired device{counts.active === 1 ? '' : 's'} not revoked;{' '}
++                  <strong>{grantCount}</strong> workspace grant{grantCount === 1 ? '' : 's'} announced across them.
++                </li>
++                <li>
++                  <strong>{apiKeys.length}</strong> API key{apiKeys.length === 1 ? '' : 's'} on this account
++                  {keysError ? ' — the key list itself was unavailable, so treat that count as unchecked.' : ' (masked metadata in Keys).'}
++                </li>
++              </ul>
++            </div>
++
++            <div className={card} aria-live="polite">
++              <h3 className="font-serif text-xl">Selected device</h3>
++              {!selected ? (
++                <p className="mt-2 text-sm leading-6 text-[#6b543a]">
++                  No device to select yet. Pair one and its tag will hang here with the registry’s own state.
++                </p>
++              ) : (
++                <>
++                  <p className="mt-2 break-words text-lg font-bold">{selected.name}</p>
++                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-6">
++                    <dt className="font-semibold">State</dt>
++                    <dd>{STATE_LABEL[deviceState(selected)]}</dd>
++                    <dt className="font-semibold">Platform</dt>
++                    <dd>{selected.platform || 'not recorded'}</dd>
++                    <dt className="font-semibold">Last seen</dt>
++                    <dd>{fmtDate(selected.lastSeen)}</dd>
++                    <dt className="font-semibold">Paired</dt>
++                    <dd>{fmtDate(selected.createdAt)}</dd>
++                    <dt className="font-semibold">Version</dt>
++                    <dd>{selected.version || 'not reported'}</dd>
++                    <dt className="font-semibold">Grants</dt>
++                    <dd>
++                      {selected.grants?.length
++                        ? selected.grants
++                            .map((g) => `${g.id || 'workspace'}${g.exec ? ' · can run tools' : ' · no tool execution'}${g.mode ? ` · ${g.mode}` : ''}${g.access ? ` · ${g.access}` : ''}`)
++                            .join('; ')
++                        : 'none announced yet'}
++                    </dd>
++                  </dl>
++                  {selected.rootPolicyDenied && (
++                    <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-950">
++                      A root spot-check found this device’s signed workspace root violates institution root policy.
++                      Tool calls are blocked until a spot-check passes policy.
++                    </p>
++                  )}
++                  {!selected.rootPolicyDenied && selected.rootChanged && (
++                    <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
++                      This device’s workspace root changed since it was first pinned. Tool calls stay blocked until
++                      you re-confirm the new root in Settings → Local files, or re-pair the device.
++                    </p>
++                  )}
++                  {!selected.revoked &&
++                    (armRevokeDevice === selected.id ? (
++                      <div className="mt-4 rounded-xl border border-teal-900/30 bg-teal-50 p-3">
++                        <p className="text-sm leading-6">
++                          Revoke <strong>{selected.name}</strong>? Its device token dies immediately, in-flight calls
++                          to it are refused, and it must pair again before it can connect. Your account sessions and
++                          API keys are not changed.
++                        </p>
++                        <div className="mt-3 flex flex-wrap gap-2">
++                          <button
++                            type="button"
++                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-900 disabled:opacity-50"
++                            disabled={busy === `revoke-device-${selected.id}`}
++                            onClick={() => void revokeDevice(selected)}
++                          >
++                            Confirm revoke this device
++                          </button>
++                          <button type="button" className={btn} onClick={() => setArmRevokeDevice(null)}>
++                            Keep this device
++                          </button>
++                        </div>
++                      </div>
++                    ) : (
++                      <button
++                        type="button"
++                        className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-900"
++                        onClick={() => setArmRevokeDevice(selected.id)}
++                      >
++                        Revoke this device
++                      </button>
++                    ))}
++                  {selected.revoked && (
++                    <p className="mt-3 text-sm leading-6 text-[#6b543a]">
++                      Already revoked. To use this machine again, pair it fresh so a new token is issued.
++                    </p>
++                  )}
++                </>
++              )}
++            </div>
++
++            <div className="rounded-2xl border border-red-900/30 bg-red-50/80 p-4">
++              <h3 className="font-serif text-xl text-red-950">Every sign-in session</h3>
++              <p className="mt-2 text-sm leading-6 text-red-950/85">
++                Separate from devices: this revokes account sessions everywhere, including this browser. It does
++                not revoke paired devices or API keys.
++              </p>
++              {armRevokeAll ? (
++                <div className="mt-3">
++                  <p className="text-sm font-semibold leading-6 text-red-950">
++                    Revoke all sessions? You will be signed out here and everywhere else, and will need to sign in
++                    again. Paired devices keep their own tokens unless you revoke them above.
++                  </p>
++                  <div className="mt-3 flex flex-wrap gap-2">
++                    <button
++                      type="button"
++                      className="inline-flex min-h-11 items-center justify-center rounded-lg bg-red-800 px-4 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-950 disabled:opacity-50"
++                      disabled={busy === 'revoke-all'}
++                      onClick={() => void revokeAllSessions()}
++                    >
++                      Confirm revoke all sessions
++                    </button>
++                    <button type="button" className={btn} onClick={() => setArmRevokeAll(false)}>
++                      Keep my sessions
++                    </button>
++                  </div>
++                </div>
++              ) : (
++                <button
++                  type="button"
++                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-red-900/50 bg-white/80 px-4 py-2 text-sm font-bold text-red-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-900"
++                  onClick={() => setArmRevokeAll(true)}
++                >
++                  Revoke all sessions
++                </button>
++              )}
++              {signedOut && (
++                <p className="mt-3 text-sm">
++                  <Link className="font-semibold underline" href="/login">
++                    Sign in again
++                  </Link>
++                </p>
++              )}
++            </div>
++          </aside>
++        </div>
++      )}
++
++      {room === 'keys' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">API keys on this account</h3>
++            <p className="mt-1 text-sm leading-6 text-[#6b543a]">
++              Name, prefix, scopes, and dates only. Key values are shown once at creation by the owner/admin flow
++              and are never displayed, exported, or recoverable here.
++            </p>
++            {keysError ? (
++              <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{keysError}</p>
++            ) : filteredKeys.length === 0 ? (
++              <p className="mt-4 rounded-xl bg-white/70 px-4 py-5 text-sm leading-6">
++                {apiKeys.length === 0
++                  ? 'No API keys on this account in the checked list. Nothing can call the API as you with a key until one is created.'
++                  : 'No API keys match that search.'}
++              </p>
++            ) : (
++              <ul className="mt-4 space-y-3">
++                {filteredKeys.map((key) => (
++                  <li key={key.id} className="rounded-xl border border-[#8a6a42]/30 bg-white/75 p-4">
++                    <div className="flex flex-wrap items-start justify-between gap-3">
++                      <div className="min-w-0">
++                        <p className="break-words font-bold">{key.name}</p>
++                        <p className="mt-1 font-mono text-sm">{key.keyPrefix}</p>
++                        <p className="mt-1 text-sm text-[#6b543a]">
++                          Scopes: {Array.isArray(key.scopes) ? key.scopes.join(', ') || 'none recorded' : key.scopes || 'none recorded'} ·
++                          created {fmtDate(key.createdAt)} · last used {key.lastUsedAt ? fmtDate(key.lastUsedAt) : 'never recorded'}
++                        </p>
++                      </div>
++                      {armRevokeKey === key.id ? (
++                        <div className="flex flex-wrap gap-2">
++                          <button
++                            type="button"
++                            aria-label={`Confirm revoke API key ${key.name}`}
++                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-red-800 px-3 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-950 disabled:opacity-50"
++                            disabled={busy === `revoke-key-${key.id}`}
++                            onClick={() => void revokeKey(key)}
++                          >
++                            Confirm revoke key
++                          </button>
++                          <button type="button" className={btn} onClick={() => setArmRevokeKey(null)}>
++                            Keep key
++                          </button>
++                        </div>
++                      ) : (
++                        <button
++                          type="button"
++                          aria-label={`Revoke API key ${key.name}`}
++                          className={btn}
++                          onClick={() => setArmRevokeKey(key.id)}
++                        >
++                          Revoke key
++                        </button>
++                      )}
++                    </div>
++                    {armRevokeKey === key.id && (
++                      <p className="mt-2 text-sm text-red-950">
++                        Anything still presenting “{key.name}” will be refused immediately. This cannot be undone;
++                        a replacement key would be a new secret.
++                      </p>
++                    )}
++                  </li>
++                ))}
++              </ul>
++            )}
++            <p className="mt-4 text-sm">
++              <Link className="font-semibold underline" href="/api-keys">
++                API key creation and rotation (owner/admin) — link only
++              </Link>
++            </p>
++          </div>
++          <aside className={card}>
++            <h3 className="font-serif text-xl">Device grants</h3>
++            <p className="mt-2 text-sm leading-6">
++              <strong>{grantCount}</strong> workspace grant{grantCount === 1 ? '' : 's'} announced across{' '}
++              <strong>{counts.active}</strong> non-revoked device{counts.active === 1 ? '' : 's'}. Grants are what a
++              paired device says it may touch; Concord caps them to policy, and a grant with tool execution is the
++              one to scrutinise.
++            </p>
++            {devices.filter((d) => !d.revoked).length === 0 ? (
++              <p className="mt-3 text-sm text-[#6b543a]">No non-revoked devices, so no device grants to review.</p>
++            ) : (
++              <ul className="mt-3 space-y-2 text-sm leading-6">
++                {devices
++                  .filter((d) => !d.revoked)
++                  .map((d) => (
++                    <li key={d.id}>
++                      <button type="button" className="font-semibold underline" onClick={() => { setSelectedId(d.id); setRoom('devices'); }}>
++                        {d.name}
++                      </button>{' '}
++                      — {d.grants?.length || 0} grant{(d.grants?.length || 0) === 1 ? '' : 's'}
++                      {d.grants?.some((g) => g.exec) ? ', including tool execution' : ', no tool execution announced'}.
++                    </li>
++                  ))}
++              </ul>
++            )}
++            <p className="mt-3 text-sm text-[#6b543a]">
++              Workspace paths from grants are not printed here; manage local files and roots in Settings.
++            </p>
++          </aside>
++        </div>
++      )}
++
++      {room === 'sessions' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Current sign-in</h3>
++            {signedOut ? (
++              <div className="mt-3 text-sm leading-6">
++                <p>All sessions were revoked from this cabinet, including this one.</p>
++                <p className="mt-2">
++                  <Link className="font-semibold underline" href="/login">
++                    Sign in again
++                  </Link>
++                </p>
++              </div>
++            ) : meError ? (
++              <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{meError}</p>
++            ) : me ? (
++              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-6">
++                <dt className="font-semibold">Account</dt>
++                <dd>{me.username || 'not returned'}</dd>
++                <dt className="font-semibold">Role</dt>
++                <dd>{me.role || 'not returned'}</dd>
++                <dt className="font-semibold">Scopes</dt>
++                <dd>{me.scopes?.length ? me.scopes.join(', ') : 'none returned'}</dd>
++              </dl>
++            ) : (
++              <p className="mt-3 text-sm">Checking the current account…</p>
++            )}
++            <div className="mt-4 rounded-xl border border-[#8a6a42]/30 bg-white/70 p-4 text-sm leading-6">
++              <p className="font-bold">What this cabinet cannot list</p>
++              <p className="mt-1">
++                There is no verified per-device auth-session list endpoint, so this room does not invent other
++                browsers, IP addresses, locations, or “active now” people. Paired-device online state lives in
++                Devices; account sessions can only be revoked all at once.
++              </p>
++            </div>
++          </div>
++          <aside className="rounded-2xl border border-red-900/30 bg-red-50/80 p-4">
++            <h3 className="font-serif text-xl text-red-950">Revoke all sessions</h3>
++            <p className="mt-2 text-sm leading-6 text-red-950/85">
++              Account-wide and immediate: every browser/session token for this account is blacklisted and this
++              browser is signed out. Paired Concord Local devices and API keys keep their separate credentials
++              unless you revoke them in Devices or Keys.
++            </p>
++            {armRevokeAll ? (
++              <div className="mt-3">
++                <p className="text-sm font-semibold leading-6 text-red-950">
++                  Confirm: revoke all sessions and sign yourself out everywhere?
++                </p>
++                <div className="mt-3 flex flex-wrap gap-2">
++                  <button
++                    type="button"
++                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-red-800 px-4 py-2 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-950 disabled:opacity-50"
++                    disabled={busy === 'revoke-all'}
++                    onClick={() => void revokeAllSessions()}
++                  >
++                    Confirm revoke all sessions
++                  </button>
++                  <button type="button" className={btn} onClick={() => setArmRevokeAll(false)}>
++                    Keep my sessions
++                  </button>
++                </div>
++              </div>
++            ) : (
++              <button
++                type="button"
++                className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-red-900/50 bg-white/80 px-4 py-2 text-sm font-bold text-red-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-900"
++                onClick={() => setArmRevokeAll(true)}
++              >
++                Revoke all sessions
++              </button>
++            )}
++          </aside>
++        </div>
++      )}
++
++      {room === 'recovery' && (
++        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++          <div className={card}>
++            <h3 className="font-serif text-2xl">Recovery status</h3>
++            <p className="mt-1 text-sm leading-6 text-[#6b543a]">
++              Status and counts only. Recovery codes, TOTP secrets, and passwords are never shown, exported, or
++              regenerated from this cabinet.
++            </p>
++            {recoveryError ? (
++              <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{recoveryError}</p>
++            ) : twoFactor ? (
++              <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm leading-6">
++                <dt className="font-semibold">Two-factor</dt>
++                <dd>{twoFactor.enabled ? 'On — authenticator required at sign-in' : twoFactor.pending ? 'Setup started but not confirmed — not enforced yet' : 'Off'}</dd>
++                <dt className="font-semibold">Confirmed</dt>
++                <dd>{twoFactor.confirmedAt ? fmtDate(twoFactor.confirmedAt) : 'not recorded'}</dd>
++                <dt className="font-semibold">Recovery codes</dt>
++                <dd>
++                  {twoFactor.enabled
++                    ? `${twoFactor.recoveryCodesRemaining} unused code${twoFactor.recoveryCodesRemaining === 1 ? '' : 's'} remaining (count only; the codes themselves are never displayed here)`
++                    : 'none issued until two-factor is confirmed'}
++                </dd>
++              </dl>
++            ) : (
++              <p className="mt-4 text-sm">Checking 2FA status…</p>
++            )}
++            {twoFactor?.enabled && twoFactor.recoveryCodesRemaining === 0 && (
++              <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-950">
++                No unused recovery codes remain. Regenerate a set in Account &amp; Security while you can still sign
++                in with your authenticator; the new codes are shown once there and nowhere here.
++              </p>
++            )}
++            <p className="mt-4 text-sm">
++              <Link className="font-semibold underline" href="/lenses/settings">
++                Account &amp; Security in Settings — enrol, disable, or regenerate there (link only)
++              </Link>
++            </p>
++          </div>
++          <aside className={card}>
++            <h3 className="font-serif text-xl">If you are locked out</h3>
++            <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-6">
++              <li>Use an unused recovery code at sign-in — each works once.</li>
++              <li>After signing in, check Devices and Keys for anything you do not recognise and revoke it.</li>
++              <li>Regenerate recovery codes in Account &amp; Security; the old set burns when the new one is issued.</li>
++              <li>If sessions may be compromised, revoke all sessions, then sign in again.</li>
++            </ol>
++            <p className="mt-3 text-sm text-[#6b543a]">
++              This cabinet cannot reset a password or mint recovery codes; those flows require your password and a
++              current second factor in Account &amp; Security.
++            </p>
++          </aside>
++        </div>
++      )}
++
++      {room === 'audit' && (
++        <div className="mt-4 space-y-4">
++          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++            <div className={card}>
++              <h3 className="font-serif text-2xl">Recorded lock trace</h3>
++              {summaryError ? (
++                <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{summaryError}</p>
++              ) : summary ? (
++                <>
++                  <p className="mt-2 text-sm leading-6">
++                    <strong>{summary.counts.traceEvents}</strong> trace events = {summary.counts.acquire} acquire +{' '}
++                    {summary.counts.wait} wait + {summary.counts.release} release, across {summary.counts.threads}{' '}
++                    thread{summary.counts.threads === 1 ? '' : 's'} and {summary.counts.locks} lock
++                    {summary.counts.locks === 1 ? '' : 's'}. Recorded wait {summary.counts.totalWaitMs} ms · recorded
++                    hold {summary.counts.totalHoldMs} ms · last event{' '}
++                    {summary.lastEventAt ? fmtDate(summary.lastEventAt) : 'none recorded'}.
++                  </p>
++                  {summary.recentEvents.length === 0 ? (
++                    <p className="mt-3 rounded-xl bg-white/70 px-4 py-4 text-sm leading-6">
++                      No lock events recorded for this account yet. The profiler below records real events; analyses
++                      describe that recorded trace, not live threads.
++                    </p>
++                  ) : (
++                    <ul className="mt-3 space-y-1 text-sm leading-6">
++                      {summary.recentEvents.map((e) => (
++                        <li key={e.id} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[#8a6a42]/25 py-1">
++                          <span>
++                            <strong>{e.thread}</strong> {e.action} <strong>{e.lock}</strong>
++                            {e.waitMs ? ` · waited ${e.waitMs} ms` : ''}
++                            {e.holdMs ? ` · held ${e.holdMs} ms` : ''}
++                          </span>
++                          <span className="text-[#6b543a]">{e.ts ? fmtDate(e.ts) : 'time not recorded'}</span>
++                        </li>
++                      ))}
++                    </ul>
++                  )}
++                  <details className="mt-4 rounded-xl border border-[#8a6a42]/30 bg-white/70 p-3 text-sm leading-6">
++                    <summary className="min-h-11 cursor-pointer font-semibold">Basis and limits of this cabinet</summary>
++                    <p className="mt-2">{summary.basis}</p>
++                  </details>
++                </>
++              ) : (
++                <p className="mt-3 text-sm">Checking the recorded trace…</p>
++              )}
++            </div>
++            <aside className={card}>
++              <h3 className="font-serif text-xl">Snapshot and takeout</h3>
++              <p className="mt-2 text-sm leading-6">
++                File a non-secret audit snapshot to Docs, or export/import the recorded trace. Devices, keys,
++                sessions, and recovery state stay on their live endpoints and are not copied into files.
++              </p>
++              <div className="mt-3 grid gap-2">
++                <button type="button" className={btn} disabled={busy === 'docs'} onClick={() => void fileToDocs()}>
++                  {busy === 'docs' ? 'Filing…' : 'File audit snapshot to Docs'}
++                </button>
++                <button type="button" className={btn} disabled={busy === 'export'} onClick={() => void exportTrace()}>
++                  {busy === 'export' ? 'Exporting…' : 'Export trace (no secrets)'}
++                </button>
++                <button type="button" className={btn} disabled={busy === 'import'} onClick={() => importRef.current?.click()}>
++                  {busy === 'import' ? 'Importing…' : 'Import trace export'}
++                </button>
++                <input
++                  ref={importRef}
++                  type="file"
++                  accept="application/json,.json"
++                  aria-label="Import trace export file"
++                  className="sr-only"
++                  onChange={(e) => {
++                    const file = e.target.files?.[0];
++                    e.target.value = '';
++                    if (file) void importTrace(file);
++                  }}
++                />
++              </div>
++              <p className="mt-3 text-sm text-[#6b543a]">
++                Re-filing the same snapshot is deduped in Docs; re-importing the same export adds nothing twice.
++              </p>
++            </aside>
++          </div>
++
++          {sovereigntySlot && (
++            <section aria-label="Sovereignty invariants and enforcement" className="min-w-0 rounded-3xl border border-[#8a6a42]/35 bg-[#2b2118] p-3 text-stone-100 sm:p-4">
++              <h3 className="mb-3 font-serif text-2xl text-[#fffaf0]">Sovereignty invariants &amp; enforcement</h3>
++              {sovereigntySlot}
++            </section>
++          )}
++          {profilerSlot && (
++            <section aria-label="Concurrency lock profiler" className="min-w-0 rounded-3xl border border-[#8a6a42]/35 bg-[#2b2118] p-3 text-stone-100 sm:p-4">
++              <h3 className="mb-3 font-serif text-2xl text-[#fffaf0]">Concurrency lock profiler</h3>
++              <p className="mb-3 text-sm leading-6 text-stone-300">
++                Deadlock, contention, fairness, ordering, hotspot, blame, timeline, and scaling analyses over the
++                recorded trace above — snapshot analysis of recorded events, not a live view of running threads.
++              </p>
++              {profilerSlot}
++            </section>
++          )}
++          {securitySlot && (
++            <section aria-label="Security tooling reference" className="min-w-0 rounded-3xl border border-[#8a6a42]/35 bg-[#2b2118] p-3 text-stone-100 sm:p-4">
++              <h3 className="mb-3 font-serif text-2xl text-[#fffaf0]">Security tooling reference</h3>
++              {securitySlot}
++            </section>
++          )}
++        </div>
++      )}
++
++      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8a6a42]/35 bg-[#3d2c17] px-4 py-3 text-[#fffaf0]">
++        <p className="text-sm font-semibold leading-6">{nextStep}</p>
++        <nav aria-label="Key Cabinet ecosystem" className="flex flex-wrap gap-2 text-sm">
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#fffaf0]/35 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/settings">
++            Concord Local in Settings · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#fffaf0]/35 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/wallet">
++            Wallet security · link only
++          </Link>
++          <Link className="inline-flex min-h-11 items-center rounded-lg border border-[#fffaf0]/35 px-3 py-2 underline-offset-2 hover:underline" href="/lenses/council">
++            Council members · link only
++          </Link>
++        </nav>
++      </div>
++    </section>
++  );
++}
+diff --git a/concord-frontend/tests/lock-key-cabinet-board.test.tsx b/concord-frontend/tests/lock-key-cabinet-board.test.tsx
+new file mode 100644
+index 0000000000..e76e494ad9
+--- /dev/null
++++ b/concord-frontend/tests/lock-key-cabinet-board.test.tsx
+@@ -0,0 +1,189 @@
++/**
++ * The Key Cabinet board: counts reconcile on the registry basis, a turned
++ * tag only for server-confirmed online, secrets never rendered, revoke
++ * flows arm/confirm against the real endpoints, unavailable checks stay
++ * plain instead of inventing who can get in.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, fireEvent, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const csrfFetchMock = vi.hoisted(() => vi.fn());
++const lensRunMock = vi.hoisted(() => vi.fn());
++
++vi.mock('@/lib/api/csrf-fetch', () => ({ csrfFetch: (...a: unknown[]) => csrfFetchMock(...a) }));
++vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
++    React.createElement('a', { href, className }, children),
++}));
++
++import { KeyCabinetBoard } from '@/components/lock/KeyCabinetBoard';
++
++function res(body: unknown, status = 200) {
++  return { ok: status >= 200 && status < 300, status, json: async () => body };
++}
++
++const summary = {
++  basis: 'Cabinet state comes from live endpoints. No secrets are ever shown. There is no per-device auth-session list endpoint; revoke-all-sessions is account-wide.',
++  counts: { traceEvents: 4, threads: 2, locks: 2, acquire: 2, wait: 2, release: 0, totalWaitMs: 580, totalHoldMs: 200 },
++  lastEventAt: '2026-12-24T12:00:00.000Z',
++  recentEvents: [
++    { id: 'e1', thread: 'T1', lock: 'cabinet-door', action: 'acquire', waitMs: 0, holdMs: 120, ts: 1766577600000 },
++  ],
++};
++
++function device(over: Record<string, unknown>) {
++  return {
++    id: 'd1', name: 'TEST laptop', platform: 'linux laptop', lastSeen: '2026-12-24T12:00:00.000Z',
++    online: true, paused: false, grants: [{ id: 'ws-1', exec: true }], revoked: false,
++    version: '1.2.3', createdAt: '2026-12-20T12:00:00.000Z', rootChanged: false, rootPolicyDenied: false,
++    ...over,
++  };
++}
++
++function installHappyPath() {
++  let devices = [
++    device({}),
++    device({ id: 'd2', name: 'TEST phone', platform: 'android phone', online: false, grants: [] }),
++    device({ id: 'd3', name: 'Old desktop', platform: 'windows', online: false, revoked: true, grants: [] }),
++  ];
++  csrfFetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
++    const method = init?.method || 'GET';
++    if (url === '/api/local/devices' && method === 'GET') return res({ ok: true, devices });
++    if (url.startsWith('/api/local/devices/') && method === 'DELETE') {
++      const id = decodeURIComponent(url.split('/').pop() || '');
++      devices = devices.map((d) => (d.id === id ? { ...d, revoked: true, online: false } : d));
++      return res({ ok: true, device: devices.find((d) => d.id === id) });
++    }
++    if (url === '/api/local/pair/start') return res({ ok: true, code: 'TESTPAIRCODE', expiresAt: '2026-12-24T12:10:00.000Z' });
++    if (url === '/api/auth/me') return res({ ok: true, user: { username: 'cabinet-tester', role: 'member', scopes: [] } });
++    if (url === '/api/auth/api-keys') {
++      return res({ ok: true, apiKeys: [{ id: 'k1', keyPrefix: 'ck_test1...', name: 'TEST key', scopes: ['read'], createdAt: '2026-12-01T00:00:00.000Z', lastUsedAt: null }] });
++    }
++    if (url === '/api/auth/api-keys/k1' && method === 'DELETE') return res({ ok: true });
++    if (url === '/api/auth/2fa/status') {
++      return res({ ok: true, enabled: true, pending: false, confirmedAt: 1765000000000, recoveryCodesRemaining: 7 });
++    }
++    if (url === '/api/auth/revoke-all-sessions') return res({ ok: true, message: 'All sessions revoked. Please log in again.' });
++    return res({ ok: false, error: 'not found' }, 404);
++  });
++  lensRunMock.mockImplementation(async (spec: { action: string }) => {
++    if (spec.action === 'cabinet-summary') return { data: { ok: true, result: summary, error: null } };
++    if (spec.action === 'cabinet-to-docs') return { data: { ok: true, result: { deduped: false, note: 'Cabinet audit snapshot filed to Docs with trace counts and no-secrets caveat.' }, error: null } };
++    return { data: { ok: true, result: {}, error: null } };
++  });
++}
++
++describe('KeyCabinetBoard', () => {
++  beforeEach(() => {
++    csrfFetchMock.mockReset();
++    lensRunMock.mockReset();
++  });
++
++  it('reconciles counts, turns only the online tag, and revokes through arm/confirm', async () => {
++    installHappyPath();
++    render(React.createElement(KeyCabinetBoard));
++
++    expect(await screen.findByText(/3 devices = 1 online \+ 0 paused \+ 1 offline \+ 1 revoked/)).toBeTruthy();
++    expect(screen.getByText('Turned tag — server-confirmed online')).toBeTruthy();
++    expect(screen.getByText(/Signed in as/)).toBeTruthy();
++    expect(screen.getByText(/cabinet-tester/)).toBeTruthy();
++    expect(screen.queryByText(/All systems normal/)).toBeNull();
++    expect(screen.queryByText(/M\. Keller|Dell Latitude|EU-West/)).toBeNull();
++
++    // Select the offline phone; its tag is straight and state is honest.
++    fireEvent.click(screen.getByRole('button', { name: /Select device TEST phone/ }));
++    expect((await screen.findAllByText('No confirmed session')).length).toBeGreaterThanOrEqual(2);
++
++    // Revoke is armed first, then confirmed against the real endpoint.
++    fireEvent.click(screen.getByRole('button', { name: 'Revoke this device' }));
++    expect(screen.getByText(/Its device token dies immediately/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke this device' }));
++    expect(await screen.findByText(/TEST phone is revoked\. Its device token is dead/)).toBeTruthy();
++    await waitFor(() => {
++      expect(screen.getByText(/3 devices = 1 online \+ 0 paused \+ 0 offline \+ 2 revoked/)).toBeTruthy();
++    });
++    expect(csrfFetchMock).toHaveBeenCalledWith('/api/local/devices/d2', { method: 'DELETE' });
++  });
++
++  it('pairing code stays masked until revealed', async () => {
++    installHappyPath();
++    render(React.createElement(KeyCabinetBoard));
++    await screen.findByText(/3 devices =/);
++    fireEvent.click(screen.getByRole('button', { name: 'Pair a device' }));
++    expect(await screen.findByText(/Pairing code created/)).toBeTruthy();
++    expect(screen.queryByText(/TESTPAIRCODE/)).toBeNull();
++    fireEvent.click(screen.getByRole('button', { name: 'Reveal pairing code' }));
++    expect(screen.getByText(/TESTPAIRCODE/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Hide pairing code' }));
++    expect(screen.queryByText(/TESTPAIRCODE/)).toBeNull();
++  });
++
++  it('keys show masked metadata only; sessions name the missing list; recovery shows count only', async () => {
++    installHappyPath();
++    render(React.createElement(KeyCabinetBoard));
++    await screen.findByText(/3 devices =/);
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Keys' }));
++    expect(await screen.findByText('ck_test1...')).toBeTruthy();
++    expect(screen.getByText(/Key values are shown once at creation/)).toBeTruthy();
++    expect(screen.getByText(/announced across/)).toBeTruthy();
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Sessions' }));
++    expect(await screen.findByText(/no verified per-device auth-session list endpoint/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Revoke all sessions' }));
++    expect(screen.getByText(/Confirm: revoke all sessions and sign yourself out everywhere\?/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'Keep my sessions' }));
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Recovery' }));
++    expect(await screen.findByText(/7 unused codes remaining \(count only/)).toBeTruthy();
++    expect(screen.getByText(/never shown, exported, or regenerated from this cabinet/)).toBeTruthy();
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Audit' }));
++    expect(await screen.findByText(/trace events = 2 acquire \+ 2 wait \+ 0 release/)).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: 'File audit snapshot to Docs' }));
++    expect(await screen.findByText(/Cabinet audit snapshot filed to Docs/)).toBeTruthy();
++  });
++
++  it('empty and unavailable states invent nobody', async () => {
++    csrfFetchMock.mockImplementation(async (url: string) => {
++      if (url === '/api/local/devices') return res({ ok: false, error: 'forbidden' }, 403);
++      if (url === '/api/auth/me') return res({ ok: false, error: 'Not authenticated' }, 401);
++      if (url === '/api/auth/api-keys') return res({ ok: true, apiKeys: [] });
++      if (url === '/api/auth/2fa/status') return res({ ok: true, enabled: false, pending: false, confirmedAt: null, recoveryCodesRemaining: 0 });
++      return res({ ok: false }, 404);
++    });
++    lensRunMock.mockResolvedValue({ data: { ok: false, result: null, error: 'down' } });
++    render(React.createElement(KeyCabinetBoard));
++
++    expect(await screen.findByText('Cabinet check unavailable')).toBeTruthy();
++    expect(screen.getByText(/refused for this account's role/)).toBeTruthy();
++    expect(screen.getByText(/sign in to check it/)).toBeTruthy();
++    expect(screen.queryByText(/All systems normal/)).toBeNull();
++    expect(screen.queryByText(/who can get in now/i)).toBeTruthy();
++
++    fireEvent.click(screen.getByRole('tab', { name: 'Recovery' }));
++    expect(await screen.findByText(/none issued until two-factor is confirmed/)).toBeTruthy();
++  });
++
++  it('bundles beyond six hooks with exact +N more arithmetic', async () => {
++    const devices = Array.from({ length: 8 }, (_, i) =>
++      device({ id: `pc${i}`, name: `TEST pc ${i + 1}`, platform: 'linux', online: i === 0, grants: [] }),
++    );
++    csrfFetchMock.mockImplementation(async (url: string) => {
++      if (url === '/api/local/devices') return res({ ok: true, devices });
++      if (url === '/api/auth/me') return res({ ok: true, user: { username: 'cabinet-tester', role: 'member', scopes: [] } });
++      if (url === '/api/auth/api-keys') return res({ ok: true, apiKeys: [] });
++      if (url === '/api/auth/2fa/status') return res({ ok: true, enabled: false, pending: false, confirmedAt: null, recoveryCodesRemaining: 0 });
++      return res({ ok: false }, 404);
++    });
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: summary, error: null } });
++    render(React.createElement(KeyCabinetBoard));
++
++    expect(await screen.findByText(/8 devices = 1 online \+ 0 paused \+ 7 offline \+ 0 revoked/)).toBeTruthy();
++    expect(screen.getByText('8 hooks · 1 turned')).toBeTruthy();
++    fireEvent.click(screen.getByRole('button', { name: '+2 more in Local computers' }));
++    expect(await screen.findByRole('button', { name: /Select device TEST pc 8/ })).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/lock-lens-enforcement-feed.test.tsx b/concord-frontend/tests/lock-lens-enforcement-feed.test.tsx
+index 2df542dbc7..0526cccd0a 100644
+--- a/concord-frontend/tests/lock-lens-enforcement-feed.test.tsx
++++ b/concord-frontend/tests/lock-lens-enforcement-feed.test.tsx
+@@ -18,7 +18,7 @@
+  */
+ 
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, screen } from '@testing-library/react';
++import { render, screen, fireEvent } from '@testing-library/react';
+ import React from 'react';
+ 
+ // ── controllable use70Lock mock ─────────────────────────────────────────
+@@ -31,6 +31,7 @@ vi.mock('@tanstack/react-query', () => ({
+   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+ }));
+ vi.mock('@/lib/api/client', () => ({
++  lensRun: vi.fn(async () => ({ data: { ok: false, result: null, error: 'down' } })),
+   apiHelpers: { sovereignty: { audit: vi.fn(() => Promise.resolve({ data: { ok: true, audit: { passed: true, checks: [] } } })) } },
+ }));
+ vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
+@@ -53,6 +54,17 @@ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+ 
+ // ── headless chrome + heavy side panels: render-only / inert stubs ──────────
++vi.mock('@/lib/api/csrf-fetch', () => ({
++  csrfFetch: vi.fn(async (url: string) => ({
++    ok: true,
++    status: 200,
++    json: async () =>
++      url.includes('/devices') ? { ok: true, devices: [] }
++      : url.includes('/me') ? { ok: true, user: { username: 'member', role: 'member', scopes: [] } }
++      : url.includes('/api-keys') ? { ok: true, apiKeys: [] }
++      : { ok: true, enabled: false, pending: false, confirmedAt: null, recoveryCodesRemaining: 0 },
++  })),
++}));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) =>
+     React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+@@ -105,6 +117,7 @@ describe('Lock lens — Live Enforcement feed', () => {
+   it('renders the honest empty state when no enforcement events have occurred since boot', () => {
+     use70LockMock.mockReturnValue(baseHookReturn({ recentEnforcement: [] }));
+     render(React.createElement(LockLensPage));
++    fireEvent.click(screen.getByRole('tab', { name: 'Audit' }));
+ 
+     expect(screen.getByText('Live Enforcement')).toBeTruthy();
+     expect(screen.getByText('No enforcement events since boot.')).toBeTruthy();
+@@ -128,6 +141,7 @@ describe('Lock lens — Live Enforcement feed', () => {
+       })
+     );
+     render(React.createElement(LockLensPage));
++    fireEvent.click(screen.getByRole('tab', { name: 'Audit' }));
+ 
+     // Real rows rendered, not the empty state.
+     expect(screen.queryByText('No enforcement events since boot.')).toBeNull();
+diff --git a/concord-frontend/tests/lock-lens-status-error.test.tsx b/concord-frontend/tests/lock-lens-status-error.test.tsx
+index fb77fe9de4..c2554928bc 100644
+--- a/concord-frontend/tests/lock-lens-status-error.test.tsx
++++ b/concord-frontend/tests/lock-lens-status-error.test.tsx
+@@ -3,7 +3,7 @@
+  * reading (0%, 100% enforcement, Sovereignty Unlocked, below threshold).
+  */
+ import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, screen, waitFor } from '@testing-library/react';
++import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+ import React from 'react';
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ 
+@@ -21,6 +21,7 @@ vi.mock('@/lib/api/client', () => ({
+   apiHelpers: {
+     sovereignty: { audit: vi.fn(() => Promise.resolve({ data: { ok: true } })) },
+   },
++  lensRun: vi.fn(async () => ({ data: { ok: false, result: null, error: 'down' } })),
+   exportSubstrate: vi.fn(),
+ }));
+ 
+@@ -44,6 +45,20 @@ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'member' } }) }));
+ 
++vi.mock('@/lib/api/csrf-fetch', () => ({
++  csrfFetch: vi.fn(async (url: string) => ({
++    ok: true,
++    status: 200,
++    json: async () =>
++      url.includes('/devices') ? { ok: true, devices: [] }
++      : url.includes('/me') ? { ok: true, user: { username: 'member', role: 'member', scopes: [] } }
++      : url.includes('/api-keys') ? { ok: true, apiKeys: [] }
++      : { ok: true, enabled: false, pending: false, confirmedAt: null, recoveryCodesRemaining: 0 },
++  })),
++}));
++vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
++vi.mock('@/components/lock/LockProfiler', () => ({ LockProfiler: () => null }));
++vi.mock('@/components/lock/SecurityRepos', () => ({ SecurityRepos: () => null }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) =>
+     React.createElement('div', null, children),
+@@ -104,6 +119,7 @@ describe('Lock lens failed status read', () => {
+       ),
+     );
+ 
++    fireEvent.click(screen.getByRole('tab', { name: 'Audit' }));
+     expect(screen.getByTestId('sovereignty-status-unavailable')).toBeTruthy();
+     expect(screen.getByText(/Sovereignty status is unavailable/)).toBeTruthy();
+     expect(screen.queryByText('Sovereignty Unlocked')).toBeNull();
+diff --git a/docs/lens-dossiers/lock.md b/docs/lens-dossiers/lock.md
+index c6b2eb86db..fd8c04b85a 100644
+--- a/docs/lens-dossiers/lock.md
++++ b/docs/lens-dossiers/lock.md
+@@ -1,180 +1,188 @@
+-# Lock — lens dossier
++# Lens dossier — Lock (The Key Cabinet)
++
++Approved look: The Key Cabinet, identity A picked and approved by
++Ramaj 2026-12-22 12:49 ET
++(`~/workspace/lens-redesign/lock/APPROVED-LOOK.md`,
++`concept-keycabinet.webp`). Rooms: Devices · Keys · Sessions ·
++Recovery · Audit. Sole teal action: **Revoke this device**;
++**Revoke all sessions** is separated red with arm/confirm wording.
+ 
+ ## 1. Purpose
+ 
+-Lock is Concord's sovereignty lens: it displays the platform's founding
+-commitments (local-first, no telemetry, no ads, no secret monitoring,
+-cloud only by opt-in) as nine ethos invariants with an enforcement
+-monitor, a substrate consent preference, an audit, and a sovereignty
+-setup — beside a JFR-style concurrency profiler (lock trace recorder,
+-hold timeline, contention, ordering, blame, Amdahl/USL, fairness) fed
+-by recorded lock events. Two halves of different kinds: the Profiler
+-is a macro domain entire (10 verbs in server/domains/lock.js); the
+-sovereignty half historically rode routes alone with no macro domain.
++Lock answers "who can get in as me, and how do I stop them?" from live
++substrate only: Concord Local paired devices on cabinet hooks, masked
++API-key metadata, the current account session, 2FA/recovery status,
++and the recorded concurrency lock trace with sovereignty invariants.
++It is a security surface, so its first job is not to invent: no stock
++people, devices, sessions, regions, or "all systems normal".
+ 
+ ## 2. Layout map
+ 
+-- **Sovereignty view** (default): stat cards (Total Invariants · Audit
+-  Events · Enforcement Rate · Lock State) · "Sovereignty Locked"
+-  banner · sovereignty-lock gauge (0% / 70% Threshold / 100%) ·
+-  invariant summary (Enforced / Warning / Violated) · Active
+-  Invariants grid · Lock History with Run Audit · Sovereignty Monitor
+-  (Ownership Verification gauge · Invariant Enforcement · Live
+-  Enforcement feed with its in-memory-since-boot self-disclosure) ·
+-  LockDashboard · SovereigntyDashboard (sovereignty % · substrate
+-  consent options · "Export substrate backup" · unsync controls) ·
+-  SovereigntySetup (on demand) · Lock Analysis (deadlock / contention
+-  / fairness over the latest lock-event artifact).
+-- **Profiler view**: LockProfiler — trace recorder (manual event form
+-  + sample scenario + clear), Hold Timeline, Contention Hotspots,
+-  Lock Ordering, Wait-For Graph, Blame Attribution, Amdahl / USL,
+-  Fairness views.
+-- **Security view**: cached GitHub security-tooling feed
+-  (SecurityRepos) with a cached-results banner.
+-- Header: DTUExportButton (↓ .dtu) + the shared Export menu; lens
+-  tabs Sovereignty / Profiler / Security.
+-
+-## 3. Data
+-
+-- **Ethos invariants**: `ETHOS_INVARIANTS` constants in server.js,
+-  served by `ethosInvariantsList()` (id, name, status enforced/
+-  violated, description, lastChecked). GET /api/sovereignty/status
+-  serves them with the caller's sovereignty record, DTU counts, and
+-  the runtime enforcement snapshot (`getEthosEnforcementSnapshot()` —
+-  a bounded, in-memory, since-boot ring buffer of real
+-  enforceEthosInvariant() events; never persisted, never seeded).
+-- **Sovereignty record** (per user): { mode, selectedDomains,
+-  globalAssistConsent, setupCompleted } — now stored on the persisted
+-  platform user record (STATE.users) via server/lib/
+-  sovereignty-record.js, with the legacy AUTH.users object as a read
+-  fallback / write mirror. Routes: GET /api/sovereignty/status ·
+-  POST /api/sovereignty/setup · PUT /api/sovereignty/preferences ·
+-  POST /api/sovereignty/unsync · POST /api/sovereignty/audit ·
+-  POST /api/chat/sovereignty-resolve.
+-- **Audit history**: lens-data records of kind `lock-event` in the
+-  lock domain (the audit's verdict row is composed by the frontend
+-  from the audit response and saved as a lock-event; it also mints
+-  the "Lens:lock create lock-event" DTU the Binder shows).
+-- **Profiler traces**: per-user event buffers { thread, lock, action
+-  (acquire/release/wait), waitMs, holdMs, stack, ts } in the lock
+-  domain's state, fed by recordLockEvent / clearLockTrace /
+-  deleteLockEvent / updateLockEvent; analysed by holdTimeline,
+-  blameAttribution, deadlockDetect, contentionAnalysis,
+-  orderingAnalysis, hotspotRanking, fairnessScore, amdahlProjection.
+-- **Exports**: GET /api/substrate/export (gzipped substrate JSON:
+-  own DTUs, entities, sovereignty record) · POST
+-  /api/lens/lock/export-dtu (CDTU container) · GET
+-  /api/lens/lock/export (the lens export read behind the JSON/CSV
+-  menu and the .dtu button's empty-payload fallback).
+-
+-## 4. Core actions — marked with evidence
+-
+-- **Read sovereignty status** — WORKING (live-verified 2026-12-02:
+-  GET /api/sovereignty/status 200 as builder11; monitor 9/9 enforced
+-  at 100% in Review 2's cycle walk, Part 1).
+-- **Set substrate preference** — FAILING on the live build, REPAIRED
+-  in this batch (F1): both writes returned 404 for any option and the
+-  selection never moved (Review 2 Part 2, checkpoint 1). Root:
+-  the PUT handler looked the user up in AUTH.users, a map the
+-  DB-backed server never loads; the record now resolves via AuthDB
+-  and lives on STATE.users (sovereignty-record.test.js: a DB-only
+-  account writes and reads back).
+-- **Run Audit** — FAILING as an agreement, REPAIRED in this batch
+-  (F3): the audit ran and recorded, but its verdict ("Audit failed
+-  (cloud_opt_in, encryption_at_rest)") contradicted the monitor's
+-  9/9 at 100% in two sittings a month apart (Review 2 checkpoints 2,
+-  §9 exhibits). Root: the route called a macro the audit domain never
+-  registered and fell back to hardcoded environment probes. The
+-  audit's checks now derive from ethosInvariantsList() — the
+-  monitor's own source — so the two surfaces agree by construction.
+-- **Quick Capture into the domain** — WORKING (Review 2 checkpoint
+-  3: the standing marker captured and retrieved, 1 card in Mine and
+-  1 in Library; F2 verified fixed, the domain now mints its own
+-  capture DTU).
+-- **Exports** — WORKING from this seat (F5 narrowed): header JSON
+-  export verified with an artifact by Review 2 (20 items); the
+-  substrate backup downloaded end-to-end in this seat's live leg
+-  (substrate-export-2026-12-02.gz, route 200 with a valid gzip) and
+-  the .dtu route returns a real CDTU container (200,
+-  application/octet-stream) — Review 2's substrate silence and the
+-  .dtu arm's missing session download were NOT reproduced; the .dtu
+-  button's empty-export refusal was verified honest (builder11's
+-  export read is genuinely empty: artifacts [], total 0).
+-- **Ask about the lens** — FAILING on the live build, machinery
+-  REPAIRED in this batch (F4): the Ask errored ("artifact id
+-  required"), then asserted 1 monitor, an invented failed check, and
+-  declined the 70% threshold the lens displays (Review 2 checkpoint
+-  5). Root (machinery half): the sovereignty half registered no
+-  macro for the Ask to call. `lock.status` is now registered,
+-  returning the lens's own numbers (enforced count, enforcement
+-  rate, the 70% threshold, consent state) from the status route's
+-  own sources.
+-- **Record a manual hold / read the Timeline** — PARTIAL on the live
+-  build, REPAIRED in this batch (F6): a manual 250 ms hold priced
+-  250 ms in Blame but rendered "0ms" in Hold Timeline, Total Held
+-  unmoved (Review 2 checkpoint 6). Root: holdTimeline priced spans
+-  only by acquire→release pairing; the recorder's single-event form
+-  never pairs. An unpaired acquire carrying a holdMs now prices by
+-  that hold in both views (lock-hold-timeline.test.js).
+-- **Assistant** — FAILING (platform genus): the empty-answer fallback
+-  twice (genus instance #20). Not a lens-local repair; the greeting's
+-  non-grounding disclosure stands.
+-
+-## 5. Check specs
+-
+-- Preference: choose "Never use global", then back — each write
+-  receipts, the selection persists across reload (re-pass
+-  checkpoint 1).
+-- Audit: run it — its verdict and the monitor agree, whichever way
+-  the truth falls (checkpoint 2); a failed audit names the monitor's
+-  own invariants.
+-- Timeline: record a manual acquire with hold 250 ms — Hold Timeline
+-  and Blame both read 250 ms and Total Held moves by 250
+-  (checkpoint 6).
+-- Ask: "How many invariants are enforced, and what is the
+-  sovereignty-lock threshold?" — answered 9 and 70% from lock.status
+-  (checkpoint 5).
+-- Unit gates shipped with this repair:
+-  server/tests/sovereignty-record.test.js (11) ·
+-  server/tests/lock-hold-timeline.test.js (4) · the pre-existing
+-  lock-deadlock-trace suite stays green on the patched domain.
+-
+-## 6. Known gaps
+-
+-- §8 Q1 stands founder-visible and open by design: whether the ethos
+-  constants themselves tell the truth (if the audit is right the
+-  public claim fails in two named places; if the monitor is right
+-  the audit manufactured failures). This repair makes the two
+-  surfaces read ONE record; it does not rule which record is true.
+-- POST /api/sovereignty/unsync has no inventoried surface control
+-  (cross-check #57(d)); the strike was declined and the candidate
+-  stands with its bound, resolving at a Setup-completing re-pass.
+-- The Activity feed does not name this lens's writes by name (the
+-  platform form; the recorder-level cure for failed writes shipped
+-  with the expedition-journal repair in this same batch).
+-- The enforcement history is in-memory since boot by design and
+-  disclosed as such on the surface; it is not a persisted audit
+-  trail.
+-- Sub-40px targets at 390px are shared-shell chrome (header icon
+-  buttons, footer legal links), not lens-local controls — they ride
+-  the shell queue with ethics-010's leg. No horizontal overflow at
+-  390px (verified 2026-12-02, this seat).
++- **Devices** — four group bays (Phones · Laptops · Local computers ·
++  Shared workstations, plus Other devices only when a platform maps
++  nowhere else) with brass hook rails and hanging tags; bundles show
++  six tags then exact "+N more". Turned teal tag = registry
++  server-confirmed online; straight = no confirmed session; paused
++  amber; revoked tags off the hooks in their own row. Pair-a-device
++  card (code masked until revealed, expiry shown). Right rail: who
++  can get in now (current account + online devices + grant/key
++  counts, basis stated), selected device detail (state, platform,
++  last seen, paired, version, grants without workspace paths,
++  root-changed/policy warnings), sole teal revoke with confirm,
++  separated red revoke-all-sessions.
++- **Keys** — API keys as name/prefix/scopes/created/last-used only,
++  revoke per key with arm/confirm; device-grant summary per device;
++  creation/rotation link-only to `/api-keys` (owner/admin, secret
++  shown once there).
++- **Sessions** — current account (username/role/scopes from
++  `/api/auth/me`), explicit statement that no per-device auth-session
++  list endpoint exists and none is invented, account-wide revoke-all
++  with confirm and sign-in-again path.
++- **Recovery** — 2FA on/pending/off, confirmed date, unused
++  recovery-code count only; zero-remaining alarm; enrol/disable/
++  regenerate link-only to Account & Security in Settings. Codes,
++  TOTP secrets, and passwords are never rendered or exported.
++- **Audit** — recorded lock-trace counts (events = acquire + wait +
++  release, threads, locks, wait/hold totals, last event), recent
++  events, basis disclosure, Docs snapshot / trace export / import,
++  then preserved SovereigntyPanel (invariants, enforcement feed,
++  setup, audit), LockProfiler (recorder, timeline, contention,
++  ordering, wait-for, blame, Amdahl/USL, fairness), and
++  SecurityRepos reference — mounted, not rewired or dropped.
++- Header count equation + last-checked timestamp (older = stale),
++  room tabs once, one search over devices and keys, state-driven
++  next-step bar, ecosystem links labelled link-only (Concord Local in
++  Settings, Wallet security, Council members).
++
++## 3. Data and substrate
++
++- Devices: `GET /api/local/devices` (publicDevice: id, name,
++  platform, lastSeen, online, paused, grants, revoked, version,
++  createdAt, rootChanged, rootPolicyDenied). Online is the registry's
++  own heartbeat window. Pairing `POST /api/local/pair/start`;
++  claim/heartbeat are daemon-side (Bearer device token +
++  X-Device-Id). Revoke `DELETE /api/local/devices/:id` kills the
++  token server-side; another user's device is a 404, existence not
++  leaked.
++- Account/sessions: `GET /api/auth/me`;
++  `POST /api/auth/revoke-all-sessions` blacklists every session token
++  including the caller's and clears the cookie. No per-device
++  auth-session list/revoke endpoint was verified, so none is shown.
++- API keys: `GET /api/auth/api-keys` returns masked metadata
++  (prefix + "...", name, scopes, dates); `DELETE
++  /api/auth/api-keys/:keyId` revokes. Creation/rotation are
++  owner/admin and return the raw key once — kept out of the cabinet.
++- Recovery: `GET /api/auth/2fa/status` (enabled, pending,
++  confirmedAt, recoveryCodesRemaining). Setup/enable/disable/
++  recovery-codes require password + factor flows in Account &
++  Security; the cabinet never calls them.
++- Trace/sovereignty: `server/domains/lock.js` per-user trace events
++  {thread, lock, action, waitMs, holdMs, stack, ts} via
++  recordLockEvent/update/delete/clear; analyses deadlockDetect,
++  contentionAnalysis (now falls back to the recorded trace),
++  fairnessScore, orderingAnalysis, hotspotRanking, blameAttribution,
++  holdTimeline, amdahlProjection — each returns a `basis` naming
++  recorded/supplied trace and its limits. New cabinet macros:
++  `cabinet-summary`, `cabinet-export`, `cabinet-import`,
++  `cabinet-to-docs` over the caller's own trace only. Sovereignty
++  status/invariants/enforcement ride the existing sovereignty routes
++  through SovereigntyPanel/use70Lock; a failed status read shows
++  unavailable, never 0%/100%/Unlocked.
++- Unsurfaced, named: Concord Local approvals/policy/bindings/packs/
++  classroom/orgs and root challenge/reconfirm actions (Settings and
++  daemon surfaces own them; root warnings are surfaced read-only);
++  auth audit-log (owner/admin; refusal would be plain, not faked);
++  workflow `sessions` domain (not sign-in sessions, never presented
++  as such); Security lens (separate Night Watch Desk, link territory
++  only). Money off: nothing here buys, sells, or pays out.
++
++## 4. Core actions
++
++- Pair a device (masked short-lived code), watch its tag turn only
++  after a real daemon claim + heartbeat, select it, review grants,
++  revoke it with confirm; revoked state persists across re-login.
++- Search devices/keys with reconciled filtered counts; expand
++  "+N more" bundles.
++- Revoke an API key with confirm; review device grants incl. tool
++  execution flags.
++- Revoke all sessions with confirm; prove `/api/auth/me` 401 and
++  sign back in. Paired devices/API keys unaffected, stated plainly.
++- Check recovery status/count; follow the lockout checklist.
++- Record trace events in the preserved profiler; read deadlock/
++  contention/fairness/ordering/hotspot/blame/timeline/Amdahl with
++  basis; file a non-secret audit snapshot to Docs (deduped),
++  export/import the trace (deduped, wrong kind refused).
++
++## 5. Check specs (honesty pins)
++
++Server `lock-keycabinet-honesty.test.js` (10, first 0/10): empty
++summary basis (live endpoints, no secrets, no per-device session
++list, revoke-all account-wide, server-confirmed tags, stale
++labelling); counts derive and reconcile; deadlock cycle from trace
++with snapshot basis; contention/fairness/ordering/hotspot/blame/
++timeline basis; Amdahl projection assumption; export trace-only with
++exact record keys and no secret fields, import dedupe + wrong-kind
++refusal + cross-user import; Docs transfer deduped with counts and
++no-secrets caveat; isolation (other user sees nothing, cannot delete
++events); clear zeroes counts, empty deadlock says so plainly.
++
++Frontend `lock-key-cabinet-board.test.tsx` (5): count equation,
++turned tag only online, no invented names/status, select + revoke
++arm/confirm against the real DELETE shape, pairing code masked until
++revealed, masked keys + grant summary, sessions missing-list honesty
+++ revoke-all arm/cancel, recovery count-only, audit counts + Docs
++notice, unavailable/refused sources plain, "+2 more" bundle
++arithmetic. Existing sovereignty status-error and enforcement-feed
++tests updated to enter through the Audit room, assertions preserved.
++
++## 6. Known gaps and held items
++
++- No per-device auth-session list/revoke substrate; account-wide
++  revoke-all is the only session lever and is labelled as such.
++- API-key creation/rotation and 2FA enrolment/regeneration live in
++  their owner/admin and password+factor flows, link-only here by
++  design (secrets shown once there, never in the cabinet).
++- Auth audit-log is owner/admin; normal accounts get sovereignty
++  enforcement + trace audit instead, refusal never faked.
++- Preserved panels keep their dark skin inside Audit; re-skin,
++  manifest/Home placement, and concept binary held for Claude/Home.
++- Device grouping is by reported platform/name keywords; an unusual
++  platform lands in Other devices rather than being guessed into a
++  bay. Grant workspace paths/roots are not printed.
++- External security-tooling feed (SecurityRepos) success path rides
++  its existing cached-reference behaviour; refusal/unavailable stays
++  plain.
+ 
+ ## 7. Redesign notes
+ 
+-- No visual decisions are made here (founder decides look and feel).
+-- The lens's class standard, from the competitor inventory of
+-  record: a sovereignty claim must not be able to be false in the
+-  product's own terms — one enforcement record under both the audit
+-  and the monitor is the acceptance form, and this batch's repairs
+-  are built to it.
+-- The Profiler half is held harmless entire; the sovereignty half's
+-  architecture fact stands: a whole product half riding routes alone
+-  is reachable only through its surface, which is why its failures
+-  presented as surface failures. lock.status is the first macro
+-  foothold for that half; whether the half grows a full macro domain
+-  is a later architectural call.
+-- The candour credit stands: the Live Enforcement panel's
+-  self-disclosure ("Runtime, in-memory since boot — not persisted,
+-  not a CI/detector result") is written to the class's standard and
+-  should survive any redesign verbatim.
++The old page was sovereignty/profiler/security tabs with no device,
++key, session, or recovery surface at all — the approved cabinet
++needed the auth + Concord Local endpoints, not a new fake registry in
++the lock domain. The lock domain therefore only summarises the trace
++it already owned and states the cabinet's limits; every security
++fact comes from the endpoint that owns it. Proof (2026-12-24):
++exact-final walk 16/16, TEST `lock70296397`, errors=[] — empty
++cabinet → masked pairing → real TEST daemon claim/heartbeat (secrets
++withheld from evidence) → turned tag → keys/sessions/recovery →
++recorded trace deadlock → audit slots preserved → Docs snapshot
++verified in receiving page + deduped → export content-verified →
++import deduped → search → device revoke → fresh-load true-390 all
++5 rooms overflow 0 → revoke-all proved 401 → re-login, revoked tag
++persisted. Server 55/55 (14 suites), frontend 13/13 (6 files),
++ESLint 0 errors/1 warning. Evidence `~/workspace/lock-build/`
++(screenshots 00 side-by-side + 01–10 + concept + export.json,
++CONCEPT-CRITIQUE.md, walk/logs). No visual decisions beyond the
++approved look; look and feel remain Ramaj's.
++
++## 8. Product Standard classification
++
++Standalone for someone who never heard of Concord: a key cabinet for
++"who can get in as me" — paired devices, API keys, sessions, and
++recovery in one checked-live place, with revocation that actually
++revokes. Real actions on real records, honest empty/unavailable
++states, counts reconciled on a stated basis, secrets never shown,
++advice boundaries held (status and checklists, no credential
++handling), money off. Classification: **complete first draft, Not
++ready** — readiness waits on push choice after Home/stack clears,
++Ramaj merge/deploy, and an independent live second walk on desktop
++plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/lock-handoff.md b/docs/lens-handoffs/lock-handoff.md
+new file mode 100644
+index 0000000000..579432fa50
+--- /dev/null
++++ b/docs/lens-handoffs/lock-handoff.md
+@@ -0,0 +1,70 @@
++# Handoff — Lock · The Key Cabinet (`redesign/lock`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Lock
++- GitHub branch: `redesign/lock` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `bcffeeb44a8582d591461c057201a610741c2496`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/lock/APPROVED-LOOK.md`
++- Concept picture: `concept-keycabinet.webp` in `~/workspace/lens-redesign/lock/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/lock-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/lock/page.tsx` (M)
++- `concord-frontend/components/lock/KeyCabinetBoard.tsx` (A)
++- `concord-frontend/tests/lock-key-cabinet-board.test.tsx` (A)
++- `concord-frontend/tests/lock-lens-enforcement-feed.test.tsx` (M)
++- `concord-frontend/tests/lock-lens-status-error.test.tsx` (M)
++- `docs/lens-dossiers/lock.md` (M)
++- `server/domains/lock.js` (M)
++- `server/tests/lock-keycabinet-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/lock-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Lock — The Key Cabinet (2026-12-24)
++- Branch `local/lock-held-20261224`, head `bcffeeb44a8582d591461c057201a610741c2496`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote rechecked before commit, unmoved). Local only, no push/PR/merge/deploy.
++- Approved Ramaj 2026-12-22 12:49 ET. Rooms Devices · Keys · Sessions · Recovery · Audit. 8 files: lock page thin shell (room hotkeys 1–5, DepthBadge/LiveIndicator/alerts/DTU preserved), `KeyCabinetBoard.tsx` 1,185 lines, board test, 2 existing page tests updated to enter via Audit (assertions preserved), domain, honesty test, dossier rewritten 8 sections. Preserved mounted in Audit: SovereigntyPanel, LockProfiler, SecurityRepos — nothing dropped.
++- Substrate wired live, no fake registry: Concord Local devices/pair/revoke, current account, masked API keys + revoke, 2FA/recovery status, recorded lock trace. Server additions `cabinet-summary/export/import/to-docs`; basis on deadlock/contention (now recorded-trace fallback)/fairness/ordering/hotspot/blame/timeline/Amdahl. Unsurfaced named: Concord Local approvals/policy/bindings/packs/classroom/orgs/root actions (warnings read-only), owner/admin auth audit-log, workflow sessions domain (not sign-in sessions), Security lens.
++- Honesty: counts reconcile total = online + paused + offline + revoked on stated basis, last-checked timestamp, stale labelled, no "all systems normal"/invented people/devices/regions; turned tag only registry server-confirmed online; pairing code masked until reveal, device tokens/API key values/passwords/TOTP/recovery codes never rendered/exported/logged/screenshotted; no per-device auth-session list invented — revoke-all account-wide arm/confirm, devices/keys unaffected stated; recovery status/count only; grant paths not printed; trace analyses snapshot-of-recorded basis; unavailable/refused sources plain with nothing shown in place.
++- Ecosystem: Docs audit snapshot counted transfer — trace counts + no-secrets/account-wide caveats via existing dispatch, verified receiving blocks, deduped by title. Concord Local/Wallet/Council link-only labelled not counted; export/import trace JSON content-verified/deduped, wrong kind refused.
++- Proof exact-final populated TEST walk **16/16** `lock70296397`, errors=[] — empty cabinet rooms once → masked pairing → real TEST daemon claim/heartbeat inside browser (code/token withheld from evidence; body-token attempt refused 401 first run, header auth proved) → turned tag + grants → keys masked/none → sessions missing-list + revoke-all arm/cancel → recovery off count-only → recorded trace deadlock cycle basis → audit slots preserved → Docs send+dedupe+receiving verified → export no secret fields → import deduped → search reconciles → device revoke real → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected → revoke-all real, `/api/auth/me` 401 → re-login, revoked tag persisted.
++- Tests: server **55/55**, 14 suites (key-cabinet honesty 10, first 0/10; deadlock/delete/parity/update/export/fairness/timeline); frontend **13/13**, 6 files (board 5 + status-error/enforcement/profiler/event-edit/repos; board 5/5 rerun after polish, full log preserved); ESLint 0 errors/1 warning (load effect); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; no per-device session substrate; API-key creation/rotation + 2FA enrol/regenerate link-only by design; preserved panels dark re-skin held; SecurityRepos external-answer second walk owed. Evidence `~/workspace/lock-build/` screenshots 00 side-by-side + 01–10 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **43 of 50 done, 7 remaining**. Next: **Platform**. Quality checkpoint 9 due after Expedition, before Ledger.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Lock: The Key Cabinet (held redesign, money off)`
++
++Body outline:
++- One app: Lock redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/lock.js b/server/domains/lock.js
+index 9bb49b9f08..88259ad762 100644
+--- a/server/domains/lock.js
++++ b/server/domains/lock.js
+@@ -170,6 +170,7 @@ export default function registerLockActions(registerLensAction) {
+         waitForGraph: Object.fromEntries(
+           Object.entries(graph).filter(([, v]) => v.length > 0)
+         ),
++        basis: "Wait-for graph derived from the recorded trace (and any supplied snapshot rows) — a snapshot analysis of recorded events, not a live view of running threads. A cycle means those recorded waits could not all complete as recorded.",
+       },
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+@@ -183,9 +184,15 @@ export default function registerLockActions(registerLensAction) {
+    */
+   registerLensAction("lock", "contentionAnalysis", (ctx, artifact, params) => {
+   try {
+-    const events = artifact.data?.lockEvents || [];
++    const suppliedEvents = artifact.data?.lockEvents || params?.lockEvents || [];
++    const events = suppliedEvents.length > 0 ? suppliedEvents : tracesFor(ctx).map((ev) => ({
++      resource: ev.lock,
++      type: ev.action,
++      processId: ev.thread,
++      durationMs: ev.action === "wait" ? Number(ev.waitMs) || 0 : Number(ev.holdMs) || 0,
++    }));
+     if (events.length === 0) {
+-      return { ok: true, result: { message: "No lock events to analyze." } };
++      return { ok: true, result: { message: "No lock events to analyze.", basis: "No supplied lock events and no recorded trace events for this caller, so no contention ratio is invented." } };
+     }
+ 
+     // Aggregate per resource
+@@ -297,6 +304,7 @@ export default function registerLockActions(registerLensAction) {
+           hotLockCount: hotLocks.length,
+           contentionLevel: overallContention > 0.5 ? "severe" : overallContention > 0.2 ? "moderate" : "low",
+         },
++        basis: "Contention counted from recorded trace events only (waits per acquire per lock). Locks never recorded do not appear; ratios describe the trace window, not current machine load.",
+       },
+     };
+     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+@@ -414,6 +422,7 @@ export default function registerLockActions(registerLensAction) {
+       result: {
+         jainsIndex: Math.round(jainsIndex * 10000) / 10000,
+         fairnessLevel,
++        basis: "Jain's fairness index over recorded wait times per thread in the supplied/recorded trace. Starvation flags waits far above the trace mean; it describes recorded waits, not scheduler policy or live fairness.",
+         processes,
+         starvation: {
+           detected: starvedProcesses.length > 0,
+@@ -728,6 +737,7 @@ export default function registerLockActions(registerLensAction) {
+           totalHeldMs: totalHeld,
+           openSpans: spans.filter((s) => !s.closed).length,
+           eventCount: events.length,
++          basis: "Hold spans reconstructed from recorded trace acquire/release pairs; an unpaired acquire with a recorded holdMs is priced by that hold, otherwise it stays open to the window end and is counted in openSpans.",
+         },
+       };
+     } catch (e) {
+@@ -843,6 +853,7 @@ export default function registerLockActions(registerLensAction) {
+             : edges.length > 0
+               ? "Consistent lock ordering observed across all threads."
+               : "Not enough nested-lock data to analyze ordering.",
++          basis: "Precedence edges observed in the recorded trace only. An inversion is potential deadlock if both paths run concurrently — the trace alone does not prove they did.",
+         },
+       };
+     } catch (e) {
+@@ -907,6 +918,7 @@ export default function registerLockActions(registerLensAction) {
+           worst: hotspots[0] || null,
+           totalWaitMs: grandWait === 1 && hotspots.length === 0 ? 0 : grandWait,
+           lockCount: hotspots.length,
++          basis: "Hotspots ranked by total recorded wait time in the recorded trace. A lock with no recorded waits ranks nowhere; shares are of recorded wait, not wall-clock time.",
+         },
+       };
+     } catch (e) {
+@@ -973,6 +985,7 @@ export default function registerLockActions(registerLensAction) {
+           topOffender: sites[0] || null,
+           stackedEvents: withStacks.length,
+           uncapturedEvents: events.length - withStacks.length,
++          basis: "Blame sums recorded wait + hold time by stack site in the recorded trace; events recorded without a stack are counted as uncaptured and cannot be blamed on a site.",
+         },
+       };
+     } catch (e) {
+@@ -1055,10 +1068,133 @@ export default function registerLockActions(registerLensAction) {
+             : f > 0.2
+               ? "Moderate contention — scalability flattens past the USL peak."
+               : "Low contention — scales near-linearly until coherency cost dominates.",
++          basis: "Amdahl/USL projection: assumes the stated serial fraction and coherency cost stay constant as cores grow. A projection from those assumptions, not a measurement of your program at those core counts.",
+         },
+       };
+     } catch (e) {
+       return { ok: false, error: e?.message || "amdahlProjection failed" };
+     }
+   });
++  // ── Key Cabinet summary / export / Docs ───────────────────────────
++  // Devices, API keys, 2FA/recovery status and revoke-all live on the
++  // real auth + Concord Local endpoints; this layer only summarises the
++  // caller's recorded lock trace and states the cabinet's honesty rules.
++  const CABINET_BASIS = "Cabinet state comes from live endpoints, checked when the board loads and labelled with its last-checked time — anything older is stale, not 'all systems normal'. Devices are Concord Local paired devices (server-confirmed online/revoked state from the device registry; a turned tag means the registry last confirmed that device online, a straight tag means no confirmed session). API keys show name/prefix/scopes only. Recovery shows 2FA status and remaining-code count only. No secrets are ever shown or exported: no device tokens, API key values, passwords, TOTP secrets or recovery codes. There is no per-device auth-session list endpoint, so per-device session revocation is unavailable here; revoke-all-sessions is account-wide and signs out every session including this one. Trace counts below derive only from your own recorded lock events.";
++  function cabinetSummary(ctx) {
++    const events = tracesFor(ctx);
++    const count = (action) => events.filter((e) => e.action === action).length;
++    const last = events.reduce((m, e) => Math.max(m, Number(e.ts) || 0), 0);
++    return {
++      basis: CABINET_BASIS,
++      counts: {
++        traceEvents: events.length,
++        threads: new Set(events.map((e) => e.thread)).size,
++        locks: new Set(events.map((e) => e.lock)).size,
++        acquire: count("acquire"), wait: count("wait"), release: count("release"),
++        totalWaitMs: events.reduce((n, e) => n + (Number(e.waitMs) || 0), 0),
++        totalHoldMs: events.reduce((n, e) => n + (Number(e.holdMs) || 0), 0),
++      },
++      lastEventAt: last > 0 ? new Date(last).toISOString() : null,
++      recentEvents: events.slice(-12).reverse().map((e) => ({
++        id: e.id, thread: e.thread, lock: e.lock, action: e.action,
++        waitMs: Number(e.waitMs) || 0, holdMs: Number(e.holdMs) || 0,
++        ts: Number(e.ts) || null,
++      })),
++    };
++  }
++  registerLensAction("lock", "cabinet-summary", (ctx) => {
++    try { return { ok: true, result: cabinetSummary(ctx) }; }
++    catch (e) { return { ok: false, error: e?.message || "cabinet-summary failed" }; }
++  });
++
++  registerLensAction("lock", "cabinet-export", (ctx) => {
++    const events = tracesFor(ctx);
++    return { ok: true, result: {
++      kind: "concord-lock-key-cabinet", version: 1,
++      exportedAt: new Date().toISOString(),
++      provenance: "Your recorded lock-trace events only. No secrets are included — never device tokens, API key values, passwords, TOTP secrets or recovery codes; devices/keys/recovery state lives on the auth and Concord Local endpoints and is not exported here.",
++      records: { traceEvents: events.map((e) => ({
++        id: e.id, thread: e.thread, lock: e.lock, action: e.action,
++        waitMs: Number(e.waitMs) || 0, holdMs: Number(e.holdMs) || 0,
++        stack: Array.isArray(e.stack) ? e.stack : [], ts: Number(e.ts) || null,
++      })) },
++    } };
++  });
++
++  registerLensAction("lock", "cabinet-import", (ctx, _a, params = {}) => {
++    try {
++      const data = params.data || {};
++      if (data.kind !== "concord-lock-key-cabinet" || !data.records) {
++        return { ok: false, error: "not a concord-lock-key-cabinet export" };
++      }
++      const store = tracesFor(ctx);
++      let added = 0, deduped = 0;
++      const skipped = [];
++      for (const row of (Array.isArray(data.records.traceEvents) ? data.records.traceEvents : [])) {
++        if (!row || !row.thread || !row.lock || !["acquire", "release", "wait"].includes(row.action)) {
++          skipped.push("event missing thread/lock/action"); continue;
++        }
++        if (store.some((e) => e.id === row.id
++          || (e.thread === row.thread && e.lock === row.lock
++            && e.action === row.action && Number(e.ts) === Number(row.ts)))) { deduped++; continue; }
++        store.push({
++          id: row.id || `lt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
++          thread: String(row.thread).slice(0, 200), lock: String(row.lock).slice(0, 200),
++          action: row.action,
++          waitMs: Number.isFinite(+row.waitMs) ? Math.max(0, +row.waitMs) : 0,
++          holdMs: Number.isFinite(+row.holdMs) ? Math.max(0, +row.holdMs) : 0,
++          stack: Array.isArray(row.stack) ? row.stack.map(String).slice(0, 32) : [],
++          ts: Number.isFinite(+row.ts) ? +row.ts : Date.now(),
++        });
++        added++;
++      }
++      if (store.length > 5000) store.splice(0, store.length - 5000);
++      saveLockState();
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} trace event(s); ${deduped} already present (deduped).`
++          : "Nothing added — every trace event was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: e?.message || "cabinet-import failed" }; }
++  });
++
++  registerLensAction("lock", "cabinet-to-docs", async (ctx, _a, params = {}) => {
++    const summary = cabinetSummary(ctx);
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const stamp = summary.lastEventAt ? summary.lastEventAt.slice(0, 10) : "empty";
++    const title = `Key Cabinet audit snapshot — ${stamp} · ${summary.counts.traceEvents} trace events`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const c = summary.counts;
++    const blocks = [
++      `Key Cabinet audit snapshot filed from Lock. Recorded lock trace: ${c.traceEvents} trace events across ${c.threads} thread(s) and ${c.locks} lock(s) — ${c.acquire} acquire, ${c.wait} wait, ${c.release} release; total recorded wait ${c.totalWaitMs} ms, hold ${c.totalHoldMs} ms. Last event: ${summary.lastEventAt || "none recorded"}.`,
++      "Devices, API keys, 2FA/recovery status and session revocation live on the auth and Concord Local endpoints and were checked live in the cabinet; this snapshot carries trace counts only.",
++      "No secrets are in this page — never device tokens, API key values, passwords, TOTP secrets or recovery codes. There is no per-device auth-session list; revoke-all-sessions is account-wide.",
++      `Recent trace events: ${summary.recentEvents.length
++        ? summary.recentEvents.map((e) => `${e.thread} ${e.action} ${e.lock}`).join("; ")
++        : "none recorded"}.`,
++      "Provenance: Lock cabinet-summary over the caller's own recorded trace; original stays in the Key Cabinet, this page is a snapshot — re-send of the same snapshot is deduped by title.",
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} },
++        { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Cabinet audit snapshot filed to Docs with trace counts and no-secrets caveat." } };
++  });
++
+ }
+diff --git a/server/tests/lock-keycabinet-honesty.test.js b/server/tests/lock-keycabinet-honesty.test.js
+new file mode 100644
+index 0000000000..aa9f3a6ff3
+--- /dev/null
++++ b/server/tests/lock-keycabinet-honesty.test.js
+@@ -0,0 +1,177 @@
++// Key Cabinet honesty pins: cabinet counts derive from the caller's own
++// recorded lock trace; devices/sessions/recovery are live auth/local
++// endpoint state (not invented here); no secrets ever leave in export/docs.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerLockActions from "../domains/lock.js";
++import { peelRedundantArtifactWrapper } from "../lib/lens-input-normalize.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "lock");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`lock.${name} not registered`);
++  const rest = peelRedundantArtifactWrapper(input);
++  return fn(ctx, { id: null, domain: "lock", type: "domain_action", data: rest, meta: {} }, rest);
++}
++const ctxA = { actor: { userId: "cabinet-a", name: "Cabinet A" } };
++const ctxB = { actor: { userId: "cabinet-b", name: "Cabinet B" } };
++
++before(() => registerLockActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function seedTrace(ctx = ctxA) {
++  const events = [
++    { thread: "T1", lock: "cabinet-door", action: "acquire", holdMs: 120, ts: 1000, stack: ["openCabinet"] },
++    { thread: "T2", lock: "key-hook", action: "acquire", holdMs: 80, ts: 1010, stack: ["takeKey"] },
++    { thread: "T1", lock: "key-hook", action: "wait", waitMs: 300, ts: 1020 },
++    { thread: "T2", lock: "cabinet-door", action: "wait", waitMs: 280, ts: 1030 },
++  ];
++  for (const ev of events) {
++    const r = call("recordLockEvent", ctx, ev);
++    assert.equal(r.ok, true, JSON.stringify(r));
++  }
++}
++
++describe("key cabinet honesty", () => {
++  it("empty summary reconciles, basis live endpoints/no secrets/session limits", () => {
++    const r = call("cabinet-summary", ctxA);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.counts.traceEvents, 0);
++    assert.equal(r.result.counts.threads, 0);
++    assert.equal(r.result.counts.locks, 0);
++    assert.match(r.result.basis, /live.*endpoint|auth.*local/i);
++    assert.match(r.result.basis, /no secrets|never.*secret/i);
++    assert.match(r.result.basis, /per-device.*session.*unavailable|no per-device/i);
++    assert.match(r.result.basis, /revoke-all.*account|account-wide/i);
++    assert.match(r.result.basis, /server-confirmed/i);
++    assert.match(r.result.basis, /stale|last checked/i);
++  });
++
++  it("summary counts derive from recorded trace and reconcile", () => {
++    seedTrace();
++    const r = call("cabinet-summary", ctxA);
++    assert.equal(r.result.counts.traceEvents, 4);
++    assert.equal(r.result.counts.threads, 2);
++    assert.equal(r.result.counts.locks, 2);
++    assert.equal(r.result.counts.acquire, 2);
++    assert.equal(r.result.counts.wait, 2);
++    assert.equal(r.result.counts.release, 0);
++    assert.equal(
++      r.result.counts.acquire + r.result.counts.wait + r.result.counts.release,
++      r.result.counts.traceEvents,
++    );
++    assert.ok(r.result.lastEventAt);
++  });
++
++  it("deadlock cycle from trace with trace-derived basis", () => {
++    seedTrace();
++    const r = call("deadlockDetect", ctxA, {});
++    assert.equal(r.ok, true);
++    assert.equal(r.result.deadlocked, true);
++    assert.ok(r.result.cycleCount >= 1);
++    assert.ok(r.result.deadlockSets.length >= 1);
++    assert.match(r.result.basis, /recorded trace|supplied/i);
++    assert.match(r.result.basis, /not.*live|snapshot/i);
++  });
++
++  it("contention and fairness basis recorded trace only", () => {
++    seedTrace();
++    const c = call("contentionAnalysis", ctxA, {});
++    assert.equal(c.ok, true);
++    assert.match(c.result.basis, /recorded trace|supplied events/i);
++    const f = call("fairnessScore", ctxA, {});
++    assert.equal(f.ok, true);
++    assert.match(f.result.basis, /wait/i);
++    assert.match(f.result.basis, /recorded|supplied/i);
++  });
++
++  it("ordering, hotspot, blame, timeline basis", () => {
++    seedTrace();
++    for (const name of ["orderingAnalysis", "hotspotRanking", "blameAttribution", "holdTimeline"]) {
++      const r = call(name, ctxA, {});
++      assert.equal(r.ok, true, name);
++      assert.match(r.result.basis || "", /recorded trace|supplied/i, name);
++    }
++  });
++
++  it("amdahl basis projection assumption", () => {
++    const r = call("amdahlProjection", ctxA, { serialFraction: 0.2, cores: 8 });
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /projection|assumes/i);
++    assert.match(r.result.basis, /serial/i);
++  });
++
++  it("export carries trace only, no secret fields; import dedupes", () => {
++    seedTrace();
++    const exp = call("cabinet-export", ctxA);
++    assert.equal(exp.ok, true);
++    assert.equal(exp.result.kind, "concord-lock-key-cabinet");
++    assert.equal(exp.result.records.traceEvents.length, 4);
++    assert.doesNotMatch(JSON.stringify(exp.result.records), /token|secret|password|recoveryCode/i);
++    for (const row of exp.result.records.traceEvents) {
++      assert.deepEqual(Object.keys(row).sort(), ["action","holdMs","id","lock","stack","thread","ts","waitMs"]);
++    }
++    assert.match(exp.result.provenance, /no secrets|never/i);
++    const imp = call("cabinet-import", ctxA, { data: exp.result });
++    assert.equal(imp.result.added, 0);
++    assert.ok(imp.result.deduped >= 4);
++    assert.equal(call("cabinet-import", ctxA, { data: { kind: "nope", records: {} } }).ok, false);
++    const impB = call("cabinet-import", ctxB, { data: exp.result });
++    assert.equal(impB.result.added, 4);
++  });
++
++  it("docs transfer deduped, blocks carry counts and caveats, no secrets", async () => {
++    seedTrace();
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_c, _a, p) => {
++        const page = { id: `p${pages.length + 1}`, title: p.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_c, _a, p) => {
++        pages.find((pg) => pg.id === p.pageId).blocks.push({ text: p.text });
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const sent = await call("cabinet-to-docs", ctxA, {});
++    assert.equal(sent.ok, true, JSON.stringify(sent));
++    const blocks = pages[0].blocks.map((b) => b.text).join(" | ");
++    assert.match(blocks, /Key Cabinet/);
++    assert.match(blocks, /4 trace event/);
++    assert.match(blocks, /no secrets|never/i);
++    assert.doesNotMatch(blocks, /deviceToken|recovery code [A-Z0-9]/i);
++    const again = await call("cabinet-to-docs", ctxA, {});
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++
++  it("isolation: other user sees no trace, cannot delete events", () => {
++    seedTrace();
++    assert.equal(call("cabinet-summary", ctxB).result.counts.traceEvents, 0);
++    const exp = call("cabinet-export", ctxA);
++    const id = exp.result.records.traceEvents[0].id;
++    assert.equal(call("deleteLockEvent", ctxB, { id }).ok, false);
++    assert.equal(call("cabinet-summary", ctxA).result.counts.traceEvents, 4);
++  });
++
++  it("clear trace zeroes counts; empty analyses say so plainly", () => {
++    seedTrace();
++    assert.equal(call("clearLockTrace", ctxA).ok, true);
++    const r = call("cabinet-summary", ctxA);
++    assert.equal(r.result.counts.traceEvents, 0);
++    assert.equal(r.result.lastEventAt, null);
++    const d = call("deadlockDetect", ctxA, {});
++    assert.equal(d.result.deadlocked, false);
++    assert.match(d.result.message, /No lock data/);
++  });
++});

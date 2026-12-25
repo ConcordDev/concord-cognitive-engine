@@ -1,0 +1,2340 @@
+diff --git a/concord-frontend/app/lenses/welding/page.tsx b/concord-frontend/app/lenses/welding/page.tsx
+index 4fc9542550..956dea6f99 100644
+--- a/concord-frontend/app/lenses/welding/page.tsx
++++ b/concord-frontend/app/lenses/welding/page.tsx
+@@ -1,84 +1,52 @@
+ 'use client';
+-
+-/**
+- * Welding lens: the north-star look over three views, each a real workbench.
+- *   - Shop: WeldingOperations (Jobber/ServiceTitan-parity console: schedule,
+- *     quotes, invoices, WPS, certs, photos, codes) on the `welding.*` macros.
+- *   - Calculators: WelderProcedures (joint strength, rod selection, heat
+- *     input, inspection checklist) on `welding.jointStrength` / `rodSelection`
+- *     / `heatInput` / `inspectionChecklist`.
+- *   - Community: WeldingFeed (live Reddit welding chatter).
+- */
+-
+ import { useState } from 'react';
+-import { Calculator, MessageSquare, Wrench } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import { useLensNav } from '@/hooks/useLensNav';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import WeldCardBoard, { ROOMS, type Room } from '@/components/welding/WeldCardBoard';
++import { WeldingOperations } from '@/components/welding/WeldingOperations';
++import { WelderProcedures } from '@/components/welding/WelderProcedures';
+ import { WeldingFeed } from '@/components/welding/WeldingFeed';
+-import { omitCommunityRedditViews } from '@/lib/community/reddit-flag';
+ import { CommunityRedditSlot } from '@/lib/community/CommunityRedditSlot';
+-import { WelderProcedures } from '@/components/welding/WelderProcedures';
+-import { WeldingOperations } from '@/components/welding/WeldingOperations';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { jobboxSkin } from '@/components/lens/skins/jobbox';
+-
+-type WeldingView = 'shop' | 'calculators' | 'community';
+-
+-const VIEWS: { id: WeldingView; label: string; keys: string; hint: string; icon: typeof Wrench }[] = [
+-  { id: 'shop', label: 'Shop', keys: '1', hint: 'Schedule, quotes, invoices, WPS, certs, photos and codes', icon: Wrench },
+-  { id: 'calculators', label: 'Calculators', keys: '2', hint: 'Joint strength, rod selection, heat input and inspection', icon: Calculator },
+-  { id: 'community', label: 'Community', keys: '3', hint: 'Live welding community chatter', icon: MessageSquare },
+-];
+ 
+-export default function WeldingLensPage() {
+-  const [view, setView] = useState<WeldingView>('shop');
++const HOTKEYS: Record<Room, string> = {
++  process: 'p', settings: 's', joints: 'j', safety: 'y', inspect: 'i',
++};
+ 
+-  const navViews = omitCommunityRedditViews(VIEWS, ['community']);
++export default function WeldingPage() {
++  useLensNav('welding');
++  const [room, setRoom] = useState<Room>('joints');
+   useLensCommand(
+-    navViews.map((v) => ({
+-      id: `welding-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label}: ${v.hint}`,
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
+       category: 'navigation' as const,
+-      action: () => setView(v.id),
++      action: () => setRoom(id),
+     })),
+     { lensId: 'welding' },
+   );
+-
+-
+   return (
+     <LensShell lensId="welding" asMain={false}>
+-      <div className={jobboxSkin}>
+-
+-      <DepthBadge lensId="welding" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="welding"
+-        crumb="Welding"
+-        subtitle="Your jobs, quotes, procedures and certificates, with calculators for the bench."
+-        tabs={navViews.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
+-        activeTab={view}
+-        onTab={(id) => setView(id as WeldingView)}
+-        tabsLabel="Welding views"
+-        cta={{ label: 'Open calculators', icon: Calculator, onClick: () => setView('calculators'), title: 'Joint strength, rod selection, heat input, inspection' }}
+-      >
+-        <div id="welding-skip">
+-          {view === 'shop' && (
++      <CrossLensRecentsPanel lensId="welding" hideWhenEmpty />
++      <WeldCardBoard
++        room={room}
++        onRoomChange={setRoom}
++        operations={(
++          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
++            <WeldingOperations />
++          </section>
++        )}
++        calculators={<WelderProcedures />}
++        feed={(
++          <CommunityRedditSlot>
+             <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-              <WeldingOperations />
++              <WeldingFeed />
+             </section>
+-          )}
+-          {view === 'calculators' && <WelderProcedures />}
+-          {view === 'community' && (
+-            <CommunityRedditSlot>
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <WeldingFeed />
+-              </section>
+-            </CommunityRedditSlot>
+-          )}
+-        </div>
+-      </NorthStarFrame>
+-      </div>
++          </CommunityRedditSlot>
++        )}
++      />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/welding/WeldCardBoard.tsx b/concord-frontend/components/welding/WeldCardBoard.tsx
+new file mode 100644
+index 0000000000..f7cc558fe8
+--- /dev/null
++++ b/concord-frontend/components/welding/WeldCardBoard.tsx
+@@ -0,0 +1,1024 @@
++'use client';
++import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  Download, Flame, Plus, ShieldCheck, Trash2, Upload, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++import { DTUExportButton } from '@/components/lens/DTUExportButton';
++
++export const ROOMS = [
++  ['process', 'Process'], ['settings', 'Settings'], ['joints', 'Joints'],
++  ['safety', 'Safety'], ['inspect', 'Inspect'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const panel = 'rounded-2xl border border-[#d4dde8] bg-white/95 p-4 shadow-[0_14px_40px_rgba(30,60,110,0.10)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#c3d0e2] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#c3d0e2] bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-[#eef3fb] disabled:opacity-50';
++const muted = 'text-sm text-zinc-600';
++const BLUE = '#0b3d91';
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'welding', action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false)) {
++    throw new Error(String(payload?.error || res.data?.error || res.data?.message || `${action} failed`).slice(0, 320));
++  }
++  return payload;
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-900">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#c3d0e2] bg-[#f2f6fc] px-3 py-3 text-sm text-zinc-600">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-800">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Delete?</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++
++const JOINTS = [
++  ['fillet', 'Fillet', 'Two plates in a T — weld along the corner'],
++  ['butt', 'Butt', 'Two plates edge to edge — weld through the seam'],
++  ['lap', 'Lap', 'One plate overlapping another — weld the edge'],
++  ['corner', 'Corner', 'Two plates at a corner — weld the outside edge'],
++] as const;
++const MATERIALS = [
++  ['mild-steel', 'Mild steel'], ['stainless-steel', 'Stainless steel'],
++  ['aluminum', 'Aluminum'], ['high-strength', 'High-strength steel'],
++  ['cast-iron', 'Cast iron'],
++] as const;
++const DEFAULT_CONSUMABLES = [
++  { name: 'Wire spool / electrodes for process', have: true },
++  { name: 'Shielding gas (MIG/TIG)', have: true },
++  { name: 'Contact tips / tungsten', have: false },
++  { name: 'Wire brush, stainless', have: false },
++];
++
++interface Draft {
++  title: string; jointType: string; material: string; thicknessMm: number;
++  legSizeMm: number; process: string; position: string; jobId: string;
++}
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++  card: Rec | null; draft: Draft; setDraft: (patch: Partial<Draft>) => void;
++  selectCard: (id: string) => void; settings: Rec | null;
++  safetyChecked: string[]; setSafetyChecked: (ids: string[]) => void;
++  slots: { operations?: ReactNode; calculators?: ReactNode; feed?: ReactNode };
++}
++
++export default function WeldCardBoard({ room, onRoomChange, operations, calculators, feed }: {
++  room: Room; onRoomChange: (room: Room) => void;
++  operations?: ReactNode; calculators?: ReactNode; feed?: ReactNode;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [selectedId, setSelectedId] = useState('');
++  const [settings, setSettings] = useState<Rec | null>(null);
++  const [safetyChecked, setSafetyChecked] = useState<string[]>([]);
++  const [draft, setDraftState] = useState<Draft>({
++    title: '', jointType: 'fillet', material: 'mild-steel', thicknessMm: 6,
++    legSizeMm: 6, process: 'MIG', position: 'flat', jobId: '',
++  });
++  const setDraft = useCallback((patch: Partial<Draft>) => {
++    setDraftState((d) => ({ ...d, ...patch }));
++  }, []);
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('card-board');
++      setBoard(result);
++      setError('');
++      setSelectedId((prev) => (result.cards.some((c: Rec) => c.id === prev)
++        ? prev : result.cards[0]?.id || ''));
++    } catch (e) {
++      setError((e as Error).message);
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const card = useMemo(
++    () => board?.cards.find((c: Rec) => c.id === selectedId) || null,
++    [board, selectedId],
++  );
++  useEffect(() => {
++    setSafetyChecked(card?.safety?.checked || []);
++  }, [card?.id, card?.safety?.confirmedAt]); // eslint-disable-line react-hooks/exhaustive-deps
++
++  const spec = card
++    ? { process: card.process, material: card.material, thicknessMm: card.thicknessMm, jointType: card.jointType }
++    : { process: draft.process, material: draft.material, thicknessMm: draft.thicknessMm, jointType: draft.jointType };
++  useEffect(() => {
++    let cancelled = false;
++    run('settings-table', spec)
++      .then((r) => { if (!cancelled) setSettings(r); })
++      .catch(() => { if (!cancelled) setSettings(null); });
++    return () => { cancelled = true; };
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [spec.process, spec.material, spec.thicknessMm, spec.jointType]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      if (result?.card?.id) setSelectedId(result.card.id);
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice((e as Error).message);
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#e8eef7] p-4 text-zinc-900">
++        {error ? (
++          <div className={panel}>
++            <p role="alert" className="font-medium">Weld Card could not load — no cards or settings are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Unrolling the blueprint…</p>}
++      </div>
++    );
++  }
++
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = {
++    board, busy, act, goRoom: handleRoom, card, draft, setDraft,
++    selectCard: setSelectedId, settings, safetyChecked, setSafetyChecked,
++    slots: { operations, calculators, feed },
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#e8eef7] p-3 text-zinc-900 sm:p-4">
++      <nav aria-label="Welding rooms" className="flex flex-wrap items-center gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#0b3d91] bg-[#0b3d91] text-white' : 'border-[#c3d0e2] bg-white/80 text-zinc-700 hover:bg-white'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'joints' && counts.cards ? ` · ${counts.cards}` : ''}
++            {id === 'inspect' && counts.passes ? ` · ${counts.passes}` : ''}
++          </button>
++        ))}
++        <span className="ml-auto inline-flex min-h-11 items-center rounded-full border border-[#c3d0e2] bg-white/80 px-3 py-2 text-sm text-zinc-700">
++          {card ? `${card.title} · ${card.process} · ${card.jointType} · ${card.thicknessMm} mm`
++            : 'No weld card yet — start one in Joints'}
++        </span>
++      </nav>
++      <p className="mt-3 rounded-2xl border border-[#b9cbe4] bg-[#dbe7f7] px-4 py-3 text-sm text-[#123a6e]">
++        <strong>Starting point, not a procedure.</strong> Settings come from a named
++        in-repo table — not guessed, and not a sourced standard. Check your machine
++        manual and qualified WPS. No connected welder is claimed; Start records a
++        pass you weld yourself.
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#dbe7f7] px-4 py-3 text-sm text-[#123a6e]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'process' ? <ProcessRoom {...props} /> : null}
++        {room === 'settings' ? <SettingsRoom {...props} /> : null}
++        {room === 'joints' ? <JointsRoom {...props} /> : null}
++        {room === 'safety' ? <SafetyRoom {...props} /> : null}
++        {room === 'inspect' ? <InspectRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.cards} weld card(s) · {counts.weldedCards} welded · {counts.passes} recorded
++          pass(es) · {counts.jobs} job(s) · {counts.estimates} estimate(s) · {counts.invoices}{' '}
++          invoice(s) · {counts.wps} WPS · {counts.pqr} PQR · {counts.certs} cert(s) ·{' '}
++          {counts.inspectionRecords} inspection record(s) · {counts.photos} photo(s).
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/conkay">Part designed in ConKay</Link> ·{' '}
++          <Link className="underline" href="/lenses/marketplace">Consumables in Marketplace</Link>{' '}
++          (list only — buying is off) ·{' '}
++          <Link className="underline" href="/lenses/calendar">Job in Calendar</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Photos in Files</Link> ·{' '}
++          <Link className="underline" href="/lenses/trades">Back to Trades job</Link> ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs case file</Link> counted transfer
++          (weld card files with joint/safety/passes/stamp provenance, deduped) —{' '}
++          ConKay/Marketplace/Calendar/Files/Trades link-only (not counted) as transfers.
++          This bench is a room inside Trades in the approved look; standalone route and
++          manifest placement are held for Claude/Home.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Shop operations (schedule, quotes, invoices, WPS, certs, photos, codes) are
++          preserved in Process; bench calculators in Settings; community feed in Safety.
++          Money is record-only — online payment capture is not wired and portal-pay refuses.
++        </p>
++        <span className="mt-3 flex flex-wrap items-center gap-2">
++          <ExportImport act={act} busy={busy} />
++          <DTUExportButton domain="welding" data={{ cards: board.cards }}
++            title="Weld cards" tags={['welding', 'export']} />
++        </span>
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <span className="flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('card-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-welding-weld-card.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export cards JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import cards JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import weld card export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('card-import', { data }, 'Import complete.');
++            } catch {
++              await act('card-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </span>
++  );
++}
++
++function SettingsTable({ settings, compact }: { settings: Rec | null; compact?: boolean }) {
++  if (!settings) {
++    return <Empty>Settings table unavailable for this process/material/thickness — nothing is guessed in its place. Check your machine manual.</Empty>;
++  }
++  return (
++    <div>
++      <ul className="divide-y divide-[#e3ebf5] text-sm">
++        {settings.settings.map((s: Rec) => (
++          <li key={s.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2">
++            <span>{s.label}{s.note ? <span className="block text-xs text-zinc-500">{s.note}</span> : null}</span>
++            <span className="text-right">
++              <strong>{s.value} {s.unit}</strong>
++              {s.windowMin != null && s.windowMax != null && s.windowMin !== s.windowMax ? (
++                <span className="block text-xs text-zinc-500">
++                  window {s.windowMin}–{s.windowMax} {s.unit}
++                </span>
++              ) : null}
++              {!compact && s.windowMin != null && s.windowMax != null
++                && typeof s.value === 'number' && s.windowMax > s.windowMin ? (
++                <span className="mt-1 block h-2 w-44 overflow-hidden rounded-full bg-[#e3ebf5]" aria-hidden>
++                  <span className="block h-full bg-[#0b3d91]"
++                    style={{ width: `${Math.min(100, Math.max(4, ((s.value - s.windowMin) / (s.windowMax - s.windowMin)) * 100))}%` }} />
++                </span>
++              ) : null}
++            </span>
++          </li>
++        ))}
++      </ul>
++      <p className={`mt-2 ${muted}`}>
++        {compact
++          ? 'In-repo starting-point table v1 — not a sourced standard, not a qualified procedure. Check your machine manual, filler datasheet and qualified WPS; full basis in Settings.'
++          : settings.basis}
++      </p>
++    </div>
++  );
++}
++
++function nextPass(card: Rec | null): string {
++  if (!card) return 'root';
++  const types = (card.passes || []).map((p: Rec) => p.passType);
++  if (!types.includes('root')) return 'root';
++  if (!types.includes('fill')) return 'fill';
++  return 'cap';
++}
++function lockReason(card: Rec | null): string {
++  if (!card) return 'Create a weld card first.';
++  if (card.status === 'welded') return 'Cap pass recorded and stamp issued — inspect the bead.';
++  if (!card.safety) return 'Locked until safety is complete.';
++  const needs = (card.consumables || []).filter((c: Rec) => !c.have);
++  if (needs.length) return `Locked — needed consumables not in kit: ${needs.map((c: Rec) => c.name).join(', ')}.`;
++  return '';
++}
++
++function SafetyInterlock({ board, busy, act, card, safetyChecked, setSafetyChecked }: RoomProps) {
++  const items: Rec[] = board.safetyItems || [];
++  const done = items.filter((i) => safetyChecked.includes(i.id)).length;
++  const reason = lockReason(card);
++  const pass = nextPass(card);
++  return (
++    <Section title="Safety interlock"
++      sub="Complete all items to unlock Start. Confirmation is your own attestation, recorded with your name and time — it does not certify the area.">
++      <p className="text-sm font-medium">{done} of {items.length} done</p>
++      <ul className="mt-2 space-y-1.5 text-sm">
++        {items.map((item) => (
++          <li key={item.id}>
++            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[#d4dde8] bg-white px-3 py-2">
++              <input type="checkbox" className="h-5 w-5" aria-label={`Safety: ${item.label}`}
++                checked={safetyChecked.includes(item.id)}
++                disabled={!card || Boolean(card.safety)}
++                onChange={(e) => setSafetyChecked(e.target.checked
++                  ? [...safetyChecked, item.id]
++                  : safetyChecked.filter((id) => id !== item.id))} />
++              <span>{item.label}</span>
++            </label>
++          </li>
++        ))}
++      </ul>
++      {card?.safety ? (
++        <p className="mt-2 rounded-lg bg-[#e7f2e4] px-3 py-2 text-sm text-[#2f4a12]">
++          <ShieldCheck className="mr-1 inline h-4 w-4" aria-hidden />
++          Safety confirmed {card.safety.checkedCount} of {card.safety.totalCount} by{' '}
++          {card.safety.confirmedBy} · {new Date(card.safety.confirmedAt).toLocaleString()}
++        </p>
++      ) : null}
++      <p className="mt-2 rounded-lg bg-[#eef3fb] px-3 py-2 text-sm">
++        Next: {reason || `record the ${pass} pass when you weld it.`}
++      </p>
++      <span className="mt-3 flex flex-wrap gap-2">
++        <button type="button" disabled={busy || !card || Boolean(card.safety)}
++          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-sm font-semibold text-zinc-900 hover:bg-[#d97706] hover:text-white disabled:opacity-50"
++          onClick={() => card && void act('safety-confirm',
++            { cardId: card.id, checked: safetyChecked }, 'Safety confirmed.')}>
++          <ShieldCheck className="h-4 w-4" aria-hidden /> Confirm safety checklist
++        </button>
++        <button type="button" disabled={busy || Boolean(reason)} className={btnCls}
++          aria-label={reason ? `Start weld locked: ${reason}` : `Start weld — record ${pass} pass`}
++          onClick={() => card && void act('pass-record',
++            { cardId: card.id, passType: pass }, `${pass} pass recorded.`)}>
++          <Flame className="h-4 w-4" aria-hidden />
++          {card?.status === 'welded' ? 'Welded — stamp issued' : `Start weld — record ${pass} pass`}
++        </button>
++      </span>
++      <div className="mt-3 flex items-center gap-3">
++        <span className={`flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-2 border-dashed text-center text-xs ${card?.stamp ? 'border-[#2f4a12] bg-[#e7f2e4] font-semibold text-[#2f4a12]' : 'border-[#b9cbe4] text-zinc-500'}`}>
++          {card?.stamp
++            ? `STAMPED ${new Date(card.stamp.issuedAt).toLocaleDateString()}`
++            : 'Stamp appears only after a recorded cap pass'}
++        </span>
++        <p className={muted}>
++          {card?.stamp ? card.stamp.basis
++            : 'No stamp is pre-shown. It is issued by the server when a cap pass is recorded after safety confirmation.'}
++        </p>
++      </div>
++    </Section>
++  );
++}
++
++function JointDiagram({ jointType, legSizeMm, throatMm, thicknessMm, prep }: {
++  jointType: string; legSizeMm: number; throatMm: number; thicknessMm: number; prep: number;
++}) {
++  const bead = prep / 100;
++  const plate = '#dbe7f7';
++  const edge = '#ffffff';
++  return (
++    <svg viewBox="0 0 720 420" className="w-full" role="img"
++      aria-label={`${jointType} joint diagram, leg size ${legSizeMm} millimetres, throat ${throatMm} millimetres, plate thickness ${thicknessMm} millimetres, bead ${prep} percent shown`}>
++      <defs>
++        <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
++          <rect width="8" height="8" fill={plate} />
++          <line x1="0" y1="0" x2="0" y2="8" stroke="#7fa6d9" strokeWidth="2" />
++        </pattern>
++      </defs>
++      {jointType === 'fillet' ? (
++        <g stroke={edge} strokeWidth="2">
++          <rect x="90" y="330" width="540" height="42" fill="url(#hatch)" />
++          <rect x="300" y="70" width="42" height="302" fill="url(#hatch)" />
++          <path d={`M342 330 L${342 + 120 * bead} 330 L342 ${330 - 120 * bead} Z`}
++            fill="#f59e0b" opacity={0.25 + 0.75 * bead} stroke="#ffd58a" />
++          <path d={`M300 330 L${300 - 90 * bead} 330 L300 ${330 - 90 * bead} Z`}
++            fill="#f59e0b" opacity={0.18 + 0.6 * bead} stroke="#ffd58a" />
++        </g>
++      ) : jointType === 'butt' ? (
++        <g stroke={edge} strokeWidth="2">
++          <rect x="80" y="250" width="265" height="52" fill="url(#hatch)" />
++          <rect x="375" y="250" width="265" height="52" fill="url(#hatch)" />
++          <path d={`M345 250 L375 250 L${360 + 55 * bead} ${250 - 34 * bead} L${360 - 55 * bead} ${250 - 34 * bead} Z`}
++            fill="#f59e0b" opacity={0.25 + 0.75 * bead} stroke="#ffd58a" />
++          <line x1="360" y1="120" x2="360" y2="240" stroke="#ffd58a" strokeDasharray="6 6" />
++        </g>
++      ) : jointType === 'lap' ? (
++        <g stroke={edge} strokeWidth="2">
++          <rect x="90" y="300" width="540" height="44" fill="url(#hatch)" />
++          <rect x="250" y="256" width="380" height="44" fill="url(#hatch)" />
++          <path d={`M250 300 L${250 - 95 * bead} 300 L250 ${300 - 95 * bead} Z`}
++            fill="#f59e0b" opacity={0.25 + 0.75 * bead} stroke="#ffd58a" />
++        </g>
++      ) : (
++        <g stroke={edge} strokeWidth="2">
++          <rect x="150" y="330" width="470" height="42" fill="url(#hatch)" />
++          <rect x="150" y="80" width="42" height="292" fill="url(#hatch)" />
++          <path d={`M192 330 L${192 + 105 * bead} 330 L192 ${330 - 105 * bead} Z`}
++            fill="#f59e0b" opacity={0.25 + 0.75 * bead} stroke="#ffd58a" />
++        </g>
++      )}
++      <g fill="#ffffff" fontSize="15">
++        <text x="70" y="52">Leg size {legSizeMm} mm</text>
++        <text x="70" y="76">Throat {throatMm} mm</text>
++        <text x="470" y="52">Plate {thicknessMm} mm</text>
++        <text x="470" y="76">Torch / work angle 45° guide</text>
++      </g>
++      <g fontSize="13">
++        <circle cx="505" cy="145" r="13" fill="#ffffff" />
++        <text x="505" y="150" textAnchor="middle" fill={BLUE} fontWeight="700">1</text>
++        <text x="527" y="140" fill="#ffffff">Root — where the two</text>
++        <text x="527" y="157" fill="#ffffff">pieces meet</text>
++        <circle cx="505" cy="190" r="13" fill="#ffffff" />
++        <text x="505" y="195" textAnchor="middle" fill={BLUE} fontWeight="700">2</text>
++        <text x="527" y="185" fill="#ffffff">Toe — edge of the</text>
++        <text x="527" y="202" fill="#ffffff">finished bead</text>
++        <circle cx="505" cy="235" r="13" fill="#ffffff" />
++        <text x="505" y="240" textAnchor="middle" fill={BLUE} fontWeight="700">3</text>
++        <text x="527" y="230" fill="#ffffff">Heat-affected zone —</text>
++        <text x="527" y="247" fill="#ffffff">heated, not melted</text>
++      </g>
++      <g fill="#ffffff" fontSize="13">
++        <text x="90" y="402">Travel direction →</text>
++        <text x="430" y="402">Pass sequence 1 Root · 2 Fill · 3 Cap</text>
++      </g>
++    </svg>
++  );
++}
++
++function JointsRoom(props: RoomProps) {
++  const { board, busy, act, card, draft, setDraft, selectCard, settings } = props;
++  const [prep, setPrep] = useState(100);
++  const jointType = card?.jointType || draft.jointType;
++  const leg = card?.legSizeMm || draft.legSizeMm;
++  const throat = card?.throatMm
++    || Math.round((jointType === 'butt' ? draft.thicknessMm : leg * 0.707) * 10) / 10;
++  const jointMeta = JOINTS.find(([id]) => id === jointType) || JOINTS[0];
++  return (
++    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
++      <div className="flex flex-col gap-4">
++        <div className={card ? 'order-2' : 'order-1'}>
++        <Section title="Weld card"
++          sub="Name the joint from a real part or job — no invented job names. A card carries its joint, consumables, safety attestation, recorded passes and stamp.">
++          {board.cards.length ? (
++            <Lbl label="Open card">
++              <select aria-label="Open weld card" className={inputCls} value={card?.id || ''}
++                onChange={(e) => selectCard(e.target.value)}>
++                {board.cards.map((c: Rec) => (
++                  <option key={c.id} value={c.id}>
++                    {c.title} · {c.jointType} · {c.process} · {c.status}
++                  </option>
++                ))}
++              </select>
++            </Lbl>
++          ) : <Empty>No weld cards yet — create the first one below. Settings preview uses the draft joint; nothing is recorded until you create the card.</Empty>}
++          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
++            <Lbl label="Card title">
++              <input aria-label="Card title" className={inputCls} placeholder="e.g. TEST bracket T-fillet"
++                value={draft.title} onChange={(e) => setDraft({ title: e.target.value })} />
++            </Lbl>
++            <Lbl label="Material">
++              <select aria-label="Material" className={inputCls} value={draft.material}
++                onChange={(e) => setDraft({ material: e.target.value })}>
++                {MATERIALS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
++              </select>
++            </Lbl>
++            <Lbl label="Process">
++              <select aria-label="Process" className={inputCls} value={draft.process}
++                onChange={(e) => setDraft({ process: e.target.value })}>
++                <option value="MIG">MIG</option>
++                <option value="TIG">TIG</option>
++                <option value="STICK">Stick</option>
++              </select>
++            </Lbl>
++            <Lbl label="Plate thickness (mm)">
++              <input aria-label="Plate thickness millimetres" type="number" min={0.5} max={100} step={0.5}
++                className={inputCls} value={draft.thicknessMm}
++                onChange={(e) => setDraft({ thicknessMm: Number(e.target.value), legSizeMm: Number(e.target.value) })} />
++            </Lbl>
++            <Lbl label="Leg size (mm)">
++              <input aria-label="Leg size millimetres" type="number" min={0.5} max={100} step={0.5}
++                className={inputCls} value={draft.legSizeMm}
++                onChange={(e) => setDraft({ legSizeMm: Number(e.target.value) })} />
++            </Lbl>
++            <Lbl label="Position">
++              <select aria-label="Position" className={inputCls} value={draft.position}
++                onChange={(e) => setDraft({ position: e.target.value })}>
++                {['flat', 'horizontal', 'vertical', 'overhead'].map((p) => (
++                  <option key={p} value={p}>{p}</option>
++                ))}
++              </select>
++            </Lbl>
++            <Lbl label="Linked job (optional)">
++              <select aria-label="Linked job" className={inputCls} value={draft.jobId}
++                onChange={(e) => setDraft({ jobId: e.target.value })}>
++                <option value="">No linked job</option>
++                {board.jobs.map((j: Rec) => (
++                  <option key={j.id} value={j.id}>{j.title}{j.client ? ` · ${j.client}` : ''}</option>
++                ))}
++              </select>
++            </Lbl>
++          </div>
++          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Joint type">
++            {JOINTS.map(([id, label]) => (
++              <button key={id} type="button" aria-pressed={draft.jointType === id}
++                className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${draft.jointType === id ? 'border-[#0b3d91] bg-[#0b3d91] text-white' : 'border-[#c3d0e2] bg-white text-zinc-700'}`}
++                onClick={() => setDraft({ jointType: id })}>
++                {label}
++              </button>
++            ))}
++            <button type="button" disabled={busy || !draft.title.trim()} className={btnCls}
++              onClick={async () => {
++                const r = await act('card-create', {
++                  title: draft.title.trim(), jointType: draft.jointType,
++                  material: draft.material, thicknessMm: draft.thicknessMm,
++                  legSizeMm: draft.legSizeMm, process: draft.process,
++                  position: draft.position, jobId: draft.jobId || undefined,
++                  consumables: DEFAULT_CONSUMABLES,
++                }, 'Weld card created.');
++                if (r && !r.duplicate) setDraft({ title: '' });
++              }}>
++              <Plus className="h-4 w-4" aria-hidden /> Create weld card
++            </button>
++          </div>
++        </Section>
++        </div>
++        <section className={`${card ? 'order-1' : 'order-2'} overflow-hidden rounded-2xl bg-gradient-to-br from-[#0b3d91] to-[#082c66] p-4 text-white shadow-[0_18px_50px_rgba(11,61,145,0.35)]`}>
++          <div className="flex flex-wrap items-start justify-between gap-3">
++            <div>
++              <h3 className="text-xl font-semibold capitalize">{jointType} joint</h3>
++              <p className="mt-1 max-w-md text-sm text-blue-100">{jointMeta[2]}.</p>
++            </div>
++            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-white/30 px-3 py-2 text-sm">
++              <dt className="text-blue-200">Material</dt>
++              <dd>{MATERIALS.find(([id]) => id === (card?.material || draft.material))?.[1] || card?.material || draft.material}</dd>
++              <dt className="text-blue-200">Plate thickness</dt>
++              <dd>{card?.thicknessMm || draft.thicknessMm} mm</dd>
++              <dt className="text-blue-200">Leg / throat</dt>
++              <dd>{leg} mm / {throat} mm</dd>
++              <dt className="text-blue-200">Joint access</dt>
++              <dd>{jointType === 'fillet' ? 'Both sides shown' : 'As drawn'}</dd>
++            </dl>
++          </div>
++          <JointDiagram jointType={jointType} legSizeMm={leg} throatMm={throat}
++            thicknessMm={card?.thicknessMm || draft.thicknessMm} prep={prep} />
++          <div className="flex flex-wrap items-center gap-3">
++            <span className="text-sm font-medium">Prep</span>
++            <input type="range" aria-label="Prep to finished bead diagram slider"
++              className="min-h-11 flex-1" min={0} max={100} step={5} value={prep}
++              onChange={(e) => setPrep(Number(e.target.value))} />
++            <span className="text-sm font-medium">Finished bead · {prep}%</span>
++          </div>
++          <p className="text-xs text-blue-200">
++            Diagram of the same {jointType} joint at both ends of the slider — not a
++            photo, and not evidence of a weld. Recorded passes live on the card.
++          </p>
++          <ol className="mt-3 flex flex-wrap gap-2 text-sm">
++            {['root', 'fill', 'cap'].map((passType, i) => {
++              const recorded = (card?.passes || []).find((p: Rec) => p.passType === passType);
++              return (
++                <li key={passType} className={`rounded-full px-3 py-2 ${recorded ? 'bg-white font-semibold text-[#0b3d91]' : 'border border-white/40 text-blue-100'}`}>
++                  {i + 1} {passType}{recorded ? ` · recorded ${new Date(recorded.recordedAt).toLocaleDateString()}` : ' · not recorded'}
++                </li>
++              );
++            })}
++          </ol>
++          {!card?.passes?.length
++            ? <p className="mt-2 text-sm text-blue-100">Pass sequence: none recorded yet. Passes record only after safety is confirmed and you start and finish each pass.</p>
++            : null}
++        </section>
++      </div>
++      <div className="space-y-4">
++        <Section title="Settings for this joint"
++          sub={`${settings?.process || draft.process} · ${settings?.material || draft.material} · ${settings?.thicknessMm || draft.thicknessMm} mm — units on every value.`}>
++          <SettingsTable settings={settings} compact />
++        </Section>
++        <Section title="Consumables"
++          sub="Have / need from the card itself. Needed items lock Start — they are part of the next step, not decoration. Marketplace is a list link only; buying is off.">
++          {card ? (
++            <ul className="space-y-1.5 text-sm">
++              {(card.consumables || []).map((c: Rec) => (
++                <li key={c.name} className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d4dde8] bg-white px-3 py-2">
++                  <span>{c.name}</span>
++                  <button type="button" disabled={busy} className={btnCls}
++                    aria-label={`${c.have ? 'Mark needed' : 'Mark in kit'}: ${c.name}`}
++                    onClick={() => void act('consumable-update',
++                      { cardId: card.id, name: c.name, have: !c.have }, 'Consumable updated.')}>
++                    {c.have ? '✓ Have — already in kit' : '● Need — mark in kit'}
++                  </button>
++                </li>
++              ))}
++              {!(card.consumables || []).length
++                ? <Empty>No consumables listed on this card — Start is gated on safety only. Add items when creating the next card.</Empty> : null}
++            </ul>
++          ) : <Empty>Create a card to track consumables. The draft starts with wire/electrodes and gas in kit, tips/tungsten and brush needed.</Empty>}
++        </Section>
++        <SafetyInterlock {...props} />
++      </div>
++    </div>
++  );
++}
++
++function ProcessRoom(props: RoomProps) {
++  const { board, busy, act, card, draft, setDraft, slots } = props;
++  const [rod, setRod] = useState<Rec | null>(null);
++  const [strength, setStrength] = useState<Rec | null>(null);
++  const [localError, setLocalError] = useState('');
++  const process = card?.process || draft.process;
++  const material = card?.material || draft.material;
++  const thickness = card?.thicknessMm || draft.thicknessMm;
++  const runCalc = async (action: string, input: Rec, set: (r: Rec) => void) => {
++    setLocalError('');
++    try { set(await run(action, input)); } catch (e) { setLocalError((e as Error).message); }
++  };
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-3">
++        {[
++          ['MIG', 'Wire-fed, gas-shielded. Fast on plate and brackets; wind blows the gas away outdoors.'],
++          ['TIG', 'Tungsten arc, filler by hand. Slow, precise, clean — thin material and roots.'],
++          ['STICK', 'Flux-coated electrode. Forgiving outdoors and on dirty steel; slag to chip between passes.'],
++        ].map(([id, text]) => (
++          <button key={id} type="button" aria-pressed={process === id}
++            className={`min-h-11 rounded-2xl border p-4 text-left ${process === id ? 'border-[#0b3d91] bg-[#dbe7f7]' : 'border-[#d4dde8] bg-white'}`}
++            onClick={() => setDraft({ process: id })}>
++            <span className="text-base font-semibold">{id === 'STICK' ? 'Stick' : id}</span>
++            <span className="mt-1 block text-sm text-zinc-600">{text}</span>
++            <span className="mt-1 block text-xs text-zinc-500">
++              {card ? 'Draft process for the next card — this card stays ' + card.process : 'Selected for the draft card'}
++            </span>
++          </button>
++        ))}
++      </div>
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Filler selection"
++          sub="Starting-point shortlist by base metal, position and thickness — verify against the manufacturer datasheet and qualified WPS.">
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={() => void runCalc('rodSelection',
++              { baseMetal: material, thickness, position: card?.position || draft.position, jointType: card?.jointType || draft.jointType },
++              setRod)}>
++            Select filler for {material} · {thickness} mm
++          </button>
++          {rod ? (
++            <div className="mt-3 text-sm">
++              <p><strong>{rod.recommended.rod}</strong> · {rod.recommended.process} ·{' '}
++                {rod.recommended.diameter} · {rod.recommended.amperageRange}</p>
++              <p className={muted}>{rod.recommended.notes}</p>
++              {(rod.alternatives || []).length ? (
++                <p className="mt-1">Alternatives: {rod.alternatives.map((a: Rec) => `${a.rod} (${a.process})`).join(', ')}</p>
++              ) : null}
++              <ul className="mt-1 list-disc pl-5">
++                {(rod.tips || []).map((tip: string) => <li key={tip}>{tip}</li>)}
++              </ul>
++              <p className={`mt-2 ${muted}`}>{rod.basis}</p>
++            </div>
++          ) : <div className="mt-3"><Empty>No filler selected yet — run it on the current joint; nothing is recommended before that.</Empty></div>}
++        </Section>
++        <Section title="Joint strength — theoretical"
++          sub="Throat-area arithmetic with a stated safety factor. Not a design approval.">
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={() => void runCalc('jointStrength',
++              { thickness, weldType: card?.jointType || draft.jointType, material, length: 100 },
++              setStrength)}>
++            Estimate strength · 100 mm weld
++          </button>
++          {strength ? (
++            <div className="mt-3 text-sm">
++              <p>Throat {strength.throatSize} · tensile {strength.tensileStrength} ·{' '}
++                theoretical capacity {strength.theoreticalCapacity} · safe working load{' '}
++                {strength.safeWorkingLoad} (safety factor {strength.safetyFactor}) · {strength.rating}</p>
++              <p className={`mt-2 ${muted}`}>{strength.basis}</p>
++            </div>
++          ) : <div className="mt-3"><Empty>No estimate yet — the rating words mean nothing without the arithmetic and basis beside them.</Empty></div>}
++        </Section>
++      </div>
++      {localError ? <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{localError}</p> : null}
++      <Section title="Shop operations — preserved"
++        sub={`Schedule, quotes, invoices, WPS (${board.counts.wps}), PQR (${board.counts.pqr}), certs (${board.counts.certs}), photos and codes on the same records. Money is record-only; online payment capture is not wired.`}>
++        {slots.operations || <Empty>Operations console unavailable in this shell — cards and calculators still work.</Empty>}
++      </Section>
++      <p className={muted}>
++        Card actions available here: create in Joints, confirm safety, record passes,
++        inspect, file to Docs. {act ? '' : ''}
++      </p>
++    </div>
++  );
++}
++
++function SettingsRoom(props: RoomProps) {
++  const { busy, card, draft, settings, slots } = props;
++  const [heat, setHeat] = useState<Rec | null>(null);
++  const [preheat, setPreheat] = useState<Rec | null>(null);
++  const [consumable, setConsumable] = useState<Rec | null>(null);
++  const [cost, setCost] = useState<Rec | null>(null);
++  const [localError, setLocalError] = useState('');
++  const [voltage, setVoltage] = useState(19.5);
++  const [amperage, setAmperage] = useState(150);
++  const [travel, setTravel] = useState(5.3);
++  const thickness = card?.thicknessMm || draft.thicknessMm;
++  const runCalc = async (action: string, input: Rec, set: (r: Rec) => void) => {
++    setLocalError('');
++    try { set(await run(action, input)); } catch (e) { setLocalError((e as Error).message); }
++  };
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Settings for this joint"
++          sub="Recommended window beside every value. From the named in-repo starting-point table — check your machine manual.">
++          <SettingsTable settings={settings} />
++        </Section>
++        <div className="space-y-4">
++          <Section title="Heat input"
++            sub="Voltage × amperage × efficiency ÷ travel speed. Efficiency is an assumed factor, stated with the result.">
++            <div className="grid gap-2 sm:grid-cols-3">
++              <Lbl label="Voltage (V)">
++                <input aria-label="Heat input voltage" type="number" step={0.5} className={inputCls}
++                  value={voltage} onChange={(e) => setVoltage(Number(e.target.value))} />
++              </Lbl>
++              <Lbl label="Amperage (A)">
++                <input aria-label="Heat input amperage" type="number" step={5} className={inputCls}
++                  value={amperage} onChange={(e) => setAmperage(Number(e.target.value))} />
++              </Lbl>
++              <Lbl label="Travel (mm/s)">
++                <input aria-label="Heat input travel speed" type="number" step={0.1} className={inputCls}
++                  value={travel} onChange={(e) => setTravel(Number(e.target.value))} />
++              </Lbl>
++            </div>
++            <button type="button" disabled={busy} className={`${btnCls} mt-2`}
++              onClick={() => void runCalc('heatInput',
++                { voltage, amperage, travelSpeed: travel, efficiency: 0.8 }, setHeat)}>
++              Calculate heat input
++            </button>
++            {heat ? (
++              <p className="mt-3 rounded-lg bg-[#f2f6fc] px-3 py-2 text-sm">
++                Heat input <strong>{heat.heatInput}</strong> ({heat.heatInputJoules} J/mm) ·{' '}
++                distortion risk {heat.distortionRisk} · max interpass {heat.maxInterpassTemp}.{' '}
++                {(heat.recommendations || []).join(' ')} {heat.basis}
++              </p>
++            ) : null}
++          </Section>
++          <Section title="Preheat, consumables, cost"
++            sub="Preheat by carbon equivalent; filler mass from joint geometry; cost from your own rates — operator figures, not quotes.">
++            <span className="flex flex-wrap gap-2">
++              <button type="button" disabled={busy} className={btnCls}
++                onClick={() => void runCalc('preheatCalculator',
++                  { carbon: 0.18, manganese: 1.2, thickness, hydrogen: 'low' }, setPreheat)}>
++                Preheat for {thickness} mm
++              </button>
++              <button type="button" disabled={busy} className={btnCls}
++                onClick={() => void runCalc('consumableEstimate',
++                  { jointType: card?.jointType || draft.jointType, thickness, length: 300, process: card?.process || draft.process },
++                  setConsumable)}>
++                Filler for 300 mm
++              </button>
++              <button type="button" disabled={busy} className={btnCls}
++                onClick={() => void runCalc('costEstimate',
++                  { laborHours: 1.5, laborRate: 45, fillerKg: consumable?.fillerKg || 0.2, fillerRatePerKg: 12, gasCost: 4, overheadPct: 10 },
++                  setCost)}>
++                Cost at stated rates
++              </button>
++            </span>
++            {preheat ? (
++              <p className="mt-3 text-sm">Carbon equivalent {preheat.carbonEquivalent} · recommended
++                preheat <strong>{preheat.recommendedPreheatC}°C</strong> · interpass max{' '}
++                {preheat.interpassMaxC}°C · {preheat.band}. Basis: {preheat.basis} — verify
++                against your WPS and the current code edition.</p>
++            ) : null}
++            {consumable ? (
++              <p className="mt-2 text-sm">Cross-section {consumable.crossSectionMm2} mm² · weld metal{' '}
++                {consumable.weldMetalKg} kg · filler {consumable.fillerKg} kg at efficiency{' '}
++                {consumable.efficiency} · filler cost {consumable.fillerCost} at{' '}
++                {consumable.fillerRatePerKg}/kg (your rate input, currency unstated).</p>
++            ) : null}
++            {cost ? (
++              <p className="mt-2 text-sm">Labor {cost.laborCost} ({cost.laborHours} h × {cost.laborRate}) ·
++                filler {cost.fillerCost} · gas {cost.gasCost} · subtotal {cost.subtotal} ·
++                overhead {cost.overhead} ({cost.overheadPct}%) · total <strong>{cost.total}</strong>.
++                Arithmetic on stated inputs — not a quote, invoice, or payment.</p>
++            ) : null}
++          </Section>
++        </div>
++      </div>
++      {localError ? <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{localError}</p> : null}
++      <Section title="Bench calculators — preserved"
++        sub="Joint strength, rod selection, heat input and inspection checklist on the same macros, with their basis fields.">
++        {slots.calculators || <Empty>Calculator panel unavailable in this shell — the calculators above run the same macros.</Empty>}
++      </Section>
++    </div>
++  );
++}
++
++function SafetyRoom(props: RoomProps) {
++  const { busy, slots } = props;
++  const [query, setQuery] = useState('undercut');
++  const [codes, setCodes] = useState<Rec | null>(null);
++  const [localError, setLocalError] = useState('');
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <SafetyInterlock {...props} />
++        <Section title="Code reference — paraphrase summaries"
++          sub="Find your way around AWS D1.1 / ASME IX / API 1104. These are in-repo summaries, not the code text — verify against the current edition your job is built to.">
++          <span className="flex flex-wrap gap-2">
++            <span className="min-w-52 flex-1">
++              <Lbl label="Search codes">
++                <input aria-label="Search welding codes" className={inputCls} value={query}
++                  onChange={(e) => setQuery(e.target.value)} placeholder="e.g. undercut, preheat, UT" />
++              </Lbl>
++            </span>
++            <button type="button" disabled={busy} className={`${btnCls} self-end`}
++              onClick={async () => {
++                setLocalError('');
++                try { setCodes(await run('code-search', { query })); }
++                catch (e) { setLocalError((e as Error).message); }
++              }}>
++              Search code summaries
++            </button>
++          </span>
++          {codes ? (
++            <div className="mt-3 text-sm">
++              <p>{codes.count} summar{codes.count === 1 ? 'y' : 'ies'} for “{codes.query}”.</p>
++              <ul className="mt-2 space-y-2">
++                {codes.results.map((c: Rec) => (
++                  <li key={c.id} className="rounded-lg border border-[#d4dde8] bg-white px-3 py-2">
++                    <strong>{c.code} §{c.clause} — {c.title}</strong>
++                    <span className="block text-zinc-600">{c.body}</span>
++                  </li>
++                ))}
++              </ul>
++              {!codes.results.length
++                ? <Empty>No summary matches — reported as none, not filled in. Try a clause number or a keyword like preheat.</Empty> : null}
++              <p className={`mt-2 ${muted}`}>{codes.basis}</p>
++            </div>
++          ) : <div className="mt-3"><Empty>No code search yet.</Empty></div>}
++          {localError ? <p role="alert" className="mt-2 text-sm text-red-800">{localError}</p> : null}
++        </Section>
++      </div>
++      <Section title="Community feed — preserved"
++        sub="External welding chatter, source-labelled by the panel itself. If the source is unavailable it says so plainly; nothing here is safety guidance for your joint.">
++        {slots.feed || <Empty>Community feed unavailable in this shell.</Empty>}
++      </Section>
++    </div>
++  );
++}
++
++const DEFECTS = [
++  ['Undercut', 'A groove melted into the plate at the toe and not filled. Slow down, lower voltage, or hold the edges longer.'],
++  ['Porosity', 'Pinholes from gas trapped in the bead. Check gas flow, drafts, and dirty or damp material/filler.'],
++  ['Cold lap', 'Bead rolled over the plate without fusing. More heat, slower travel, better angle into the joint.'],
++  ['Good bead', 'Even ripples, toes washed in flat, no groove at the edges, size matches the leg on the card.'],
++] as const;
++const INSPECT_ITEMS = [
++  ['beadSize', 'Bead size matches leg on card'],
++  ['undercut', 'No undercut at toe'],
++  ['porosity', 'No porosity visible'],
++  ['surfaceCleaned', 'Surface cleaned'],
++] as const;
++
++function InspectRoom(props: RoomProps) {
++  const { busy, act, card, goRoom } = props;
++  const [items, setItems] = useState<Record<string, string>>({});
++  const hasPass = Boolean(card?.passes?.length);
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Defect guide — plain words"
++          sub="What to look for after the pass. Descriptions, not photos of your weld — compare against the bead in front of you.">
++          <ul className="grid gap-2 sm:grid-cols-2">
++            {DEFECTS.map(([name, text]) => (
++              <li key={name} className={`rounded-xl border px-3 py-3 text-sm ${name === 'Good bead' ? 'border-[#b9d3ae] bg-[#eef6ea]' : 'border-[#d4dde8] bg-white'}`}>
++                <strong>{name}</strong>
++                <span className="mt-1 block text-zinc-600">{text}</span>
++                {name === 'Good bead'
++                  ? <span className="mt-1 block text-xs text-zinc-500">Reference only — not ticked for your weld. Your verdict comes from the checklist.</span>
++                  : null}
++              </li>
++            ))}
++          </ul>
++        </Section>
++        <Section title="Inspection checklist"
++          sub={hasPass
++            ? 'Operator visual inspection on this card — not NDT, certification, or code acceptance.'
++            : 'Inspection state exists only after a recorded pass. Record a pass in Joints first.'}>
++          {card ? (
++            <>
++              <ul className="space-y-2 text-sm">
++                {INSPECT_ITEMS.map(([key, label]) => (
++                  <li key={key} className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d4dde8] bg-white px-3 py-2">
++                    <span>{key === 'beadSize' ? `Bead size matches ${card.legSizeMm} mm leg` : label}</span>
++                    <span className="flex gap-2" role="group" aria-label={`Inspection: ${label}`}>
++                      {['pass', 'fail'].map((status) => (
++                        <button key={status} type="button" disabled={!hasPass}
++                          aria-pressed={items[key] === status}
++                          className={`min-h-11 rounded-lg border px-3 py-2 font-medium disabled:opacity-50 ${items[key] === status ? (status === 'pass' ? 'border-[#2f4a12] bg-[#2f4a12] text-white' : 'border-red-700 bg-red-700 text-white') : 'border-[#c3d0e2] bg-white'}`}
++                          onClick={() => setItems((m) => ({ ...m, [key]: status }))}>
++                          {status === 'pass' ? 'Pass' : 'Fail'}
++                        </button>
++                      ))}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++              <span className="mt-3 flex flex-wrap gap-2">
++                <button type="button" disabled={busy || !hasPass} className={btnCls}
++                  onClick={() => void act('card-inspection', { cardId: card.id, items },
++                    'Inspection recorded.')}>
++                  Record inspection
++                </button>
++                {!hasPass ? (
++                  <button type="button" className={btnCls} onClick={() => goRoom('joints')}>
++                    Go record a pass
++                  </button>
++                ) : null}
++                <button type="button" disabled={busy} className={btnCls}
++                  aria-label={`File ${card.title} to Docs`}
++                  onClick={() => void act('card-to-docs', { cardId: card.id },
++                    'Weld card filed to Docs.')}>
++                  File card to Docs
++                </button>
++                <ArmDelete label={`Delete weld card ${card.title}`}
++                  consequence={`Delete weld card “${card.title}” with its passes and stamp?`}
++                  disabled={busy}
++                  onConfirm={() => void act('card-delete', { cardId: card.id }, 'Weld card deleted.')} />
++              </span>
++              {card.inspection ? (
++                <p className="mt-3 rounded-lg bg-[#f2f6fc] px-3 py-2 text-sm">
++                  Verdict <strong>{card.inspection.verdict}</strong> · {card.inspection.passed} pass ·{' '}
++                  {card.inspection.failed} fail · {card.inspection.pending} pending · by{' '}
++                  {card.inspection.inspector} · {new Date(card.inspection.inspectedAt).toLocaleString()}.{' '}
++                  {card.inspection.basis}
++                </p>
++              ) : <p className={`mt-3 ${muted}`}>No inspection recorded on this card yet.</p>}
++            </>
++          ) : <Empty>No weld card selected — create one in Joints. Inspection and stamp state never pre-exist a card.</Empty>}
++        </Section>
++      </div>
++      <Section title="Pass sequence and stamp"
++        sub="Passes record only after safety confirmation, in root → fill → cap order. The stamp is issued by the server on the recorded cap pass.">
++        {card?.passes?.length ? (
++          <ol className="space-y-2 text-sm">
++            {card.passes.map((p: Rec) => (
++              <li key={p.id} className="rounded-lg border border-[#d4dde8] bg-white px-3 py-2">
++                <strong>{p.sequence}. {p.passType}</strong> · recorded by {p.recordedBy} ·{' '}
++                {new Date(p.recordedAt).toLocaleString()}
++                {p.notes ? <span className="block text-zinc-600">{p.notes}</span> : null}
++              </li>
++            ))}
++          </ol>
++        ) : <Empty>None recorded yet{card ? ` on “${card.title}”` : ''}.</Empty>}
++        <p className="mt-3 text-sm">
++          {card?.stamp
++            ? <>Stamp issued {new Date(card.stamp.issuedAt).toLocaleString()} by {card.stamp.issuedBy}. {card.stamp.basis}</>
++            : 'Stamp appears only after a recorded cap pass — no stamp is shown before that.'}
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Bead photos attach to jobs in Process → Shop operations → Photos (URL records
++          with stage and caption). No photo is claimed stored on your computer; storage
++          claims come only from a real Concord Local grant, which this card does not assert.
++        </p>
++      </Section>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/welding-weldcard-board.test.tsx b/concord-frontend/tests/welding-weldcard-board.test.tsx
+new file mode 100644
+index 0000000000..f7930cbf70
+--- /dev/null
++++ b/concord-frontend/tests/welding-weldcard-board.test.tsx
+@@ -0,0 +1,154 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, waitFor, fireEvent } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({
++  lensRun: (...args: unknown[]) => lensRunMock(...args),
++}));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
++    <a href={typeof href === 'string' ? href : '#'} {...props}>{children}</a>
++  ),
++}));
++vi.mock('@/components/lens/DTUExportButton', () => ({
++  DTUExportButton: () => <button type="button">Export DTU</button>,
++}));
++
++import WeldCardBoard, { type Room } from '@/components/welding/WeldCardBoard';
++
++const safetyItems = [
++  ['helmet', 'Helmet shade 11 or darker'], ['gloves', 'Welding gloves, gauntlet type'],
++  ['jacket', 'Fire-resistant jacket'], ['ventilation', 'Ventilation on'],
++  ['fire-watch', 'Fire watch in place'],
++  ['clear-area', 'Clear area — combustibles moved or covered (distance per your site rules)'],
++  ['extinguisher', 'Fire extinguisher within reach'],
++].map(([id, label]) => ({ id, label }));
++const emptyBoard = {
++  basis: 'Basis: starting point, not a qualified procedure, no connected welder, stamp only after a recorded cap pass, safety attestation, record-only money.',
++  safetyItems,
++  counts: { cards: 0, weldedCards: 0, passes: 0, jobs: 0, estimates: 0, invoices: 0, wps: 0, pqr: 0, certs: 0, inspectionRecords: 0, photos: 0 },
++  cards: [], jobs: [],
++};
++const card = {
++  id: 'card1', title: 'TEST bracket T-fillet', jointType: 'fillet', material: 'mild-steel',
++  thicknessMm: 6, legSizeMm: 6, throatMm: 4.2, process: 'MIG', position: 'flat',
++  jobId: null, status: 'planned',
++  consumables: [
++    { name: 'Wire spool / electrodes for process', have: true },
++    { name: 'Contact tips / tungsten', have: false },
++  ],
++  safety: null, passes: [], inspection: null, stamp: null,
++  createdAt: '2026-12-24T12:00:00.000Z',
++};
++const populatedBoard = {
++  ...emptyBoard,
++  counts: { ...emptyBoard.counts, cards: 1 },
++  cards: [card],
++};
++const settings = {
++  process: 'MIG', material: 'mild-steel', thicknessMm: 6, jointType: 'fillet',
++  settings: [
++    { label: 'Voltage', value: 20.5, unit: 'V', windowMin: 17.5, windowMax: 23.5 },
++    { label: 'Wire speed', value: 6.2, unit: 'm/min', windowMin: 5, windowMax: 7.4 },
++  ],
++  basis: 'Concord in-repo starting-point table v1 — not a sourced standard. Check your machine manual and qualified WPS.',
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation((spec: { action: string }) => {
++    if (spec.action === 'card-board') return Promise.resolve({ data: { ok: true, result: board } });
++    if (spec.action === 'settings-table') return Promise.resolve({ data: { ok: true, result: settings } });
++    if (spec.action === 'safety-confirm') {
++      return Promise.resolve({ data: { ok: true, result: { card: { ...card, safety: { checked: safetyItems.map((i) => i.id), checkedCount: 7, totalCount: 7, confirmedBy: 'Welder A', confirmedAt: '2026-12-24T12:00:00.000Z' } }, note: 'Safety confirmed 7 of 7 — Start still locked on needed consumables: Contact tips / tungsten.' } } });
++    }
++    return Promise.resolve({ data: { ok: true, result: {} } });
++  });
++}
++function renderBoard(room: Room = 'joints', onRoomChange = vi.fn()) {
++  return {
++    onRoomChange,
++    ...render(
++      <WeldCardBoard room={room} onRoomChange={onRoomChange}
++        operations={<div>Operations slot</div>}
++        calculators={<div>Calculators slot</div>}
++        feed={<div>Feed slot</div>} />,
++    ),
++  };
++}
++
++beforeEach(() => { lensRunMock.mockReset(); });
++
++describe('WeldCardBoard', () => {
++  it('empty Joints: rooms once, starting-point banner, no card/stamp invented', async () => {
++    mockBoard(emptyBoard);
++    renderBoard();
++    await screen.findByText('Weld card');
++    for (const room of ['Process', 'Settings', 'Joints', 'Safety', 'Inspect']) {
++      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Starting point, not a procedure/)).toBeInTheDocument();
++    expect(screen.getByText(/No weld cards yet/)).toBeInTheDocument();
++    expect(screen.getByText(/Stamp appears only after a recorded cap pass/)).toBeInTheDocument();
++    expect(screen.getByText(/Pass sequence: none recorded yet/)).toBeInTheDocument();
++    expect(screen.queryByText(/Bracket Assembly|JM|sensor connected/i)).not.toBeInTheDocument();
++    await screen.findByText(/20.5 V/);
++    expect(screen.getByText(/window 17.5–23.5 V/)).toBeInTheDocument();
++    expect(screen.getByText(/link-only \(not counted\)/)).toBeInTheDocument();
++  });
++
++  it('populated: safety count agrees, sole amber confirm, start locked on consumable', async () => {
++    mockBoard(populatedBoard);
++    renderBoard();
++    await screen.findByText('Safety interlock');
++    expect(screen.getByText('0 of 7 done')).toBeInTheDocument();
++    const confirm = screen.getByRole('button', { name: /Confirm safety checklist/ });
++    expect(confirm.className).toContain('bg-[#f59e0b]');
++    const start = screen.getByRole('button', { name: /Start weld locked/ });
++    expect(start).toBeDisabled();
++    expect(screen.getByText(/Locked until safety is complete/)).toBeInTheDocument();
++    expect(screen.getByText(/● Need — mark in kit/)).toBeInTheDocument();
++    for (const item of safetyItems) {
++      fireEvent.click(screen.getByLabelText(`Safety: ${item.label}`));
++    }
++    expect(screen.getByText('7 of 7 done')).toBeInTheDocument();
++    fireEvent.click(confirm);
++    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith(expect.objectContaining({
++      domain: 'welding', action: 'safety-confirm',
++      input: expect.objectContaining({ cardId: 'card1' }),
++    })));
++  });
++
++  it('Inspect before pass: checklist disabled, good bead not pre-ticked', async () => {
++    mockBoard(populatedBoard);
++    renderBoard('inspect');
++    await screen.findByText(/Defect guide/);
++    expect(screen.getByText(/Inspection state exists only after a recorded pass/)).toBeInTheDocument();
++    expect(screen.getByText(/Reference only — not ticked for your weld/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Record inspection' })).toBeDisabled();
++    expect(screen.getByText(/Stamp appears only after a recorded cap pass/)).toBeInTheDocument();
++  });
++
++  it('Process/Settings/Safety keep slots and boundaries', async () => {
++    mockBoard(populatedBoard);
++    const { rerender, onRoomChange } = renderBoard('process');
++    await screen.findByText('Filler selection');
++    expect(screen.getByText('Operations slot')).toBeInTheDocument();
++    expect(screen.getByText(/Not a design approval/)).toBeInTheDocument();
++    rerender(
++      <WeldCardBoard room="settings" onRoomChange={onRoomChange}
++        operations={<div>Operations slot</div>} calculators={<div>Calculators slot</div>}
++        feed={<div>Feed slot</div>} />,
++    );
++    await screen.findByText('Heat input');
++    expect(screen.getByText('Calculators slot')).toBeInTheDocument();
++    rerender(
++      <WeldCardBoard room="safety" onRoomChange={onRoomChange}
++        operations={<div>Operations slot</div>} calculators={<div>Calculators slot</div>}
++        feed={<div>Feed slot</div>} />,
++    );
++    await screen.findByText(/Code reference/);
++    expect(screen.getByText(/paraphrase summaries/)).toBeInTheDocument();
++    expect(screen.getByText('Feed slot')).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/welding.md b/docs/lens-dossiers/welding.md
+index 1dbd57b267..70998f45d6 100644
+--- a/docs/lens-dossiers/welding.md
++++ b/docs/lens-dossiers/welding.md
+@@ -1,120 +1,167 @@
+-# Lens dossier — Welding
+-
+-Filed by B9 on the close of the lens's CB-1451 W2 tickets (2026-11-29), in
+-the CB-1467 template. Sources: the W2 hand-walk of 2026-11-29 against
+-concord-os.org (Tester account) including the decisive in-window calendar
+-test, the builder09 empty-state retest the same day, and code read from
+-main 9ff75eadd2 (`server/domains/welding.js`,
+-`concord-frontend/components/welding/WeldingOperations.tsx`).
+-
+-## 1. Purpose
+-
+-A welding shop's field-service operations lens: job scheduling on a
+-30-day calendar, quotes and invoices, WPS (welding procedure
+-specifications) and PQR records, welder certification tracking with
+-expiry/continuity standing, and welding-engineering calculators (joint
+-strength, heat input). It presents as "Simulated" in the Trades
+-workspace; all records are the signed-in user's own shop book.
+-
+-## 2. Layout map
+-
+-Route `/lenses/welding` (NorthStarFrame; header actions Export · Share;
+-workspace nav Trades · Carpentry · Plumbing · Electrical · HVAC ·
+-Welding · Masonry · Construction · Home Improvement · DIY). Views:
+-Shop · Calculators. Floating "Open calculators" button (bottom-right).
+-
+-- **Shop — summary strip**: Active jobs · Completed · Pipeline $ ·
+-  Outstanding $ · Collected $ · Overdue inv. · Certs at risk.
+-- **Schedule tab**: 30-day forward calendar (today + 30 days) fed by
+-  the server `calendar` action; jobs list with per-job edit (JobDetail
+-  panel: status, scheduled date, duration, crew, notes; Save rides
+-  `job-update`, Delete rides `job-delete` behind a confirm).
+-- **Quotes / Invoices tabs**: estimates and invoices over the job book.
+-- **WPS tab** (`WelderProcedures` + operations): Create WPS form —
+-  required filler metal, amperage range, thickness range (defaults for
+-  base metal, joint design, positions, process SMAW, code AWS D1.1);
+-  Record PQR form — required welder + WPS number.
+-- **Certs tab**: certification form (welder name, cert type select,
+-  cert number, process, position, issued by, Issued/Expires date
+-  inputs); Valid and At-risk counters from `cert-status` (expiry +
+-  6-month AWS continuity standing).
+-- **Photos / Codes tabs**: job photos; code-clause reference (AWS D1.1
+-  etc.).
+-- **Calculators view**: joint strength, heat input and further
+-  calculators with per-input validation messages.
+-- **Export dialog** (shell): "Export as JSON — Full DTU bundle" /
+-  "Export as CSV — Tabular data"; empty state states "Nothing to export
+-  yet. This lens has no saved items or records, so nothing was
+-  downloaded."
+-
+-## 3. Data
+-
+-Server domain `server/domains/welding.js`, all actor-scoped via
+-`wList(s, kind, actor)`: `job-schedule` / `job-list` / `job-update` /
+-`job-delete`, `calendar` (UTC-anchored day bucketing over
+-`scheduledDate` + `durationDays`), quote and invoice actions, WPS/PQR
+-actions, `cert-add` (date-order refusal; name refusal added in the W2
+-stack), `cert-status` (standing: valid / expiring_soon / expired /
+-continuity_lapsed), `cert-renew`, `cert-delete`, calculator actions.
+-Export bundles jobs + quotes + invoices + WPS + PQRs + certs (the walk
+-exported exactly the 6 records present, in both formats).
+-
+-## 4. Core actions
+-
+-- Create a WPS/PQR with valid data; be refused, inline and by name,
+-  for blank required fields or negative ranges — WORKING ("Ranges and
+-  temperatures cannot be negative."; submit disabled until required
+-  fields are present).
+-- Schedule a job and see it on the calendar — WORKING, proven by the
+-  decisive test: a job dated 2026-12-05 lands in the Dec 5 cell and the
+-  list agrees. (The original ticket's date, 2026-11-10, is in the past
+-  at re-walk time and falls outside the forward 30-day window — window
+-  design, not the timezone shift the ticket feared; the server
+-  bucketing is UTC-anchored end to end.)
+-- Add a certification — WORKING for valid input and for the reversed-
+-  dates refusal; FAILING at walk time for a malformed welder name
+-  ("{bad" saved and counted valid); fixed on both sides in the W2
+-  stack (form check mirroring the dates pattern + `cert-add` refusal).
+-- Run the calculators with negative inputs — WORKING ("Negative values
+-  can't be used — enter 0 or more.", submit disabled, result area
+-  keeps its prompt text).
+-- Close dialogs with Escape — Share modal and Export menu WORKING;
+-  the job edit form FAILING at walk time (Close button only); fixed
+-  in the W2 stack (Escape handler on JobDetail).
+-- Export — WORKING with records (6 items = 6 records) and WORKING
+-  empty (builder09 retest: "Nothing to export yet…", no download).
+-
+-## 5. Check specs
+-
+-In `~/workspace/cb1451/w2-results.jsonl`: CS-welding-fix-welding-002
+-(cert form validates the name as well as the dates),
+-CS-welding-fix-welding-003 (a job appears in the calendar cell of its
+-own date), CS-welding-fix-welding-005 (Esc closes the job edit form),
+-CS-welding-nt-welding-export_nothing-082 (empty-state export), in
+-WALK_CHECKS.md form.
+-
+-## 6. Known gaps
+-
+-- **FIX-welding-007 — NOT MEASURED at this seat.** Lighthouse is not
+-  available in the walk toolset; the ticket's scores (84/86/96/100,
+-  CLS 0.308) stand unmeasured either way. Observed load behaviour
+-  showed no visible layout shift or jank (splash overlay, then panels
+-  arrive without moving the header, summary strip or form).
+-- **FIX-welding-008 — 390px half unmeasured** at this seat; rides the
+-  office mobile route. Desktop: workspace nav and all Shop sub-tabs in
+-  one row, none clipped; the "Open calculators" FAB covers no footer
+-  links.
+-- The calendar is forward-only (today + 30 days): past-dated jobs are
+-  listed but appear in no cell. Recorded as window design from the
+-  003 evidence, not filed as a defect.
+-
+-## 7. Redesign notes
+-
+-- The certification form validated its dates carefully and its name
+-  not at all — the pattern (validate the fields a previous ticket
+-  named, leave the rest) is worth a whole-form pass wherever forms
+-  carry free-text identity fields.
+-- A job that exists in the list but in no calendar cell reads as lost
+-  data. If the forward-only window stays, the Schedule tab could say
+-  so where a past-dated job is listed.
+-No visual decisions here — look and feel are Ramaj's.
++# Welding dossier — The Weld Card
++
++## 1. Identity
++
++The Weld Card, approved by Ramaj 2026-12-22 12:48 ET
++(`~/workspace/lens-redesign/welding/APPROVED-LOOK.md`,
++`concept-weldcard.webp`). A room inside Trades in the approved look; the
++standalone `/lenses/welding` route is kept and Trades-room/manifest
++placement is held for Claude/Home (shared manifest/menu untouched).
++Blueprint Table language from Trades: deep blueprint hero, white rails,
++sole amber action (Confirm safety checklist). No new font. Money is
++record-only: estimates/invoices are bookkeeping, online payment capture
++is not wired and `portal-pay` refuses; Marketplace is a list link only,
++buying off.
++
++Signature: Start is locked until safety is confirmed AND needed
++consumables are in kit; passes record in root → fill → cap order; the
++stamp is issued by the server only after a recorded cap pass.
++
++## 2. Substrate classification
++
++Domain `server/domains/welding.js`. New card layer: `card-board`
++(one count basis), `settings-table`, `card-create` (dedupe identical open
++card, job link must exist), `consumable-update`, `safety-confirm`
++(7 items, incomplete refused naming outstanding), `pass-record`
++(safety + consumables + sequence gates, stamp on cap), `card-inspection`
++(refused before a recorded pass, verdict computed), `card-delete`,
++`card-to-docs`, `card-export`/`card-import` (cards only, no portal
++tokens). Basis fields added: `jointStrength` (theoretical, not design
++approval), `rodSelection` (starting point, verify datasheet/WPS),
++`heatInput` (formula + assumed efficiency), `inspectionChecklist`
++(completed checklist ≠ NDT/certification/code acceptance), `code-search`
++(paraphrase summaries, verify current edition).
++
++Preserved mounted, not rewritten: `WeldingOperations` in Process
++(schedule/calendar, quotes/estimates, invoices + recorded payments,
++WPS create/approve with approver stamp = actual actor, PQR, certs with
++expiry/continuity standing, job photos by stage, code library, portal
++view/approve; portal-pay refusal intact), `WelderProcedures` in Settings
++(joint strength, rod, heat, inspection calculators), `WeldingFeed` in
++Safety behind the community slot, DTU export in footer. Existing
++per-user jobs/estimates/invoices/WPS/PQR/certs/inspection records keep
++working in the same `weldingLens` records; cards are a new bucket beside
++them. No macro silently dropped.
++
++## 3. Rooms and signature moments
++
++- **Joints** (default, concept screen) — card picker + create form
++  (title from a real part/job, joint chips fillet/butt/lap/corner,
++  material, thickness, leg, process, position, optional linked job),
++  blueprint cross-section hero per joint type with leg/throat/plate
++  dimensions, Root/Toe/heat-affected-zone callouts numbered uniquely,
++  travel direction, Prep→Finished slider over a labelled diagram of the
++  same joint, pass sequence chips with recorded state. Right rail:
++  settings table with windows, consumables have/need, safety interlock,
++  stamp outline/issued.
++- **Process** — MIG/TIG/Stick plain-language picker, filler selection,
++  theoretical joint strength, preserved shop operations.
++- **Settings** — full settings table with recommended-window bars, heat
++  input, preheat by carbon equivalent, filler mass from joint geometry,
++  cost arithmetic on operator-stated rates, preserved bench calculators.
++- **Safety** — the interlock checklist, code paraphrase search
++  (AWS D1.1 / ASME IX / API 1104 summaries), preserved community feed.
++- **Inspect** — defect guide in plain words (undercut/porosity/cold
++  lap/good bead reference-only, never pre-ticked), visual inspection
++  checklist disabled until a recorded pass, verdict, pass list, stamp
++  basis, file to Docs, delete arm/confirm.
++
++## 4. Honesty boundaries
++
++- Settings are a starting point from Concord's named in-repo table v1 —
++  not a sourced standard edition and not a qualified procedure. Values
++  compute from process/material/thickness only; position, access, brand
++  and machine move real settings. Check machine manual, filler
++  datasheet, qualified WPS; run a test coupon. Stated in banner, table
++  basis, Docs transfer, export provenance, footer.
++- No connected welder, live machine state, or measured angle is claimed.
++  Start records a pass the operator welds; safety confirmation is the
++  operator's attestation with name/time, not area certification; clear-
++  area distance is per site rules, no invented standard distance.
++- Needed consumables lock Start server-side and are named in the
++  next-step state. Pass sequence enforced root → fill → cap; stamp only
++  after recorded cap, with basis that it logs passes, not code passage.
++- Inspection is operator visual checks; verdict pass/rework/incomplete
++  computed from entries; not NDT, certification, or code acceptance.
++  WPS approval stamp names the actual approver, never a title. Cert
++  standing derives from recorded expiry/continuity dates.
++- Calculators state formulas/assumptions: throat arithmetic + safety
++  factor, heat-input efficiency, carbon-equivalent preheat bands, filler
++  geometry + deposition efficiency, cost on operator rates (currency
++  unstated, not a quote/invoice/payment).
++- Code library is paraphrase summaries, not code text; verify current
++  edition. Community feed is external chatter, not safety guidance.
++- Counts reconcile on one basis from `card-board`: cards/welded/passes/
++  jobs/estimates/invoices/WPS/PQR/certs/inspection records/photos.
++  Export excludes jobs, money records and portal tokens; import dedupes,
++  wrong kind refused, never overwrites; owner isolation pinned.
++
++## 5. Ecosystem
++
++Counted transfer: weld card → Docs via existing dispatch
++(`docs.page-list/page-create/block-add`, blocks via `text`), carrying
++joint/material/thickness/leg/throat/process, settings starting-point
++caveat, safety attestation, recorded passes, stamp + basis, inspection
++verdict, card id provenance; verified in the receiving Docs page and
++deduped by title on second send (walk-proven). Link-only, labelled not
++counted: ConKay part, Marketplace consumables (buying off), Calendar,
++Files, Trades. Export/import JSON content-verified and deduped.
++
++## 6. Held and unsurfaced
++
++- Trades-room placement, manifest label/tier/icon, concept picture in
++  PR: held for Claude/Home. Shared menu/top bar/Home untouched.
++- No sourced settings standard or WPS import exists; the starting-point
++  table is named as such everywhere. A sourced table is future operator/
++  Claude work, not silently implied.
++- Joint diagram is a flat cross-section with a 45° guide label, not the
++  concept's isometric torch view and not measured from hardware.
++- Preserved operations/calculators/feed keep dark panels; re-skin held.
++  Community feed external-answer second walk owed.
++- Bead photos are URL records on jobs in preserved operations; no
++  local-storage claim without a real Concord Local grant.
++- Portal estimate approval by token remains capability-based as before;
++  portal payment capture remains unwired and refusing.
++
++## 7. Proof
++
++Exact-final populated TEST walk **17/17**, user `weld60034298`,
++errors=[] (`~/workspace/welding-build/walk.log`): empty rooms once/
++starting-point banner/settings window/stamp outline/no invented job →
++card create consumables need safety 0/7 Start locked → duplicate dedupe
++→ safety 7/7 count agrees confirm attestation Start locked on named
++consumables → consumables in kit unlock root → root/fill/cap sequence
++stamp only after cap → filler basis + operations preserved → theoretical
++strength basis → heat input efficiency basis → preheat/filler/cost
++operator figures → code paraphrase basis → inspection verdict pass
++visual basis → Docs send + dedupe + receiving verified (joint, caveat,
++safety 7/7, passes, stamp, provenance) → export cards-only no portal
++tokens → import deduped final counts → fresh-load true-390 new context
++all 5 rooms overflow 0, desktop + mobile screenshots inspected.
++Walk/screenshot-caught fixes: hero-first once a card exists, callout
++wrap, compact settings basis, duplicate lock line removed, template
++brace compile error caught by board test before exact-final rerun.
++
++Tests: server **75/75**, 22 suites (weld-card honesty 10 pins first
++0/10 → 10/10, 009 tools, 011 invoice lines, build slices, domain
++parity, lens macros); frontend **15/15**, 7 files (board 4 + 009 + 011 +
++012 photo + build slices + cert dates + PQR auto-number; board 4/4
++rerun after final polish); ESLint touched 0 errors/2 warnings (load
++effects). Full typecheck not claimed. Evidence
++`~/workspace/welding-build/` screenshots 00 side-by-side + 01–10 +
++concept + export.json, CONCEPT-CRITIQUE.md.
++
++Not ready until push choice after Home/stack clears, Ramaj merge/deploy,
++and an independent live second walk on desktop + fresh-load 390px.
++
++## 8. Product Standard classification
++
++Standalone bench product: a welder who never heard of Concord can card a
++joint from a real part, read starting settings with windows and their
++limits stated, work a safety interlock that actually gates recording,
++log passes in order, earn the stamp only on a recorded cap, inspect
++against plain-words defects, and file the card to Docs — while shop
++operations, procedures, certs and calculators stay one room away on the
++same records. Classification: meets the Product Standard as a weld
++card/bench; readiness still Not ready per §7 (merge/deploy +
++independent live second walk owed).
+diff --git a/docs/lens-handoffs/welding-handoff.md b/docs/lens-handoffs/welding-handoff.md
+new file mode 100644
+index 0000000000..9f9e66d27e
+--- /dev/null
++++ b/docs/lens-handoffs/welding-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Welding · The Weld Card (`redesign/welding`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Welding
++- GitHub branch: `redesign/welding` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `b1886a10031bba05173bb4e4eb39f71096836e19`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/welding/APPROVED-LOOK.md`
++- Concept picture: `concept-weldcard.webp` in `~/workspace/lens-redesign/welding/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/welding-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/welding/page.tsx` (M)
++- `concord-frontend/components/welding/WeldCardBoard.tsx` (A)
++- `concord-frontend/tests/welding-weldcard-board.test.tsx` (A)
++- `docs/lens-dossiers/welding.md` (M)
++- `server/domains/welding.js` (M)
++- `server/tests/welding-weldcard-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/welding-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Welding — The Weld Card (Tier 3) DONE local
++- Branch `local/welding-held-20261224`, head `b1886a10031bba05173bb4e4eb39f71096836e19`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before commit; main unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- 6 files: `server/domains/welding.js` (+card-board/settings-table/card-create/consumable-update/safety-confirm/pass-record/card-inspection/card-delete/card-to-docs/card-export/import, basis on jointStrength/rodSelection/heatInput/inspectionChecklist/code-search), `server/tests/welding-weldcard-honesty.test.js` (10 pins, first 0/10), `components/welding/WeldCardBoard.tsx` (~1,020 lines), welding page thin shell (WeldingOperations preserved Process, WelderProcedures Settings, WeldingFeed Safety behind community slot, DTU export footer; same per-user weldingLens records + new cards bucket), `tests/welding-weldcard-board.test.tsx` (4), dossier rewritten. No shared menu/top/Home/manifest/hooks; no new font; money record-only, portal-pay refusal intact, Marketplace buying off.
++- Approved The Weld Card Ramaj 2026-12-22 12:48 ET (room inside Trades; standalone route kept, placement held). Rooms Process · Settings · Joints · Safety · Inspect once; blueprint hero, sole amber Confirm safety checklist, signature Start locked until safety confirmed AND needed consumables in kit, passes root→fill→cap, stamp only after recorded cap. Concept inventions not reproduced: Bracket Assembly breadcrumb/JM avatar, "5 of 6" beside 7 items (count derives from 7-item state), 10 m clear-area distance (per site rules), "From sourced table" illustrative settings (named in-repo starting-point table v1, not sourced standard/not qualified procedure, windows + units, check manual/WPS), duplicate callout/pass numbering, prep/finished photos of different joints (labelled diagram of same joint), good-bead ticked + inspection before pass (reference-only, server refuses pre-pass), consumable Need not gating Start (locks server-side, named), "stored on your computer" photo copy (URL records, no local claim).
++- Depth/honesty: card create dedupe open identical, job link must exist, throat leg×0.707 (butt = thickness); safety incomplete refused naming outstanding, attestation name/time, counts agree; pass gates safety/consumables/sequence, stamp basis logs-passes-not-code; inspection verdict computed visual-only basis; settings computed process/material/thickness with windows, invalid refused; filler/strength/heat/preheat/filler-mass/cost formulas+assumptions stated, cost operator rates not quote; code paraphrase basis verify current edition; WPS approver = actual actor, cert expiry/continuity standing, portal approval capability + payment refusal preserved; counts cards/welded/passes/jobs/estimates/invoices/WPS/PQR/certs/inspections/photos one basis; export cards-only no portal tokens/money records, import dedupe wrong-kind refused; isolation pinned. Screenshot/walk-caught fixes: hero-first once card exists, callout wrap, compact basis, duplicate lock line, template-brace compile error caught by board test pre-rerun.
++- Ecosystem: Docs counted transfer — card with joint/settings caveat/safety attestation/passes/stamp/inspection/provenance via existing dispatch, verified receiving blocks, deduped by title. ConKay/Marketplace/Calendar/Files/Trades link-only labelled not counted; export/import JSON verified.
++- Proof exact-final populated TEST walk **17/17** `weld60034298`, errors=[] — empty rooms once/banner/settings window/stamp outline → card create need/locked → duplicate dedupe → safety 7/7 attestation locked on named consumables → in-kit unlock → root/fill/cap stamp only after cap → filler + operations preserved → theoretical strength → heat efficiency → preheat/filler/cost → code paraphrase → inspection verdict pass → Docs send+dedupe+receiving verified → export no tokens → import deduped counts → fresh-load true-390 all 5 rooms overflow 0, desktop+mobile inspected → zero page errors.
++- Tests: server **75/75**, 22 suites (weld-card honesty 10, 009 tools, 011 invoice lines, build slices, domain parity, lens macros); frontend **15/15**, 7 files (board 4 + 009/011/012/build-slices/cert-dates/PQR; board 4/4 rerun after final polish, full log preserved); ESLint 0 errors/2 warnings (load effects); full typecheck not claimed.
++- Held/unsurfaced: Trades-room placement/manifest/Home/concept binary; no sourced settings standard/WPS import (named future work); flat cross-section not isometric, 45° guide not measured; preserved panels dark re-skin held; community feed external-answer second walk owed; bead photos URL records on jobs. Evidence `~/workspace/welding-build/` screenshots 00 side-by-side + 01–10 + concept + export.json, CONCEPT-CRITIQUE.md, walk.mjs/log, pins/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **42 of 50 done, 8 remaining**. Next: **Lock**. Quality checkpoint 9 due after Expedition, before Ledger.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Welding: The Weld Card (held redesign, money off)`
++
++Body outline:
++- One app: Welding redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/welding.js b/server/domains/welding.js
+index 3f33e93139..a490ddfb60 100644
+--- a/server/domains/welding.js
++++ b/server/domains/welding.js
+@@ -24,7 +24,7 @@ export default function registerWeldingActions(registerLensAction) {
+     const shearStrength = tensile * 0.6;
+     const loadCapacity = Math.round(throatSize * length * shearStrength / 1000);
+     const safeLoad = Math.round(loadCapacity / 1.5);
+-    return { ok: true, result: { material, weldType, thickness: `${thickness}mm`, length: `${length}mm`, throatSize: `${Math.round(throatSize * 10) / 10}mm`, tensileStrength: `${tensile} MPa`, theoreticalCapacity: `${loadCapacity} kN`, safeWorkingLoad: `${safeLoad} kN`, safetyFactor: 1.5, rating: safeLoad > 100 ? "heavy-duty" : safeLoad > 50 ? "structural" : safeLoad > 20 ? "medium-duty" : "light-duty" } };
++    return { ok: true, result: { material, weldType, thickness: `${thickness}mm`, length: `${length}mm`, throatSize: `${Math.round(throatSize * 10) / 10}mm`, tensileStrength: `${tensile} MPa`, theoreticalCapacity: `${loadCapacity} kN`, safeWorkingLoad: `${safeLoad} kN`, safetyFactor: 1.5, rating: safeLoad > 100 ? "heavy-duty" : safeLoad > 50 ? "structural" : safeLoad > 20 ? "medium-duty" : "light-duty", basis: "Theoretical throat-area arithmetic (throat = thickness x joint factor, shear = 0.6 x tensile, safety factor 1.5) on textbook tensile values. Not a design approval — structural welds need a qualified procedure and, where the code requires it, an engineer." } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
+ 
+@@ -56,7 +56,7 @@ export default function registerWeldingActions(registerLensAction) {
+     const suitable = rods.filter(r => r.positions.includes("all") || r.positions.includes(position));
+     const recommended = suitable[0] || rods[0];
+     const diameter = thickness <= 3 ? 2.4 : thickness <= 6 ? 3.2 : thickness <= 12 ? 4.0 : 5.0;
+-    return { ok: true, result: { baseMetal, position, jointType, materialThickness: `${thickness}mm`, recommended: { rod: recommended.rod, process: recommended.process, diameter: `${diameter}mm`, amperageRange: `${recommended.amps.min}-${recommended.amps.max}A`, notes: recommended.notes }, alternatives: suitable.slice(1).map(r => ({ rod: r.rod, process: r.process, notes: r.notes })), tips: [`Preheat if thickness > 25mm`, `Clean base metal thoroughly before welding`, position === "overhead" ? "Use lower amperage for overhead position" : null].filter(Boolean) } };
++    return { ok: true, result: { baseMetal, position, jointType, materialThickness: `${thickness}mm`, recommended: { rod: recommended.rod, process: recommended.process, diameter: `${diameter}mm`, amperageRange: `${recommended.amps.min}-${recommended.amps.max}A`, notes: recommended.notes }, alternatives: suitable.slice(1).map(r => ({ rod: r.rod, process: r.process, notes: r.notes })), tips: [`Preheat if thickness > 25mm`, `Clean base metal thoroughly before welding`, position === "overhead" ? "Use lower amperage for overhead position" : null].filter(Boolean), basis: "Starting-point filler shortlist from the in-repo table by base metal, position and thickness. Verify against the filler manufacturer datasheet and your qualified WPS before welding." } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
+ 
+@@ -76,7 +76,7 @@ export default function registerWeldingActions(registerLensAction) {
+     const heatInputJmm = wFinite((voltage * amperage * efficiency) / travelSpeed, 0);
+     const heatInputKJmm = wFinite(Math.round(heatInputJmm / 1000 * 100) / 100, 0);
+     const risk = heatInputKJmm > 3.0 ? "high" : heatInputKJmm > 1.5 ? "moderate" : "low";
+-    return { ok: true, result: { voltage: `${voltage}V`, amperage: `${amperage}A`, travelSpeed: `${travelSpeed} mm/s`, efficiency, heatInput: `${heatInputKJmm} kJ/mm`, heatInputJoules: wFinite(Math.round(heatInputJmm), 0), maxInterpassTemp: `${maxInterpass}°C`, distortionRisk: risk, recommendations: [heatInputKJmm > 2.5 ? "Reduce heat input — increase travel speed or reduce amperage" : null, heatInputKJmm < 0.5 ? "Low heat input — risk of incomplete fusion" : null, "Monitor interpass temperature between passes", risk === "high" ? "Use backstep welding technique to reduce distortion" : null].filter(Boolean) } };
++    return { ok: true, result: { voltage: `${voltage}V`, amperage: `${amperage}A`, travelSpeed: `${travelSpeed} mm/s`, efficiency, heatInput: `${heatInputKJmm} kJ/mm`, heatInputJoules: wFinite(Math.round(heatInputJmm), 0), maxInterpassTemp: `${maxInterpass}°C`, distortionRisk: risk, recommendations: [heatInputKJmm > 2.5 ? "Reduce heat input — increase travel speed or reduce amperage" : null, heatInputKJmm < 0.5 ? "Low heat input — risk of incomplete fusion" : null, "Monitor interpass temperature between passes", risk === "high" ? "Use backstep welding technique to reduce distortion" : null].filter(Boolean), basis: `Heat input = voltage x amperage x process efficiency (${efficiency}) / travel speed. Efficiency is an assumed factor you can change; distortion risk bands are teaching heuristics, not code limits.` } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
+ 
+@@ -120,7 +120,7 @@ export default function registerWeldingActions(registerLensAction) {
+     const passed = checklist.filter(c => c.status === "pass").length;
+     const failed = checklist.filter(c => c.status === "fail").length;
+     const pending = checklist.filter(c => c.status === "pending").length;
+-    return { ok: true, result: { weldType, code, totalItems: checklist.length, passed, failed, pending, passRate: checklist.length > 0 ? Math.round((passed / checklist.length) * 100) : 0, checklist, verdict: failed > 0 ? "FAIL — rework required" : pending > 0 ? "INCOMPLETE — inspections pending" : "PASS — all inspections cleared" } };
++    return { ok: true, result: { weldType, code, totalItems: checklist.length, passed, failed, pending, passRate: checklist.length > 0 ? Math.round((passed / checklist.length) * 100) : 0, checklist, verdict: failed > 0 ? "FAIL — rework required" : pending > 0 ? "INCOMPLETE — inspections pending" : "PASS — all inspections cleared", basis: "Checklist generated from joint type and named code family; statuses are the operator/inspector entries supplied. A PASS here is a completed checklist, not NDT, certification, or code acceptance by an inspector." } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
+ 
+@@ -215,6 +215,7 @@ export default function registerWeldingActions(registerLensAction) {
+     if (!(w.certs instanceof Map)) w.certs = new Map();       // userId -> Array<cert>
+     if (!(w.portal instanceof Map)) w.portal = new Map();     // token -> { ownerId, kind, refId }
+     if (!(w.inspectionRecords instanceof Map)) w.inspectionRecords = new Map(); // userId -> Array<record>
++    if (!(w.cards instanceof Map)) w.cards = new Map();       // userId -> Array<weld card>
+     return w;
+   }
+   function saveWeld() {
+@@ -938,6 +939,7 @@ export default function registerWeldingActions(registerLensAction) {
+           codes: [...new Set(CODE_LIBRARY.map((c) => c.code))],
+           results: results.map(({ score, ...c }) => ({ ...c, ...(score != null ? { relevance: score } : {}) })),
+           count: results.length,
++          basis: "In-repo paraphrase summaries for finding your way around AWS D1.1 / ASME IX / API 1104 — not the code text. Verify every requirement against the current edition of the code your job is built to.",
+         },
+       };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+@@ -1024,6 +1026,380 @@ export default function registerWeldingActions(registerLensAction) {
+   registerLensAction("welding", "cert-delete", wDelete("certs", "certId", "cert_not_found"));
+   registerLensAction("welding", "pqr-delete", wDelete("pqr", "pqrId", "pqr_not_found"));
+ 
++
++  // ── Weld Card: joint card, safety interlock, recorded passes ──────
++  const SAFETY_ITEMS = [
++    { id: "helmet", label: "Helmet shade 11 or darker" },
++    { id: "gloves", label: "Welding gloves, gauntlet type" },
++    { id: "jacket", label: "Fire-resistant jacket" },
++    { id: "ventilation", label: "Ventilation on" },
++    { id: "fire-watch", label: "Fire watch in place" },
++    { id: "clear-area", label: "Clear area — combustibles moved or covered (distance per your site rules)" },
++    { id: "extinguisher", label: "Fire extinguisher within reach" },
++  ];
++  const CARD_BASIS = "Settings on this card are a starting point from Concord's in-repo table — not a sourced standard and not a qualified procedure. Check your machine manual and your qualified WPS for the real material, thickness, process and position before striking an arc. Safety confirmation is the operator's own attestation recorded here; it does not certify the area. No connected welder exists or is claimed — Start records a pass you weld yourself, and the stamp appears only after a recorded cap pass. Estimates and invoices are records only; online payment capture is not wired (portal-pay refuses), so money recorded here is bookkeeping of money handled elsewhere.";
++  function cardBoardPayload(ctx) {
++    const s = getWeldState(); if (!s) return null;
++    const userId = wActor(ctx);
++    const cards = wList(s, "cards", userId);
++    const jobs = wList(s, "jobs", userId);
++    return {
++      basis: CARD_BASIS,
++      safetyItems: SAFETY_ITEMS,
++      counts: {
++        cards: cards.length,
++        weldedCards: cards.filter((c) => c.status === "welded").length,
++        passes: cards.reduce((n, c) => n + (c.passes || []).length, 0),
++        jobs: jobs.length,
++        estimates: wList(s, "estimates", userId).length,
++        invoices: wList(s, "invoices", userId).length,
++        wps: wList(s, "wps", userId).length,
++        pqr: wList(s, "pqr", userId).length,
++        certs: wList(s, "certs", userId).length,
++        inspectionRecords: wList(s, "inspectionRecords", userId).length,
++        photos: jobs.reduce((n, j) => n + (j.photos || []).length, 0),
++      },
++      cards: cards.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
++      jobs: jobs.map((j) => ({ id: j.id, title: j.title, client: j.client, status: j.status, scheduledDate: j.scheduledDate })),
++    };
++  }
++  registerLensAction("welding", "card-board", (ctx) => {
++    try {
++      const payload = cardBoardPayload(ctx);
++      if (!payload) return noState;
++      return { ok: true, result: payload };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "settings-table", (ctx, artifact, params = {}) => {
++    try {
++      const input = { ...(artifact.data || {}), ...params };
++      const process = wClean(input.process, 20).toUpperCase();
++      const material = wClean(input.material, 60).toLowerCase() || "mild-steel";
++      const thicknessMm = wNum(input.thicknessMm ?? input.thickness);
++      if (!["MIG", "TIG", "STICK"].includes(process)) {
++        return { ok: false, error: "Process must be MIG, TIG or Stick." };
++      }
++      if (!(thicknessMm > 0) || thicknessMm > 100) {
++        return { ok: false, error: "Thickness must be a positive number of millimetres (up to 100)." };
++      }
++      const t = thicknessMm;
++      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
++      const round1 = (v) => Math.round(v * 10) / 10;
++      let settings;
++      if (process === "MIG") {
++        const voltage = Math.round(clamp(14 + 1.1 * t, 15, 26) * 2) / 2;
++        const wireSpeed = round1(clamp(2 + 0.7 * t, 2.5, 12));
++        const wireSize = t <= 3 ? 0.6 : t <= 6 ? 0.8 : t <= 10 ? 1.0 : 1.2;
++        const gas = material.includes("aluminum") ? "100% Argon"
++          : material.includes("stainless") ? "98% Argon / 2% CO2" : "80% Argon / 20% CO2";
++        settings = [
++          { label: "Voltage", value: voltage, unit: "V", windowMin: round1(voltage - 3), windowMax: round1(voltage + 3) },
++          { label: "Wire speed", value: wireSpeed, unit: "m/min", windowMin: round1(wireSpeed * 0.8), windowMax: round1(wireSpeed * 1.2) },
++          { label: "Wire size", value: wireSize, unit: "mm", windowMin: wireSize, windowMax: wireSize },
++          { label: "Shielding gas flow", value: 15, unit: "L/min", windowMin: 12, windowMax: 18, note: gas },
++          { label: "Travel speed", value: Math.round(clamp(500 - 30 * t, 200, 450)), unit: "mm/min", windowMin: Math.round(clamp(500 - 30 * t, 200, 450) * 0.8), windowMax: Math.round(clamp(500 - 30 * t, 200, 450) * 1.2) },
++        ];
++      } else if (process === "TIG") {
++        const amps = Math.round(clamp(35 * t, 40, 250));
++        const tungsten = t <= 3 ? 1.6 : t <= 8 ? 2.4 : 3.2;
++        settings = [
++          { label: "Amperage", value: amps, unit: "A", windowMin: Math.round(amps * 0.75), windowMax: Math.round(amps * 1.25) },
++          { label: "Tungsten diameter", value: tungsten, unit: "mm", windowMin: tungsten, windowMax: tungsten },
++          { label: "Filler rod diameter", value: t <= 3 ? 1.6 : 2.4, unit: "mm", windowMin: t <= 3 ? 1.6 : 2.4, windowMax: t <= 3 ? 1.6 : 2.4 },
++          { label: "Shielding gas flow", value: 10, unit: "L/min", windowMin: 8, windowMax: 12, note: "100% Argon" },
++          { label: "Travel speed", value: Math.round(clamp(220 - 12 * t, 80, 200)), unit: "mm/min", windowMin: Math.round(clamp(220 - 12 * t, 80, 200) * 0.8), windowMax: Math.round(clamp(220 - 12 * t, 80, 200) * 1.2) },
++        ];
++      } else {
++        const rodDia = t <= 3 ? 2.5 : t <= 6 ? 3.2 : t <= 12 ? 4.0 : 5.0;
++        const amps = Math.round(rodDia * 40);
++        const rod = material.includes("stainless") ? "E308L" : "E7018";
++        settings = [
++          { label: "Electrode (rod)", value: rod, unit: "AWS class", windowMin: null, windowMax: null },
++          { label: "Rod diameter", value: rodDia, unit: "mm", windowMin: rodDia, windowMax: rodDia },
++          { label: "Amperage", value: amps, unit: "A", windowMin: Math.round(amps * 0.85), windowMax: Math.round(amps * 1.15) },
++          { label: "Polarity", value: "DCEP", unit: "DC electrode positive", windowMin: null, windowMax: null },
++          { label: "Travel speed", value: Math.round(clamp(260 - 14 * t, 100, 240)), unit: "mm/min", windowMin: Math.round(clamp(260 - 14 * t, 100, 240) * 0.8), windowMax: Math.round(clamp(260 - 14 * t, 100, 240) * 1.2) },
++        ];
++      }
++      return { ok: true, result: {
++        process: process === "STICK" ? "Stick" : process, material, thicknessMm: t,
++        jointType: wClean(input.jointType, 30) || "fillet", settings,
++        basis: "Concord in-repo starting-point table v1 — not a sourced standard edition and not a qualified procedure. Values are computed from process, material and thickness only; position, joint access, wire/electrode brand and machine characteristics move the real settings. Check your machine manual, the filler manufacturer datasheet, and your qualified WPS before welding; run a test coupon first.",
++      } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "card-create", (ctx, _a, params = {}) => {
++    try {
++      const s = getWeldState(); if (!s) return noState;
++      const userId = wActor(ctx);
++      const title = wClean(params.title, 200);
++      const jointType = wClean(params.jointType, 30).toLowerCase();
++      const thicknessMm = wNum(params.thicknessMm);
++      const process = wClean(params.process, 20).toUpperCase() || "MIG";
++      if (!title) return { ok: false, error: "Card title required — name the joint or part." };
++      if (!["fillet", "butt", "lap", "corner"].includes(jointType)) {
++        return { ok: false, error: "Joint type must be fillet, butt, lap or corner." };
++      }
++      if (!(thicknessMm > 0) || thicknessMm > 100) {
++        return { ok: false, error: "Thickness must be a positive number of millimetres (up to 100)." };
++      }
++      if (!["MIG", "TIG", "STICK"].includes(process)) {
++        return { ok: false, error: "Process must be MIG, TIG or Stick." };
++      }
++      const jobId = wClean(params.jobId, 80) || null;
++      if (jobId && !wList(s, "jobs", userId).some((j) => j.id === jobId)) {
++        return { ok: false, error: "Linked job not found — pick a job you hold or leave it unlinked." };
++      }
++      const cards = wList(s, "cards", userId);
++      const material = wClean(params.material, 60).toLowerCase() || "mild-steel";
++      const dupe = cards.find((c) => c.title === title && c.jointType === jointType
++        && c.material === material && c.thicknessMm === thicknessMm && c.process === process
++        && c.status !== "welded");
++      if (dupe) return { ok: true, result: { card: dupe, duplicate: true, note: "Already on the bench — identical open card deduped, nothing duplicated." } };
++      const legSizeMm = wNum(params.legSizeMm) > 0 ? wNum(params.legSizeMm) : thicknessMm;
++      const card = {
++        id: wId("card"), title, jointType, material, thicknessMm, legSizeMm,
++        throatMm: Math.round((jointType === "butt" ? thicknessMm : legSizeMm * 0.707) * 10) / 10,
++        process, position: wClean(params.position, 30).toLowerCase() || "flat",
++        jobId, status: "planned",
++        consumables: (Array.isArray(params.consumables) ? params.consumables : [])
++          .map((c) => ({ name: wClean(c.name, 120), have: c.have === true }))
++          .filter((c) => c.name).slice(0, 20),
++        safety: null, passes: [], inspection: null, stamp: null,
++        createdAt: new Date().toISOString(),
++      };
++      cards.push(card); saveWeld();
++      return { ok: true, result: { card, duplicate: false, note: "Weld card created — confirm safety and consumables before recording a pass." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  const findCard = (ctx, cardId) => {
++    const s = getWeldState(); if (!s) return { error: noState };
++    const card = wList(s, "cards", wActor(ctx)).find((c) => c.id === cardId);
++    if (!card) return { error: { ok: false, error: "Weld card not found." } };
++    return { s, card };
++  };
++
++  registerLensAction("welding", "consumable-update", (ctx, _a, params = {}) => {
++    try {
++      const { card, error } = findCard(ctx, params.cardId);
++      if (error) return error;
++      const name = wClean(params.name, 120);
++      let item = card.consumables.find((c) => c.name === name);
++      if (!item) {
++        if (!name) return { ok: false, error: "Consumable name required." };
++        item = { name, have: false };
++        card.consumables.push(item);
++      }
++      item.have = params.have === true;
++      saveWeld();
++      return { ok: true, result: { card, note: item.have ? `${name} marked in kit.` : `${name} marked needed — Start stays locked until it is in kit.` } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "safety-confirm", (ctx, _a, params = {}) => {
++    try {
++      const { card, error } = findCard(ctx, params.cardId);
++      if (error) return error;
++      const checked = Array.isArray(params.checked) ? params.checked.map(String) : [];
++      const missing = SAFETY_ITEMS.filter((i) => !checked.includes(i.id));
++      if (missing.length) {
++        return { ok: false, error: `Safety checklist incomplete — still outstanding: ${missing.map((i) => i.label).join("; ")}. Start stays locked.` };
++      }
++      card.safety = {
++        checked: SAFETY_ITEMS.map((i) => i.id),
++        checkedCount: SAFETY_ITEMS.length, totalCount: SAFETY_ITEMS.length,
++        confirmedBy: wActorName(ctx), confirmedAt: new Date().toISOString(),
++      };
++      if (card.status === "planned") card.status = "ready";
++      saveWeld();
++      const needs = card.consumables.filter((c) => !c.have);
++      return { ok: true, result: { card, note: needs.length
++        ? `Safety confirmed ${SAFETY_ITEMS.length} of ${SAFETY_ITEMS.length} — Start still locked on needed consumables: ${needs.map((c) => c.name).join(", ")}.`
++        : `Safety confirmed ${SAFETY_ITEMS.length} of ${SAFETY_ITEMS.length} — consumables in kit, Start unlocked.` } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "pass-record", (ctx, _a, params = {}) => {
++    try {
++      const { card, error } = findCard(ctx, params.cardId);
++      if (error) return error;
++      const passType = wClean(params.passType, 20).toLowerCase();
++      if (!["root", "fill", "cap"].includes(passType)) {
++        return { ok: false, error: "Pass type must be root, fill or cap." };
++      }
++      if (!card.safety) {
++        return { ok: false, error: "Locked until safety is complete — confirm the safety checklist before recording a pass." };
++      }
++      const needs = card.consumables.filter((c) => !c.have);
++      if (needs.length) {
++        return { ok: false, error: `Start locked — needed consumables not in kit: ${needs.map((c) => c.name).join(", ")}.` };
++      }
++      if (card.status === "welded") {
++        return { ok: false, error: "This card already has its cap pass and stamp — start a new card for more welding." };
++      }
++      const types = card.passes.map((p) => p.passType);
++      if (passType !== "root" && !types.includes("root")) {
++        return { ok: false, error: "Record the root pass first — fill and cap stand on the root." };
++      }
++      if (passType === "root" && types.includes("root")) {
++        return { ok: false, error: "Root pass already recorded — next is fill, then cap." };
++      }
++      const pass = {
++        id: wId("pass"), passType, sequence: card.passes.length + 1,
++        notes: wClean(params.notes, 1000),
++        recordedBy: wActorName(ctx), recordedAt: new Date().toISOString(),
++      };
++      card.passes.push(pass);
++      if (passType === "cap") {
++        card.status = "welded";
++        card.stamp = { issuedAt: pass.recordedAt, issuedBy: pass.recordedBy, cardId: card.id,
++          basis: "Stamp issued because a cap pass was recorded on this card after safety confirmation — it records that the passes were logged here, not that the weld passed code inspection." };
++      } else {
++        card.status = "welding";
++      }
++      saveWeld();
++      return { ok: true, result: { card, pass, note: passType === "cap"
++        ? "Cap pass recorded — stamp issued. Inspect the bead before calling it done."
++        : `${passType[0].toUpperCase() + passType.slice(1)} pass recorded (${card.passes.length} pass(es) on this card).` } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "card-inspection", (ctx, _a, params = {}) => {
++    try {
++      const { card, error } = findCard(ctx, params.cardId);
++      if (error) return error;
++      if (!card.passes.length) {
++        return { ok: false, error: "Nothing to inspect yet — inspection state exists only after a recorded pass." };
++      }
++      const defs = [
++        ["beadSize", `Bead size matches ${card.legSizeMm} mm leg`],
++        ["undercut", "No undercut at toe"],
++        ["porosity", "No porosity visible"],
++        ["surfaceCleaned", "Surface cleaned"],
++      ];
++      const items = defs.map(([key, label]) => ({
++        key, label,
++        status: params.items?.[key] === "pass" ? "pass" : params.items?.[key] === "fail" ? "fail" : "pending",
++      }));
++      const failed = items.filter((i) => i.status === "fail").length;
++      const pending = items.filter((i) => i.status === "pending").length;
++      card.inspection = {
++        items, failed, pending,
++        passed: items.filter((i) => i.status === "pass").length,
++        verdict: failed > 0 ? "rework" : pending > 0 ? "incomplete" : "pass",
++        inspector: wClean(params.inspector, 120) || wActorName(ctx),
++        inspectedAt: new Date().toISOString(),
++        basis: "Operator visual inspection recorded on this card — plain-words checks only, not NDT, certification, or code acceptance.",
++      };
++      saveWeld();
++      return { ok: true, result: { card, note: card.inspection.verdict === "pass"
++        ? "Inspection recorded: all visual checks pass."
++        : card.inspection.verdict === "rework"
++          ? "Inspection recorded: rework required — a check failed."
++          : "Inspection recorded: incomplete — checks still pending." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "card-delete", (ctx, _a, params = {}) => {
++    try {
++      const s = getWeldState(); if (!s) return noState;
++      const list = wList(s, "cards", wActor(ctx));
++      const idx = list.findIndex((c) => c.id === params.cardId);
++      if (idx < 0) return { ok: false, error: "Weld card not found." };
++      list.splice(idx, 1); saveWeld();
++      return { ok: true, result: { deleted: params.cardId, remaining: list.length } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("welding", "card-to-docs", async (ctx, _a, params = {}) => {
++    const { card, error } = findCard(ctx, params.cardId);
++    if (error) return error;
++    const registry = globalThis.__concordLensActions;
++    const pageList = registry && registry.get("docs.page-list");
++    const pageCreate = registry && registry.get("docs.page-create");
++    const blockAdd = registry && registry.get("docs.block-add");
++    if (!pageList || !pageCreate || !blockAdd) {
++      return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++    }
++    const title = `Weld Card — ${card.title}`.slice(0, 190);
++    const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++    const existing = listed && listed.ok
++      ? (listed.result.pages || []).find((pg) => pg.title === title) : null;
++    if (existing) {
++      return { ok: true, result: { deduped: true, pageId: existing.id,
++        note: "Already in Docs — second send created nothing." } };
++    }
++    const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title });
++    if (!created || !created.ok) {
++      return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++    }
++    const pageId = created.result.page.id;
++    const blocks = [
++      `Weld Card filed from Welding. Joint: ${card.jointType}, ${card.material}, plate ${card.thicknessMm} mm, leg ${card.legSizeMm} mm, throat ${card.throatMm} mm, process ${card.process}, position ${card.position}. Status: ${card.status}.`,
++      "Settings used on the card are a starting point from Concord's in-repo table — not a sourced standard and not a qualified procedure. Check the machine manual and qualified WPS.",
++      card.safety
++        ? `Safety checklist confirmed ${card.safety.checkedCount} of ${card.safety.totalCount} by ${card.safety.confirmedBy} at ${card.safety.confirmedAt} (operator attestation).`
++        : "Safety checklist not confirmed on this card.",
++      card.passes.length
++        ? `Recorded passes: ${card.passes.map((p) => `${p.sequence}. ${p.passType}${p.notes ? ` (${p.notes})` : ""}`).join("; ")}.`
++        : "No passes recorded yet — no stamp.",
++      card.stamp
++        ? `Stamp issued ${card.stamp.issuedAt} by ${card.stamp.issuedBy} after the recorded cap pass. ${card.stamp.basis}`
++        : "Stamp appears only after a recorded cap pass — none issued.",
++      card.inspection
++        ? `Visual inspection verdict: ${card.inspection.verdict} (${card.inspection.passed} pass, ${card.inspection.failed} fail, ${card.inspection.pending} pending) by ${card.inspection.inspector}. ${card.inspection.basis}`
++        : "No inspection recorded yet.",
++      `Provenance: Welding card id ${card.id}, created ${card.createdAt}; original stays on the Weld Card, this page is a snapshot — re-send is deduped by title.`,
++    ];
++    for (const text of blocks) {
++      await blockAdd(ctx, { id: null, data: {}, meta: {} },
++        { pageId, type: "paragraph", text });
++    }
++    return { ok: true, result: { deduped: false, pageId,
++      note: "Weld card filed to Docs with joint, safety, passes and stamp provenance." } };
++  });
++
++  registerLensAction("welding", "card-export", (ctx) => {
++    const payload = cardBoardPayload(ctx);
++    if (!payload) return noState;
++    return { ok: true, result: {
++      kind: "concord-welding-weld-card", version: 1,
++      exportedAt: new Date().toISOString(),
++      provenance: "Weld cards only — joints, consumables, safety attestations, recorded passes, inspections and stamps. Settings remain starting points, not a procedure. Jobs, estimates, invoices and portal tokens are not included; money records stay in shop operations.",
++      records: { cards: payload.cards },
++    } };
++  });
++
++  registerLensAction("welding", "card-import", (ctx, _a, params = {}) => {
++    try {
++      const s = getWeldState(); if (!s) return noState;
++      const data = params.data || {};
++      if (data.kind !== "concord-welding-weld-card" || !data.records) {
++        return { ok: false, error: "not a concord-welding-weld-card export" };
++      }
++      const list = wList(s, "cards", wActor(ctx));
++      let added = 0, deduped = 0;
++      const skipped = [];
++      for (const row of (Array.isArray(data.records.cards) ? data.records.cards : [])) {
++        if (!row || !row.title || !row.jointType) { skipped.push("card missing title/joint"); continue; }
++        if (list.some((c) => c.id === row.id
++          || (c.title === row.title && c.jointType === row.jointType
++            && c.material === row.material && c.thicknessMm === row.thicknessMm
++            && c.process === row.process))) { deduped++; continue; }
++        const { portalToken, ...clean } = row;
++        list.push({ ...clean, id: row.id || wId("card") });
++        added++;
++      }
++      saveWeld();
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} weld card(s); ${deduped} already present (deduped).`
++          : "Nothing added — every weld card was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
+   // ── Operations dashboard rollup ───────────────────────────────────
+   registerLensAction("welding", "ops-summary", (ctx, _a, _params = {}) => {
+     try {
+diff --git a/server/tests/welding-weldcard-honesty.test.js b/server/tests/welding-weldcard-honesty.test.js
+new file mode 100644
+index 0000000000..659ba1a6a1
+--- /dev/null
++++ b/server/tests/welding-weldcard-honesty.test.js
+@@ -0,0 +1,219 @@
++// Weld Card honesty pins: settings are starting points not a procedure,
++// safety is operator attestation gating recorded passes, stamp only after
++// a recorded cap pass, consumable needs block start, money record-only.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerWeldingActions from "../domains/welding.js";
++import { peelRedundantArtifactWrapper } from "../lib/lens-input-normalize.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "welding");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`welding.${name} not registered`);
++  const rest = peelRedundantArtifactWrapper(input);
++  return fn(ctx, { id: null, domain: "welding", type: "domain_action", data: rest, meta: {} }, rest);
++}
++const ctxA = { actor: { userId: "welder-a", name: "Welder A" } };
++const ctxB = { actor: { userId: "welder-b", name: "Welder B" } };
++const SAFETY = ["helmet", "gloves", "jacket", "ventilation", "fire-watch", "clear-area", "extinguisher"];
++
++before(() => registerWeldingActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = {};
++  globalThis._concordSaveStateDebounced = () => {};
++  delete globalThis.__concordLensActions;
++});
++
++function makeCard(ctx = ctxA, extra = {}) {
++  const r = call("card-create", ctx, {
++    title: "TEST bracket T-fillet", jointType: "fillet", material: "mild-steel",
++    thicknessMm: 6, legSizeMm: 6, process: "MIG", position: "flat",
++    consumables: [
++      { name: "Wire spool 0.8 mm", have: true },
++      { name: "Contact tips 0.8 mm", have: false },
++    ],
++    ...extra,
++  });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.card;
++}
++
++describe("weld card honesty", () => {
++  it("empty board reconciles, basis starting-point/no welder/stamp/safety", () => {
++    const r = call("card-board", ctxA);
++    assert.equal(r.ok, true);
++    assert.equal(r.result.counts.cards, 0);
++    assert.equal(r.result.counts.jobs, 0);
++    assert.equal(r.result.counts.passes, 0);
++    assert.match(r.result.basis, /starting point/i);
++    assert.match(r.result.basis, /not a (qualified )?procedure/i);
++    assert.match(r.result.basis, /no connected welder/i);
++    assert.match(r.result.basis, /stamp.*only after a recorded/i);
++    assert.match(r.result.basis, /attestation/i);
++    assert.equal(r.result.safetyItems.length, 7);
++  });
++
++  it("settings table: window contains value, basis not sourced standard, invalid refused", () => {
++    const mig = call("settings-table", ctxA, { process: "MIG", material: "mild-steel", thicknessMm: 6, jointType: "fillet" });
++    assert.equal(mig.ok, true);
++    const v = mig.result.settings.find((s) => /voltage/i.test(s.label));
++    assert.ok(v && v.value >= v.windowMin && v.value <= v.windowMax, JSON.stringify(v));
++    assert.ok(mig.result.settings.every((s) => s.unit));
++    assert.match(mig.result.basis, /not a sourced standard|in-repo starting-point/i);
++    assert.match(mig.result.basis, /machine manual/i);
++    assert.match(mig.result.basis, /qualified WPS|WPS/i);
++    const tig = call("settings-table", ctxA, { process: "TIG", material: "mild-steel", thicknessMm: 6 });
++    assert.ok(tig.result.settings.some((s) => /amp/i.test(s.label)));
++    const stick = call("settings-table", ctxA, { process: "Stick", material: "mild-steel", thicknessMm: 6 });
++    assert.ok(stick.result.settings.some((s) => /rod|electrode/i.test(s.label)));
++    assert.equal(call("settings-table", ctxA, { process: "MIG", thicknessMm: 0 }).ok, false);
++    assert.equal(call("settings-table", ctxA, { process: "laser", thicknessMm: 6 }).ok, false);
++  });
++
++  it("card create dedupes identical, refuses bad joint/thickness/job", () => {
++    const card = makeCard();
++    assert.equal(card.throatMm, 4.2);
++    assert.equal(card.status, "planned");
++    assert.equal(card.stamp, null);
++    const dupe = call("card-create", ctxA, {
++      title: "TEST bracket T-fillet", jointType: "fillet", material: "mild-steel",
++      thicknessMm: 6, process: "MIG",
++    });
++    assert.equal(dupe.result.duplicate, true);
++    assert.equal(call("card-board", ctxA).result.counts.cards, 1);
++    assert.equal(call("card-create", ctxA, { title: "x", jointType: "glue", thicknessMm: 6 }).ok, false);
++    assert.equal(call("card-create", ctxA, { title: "x", jointType: "butt", thicknessMm: -1 }).ok, false);
++    assert.equal(call("card-create", ctxA, { title: "x", jointType: "butt", thicknessMm: 6, jobId: "nope" }).ok, false);
++  });
++
++  it("safety confirm refuses incomplete naming missing, counts agree when complete", () => {
++    const card = makeCard();
++    const partial = call("safety-confirm", ctxA, { cardId: card.id, checked: SAFETY.slice(0, 6) });
++    assert.equal(partial.ok, false);
++    assert.match(partial.error, /extinguisher|fire extinguisher/i);
++    const full = call("safety-confirm", ctxA, { cardId: card.id, checked: SAFETY });
++    assert.equal(full.ok, true);
++    assert.equal(full.result.card.safety.checkedCount, 7);
++    assert.equal(full.result.card.safety.totalCount, 7);
++    assert.equal(full.result.card.safety.confirmedBy, "Welder A");
++  });
++
++  it("passes gated by safety + consumables, sequence enforced, stamp after cap only", () => {
++    const card = makeCard();
++    assert.match(call("pass-record", ctxA, { cardId: card.id, passType: "root" }).error, /safety/i);
++    call("safety-confirm", ctxA, { cardId: card.id, checked: SAFETY });
++    const blocked = call("pass-record", ctxA, { cardId: card.id, passType: "root" });
++    assert.equal(blocked.ok, false);
++    assert.match(blocked.error, /Contact tips/);
++    const upd = call("consumable-update", ctxA, { cardId: card.id, name: "Contact tips 0.8 mm", have: true });
++    assert.equal(upd.ok, true);
++    assert.match(call("pass-record", ctxA, { cardId: card.id, passType: "cap" }).error, /root/i);
++    const root = call("pass-record", ctxA, { cardId: card.id, passType: "root", notes: "TEST root" });
++    assert.equal(root.ok, true);
++    assert.equal(root.result.card.stamp, null);
++    assert.equal(call("pass-record", ctxA, { cardId: card.id, passType: "fill" }).ok, true);
++    const cap = call("pass-record", ctxA, { cardId: card.id, passType: "cap" });
++    assert.equal(cap.ok, true);
++    assert.ok(cap.result.card.stamp && cap.result.card.stamp.issuedAt);
++    assert.equal(cap.result.card.status, "welded");
++    assert.equal(call("pass-record", ctxA, { cardId: card.id, passType: "fill" }).ok, false);
++    assert.equal(call("card-board", ctxA).result.counts.passes, 3);
++  });
++
++  it("inspection refused before a pass, verdict computed after", () => {
++    const card = makeCard(ctxA, { consumables: [{ name: "Wire", have: true }] });
++    const early = call("card-inspection", ctxA, {
++      cardId: card.id,
++      items: { beadSize: "pass", undercut: "pass", porosity: "pass", surfaceCleaned: "pass" },
++    });
++    assert.equal(early.ok, false);
++    assert.match(early.error, /recorded pass/i);
++    call("safety-confirm", ctxA, { cardId: card.id, checked: SAFETY });
++    call("pass-record", ctxA, { cardId: card.id, passType: "root" });
++    const insp = call("card-inspection", ctxA, {
++      cardId: card.id, inspector: "Welder A",
++      items: { beadSize: "pass", undercut: "fail", porosity: "pass", surfaceCleaned: "pass" },
++    });
++    assert.equal(insp.ok, true);
++    assert.equal(insp.result.card.inspection.verdict, "rework");
++    assert.equal(insp.result.card.inspection.failed, 1);
++    assert.match(insp.result.card.inspection.basis, /visual|operator/i);
++  });
++
++  it("calculator and code bases: theoretical, verify WPS, formula, paraphrase", () => {
++    const js = call("jointStrength", ctxA, { thickness: 6, weldType: "fillet", material: "mild-steel", length: 100 });
++    assert.match(js.result.basis, /theoretical/i);
++    assert.match(js.result.basis, /not.*design|engineer/i);
++    const rod = call("rodSelection", ctxA, { baseMetal: "mild-steel", thickness: 6, position: "flat" });
++    assert.match(rod.result.basis, /starting point|verify/i);
++    const heat = call("heatInput", ctxA, { voltage: 19.5, amperage: 150, travelSpeed: 5.3, efficiency: 0.8 });
++    assert.match(heat.result.basis, /efficiency/i);
++    const code = call("code-search", ctxA, { query: "undercut" });
++    assert.ok(code.result.count >= 1);
++    assert.match(code.result.basis, /paraphrase|summary/i);
++    assert.match(code.result.basis, /current edition|verify/i);
++  });
++
++  it("docs transfer deduped with caveats; export no tokens; import dedupes", async () => {
++    const card = makeCard(ctxA, { consumables: [{ name: "Wire", have: true }] });
++    call("safety-confirm", ctxA, { cardId: card.id, checked: SAFETY });
++    call("pass-record", ctxA, { cardId: card.id, passType: "root" });
++    const pages = [];
++    globalThis.__concordLensActions = new Map([
++      ["docs.page-list", async () => ({ ok: true, result: { pages } })],
++      ["docs.page-create", async (_c, _a, p) => {
++        const page = { id: `p${pages.length + 1}`, title: p.title, blocks: [] };
++        pages.push(page);
++        return { ok: true, result: { page } };
++      }],
++      ["docs.block-add", async (_c, _a, p) => {
++        pages.find((pg) => pg.id === p.pageId).blocks.push({ text: p.text });
++        return { ok: true, result: {} };
++      }],
++    ]);
++    const sent = await call("card-to-docs", ctxA, { cardId: card.id });
++    assert.equal(sent.ok, true, JSON.stringify(sent));
++    const blocks = pages[0].blocks.map((b) => b.text).join(" | ");
++    assert.match(blocks, /Weld Card/);
++    assert.match(blocks, /not a (qualified )?procedure|starting point/i);
++    assert.match(blocks, /root/i);
++    const again = await call("card-to-docs", ctxA, { cardId: card.id });
++    assert.equal(again.result.deduped, true);
++    assert.equal(pages.length, 1);
++    const exp = call("card-export", ctxA);
++    assert.equal(exp.result.kind, "concord-welding-weld-card");
++    assert.doesNotMatch(JSON.stringify(exp.result), /portalToken/);
++    assert.match(exp.result.provenance, /starting point|not a procedure/i);
++    const imp = call("card-import", ctxA, { data: exp.result });
++    assert.equal(imp.result.added, 0);
++    assert.ok(imp.result.deduped >= 1);
++    assert.equal(call("card-import", ctxA, { data: { kind: "nope", records: {} } }).ok, false);
++  });
++
++  it("isolation and delete", () => {
++    const card = makeCard();
++    assert.equal(call("card-board", ctxB).result.counts.cards, 0);
++    assert.equal(call("pass-record", ctxB, { cardId: card.id, passType: "root" }).ok, false);
++    assert.equal(call("card-delete", ctxB, { cardId: card.id }).ok, false);
++    assert.equal(call("card-delete", ctxA, { cardId: card.id }).ok, true);
++    assert.equal(call("card-board", ctxA).result.counts.cards, 0);
++  });
++
++  it("money record-only: portal-pay refused, board counts estimates/invoices", () => {
++    const pay = call("portal-pay", ctxA, { token: "whatever", amount: 10 });
++    assert.equal(pay.ok, false);
++    assert.match(pay.error + (pay.message || ""), /payment_capture_not_wired|isn't available/i);
++    const est = call("estimate-create", ctxA, {
++      title: "TEST quote", client: "TEST client",
++      lineItems: [{ description: "Bracket weld", quantity: 1, unitPrice: 100, kind: "labor" }],
++    });
++    assert.equal(est.ok, true);
++    const board = call("card-board", ctxA);
++    assert.equal(board.result.counts.estimates, 1);
++    assert.match(board.result.basis, /record.only|online payment.*not wired|payment capture/i);
++  });
++});

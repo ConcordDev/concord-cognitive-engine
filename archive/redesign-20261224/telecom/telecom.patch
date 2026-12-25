@@ -1,0 +1,2612 @@
+diff --git a/concord-frontend/app/lenses/telecommunications/page.tsx b/concord-frontend/app/lenses/telecommunications/page.tsx
+index f3496197bf..6fe691b8c4 100644
+--- a/concord-frontend/app/lenses/telecommunications/page.tsx
++++ b/concord-frontend/app/lenses/telecommunications/page.tsx
+@@ -1,174 +1,33 @@
+ 'use client';
+-
+-/* ------------------------------------------------------------------ */
+-/*  Telecommunications lens — RF network planning + NOC ops.           */
+-/*  All 22 `telecommunications.*` macros are real (server/domains/     */
+-/*  telecommunications.js): 4 legacy single-shot calculators           */
+-/*  (networkCapacity/signalQuality/coverageMap/costPerLine) wired by   */
+-/*  TelecommunicationsActionPanel, plus an 18-macro planning suite     */
+-/*  (tower CRUD, COST-231 Hata propagation, interference analysis,     */
+-/*  capacity projection, topology, spectrum planner, outage/SLA        */
+-/*  tracking, drive-test validation) wired by RFPlanner. Every value   */
+-/*  rendered here comes from a real macro call — no seed/mock data.    */
+-/* ------------------------------------------------------------------ */
+-
+-import { useCallback, useEffect, useState } from 'react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { TelcoRepos } from '@/components/telecommunications/TelcoRepos';
+-import { TelecommunicationsActionPanel } from '@/components/telecommunications/TelecommunicationsActionPanel';
+-import { RFPlanner, RF_PLANNER_TABS } from '@/components/telecommunications/RFPlanner';
+-import { PipingProvider } from '@/components/panel-polish';
+-import { lensRun } from '@/lib/api/client';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import {
+-  Radio,
+-  AlertTriangle,
+-  Antenna,
+-  Wifi,
+-  Signal,
+-} from 'lucide-react';
++import CoverageHillsBoard, { ROOMS, type Room } from '@/components/telecommunications/CoverageHillsBoard';
+ 
+-/** Live counts pulled straight from the real macros (towerList / spectrumList /
+- * outageList) — no fabricated Network/Subscriber/Fiber artifact types. */
+-interface OverviewCounts {
+-  towers: number;
+-  activeTowers: number;
+-  spectrumMhz: number;
+-  openOutages: number;
+-}
++const HOTKEYS: Record<Room, string> = {
++  coverage: 'c', towers: 't', capacity: 'a', signal: 's',
++  spectrum: 'p', topology: 'o', outages: 'u',
++};
+ 
+-export default function TelecommunicationsLensPage() {
++export default function TelecommunicationsPage() {
+   useLensNav('telecommunications');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('telecommunications');
+-  const [overview, setOverview] = useState<OverviewCounts | null>(null);
+-  const [overviewError, setOverviewError] = useState<string | null>(null);
+-  const [rfTab, setRfTab] = useState<(typeof RF_PLANNER_TABS)[number]['key']>('sites');
+-
+-  // F7: the header counters previously loaded once on mount and lagged every
+-  // in-session mutation until reload. The fetch is now a callback the planner
+-  // invokes after each successful mutation (onDataChanged), so the strip
+-  // reflects sites/spectrum/outages as they change.
+-  const loadOverview = useCallback(() => {
+-    Promise.all([
+-      lensRun<{ towers: Array<{ status: string }> }>('telecommunications', 'towerList', {}),
+-      lensRun<{ allocations: Array<{ widthMhz: number }> }>('telecommunications', 'spectrumList', {}),
+-      lensRun<{ outages: Array<{ status: string }> }>('telecommunications', 'outageList', {}),
+-    ])
+-      .then(([towerRes, spectrumRes, outageRes]) => {
+-        const towers = towerRes.data.ok ? towerRes.data.result?.towers || [] : [];
+-        const allocations = spectrumRes.data.ok ? spectrumRes.data.result?.allocations || [] : [];
+-        const outages = outageRes.data.ok ? outageRes.data.result?.outages || [] : [];
+-        setOverview({
+-          towers: towers.length,
+-          activeTowers: towers.filter((t) => t.status === 'active').length,
+-          spectrumMhz: Math.round(allocations.reduce((sum, al) => sum + (al.widthMhz || 0), 0) * 100) / 100,
+-          openOutages: outages.filter((o) => o.status === 'open').length,
+-        });
+-      })
+-      .catch((e) => {
+-        setOverviewError(e instanceof Error ? e.message : String(e));
+-      });
+-  }, []);
+-
+-  useEffect(() => {
+-    loadOverview();
+-  }, [loadOverview]);
+-
+-  // Discoverable keyboard shortcuts to jump between RF Planner sub-tabs —
+-  // matches the fluidity invariant (every scoped command must be surfaced,
+-  // not just functional).
++  const [room, setRoom] = useState<Room>('coverage');
+   useLensCommand(
+-    RF_PLANNER_TABS.map((t, i) => ({
+-      id: `rf-tab-${t.key}`,
+-      keys: String(i + 1),
+-      description: `RF Planner → ${t.label}`,
+-      category: 'navigation',
+-      action: () => setRfTab(t.key),
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
++      category: 'navigation' as const,
++      action: () => setRoom(id),
+     })),
+     { lensId: 'telecommunications' },
+   );
+-
+   return (
+     <LensShell lensId="telecommunications" asMain={false}>
+-
+-      <DepthBadge lensId="telecommunications" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="telecommunications"
+-        crumb="Telecommunications"
+-        subtitle="RF network planning, spectrum allocation, outage and SLA tracking, and NOC ops"
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="telecommunications" data={realtimeData || {}} compact />
+-          </>
+-        }
+-        cta={{ label: 'Add a site', icon: Radio, onClick: () => { setRfTab('sites'); document.getElementById('telecom-planner')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, title: 'Open the site planner' }}
+-      >
+-        {/* Live stat strip — real towerList/spectrumList/outageList counts */}
+-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
+-            <div className="flex items-center gap-2 mb-1">
+-              <Antenna className="w-4 h-4 text-violet-400" />
+-            </div>
+-            <p className="text-2xl font-bold text-violet-400">
+-              {overview ? overview.activeTowers : '—'}
+-              {overview ? <span className="text-sm text-zinc-400"> / {overview.towers}</span> : null}
+-            </p>
+-            <p className="text-xs text-gray-400">Active sites</p>
+-          </div>
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
+-            <div className="flex items-center gap-2 mb-1">
+-              <Wifi className="w-4 h-4 text-cyan-400" />
+-            </div>
+-            <p className="text-2xl font-bold text-cyan-400">{overview ? overview.spectrumMhz : '—'}</p>
+-            <p className="text-xs text-gray-400">MHz allocated</p>
+-          </div>
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
+-            <div className="flex items-center gap-2 mb-1">
+-              <Signal className="w-4 h-4 text-green-400" />
+-            </div>
+-            <p className="text-2xl font-bold text-green-400">
+-              {overview ? overview.towers - overview.openOutages : '—'}
+-            </p>
+-            <p className="text-xs text-gray-400">Sites w/o open incident</p>
+-          </div>
+-          <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
+-            <div className="flex items-center gap-2 mb-1">
+-              <AlertTriangle className="w-4 h-4 text-red-400" />
+-            </div>
+-            <p className="text-2xl font-bold text-red-400">{overview ? overview.openOutages : '—'}</p>
+-            <p className="text-xs text-gray-400">Open outages</p>
+-          </div>
+-        </div>
+-        {overviewError && (
+-          <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/5 px-3 py-2 text-xs text-red-300">
+-            Couldn&apos;t load live counts: {overviewError}
+-          </div>
+-        )}
+-
+-        <section id="telecom-planner" className="min-w-0 scroll-mt-6 overflow-x-auto [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-violet-300 [&_input:focus-visible]:outline [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-violet-300 [&_select:focus-visible]:outline [&_select:focus-visible]:outline-2 [&_select:focus-visible]:outline-violet-300">
+-          <RFPlanner tab={rfTab} onTabChange={setRfTab} onDataChanged={loadOverview} />
+-        </section>
+-
+-        <PipingProvider>
+-          <section className="mt-6 max-w-7xl mx-auto px-4">
+-            <TelecommunicationsActionPanel />
+-          </section>
+-        </PipingProvider>
+-
+-        <section className="mt-6 rounded-2xl border border-white/10 bg-[#111] p-4">
+-          <TelcoRepos />
+-        </section>
+-
+-        <RealtimeDataPanel domain="telecommunications" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-      </NorthStarFrame>
++      <CrossLensRecentsPanel lensId="telecommunications" hideWhenEmpty />
++      <CoverageHillsBoard room={room} onRoomChange={setRoom} />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/telecommunications/CoverageHillsBoard.tsx b/concord-frontend/components/telecommunications/CoverageHillsBoard.tsx
+new file mode 100644
+index 0000000000..0b4ee3f78b
+--- /dev/null
++++ b/concord-frontend/components/telecommunications/CoverageHillsBoard.tsx
+@@ -0,0 +1,1358 @@
++'use client';
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  AlertTriangle, Antenna, Download, Gauge, MapPin, Plus, Radio, Search,
++  Signal, Trash2, Upload, Waves, X, Zap,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['coverage', 'Coverage'], ['towers', 'Towers'], ['capacity', 'Capacity'],
++  ['signal', 'Signal'], ['spectrum', 'Spectrum'], ['topology', 'Topology'],
++  ['outages', 'Outages'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const BLUE = '#1d4ed8';
++const panel = 'rounded-2xl border border-[#d8ddcf] bg-[#fbfcf7]/95 p-4 shadow-[0_14px_40px_rgba(74,90,60,0.14)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-[#c9d2bd] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#c9d2bd] bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-[#eef3e4] disabled:opacity-50';
++const muted = 'text-sm text-zinc-600';
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'telecommunications', action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false)) {
++    throw new Error(payload?.error || res.data?.error || res.data?.message || `${action} failed`);
++  }
++  return payload;
++}
++function cleanError(message: string): string {
++  return message.replace(/https?:\/\/\S+/g, 'the service').slice(0, 300);
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-900">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#c9d2bd] bg-[#f3f6ec] px-3 py-3 text-sm text-zinc-600">{children}</p>;
++}
++function Primary({ children, onClick, disabled }: {
++  children: ReactNode; onClick: () => void; disabled?: boolean;
++}) {
++  return (
++    <button type="button" disabled={disabled} onClick={onClick}
++      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-50">
++      {children}
++    </button>
++  );
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-800">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++function statusWord(status: string): { label: string; cls: string } {
++  switch (status) {
++    case 'active': return { label: 'Active', cls: 'text-emerald-700' };
++    case 'planned': return { label: 'Planned', cls: 'text-zinc-500' };
++    case 'maintenance': return { label: 'Maintenance', cls: 'text-amber-700' };
++    case 'decommissioned': return { label: 'Decommissioned', cls: 'text-zinc-400' };
++    case 'open': return { label: 'Open', cls: 'text-red-700' };
++    case 'resolved': return { label: 'Resolved', cls: 'text-emerald-700' };
++    default: return { label: status, cls: 'text-zinc-600' };
++  }
++}
++function StatusWord({ status }: { status: string }) {
++  const w = statusWord(status);
++  return <span className={`font-medium ${w.cls}`}>{w.label}</span>;
++}
++
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++  selected: Rec | null; onSelect: (id: string) => void;
++}
++
++export default function CoverageHillsBoard({ room, onRoomChange }: {
++  room: Room; onRoomChange: (room: Room) => void;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [selectedId, setSelectedId] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('hills-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError(cleanError((e as Error).message));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#eef2e4] p-4 text-zinc-900">
++        {error ? (
++          <div className={panel}>
++            <p className="font-medium">Coverage Hills could not load — no towers or rings are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Loading Coverage Hills…</p>}
++      </div>
++    );
++  }
++
++  const selected = board.towers.find((t: Rec) => t.id === selectedId)
++    || board.towers.find((t: Rec) => t.status === 'active')
++    || board.towers[0] || null;
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = {
++    board, busy, act, goRoom: handleRoom, selected,
++    onSelect: setSelectedId,
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#eef2e4] p-3 text-zinc-900 sm:p-4">
++      <nav aria-label="Telecom rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-blue-700 bg-blue-700 text-white' : 'border-[#c9d2bd] bg-white/80 text-zinc-700 hover:bg-white'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'outages' && counts.openOutages ? ` · ${counts.openOutages} open` : ''}
++          </button>
++        ))}
++      </nav>
++      <p className="mt-3 flex flex-wrap items-start gap-2 rounded-2xl border border-[#d8ddcf] bg-[#fbfcf7]/95 px-4 py-3 text-sm">
++        <Antenna className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden />
++        <span className="min-w-0 flex-1"><strong>Coverage Hills.</strong> A coverage ring appears
++          only from a saved tower and model — predicted coverage is labelled predicted,
++          measured is labelled measured.</span>
++        <span className="text-zinc-600">Predicted coverage is a model, not a guarantee —
++          validate with drive-test measurements.</span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#e3ecfb] px-4 py-3 text-sm text-blue-950">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'coverage' ? <CoverageRoom {...props} /> : null}
++        {room === 'towers' ? <TowersRoom {...props} /> : null}
++        {room === 'capacity' ? <CapacityRoom {...props} /> : null}
++        {room === 'signal' ? <SignalRoom {...props} /> : null}
++        {room === 'spectrum' ? <SpectrumRoom {...props} /> : null}
++        {room === 'topology' ? <TopologyRoom {...props} /> : null}
++        {room === 'outages' ? <OutagesRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.towers} tower(s) = {counts.active} Active + {counts.planned} Planned +{' '}
++          {counts.maintenance} Maintenance + {counts.decommissioned} Decommissioned ·{' '}
++          {counts.faultTowers} fault tower(s) (open outage site matches) ·{' '}
++          {counts.predictedCells} predicted ring(s), {counts.predictedCoverageKm2} km² summed
++          (overlaps double-count) · {counts.driveTests} measured drive-test point(s) ·{' '}
++          {counts.spectrumAllocations} spectrum allocation(s), {counts.spectrumMhz} MHz ·{' '}
++          {counts.openOutages} outage(s) open, {counts.resolvedOutages} resolved.
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/atlas">Atlas places</Link> counted
++          transfer (tower site sends with predicted-range provenance, deduped by name and
++          coordinates) · <Link className="underline" href="/lenses/observe">Observe outages</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files measurements</Link> ·{' '}
++          <Link className="underline" href="/lenses/accounting">Accounting cost per line</Link> —
++          Observe/Files/Accounting link-only (not counted) as transfers. Export downloads saved
++          planning records; predicted rings recompute from towers and the stated model, never
++          exported as fact.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Older Telecom panels (RF planner tabs, action panel, telco repos list) are unmounted,
++          not deleted; every macro they called is wired in these rooms except the external repos
++          catalogue, which stays a link-out. The legacy coverageMap calculator is superseded by
++          the propagation model and this board aggregate. Terrain drawing is schematic and
++          illustrative; rings and measured points are positioned by recorded coordinates.
++        </p>
++        <ExportImport act={act} busy={busy} />
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('hills-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-telecom-coverage-hills.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export hills JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import hills JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import hills export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('hills-import', { data }, 'Import complete.');
++            } catch {
++              await act('hills-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </div>
++  );
++}
++
++function HillsMap({ board, selected, onSelect, interference }: {
++  board: Rec; selected: Rec | null; onSelect: (id: string) => void; interference: Rec | null;
++}) {
++  const cells: Rec[] = board.cells || [];
++  const measured: Rec[] = board.measured || [];
++  const W = 760, H = 520, PAD = 46;
++  if (!cells.length && !measured.length) {
++    return (
++      <div>
++        <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-xl bg-[#dfe8cf]" role="img"
++          aria-label="Schematic hills with no coverage rings yet">
++          <path d="M0 380 Q 160 260 330 340 T 760 300 V520 H0 Z" fill="#b9cfa0" />
++          <path d="M0 440 Q 220 350 430 420 T 760 400 V520 H0 Z" fill="#9dbb82" />
++          <path d="M520 0 Q 470 160 560 300 Q 640 420 600 520" fill="none" stroke="#8fc3e8" strokeWidth="16" opacity="0.7" />
++          <text x={W / 2} y={H / 2} textAnchor="middle" fill="#3f5233" fontSize="17">
++            No coverage rings yet — save a tower and the model draws its predicted ring.
++          </text>
++        </svg>
++        <p className={`mt-1 ${muted}`}>Schematic terrain, illustrative only. No ring is drawn
++          without a saved tower and the stated model.</p>
++      </div>
++    );
++  }
++  const pts = [
++    ...cells.map((c) => ({ lat: c.lat, lon: c.lon, rLat: c.effectiveRangeKm / 111, rLon: c.effectiveRangeKm / 85 })),
++    ...measured.map((m) => ({ lat: m.lat, lon: m.lon, rLat: 0, rLon: 0 })),
++  ];
++  const minLat = Math.min(...pts.map((p) => p.lat - p.rLat));
++  const maxLat = Math.max(...pts.map((p) => p.lat + p.rLat));
++  const minLon = Math.min(...pts.map((p) => p.lon - p.rLon));
++  const maxLon = Math.max(...pts.map((p) => p.lon + p.rLon));
++  const spanLat = Math.max(0.02, maxLat - minLat);
++  const spanLon = Math.max(0.02, maxLon - minLon);
++  const x = (lon: number) => PAD + ((lon - minLon) / spanLon) * (W - PAD * 2);
++  const y = (lat: number) => H - PAD - ((lat - minLat) / spanLat) * (H - PAD * 2);
++  const rx = (km: number) => (km / 85 / spanLon) * (W - PAD * 2);
++  const ry = (km: number) => (km / 111 / spanLat) * (H - PAD * 2);
++  // Fill encodes recorded tower status, not a signal level: at the solved
++  // range the edge RSRP is sensitivity+fade by construction, so colouring
++  // by edge quality would paint every ring the same "fair".
++  const fillFor = (c: Rec) => c.status === 'planned' ? 'rgba(148,163,184,0.38)'
++    : c.status === 'maintenance' ? 'rgba(217,164,65,0.42)'
++    : 'rgba(74,160,80,0.42)';
++  const faultNames = new Set((board.outages || [])
++    .filter((o: Rec) => o.status === 'open').map((o: Rec) => String(o.site).toLowerCase()));
++  const overlapPairs: Rec[] = (interference?.conflicts || []).filter((p: Rec) => p.overlapKm2 > 0);
++  const cellByName = new Map(cells.map((c) => [c.name, c]));
++  return (
++    <div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-xl bg-[#dfe8cf]" role="img"
++        aria-label={`Schematic hills map with ${cells.length} predicted coverage rings and ${measured.length} measured drive-test points`}>
++        <defs>
++          <pattern id="predicted-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
++            <rect width="9" height="9" fill="transparent" />
++            <line x1="0" y1="0" x2="0" y2="9" stroke="rgba(255,255,255,0.55)" strokeWidth="2.4" />
++          </pattern>
++        </defs>
++        <path d="M0 360 Q 170 240 340 330 T 760 280 V520 H0 Z" fill="#b9cfa0" />
++        <path d="M0 430 Q 230 340 440 415 T 760 390 V520 H0 Z" fill="#9dbb82" />
++        <path d="M0 250 Q 200 150 420 220 T 760 170 V0 H0 Z" fill="#cddcb4" opacity="0.8" />
++        <path d="M540 0 Q 490 160 575 300 Q 650 420 615 520" fill="none" stroke="#8fc3e8" strokeWidth="15" opacity="0.65" />
++        {[70, 130, 195, 265].map((dy) => (
++          <path key={dy} d={`M-20 ${dy + 120} Q 180 ${dy + 40} 380 ${dy + 110} T 780 ${dy + 60}`}
++            fill="none" stroke="rgba(90,115,70,0.28)" strokeWidth="1.4" strokeDasharray="1 0" />
++        ))}
++        {[0, 1, 2, 3].map((i) => (
++          <ellipse key={i} cx={140 + i * 170} cy={120 + (i % 2) * 230} rx={120 - i * 14} ry={46 - i * 5}
++            fill="none" stroke="rgba(90,115,70,0.22)" strokeWidth="1.3" />
++        ))}
++        {cells.map((c) => (
++          <g key={c.id}>
++            <ellipse cx={x(c.lon)} cy={y(c.lat)} rx={Math.max(14, rx(c.effectiveRangeKm))}
++              ry={Math.max(10, ry(c.effectiveRangeKm))} fill={fillFor(c)} />
++            <ellipse cx={x(c.lon)} cy={y(c.lat)} rx={Math.max(14, rx(c.effectiveRangeKm))}
++              ry={Math.max(10, ry(c.effectiveRangeKm))} fill="url(#predicted-hatch)"
++              stroke={selected && c.id === selected.id ? BLUE : 'rgba(63,82,51,0.55)'}
++              strokeWidth={selected && c.id === selected.id ? 3 : 1.2}
++              strokeDasharray={selected && c.id === selected.id ? '7 5' : undefined} />
++            {[0.34, 0.58, 0.8].map((f) => (
++              <ellipse key={f} cx={x(c.lon)} cy={y(c.lat)}
++                rx={Math.max(7, rx(c.effectiveRangeKm) * f)}
++                ry={Math.max(5, ry(c.effectiveRangeKm) * f)} fill="none"
++                stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
++            ))}
++          </g>
++        ))}
++        {overlapPairs.map((p, i) => {
++          const a = cellByName.get(p.towerA); const b = cellByName.get(p.towerB);
++          if (!a || !b) return null;
++          return (
++            <g key={i}>
++              <line x1={x(a.lon)} y1={y(a.lat)} x2={x(b.lon)} y2={y(b.lat)}
++                stroke="#7c3aed" strokeWidth="2.4" strokeDasharray="3 5" />
++              <text x={(x(a.lon) + x(b.lon)) / 2} y={(y(a.lat) + y(b.lat)) / 2 - 8}
++                textAnchor="middle" fill="#5b21b6" fontSize="12" fontWeight="600">
++                Interference overlap zone
++              </text>
++            </g>
++          );
++        })}
++        {measured.map((m) => (
++          <circle key={m.id} cx={x(m.lon)} cy={y(m.lat)} r="5.5" fill="#14532d"
++            stroke="#ffffff" strokeWidth="1.6" />
++        ))}
++        {cells.map((c, ci) => {
++          const fault = faultNames.has(String(c.name).toLowerCase());
++          const labelDy = ci % 2 === 0 ? 30 : -26;
++          return (
++            <g key={`t-${c.id}`} onClick={() => onSelect(c.id)} style={{ cursor: 'pointer' }}>
++              <path d={`M ${x(c.lon) - 8} ${y(c.lat) + 12} L ${x(c.lon)} ${y(c.lat) - 16} L ${x(c.lon) + 8} ${y(c.lat) + 12} M ${x(c.lon) - 5} ${y(c.lat) + 2} H ${x(c.lon) + 5}`}
++                fill="none" stroke={fault ? '#b45309' : '#334155'} strokeWidth="2.2" />
++              {fault ? (
++                <text x={x(c.lon) + 12} y={y(c.lat) - 10} fill="#b45309" fontSize="12" fontWeight="700">
++                  Fault
++                </text>
++              ) : null}
++              <text x={x(c.lon)} y={y(c.lat) + labelDy} textAnchor="middle" fill="#26351f"
++                fontSize="12.5" fontWeight="600" stroke="rgba(251,252,247,0.9)" strokeWidth="3.5" paintOrder="stroke">{c.name}</text>
++              <text x={x(c.lon)} y={y(c.lat) + labelDy + (labelDy > 0 ? 15 : -14)} textAnchor="middle" fill="#43543a" fontSize="11" stroke="rgba(251,252,247,0.9)" strokeWidth="3" paintOrder="stroke">
++                predicted {c.effectiveRangeKm} km · {c.status}
++              </text>
++            </g>
++          );
++        })}
++        <g fontSize="11.5" fill="#26351f">
++          <rect x={W - 196} y={H - 118} width="182" height="104" rx="10" fill="rgba(251,252,247,0.92)" />
++          <text x={W - 182} y={H - 96} fontWeight="700">Predicted ring by status</text>
++          <rect x={W - 182} y={H - 88} width="18" height="9" fill="rgba(74,160,80,0.65)" />
++          <text x={W - 158} y={H - 80}>Active</text>
++          <rect x={W - 182} y={H - 72} width="18" height="9" fill="rgba(148,163,184,0.6)" />
++          <text x={W - 158} y={H - 64}>Planned</text>
++          <rect x={W - 182} y={H - 56} width="18" height="9" fill="rgba(217,164,65,0.7)" />
++          <text x={W - 158} y={H - 48}>Maintenance</text>
++          <text x={W - 182} y={H - 30}>Hatched predicted · dot measured</text>
++        </g>
++      </svg>
++      <p className={`mt-1 ${muted}`}>
++        Schematic terrain, illustrative only — rings and measured points are positioned by
++        recorded coordinates and scaled by predicted range. Selected ring outline is blue
++        dashed and is selection, not a signal level. Hatched fill is predicted; solid dark
++        dots are measured drive-test points.
++      </p>
++    </div>
++  );
++}
++
++function CoverageRoom({ board, busy, act, goRoom, selected, onSelect }: RoomProps) {
++  const [query, setQuery] = useState('');
++  const [model, setModel] = useState<Rec | null>(null);
++  const [interference, setInterference] = useState<Rec | null>(null);
++  const counts = board.counts;
++  const q = query.trim().toLowerCase();
++  const visible = board.towers.filter((t: Rec) => !q
++    || `${t.name} ${t.technology} ${t.status} ${t.terrain}`.toLowerCase().includes(q));
++  const selectedCell = selected
++    ? board.cells.find((c: Rec) => c.id === selected.id) : null;
++  const faultNames = new Set((board.outages || [])
++    .filter((o: Rec) => o.status === 'open').map((o: Rec) => String(o.site).toLowerCase()));
++  const nextStep = counts.openOutages
++    ? `${counts.openOutages} outage(s) open${counts.faultTowers ? `, ${counts.faultTowers} fault tower(s)` : ''} — check Outages, then re-run the model.`
++    : counts.towers === 0
++      ? 'Save a tower in Towers — a ring appears only from a saved tower and model.'
++      : counts.driveTests === 0
++        ? 'Predicted rings are unvalidated — import drive-test measurements in Signal.'
++        : 'Validate predicted against measured in Signal, then check interference overlap.';
++  return (
++    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
++      <div className="space-y-4">
++        <Section title="Towers"
++          sub={`${counts.towers} tower(s) · ${counts.active} Active · ${counts.planned} Planned · ${counts.faultTowers} Fault`}>
++          <div className="grid grid-cols-3 gap-2 text-center">
++            <div className="rounded-lg bg-emerald-50 px-2 py-2">
++              <p className="text-xl font-bold text-emerald-800">{counts.active}</p>
++              <p className="text-xs text-zinc-600">Active</p>
++            </div>
++            <div className="rounded-lg bg-zinc-100 px-2 py-2">
++              <p className="text-xl font-bold text-zinc-700">{counts.planned}</p>
++              <p className="text-xs text-zinc-600">Planned</p>
++            </div>
++            <div className="rounded-lg bg-amber-50 px-2 py-2">
++              <p className="text-xl font-bold text-amber-800">{counts.faultTowers}</p>
++              <p className="text-xs text-zinc-600">Fault</p>
++            </div>
++          </div>
++          <div className="mt-3">
++            <Lbl label="Filter towers">
++              <span className="relative block">
++                <Search className="pointer-events-none absolute left-2 top-3 h-4 w-4 text-zinc-400" aria-hidden />
++                <input aria-label="Filter towers" className={`${inputCls} pl-8`} placeholder="Search to narrow"
++                  value={query} onChange={(e) => setQuery(e.target.value)} />
++              </span>
++            </Lbl>
++          </div>
++          {board.towers.length === 0
++            ? <div className="mt-3"><Empty>No towers saved yet — coverage is not drawn from invented sites.</Empty></div>
++            : visible.length === 0
++              ? <div className="mt-3"><Empty>No towers match “{query}” — {board.towers.length} tower(s) on record; clear the filter.</Empty></div>
++              : (
++                <ul className="mt-3 space-y-1">
++                  {visible.map((t: Rec) => (
++                    <li key={t.id}>
++                      <button type="button" onClick={() => onSelect(t.id)}
++                        aria-current={selected && t.id === selected.id ? 'true' : undefined}
++                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selected && t.id === selected.id ? 'border-blue-600 bg-blue-50' : 'border-[#d8ddcf] bg-white hover:bg-[#f3f6ec]'}`}>
++                        <span className="flex items-baseline justify-between gap-2">
++                          <strong className="text-zinc-900">{t.name}</strong>
++                          <span className="text-xs text-zinc-500">{t.freqMhz} MHz</span>
++                        </span>
++                        <span className="block text-xs">
++                          <StatusWord status={t.status} />
++                          {faultNames.has(String(t.name).toLowerCase())
++                            ? <span className="font-medium text-amber-700"> · Fault — open outage</span> : null}
++                          <span className="text-zinc-500"> · {t.technology} · {t.heightM} m · {t.terrain}</span>
++                        </span>
++                      </button>
++                    </li>
++                  ))}
++                </ul>
++              )}
++          {q && visible.length ? <p className={`mt-2 ${muted}`}>Showing {visible.length} of {board.towers.length} tower(s).</p> : null}
++        </Section>
++        {selected ? (
++          <Section title={selected.name} sub="Selected tower — recorded site details.">
++            <dl className="space-y-1 text-sm">
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Status</dt>
++                <dd><StatusWord status={selected.status} />
++                  {faultNames.has(String(selected.name).toLowerCase()) ? ' · Fault' : ''}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Technology</dt><dd>{selected.technology}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Height</dt><dd>{selected.heightM} m</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Band</dt><dd>{selected.freqMhz} MHz</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Sectors</dt><dd>{selected.sectors}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Backhaul</dt><dd>{selected.backhaul}</dd></div>
++              <div className="flex justify-between gap-2"><dt className="text-zinc-500">Coordinates</dt>
++                <dd>{selected.lat}, {selected.lon}</dd></div>
++              {selectedCell ? (
++                <>
++                  <div className="flex justify-between gap-2"><dt className="text-zinc-500">Predicted range</dt>
++                    <dd>{selectedCell.effectiveRangeKm} km</dd></div>
++                  <div className="flex justify-between gap-2"><dt className="text-zinc-500">Predicted area</dt>
++                    <dd>{selectedCell.coverageKm2} km²</dd></div>
++                  <div className="flex justify-between gap-2"><dt className="text-zinc-500">Edge RSRP (predicted)</dt>
++                    <dd>{selectedCell.edgeRsrpDbm} dBm · {selectedCell.edgeQuality}</dd></div>
++                </>
++              ) : <p className={muted}>No predicted ring — decommissioned towers do not transmit.</p>}
++            </dl>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <button type="button" className={btnCls} onClick={() => goRoom('towers')}>View tower</button>
++              <button type="button" disabled={busy} className={btnCls}
++                aria-label={`Send site to Atlas ${selected.name}`}
++                onClick={() => void act('tower-to-atlas', { id: selected.id },
++                  'Tower site sent to Atlas with provenance.')}>
++                <MapPin className="h-4 w-4" aria-hidden /> Send site to Atlas
++              </button>
++            </div>
++          </Section>
++        ) : null}
++      </div>
++
++      <div className="min-w-0 space-y-4">
++        <Section title="Coverage hills"
++          sub={`${counts.predictedCells} predicted ring(s) · ${counts.driveTests} measured point(s) · COST-231 Hata, rx ${board.assumptions.rxSensitivityDbm} dBm, fade margin ${board.assumptions.fadeMarginDb} dB`}>
++          <HillsMap board={board} selected={selected} onSelect={onSelect} interference={interference} />
++          {model ? (
++            <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++              <p><strong>{model.model}</strong> · {model.cells.length} predicted cell(s) ·{' '}
++                {model.totalCoverageKm2} km² summed (overlaps double-count).</p>
++              <p className="mt-1 text-xs text-zinc-600">{model.basis}</p>
++              <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
++                {model.cells.map((c: Rec) => (
++                  <li key={c.id}>{c.name}: predicted {c.effectiveRangeKm} km · {c.coverageKm2} km² ·
++                    edge {c.edgeRsrpDbm} dBm ({c.edgeQuality}) · EIRP {c.eirpDbm} dBm ·
++                    budget {c.linkBudgetDb} dB</li>
++                ))}
++              </ul>
++            </div>
++          ) : null}
++          {interference ? (
++            <div className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm">
++              <p>{interference.overlappingPairs} overlapping pair(s) of {interference.pairsAnalyzed} analysed ·{' '}
++                {interference.coChannelConflicts} co-channel conflict(s)
++                {interference.worstCiDb != null ? ` · worst C/I estimate ${interference.worstCiDb} dB` : ''}.</p>
++              <p className="mt-1">{interference.recommendation}</p>
++              <p className="mt-1 text-xs text-zinc-600">{interference.basis}</p>
++              <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
++                {interference.conflicts.map((p: Rec, i: number) => (
++                  <li key={i}>{p.towerA} ↔ {p.towerB}: {p.separationKm} km apart · overlap {p.overlapKm2} km²
++                    ({p.overlapPercent}%) · {p.coChannel ? 'co-channel' : `${p.freqGapMhz} MHz gap`} ·
++                    C/I estimate {p.ciDb} dB · {p.severity}</li>
++                ))}
++              </ul>
++            </div>
++          ) : null}
++        </Section>
++        <div className={`${panel} flex flex-wrap items-center gap-3`}>
++          <Radio className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden />
++          <p className="min-w-0 flex-1 text-sm"><strong>Next step.</strong>{' '}
++            <span className="text-zinc-700">{nextStep}</span></p>
++          <button type="button" disabled={busy || counts.towers < 2} className={btnCls}
++            onClick={async () => {
++              const r = await act('interferenceAnalysis', {},
++                'Interference analysed over predicted ranges — C/I is a crude estimate.');
++              if (r) setInterference(r);
++            }}>
++            <Waves className="h-4 w-4" aria-hidden /> Analyse interference
++          </button>
++          <Primary disabled={busy || counts.towers === 0} onClick={async () => {
++            const r = await act('propagationModel', {},
++              'Coverage model run — rings are predicted, not measured.');
++            if (r) setModel(r);
++          }}>Run coverage model</Primary>
++        </div>
++      </div>
++
++      <div className="space-y-4">
++        <Section title="Capacity"
++          sub={`${counts.spectrumMhz} MHz allocated across ${counts.spectrumAllocations} band(s)`}>
++          {board.spectrum.length === 0
++            ? <Empty>No spectrum allocated — capacity figures need recorded bands and stated traffic inputs in Capacity.</Empty>
++            : (
++              <>
++                <div className="flex h-4 overflow-hidden rounded" aria-hidden>
++                  {board.spectrum.map((a: Rec, i: number) => (
++                    <span key={a.id} title={`${a.band} ${a.widthMhz} MHz`}
++                      style={{
++                        width: `${counts.spectrumMhz ? (a.widthMhz / counts.spectrumMhz) * 100 : 0}%`,
++                        background: ['#4a9e57', '#7fb069', '#a3be5a', '#5b8e7d'][i % 4],
++                      }} />
++                  ))}
++                </div>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {board.spectrum.map((a: Rec) => (
++                    <li key={a.id}>{a.band} · {a.startMhz}–{a.endMhz} MHz · {a.widthMhz} MHz · {a.technology}</li>
++                  ))}
++                </ul>
++              </>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('capacity')}>Capacity room</button>
++        </Section>
++        <Section title="Signal quality"
++          sub={counts.driveTests
++            ? `Measured · ${counts.driveTests} drive-test point(s) on record`
++            : 'No measured drive-test points yet'}>
++          {counts.driveTests === 0
++            ? <Empty>Predicted rings are unvalidated until measured points are imported in Signal. No MOS or SNR is shown without stated inputs.</Empty>
++            : (
++              <ul className="space-y-1 text-sm">
++                {board.measured.slice(0, 4).map((m: Rec) => (
++                  <li key={m.id}>Measured {m.measuredRsrpDbm} dBm
++                    {m.measuredSinrDb != null ? ` · SINR ${m.measuredSinrDb} dB` : ''}
++                    <span className="block text-xs text-zinc-500">
++                      {m.lat}, {m.lon} · imported {new Date(m.importedAt).toLocaleDateString()}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('signal')}>Signal room</button>
++        </Section>
++        <Section title="Spectrum allocation">
++          {board.spectrum.length === 0
++            ? <Empty>No bands allocated yet.</Empty>
++            : (
++              <div className="flex flex-wrap gap-1.5">
++                {board.spectrum.map((a: Rec) => (
++                  <span key={a.id} className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-medium text-white">
++                    {a.startMhz} MHz · {a.widthMhz} MHz
++                  </span>
++                ))}
++              </div>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('spectrum')}>Spectrum room</button>
++        </Section>
++        <Section title="Topology"
++          sub="Towers → backhaul aggregation → core, from recorded backhaul types.">
++          {board.towers.length === 0
++            ? <Empty>No towers to connect.</Empty>
++            : (
++              <ul className="space-y-1 text-sm">
++                {[...new Set(board.towers.map((t: Rec) => t.backhaul))].map((bh: Rec) => (
++                  <li key={bh}>{board.towers.filter((t: Rec) => t.backhaul === bh).length} tower(s)
++                    → {bh} aggregation → Core / EPC</li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('topology')}>Topology room</button>
++        </Section>
++        <Section title="Outages & SLA"
++          sub={`${counts.openOutages} open · ${counts.resolvedOutages} resolved`}>
++          {board.outages.length === 0
++            ? <Empty>No outages recorded. Availability below is recorded-outage arithmetic, not probe uptime.</Empty>
++            : (
++              <ul className="space-y-1.5 text-sm">
++                {board.outages.slice(0, 4).map((o: Rec) => (
++                  <li key={o.id}>
++                    <AlertTriangle className="mr-1 inline h-4 w-4 text-amber-700" aria-hidden />
++                    {o.site} — {o.cause} <StatusWord status={o.status} />
++                    <span className="block text-xs text-zinc-500">
++                      {o.severity} · {o.affectedSubscribers} subscriber(s) affected ·
++                      started {new Date(o.startedAt).toLocaleString()}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <p className="mt-2 text-sm">
++            SLA {board.sla.slaMet ? 'on track' : 'breached'} — {board.sla.availabilityPercent}%
++            recorded availability over {board.sla.windowDays} days vs {board.sla.slaTargetPercent}% target
++            {board.sla.openDowntimeHours ? ` · ${board.sla.openDowntimeHours} h still accruing` : ''}.
++          </p>
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('outages')}>Outages room</button>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function TowersRoom({ board, busy, act, selected, onSelect }: RoomProps) {
++  const blank = {
++    name: '', lat: '', lon: '', heightM: '40', powerWatts: '40', gainDbi: '16',
++    freqMhz: '1800', technology: '5G', terrain: 'suburban', status: 'active',
++    backhaul: 'fiber', sectors: '3',
++  };
++  const [form, setForm] = useState(blank);
++  const [editingId, setEditingId] = useState('');
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Saved towers"
++        sub={`${counts.towers} tower(s) = ${counts.active} Active + ${counts.planned} Planned + ${counts.maintenance} Maintenance + ${counts.decommissioned} Decommissioned · ${counts.faultTowers} fault (open outage site matches)`}>
++        {board.towers.length === 0
++          ? <Empty>No towers saved. A predicted ring appears only after a tower is saved with real coordinates.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {board.towers.map((t: Rec) => {
++                const cell = board.cells.find((c: Rec) => c.id === t.id);
++                return (
++                  <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8ddcf] bg-white px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <Antenna className="mr-1 inline h-4 w-4 text-emerald-700" aria-hidden />
++                      <strong className="text-zinc-900">{t.name}</strong>{' '}
++                      <StatusWord status={t.status} />
++                      <span className="block text-xs text-zinc-500">
++                        {t.lat}, {t.lon} · {t.technology} {t.freqMhz} MHz · {t.heightM} m ·
++                        {' '}{t.powerWatts} W · gain {t.gainDbi} dBi · {t.terrain} · {t.backhaul} ·
++                        {' '}{t.sectors} sector(s)
++                        {cell ? ` · predicted ${cell.effectiveRangeKm} km (${cell.coverageKm2} km²)` : ' · no predicted ring'}
++                      </span>
++                    </span>
++                    <button type="button" className={btnCls} aria-label={`Select tower ${t.name}`}
++                      onClick={() => onSelect(t.id)}>Select</button>
++                    <button type="button" className={btnCls} aria-label={`Edit tower ${t.name}`}
++                      onClick={() => {
++                        setEditingId(t.id);
++                        setForm({
++                          name: t.name, lat: String(t.lat), lon: String(t.lon),
++                          heightM: String(t.heightM), powerWatts: String(t.powerWatts),
++                          gainDbi: String(t.gainDbi), freqMhz: String(t.freqMhz),
++                          technology: t.technology, terrain: t.terrain, status: t.status,
++                          backhaul: t.backhaul, sectors: String(t.sectors),
++                        });
++                      }}>Edit</button>
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Send site to Atlas ${t.name}`}
++                      onClick={() => void act('tower-to-atlas', { id: t.id },
++                        'Tower site sent to Atlas with provenance.')}>
++                      <MapPin className="h-4 w-4" aria-hidden /> Atlas
++                    </button>
++                    <ArmDelete label={`Delete tower ${t.name}`}
++                      consequence={`Delete tower “${t.name}”? Its predicted ring goes with it; outages and measurements stay.`}
++                      disabled={busy}
++                      onConfirm={() => void act('towerDelete', { id: t.id }, 'Tower deleted.')} />
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++        {selected ? <p className={`mt-2 ${muted}`}>Selected: {selected.name} — its ring outline on Coverage is selection, not a signal level.</p> : null}
++      </Section>
++      <Section title={editingId ? 'Edit tower' : 'Save a tower'}
++        sub="Coordinates are the recorded site position. Height, power, gain, frequency and terrain feed the stated COST-231 Hata prediction — defaults are assumptions, shown in the form.">
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Tower name"><input aria-label="Tower name" className={inputCls} placeholder="e.g. Hilltop" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++          <Lbl label="Technology">
++            <select aria-label="Tower technology" className={inputCls} value={form.technology} onChange={(e) => set('technology', e.target.value)}>
++              {['5G', '4G', '3G', '2G'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Latitude"><input aria-label="Tower latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.70" value={form.lat} onChange={(e) => set('lat', e.target.value)} /></Lbl>
++          <Lbl label="Longitude"><input aria-label="Tower longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.93" value={form.lon} onChange={(e) => set('lon', e.target.value)} /></Lbl>
++          <Lbl label="Height (m)"><input aria-label="Tower height" type="number" min={5} className={inputCls} value={form.heightM} onChange={(e) => set('heightM', e.target.value)} /></Lbl>
++          <Lbl label="Power (W)"><input aria-label="Tower power" type="number" step="any" min={0} className={inputCls} value={form.powerWatts} onChange={(e) => set('powerWatts', e.target.value)} /></Lbl>
++          <Lbl label="Antenna gain (dBi)"><input aria-label="Tower gain" type="number" step="any" className={inputCls} value={form.gainDbi} onChange={(e) => set('gainDbi', e.target.value)} /></Lbl>
++          <Lbl label="Frequency (MHz)"><input aria-label="Tower frequency" type="number" min={150} className={inputCls} value={form.freqMhz} onChange={(e) => set('freqMhz', e.target.value)} /></Lbl>
++          <Lbl label="Terrain">
++            <select aria-label="Tower terrain" className={inputCls} value={form.terrain} onChange={(e) => set('terrain', e.target.value)}>
++              {['urban', 'suburban', 'rural', 'water'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Status">
++            <select aria-label="Tower status" className={inputCls} value={form.status} onChange={(e) => set('status', e.target.value)}>
++              {['active', 'planned', 'maintenance', 'decommissioned'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Backhaul">
++            <select aria-label="Tower backhaul" className={inputCls} value={form.backhaul} onChange={(e) => set('backhaul', e.target.value)}>
++              {['fiber', 'microwave', 'satellite'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Sectors"><input aria-label="Tower sectors" type="number" min={1} max={6} className={inputCls} value={form.sectors} onChange={(e) => set('sectors', e.target.value)} /></Lbl>
++        </div>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <Primary disabled={busy || form.lat === '' || form.lon === ''} onClick={async () => {
++            const r = await act('towerSave', {
++              ...(editingId ? { id: editingId } : {}),
++              name: form.name.trim() || undefined,
++              lat: Number(form.lat), lon: Number(form.lon),
++              heightM: Number(form.heightM), powerWatts: Number(form.powerWatts),
++              gainDbi: Number(form.gainDbi), freqMhz: Number(form.freqMhz),
++              technology: form.technology, terrain: form.terrain, status: form.status,
++              backhaul: form.backhaul, sectors: Number(form.sectors),
++            }, editingId ? 'Tower updated — predicted ring recomputed from the saved record.'
++              : 'Tower saved — its predicted ring is drawn from this record and the stated model.');
++            if (r) { setForm(blank); setEditingId(''); if (r.tower?.id && r.tower.status === 'active') onSelect(r.tower.id); }
++          }}><Plus className="h-4 w-4" aria-hidden /> {editingId ? 'Save tower changes' : 'Save tower'}</Primary>
++          {editingId ? (
++            <button type="button" className={btnCls} onClick={() => { setEditingId(''); setForm(blank); }}>
++              Cancel edit
++            </button>
++          ) : null}
++        </div>
++      </Section>
++    </div>
++  );
++}
++
++function CapacityRoom({ board, busy, act }: RoomProps) {
++  const [cap, setCap] = useState({ bandwidthGbps: '', utilizationPercent: '', activeUsers: '' });
++  const [capResult, setCapResult] = useState<Rec | null>(null);
++  const [proj, setProj] = useState({
++    bandwidthGbps: '', currentSubscribers: '', monthlyGrowthPercent: '',
++    months: '24', mbpsPerSubscriber: '1.5', targetUtilizationPercent: '80',
++  });
++  const [projResult, setProjResult] = useState<Rec | null>(null);
++  const [cost, setCost] = useState({ infrastructureCost: '', monthlyOpsCost: '', subscribers: '', arpu: '' });
++  const [costResult, setCostResult] = useState<Rec | null>(null);
++  const counts = board.counts;
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Network capacity"
++          sub={`Stated inputs only — missing readings stay unavailable, never canned. Allocated spectrum on record: ${counts.spectrumMhz} MHz across ${counts.spectrumAllocations} band(s).`}>
++          <div className="grid gap-2 sm:grid-cols-3">
++            <Lbl label="Bandwidth (Gbps)"><input aria-label="Capacity bandwidth" type="number" step="any" className={inputCls} placeholder="e.g. 10" value={cap.bandwidthGbps} onChange={(e) => setCap((f) => ({ ...f, bandwidthGbps: e.target.value }))} /></Lbl>
++            <Lbl label="Utilisation %"><input aria-label="Capacity utilisation" type="number" step="any" className={inputCls} placeholder="e.g. 60" value={cap.utilizationPercent} onChange={(e) => setCap((f) => ({ ...f, utilizationPercent: e.target.value }))} /></Lbl>
++            <Lbl label="Active users"><input aria-label="Capacity active users" type="number" className={inputCls} placeholder="e.g. 4000" value={cap.activeUsers} onChange={(e) => setCap((f) => ({ ...f, activeUsers: e.target.value }))} /></Lbl>
++          </div>
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('networkCapacity', {
++              bandwidthGbps: cap.bandwidthGbps === '' ? null : Number(cap.bandwidthGbps),
++              utilizationPercent: cap.utilizationPercent === '' ? null : Number(cap.utilizationPercent),
++              activeUsers: cap.activeUsers === '' ? null : Number(cap.activeUsers),
++            }, 'Capacity computed from stated inputs — used and available both shown.');
++            if (r) setCapResult(r);
++          }}><Gauge className="h-4 w-4" aria-hidden /> Compute capacity</Primary>
++          {capResult ? (
++            <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++              {capResult.reason === 'not_recorded' ? (
++                <p>Not recorded: {(capResult.unavailable || []).join(', ')} — no capacity figure
++                  is invented from missing inputs.</p>
++              ) : (
++                <p>{capResult.totalBandwidth} at {capResult.utilization} utilisation over{' '}
++                  {capResult.activeUsers} users · used {capResult.usedThroughput} ({capResult.usedPerUser}/user) ·
++                  available {capResult.availablePerUser}/user · headroom {capResult.headroom} ·
++                  status {capResult.status}. {capResult.upgrade}.</p>
++              )}
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Capacity projection"
++          sub="Subscriber-growth scenario from stated assumptions — a scenario, not a forecast.">
++          <div className="grid gap-2 sm:grid-cols-3">
++            <Lbl label="Bandwidth (Gbps)"><input aria-label="Projection bandwidth" type="number" step="any" className={inputCls} placeholder="e.g. 10" value={proj.bandwidthGbps} onChange={(e) => setProj((f) => ({ ...f, bandwidthGbps: e.target.value }))} /></Lbl>
++            <Lbl label="Subscribers now"><input aria-label="Projection subscribers" type="number" className={inputCls} placeholder="e.g. 4000" value={proj.currentSubscribers} onChange={(e) => setProj((f) => ({ ...f, currentSubscribers: e.target.value }))} /></Lbl>
++            <Lbl label="Growth %/month"><input aria-label="Projection growth" type="number" step="any" className={inputCls} placeholder="e.g. 3" value={proj.monthlyGrowthPercent} onChange={(e) => setProj((f) => ({ ...f, monthlyGrowthPercent: e.target.value }))} /></Lbl>
++            <Lbl label="Horizon (months)"><input aria-label="Projection months" type="number" min={1} max={120} className={inputCls} value={proj.months} onChange={(e) => setProj((f) => ({ ...f, months: e.target.value }))} /></Lbl>
++            <Lbl label="Busy-hour Mbps/sub"><input aria-label="Projection mbps per subscriber" type="number" step="any" className={inputCls} value={proj.mbpsPerSubscriber} onChange={(e) => setProj((f) => ({ ...f, mbpsPerSubscriber: e.target.value }))} /></Lbl>
++            <Lbl label="Target utilisation %"><input aria-label="Projection target utilisation" type="number" className={inputCls} value={proj.targetUtilizationPercent} onChange={(e) => setProj((f) => ({ ...f, targetUtilizationPercent: e.target.value }))} /></Lbl>
++          </div>
++          <button type="button" disabled={busy} className={`${btnCls} mt-3`} onClick={async () => {
++            const r = await act('capacityProjection', {
++              bandwidthGbps: proj.bandwidthGbps === '' ? null : Number(proj.bandwidthGbps),
++              currentSubscribers: proj.currentSubscribers === '' ? null : Number(proj.currentSubscribers),
++              monthlyGrowthPercent: proj.monthlyGrowthPercent === '' ? null : Number(proj.monthlyGrowthPercent),
++              months: Number(proj.months), mbpsPerSubscriber: Number(proj.mbpsPerSubscriber),
++              targetUtilizationPercent: Number(proj.targetUtilizationPercent),
++            }, 'Projection computed from stated assumptions.');
++            if (r) setProjResult(r);
++          }}><Zap className="h-4 w-4" aria-hidden /> Project capacity</button>
++          {projResult ? (
++            <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++              {projResult.reason === 'not_recorded' ? (
++                <p>Not recorded: {(projResult.unavailable || []).join(', ')} — no projection invented.</p>
++              ) : (
++                <>
++                  <p>{projResult.breachWarning} Recommended {projResult.recommendedBandwidthGbps} Gbps
++                    {projResult.additionalGbps ? ` (+${projResult.additionalGbps} Gbps)` : ''} to hold
++                    under {projResult.targetUtilizationPercent}% at month {projResult.horizonMonths}.</p>
++                  <p className="mt-1 flex h-16 items-end gap-0.5" aria-hidden>
++                    {(projResult.series || []).map((m: Rec) => (
++                      <span key={m.month} title={`month ${m.month}: ${m.utilizationPercent}%`}
++                        className="min-w-1 flex-1 rounded-t"
++                        style={{
++                          height: Math.max(3, Math.min(64, m.utilizationPercent * 0.64)),
++                          background: m.utilizationPercent >= projResult.targetUtilizationPercent ? '#b45309' : '#4a9e57',
++                        }} />
++                    ))}
++                  </p>
++                  <p className="text-xs text-zinc-600">
++                    Month 0: {projResult.series[0].subscribers} subscribers, {projResult.series[0].utilizationPercent}% ·
++                    month {projResult.horizonMonths}: {projResult.series[projResult.series.length - 1].subscribers} subscribers,{' '}
++                    {projResult.series[projResult.series.length - 1].utilizationPercent}%.
++                  </p>
++                  <p className="mt-1 text-xs text-zinc-600">{projResult.basis}</p>
++                </>
++              )}
++            </div>
++          ) : null}
++        </Section>
++      </div>
++      <Section title="Cost per line"
++        sub="Operator-stated money figures, record arithmetic only — no billing, buying, or payout. Infrastructure amortised over 60 months plus monthly operations, per subscriber.">
++        <div className="grid gap-2 sm:grid-cols-4">
++          <Lbl label="Infrastructure cost"><input aria-label="Cost infrastructure" type="number" step="any" className={inputCls} placeholder="e.g. 600000" value={cost.infrastructureCost} onChange={(e) => setCost((f) => ({ ...f, infrastructureCost: e.target.value }))} /></Lbl>
++          <Lbl label="Monthly ops cost"><input aria-label="Cost monthly ops" type="number" step="any" className={inputCls} placeholder="e.g. 20000" value={cost.monthlyOpsCost} onChange={(e) => setCost((f) => ({ ...f, monthlyOpsCost: e.target.value }))} /></Lbl>
++          <Lbl label="Subscribers"><input aria-label="Cost subscribers" type="number" className={inputCls} placeholder="e.g. 10000" value={cost.subscribers} onChange={(e) => setCost((f) => ({ ...f, subscribers: e.target.value }))} /></Lbl>
++          <Lbl label="ARPU / month"><input aria-label="Cost arpu" type="number" step="any" className={inputCls} placeholder="e.g. 45" value={cost.arpu} onChange={(e) => setCost((f) => ({ ...f, arpu: e.target.value }))} /></Lbl>
++        </div>
++        <button type="button" disabled={busy} className={`${btnCls} mt-3`} onClick={async () => {
++          const r = await act('costPerLine', {
++            infrastructureCost: cost.infrastructureCost === '' ? null : Number(cost.infrastructureCost),
++            monthlyOpsCost: cost.monthlyOpsCost === '' ? null : Number(cost.monthlyOpsCost),
++            subscribers: cost.subscribers === '' ? null : Number(cost.subscribers),
++            arpu: cost.arpu === '' ? null : Number(cost.arpu),
++          }, 'Cost per line computed on the stated basis.');
++          if (r) setCostResult(r);
++        }}>Compute cost per line</button>
++        {costResult ? (
++          <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++            {costResult.reason === 'not_recorded' ? (
++              <p>Not recorded: {(costResult.unavailable || []).join(', ')} — margin and breakeven
++                stay unknown, never invented.</p>
++            ) : (
++              <p>Cost {costResult.costPerSubscriber}/subscriber/month · margin {costResult.margin}{' '}
++                ({costResult.marginPercent}%) · {costResult.profitable ? 'profitable on stated figures' : 'not profitable on stated figures'} ·
++                breakeven {costResult.breakeven || 'none — monthly net is not positive'} ·
++                revenue {costResult.monthlyRevenue}/month.
++                <span className="block text-xs text-zinc-600">{costResult.costBasis}. Currency is
++                  whatever unit the operator stated; figures are not verified accounts.</span></p>
++            )}
++          </div>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++function SignalRoom({ board, busy, act }: RoomProps) {
++  const [sig, setSig] = useState({ snrDb: '', bitErrorRate: '', latencyMs: '', jitterMs: '' });
++  const [sigResult, setSigResult] = useState<Rec | null>(null);
++  const [dt, setDt] = useState({ lat: '', lon: '', rsrpDbm: '', sinrDb: '', technology: '5G' });
++  const [validation, setValidation] = useState<Rec | null>(null);
++  const [interference, setInterference] = useState<Rec | null>(null);
++  const counts = board.counts;
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Signal quality calculator"
++          sub="Stated readings only. MOS is a formula estimate, not a measured MOS from voice samples; missing inputs stay unavailable.">
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="SNR (dB)"><input aria-label="Signal snr" type="number" step="any" className={inputCls} placeholder="e.g. 18" value={sig.snrDb} onChange={(e) => setSig((f) => ({ ...f, snrDb: e.target.value }))} /></Lbl>
++            <Lbl label="Bit error rate"><input aria-label="Signal ber" type="number" step="any" className={inputCls} placeholder="e.g. 0.00001" value={sig.bitErrorRate} onChange={(e) => setSig((f) => ({ ...f, bitErrorRate: e.target.value }))} /></Lbl>
++            <Lbl label="Latency (ms)"><input aria-label="Signal latency" type="number" step="any" className={inputCls} placeholder="e.g. 40" value={sig.latencyMs} onChange={(e) => setSig((f) => ({ ...f, latencyMs: e.target.value }))} /></Lbl>
++            <Lbl label="Jitter (ms)"><input aria-label="Signal jitter" type="number" step="any" className={inputCls} placeholder="e.g. 8" value={sig.jitterMs} onChange={(e) => setSig((f) => ({ ...f, jitterMs: e.target.value }))} /></Lbl>
++          </div>
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('signalQuality', {
++              snrDb: sig.snrDb === '' ? null : Number(sig.snrDb),
++              bitErrorRate: sig.bitErrorRate === '' ? null : Number(sig.bitErrorRate),
++              latencyMs: sig.latencyMs === '' ? null : Number(sig.latencyMs),
++              jitterMs: sig.jitterMs === '' ? null : Number(sig.jitterMs),
++            }, 'Signal quality estimated from stated readings.');
++            if (r) setSigResult(r);
++          }}><Signal className="h-4 w-4" aria-hidden /> Estimate signal quality</Primary>
++          {sigResult ? (
++            <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++              <p>
++                {sigResult.snr ? `SNR ${sigResult.snr} · ` : 'SNR not recorded · '}
++                {sigResult.latencyMs != null ? `latency ${sigResult.latencyMs} ms · ` : ''}
++                {sigResult.jitterMs != null ? `jitter ${sigResult.jitterMs} ms · ` : ''}
++                {sigResult.mosScore != null
++                  ? `MOS estimate ${sigResult.mosScore} / 5 · voice quality ${sigResult.voiceQuality}`
++                  : 'MOS estimate unavailable — latency, jitter and BER are all required'}
++                {sigResult.videoCapable != null ? ` · video ${sigResult.videoCapable ? 'capable on stated latency/jitter' : 'not capable on stated latency/jitter'}` : ''}
++              </p>
++              <p className="mt-1 text-xs text-zinc-600">{sigResult.basis}</p>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Interference analysis"
++          sub="Overlap geometry over predicted ranges; C/I is a crude estimate, not a measured ratio.">
++          <button type="button" disabled={busy || counts.towers < 2} className={btnCls}
++            onClick={async () => {
++              const r = await act('interferenceAnalysis', {},
++                'Interference analysed over predicted ranges.');
++              if (r) setInterference(r);
++            }}>
++            <Waves className="h-4 w-4" aria-hidden /> Analyse interference
++          </button>
++          {counts.towers < 2 ? <p className={`mt-2 ${muted}`}>Save at least two towers to analyse overlap.</p> : null}
++          {interference ? (
++            <div className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm">
++              <p>{interference.overlappingPairs} overlapping pair(s) of {interference.pairsAnalyzed} analysed ·{' '}
++                {interference.coChannelConflicts} co-channel conflict(s)
++                {interference.worstCiDb != null ? ` · worst C/I estimate ${interference.worstCiDb} dB` : ''}.</p>
++              <p className="mt-1">{interference.recommendation}</p>
++              <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
++                {interference.conflicts.map((p: Rec, i: number) => (
++                  <li key={i}>{p.towerA} ↔ {p.towerB}: {p.separationKm} km · overlap {p.overlapKm2} km²
++                    ({p.overlapPercent}%) · {p.coChannel ? 'co-channel' : `${p.freqGapMhz} MHz gap`} ·
++                    C/I estimate {p.ciDb} dB · {p.severity}</li>
++                ))}
++              </ul>
++              <p className="mt-1 text-xs text-zinc-600">{interference.basis}</p>
++            </div>
++          ) : null}
++        </Section>
++      </div>
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Drive-test measurements"
++          sub={`Measured points on record: ${counts.driveTests}. Imported rows keep their import date as source date; skipped rows are counted, never silently dropped.`}>
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Latitude"><input aria-label="Drive test latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.705" value={dt.lat} onChange={(e) => setDt((f) => ({ ...f, lat: e.target.value }))} /></Lbl>
++            <Lbl label="Longitude"><input aria-label="Drive test longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.925" value={dt.lon} onChange={(e) => setDt((f) => ({ ...f, lon: e.target.value }))} /></Lbl>
++            <Lbl label="Measured RSRP (dBm)"><input aria-label="Drive test rsrp" type="number" step="any" className={inputCls} placeholder="e.g. -88" value={dt.rsrpDbm} onChange={(e) => setDt((f) => ({ ...f, rsrpDbm: e.target.value }))} /></Lbl>
++            <Lbl label="Measured SINR (dB, optional)"><input aria-label="Drive test sinr" type="number" step="any" className={inputCls} placeholder="e.g. 9" value={dt.sinrDb} onChange={(e) => setDt((f) => ({ ...f, sinrDb: e.target.value }))} /></Lbl>
++            <Lbl label="Technology">
++              <select aria-label="Drive test technology" className={inputCls} value={dt.technology} onChange={(e) => setDt((f) => ({ ...f, technology: e.target.value }))}>
++                {['5G', '4G', '3G'].map((x) => <option key={x} value={x}>{x}</option>)}
++              </select>
++            </Lbl>
++          </div>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <Primary disabled={busy || dt.lat === '' || dt.lon === '' || dt.rsrpDbm === ''} onClick={async () => {
++              const r = await act('driveTestImport', {
++                measurements: [{
++                  lat: Number(dt.lat), lon: Number(dt.lon), rsrpDbm: Number(dt.rsrpDbm),
++                  sinrDb: dt.sinrDb === '' ? null : Number(dt.sinrDb), technology: dt.technology,
++                }],
++              }, 'Measured point imported with its import date.');
++              if (r) setDt((f) => ({ ...f, lat: '', lon: '', rsrpDbm: '', sinrDb: '' }));
++            }}><Plus className="h-4 w-4" aria-hidden /> Import measured point</Primary>
++            <button type="button" disabled={busy || counts.driveTests === 0 || counts.towers === 0}
++              className={btnCls} onClick={async () => {
++                const r = await act('driveTestValidate', {},
++                  'Measured compared with predicted — error is measured minus predicted.');
++                if (r) setValidation(r);
++              }}>Validate predicted vs measured</button>
++          </div>
++          {board.measured.length === 0
++            ? <div className="mt-3"><Empty>No measured points yet — predicted rings stay unvalidated and labelled predicted.</Empty></div>
++            : (
++              <ul className="mt-3 space-y-1 text-sm">
++                {board.measured.map((m: Rec) => (
++                  <li key={m.id}>Measured {m.measuredRsrpDbm} dBm
++                    {m.measuredSinrDb != null ? ` · SINR ${m.measuredSinrDb} dB` : ''} · {m.technology}
++                    <span className="block text-xs text-zinc-500">
++                      {m.lat}, {m.lon} · imported {new Date(m.importedAt).toLocaleString()}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++        </Section>
++        <Section title="Validation result"
++          sub="Best-server predicted RSRP at each measured coordinate, same COST-231 chain as the rings.">
++          {validation ? (
++            <div className="text-sm">
++              <p>{validation.sampleCount} measured point(s) · mean error {validation.meanErrorDbm} dB ·
++                RMSE {validation.rmseDbm} dB · mean absolute {validation.meanAbsErrorDbm} dB ·
++                model grade {validation.modelGrade}.</p>
++              <p className="mt-1">{validation.recommendation}</p>
++              <ul className="mt-2 space-y-1 text-xs text-zinc-700">
++                {validation.points.map((p: Rec) => (
++                  <li key={p.id}>{p.lat}, {p.lon}: measured {p.measuredDbm} dBm · predicted{' '}
++                    {p.predictedDbm} dBm · error {p.errorDbm} dB · best server {p.server}</li>
++                ))}
++              </ul>
++              <p className="mt-2 text-xs text-zinc-600">{validation.basis}</p>
++            </div>
++          ) : <Empty>No validation run yet this session. Import measured points, then validate.</Empty>}
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function SpectrumRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({
++    band: '', startMhz: '', widthMhz: '', technology: '5G',
++    licenseType: 'licensed', region: 'national', guardBandMhz: '1',
++  });
++  const [plan, setPlan] = useState<Rec | null>(null);
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++  const span = board.spectrum.length
++    ? Math.max(...board.spectrum.map((a: Rec) => a.endMhz)) - Math.min(...board.spectrum.map((a: Rec) => a.startMhz))
++    : 0;
++  const minStart = board.spectrum.length ? Math.min(...board.spectrum.map((a: Rec) => a.startMhz)) : 0;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Spectrum allocations"
++        sub={`${counts.spectrumAllocations} allocation(s) · ${counts.spectrumMhz} MHz total. Overlaps are refused unless forced in the macro; this board never forces silently.`}>
++        {board.spectrum.length === 0
++          ? <Empty>No spectrum allocated yet. Bands below are operator records — this board does not verify licences with any regulator.</Empty>
++          : (
++            <>
++              <div className="relative h-9 rounded bg-[#e6ecd9]" aria-hidden>
++                {board.spectrum.map((a: Rec, i: number) => (
++                  <span key={a.id} title={`${a.band} ${a.startMhz}–${a.endMhz} MHz`}
++                    className="absolute top-1 flex h-7 items-center justify-center overflow-hidden rounded text-[11px] font-medium text-white"
++                    style={{
++                      left: `${span ? ((a.startMhz - minStart) / span) * 100 : 0}%`,
++                      width: `${span ? Math.max(4, (a.widthMhz / span) * 100) : 100}%`,
++                      background: ['#2f7d3c', '#4a9e57', '#7fb069', '#5b8e7d'][i % 4],
++                    }}>{a.widthMhz} MHz</span>
++                ))}
++              </div>
++              <ul className="mt-3 space-y-2 text-sm">
++                {board.spectrum.map((a: Rec) => (
++                  <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8ddcf] bg-white px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <strong className="text-zinc-900">{a.band}</strong>
++                      <span className="block text-xs text-zinc-500">
++                        {a.startMhz}–{a.endMhz} MHz · {a.widthMhz} MHz · {a.technology} ·
++                        {' '}{a.licenseType} · {a.region} · guard band {a.guardBandMhz} MHz
++                      </span>
++                    </span>
++                    <ArmDelete label={`Delete spectrum ${a.band}`}
++                      consequence={`Delete allocation “${a.band}”? Towers stay.`}
++                      disabled={busy}
++                      onConfirm={() => void act('spectrumDelete', { id: a.id }, 'Spectrum allocation deleted.')} />
++                  </li>
++                ))}
++              </ul>
++            </>
++          )}
++        <button type="button" disabled={busy || counts.spectrumAllocations === 0}
++          className={`${btnCls} mt-3`} onClick={async () => {
++            const r = await act('spectrumPlan', {},
++              'Spectrum plan computed — gaps and guard-band violations from recorded blocks.');
++            if (r) setPlan(r);
++          }}>Analyse spectrum plan</button>
++        {plan ? (
++          <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++            <p>{plan.totalAllocatedMhz} MHz allocated over a {plan.spectralSpanMhz} MHz span ·
++              span utilisation {plan.utilizationPercent}% ·{' '}
++              {(plan.byTechnology || []).map((t: Rec) => `${t.technology} ${t.mhz} MHz`).join(' · ')}</p>
++            <p className="mt-1">
++              {plan.gaps.length
++                ? `Gaps: ${plan.gaps.map((g: Rec) => `${g.widthMhz} MHz after ${g.afterBand}`).join('; ')}.`
++                : 'No gaps between recorded blocks.'}
++            </p>
++            <p className="mt-1">
++              {plan.guardBandViolations.length
++                ? `Guard-band violations: ${plan.guardBandViolations.map((v: Rec) =>
++                    `${v.bandA} ↔ ${v.bandB} gap ${v.actualGapMhz} MHz under required ${v.requiredGuardMhz} MHz`).join('; ')}.`
++                : 'No guard-band violations.'}
++            </p>
++            <p className="mt-1 text-xs text-zinc-600">{plan.basis}</p>
++          </div>
++        ) : null}
++      </Section>
++      <Section title="Allocate a band"
++        sub="Start and width in MHz. A frequency overlap with a recorded block is refused and named.">
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Band name"><input aria-label="Spectrum band" className={inputCls} placeholder="e.g. n71 low band" value={form.band} onChange={(e) => set('band', e.target.value)} /></Lbl>
++          <Lbl label="Technology">
++            <select aria-label="Spectrum technology" className={inputCls} value={form.technology} onChange={(e) => set('technology', e.target.value)}>
++              {['5G', '4G', '3G'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Start (MHz)"><input aria-label="Spectrum start" type="number" step="any" className={inputCls} placeholder="e.g. 617" value={form.startMhz} onChange={(e) => set('startMhz', e.target.value)} /></Lbl>
++          <Lbl label="Width (MHz)"><input aria-label="Spectrum width" type="number" step="any" min={0} className={inputCls} placeholder="e.g. 20" value={form.widthMhz} onChange={(e) => set('widthMhz', e.target.value)} /></Lbl>
++          <Lbl label="Licence type">
++            <select aria-label="Spectrum licence" className={inputCls} value={form.licenseType} onChange={(e) => set('licenseType', e.target.value)}>
++              {['licensed', 'unlicensed', 'shared'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Region"><input aria-label="Spectrum region" className={inputCls} value={form.region} onChange={(e) => set('region', e.target.value)} /></Lbl>
++          <Lbl label="Guard band (MHz)"><input aria-label="Spectrum guard band" type="number" step="any" min={0} className={inputCls} value={form.guardBandMhz} onChange={(e) => set('guardBandMhz', e.target.value)} /></Lbl>
++        </div>
++        <Primary disabled={busy || form.startMhz === '' || form.widthMhz === ''} onClick={async () => {
++          const r = await act('spectrumAllocate', {
++            band: form.band.trim() || undefined,
++            startMhz: Number(form.startMhz), widthMhz: Number(form.widthMhz),
++            technology: form.technology, licenseType: form.licenseType,
++            region: form.region.trim() || 'national',
++            guardBandMhz: Number(form.guardBandMhz),
++          }, 'Spectrum allocated — overlap would have been refused and named.');
++          if (r) setForm((f) => ({ ...f, band: '', startMhz: '', widthMhz: '' }));
++        }}><Plus className="h-4 w-4" aria-hidden /> Allocate band</Primary>
++      </Section>
++    </div>
++  );
++}
++
++function TopologyRoom({ board, busy, act }: RoomProps) {
++  const [topo, setTopo] = useState<Rec | null>(null);
++  const [coreName, setCoreName] = useState('Core / EPC');
++  const counts = board.counts;
++  return (
++    <Section title="Network topology"
++      sub="Saved towers grouped by recorded backhaul type under aggregation hubs and one core node. Demand and latency figures are stated assumptions, not measured links.">
++      <div className="flex flex-wrap items-end gap-2">
++        <span className="min-w-52">
++          <Lbl label="Core node name">
++            <input aria-label="Topology core name" className={inputCls} value={coreName}
++              onChange={(e) => setCoreName(e.target.value)} />
++          </Lbl>
++        </span>
++        <Primary disabled={busy || counts.towers === 0} onClick={async () => {
++          const r = await act('topology', { coreNodeName: coreName.trim() || 'Core / EPC' },
++            'Topology built from saved towers and recorded backhaul types.');
++          if (r) setTopo(r);
++        }}>Build topology</Primary>
++      </div>
++      {counts.towers === 0
++        ? <div className="mt-3"><Empty>No towers saved — there is no topology to draw.</Empty></div>
++        : topo ? (
++          <div className="mt-4 text-sm">
++            <p>{topo.towerCount} tower(s) · {topo.aggregationHubs} aggregation hub(s) ·
++              assumed backhaul demand {topo.totalBackhaulGbps} Gbps ·
++              {topo.satelliteHops} satellite link(s) including hub uplinks.</p>
++            <div className="mt-3 overflow-x-auto">
++              <div className="min-w-[560px] rounded-xl border border-[#d8ddcf] bg-white p-4">
++                <p className="text-center">
++                  <span className="inline-block rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white">
++                    {topo.tree.label}
++                  </span>
++                </p>
++                <div className="mt-4 grid gap-4" style={{
++                  gridTemplateColumns: `repeat(${Math.max(1, topo.tree.children.length)}, minmax(0,1fr))`,
++                }}>
++                  {topo.tree.children.map((hub: Rec) => (
++                    <div key={hub.id} className="rounded-lg bg-[#f3f6ec] p-3">
++                      <p className="text-center font-medium">{hub.label}</p>
++                      <ul className="mt-2 space-y-1.5">
++                        {hub.children.map((t: Rec) => {
++                          const link = topo.links.find((l: Rec) => l.to === t.id);
++                          const tower = board.towers.find((x: Rec) => `twr_${x.id}` === t.id);
++                          return (
++                            <li key={t.id} className="rounded bg-white px-2 py-1.5 text-xs">
++                              <Antenna className="mr-1 inline h-3.5 w-3.5 text-emerald-700" aria-hidden />
++                              {t.label}
++                              {tower ? <> · <StatusWord status={tower.status} /></> : null}
++                              {link ? <span className="block text-zinc-500">
++                                assumed demand {link.demandGbps} Gbps · assumed latency {link.latencyMs} ms
++                              </span> : null}
++                            </li>
++                          );
++                        })}
++                      </ul>
++                    </div>
++                  ))}
++                </div>
++              </div>
++            </div>
++            <p className="mt-2 text-xs text-zinc-600">{topo.basis}</p>
++          </div>
++        ) : (
++          <div className="mt-3">
++            <Empty>{counts.towers} tower(s) saved across{' '}
++              {[...new Set(board.towers.map((t: Rec) => t.backhaul))].join(', ')} backhaul.
++              Build the topology to see hubs, assumed demand, and assumed latency.</Empty>
++          </div>
++        )}
++    </Section>
++  );
++}
++
++function OutagesRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ site: '', cause: '', severity: 'major', affectedSubscribers: '', startedHoursAgo: '0' });
++  const [slaForm, setSlaForm] = useState({ windowDays: '30', slaTargetPercent: '99.9' });
++  const [sla, setSla] = useState<Rec | null>(null);
++  const counts = board.counts;
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Outages"
++        sub={`${counts.openOutages} open · ${counts.resolvedOutages} resolved · ${counts.faultTowers} fault tower(s) by open-outage site match. An outage whose site matches a saved tower marks that tower Fault on Coverage.`}>
++        {board.outages.length === 0
++          ? <Empty>No outages recorded. Availability is recorded-outage arithmetic — an empty record is not probe-measured uptime.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {board.outages.map((o: Rec) => (
++                <li key={o.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8ddcf] bg-white px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    <AlertTriangle className="mr-1 inline h-4 w-4 text-amber-700" aria-hidden />
++                    <strong className="text-zinc-900">{o.site}</strong> — {o.cause}{' '}
++                    <StatusWord status={o.status} />
++                    <span className="block text-xs text-zinc-500">
++                      {o.severity} · {o.affectedSubscribers} subscriber(s) affected ·
++                      started {new Date(o.startedAt).toLocaleString()}
++                      {o.resolvedAt ? ` · resolved ${new Date(o.resolvedAt).toLocaleString()}` : ' · still accruing downtime'}
++                    </span>
++                  </span>
++                  {o.status === 'open' ? (
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Resolve outage ${o.site}`}
++                      onClick={() => void act('outageResolve', { id: o.id },
++                        'Outage resolved with a real timestamp — downtime stops accruing.')}>
++                      Resolve
++                    </button>
++                  ) : null}
++                  <ArmDelete label={`Delete outage ${o.site}`}
++                    consequence={`Delete outage record for “${o.site}”? SLA history changes.`}
++                    disabled={busy}
++                    onConfirm={() => void act('outageDelete', { id: o.id }, 'Outage record deleted.')} />
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-4 grid gap-2 sm:grid-cols-2">
++          <Lbl label="Site">
++            <input aria-label="Outage site" className={inputCls} placeholder="Tower name for Fault marking"
++              list="hills-towers" value={form.site} onChange={(e) => set('site', e.target.value)} />
++            <datalist id="hills-towers">
++              {board.towers.map((t: Rec) => <option key={t.id} value={t.name} />)}
++            </datalist>
++          </Lbl>
++          <Lbl label="Cause"><input aria-label="Outage cause" className={inputCls} placeholder="e.g. backhaul cut" value={form.cause} onChange={(e) => set('cause', e.target.value)} /></Lbl>
++          <Lbl label="Severity">
++            <select aria-label="Outage severity" className={inputCls} value={form.severity} onChange={(e) => set('severity', e.target.value)}>
++              {['critical', 'major', 'minor'].map((x) => <option key={x} value={x}>{x}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Affected subscribers"><input aria-label="Outage affected subscribers" type="number" min={0} className={inputCls} placeholder="e.g. 120" value={form.affectedSubscribers} onChange={(e) => set('affectedSubscribers', e.target.value)} /></Lbl>
++          <Lbl label="Started (hours ago)"><input aria-label="Outage started hours ago" type="number" min={0} step="any" className={inputCls} value={form.startedHoursAgo} onChange={(e) => set('startedHoursAgo', e.target.value)} /></Lbl>
++        </div>
++        <Primary disabled={busy || !form.site.trim()} onClick={async () => {
++          const r = await act('outageReport', {
++            site: form.site.trim(), cause: form.cause.trim() || 'unspecified',
++            severity: form.severity,
++            affectedSubscribers: form.affectedSubscribers === '' ? 0 : Number(form.affectedSubscribers),
++            startedAt: Date.now() - Math.max(0, Number(form.startedHoursAgo) || 0) * 3600e3,
++          }, 'Outage opened — downtime accrues from its recorded start until resolved.');
++          if (r) setForm({ site: '', cause: '', severity: 'major', affectedSubscribers: '', startedHoursAgo: '0' });
++        }}><AlertTriangle className="h-4 w-4" aria-hidden /> Report outage</Primary>
++      </Section>
++      <Section title="SLA report"
++        sub={`Board summary: ${board.sla.availabilityPercent}% recorded availability over ${board.sla.windowDays} days vs ${board.sla.slaTargetPercent}% target${board.sla.openDowntimeHours ? `, ${board.sla.openDowntimeHours} h still accruing` : ''}. Run a stated window/target below.`}>
++        <div className="grid gap-2 sm:grid-cols-2">
++          <Lbl label="Window (days)"><input aria-label="SLA window" type="number" min={1} className={inputCls} value={slaForm.windowDays} onChange={(e) => setSlaForm((f) => ({ ...f, windowDays: e.target.value }))} /></Lbl>
++          <Lbl label="Target %"><input aria-label="SLA target" type="number" step="0.01" className={inputCls} value={slaForm.slaTargetPercent} onChange={(e) => setSlaForm((f) => ({ ...f, slaTargetPercent: e.target.value }))} /></Lbl>
++        </div>
++        <button type="button" disabled={busy} className={`${btnCls} mt-3`} onClick={async () => {
++          const r = await act('slaReport', {
++            windowDays: Number(slaForm.windowDays),
++            slaTargetPercent: Number(slaForm.slaTargetPercent),
++          }, 'SLA computed from recorded outages in the stated window.');
++          if (r) setSla(r);
++        }}><Gauge className="h-4 w-4" aria-hidden /> Run SLA report</button>
++        {sla ? (
++          <div className="mt-3 rounded-lg bg-[#f3f6ec] px-3 py-2 text-sm">
++            <p>Availability {sla.availabilityPercent}% over {sla.windowDays} days vs{' '}
++              {sla.slaTargetPercent}% target — SLA {sla.slaMet ? 'met' : 'breached'}
++              {sla.breachBudgetHours ? ` by ${sla.breachBudgetHours} h over budget` : ''}.</p>
++            <p className="mt-1">Downtime {sla.downtimeHours} h
++              {sla.openDowntimeHours ? ` (${sla.openDowntimeHours} h still accruing from open outages)` : ''} ·
++              {' '}{sla.incidents} incident(s), {sla.openIncidents} open ·
++              MTTR {sla.mttrHours != null ? `${sla.mttrHours} h over resolved outages` : 'unknown — none resolved in window'} ·
++              {' '}{(sla.bySeverity || []).map((s: Rec) => `${s.severity} ${s.count}`).join(' · ')}.</p>
++            <p className="mt-1 text-xs text-zinc-600">{sla.basis}</p>
++          </div>
++        ) : <p className={`mt-3 ${muted}`}>{board.sla.basis}</p>}
++      </Section>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/telecommunications-coveragehills.test.tsx b/concord-frontend/tests/telecommunications-coveragehills.test.tsx
+new file mode 100644
+index 0000000000..363a6b440c
+--- /dev/null
++++ b/concord-frontend/tests/telecommunications-coveragehills.test.tsx
+@@ -0,0 +1,108 @@
++/**
++ * Coverage Hills board contract: rooms once, predicted hatched vs measured
++ * solid labelling, tower counts reconcile by status with fault from open
++ * outage, selected ring is selection not signal, sole blue Run coverage
++ * model, footer Atlas counted vs link-only, no invented towers/figures.
++ */
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import { render, screen, waitFor, cleanup } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Record<string, unknown>) =>
++    React.createElement('a', { href, ...rest }, children as React.ReactNode),
++}));
++
++import CoverageHillsBoard from '@/components/telecommunications/CoverageHillsBoard';
++
++const EMPTY = {
++  ok: true,
++  basis: 'A coverage ring appears only from a saved tower and model — predicted coverage is labelled predicted, measured is labelled measured. Predicted coverage is a model, not a guarantee.',
++  counts: {
++    towers: 0, active: 0, planned: 0, maintenance: 0, decommissioned: 0,
++    faultTowers: 0, openOutages: 0, resolvedOutages: 0,
++    spectrumAllocations: 0, spectrumMhz: 0, driveTests: 0,
++    predictedCells: 0, predictedCoverageKm2: 0,
++  },
++  towers: [], cells: [], measured: [], spectrum: [], outages: [],
++  sla: { windowDays: 30, slaTargetPercent: 99.9, availabilityPercent: 100, downtimeHours: 0, openDowntimeHours: 0, mttrHours: null, slaMet: true, basis: 'Recorded-outage availability.' },
++  assumptions: { rxSensitivityDbm: -100, mobileHeightM: 1.5, fadeMarginDb: 8, model: 'COST-231 Hata' },
++};
++
++const tower = (id: string, name: string, status: string, lat: number, lon: number) => ({
++  id, name, status, lat, lon, heightM: 45, powerWatts: 40, gainDbi: 16,
++  freqMhz: 1800, technology: '5G', terrain: 'rural', backhaul: 'fiber', sectors: 3,
++});
++const cell = (t: ReturnType<typeof tower>, range: number) => ({
++  id: t.id, name: t.name, status: t.status, kind: 'predicted', lat: t.lat, lon: t.lon,
++  terrain: 'rural', freqMhz: 1800, technology: '5G', eirpDbm: 62, linkBudgetDb: 154,
++  effectiveRangeKm: range, coverageKm2: Math.round(Math.PI * range * range * 100) / 100,
++  edgeRsrpDbm: -92, edgeQuality: 'fair', basis: 'Predicted by COST-231 Hata.',
++});
++const hilltop = tower('twr_1', 'TEST Hilltop', 'active', 41.7, -73.93);
++const valley = tower('twr_2', 'TEST Valley', 'active', 41.72, -73.9);
++const planned = tower('twr_3', 'TEST Planned Ridge', 'planned', 41.8, -73.85);
++const POPULATED = {
++  ...EMPTY,
++  counts: {
++    ...EMPTY.counts, towers: 3, active: 2, planned: 1, faultTowers: 1,
++    openOutages: 1, spectrumAllocations: 1, spectrumMhz: 20, driveTests: 1,
++    predictedCells: 3, predictedCoverageKm2: 900,
++  },
++  towers: [hilltop, valley, planned],
++  cells: [cell(hilltop, 12), cell(valley, 9), cell(planned, 15)],
++  measured: [{
++    id: 'dt_1', kind: 'measured', lat: 41.705, lon: -73.925,
++    measuredRsrpDbm: -88, measuredSinrDb: 9, technology: '5G',
++    importedAt: Date.now(), basis: 'Measured drive-test point as imported.',
++  }],
++  spectrum: [{ id: 'spec_1', band: 'TEST n71', startMhz: 617, widthMhz: 20, endMhz: 637, technology: '5G', licenseType: 'licensed', region: 'national', guardBandMhz: 2 }],
++  outages: [{ id: 'out_1', site: 'TEST Valley', cause: 'TEST backhaul cut', severity: 'major', affectedSubscribers: 120, startedAt: Date.now() - 3600e3, resolvedAt: null, status: 'open' }],
++  sla: { ...EMPTY.sla, availabilityPercent: 99.861, downtimeHours: 1, openDowntimeHours: 1, slaMet: false },
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation(async (spec?: { action: string }) => {
++    if (!spec || spec.action === 'hills-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: { ok: true } } };
++  });
++}
++
++beforeEach(() => lensRunMock.mockReset());
++afterEach(() => cleanup());
++
++describe('Coverage Hills', () => {
++  it('empty board: rooms once, signature, no rings or towers invented', async () => {
++    mockBoard(EMPTY);
++    const { container } = render(<CoverageHillsBoard room="coverage" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No coverage rings yet/)).toBeInTheDocument());
++    const nav = screen.getByRole('navigation', { name: 'Telecom rooms' });
++    const navButtons = Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim());
++    expect(navButtons).toEqual(['Coverage', 'Towers', 'Capacity', 'Signal', 'Spectrum', 'Topology', 'Outages']);
++    expect(container.textContent).toMatch(/predicted coverage is labelled predicted, measured is labelled measured/);
++    expect(container.textContent).toMatch(/0 tower\(s\) = 0 Active \+ 0 Planned/);
++    expect(container.textContent).not.toMatch(/North Valley|Millbrook|Ridgeview|Hillside v2/);
++    expect(container.textContent).toMatch(/Atlas places counted transfer/);
++    expect(container.textContent).toMatch(/link-only \(not counted\)/);
++    expect(screen.getByRole('button', { name: 'Run coverage model' })).toBeDisabled();
++  });
++
++  it('populated: counts reconcile, fault word, predicted vs measured, sole blue', async () => {
++    mockBoard(POPULATED);
++    const { container } = render(<CoverageHillsBoard room="coverage" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getAllByText(/TEST Hilltop/).length).toBeGreaterThan(0));
++    expect(container.textContent).toMatch(/3 tower\(s\) · 2 Active · 1 Planned · 1 Fault/);
++    expect(container.textContent).toMatch(/Fault — open outage/);
++    expect(container.textContent).toMatch(/predicted 12 km · active/);
++    expect(container.textContent).toMatch(/Hatched predicted · dot measured/);
++    expect(container.textContent).toMatch(/Selected ring outline is blue dashed and is selection, not a signal level/);
++    expect(container.textContent).toMatch(/Measured -88 dBm/);
++    expect(container.textContent).toMatch(/SLA breached — 99\.861% recorded availability/);
++    expect(container.textContent).toMatch(/1 outage\(s\) open/);
++    const run = screen.getByRole('button', { name: 'Run coverage model' });
++    expect(run.className).toMatch(/bg-blue-700/);
++    expect(run).not.toBeDisabled();
++  });
++});
+diff --git a/concord-frontend/tests/telecommunications-lens-states.test.tsx b/concord-frontend/tests/telecommunications-lens-states.test.tsx
+index e0c0baa2ef..bef0dad099 100644
+--- a/concord-frontend/tests/telecommunications-lens-states.test.tsx
++++ b/concord-frontend/tests/telecommunications-lens-states.test.tsx
+@@ -1,146 +1,83 @@
+ /**
+- * /lenses/telecommunications — real-backend contract for the Telecommunications lens.
+- *
+- * The lens previously ran a fabricated parallel CRUD system (useLensData /
+- * useRunArtifact against 'Network'/'Tower'/'Spectrum'/'Subscriber'/'Outage'/
+- * 'Fiber' artifact types with zero backing macro) alongside the real,
+- * macro-backed RFPlanner + TelecommunicationsActionPanel components. That
+- * fabricated system has been removed (see
+- * docs/lens-specs/telecommunications-capability-map.md); this test pins the
+- * honest replacement instead of the removed architecture:
+- *   - the page's own overview stat strip is driven by REAL macro calls
+- *     (telecommunications.towerList / spectrumList / outageList) via lensRun,
+- *     not a generic artifact store;
+- *   - a failed fetch surfaces an honest role=alert, not a silently-empty page;
+- *   - the real workbenches (RFPlanner / TelecommunicationsActionPanel /
+- *     TelcoRepos) are mounted.
++ * /lenses/telecommunications — Coverage Hills contract.
++ * The page is a thin shell over CoverageHillsBoard, driven by the real
++ * telecommunications.hills-board aggregate macro (one count basis over
++ * saved towers/spectrum/outages/drive-tests). Old RFPlanner / action
++ * panel / repos panels are unmounted, not deleted; their macros are
++ * wired in the board rooms. A failed board load surfaces honestly
++ * instead of inventing towers or rings.
+  */
+-
+-import { describe, it, expect, vi, beforeEach } from 'vitest';
+-import { render, waitFor } from '@testing-library/react';
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import { render, screen, waitFor, cleanup } from '@testing-library/react';
+ import React from 'react';
+ 
+-const lensRunMock = vi.fn();
+-
+-vi.mock('@/lib/api/client', () => ({
+-  api: { get: vi.fn(() => Promise.resolve({ data: null })), post: vi.fn(() => Promise.resolve({ data: {} })), delete: vi.fn(() => Promise.resolve({ data: {} })) },
+-  apiHelpers: { lens: { runDomain: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })) } },
+-  lensRun: (...args: unknown[]) => lensRunMock(...args),
+-  isForbidden: () => false,
++const lensRunMock = vi.hoisted(() => vi.fn());
++const lensCommandSpy = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Record<string, unknown>) =>
++    React.createElement('a', { href, ...rest }, children as React.ReactNode),
+ }));
+-
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) =>
+     React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+ }));
+-vi.mock('@/components/lens/LensPageShell', () => ({
+-  LensPageShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-page-shell' }, children),
+-}));
+-const lensCommandSpy = vi.fn();
+-vi.mock('@/hooks/useLensCommand', () => ({
+-  useLensCommand: (...args: unknown[]) => lensCommandSpy(...args),
+-}));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+ vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => undefined }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({ useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }) }));
+-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'tester' } }) }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
+-vi.mock('@/components/panel-polish', () => ({
+-  PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+-  usePipe: () => ({ publish: vi.fn() }),
+-  useRecallableAction: () => ({ run: vi.fn() }),
+-  RecallSlot: () => null,
+-}));
+-vi.mock('@/components/telecommunications/TelcoRepos', () => ({ TelcoRepos: () => React.createElement('div', { 'data-testid': 'telco-repos' }) }));
+-vi.mock('@/components/telecommunications/RFPlanner', () => ({
+-  RFPlanner: () => React.createElement('div', { 'data-testid': 'rf-planner' }),
+-  RF_PLANNER_TABS: [
+-    { key: 'sites', label: 'Sites' },
+-    { key: 'propagation', label: 'RF Coverage' },
+-    { key: 'interference', label: 'Interference' },
+-    { key: 'capacity', label: 'Capacity Plan' },
+-    { key: 'topology', label: 'Topology' },
+-    { key: 'spectrum', label: 'Spectrum' },
+-    { key: 'outages', label: 'Outages / SLA' },
+-    { key: 'drivetest', label: 'Drive Test' },
+-  ],
+-}));
+-vi.mock('@/components/telecommunications/TelecommunicationsActionPanel', () => ({
+-  TelecommunicationsActionPanel: () => React.createElement('div', { 'data-testid': 'telecom-action-panel' }),
++vi.mock('@/hooks/useLensCommand', () => ({
++  useLensCommand: (...args: unknown[]) => lensCommandSpy(...args),
+ }));
+-vi.mock('lucide-react', async (importOriginal) => {
+-  const actual = await importOriginal<Record<string, unknown>>();
+-  const make = (name: string) => {
+-    const Icon = React.forwardRef<SVGSVGElement, Record<string, unknown>>((props, ref) =>
+-      React.createElement('span', { 'data-testid': `icon-${name}`, ref, ...props }));
+-    Icon.displayName = name;
+-    return Icon;
+-  };
+-  return new Proxy(actual, {
+-    get: (target, prop: string) => (prop in target ? make(prop) : (target as Record<string, unknown>)[prop]),
+-  });
+-});
+ 
+-import TelecommunicationsLensPage from '@/app/lenses/telecommunications/page';
++import TelecommunicationsPage from '@/app/lenses/telecommunications/page';
+ 
+-beforeEach(() => {
+-  lensRunMock.mockReset();
+-  lensCommandSpy.mockClear();
+-});
++const BOARD = {
++  ok: true,
++  basis: 'A coverage ring appears only from a saved tower and model — predicted coverage is labelled predicted, measured is labelled measured.',
++  counts: {
++    towers: 0, active: 0, planned: 0, maintenance: 0, decommissioned: 0,
++    faultTowers: 0, openOutages: 0, resolvedOutages: 0,
++    spectrumAllocations: 0, spectrumMhz: 0, driveTests: 0,
++    predictedCells: 0, predictedCoverageKm2: 0,
++  },
++  towers: [], cells: [], measured: [], spectrum: [], outages: [],
++  sla: { windowDays: 30, slaTargetPercent: 99.9, availabilityPercent: 100, downtimeHours: 0, openDowntimeHours: 0, mttrHours: null, slaMet: true, basis: 'Recorded-outage availability.' },
++  assumptions: { rxSensitivityDbm: -100, mobileHeightM: 1.5, fadeMarginDb: 8, model: 'COST-231 Hata' },
++};
+ 
+-describe('telecommunications lens — real-backend overview contract', () => {
+-  it('WIRING: overview stats are pulled via real telecommunications.* macros (towerList/spectrumList/outageList)', async () => {
+-    lensRunMock.mockImplementation((domain: string, action: string) => {
+-      expect(domain).toBe('telecommunications');
+-      if (action === 'towerList') return Promise.resolve({ data: { ok: true, result: { towers: [{ status: 'active' }, { status: 'planned' }] } } });
+-      if (action === 'spectrumList') return Promise.resolve({ data: { ok: true, result: { allocations: [{ widthMhz: 20 }, { widthMhz: 40 }] } } });
+-      if (action === 'outageList') return Promise.resolve({ data: { ok: true, result: { outages: [{ status: 'open' }] } } });
+-      return Promise.resolve({ data: { ok: false, result: null, error: 'unknown action' } });
+-    });
++beforeEach(() => { lensRunMock.mockReset(); lensCommandSpy.mockReset(); });
++afterEach(() => cleanup());
+ 
+-    render(<TelecommunicationsLensPage />);
+-
+-    await waitFor(() => {
+-      expect(lensRunMock).toHaveBeenCalledWith('telecommunications', 'towerList', {});
+-      expect(lensRunMock).toHaveBeenCalledWith('telecommunications', 'spectrumList', {});
+-      expect(lensRunMock).toHaveBeenCalledWith('telecommunications', 'outageList', {});
++describe('telecommunications lens — Coverage Hills contract', () => {
++  it('WIRING: board loads via telecommunications.hills-board macro', async () => {
++    lensRunMock.mockImplementation(async (spec?: { domain: string; action: string }) => {
++      if (spec?.action === 'hills-board') return { data: { ok: true, result: BOARD } };
++      return { data: { ok: true, result: { ok: true } } };
+     });
+-    // 2 towers, 60 MHz allocated, 1 open outage — rendered from the real result shapes.
+-    await waitFor(() => expect(document.body.textContent).toMatch(/60/));
+-    expect(document.body.textContent).toMatch(/MHz allocated/i);
+-  });
+-
+-  it('ERROR: a failed overview fetch surfaces role=alert instead of silently staying blank', async () => {
+-    lensRunMock.mockRejectedValue(new Error('telecom store offline'));
+-    const { container, getByText } = render(<TelecommunicationsLensPage />);
+-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
+-    expect(getByText(/telecom store offline/i)).toBeInTheDocument();
++    render(<TelecommunicationsPage />);
++    await waitFor(() => expect(screen.getByText(/No coverage rings yet/)).toBeInTheDocument());
++    expect(lensRunMock).toHaveBeenCalledWith(expect.objectContaining({
++      domain: 'telecommunications', action: 'hills-board',
++    }));
++    const nav = screen.getByRole('navigation', { name: 'Telecom rooms' });
++    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim()))
++      .toEqual(['Coverage', 'Towers', 'Capacity', 'Signal', 'Spectrum', 'Topology', 'Outages']);
+   });
+ 
+-  it('MOUNT: the real workbenches (RFPlanner / TelecommunicationsActionPanel / TelcoRepos) are mounted, not a fabricated CRUD list', async () => {
+-    lensRunMock.mockResolvedValue({ data: { ok: true, result: { towers: [], allocations: [], outages: [] } } });
+-    const { getByTestId } = render(<TelecommunicationsLensPage />);
+-    await waitFor(() => {
+-      expect(getByTestId('rf-planner')).toBeInTheDocument();
+-      expect(getByTestId('telecom-action-panel')).toBeInTheDocument();
+-      expect(getByTestId('telco-repos')).toBeInTheDocument();
+-    });
++  it('ERROR: failed board load surfaces honestly, no invented towers', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: false, error: 'state unavailable', result: null } });
++    const { container } = render(<TelecommunicationsPage />);
++    await waitFor(() => expect(screen.getByText(/Coverage Hills could not load/)).toBeInTheDocument());
++    expect(container.textContent).toMatch(/no towers or rings are shown rather than invented/);
++    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+   });
+ 
+-  it('DISCOVERABLE SHORTCUTS: RF Planner tab-jump commands are registered under the telecommunications lens', async () => {
+-    lensRunMock.mockResolvedValue({ data: { ok: true, result: { towers: [], allocations: [], outages: [] } } });
+-    render(<TelecommunicationsLensPage />);
+-    await waitFor(() => expect(lensCommandSpy).toHaveBeenCalled());
+-    const [commands, options] = lensCommandSpy.mock.calls[0];
+-    expect(options).toEqual({ lensId: 'telecommunications' });
+-    expect(commands.length).toBe(8);
+-    expect(commands[0]).toMatchObject({ keys: '1', description: expect.stringContaining('Sites') });
++  it('SHORTCUTS: room commands registered under the telecommunications lens', async () => {
++    lensRunMock.mockResolvedValue({ data: { ok: true, result: BOARD } });
++    render(<TelecommunicationsPage />);
++    await waitFor(() => expect(screen.getByText(/No coverage rings yet/)).toBeInTheDocument());
++    expect(lensCommandSpy).toHaveBeenCalledWith(
++      expect.arrayContaining([expect.objectContaining({ id: 'room-coverage' })]),
++      { lensId: 'telecommunications' },
++    );
+   });
+ });
+diff --git a/docs/lens-dossiers/telecommunications.md b/docs/lens-dossiers/telecommunications.md
+new file mode 100644
+index 0000000000..3e66f28ec4
+--- /dev/null
++++ b/docs/lens-dossiers/telecommunications.md
+@@ -0,0 +1,124 @@
++# Telecom dossier — Coverage Hills
++
++## 1. Identity
++Coverage Hills, approved Ramaj 2026-12-22 18:20 ET
++(`~/workspace/lens-redesign/telecom/APPROVED-LOOK.md`, concept
++`concept-coveragehills.webp`). Bright daylight sage/grass/stone,
++deep sky-blue sole action. Distinct from Observe dark Signal Bench.
++Signature: "A coverage ring appears only from a saved tower and
++model — predicted coverage is labelled predicted, measured is
++labelled measured." Honesty line: "Predicted coverage is a model,
++not a guarantee — validate with drive-test measurements."
++
++## 2. Substrate classification
++Domain `server/domains/telecommunications.js`, route
++`/lenses/telecommunications`. Wired in rooms: towerList/Save/Delete,
++propagationModel, interferenceAnalysis, networkCapacity,
++capacityProjection, costPerLine, signalQuality, spectrumList/
++Allocate/Delete/Plan, topology, outageList/Report/Resolve/Delete,
++slaReport, driveTestImport/List/Validate, plus new hills-board
++aggregate (one count basis), tower-to-atlas, hills-export/import.
++Basis fields added to propagation/interference/spectrum-plan/SLA/
++drive-test/signal/capacity-projection/topology results.
++Decommissioned towers excluded from propagation, interference, and
++drive-test prediction (they do not transmit).
++Superseded/named: legacy coverageMap calculator (range must be
++supplied by caller; propagation model derives it from the stated
++chain). Old panels (RFPlanner tabs, TelecommunicationsActionPanel,
++TelcoRepos, NorthStarFrame, LiveIndicator, RealtimeDataPanel)
++unmounted, not deleted; records preserved in the same per-user
++state; external repos catalogue stays a link-out.
++
++## 3. Rooms and signature moments
++Coverage · Towers · Capacity · Signal · Spectrum · Topology ·
++Outages. Coverage: towers aggregate Active/Planned/Fault with
++search-to-narrow, schematic hills map with hatched predicted rings
++(fill = recorded status, blue dashed outline = selection) and solid
++measured dots, selected-tower card, right rail capacity/signal/
++spectrum/topology/outages-SLA, next-step bar with sole blue Run
++coverage model. Signature moment: empty board draws no ring; saving
++a tower draws its predicted ring from that record + stated model,
++and importing a measured point adds a solid dot that validation
++compares against the prediction.
++
++## 4. Honesty boundaries
++- Predicted ≠ measured, everywhere: rings hatched + labelled with
++  range/status, measured dots solid with import date; export never
++  carries rings as fact (they recompute at destination).
++- COST-231 Hata assumptions stated (rx −100 dBm, mobile 1.5 m,
++  fade 8 dB); edge RSRP is sensitivity+fade by construction, so
++  ring fill encodes status, not a fake signal gradient. Summed
++  coverage double-counts overlaps, stated.
++- Fault = open outage site matches a saved tower name, basis
++  stated; counts reconcile towers = active + planned + maintenance
++  + decommissioned, outages = open + resolved.
++- Calculators: missing inputs null/not_recorded, never canned;
++  capacity shows used and available; projection is a stated-
++  assumption scenario; MOS is a formula estimate; cost per line
++  states 60-month amortisation and unverified operator figures.
++- Spectrum overlap refused and named; plan gaps/guard violations
++  from recorded blocks; licences not verified with any regulator.
++- SLA is recorded-outage availability (summed per outage, overlaps
++  double-count, open downtime accrues and is named), MTTR over
++  resolved only; not probe uptime.
++- Topology demand/latency are stated assumptions. Interference
++  C/I is a crude estimate. Terrain drawing is schematic
++  illustrative; positions/scale from recorded coordinates/ranges.
++- Money off: cost-per-line is record arithmetic on operator-stated
++  figures; no billing/buying/payout. Per-user isolation pinned.
++
++## 5. Ecosystem
++Atlas counted transfer: tower-to-atlas sends the saved site with
++technology/band/height/terrain/status/backhaul/sectors, predicted
++range with model-not-guarantee caveat (or decommissioned no-ring
++note), and provenance (tower id, recorded coordinates, snapshot/
++dedupe caveat) via existing Atlas dispatch, deduped by name +
++coordinates, verified in Atlas places-list in the walk.
++Observe/Files/Accounting link-only, labelled not counted.
++Export downloads towers/spectrum/outages/drive-tests JSON with
++provenance; import dedupes by id, never overwrites, spectrum
++overlaps and invalid rows skipped named.
++
++## 6. Held and unsurfaced
++Manifest/Home label/icon and concept binary held for the Home pass
++(no shared files touched; no new font). Real map tiles/terrain
++profile, sector azimuth shaping, CSV drive-test parser, measured
++timestamp field, licence verification, probe-measured uptime:
++unbuilt, named in critique. coverageMap superseded. Old panel
++component files deletion owed only after import check.
++
++## 7. Proof
++Exact-final live walk 22/22, TEST user `hills43150254`, errors=[]:
++empty honest rooms once/no rings invented; 4 towers saved via UI
++counts by status, decommissioned no ring; coverage 3 predicted
++rings labelled, selected card, sole blue Run model rgb(29,78,216),
++model basis; interference co-channel overlap zone + crude C/I;
++spectrum allocate, overlap refused named, plan gap/guard violation;
++capacity missing-not-recorded then used 6 Gbps/available 1 Mbps;
++projection breach month 10, recommended 15.3 Gbps; cost 3/margin
++42 (93%)/breakeven 2 months; signal MOS unavailable without BER
++then 3.7 estimate; drive-test 2 measured points imported,
++validation RMSE/grade/best-server; topology 3 hubs, assumed demand
++6.8 Gbps, satellite links incl. uplinks; outages backdated 10 h +
++2 h, fault marking agrees on Coverage, SLA 98.33% breached by
++~11.3 h, open accruing, MTTR 10 h; resolve clears fault; Atlas
++send + dedupe + receiving verified; export content-verified
++(4 towers/2 spectrum/2 outages/2 drive-tests) + import deduped;
++final coverage aggregate; fresh-load true-390 all 7 rooms
++overflow 0, desktop+mobile screenshots inspected.
++Server 90/90, 24 suites (coverage-hills honesty 10 pins + domain
++parity + lens macros). Frontend 11/11, 5 files (board 2 +
++lens-states 3 + old RFPlanner/action-panel 6). ESLint 0 errors /
++1 warning (set-state-in-effect load). Full typecheck not claimed.
++Evidence `~/workspace/telecom-build/` screenshots 00–12 + concept +
++export, critique, walk/test logs.
++
++## 8. Product Standard classification
++Standalone RF planning bench for someone who never heard of
++Concord: saved towers, predicted coverage from a stated model,
++measured drive-test validation, spectrum planning with overlap/
++guard checks, capacity/cost/signal calculators on stated inputs,
++topology from recorded backhaul, outage/SLA records. Not ready:
++local held branch only; readiness requires later push choice after
++Home/stack clears, Ramaj merge/deploy, and an independent live
++second walk (desktop + fresh-load 390).
+diff --git a/docs/lens-handoffs/telecom-handoff.md b/docs/lens-handoffs/telecom-handoff.md
+new file mode 100644
+index 0000000000..d1edb52a5b
+--- /dev/null
++++ b/docs/lens-handoffs/telecom-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Telecom · Coverage Hills (`redesign/telecom`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Telecom
++- GitHub branch: `redesign/telecom` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `310884b6289ac6a149cb8172214c54d34e5adc97`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/telecom/APPROVED-LOOK.md`
++- Concept picture: `concept-coveragehills.webp` in `~/workspace/lens-redesign/telecom/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/telecom-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/telecommunications/page.tsx` (M)
++- `concord-frontend/components/telecommunications/CoverageHillsBoard.tsx` (A)
++- `concord-frontend/tests/telecommunications-coveragehills.test.tsx` (A)
++- `concord-frontend/tests/telecommunications-lens-states.test.tsx` (M)
++- `docs/lens-dossiers/telecommunications.md` (A)
++- `server/domains/telecommunications.js` (M)
++- `server/tests/telecommunications-coveragehills-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/telecom-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Telecom — Coverage Hills (Tier 3) DONE local
++- Branch `local/telecom-held-20261224`, head recorded below, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR/merge/deploy; branch-handoff pass deferred until queue done per Ramaj 2026-12-24 14:01 ET.
++- 7 files: `server/domains/telecommunications.js` (+hills-board aggregate one count basis, predictedCell shared chain, tower-to-atlas dedupe, hills-export/import, basis fields on propagation/interference/spectrumPlan/slaReport/driveTestValidate/signalQuality/capacityProjection/topology, decommissioned excluded from propagation/interference/validation), `server/tests/telecommunications-coveragehills-honesty.test.js` (10 pins), `components/telecommunications/CoverageHillsBoard.tsx`, telecommunications page thin shell (RFPlanner/action panel/repos/NorthStar/LiveIndicator/Realtime unmounted not deleted, records preserved), `tests/telecommunications-coveragehills.test.tsx` (2), rewritten `tests/telecommunications-lens-states.test.tsx` (3), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off (cost-per-line operator-stated arithmetic only).
++- Approved Coverage Hills Ramaj 2026-12-22 18:20 ET. Rooms Coverage · Towers · Capacity · Signal · Spectrum · Topology · Outages once; daylight sage/stone, sole sky-blue Run coverage model (walk-verified rgb(29,78,216)), signature "A coverage ring appears only from a saved tower and model — predicted coverage is labelled predicted, measured is labelled measured", honesty "Predicted coverage is a model, not a guarantee — validate with drive-test measurements". Concept inventions not reproduced: North Valley/Millbrook/Ridgeview/AR avatar/Hillside v2.4/saved-ago/SLA 99.2%/ETAs/figures, selected blue fill as signal (blue dashed outline = selection), solid rings under hatched legend (every ring hatched predicted, measured solid dots with import dates), undated last-drive-test, Fault 4 vs 2-in-valley ambiguity (fault = open outage site matches tower name, reconciles), dot-only status.
++- Depth/honesty: towers CRUD with recorded coords/height/power/gain/freq/terrain/status/backhaul/sectors, counts towers=active+planned+maintenance+decommissioned; COST-231 Hata stated assumptions, ring fill encodes status not edge quality (edge is sensitivity+fade by construction), summed area overlaps double-count stated, planned ring labelled planned, decommissioned no ring; interference overlap geometry + crude C/I basis + co-channel recommendation; spectrum overlap refused named, plan gaps/guard violations/span utilisation, licences not regulator-verified; capacity missing inputs not_recorded, used+available both shown; projection stated-assumption scenario breach/recommended; cost 60-month amortisation basis, breakeven only on positive monthly net, unverified operator figures; signal MOS formula estimate missing-input unavailable; drive-test import skipped counted, measured import-date source, validation best-server measured-vs-predicted RMSE/grade/calibration; topology hubs from recorded backhaul, assumed demand/latency basis, satellite links incl. hub uplinks; outages backdated start stated, fault marking, SLA recorded-outage availability summed/overlap-double-count basis, open accruing named, MTTR resolved only; export records-only provenance rings recompute, import dedupe/never overwrite/overlap-skip named; isolation pinned. Walk-caught fixes: propagation/interference/validation included decommissioned tower vs board 3 rings (excluded everywhere), edge-quality fill always fair (status fill + legend), planned/decommissioned save stole selection (active only), label overlap/halo + legend clip, cost margin JSX spacing, satellite count label.
++- Ecosystem: Atlas counted transfer — tower site with predicted-range provenance via existing dispatch, verified in Atlas places-list (coords + notes), deduped second send. Observe/Files/Accounting link-only labelled; export/import JSON verified.
++- Proof exact-final populated TEST walk **22/22** `hills43150254`, errors=[] — empty honest rooms once/no rings/inventions → 4 towers UI counts by status decommissioned no ring → coverage 3 predicted rings labelled selected card sole blue model basis → interference co-channel overlap zone crude C/I → spectrum allocate/overlap refused/plan 1 MHz gap guard violation → capacity missing then used 6 Gbps available 1 Mbps headroom 40% → projection breach month 10 recommended 15.3 Gbps → cost 3/margin 42 (93%)/breakeven 2mo → signal MOS unavailable without BER then 3.7 estimate → drive-test 2 measured imported/validation RMSE grade best server → topology 3 hubs assumed 6.8 Gbps → outages 10h+2h fault marking agrees → SLA 98.33% breached ~11.3h open accruing MTTR 10h → resolve fault clears → Atlas send+dedupe+receiving verified → export verified 4/2/2/2 → import deduped → final coverage aggregate → fresh-load true-390 new context all 7 rooms overflow 0, desktop+mobile screenshots inspected → zero page errors. Exact-final rerun after map label/contour polish.
++- Tests: server **90/90**, 24 suites (coverage-hills honesty 10 pins, domain parity, lens macros); frontend **11/11**, 5 files (board 2 + lens-states 3 + old RFPlanner/action-panel 6); ESLint touched 0 errors/1 warning (set-state-in-effect load); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; schematic terrain not tiles/survey, low-band planned ring truthfully dominates scale; no sector azimuth/terrain-profile/clutter; C/I crude; calculators stated-input only, MOS estimate, cost unverified; spectrum licences unverified, forced overlap macro-only not sent by board; SLA recorded not probe; topology assumptions; drive-test structured entry no CSV parser, source date is import date; legacy coverageMap superseded named; old panel files deletion owed after import check. Evidence `~/workspace/telecom-build/` screenshots 00 side-by-side + 01–12 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **37 of 50 done, 13 remaining**. Next: **Atlas**. Quality checkpoint 8 due after Neuro, before Welding.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Telecom: Coverage Hills (held redesign, money off)`
++
++Body outline:
++- One app: Telecom redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/telecommunications.js b/server/domains/telecommunications.js
+index 02e673597a..fda19dac3c 100644
+--- a/server/domains/telecommunications.js
++++ b/server/domains/telecommunications.js
+@@ -111,6 +111,32 @@ function rangeForBudget(budgetDb, f, hb, hm, terrain) {
+   return Math.round(lo * 1000) / 1000;
+ }
+ 
++// One predicted cell from a saved tower + stated model assumptions.
++// Shared by hills-board and tower-to-atlas so every ring reads the same chain.
++function predictedCell(t, rxSensitivityDbm = -100, mobileHeightM = 1.5, fadeMarginDb = 8) {
++  const ptDbm = 10 * Math.log10(Math.max(0.1, num(t.powerWatts, 40)) * 1000);
++  const eirpDbm = ptDbm + num(t.gainDbi, 16);
++  const budgetDb = eirpDbm - rxSensitivityDbm - fadeMarginDb;
++  const terrain = t.terrain || "suburban";
++  const f = num(t.freqMhz, 1800);
++  const hb = num(t.heightM, 30);
++  const effRangeKm = rangeForBudget(budgetDb, f, hb, mobileHeightM, terrain);
++  const edgeLoss = pathLossDb(effRangeKm, f, hb, mobileHeightM, terrain);
++  const rsrpEdgeDbm = Math.round((eirpDbm - edgeLoss) * 10) / 10;
++  return {
++    id: t.id || t.name, name: t.name || t.id, status: t.status || "active",
++    kind: "predicted", lat: num(t.lat, 0), lon: num(t.lon, 0), terrain,
++    freqMhz: f, technology: t.technology || "4G",
++    eirpDbm: Math.round(eirpDbm * 10) / 10,
++    linkBudgetDb: Math.round(budgetDb * 10) / 10,
++    effectiveRangeKm: effRangeKm,
++    coverageKm2: Math.round(Math.PI * effRangeKm * effRangeKm * 100) / 100,
++    edgeRsrpDbm: rsrpEdgeDbm,
++    edgeQuality: rsrpEdgeDbm > -90 ? "good" : rsrpEdgeDbm > -100 ? "fair" : "weak",
++    basis: `Predicted by COST-231 Hata from saved tower ${t.name || t.id} (${f} MHz, ${hb} m, ${terrain}) with rx sensitivity ${rxSensitivityDbm} dBm and ${fadeMarginDb} dB fade margin — a model, not a guarantee.`,
++  };
++}
++
+ import { guardAnonWrites } from "../lib/lens-authz.js";
+ import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+ export default function registerTelecommunicationsActions(registerLensAction) {
+@@ -188,6 +214,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           voiceQuality: mosScore == null ? null
+             : mosScore >= 4 ? "excellent" : mosScore >= 3.5 ? "good" : mosScore >= 3 ? "fair" : "poor",
+           videoCapable: latency == null || jitter == null ? null : latency < 100 && jitter < 30,
++          basis: "MOS is a formula estimate from stated latency/jitter/bit-error inputs (4.5 − latency/100 − jitter/20, −2 if BER > 1e-4, clamped 1–5), not a measured MOS from voice samples. Missing inputs stay null.", 
+           ...(unavailable.length ? { reason: "not_recorded", unavailable } : {}),
+         },
+       };
+@@ -376,8 +403,10 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+       if (Array.isArray(params?.towers) && params.towers.length) {
+         towers = params.towers;
+       }
++      const excludedDecommissioned = towers.filter((t) => (t.status || "active") === "decommissioned").length;
++      towers = towers.filter((t) => (t.status || "active") !== "decommissioned");
+       if (!towers.length) {
+-        return { ok: false, error: "No towers — save towers first or pass params.towers" };
++        return { ok: false, error: "No towers transmitting — save an active/planned/maintenance tower first (decommissioned towers draw no ring)" };
+       }
+       const rxSensitivityDbm = num(params?.rxSensitivityDbm, -100); // typical handset
+       const mobileHeightM = num(params?.mobileHeightM, 1.5);
+@@ -423,7 +452,9 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+         ok: true,
+         result: {
+           model: "COST-231 Hata",
+-          cells,
++          basis: "Predicted coverage from the COST-231 Hata model with the stated assumptions — a model, not a guarantee. Decommissioned towers are excluded (they do not transmit). Validate with drive-test measurements; measured points are labelled measured, never merged into the prediction.",
++          excludedDecommissioned,
++          cells: cells.map((c) => ({ ...c, kind: "predicted" })),
+           totalCoverageKm2: totalKm2,
+           assumptions: { rxSensitivityDbm, mobileHeightM, fadeMarginDb },
+         },
+@@ -441,8 +472,9 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+       const s = ensureState();
+       let towers = list(s.towers, uid(ctx));
+       if (Array.isArray(params?.towers) && params.towers.length) towers = params.towers;
++      towers = towers.filter((t) => (t.status || "active") !== "decommissioned");
+       if (towers.length < 2) {
+-        return { ok: false, error: "Need at least 2 towers for interference analysis" };
++        return { ok: false, error: "Need at least 2 towers transmitting for interference analysis (decommissioned excluded)" };
+       }
+       // derive each tower's effective range via the propagation model
+       const mobileHeightM = 1.5;
+@@ -526,6 +558,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           coChannelConflicts: coChannelCount,
+           worstCiDb: pairs.length ? pairs[0].ciDb : null,
+           conflicts: pairs,
++          basis: "Overlap is circle geometry over predicted ranges; C/I is a crude estimate from overlap fraction and co-channel state, not a measured carrier-to-interference ratio.",
+           recommendation: coChannelCount
+             ? `Re-plan ${coChannelCount} co-channel pair(s) — assign ≥5 MHz frequency gap or down-tilt antennas.`
+             : "No co-channel conflicts. Soft handover overlap is acceptable.",
+@@ -597,6 +630,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           breachWarning: breachMonth
+             ? `Headroom exhausted at month ${breachMonth} — order capacity upgrade ~${Math.max(0, breachMonth - 6)} months out.`
+             : `Capacity holds through the ${months}-month horizon.`,
++          basis: "Projection from stated assumptions: subscribers compound at the stated monthly growth, demand is subscribers × stated busy-hour Mbps each, utilisation is demand over stated bandwidth. A scenario, not a forecast.",
+           recommendedBandwidthGbps: requiredGbps,
+           additionalGbps: Math.max(0, Math.round((requiredGbps - bandwidthGbps) * 10) / 10),
+         },
+@@ -681,6 +715,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           aggregationHubs: Object.keys(byBackhaul).length,
+           totalBackhaulGbps: Math.round(totalBackhaulGbps * 10) / 10,
+           satelliteHops: links.filter((l) => l.kind === "satellite").length,
++          basis: "Topology groups saved towers by recorded backhaul type under one core node; backhaul demand assumes 1 Gbps per active sector (0.25 planned/other) and latency figures are stated per-type assumptions (fiber 1 ms, microwave 3 ms, satellite 280 ms), not measured links.", 
+         },
+       };
+     } catch (e) {
+@@ -815,6 +850,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           utilizationPercent: span > 0 ? Math.round((totalMhz / span) * 100) : 100,
+           gaps,
+           guardBandViolations: guardViolations,
++          basis: "Allocations are operator-recorded blocks; gaps are unallocated span between recorded blocks and guard-band violations compare the actual gap with the larger recorded guard band. This plan does not verify licences with any regulator.",
+           byTechnology: [...new Set(allocs.map((a) => a.technology))].map((tech) => ({
+             technology: tech,
+             mhz:
+@@ -958,6 +994,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           mttrHours,
+           slaMet: availabilityPct >= slaTargetPct,
+           breachBudgetHours: Math.round((breachMs / 3600000) * 100) / 100,
++          basis: "Downtime is summed per outage inside the window (open outages accrue to now); overlapping outages double-count, so availability is a recorded-outage figure, not a probe-measured uptime. MTTR averages resolved outages only.",
+           bySeverity: ["critical", "major", "minor"].map((sev) => ({
+             severity: sev,
+             count: inWindow.filter((o) => o.severity === sev).length,
+@@ -1023,7 +1060,8 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+       let towers = list(s.towers, userId);
+       if (Array.isArray(params?.towers) && params.towers.length) towers = params.towers;
+       if (!measurements.length) return { ok: false, error: "No drive-test measurements imported" };
+-      if (!towers.length) return { ok: false, error: "No towers to predict against" };
++      towers = towers.filter((t) => (t.status || "active") !== "decommissioned");
++      if (!towers.length) return { ok: false, error: "No transmitting towers to predict against (decommissioned excluded)" };
+ 
+       const mobileHeightM = 1.5;
+       const points = measurements.map((m) => {
+@@ -1076,6 +1114,7 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+           calibrationOffsetDbm: Math.round(meanErr * 100) / 100,
+           modelGrade:
+             rmse < 6 ? "good fit" : rmse < 10 ? "acceptable" : "needs re-calibration",
++          basis: "Measured RSRP is operator-imported drive-test data with its import date; predicted RSRP is the best-server COST-231 Hata estimate at the same coordinates. Error is measured minus predicted per point.",
+           recommendation:
+             rmse >= 6
+               ? `Apply ${Math.round(meanErr * 10) / 10} dB calibration offset and re-tune terrain attenuation.`
+@@ -1086,4 +1125,184 @@ export default function registerTelecommunicationsActions(registerLensAction) {
+       return { ok: false, error: String(e?.message || e) };
+     }
+   });
++
++  // ===========================================================================
++  // Coverage Hills board — one count basis over saved records
++  // ===========================================================================
++  registerLensAction("telecommunications", "hills-board", (ctx) => {
++    try {
++      const s = ensureState();
++      const userId = uid(ctx);
++      const towers = list(s.towers, userId);
++      const spectrum = [...list(s.spectrum, userId)].sort((a, b) => a.startMhz - b.startMhz);
++      const outages = [...list(s.outages, userId)].sort((a, b) => b.startedAt - a.startedAt);
++      const driveTests = list(s.driveTests, userId);
++      const byStatus = (st) => towers.filter((t) => (t.status || "active") === st).length;
++      const openOutages = outages.filter((o) => o.status === "open");
++      const faultSites = new Set(openOutages.map((o) => String(o.site || "").toLowerCase()));
++      const faultTowers = towers.filter((t) => faultSites.has(String(t.name || "").toLowerCase())).length;
++      // A coverage ring appears only from a saved tower and model.
++      // Decommissioned towers do not transmit and draw no ring; planned
++      // towers draw a predicted ring labelled planned.
++      const cells = towers
++        .filter((t) => (t.status || "active") !== "decommissioned")
++        .map((t) => predictedCell(t));
++      const measured = driveTests.map((m) => ({
++        id: m.id, kind: "measured", lat: m.lat, lon: m.lon,
++        measuredRsrpDbm: m.measuredRsrpDbm, measuredSinrDb: m.measuredSinrDb,
++        technology: m.technology, importedAt: m.importedAt,
++        basis: "Measured drive-test point as imported; import date is the source date on record.",
++      }));
++      const windowDays = 30;
++      const slaTargetPercent = 99.9;
++      const windowMs = windowDays * 24 * 3600 * 1000;
++      const now = Date.now();
++      const since = now - windowMs;
++      let downtimeMs = 0, openDowntimeMs = 0, mttrSum = 0, resolvedCount = 0;
++      for (const o of outages.filter((x) => (x.resolvedAt || now) >= since)) {
++        const span = Math.max(0, (o.resolvedAt || now) - Math.max(o.startedAt, since));
++        downtimeMs += span;
++        if (!o.resolvedAt) openDowntimeMs += span;
++        if (o.resolvedAt) { mttrSum += o.resolvedAt - o.startedAt; resolvedCount++; }
++      }
++      const availabilityPercent = Math.round((1 - downtimeMs / windowMs) * 100000) / 1000;
++      return {
++        ok: true,
++        result: {
++          basis: "A coverage ring appears only from a saved tower and model — predicted coverage is labelled predicted, measured is labelled measured. Predicted coverage is a model, not a guarantee — validate with drive-test measurements. Tower counts reconcile by recorded status; fault towers are saved towers whose name matches an open outage site. Counts: towers = active + planned + maintenance + decommissioned; outages = open + resolved.",
++          counts: {
++            towers: towers.length,
++            active: byStatus("active"), planned: byStatus("planned"),
++            maintenance: byStatus("maintenance"), decommissioned: byStatus("decommissioned"),
++            faultTowers,
++            openOutages: openOutages.length,
++            resolvedOutages: outages.length - openOutages.length,
++            spectrumAllocations: spectrum.length,
++            spectrumMhz: Math.round(spectrum.reduce((a, x) => a + x.widthMhz, 0) * 100) / 100,
++            driveTests: driveTests.length,
++            predictedCells: cells.length,
++            predictedCoverageKm2: Math.round(cells.reduce((a, c) => a + c.coverageKm2, 0) * 100) / 100,
++          },
++          towers, cells, measured, spectrum, outages,
++          sla: {
++            windowDays, slaTargetPercent, availabilityPercent,
++            downtimeHours: Math.round((downtimeMs / 3600000) * 100) / 100,
++            openDowntimeHours: Math.round((openDowntimeMs / 3600000) * 100) / 100,
++            mttrHours: resolvedCount ? Math.round((mttrSum / resolvedCount / 3600000) * 100) / 100 : null,
++            slaMet: availabilityPercent >= slaTargetPercent,
++            basis: "Recorded-outage availability over 30 days against a stated 99.9% target; downtime summed per outage, overlaps double-count.",
++          },
++          assumptions: { rxSensitivityDbm: -100, mobileHeightM: 1.5, fadeMarginDb: 8, model: "COST-231 Hata" },
++        },
++      };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  /** tower-to-atlas — saved tower site to Atlas places, deduped by name+coords. */
++  registerLensAction("telecommunications", "tower-to-atlas", async (ctx, _artifact, params = {}) => {
++    try {
++      const s = ensureState();
++      const tower = list(s.towers, uid(ctx)).find((t) => t.id === params.id);
++      if (!tower) return { ok: false, error: "tower not found" };
++      const registry = globalThis.__concordLensActions;
++      const placesList = registry && registry.get("atlas.places-list");
++      const placesSave = registry && registry.get("atlas.places-save");
++      if (!placesList || !placesSave) {
++        return { ok: false, error: "Atlas is unavailable in this runtime — nothing was sent" };
++      }
++      const listed = await placesList(ctx, { id: null, data: {}, meta: {} }, {});
++      const existing = listed && listed.ok
++        ? (listed.result.places || []).find((pl) =>
++            pl.name.toLowerCase() === tower.name.toLowerCase()
++            && pl.lat === tower.lat && pl.lng === tower.lon)
++        : null;
++      if (existing) {
++        return { ok: true, result: { deduped: true, placeId: existing.id,
++          note: "Already in Atlas — second send created nothing." } };
++      }
++      const cell = (tower.status || "active") !== "decommissioned" ? predictedCell(tower) : null;
++      const notes = [
++        `Tower site sent from Telecom Coverage Hills. ${tower.technology} · ${tower.freqMhz} MHz · ${tower.heightM} m · ${tower.terrain} · status ${tower.status} · backhaul ${tower.backhaul} · ${tower.sectors} sector(s).`,
++        cell
++          ? `Predicted range ${cell.effectiveRangeKm} km (${cell.coverageKm2} km²) by COST-231 Hata — predicted coverage is a model, not a guarantee; validate with drive-test measurements.`
++          : "Decommissioned tower — no predicted coverage ring.",
++        `Provenance: Telecom tower id ${tower.id} at recorded coordinates ${tower.lat}, ${tower.lon}. Original stays in Telecom; this place is a snapshot — re-send after edits is deduped by name and coordinates.`,
++      ].join("\n");
++      const created = await placesSave(ctx, { id: null, data: {}, meta: {} },
++        { name: tower.name, lat: tower.lat, lng: tower.lon, category: "other", notes });
++      if (!created || !created.ok) {
++        return { ok: false, error: (created && created.error) || "Atlas refused the place — nothing was sent" };
++      }
++      return { ok: true, result: { deduped: false, placeId: created.result.place.id,
++        note: "Tower site sent to Atlas with provenance." } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  /** hills-export — saved planning records; predictions recompute at destination. */
++  registerLensAction("telecommunications", "hills-export", (ctx) => {
++    try {
++      const s = ensureState();
++      const userId = uid(ctx);
++      return { ok: true, result: {
++        kind: "concord-telecom-coverage-hills", version: 1,
++        exportedAt: new Date().toISOString(),
++        provenance: "Towers, spectrum allocations, outages, and drive-test measurements from Telecom Coverage Hills. Predicted coverage rings are not exported as fact — they recompute from saved towers and the stated COST-231 Hata model at the destination; measured points keep their import dates.",
++        records: {
++          towers: list(s.towers, userId),
++          spectrum: list(s.spectrum, userId),
++          outages: list(s.outages, userId),
++          driveTests: list(s.driveTests, userId),
++        },
++      } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
++
++  /** hills-import — dedupe by record id, never overwrite; spectrum overlaps skipped named. */
++  registerLensAction("telecommunications", "hills-import", (ctx, _artifact, params = {}) => {
++    try {
++      const s = ensureState();
++      const data = params.data || {};
++      if (data.kind !== "concord-telecom-coverage-hills" || !data.records) {
++        return { ok: false, error: "not a concord-telecom-coverage-hills export" };
++      }
++      const userId = uid(ctx);
++      let added = 0, deduped = 0;
++      const skipped = [];
++      const merge = (map, rows, label, validate) => {
++        const rowsList = list(map, userId);
++        for (const row of (Array.isArray(rows) ? rows : [])) {
++          if (!row || !row.id) { skipped.push(`${label} missing id`); continue; }
++          if (rowsList.some((x) => x.id === row.id)) { deduped++; continue; }
++          const problem = validate ? validate(row, rowsList) : null;
++          if (problem) { skipped.push(`${label} ${row.name || row.band || row.id}: ${problem}`); continue; }
++          rowsList.push(row);
++          added++;
++        }
++      };
++      merge(s.towers, data.records.towers, "tower", (t) =>
++        Number.isFinite(num(t.lat, NaN)) && Number.isFinite(num(t.lon, NaN)) ? null : "lat/lon not numbers");
++      merge(s.spectrum, data.records.spectrum, "spectrum", (a, existing) => {
++        const start = num(a.startMhz, NaN), width = num(a.widthMhz, NaN);
++        if (!Number.isFinite(start) || !Number.isFinite(width) || width <= 0) return "start/width invalid";
++        const end = start + width;
++        return existing.some((x) => start < x.endMhz && end > x.startMhz)
++          ? "frequency overlap with existing allocation" : null;
++      });
++      merge(s.outages, data.records.outages, "outage");
++      merge(s.driveTests, data.records.driveTests, "drive-test", (m) =>
++        Number.isFinite(num(m.lat, NaN)) && Number.isFinite(num(m.measuredRsrpDbm, NaN))
++          ? null : "lat/measured RSRP not numbers");
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} record(s); ${deduped} already present (deduped)${skipped.length ? `; ${skipped.length} skipped named` : ""}, nothing overwritten.`
++          : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) {
++      return { ok: false, error: String(e?.message || e) };
++    }
++  });
+ }
+diff --git a/server/tests/telecommunications-coveragehills-honesty.test.js b/server/tests/telecommunications-coveragehills-honesty.test.js
+new file mode 100644
+index 0000000000..a97ca841b0
+--- /dev/null
++++ b/server/tests/telecommunications-coveragehills-honesty.test.js
+@@ -0,0 +1,194 @@
++// Pins-first honesty for Telecom Coverage Hills.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerTelecomActions from "../domains/telecommunications.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`telecommunications.${name}`);
++  if (!fn) throw new Error(`telecommunications.${name} not registered`);
++  return fn(ctx, { id: null, data: { ...params, ...data }, meta: {} }, params);
++}
++before(() => { registerTelecomActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function seedTowers(ctx = A) {
++  const towers = [
++    { name: "TEST Hilltop", lat: 41.7, lon: -73.93, heightM: 45, powerWatts: 40, gainDbi: 16, freqMhz: 1800, technology: "5G", terrain: "rural", status: "active", backhaul: "fiber", sectors: 3 },
++    { name: "TEST Valley", lat: 41.72, lon: -73.9, heightM: 35, powerWatts: 40, gainDbi: 16, freqMhz: 1800, technology: "5G", terrain: "suburban", status: "active", backhaul: "microwave", sectors: 3 },
++    { name: "TEST Planned Ridge", lat: 41.8, lon: -73.85, heightM: 50, powerWatts: 40, gainDbi: 16, freqMhz: 700, technology: "4G", terrain: "rural", status: "planned", backhaul: "fiber", sectors: 2 },
++    { name: "TEST Retired", lat: 41.6, lon: -74.0, heightM: 30, powerWatts: 20, gainDbi: 14, freqMhz: 900, technology: "3G", terrain: "suburban", status: "decommissioned", backhaul: "satellite", sectors: 1 },
++  ];
++  for (const t of towers) assert.equal(call("towerSave", ctx, t).ok, true);
++  return call("towerList", ctx).result.towers;
++}
++
++describe("telecom coverage hills honesty", () => {
++  it("empty board reconciles, predicted/measured basis, no rings invented", () => {
++    const r = call("hills-board", A);
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const b = r.result;
++    assert.equal(b.counts.towers, 0);
++    assert.equal(b.counts.active + b.counts.planned + b.counts.maintenance + b.counts.decommissioned, 0);
++    assert.equal(b.cells.length, 0);
++    assert.equal(b.measured.length, 0);
++    assert.match(b.basis, /predicted coverage is labelled predicted, measured is labelled measured/i);
++    assert.match(b.basis, /model, not a guarantee/i);
++  });
++
++  it("tower counts by status, fault from open outage, predicted cells labelled", () => {
++    const towers = seedTowers();
++    call("outageReport", A, { site: "TEST Valley", cause: "TEST backhaul cut", severity: "major", affectedSubscribers: 120 });
++    const b = call("hills-board", A).result;
++    assert.equal(b.counts.towers, 4);
++    assert.equal(b.counts.active, 2);
++    assert.equal(b.counts.planned, 1);
++    assert.equal(b.counts.decommissioned, 1);
++    assert.equal(b.counts.active + b.counts.planned + b.counts.maintenance + b.counts.decommissioned, b.counts.towers);
++    assert.equal(b.counts.faultTowers, 1, "open outage site matching a tower name is the fault basis");
++    assert.equal(b.counts.openOutages, 1);
++    const cellNames = b.cells.map((c) => c.name).sort();
++    assert.deepEqual(cellNames, ["TEST Hilltop", "TEST Planned Ridge", "TEST Valley"],
++      "decommissioned tower draws no ring");
++    for (const c of b.cells) {
++      assert.equal(c.kind, "predicted");
++      assert.ok(c.effectiveRangeKm > 0);
++      assert.match(c.basis, /COST-231 Hata/);
++    }
++    const planned = b.cells.find((c) => c.name === "TEST Planned Ridge");
++    assert.equal(planned.status, "planned");
++    assert.equal(towers.length, 4);
++  });
++
++  it("propagation basis: predicted, assumptions stated, edge consistent with budget", () => {
++    seedTowers();
++    const r = call("propagationModel", A, {});
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /predicted/i);
++    assert.match(r.result.basis, /not a guarantee/i);
++    assert.equal(r.result.assumptions.rxSensitivityDbm, -100);
++    for (const c of r.result.cells) {
++      // edge RSRP = EIRP - path loss at range; budget = EIRP - sensitivity - fade.
++      // At the solved range edge RSRP should sit near sensitivity + fade = -92.
++      assert.ok(Math.abs(c.edgeRsrpDbm - -92) < 1.5, `${c.name} edge ${c.edgeRsrpDbm}`);
++    }
++  });
++
++  it("interference co-channel named with crude C/I basis; freq gap clears it", () => {
++    seedTowers();
++    const r = call("interferenceAnalysis", A, {});
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.match(r.result.basis, /crude|estimate/i);
++    assert.ok(r.result.coChannelConflicts >= 1, "Hilltop/Valley share 1800 MHz and overlap");
++    const pair = r.result.conflicts.find((p) => p.coChannel);
++    assert.ok(pair && pair.freqGapMhz < 5);
++  });
++
++  it("spectrum overlap refused, plan gaps and guard violations reconcile", () => {
++    assert.equal(call("spectrumAllocate", A, { band: "TEST n71", startMhz: 617, widthMhz: 20, technology: "5G", guardBandMhz: 2 }).ok, true);
++    const overlap = call("spectrumAllocate", A, { band: "TEST clash", startMhz: 625, widthMhz: 10 });
++    assert.equal(overlap.ok, false);
++    assert.match(overlap.error, /overlap/i);
++    assert.equal(call("spectrumAllocate", A, { band: "TEST n28", startMhz: 638, widthMhz: 10, technology: "5G", guardBandMhz: 2 }).ok, true);
++    const plan = call("spectrumPlan", A).result;
++    assert.equal(plan.totalAllocatedMhz, 30);
++    assert.equal(plan.gaps.length, 1);
++    assert.equal(plan.gaps[0].widthMhz, 1);
++    assert.equal(plan.guardBandViolations.length, 1, "1 MHz gap under 2 MHz guard");
++    assert.match(plan.basis, /guard/i);
++  });
++
++  it("outage SLA: open downtime named, breach budget real, basis states summing", () => {
++    const now = Date.now();
++    call("outageReport", A, { site: "TEST Hilltop", cause: "TEST power", severity: "critical", affectedSubscribers: 500, startedAt: now - 10 * 3600e3, resolvedAt: now - 8 * 3600e3 });
++    call("outageReport", A, { site: "TEST Valley", cause: "TEST backhaul", severity: "major", affectedSubscribers: 120, startedAt: now - 2 * 3600e3 });
++    const sla = call("slaReport", A, { windowDays: 30, slaTargetPercent: 99.9 }).result;
++    assert.equal(sla.incidents, 2);
++    assert.equal(sla.openIncidents, 1);
++    assert.ok(sla.openDowntimeHours >= 1.9 && sla.openDowntimeHours <= 2.1);
++    assert.ok(sla.downtimeHours >= 3.9 && sla.downtimeHours <= 4.1);
++    assert.equal(sla.mttrHours, 2);
++    assert.ok(sla.availabilityPercent < 100);
++    assert.match(sla.basis, /summed per outage|overlap/i);
++  });
++
++  it("drive test: skipped counted, measured vs predicted with source date", () => {
++    seedTowers();
++    const imp = call("driveTestImport", A, { measurements: [
++      { lat: 41.705, lon: -73.925, rsrpDbm: -88, sinrDb: 9, technology: "5G" },
++      { lat: 41.715, lon: -73.905, rsrpDbm: -97, sinrDb: 3, technology: "5G" },
++      { lat: "x", lon: -73.9, rsrpDbm: -90 },
++    ] }).result;
++    assert.equal(imp.imported, 2);
++    assert.equal(imp.skipped, 1);
++    const v = call("driveTestValidate", A, {}).result;
++    assert.equal(v.sampleCount, 2);
++    assert.ok(Number.isFinite(v.rmseDbm));
++    assert.match(v.basis, /measured/i);
++    assert.match(v.basis, /predicted/i);
++    const b = call("hills-board", A).result;
++    assert.equal(b.measured.length, 2);
++    assert.equal(b.measured[0].kind, "measured");
++    assert.ok(b.measured[0].importedAt > 0, "measured points carry import date/source");
++  });
++
++  it("calculators: missing inputs null, MOS labelled estimate, cost basis stated", () => {
++    const cap = call("networkCapacity", A, {}, {}).result;
++    assert.equal(cap.availablePerUser, null);
++    assert.equal(cap.reason, "not_recorded");
++    const sig = call("signalQuality", A, { snrDb: 18, bitErrorRate: 0.00001, latencyMs: 40, jitterMs: 8 }).result;
++    assert.ok(sig.mosScore >= 3.5);
++    assert.match(sig.basis, /estimate/i);
++    assert.match(sig.basis, /not a measured MOS|formula/i);
++    const cost = call("costPerLine", A, { infrastructureCost: 600000, monthlyOpsCost: 20000, subscribers: 10000, arpu: 45 }).result;
++    assert.equal(cost.costPerSubscriber, 3);
++    assert.match(cost.costBasis, /60 months/);
++    const proj = call("capacityProjection", A, { bandwidthGbps: 10, currentSubscribers: 4000, monthlyGrowthPercent: 3, months: 24 }).result;
++    assert.match(proj.basis, /assumption|stated/i);
++    assert.ok(Array.isArray(proj.series) && proj.series.length === 25);
++  });
++
++  it("tower-to-atlas provenance and dedupe", async () => {
++    const towers = seedTowers();
++    const places = [];
++    globalThis.__concordLensActions.set("atlas.places-list", async () => ({ ok: true, result: { places } }));
++    globalThis.__concordLensActions.set("atlas.places-save", async (_ctx, _a, params) => {
++      const place = { id: "place_1", ...params };
++      places.push(place);
++      return { ok: true, result: { place } };
++    });
++    const hilltop = towers.find((t) => t.name === "TEST Hilltop");
++    const first = await call("tower-to-atlas", A, { id: hilltop.id });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    assert.equal(first.result.deduped, false);
++    assert.match(places[0].notes, /Telecom Coverage Hills/);
++    assert.match(places[0].notes, /predicted/i);
++    const second = await call("tower-to-atlas", A, { id: hilltop.id });
++    assert.equal(second.result.deduped, true);
++    assert.equal(places.length, 1);
++  });
++
++  it("export/import dedupes, wrong kind refused, isolation", () => {
++    seedTowers();
++    call("spectrumAllocate", A, { band: "TEST n71", startMhz: 617, widthMhz: 20 });
++    call("outageReport", A, { site: "TEST Valley", cause: "TEST cut", severity: "major" });
++    const exp = call("hills-export", A).result;
++    assert.equal(exp.kind, "concord-telecom-coverage-hills");
++    assert.equal(exp.records.towers.length, 4);
++    assert.match(exp.provenance, /predicted/i);
++    const imp = call("hills-import", A, { data: exp }).result;
++    assert.equal(imp.added, 0);
++    assert.ok(imp.deduped >= 6);
++    assert.equal(call("hills-import", A, { data: { kind: "nope", records: {} } }).ok, false);
++    const other = call("hills-board", B).result;
++    assert.equal(other.counts.towers, 0);
++    assert.equal(other.cells.length, 0);
++  });
++});

@@ -1,0 +1,2489 @@
+diff --git a/concord-frontend/app/lenses/history/page.tsx b/concord-frontend/app/lenses/history/page.tsx
+index 3f32385499..9978cb8bd6 100644
+--- a/concord-frontend/app/lenses/history/page.tsx
++++ b/concord-frontend/app/lenses/history/page.tsx
+@@ -1,211 +1,33 @@
+ 'use client';
+ 
+-/**
+- * ─────────────────────────────────────────────────────────────────────────
+- * CONCORD // HISTORY RESEARCH WORKSPACE — Wave 2 rebuild (Frontend Rebuild
+- * Program, docs/FRONTEND_REBUILD_PROGRAM.md)
+- * ─────────────────────────────────────────────────────────────────────────
+- * Research-tool identity (TimelineJS / Wikipedia parity target — see
+- * docs/lens-specs/history-capability-map.md step-1.5 checklist): dense
+- * information display, every fact carries real source attribution, and the
+- * one-click pull → cite/save flow is a primary interaction, not a side
+- * feature.
+- *
+- * Honest-by-construction — every surface traces to a real macro:
+- *   • dashboard stat strip → history.history-dashboard (real; was
+- *     completely UNSURFACED before this rebuild)
+- *   • Timelines             → the real STATE-backed timeline substrate
+- *     (timeline-create/list/detail/delete, event-*, era-*, map-points,
+- *     timeline-render/compare/publish, timeline-from-wikipedia)
+- *   • Wikipedia Research     → wiki-search / wiki-lookup / on-this-day
+- *     (real Wikipedia REST + On-This-Day feeds, source-attributed, with a
+- *     real cite/DM/study-guide/publish/connect action panel)
+- *   • Analysis Tools         → timelineBuild + sourceEvaluate (existing)
+- *     and comparePeriods + causeEffect (newly wired here — were
+- *     UNSURFACED, zero frontend callers, confirmed by grep)
+- *   • Notebook               → an honestly-scoped personal Figures list
+- *     (the history domain has no figure-analysis macro; explicitly
+- *     labeled as private notes, not a designed backend feature)
+- *
+- * RESOLVED the Group A / Group B conflict described in the rebuild brief:
+- * the old page's Events/Periods/Figures/Sources tabs were a GENERIC,
+- * domain-agnostic artifact notebook with zero connection to any of the 25
+- * real history macros, presented as the page's primary identity, while the
+- * real TimelineJS-shape substrate was bolted on at the bottom. Timelines is
+- * now the flagship surface; Events/Periods/Sources were retired because
+- * each has a strictly better real home (Timeline events, the new
+- * comparePeriods tool, the existing sourceEvaluate tool); Figures survives
+- * as an honestly-labeled notebook because no macro exists for it. Full
+- * writeup + per-macro disposition table: docs/lens-specs/history-capability-map.md
+- *
+- * RETIRED the entire generated-scaffold surface: the generic action-bar +
+- * auto-action-strip + recent-mine-card trio, the cross-lens recents panel,
+- * the universal-actions strip, and the generic lens-feature panel body.
+- * Also dropped the dead `useRealtimeLens('history')` panel/DTU-export/live
+- * indicator — history has no registered realtime socket channel
+- * (`DOMAIN_EVENTS` in useRealtimeLens.ts has no `history` entry and the
+- * server never emits `history:update`), so `isLive` was permanently false
+- * and `realtimeData` permanently null: a dead panel reading from a source
+- * that can never populate, the same anti-pattern this program's rubric
+- * calls out explicitly.
+- * ─────────────────────────────────────────────────────────────────────────
+- */
+-
+-import { useState, useCallback } from 'react';
+-import { Layers, BookOpen, Wand2, Users, Search } from 'lucide-react';
++/** History — Museum Timeline. An event card appears only with a source
++ * attached; disputed dates are labelled disputed. Wikipedia is a
++ * starting point, not the final word. */
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { DensityToggle } from '@/components/ui';
+ import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+-import { useLensNav } from '@/hooks/useLensNav';
++import MuseumBoard, { ROOMS, type Room } from '@/components/history/MuseumBoard';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { cn } from '@/lib/utils';
+-
+-import { HistoryDashboardStrip } from '@/components/history/HistoryDashboardStrip';
+-import { TimelineBuilder } from '@/components/history/TimelineBuilder';
+-import { WikipediaExplorer } from '@/components/history/WikipediaExplorer';
+-import { TimelineSourceTools } from '@/components/history/TimelineSourceTools';
+-import { PeriodCauseEffectTools } from '@/components/history/PeriodCauseEffectTools';
+-import { FiguresNotebook } from '@/components/history/FiguresNotebook';
+-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+-
+-type GroupId = 'timelines' | 'wikipedia' | 'tools' | 'notebook';
++import { useLensNav } from '@/hooks/useLensNav';
+ 
+-const GROUPS: { id: GroupId; label: string; hotkey: string; icon: typeof Layers; description: string }[] = [
+-  { id: 'timelines', label: 'Timelines', hotkey: '1', icon: Layers, description: 'Build, visualize, map, compare and publish dated timelines' },
+-  { id: 'wikipedia', label: 'Wikipedia Research', hotkey: '2', icon: BookOpen, description: 'Search articles, browse On This Day, cite sources' },
+-  { id: 'tools', label: 'Analysis Tools', hotkey: '3', icon: Wand2, description: 'Ad-hoc timeline/source/period/causation analyzers' },
+-  { id: 'notebook', label: 'Figures Notebook', hotkey: '4', icon: Users, description: 'Personal notes on historical figures' },
+-];
++const KEY: Record<Room, string> = {
++  timeline: 't', eras: 'e', regions: 'r', figures: 'f', sources: 's', map: 'm', onthisday: 'o',
++};
+ 
+ export default function HistoryLensPage() {
+   useLensNav('history');
+-
+-  const [group, setGroup] = useState<GroupId>('timelines');
+-  const [dashboardRefreshToken, setDashboardRefreshToken] = useState(0);
+-
+-  const switchGroup = useCallback((next: GroupId) => {
+-    setGroup((prev) => {
+-      // Real refresh signal, not a timer: whenever the user leaves the
+-      // Timelines workspace (the only surface that mutates the counts the
+-      // dashboard strip shows), refetch the real history-dashboard macro.
+-      if (prev === 'timelines' && next !== 'timelines') {
+-        setDashboardRefreshToken((t) => t + 1);
+-      }
+-      return next;
+-    });
+-  }, []);
+-
+-  const openRecord = useCallback(() => {
+-    switchGroup('wikipedia');
+-    let tries = 0;
+-    const focus = () => {
+-      const el = document.querySelector<HTMLInputElement>('[data-lens-theme="history"] [role="tabpanel"] input');
+-      if (el) el.focus();
+-      else if (tries++ < 20) requestAnimationFrame(focus);
+-    };
+-    requestAnimationFrame(focus);
+-  }, [switchGroup]);
+-
++  const [room, setRoom] = useState<Room>('timeline');
+   useLensCommand(
+-    [
+-      ...GROUPS.map((g) => ({
+-        id: `group-${g.id}`,
+-        keys: g.hotkey,
+-        description: g.label,
+-        category: 'navigation' as const,
+-        action: () => switchGroup(g.id),
+-      })),
+-      { id: 'open-record', keys: 'o', description: 'Open a record (search Wikipedia)', category: 'actions' as const, action: openRecord },
+-    ],
++    ROOMS.map(([id, description]) => ({
++      id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
+     { lensId: 'history' },
+   );
+-
+-
+   return (
+     <LensShell lensId="history" asMain={false}>
+-
+-      <DepthBadge lensId="history" size="sm" className="ml-2" />
+-      <div data-lens-theme="history" className="relative min-h-full px-8 pb-28 pt-6">
+-        <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
+-          <div className="min-w-0">
+-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">History</h1>
+-          </div>
+-          <div className="flex shrink-0 items-center gap-3 pt-2">
+-            <DensityToggle variant="dropdown" />
+-          </div>
+-        </div>
+-
+-        <div className="mb-5">
+-          <HistoryDashboardStrip refreshToken={dashboardRefreshToken} />
+-        </div>
+-
+-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="History workspace sections">
+-          {GROUPS.map((g) => {
+-            const on = group === g.id;
+-            return (
+-              <button
+-                key={g.id}
+-                type="button"
+-                onClick={() => switchGroup(g.id)}
+-                aria-current={on ? 'page' : undefined}
+-                title={g.description}
+-                className={cn(
+-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                )}
+-              >
+-                <g.icon className="h-3.5 w-3.5" />
+-                {g.label}
+-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{g.hotkey}</kbd>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-        {/* Workspace body */}
+-        <div role="tabpanel" aria-label={GROUPS.find((g) => g.id === group)?.label}>
+-          {group === 'timelines' && (
+-            <div className="space-y-4">
+-              <p className="text-xs text-gray-400">{GROUPS[0].description}. Auto-build a full timeline from any Wikipedia article via the Import tab, or start from scratch.</p>
+-              <TimelineBuilder />
+-            </div>
+-          )}
+-
+-          {group === 'wikipedia' && (
+-            <div className="space-y-4">
+-              <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <WikipediaExplorer />
+-              </div>
+-              <LensFeedButton domain="history" label="On this day in history" />
+-            </div>
+-          )}
+-
+-          {group === 'tools' && (
+-            <div className="space-y-6">
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <TimelineSourceTools />
+-              </section>
+-              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-                <PeriodCauseEffectTools />
+-              </section>
+-            </div>
+-          )}
+-
+-          {group === 'notebook' && <FiguresNotebook />}
+-        </div>
+-
+-        <CrossLensRecentsPanel lensId="history" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
+-
+-        <button
+-          type="button"
+-          onClick={openRecord}
+-          title="Open a record (O)"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          <Search className="h-4 w-4" />
+-          Open a record
+-        </button>
+-      </div>
++      <MuseumBoard room={room} onRoomChange={setRoom} />
++      <CrossLensRecentsPanel lensId="history" hideWhenEmpty />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/history/MuseumBoard.tsx b/concord-frontend/components/history/MuseumBoard.tsx
+new file mode 100644
+index 0000000000..3e6433b539
+--- /dev/null
++++ b/concord-frontend/components/history/MuseumBoard.tsx
+@@ -0,0 +1,1260 @@
++'use client';
++
++/**
++ * History — Museum Timeline.
++ * Limestone gallery wall, bronze rail, parchment cards, serif era names,
++ * oxblood reserved for the primary action. An event card appears only with
++ * its source state attached — disputed dates are labelled disputed,
++ * single-source events say treat with care, unsourced events say so.
++ * Dates and claims come from the sources shown; Wikipedia is a starting
++ * point, not the final word.
++ */
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  ArrowRight, CalendarDays, Download, Landmark, MapPin, Plus, Save,
++  Search, ShieldCheck, Trash2, Upload, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['timeline', 'Timeline'], ['eras', 'Eras'], ['regions', 'Regions'],
++  ['figures', 'Figures'], ['sources', 'Sources'], ['map', 'Map'],
++  ['onthisday', 'On this day'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = Record<string, any>;
++interface Board { basis: string; counts: Rec; timelines: Rec[]; figures: Rec[]; mapPoints: Rec[] }
++type Act = (action: string, input: Rec, success: string) => Promise<Rec | null>;
++
++const OXBLOOD = '#6d1420';
++const BRONZE = '#8a6d3b';
++const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#d8c9a8] bg-white px-3 py-2 text-sm text-[#33291a] placeholder:text-[#a08c66] focus:border-[#8a6d3b] focus:outline-none';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8c9a8] bg-[#fdfaf2] px-3 py-2 text-sm font-medium text-[#57462a] hover:bg-[#f1e6cd] disabled:opacity-50';
++const primaryCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50';
++const cardCls = 'min-w-0 rounded-xl border border-[#e0d0ab] bg-[#fdfaf2] p-4 shadow-[0_1px_3px_rgba(87,70,42,0.15)] text-[#33291a]';
++const yearLabel = (y: number) => (y < 0 ? `${Math.abs(y)} BCE` : String(y));
++function cleanError(raw: unknown): string {
++  const s = String(raw || 'Something went wrong — nothing was recorded.');
++  if (/[A-Z_]{3,}(_KEY|_SECRET|_TOKEN)\b|ENOTFOUND|ECONN/i.test(s)) return 'That source is unavailable right now — nothing was loaded or invented.';
++  return s.slice(0, 360);
++}
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'history', action, input, inlineError: true })
++    .catch(() => ({ data: { ok: false, error: 'History request failed — nothing was recorded.' } }));
++  const data = (res as Rec)?.data ?? res;
++  if (!data || data.ok === false) throw new Error(cleanError(data?.error || data?.message));
++  return (data.result ?? data) as Rec;
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block min-w-0">
++      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#8a7550]">{label}</span>
++      {children}
++    </label>
++  );
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={cardCls}>
++      <h3 className="font-serif text-lg font-semibold text-[#33291a]">{title}</h3>
++      {sub ? <p className="mb-3 mt-0.5 text-sm text-[#8a7550]">{sub}</p> : <div className="mb-3" />}
++      {children}
++    </section>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#d8c9a8] bg-[#f7f0dd] px-3 py-3 text-sm text-[#8a7550]">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
++  const [armed, setArmed] = useState(false);
++  if (!armed) return (
++    <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 py-2 text-sm font-medium text-[#8c1d18] hover:bg-[#f9e8e4]" onClick={() => setArmed(true)}>
++      <Trash2 className="h-4 w-4" aria-hidden /> Delete
++    </button>
++  );
++  return (
++    <span className="inline-flex flex-wrap items-center gap-1 text-sm">
++      <span className="font-medium text-[#7a271a]">{consequence}</span>
++      <button type="button" className="min-h-11 rounded-lg bg-[#8c1d18] px-3 py-2 font-semibold text-white" onClick={onConfirm}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
++    </span>
++  );
++}
++function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
++  return <button type="button" disabled={disabled} className={primaryCls} style={{ background: OXBLOOD }} onClick={onClick}>{children}</button>;
++}
++function SourceTags({ event }: { event: Rec }) {
++  return (
++    <span className="flex flex-wrap gap-1">
++      {event.dateDisputed ? (
++        <span className="rounded-full bg-[#f9e8e4] px-2 py-0.5 text-[11px] font-semibold text-[#8c1d18]">Date disputed</span>
++      ) : null}
++      {event.sourceStatus === 'single-source' ? (
++        <span className="rounded-full bg-[#fdf3d7] px-2 py-0.5 text-[11px] font-semibold text-[#7a5b00]">Single source — treat with care</span>
++      ) : event.sourceStatus === 'unsourced' ? (
++        <span className="rounded-full bg-[#f9e8e4] px-2 py-0.5 text-[11px] font-semibold text-[#8c1d18]">No source attached</span>
++      ) : (
++        <span className="rounded-full bg-[#eef3e4] px-2 py-0.5 text-[11px] font-semibold text-[#4d6428]">{event.sources.length} sources</span>
++      )}
++    </span>
++  );
++}
++function SourceLine({ source }: { source: Rec }) {
++  return (
++    <span className="block text-xs text-[#8a7550]">
++      Source: {source.url ? <a className="underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : source.title}
++      {source.date ? `, ${source.date}` : ''} · {String(source.type).toUpperCase()}
++      {source.author ? ` · ${source.author}` : ''}
++    </span>
++  );
++}
++
++interface RoomProps {
++  board: Board; timeline: Rec | null; event: Rec | null; busy: boolean; act: Act;
++  onSelectTimeline: (id: string) => void; onSelectEvent: (id: string) => void;
++  goRoom: (room: Room) => void;
++}
++
++function TimelineRoom({ board, timeline, event, busy, act, onSelectTimeline, onSelectEvent, goRoom }: RoomProps) {
++  const [search, setSearch] = useState('');
++  const [fromYear, setFromYear] = useState('');
++  const [toYear, setToYear] = useState('');
++  const [otd, setOtd] = useState<Rec | null>(null);
++  const counts = board.counts;
++  const shownTimelines = board.timelines.filter((t) => t.title.toLowerCase().includes(search.trim().toLowerCase()));
++  const from = fromYear === '' ? null : Number(fromYear);
++  const to = toYear === '' ? null : Number(toYear);
++  const inRange = (e: Rec) => (from === null || e.year >= from) && (to === null || e.year <= to);
++  const spanFrom = from ?? timeline?.span?.from ?? null;
++  const spanTo = to ?? timeline?.span?.to ?? null;
++  const eraWidth = (era: Rec) => {
++    if (spanFrom === null || spanTo === null || spanTo <= spanFrom) return 100;
++    const start = Math.max(era.startYear, spanFrom);
++    const end = Math.min(era.endYear, spanTo);
++    return Math.max(4, ((end - start) / (spanTo - spanFrom)) * 100);
++  };
++  const firstSource = event?.sources?.[0] || null;
++  return (
++    <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_300px]">
++      <div className="space-y-4">
++        <Section title="Your timelines"
++          sub={`${counts.timelines} timelines = ${counts.published} Published (shared by link) + ${counts.draft} Draft`}>
++          <label className="relative block">
++            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#a08c66]" aria-hidden />
++            <input aria-label="Search timelines" className={`${inputCls} pl-9`} placeholder="Search to narrow" value={search} onChange={(e) => setSearch(e.target.value)} />
++          </label>
++          <div className="mt-3 space-y-2">
++            {shownTimelines.slice(0, 6).map((t) => (
++              <button key={t.id} type="button" onClick={() => onSelectTimeline(t.id)}
++                className={`block w-full rounded-lg border bg-white px-3 py-2 text-left text-sm hover:bg-[#f7f0dd] ${timeline?.id === t.id ? 'border-[#8a6d3b] shadow-[inset_3px_0_0_#8a6d3b]' : 'border-[#e0d0ab]'}`}>
++                <span className="font-medium">{t.title}</span>
++                <span className="block text-[#8a7550]">{t.status === 'published' ? 'Published' : 'Draft'} · {t.eventCount} event(s) · {t.eraCount} era(s)
++                  {t.span ? ` · ${yearLabel(t.span.from)}–${yearLabel(t.span.to)}` : ''}</span>
++              </button>
++            ))}
++            {!shownTimelines.length ? <Empty>{board.timelines.length ? 'No timelines match that search.' : 'No timelines yet. Create one below — the wall starts empty, no events are invented.'}</Empty> : null}
++            {shownTimelines.length > 6 ? <p className="text-sm text-[#8a7550]">Showing 6 of {shownTimelines.length} matching timelines — search to narrow. The aggregate above counts every timeline once.</p> : null}
++          </div>
++          <p className="mt-3 text-sm text-[#8a7550]">
++            {counts.events} event(s) = {counts.sourcedEvents} with a source attached + {counts.unsourcedEvents} unsourced ·
++            {' '}{counts.singleSourceEvents} single-source · {counts.disputedEvents} date-disputed · {counts.sources} source record(s)
++            {' '}({counts.primarySources} primary + {counts.secondarySources} secondary + {counts.otherSources} other)
++          </p>
++        </Section>
++        <Section title="Eras" sub={timeline ? `On ${timeline.title} · counts include events inside each stated range; eras may overlap` : 'Select a timeline'}>
++          {timeline?.eras?.length ? (
++            <ul className="space-y-2 text-sm">
++              {timeline.eras.map((era: Rec) => (
++                <li key={era.id} className="flex items-baseline justify-between gap-2 border-l-4 pl-2" style={{ borderColor: BRONZE }}>
++                  <span><span className="font-serif font-semibold">{era.name}</span>
++                    <span className="block text-[#8a7550]">{yearLabel(era.startYear)} – {yearLabel(era.endYear)}</span></span>
++                  <strong>{era.eventCount} event(s)</strong>
++                </li>
++              ))}
++            </ul>
++          ) : <Empty>No eras on this timeline yet. Add era bands in Eras; boundaries come from the years you state.</Empty>}
++          {timeline ? <p className="mt-2 text-sm text-[#8a7550]">{timeline.eraEventMemberships} era membership(s) across {timeline.eventsInAnyEra} distinct event(s) in any era.</p> : null}
++          <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('eras')}>Open eras <ArrowRight className="h-4 w-4" aria-hidden /></button>
++        </Section>
++        <Section title="Figures" sub={`${counts.figures} figure(s) by region — counts sum to the total`}>
++          {counts.figures ? (
++            <ul className="space-y-1 text-sm">
++              {Object.entries(counts.figuresByRegion).sort().map(([region, n]) => (
++                <li key={region} className="flex justify-between"><span>{region}</span><strong>{String(n)}</strong></li>
++              ))}
++            </ul>
++          ) : <Empty>No figures yet. Figures are records you add and link to events — no face wall, no invented people.</Empty>}
++          <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('figures')}>Open figures <ArrowRight className="h-4 w-4" aria-hidden /></button>
++        </Section>
++      </div>
++
++      <div className="min-w-0 space-y-4">
++        <Section title={timeline ? timeline.title : 'Museum timeline wall'}
++          sub={timeline ? `${timeline.description || 'Gallery wall'} · ${timeline.status} · ${timeline.eventCount} event(s)${timeline.span ? ` · ${yearLabel(timeline.span.from)}–${yearLabel(timeline.span.to)}` : ''}` : 'Create a timeline below, then add events with sources.'}>
++          {timeline ? (
++            <>
++              <div className="flex flex-wrap items-end gap-2">
++                <Lbl label="From year"><input aria-label="Timeline from year" className={inputCls} inputMode="numeric" placeholder={timeline.span ? String(timeline.span.from) : ''} value={fromYear} onChange={(e) => setFromYear(e.target.value)} /></Lbl>
++                <Lbl label="To year"><input aria-label="Timeline to year" className={inputCls} inputMode="numeric" placeholder={timeline.span ? String(timeline.span.to) : ''} value={toYear} onChange={(e) => setToYear(e.target.value)} /></Lbl>
++                <button type="button" className={btnCls} onClick={() => { setFromYear(''); setToYear(''); }}>Fit all years</button>
++                <span className="pb-2 text-sm text-[#8a7550]">
++                  Showing {timeline.events.filter(inRange).length} of {timeline.eventCount} event(s)
++                  {spanFrom !== null && spanTo !== null ? ` · ${yearLabel(spanFrom)}–${yearLabel(spanTo)}` : ''}
++                </span>
++              </div>
++              {timeline.eras.length ? (
++                <div className="mt-4 flex overflow-hidden rounded-lg border border-[#d8c9a8]" aria-label="Era bands">
++                  {timeline.eras.map((era: Rec, i: number) => (
++                    <div key={era.id} className="min-w-0 px-3 py-2 text-center"
++                      style={{ width: `${eraWidth(era)}%`, background: i % 2 ? '#f1e6cd' : '#e9dcbc' }}>
++                      <p className="truncate font-serif text-base font-semibold">{era.name}</p>
++                      <p className="text-xs text-[#8a7550]">{yearLabel(era.startYear)} – {yearLabel(era.endYear)} · {era.eventCount} event(s)</p>
++                    </div>
++                  ))}
++                </div>
++              ) : null}
++              <div className="mt-4 space-y-5">
++                {timeline.tracks.map((track: Rec) => {
++                  const events = track.events.filter(inRange);
++                  return (
++                    <div key={track.region}>
++                      <div className="flex items-baseline gap-3">
++                        <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-[#57462a]">{track.region}</h4>
++                        <span className="text-xs text-[#8a7550]">{events.length} of {track.eventCount} event(s), chronological</span>
++                        <span aria-hidden className="h-px flex-1" style={{ background: BRONZE }} />
++                      </div>
++                      {events.length ? (
++                        <div className="mt-2 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
++                          {events.map((e: Rec) => (
++                            <article key={e.id} className={`min-w-0 rounded-lg border bg-white p-3 shadow-[0_1px_2px_rgba(87,70,42,0.12)] ${event?.id === e.id ? 'border-[#6d1420] shadow-[0_0_0_2px_rgba(109,20,32,0.2)]' : 'border-[#e0d0ab]'}`}>
++                              <button type="button" className="w-full text-left" aria-label={`Select event ${e.title}`} onClick={() => onSelectEvent(e.id)}>
++                                <span className="font-serif text-xl font-bold" style={{ color: OXBLOOD }}>{e.dateLabel}</span>
++                                <span className="block font-medium leading-snug">{e.title}</span>
++                                <span className="mt-1 inline-block rounded bg-[#f1e6cd] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#57462a]">{e.region}</span>
++                              </button>
++                              <div className="mt-2"><SourceTags event={e} /></div>
++                              {e.sources.length ? e.sources.slice(0, 2).map((s: Rec) => <SourceLine key={s.id} source={s} />)
++                                : <span className="block text-xs text-[#8c1d18]">No source attached — add one before treating this as established.</span>}
++                              {e.sources.length > 2 ? <span className="block text-xs text-[#8a7550]">+{e.sources.length - 2} more source(s) in detail</span> : null}
++                            </article>
++                          ))}
++                        </div>
++                      ) : <p className="mt-2 text-sm text-[#8a7550]">No {track.region} events in the shown range.</p>}
++                    </div>
++                  );
++                })}
++                {!timeline.events.length ? <Empty>No events on this timeline yet. Add the first event with a source below — cards appear only from records.</Empty> : null}
++              </div>
++              <p className="mt-4 border-t border-[#e0d0ab] pt-3 text-center font-serif text-sm italic text-[#57462a]">
++                “An event card appears only with a source attached — disputed dates are labelled disputed.”
++              </p>
++            </>
++          ) : <Empty>No timeline selected. The wall is empty until you create one.</Empty>}
++        </Section>
++        {event && timeline ? (
++          <EventDetail key={event.id} timeline={timeline} event={event} busy={busy} act={act}
++            onSelectEvent={onSelectEvent} goRoom={goRoom} />
++        ) : null}
++        <AddEventForm board={board} timeline={timeline} busy={busy} act={act}
++          onSelectTimeline={onSelectTimeline} onSelectEvent={onSelectEvent} />
++      </div>
++
++      <div className="space-y-4">
++        <Section title="On this day" sub="Wikipedia On This Day feed — sourced entries, starting point not final word">
++          {otd ? (
++            <div className="text-sm">
++              <p className="font-serif text-lg font-semibold">{otd.month}/{otd.day} in history</p>
++              <ul className="mt-2 space-y-2">
++                {(otd.events || []).slice(0, 5).map((e: Rec, i: number) => (
++                  <li key={i}><strong>{e.year}</strong> — {e.text}
++                    {e.pages?.[0]?.url ? <> · <a className="underline" href={e.pages[0].url} target="_blank" rel="noreferrer">{e.pages[0].title}</a></> : null}
++                  </li>
++                ))}
++              </ul>
++              <p className="mt-2 text-[#8a7550]">Source: Wikipedia On This Day ({otd.source}). Showing {Math.min(5, (otd.events || []).length)} of {(otd.events || []).length} listed event(s).</p>
++            </div>
++          ) : <Empty>Not loaded yet — nothing is shown until the feed answers.</Empty>}
++          <div className="mt-3 flex flex-wrap gap-2">
++            <Primary disabled={busy} onClick={async () => {
++              const now = new Date();
++              const r = await act('on-this-day', { month: now.getMonth() + 1, day: now.getDate(), kind: 'events' }, 'On This Day loaded from Wikipedia.');
++              if (r) setOtd(r);
++            }}><CalendarDays className="h-4 w-4" aria-hidden /> Load today</Primary>
++            <button type="button" className={btnCls} onClick={() => goRoom('onthisday')}>Open On this day</button>
++          </div>
++        </Section>
++        <Section title="Map" sub={`${counts.locatedEvents} located event(s) plotted · ${counts.unlocatedEvents} without recorded coordinates`}>
++          <MiniMap points={board.mapPoints} />
++          <p className="mt-2 text-sm text-[#8a7550]">Schematic longitude/latitude plot of recorded coordinates only — unlocated events are counted, never placed by guess.</p>
++          <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('map')}><MapPin className="h-4 w-4" aria-hidden /> Open map</button>
++        </Section>
++        <Section title="Source check" sub={event ? `First source on “${event.title}”` : 'Select an event with a source'}>
++          {firstSource ? (
++            <div className="text-sm space-y-2">
++              <p><strong>{firstSource.title}</strong> <span className="rounded bg-[#f1e6cd] px-1.5 py-0.5 text-[10px] font-bold uppercase">{firstSource.type}</span></p>
++              <p><span className="font-medium">Who:</span> {firstSource.author || 'author not stated'}</p>
++              <p><span className="font-medium">When:</span> {firstSource.date || 'date not stated'}</p>
++              <p><span className="font-medium">Reliability:</span> {firstSource.reliabilityScore}/100 — {firstSource.reliabilityWords}</p>
++              <p className="text-[#8a7550]">What it can prove depends on reading it; the score is a triage rubric from type, stated bias, author, and date. It cannot prove a claim true — corroborate against independent sources.</p>
++              <button type="button" className={btnCls} onClick={() => goRoom('sources')}>Open sources <ArrowRight className="h-4 w-4" aria-hidden /></button>
++            </div>
++          ) : <Empty>{event ? 'This event has no source attached yet — that absence is the finding. Add one in the event detail.' : 'No event selected.'}</Empty>}
++        </Section>
++        <Section title="Compare periods" sub={timeline ? 'Era event counts on this timeline; overlaps double-count memberships, distinct total shown' : 'Select a timeline'}>
++          {timeline?.eras?.length ? (
++            <div className="text-sm">
++              <ul className="space-y-2">
++                {timeline.eras.map((era: Rec) => (
++                  <li key={era.id} className="flex justify-between gap-2">
++                    <span><span className="font-serif font-semibold">{era.name}</span>
++                      <span className="block text-[#8a7550]">{yearLabel(era.startYear)} – {yearLabel(era.endYear)}</span></span>
++                    <strong>{era.eventCount} event(s)</strong>
++                  </li>
++                ))}
++              </ul>
++              <p className="mt-2 text-[#8a7550]">{timeline.eventsInAnyEra} distinct event(s) in any era of {timeline.eventCount} on the timeline — never the whole-timeline total dressed as one period.</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => goRoom('eras')}>Compare in detail</button>
++            </div>
++          ) : <Empty>No eras to compare yet.</Empty>}
++        </Section>
++      </div>
++    </div>
++  );
++}
++function MiniMap({ points }: { points: Rec[] }) {
++  return (
++    <div className="relative aspect-[2/1] overflow-hidden rounded-lg border border-[#d8c9a8] bg-[#f7f0dd]" role="img"
++      aria-label={`Schematic map with ${points.length} located event(s)`}>
++      {[0.25, 0.5, 0.75].map((f) => (
++        <span key={`v${f}`} aria-hidden className="absolute inset-y-0 w-px bg-[#e0d0ab]" style={{ left: `${f * 100}%` }} />
++      ))}
++      {[0.33, 0.66].map((f) => (
++        <span key={`h${f}`} aria-hidden className="absolute inset-x-0 h-px bg-[#e0d0ab]" style={{ top: `${f * 100}%` }} />
++      ))}
++      {points.map((p) => (
++        <span key={p.id} title={`${p.title} (${p.dateLabel})`} aria-hidden
++          className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white"
++          style={{ left: `${((p.lng + 180) / 360) * 100}%`, top: `${((90 - p.lat) / 180) * 100}%`, background: OXBLOOD }} />
++      ))}
++      {!points.length ? <span className="absolute inset-0 flex items-center justify-center px-3 text-center text-sm text-[#8a7550]">No located events yet — pins appear only from recorded coordinates.</span> : null}
++    </div>
++  );
++}
++function EventDetail({ timeline, event, busy, act, onSelectEvent, goRoom }: {
++  timeline: Rec; event: Rec; busy: boolean; act: Act;
++  onSelectEvent: (id: string) => void; goRoom: (room: Room) => void;
++}) {
++  const [src, setSrc] = useState({ title: '', url: '', type: 'secondary', author: '', date: '', bias: 'unknown' });
++  const set = (k: string, v: string) => setSrc((s) => ({ ...s, [k]: v }));
++  return (
++    <Section title={`${event.dateLabel} — ${event.title}`}
++      sub={`${event.region} · ${timeline.title}${event.place ? ` · ${event.place}` : ''}${event.lat !== null ? ` · ${event.lat}, ${event.lng}` : ' · no recorded coordinates'}`}>
++      <SourceTags event={event} />
++      {event.dateDisputed ? (
++        <p className="mt-2 rounded-lg bg-[#f9e8e4] px-3 py-2 text-sm text-[#8c1d18]">
++          Date disputed{event.disputedNote ? `: ${event.disputedNote}` : ' — see sources before citing the date.'}
++        </p>
++      ) : null}
++      <p className="mt-3 text-sm">{event.description || 'No description recorded for this event.'}</p>
++      {(event.causes.length || event.effects.length) ? (
++        <p className="mt-3 text-sm">
++          <span className="font-medium">Cause → Effect:</span>{' '}
++          {event.causes.map((c: Rec) => (
++            <button key={c.id} type="button" className="underline" onClick={() => onSelectEvent(c.id)}>{c.title} ({c.dateLabel})</button>
++          )).reduce((acc: ReactNode[], el: ReactNode, i: number) => (i ? [...acc, ' + ', el] : [el]), [])}
++          {event.causes.length ? ' → ' : ''}<strong>{event.title}</strong>
++          {event.effects.length ? <> → {event.effects.map((c: Rec) => (
++            <button key={c.id} type="button" className="underline" onClick={() => onSelectEvent(c.id)}>{c.title} ({c.dateLabel})</button>
++          )).reduce((acc: ReactNode[], el: ReactNode, i: number) => (i ? [...acc, ' + ', el] : [el]), [])}</> : null}
++          <span className="block text-[#8a7550]">Links are operator-recorded cause claims — check the sources before treating them as established causation.</span>
++        </p>
++      ) : <p className="mt-3 text-sm text-[#8a7550]">No cause/effect links recorded for this event.</p>}
++      <h4 className="mt-4 text-sm font-semibold">Sources ({event.sources.length})</h4>
++      {event.sources.length ? (
++        <ul className="mt-2 space-y-2 text-sm">
++          {event.sources.map((s: Rec) => (
++            <li key={s.id} className="rounded-lg border border-[#e0d0ab] bg-white px-3 py-2">
++              <strong>{s.url ? <a className="underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}</strong>{' '}
++              <span className="rounded bg-[#f1e6cd] px-1.5 py-0.5 text-[10px] font-bold uppercase">{s.type}</span>
++              <span className="block text-[#8a7550]">
++                {s.author || 'author not stated'}{s.date ? ` · ${s.date}` : ' · date not stated'} · bias {s.bias} ·
++                reliability {s.reliabilityScore}/100 — {s.reliabilityWords}
++              </span>
++              {s.note ? <span className="block text-[#8a7550]">{s.note}</span> : null}
++            </li>
++          ))}
++        </ul>
++      ) : <p className="mt-2"><Empty>No source attached. This card is an unsourced claim until a source is added below.</Empty></p>}
++      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++        <Lbl label="Add source title"><input aria-label="Add source title" className={inputCls} placeholder="e.g. TEST Gazette report" value={src.title} onChange={(e) => set('title', e.target.value)} /></Lbl>
++        <Lbl label="Source URL (optional)"><input aria-label="Add source URL" className={inputCls} placeholder="https://…" value={src.url} onChange={(e) => set('url', e.target.value)} /></Lbl>
++        <Lbl label="Source type">
++          <select aria-label="Add source type" className={inputCls} value={src.type} onChange={(e) => set('type', e.target.value)}>
++            <option value="primary">Primary</option><option value="secondary">Secondary</option><option value="other">Other</option>
++          </select>
++        </Lbl>
++        <Lbl label="Author (optional)"><input aria-label="Add source author" className={inputCls} value={src.author} onChange={(e) => set('author', e.target.value)} /></Lbl>
++        <Lbl label="Source date (optional)"><input aria-label="Add source date" className={inputCls} value={src.date} onChange={(e) => set('date', e.target.value)} /></Lbl>
++        <Lbl label="Stated bias">
++          <select aria-label="Add source bias" className={inputCls} value={src.bias} onChange={(e) => set('bias', e.target.value)}>
++            <option value="unknown">Unknown</option><option value="none">None stated</option>
++            <option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option>
++          </select>
++        </Lbl>
++      </div>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <Primary disabled={busy || !src.title.trim()} onClick={async () => {
++          const r = await act('event-update', {
++            timelineId: timeline.id, eventId: event.id,
++            sources: [...event.sources, src],
++          }, 'Source attached to the event card.');
++          if (r) setSrc({ title: '', url: '', type: 'secondary', author: '', date: '', bias: 'unknown' });
++        }}><Plus className="h-4 w-4" aria-hidden /> Attach source</Primary>
++        <button type="button" className={btnCls} disabled={busy} onClick={() =>
++          act('event-update', { timelineId: timeline.id, eventId: event.id, dateDisputed: !event.dateDisputed },
++            event.dateDisputed ? 'Disputed-date label removed by operator.' : 'Date labelled disputed.')}>
++          {event.dateDisputed ? 'Remove disputed label' : 'Label date disputed'}
++        </button>
++        <button type="button" className={btnCls} onClick={() => goRoom('map')}><MapPin className="h-4 w-4" aria-hidden /> Location & Atlas</button>
++        <ArmDelete label={`Delete event ${event.title}`} consequence="Delete this event card and its attached sources?"
++          onConfirm={() => act('event-delete', { timelineId: timeline.id, eventId: event.id }, 'Event deleted.')} />
++      </div>
++      {event.media?.length ? (
++        <p className="mt-3 text-sm text-[#8a7550]">Media: {event.media.map((m: Rec) => `${m.kind} — ${m.caption || m.url}${m.credit ? ` (credit ${m.credit})` : ''}`).join(' · ')}</p>
++      ) : null}
++    </Section>
++  );
++}
++function AddEventForm({ board, timeline, busy, act, onSelectTimeline, onSelectEvent }: {
++  board: Board; timeline: Rec | null; busy: boolean; act: Act;
++  onSelectTimeline: (id: string) => void; onSelectEvent: (id: string) => void;
++}) {
++  const [tlTitle, setTlTitle] = useState('');
++  const [form, setForm] = useState({
++    title: '', year: '', dateLabel: '', region: 'Europe', category: '', description: '',
++    place: '', lat: '', lng: '', causeId: '',
++    sourceTitle: '', sourceUrl: '', sourceType: 'primary', sourceAuthor: '', sourceDate: '', sourceBias: 'unknown',
++    disputedNote: '',
++  });
++  const [disputed, setDisputed] = useState(false);
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  return (
++    <Section title="Add event with source"
++      sub="The source travels with the card. Leave the source blank only to record an explicitly unsourced claim — it will be labelled as such.">
++      <div className="grid gap-3 sm:grid-cols-2">
++        <Lbl label="New timeline title"><input aria-label="New timeline title" className={inputCls} placeholder="e.g. TEST Museum timeline" value={tlTitle} onChange={(e) => setTlTitle(e.target.value)} /></Lbl>
++        <div className="flex items-end">
++          <button type="button" className={btnCls} disabled={busy || !tlTitle.trim()} onClick={async () => {
++            const r = await act('timeline-create', { title: tlTitle }, 'Timeline created — add events with sources to fill the wall.');
++            if (r?.timeline?.id) { onSelectTimeline(r.timeline.id); setTlTitle(''); }
++          }}><Plus className="h-4 w-4" aria-hidden /> Create timeline</button>
++        </div>
++      </div>
++      {timeline ? (
++        <>
++          <p className="mt-4 text-sm font-medium">Adding to: {timeline.title} ({timeline.status})</p>
++          <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++            <Lbl label="Event title"><input aria-label="Event title" className={inputCls} placeholder="e.g. TEST Storming of the Bastille" value={form.title} onChange={(e) => set('title', e.target.value)} /></Lbl>
++            <Lbl label="Year (negative = BCE)"><input aria-label="Event year" className={inputCls} inputMode="numeric" placeholder="e.g. 1789" value={form.year} onChange={(e) => set('year', e.target.value)} /></Lbl>
++            <Lbl label="Date label (optional)"><input aria-label="Event date label" className={inputCls} placeholder="e.g. 14 July 1789" value={form.dateLabel} onChange={(e) => set('dateLabel', e.target.value)} /></Lbl>
++            <Lbl label="Region track"><input aria-label="Event region" className={inputCls} placeholder="Europe / East Asia / Americas" value={form.region} onChange={(e) => set('region', e.target.value)} /></Lbl>
++            <Lbl label="Category"><input aria-label="Event category" className={inputCls} placeholder="e.g. political" value={form.category} onChange={(e) => set('category', e.target.value)} /></Lbl>
++            <Lbl label="Cause (optional, existing event)">
++              <select aria-label="Event cause" className={inputCls} value={form.causeId} onChange={(e) => set('causeId', e.target.value)}>
++                <option value="">No cause link recorded</option>
++                {timeline.events.map((e: Rec) => <option key={e.id} value={e.id}>{e.dateLabel} — {e.title}</option>)}
++              </select>
++            </Lbl>
++            <Lbl label="Place (optional)"><input aria-label="Event place" className={inputCls} value={form.place} onChange={(e) => set('place', e.target.value)} /></Lbl>
++            <Lbl label="Latitude (optional)"><input aria-label="Event latitude" className={inputCls} inputMode="decimal" value={form.lat} onChange={(e) => set('lat', e.target.value)} /></Lbl>
++            <Lbl label="Longitude (optional)"><input aria-label="Event longitude" className={inputCls} inputMode="decimal" value={form.lng} onChange={(e) => set('lng', e.target.value)} /></Lbl>
++          </div>
++          <div className="mt-3">
++            <Lbl label="What happened, in plain words"><textarea aria-label="Event description" className={inputCls} rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} /></Lbl>
++          </div>
++          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++            <Lbl label="Source title"><input aria-label="Event source title" className={inputCls} placeholder="Real record — never an invented citation" value={form.sourceTitle} onChange={(e) => set('sourceTitle', e.target.value)} /></Lbl>
++            <Lbl label="Source URL (optional)"><input aria-label="Event source URL" className={inputCls} placeholder="https://…" value={form.sourceUrl} onChange={(e) => set('sourceUrl', e.target.value)} /></Lbl>
++            <Lbl label="Source type">
++              <select aria-label="Event source type" className={inputCls} value={form.sourceType} onChange={(e) => set('sourceType', e.target.value)}>
++                <option value="primary">Primary</option><option value="secondary">Secondary</option><option value="other">Other</option>
++              </select>
++            </Lbl>
++            <Lbl label="Source author (optional)"><input aria-label="Event source author" className={inputCls} value={form.sourceAuthor} onChange={(e) => set('sourceAuthor', e.target.value)} /></Lbl>
++            <Lbl label="Source date (optional)"><input aria-label="Event source date" className={inputCls} value={form.sourceDate} onChange={(e) => set('sourceDate', e.target.value)} /></Lbl>
++            <Lbl label="Stated bias">
++              <select aria-label="Event source bias" className={inputCls} value={form.sourceBias} onChange={(e) => set('sourceBias', e.target.value)}>
++                <option value="unknown">Unknown</option><option value="none">None stated</option>
++                <option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option>
++              </select>
++            </Lbl>
++          </div>
++          <div className="mt-3 flex flex-wrap items-end gap-4">
++            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
++              <input type="checkbox" aria-label="Event date disputed" className="h-5 w-5" checked={disputed} onChange={(e) => setDisputed(e.target.checked)} />
++              Date disputed
++            </label>
++            {disputed ? (
++              <div className="min-w-56 flex-1">
++                <Lbl label="Dispute note"><input aria-label="Event disputed note" className={inputCls} placeholder="What do sources disagree on?" value={form.disputedNote} onChange={(e) => set('disputedNote', e.target.value)} /></Lbl>
++              </div>
++            ) : null}
++          </div>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <Primary disabled={busy || !form.title.trim() || form.year.trim() === ''} onClick={async () => {
++              const sources = form.sourceTitle.trim() ? [{
++                title: form.sourceTitle, url: form.sourceUrl, type: form.sourceType,
++                author: form.sourceAuthor, date: form.sourceDate, bias: form.sourceBias,
++              }] : [];
++              const r = await act('event-add', {
++                timelineId: timeline.id, title: form.title, year: Number(form.year),
++                dateLabel: form.dateLabel, region: form.region, category: form.category,
++                description: form.description, place: form.place,
++                lat: form.lat === '' ? undefined : Number(form.lat),
++                lng: form.lng === '' ? undefined : Number(form.lng),
++                sources, dateDisputed: disputed, disputedNote: form.disputedNote,
++                causeIds: form.causeId ? [form.causeId] : [],
++              }, sources.length ? 'Event card added with its source attached.' : 'Event added and labelled unsourced — attach a source before treating it as established.');
++              if (r?.event?.id) {
++                onSelectEvent(r.event.id);
++                setForm((f) => ({ ...f, title: '', year: '', dateLabel: '', category: '', description: '', place: '', lat: '', lng: '', causeId: '', sourceTitle: '', sourceUrl: '', sourceAuthor: '', sourceDate: '', disputedNote: '' }));
++                setDisputed(false);
++              }
++            }}><Plus className="h-4 w-4" aria-hidden /> Add event with source</Primary>
++            <PublishControls timeline={timeline} busy={busy} act={act} />
++            <ArmDelete label={`Delete timeline ${timeline.title}`} consequence={`Delete this timeline and its ${timeline.eventCount} event(s)?`}
++              onConfirm={() => act('timeline-delete', { timelineId: timeline.id }, 'Timeline deleted.')} />
++          </div>
++        </>
++      ) : <p className="mt-3"><Empty>Create a timeline first — events and sources hang on a timeline record.</Empty></p>}
++      <p className="mt-3 text-sm text-[#8a7550]">{board.counts.timelines} timeline(s) on the wall · {board.counts.events} event card(s) · {board.counts.sources} attached source record(s).</p>
++    </Section>
++  );
++}
++function PublishControls({ timeline, busy, act }: { timeline: Rec; busy: boolean; act: Act }) {
++  const [shareUrl, setShareUrl] = useState('');
++  const [arm, setArm] = useState(false);
++  if (timeline.status === 'published') {
++    return (
++      <span className="inline-flex flex-wrap items-center gap-2 text-sm">
++        <span>Published{timeline.share?.stale ? ' — workspace has moved since the snapshot; republish to update it' : ''}.</span>
++        <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++          const r = await act('timeline-publish', { timelineId: timeline.id }, 'Published snapshot updated from the current workspace.');
++          if (r?.shareUrl) setShareUrl(r.shareUrl);
++        }}>Republish snapshot</button>
++        {!arm ? (
++          <button type="button" className={btnCls} disabled={busy} onClick={() => setArm(true)}>Unpublish…</button>
++        ) : (
++          <>
++            <span className="font-medium text-[#7a271a]">Remove the public snapshot? The workspace timeline stays.</span>
++            <button type="button" className="min-h-11 rounded-lg bg-[#8c1d18] px-3 py-2 font-semibold text-white" disabled={busy}
++              onClick={async () => { await act('timeline-unpublish', { shareId: timeline.share?.shareId }, 'Public snapshot removed; workspace timeline kept.'); setArm(false); setShareUrl(''); }}>
++              Confirm unpublish
++            </button>
++            <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep published</button>
++          </>
++        )}
++        {shareUrl ? <span>Share link: <code className="rounded bg-[#f7f0dd] px-1">{shareUrl}</code></span> : null}
++      </span>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm">
++      {!arm ? (
++        <button type="button" className={btnCls} disabled={busy} onClick={() => setArm(true)}>Publish timeline…</button>
++      ) : (
++        <>
++          <span className="font-medium text-[#7a271a]">Publish a public read-only snapshot of {timeline.eventCount} event(s) with sources? Anyone with the link can read it.</span>
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('timeline-publish', { timelineId: timeline.id }, 'Timeline published as a public read-only snapshot.');
++            if (r?.shareUrl) setShareUrl(r.shareUrl);
++            setArm(false);
++          }}>Confirm publish</Primary>
++          <button type="button" className={btnCls} onClick={() => setArm(false)}>Cancel</button>
++        </>
++      )}
++      {shareUrl ? <span>Share link: <code className="rounded bg-[#f7f0dd] px-1">{shareUrl}</code></span> : null}
++    </span>
++  );
++}
++
++/* ── Eras room ────────────────────────────────────────────────────────── */
++function ErasRoom({ board, timeline, busy, act, onSelectTimeline }: RoomProps) {
++  const [form, setForm] = useState({ name: '', startYear: '', endYear: '' });
++  const [periods, setPeriods] = useState([
++    { name: '', startYear: '', endYear: '', features: '' },
++    { name: '', startYear: '', endYear: '', features: '' },
++  ]);
++  const [compared, setCompared] = useState<Rec | null>(null);
++  const setPeriod = (i: number, k: string, v: string) =>
++    setPeriods((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Era bands" sub="Boundaries are the years you state; event counts include every event inside the range and overlaps are named, never hidden.">
++        <Lbl label="Timeline">
++          <select aria-label="Eras timeline" className={inputCls} value={timeline?.id || ''} onChange={(e) => onSelectTimeline(e.target.value)}>
++            {board.timelines.map((t) => <option key={t.id} value={t.id}>{t.title} · {t.eventCount} event(s)</option>)}
++          </select>
++        </Lbl>
++        {timeline?.eras?.length ? (
++          <ul className="mt-3 space-y-2 text-sm">
++            {timeline.eras.map((era: Rec) => (
++              <li key={era.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e0d0ab] bg-white px-3 py-2">
++                <span className="min-w-0 flex-1">
++                  <span className="font-serif text-base font-semibold">{era.name}</span>
++                  <span className="block text-[#8a7550]">{yearLabel(era.startYear)} – {yearLabel(era.endYear)} · {era.duration} year(s) · {era.eventCount} event(s) inside the stated range</span>
++                </span>
++                <ArmDelete label={`Delete era ${era.name}`} consequence="Delete this era band? Events stay."
++                  onConfirm={() => act('era-delete', { timelineId: timeline.id, eraId: era.id }, 'Era band deleted; events kept.')} />
++              </li>
++            ))}
++          </ul>
++        ) : <p className="mt-3"><Empty>No era bands on this timeline yet.</Empty></p>}
++        {timeline ? <p className="mt-2 text-sm text-[#8a7550]">{timeline.eraBasis}</p> : null}
++        <div className="mt-4 grid gap-3 sm:grid-cols-3">
++          <Lbl label="Era name"><input aria-label="Era name" className={inputCls} placeholder="e.g. TEST Industrial Age" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++          <Lbl label="Start year"><input aria-label="Era start year" className={inputCls} inputMode="numeric" value={form.startYear} onChange={(e) => setForm((f) => ({ ...f, startYear: e.target.value }))} /></Lbl>
++          <Lbl label="End year"><input aria-label="Era end year" className={inputCls} inputMode="numeric" value={form.endYear} onChange={(e) => setForm((f) => ({ ...f, endYear: e.target.value }))} /></Lbl>
++        </div>
++        <div className="mt-3">
++          <Primary disabled={busy || !timeline || !form.name.trim() || form.startYear === '' || form.endYear === ''} onClick={async () => {
++            const r = await act('era-add', { timelineId: timeline.id, name: form.name, startYear: Number(form.startYear), endYear: Number(form.endYear) }, 'Era band added with its stated boundaries.');
++            if (r) setForm({ name: '', startYear: '', endYear: '' });
++          }}><Plus className="h-4 w-4" aria-hidden /> Add era band</Primary>
++        </div>
++      </Section>
++      <Section title="Compare periods" sub="Durations and shared features compute from the years and features you state. Absent dimensions stay absent — no population, technology, or governance is invented.">
++        {periods.map((p, i) => (
++          <div key={i} className="mb-3 grid gap-3 rounded-lg border border-[#e0d0ab] bg-white p-3 sm:grid-cols-2">
++            <Lbl label={`Period ${i + 1} name`}><input aria-label={`Period ${i + 1} name`} className={inputCls} value={p.name} onChange={(e) => setPeriod(i, 'name', e.target.value)} /></Lbl>
++            <Lbl label="Key features, comma separated"><input aria-label={`Period ${i + 1} features`} className={inputCls} value={p.features} onChange={(e) => setPeriod(i, 'features', e.target.value)} /></Lbl>
++            <Lbl label="Start year"><input aria-label={`Period ${i + 1} start year`} className={inputCls} inputMode="numeric" value={p.startYear} onChange={(e) => setPeriod(i, 'startYear', e.target.value)} /></Lbl>
++            <Lbl label="End year"><input aria-label={`Period ${i + 1} end year`} className={inputCls} inputMode="numeric" value={p.endYear} onChange={(e) => setPeriod(i, 'endYear', e.target.value)} /></Lbl>
++          </div>
++        ))}
++        <Primary disabled={busy} onClick={async () => {
++          const r = await act('comparePeriods', {
++            periods: periods.map((p) => ({
++              name: p.name, startYear: Number(p.startYear), endYear: Number(p.endYear),
++              features: p.features.split(',').map((f) => f.trim()).filter(Boolean),
++            })),
++          }, 'Periods compared from the stated years and features.');
++          if (r) setCompared(r);
++        }}>Compare periods</Primary>
++        {compared?.periods ? (
++          <div className="mt-3 rounded-lg bg-[#f7f0dd] px-3 py-2 text-sm">
++            {compared.periods.map((p: Rec) => (
++              <p key={p.name}><strong>{p.name}</strong> · {yearLabel(Number(p.startYear))}–{yearLabel(Number(p.endYear))} · {p.duration} year(s)
++                {p.keyFeatures?.length ? ` · features: ${p.keyFeatures.join(', ')}` : ' · no features stated'}</p>
++            ))}
++            <p className="mt-1 text-[#8a7550]">Longest: {compared.longestPeriod} · Shortest: {compared.shortestPeriod} ·
++              Shared features: {Array.isArray(compared.sharedFeatures) && compared.sharedFeatures.length ? compared.sharedFeatures.join(', ') : 'none of the stated features are shared'}</p>
++          </div>
++        ) : null}
++        {timeline?.eras?.length ? (
++          <div className="mt-4 text-sm">
++            <h4 className="font-medium">Era counts on {timeline.title}</h4>
++            <ul className="mt-1 space-y-1">
++              {timeline.eras.map((era: Rec) => (
++                <li key={era.id}>{era.name} ({yearLabel(era.startYear)}–{yearLabel(era.endYear)}): {era.eventCount} event(s) inside the range</li>
++              ))}
++            </ul>
++            <p className="text-[#8a7550]">{timeline.eraEventMemberships} era membership(s) across {timeline.eventsInAnyEra} distinct event(s) in any era of {timeline.eventCount} total — overlaps count once per era, never as extra events.</p>
++          </div>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++/* ── Regions room ─────────────────────────────────────────────────────── */
++function RegionsRoom({ board, busy, act, onSelectTimeline, onSelectEvent, goRoom }: RoomProps) {
++  const [aId, setAId] = useState('');
++  const [bId, setBId] = useState('');
++  const [compared, setCompared] = useState<Rec | null>(null);
++  const counts = board.counts;
++  const a = aId || board.timelines[0]?.id || '';
++  const b = bId || board.timelines[1]?.id || board.timelines[0]?.id || '';
++  return (
++    <div className="space-y-4">
++      <Section title="Regions" sub={`${counts.events} event(s) by region track — one label per track, cards stay on their own region, chronological along each track`}>
++        {counts.events ? (
++          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
++            {Object.entries(counts.byRegion).sort().map(([region, n]) => (
++              <div key={region} className="rounded-lg border border-[#e0d0ab] bg-white p-3">
++                <h4 className="text-xs font-bold uppercase tracking-[0.14em]">{region}</h4>
++                <p className="mt-1 text-2xl font-bold">{String(n)} <span className="text-sm font-medium text-[#8a7550]">event(s)</span></p>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {board.timelines.flatMap((t) => t.events.filter((e: Rec) => e.region === region)
++                    .map((e: Rec) => ({ ...e, timelineTitle: t.title })))
++                    .sort((x: Rec, y: Rec) => x.year - y.year).slice(0, 6).map((e: Rec) => (
++                      <li key={e.id}>
++                        <button type="button" className="text-left hover:underline"
++                          onClick={() => { onSelectTimeline(e.timelineId); onSelectEvent(e.id); goRoom('timeline'); }}>
++                          <strong>{e.dateLabel}</strong> — {e.title}
++                        </button>
++                        <span className="block text-xs text-[#8a7550]">{e.timelineTitle} · {e.sourceStatus}{e.dateDisputed ? ' · date disputed' : ''}</span>
++                      </li>
++                    ))}
++                </ul>
++              </div>
++            ))}
++          </div>
++        ) : <Empty>No events yet, so no region tracks exist. Region labels come from event records, never from a preset map.</Empty>}
++      </Section>
++      <Section title="Compare timelines side by side" sub="Parallel tracks from stored events, chronological on each track, combined span from the same records.">
++        {board.timelines.length >= 2 ? (
++          <>
++            <div className="grid gap-3 sm:grid-cols-2">
++              <Lbl label="Timeline A">
++                <select aria-label="Compare timeline A" className={inputCls} value={a} onChange={(e) => setAId(e.target.value)}>
++                  {board.timelines.map((t) => <option key={t.id} value={t.id}>{t.title} · {t.eventCount} event(s)</option>)}
++                </select>
++              </Lbl>
++              <Lbl label="Timeline B">
++                <select aria-label="Compare timeline B" className={inputCls} value={b} onChange={(e) => setBId(e.target.value)}>
++                  {board.timelines.map((t) => <option key={t.id} value={t.id}>{t.title} · {t.eventCount} event(s)</option>)}
++                </select>
++              </Lbl>
++            </div>
++            <div className="mt-3">
++              <Primary disabled={busy || !a || !b || a === b} onClick={async () => {
++                const r = await act('timeline-compare', { timelineIds: [a, b] }, 'Timelines compared from stored events.');
++                if (r) setCompared(r);
++              }}>Compare timelines</Primary>
++              {a === b ? <span className="ml-3 text-sm text-[#8a7550]">Choose two different timelines.</span> : null}
++            </div>
++            {compared?.tracks ? (
++              <div className="mt-4">
++                <p className="text-sm text-[#8a7550]">Combined span {compared.combinedSpan ? `${yearLabel(compared.combinedSpan.minYear)}–${yearLabel(compared.combinedSpan.maxYear)}` : 'no dated events'} across {compared.trackCount} timeline(s).</p>
++                <div className="mt-2 grid gap-4 md:grid-cols-2">
++                  {compared.tracks.map((track: Rec) => (
++                    <div key={track.timelineId} className="rounded-lg border border-[#e0d0ab] bg-white p-3">
++                      <h4 className="font-serif font-semibold">{track.title}</h4>
++                      <p className="text-sm text-[#8a7550]">{track.eventCount} event(s){track.span ? ` · ${yearLabel(track.span.minYear)}–${yearLabel(track.span.maxYear)}` : ''}</p>
++                      <ul className="mt-2 space-y-1 text-sm">
++                        {track.events.map((e: Rec) => <li key={e.id}><strong>{e.dateLabel}</strong> — {e.title} <span className="text-[#8a7550]">({e.category})</span></li>)}
++                      </ul>
++                    </div>
++                  ))}
++                </div>
++              </div>
++            ) : null}
++          </>
++        ) : <Empty>Comparison needs two timelines. Create another timeline on the Timeline wall; counts stay honest at one.</Empty>}
++      </Section>
++    </div>
++  );
++}
++
++/* ── Figures room ─────────────────────────────────────────────────────── */
++function FiguresRoom({ board, timeline, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ name: '', role: '', birthYear: '', deathYear: '', region: '', bio: '' });
++  const [linkFigure, setLinkFigure] = useState('');
++  const [linkEvent, setLinkEvent] = useState('');
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const figureId = linkFigure || board.figures[0]?.id || '';
++  const eventId = linkEvent || timeline?.events?.[0]?.id || '';
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Figures" sub={`${board.counts.figures} figure(s) · by region: ${Object.entries(board.counts.figuresByRegion).map(([r, n]) => `${r} ${n}`).join(' · ') || 'none yet'} · no face wall`}>
++        {board.figures.length ? (
++          <div className="space-y-2">
++            {board.figures.map((f) => (
++              <div key={f.id} className="rounded-lg border border-[#e0d0ab] bg-white px-3 py-2 text-sm">
++                <strong>{f.name}</strong>{f.role ? ` — ${f.role}` : ''}
++                <span className="block text-[#8a7550]">
++                  {f.region || 'Region not stated'}
++                  {f.birthYear !== null && f.birthYear !== undefined ? ` · ${yearLabel(f.birthYear)}` : ' · birth year not stated'}
++                  {f.deathYear !== null && f.deathYear !== undefined ? `–${yearLabel(f.deathYear)}` : ''}
++                </span>
++                {f.bio ? <span className="block">{f.bio}</span> : null}
++                {f.linkedEvents?.length ? (
++                  <span className="block text-[#8a7550]">Linked: {f.linkedEvents.map((l: Rec) =>
++                    l.found ? `${l.eventTitle} (${yearLabel(l.eventYear)})` : 'a since-deleted event (link kept, marked not found)').join(' · ')}</span>
++                ) : <span className="block text-[#8a7550]">No linked events yet.</span>}
++                <ArmDelete label={`Delete figure ${f.name}`} consequence="Delete this figure record? Events stay."
++                  onConfirm={() => act('figure-delete', { id: f.id }, 'Figure deleted; events kept.')} />
++              </div>
++            ))}
++          </div>
++        ) : <Empty>No figures yet. Add records you can source; dates left blank stay “not stated”, never guessed.</Empty>}
++        <div className="mt-4 rounded-lg bg-[#f7f0dd] p-3">
++          <h4 className="text-sm font-semibold">Link a figure to an event</h4>
++          <p className="mt-1 text-sm text-[#8a7550]">Links validate against your actual timelines and events. If the event is later deleted, the link stays and is marked not found.</p>
++          <div className="mt-2 grid gap-3 sm:grid-cols-2">
++            <Lbl label="Figure">
++              <select aria-label="Link figure" className={inputCls} value={figureId} onChange={(e) => setLinkFigure(e.target.value)}>
++                {board.figures.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
++              </select>
++            </Lbl>
++            <Lbl label={`Event on ${timeline?.title || 'selected timeline'}`}>
++              <select aria-label="Link event" className={inputCls} value={eventId} onChange={(e) => setLinkEvent(e.target.value)}>
++                {(timeline?.events || []).map((e: Rec) => <option key={e.id} value={e.id}>{e.dateLabel} — {e.title}</option>)}
++              </select>
++            </Lbl>
++          </div>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <Primary disabled={busy || !figureId || !eventId || !timeline} onClick={() =>
++              act('figure-link-event', { figureId, timelineId: timeline.id, eventId }, 'Figure linked to the recorded event.')}>
++              Link figure to event
++            </Primary>
++            <button type="button" className={btnCls} disabled={busy || !figureId || !eventId || !timeline} onClick={() =>
++              act('figure-unlink-event', { figureId, timelineId: timeline.id, eventId }, 'Link removed; figure and event kept.')}>
++              Unlink
++            </button>
++          </div>
++        </div>
++      </Section>
++      <Section title="Add a figure" sub="Name is required; every other field is optional and stays blank when not evidenced.">
++        <div className="grid gap-3 sm:grid-cols-2">
++          <Lbl label="Figure name"><input aria-label="Figure name" className={inputCls} placeholder="e.g. TEST Figure One" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++          <Lbl label="Role"><input aria-label="Figure role" className={inputCls} value={form.role} onChange={(e) => set('role', e.target.value)} /></Lbl>
++          <Lbl label="Birth year"><input aria-label="Figure birth year" className={inputCls} inputMode="numeric" placeholder="Blank if not evidenced" value={form.birthYear} onChange={(e) => set('birthYear', e.target.value)} /></Lbl>
++          <Lbl label="Death year"><input aria-label="Figure death year" className={inputCls} inputMode="numeric" value={form.deathYear} onChange={(e) => set('deathYear', e.target.value)} /></Lbl>
++          <Lbl label="Region"><input aria-label="Figure region" className={inputCls} placeholder="e.g. East Asia" value={form.region} onChange={(e) => set('region', e.target.value)} /></Lbl>
++        </div>
++        <div className="mt-3">
++          <Lbl label="Bio notes"><textarea aria-label="Figure bio" className={inputCls} rows={3} placeholder="What the sources support — cite them on linked events" value={form.bio} onChange={(e) => set('bio', e.target.value)} /></Lbl>
++        </div>
++        <div className="mt-3">
++          <Primary disabled={busy || !form.name.trim()} onClick={async () => {
++            const r = await act('figure-add', {
++              name: form.name, role: form.role, region: form.region, bio: form.bio,
++              birthYear: form.birthYear === '' ? undefined : Number(form.birthYear),
++              deathYear: form.deathYear === '' ? undefined : Number(form.deathYear),
++            }, 'Figure record added.');
++            if (r) setForm({ name: '', role: '', birthYear: '', deathYear: '', region: '', bio: '' });
++          }}><Plus className="h-4 w-4" aria-hidden /> Add figure</Primary>
++        </div>
++      </Section>
++    </div>
++  );
++}
++
++/* ── Sources room ─────────────────────────────────────────────────────── */
++function SourcesRoom({ board, timeline, event, busy, act, onSelectTimeline, onSelectEvent, goRoom }: RoomProps) {
++  const [evalForm, setEvalForm] = useState({ title: '', type: 'secondary', author: '', date: '', bias: 'unknown' });
++  const [evaluation, setEvaluation] = useState<Rec | null>(null);
++  const [query, setQuery] = useState('');
++  const [wikiResults, setWikiResults] = useState<Rec[] | null>(null);
++  const [lookup, setLookup] = useState<Rec | null>(null);
++  const [importTitle, setImportTitle] = useState('');
++  const allSources = board.timelines.flatMap((t) => t.events.flatMap((e: Rec) =>
++    e.sources.map((s: Rec) => ({ ...s, eventTitle: e.title, eventId: e.id, timelineId: t.id, timelineTitle: t.title }))));
++  const setEval = (k: string, v: string) => setEvalForm((f) => ({ ...f, [k]: v }));
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Attached sources"
++          sub={`${board.counts.sources} source record(s) = ${board.counts.primarySources} primary + ${board.counts.secondarySources} secondary + ${board.counts.otherSources} other · ${board.counts.unsourcedEvents} unsourced event(s) · ${board.counts.singleSourceEvents} single-source`}>
++          {allSources.length ? (
++            <ul className="space-y-2 text-sm">
++              {allSources.map((s: Rec) => (
++                <li key={`${s.eventId}-${s.id}`} className="rounded-lg border border-[#e0d0ab] bg-white px-3 py-2">
++                  <strong>{s.url ? <a className="underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}</strong>{' '}
++                  <span className="rounded bg-[#f1e6cd] px-1.5 py-0.5 text-[10px] font-bold uppercase">{s.type}</span>
++                  <span className="block text-[#8a7550]">
++                    On “{s.eventTitle}” ({s.timelineTitle}) · {s.author || 'author not stated'}{s.date ? ` · ${s.date}` : ' · date not stated'} ·
++                    bias {s.bias} · reliability {s.reliabilityScore}/100 — {s.reliabilityWords}
++                  </span>
++                </li>
++              ))}
++            </ul>
++          ) : <Empty>No sources attached yet. Event cards without sources are labelled unsourced on the wall.</Empty>}
++          {board.counts.unsourcedEvents ? (
++            <div className="mt-3 text-sm">
++              <h4 className="font-medium">Unsourced events ({board.counts.unsourcedEvents})</h4>
++              <ul className="mt-1 space-y-1">
++                {board.timelines.flatMap((t) => t.events.filter((e: Rec) => !e.sources.length)
++                  .map((e: Rec) => ({ ...e, timelineTitle: t.title }))).map((e: Rec) => (
++                  <li key={e.id}>
++                    <button type="button" className="underline" onClick={() => { onSelectTimeline(e.timelineId); onSelectEvent(e.id); goRoom('timeline'); }}>
++                      {e.dateLabel} — {e.title}
++                    </button> <span className="text-[#8a7550]">({e.timelineTitle}) — attach a source in the event detail</span>
++                  </li>
++                ))}
++              </ul>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Source check" sub="Who wrote it, when, what type, stated bias — scored by a stated rubric. It flags what to corroborate; it cannot prove a claim.">
++          <div className="grid gap-3 sm:grid-cols-2">
++            <Lbl label="Source title"><input aria-label="Evaluate source title" className={inputCls} value={evalForm.title} onChange={(e) => setEval('title', e.target.value)} /></Lbl>
++            <Lbl label="Type">
++              <select aria-label="Evaluate source type" className={inputCls} value={evalForm.type} onChange={(e) => setEval('type', e.target.value)}>
++                <option value="primary">Primary</option><option value="secondary">Secondary</option><option value="other">Other</option>
++              </select>
++            </Lbl>
++            <Lbl label="Author"><input aria-label="Evaluate source author" className={inputCls} value={evalForm.author} onChange={(e) => setEval('author', e.target.value)} /></Lbl>
++            <Lbl label="Date"><input aria-label="Evaluate source date" className={inputCls} value={evalForm.date} onChange={(e) => setEval('date', e.target.value)} /></Lbl>
++            <Lbl label="Stated bias">
++              <select aria-label="Evaluate source bias" className={inputCls} value={evalForm.bias} onChange={(e) => setEval('bias', e.target.value)}>
++                <option value="unknown">Unknown</option><option value="none">None stated</option>
++                <option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option>
++              </select>
++            </Lbl>
++          </div>
++          <div className="mt-3">
++            <Primary disabled={busy} onClick={async () => {
++              const r = await act('sourceEvaluate', { ...evalForm }, 'Source evaluated by the stated rubric.');
++              if (r) setEvaluation(r);
++            }}><ShieldCheck className="h-4 w-4" aria-hidden /> Evaluate source</Primary>
++          </div>
++          {evaluation ? (
++            <div className="mt-3 rounded-lg bg-[#f7f0dd] px-3 py-2 text-sm">
++              <p><strong>{evaluation.title || 'Untitled source'}</strong> · {String(evaluation.type).toUpperCase()} ·
++                reliability {evaluation.reliabilityScore}/100 · {evaluation.classification}
++                {evaluation.corroborationNeeded ? ' · corroboration needed' : ''}</p>
++              <p className="text-[#8a7550]">{evaluation.formula}</p>
++              <p className="text-[#8a7550]">{evaluation.basis}</p>
++              <p className="text-[#8a7550]">Author attribution: {evaluation.evaluation.authorAttribution} · Date provenance: {evaluation.evaluation.dateProvenance}</p>
++            </div>
++          ) : null}
++        </Section>
++      </div>
++      <Section title="Wikipedia research" sub="Live Wikipedia search and lookup, source-attributed. Wikipedia is a starting point, not the final word — attach it as a secondary source and corroborate. Failures are plain unavailable; nothing is invented.">
++        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
++          <Lbl label="Search Wikipedia"><input aria-label="Search Wikipedia" className={inputCls} placeholder="e.g. Meiji Restoration" value={query} onChange={(e) => setQuery(e.target.value)} /></Lbl>
++          <div className="flex items-end">
++            <Primary disabled={busy || query.trim().length < 2} onClick={async () => {
++              const r = await act('wiki-search', { query, limit: 8 }, 'Wikipedia search returned.');
++              if (r) setWikiResults(r.results || []);
++            }}><Search className="h-4 w-4" aria-hidden /> Search Wikipedia</Primary>
++          </div>
++        </div>
++        {wikiResults ? (
++          wikiResults.length ? (
++            <ul className="mt-3 space-y-2 text-sm">
++              {wikiResults.map((r: Rec) => (
++                <li key={r.title} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e0d0ab] bg-white px-3 py-2">
++                  <span className="min-w-0 flex-1"><strong>{r.title}</strong>
++                    {r.description ? <span className="block text-[#8a7550]">{r.description}</span> : null}</span>
++                  <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                    const res = await act('wiki-lookup', { title: r.title }, 'Wikipedia article summary loaded.');
++                    if (res) setLookup(res);
++                  }}>Look up</button>
++                </li>
++              ))}
++            </ul>
++          ) : <p className="mt-3"><Empty>Wikipedia returned no matches for that search.</Empty></p>
++        ) : null}
++        {lookup ? (
++          <div className="mt-4 rounded-lg bg-[#f7f0dd] p-3 text-sm">
++            <h4 className="font-serif text-base font-semibold">{lookup.title}</h4>
++            {lookup.description ? <p className="text-[#8a7550]">{lookup.description}</p> : null}
++            <p className="mt-1">{lookup.extract}</p>
++            <p className="mt-2 text-[#8a7550]">
++              Source: Wikipedia REST{lookup.revisionTimestamp ? ` · revision ${new Date(lookup.revisionTimestamp).toLocaleDateString('en-US')}` : ''}
++              {lookup.pageUrl ? <> · <a className="underline" href={lookup.pageUrl} target="_blank" rel="noreferrer">read the article</a></> : null}
++              {lookup.note ? ` · ${lookup.note}` : ''}
++            </p>
++            {event && timeline ? (
++              <div className="mt-3">
++                <Primary disabled={busy} onClick={() => act('event-update', {
++                  timelineId: timeline.id, eventId: event.id,
++                  sources: [...event.sources, {
++                    title: `Wikipedia article "${lookup.title}"`, url: lookup.pageUrl || '',
++                    type: 'secondary', note: 'Starting point only — corroborate against primary sources.',
++                  }],
++                }, `Wikipedia article attached as a secondary source on “${event.title}”.`)}>
++                  Attach to “{event.title}” as secondary source
++                </Primary>
++              </div>
++            ) : <p className="mt-2 text-[#8a7550]">Select an event on the Timeline wall to attach this article as a secondary source.</p>}
++          </div>
++        ) : null}
++        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
++          <Lbl label="Auto-build timeline from Wikipedia article">
++            <input aria-label="Wikipedia article for timeline import" className={inputCls} placeholder="Article title, e.g. Meiji Restoration" value={importTitle} onChange={(e) => setImportTitle(e.target.value)} />
++          </Lbl>
++          <div className="flex items-end">
++            <button type="button" className={btnCls} disabled={busy || !importTitle.trim()} onClick={async () => {
++              const r = await act('timeline-from-wikipedia', { title: importTitle, maxEvents: 40 },
++                'Timeline auto-built from dated sentences in the article; every event carries the article as its single secondary source.');
++              if (r?.timeline?.id) setImportTitle('');
++            }}>Build timeline from article</button>
++          </div>
++        </div>
++        <p className="mt-2 text-sm text-[#8a7550]">Extraction keeps only sentences with a real calendar date or plausible bare year — quantities and clock fragments never become years. Imported events are single-source until you corroborate them.</p>
++      </Section>
++    </div>
++  );
++}
++
++/* ── Map room ─────────────────────────────────────────────────────────── */
++function MapRoom({ board, timeline, event, busy, act, onSelectTimeline, onSelectEvent }: RoomProps) {
++  const [form, setForm] = useState({ lat: '', lng: '', place: '' });
++  const counts = board.counts;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Map" sub={`${counts.locatedEvents} located event(s) plotted · ${counts.unlocatedEvents} without recorded coordinates — counted, never placed by guess`}>
++        <MiniMap points={board.mapPoints} />
++        <p className="mt-2 text-sm text-[#8a7550]">Schematic longitude/latitude plot, not surveyed cartography. Pins exist only where coordinates were recorded on the event.</p>
++        {board.mapPoints.length ? (
++          <ul className="mt-3 space-y-2 text-sm">
++            {board.mapPoints.map((p: Rec) => (
++              <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e0d0ab] bg-white px-3 py-2">
++                <span className="min-w-0 flex-1">
++                  <strong>{p.dateLabel} — {p.title}</strong>
++                  <span className="block text-[#8a7550]">{p.place || 'Place not stated'} · {p.lat}, {p.lng} · {p.region} · {p.sourceStatus}{p.dateDisputed ? ' · date disputed' : ''}</span>
++                </span>
++                <button type="button" className={btnCls} disabled={busy} onClick={() => {
++                  const tl = board.timelines.find((t) => t.id === p.timelineId);
++                  if (tl) { onSelectTimeline(p.timelineId); onSelectEvent(p.id); }
++                  void act('event-to-atlas', { timelineId: p.timelineId, eventId: p.id },
++                    'Sent to Atlas as a museum place with History provenance.');
++                }}><MapPin className="h-4 w-4" aria-hidden /> Send to Atlas</button>
++              </li>
++            ))}
++          </ul>
++        ) : <p className="mt-3"><Empty>No located events yet. Record coordinates on an event below; the map stays empty until then.</Empty></p>}
++      </Section>
++      <Section title="Record a location" sub={event ? `Selected: ${event.dateLabel} — ${event.title}` : 'Select an event on the Timeline wall first'}>
++        {event && timeline ? (
++          <>
++            <p className="text-sm text-[#8a7550]">
++              Current: {event.lat !== null ? `${event.place || 'place not stated'} · ${event.lat}, ${event.lng}` : 'no recorded coordinates'}
++              {event.atlasPlaceId ? ' · already in Atlas (second send dedupes)' : ''}
++            </p>
++            <div className="mt-3 grid gap-3 sm:grid-cols-3">
++              <Lbl label="Place name"><input aria-label="Location place name" className={inputCls} value={form.place} onChange={(e) => setForm((f) => ({ ...f, place: e.target.value }))} /></Lbl>
++              <Lbl label="Latitude"><input aria-label="Location latitude" className={inputCls} inputMode="decimal" placeholder="-90 to 90" value={form.lat} onChange={(e) => setForm((f) => ({ ...f, lat: e.target.value }))} /></Lbl>
++              <Lbl label="Longitude"><input aria-label="Location longitude" className={inputCls} inputMode="decimal" placeholder="-180 to 180" value={form.lng} onChange={(e) => setForm((f) => ({ ...f, lng: e.target.value }))} /></Lbl>
++            </div>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <Primary disabled={busy || form.lat === '' || form.lng === ''} onClick={async () => {
++                const r = await act('event-set-location', {
++                  timelineId: timeline.id, eventId: event.id,
++                  lat: Number(form.lat), lng: Number(form.lng), place: form.place,
++                }, 'Location recorded on the event — the pin now exists.');
++                if (r) setForm({ lat: '', lng: '', place: '' });
++              }}><MapPin className="h-4 w-4" aria-hidden /> Record location</Primary>
++              {event.lat !== null ? (
++                <>
++                  <button type="button" className={btnCls} disabled={busy} onClick={() =>
++                    act('event-to-atlas', { timelineId: timeline.id, eventId: event.id },
++                      'Sent to Atlas as a museum place with History provenance and source line.')}>
++                    Send selected event to Atlas
++                  </button>
++                  <ArmDelete label={`Clear location for ${event.title}`} consequence="Clear recorded coordinates and place? The event and sources stay."
++                    onConfirm={() => act('event-set-location', { timelineId: timeline.id, eventId: event.id, clear: true }, 'Location cleared — pin removed, event kept.')} />
++                </>
++              ) : null}
++            </div>
++            <p className="mt-3 text-sm text-[#8a7550]">Atlas transfer carries the event title, date, recorded coordinates, disputed flag, and source line as provenance. A second send dedupes; an unlocated event is refused, never geocoded by guess.</p>
++          </>
++        ) : <Empty>No event selected.</Empty>}
++        {counts.unlocatedEvents ? (
++          <div className="mt-4 text-sm">
++            <h4 className="font-medium">Unlocated events ({counts.unlocatedEvents})</h4>
++            <ul className="mt-1 space-y-1">
++              {board.timelines.flatMap((t) => t.events.filter((e: Rec) => e.lat === null)
++                .map((e: Rec) => ({ ...e, timelineTitle: t.title }))).slice(0, 8).map((e: Rec) => (
++                <li key={e.id}>
++                  <button type="button" className="underline" onClick={() => { onSelectTimeline(e.timelineId); onSelectEvent(e.id); }}>{e.dateLabel} — {e.title}</button>
++                  <span className="text-[#8a7550]"> ({e.timelineTitle})</span>
++                </li>
++              ))}
++            </ul>
++          </div>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++/* ── On this day room ─────────────────────────────────────────────────── */
++function OnThisDayRoom({ busy, act }: { busy: boolean; act: Act }) {
++  const now = new Date();
++  const [month, setMonth] = useState(String(now.getMonth() + 1));
++  const [day, setDay] = useState(String(now.getDate()));
++  const [kind, setKind] = useState('events');
++  const [result, setResult] = useState<Rec | null>(null);
++  const groups: [string, string][] = [['selected', 'Selected'], ['events', 'Events'], ['births', 'Births'], ['deaths', 'Deaths'], ['holidays', 'Holidays']];
++  return (
++    <Section title="On this day" sub="Wikipedia On This Day feed, loaded only when you ask. Entries carry their article links; Wikipedia is a starting point, not the final word. A failed feed is plain unavailable — no entries are invented.">
++      <div className="grid gap-3 sm:grid-cols-4">
++        <Lbl label="Month (1–12)"><input aria-label="On this day month" className={inputCls} inputMode="numeric" value={month} onChange={(e) => setMonth(e.target.value)} /></Lbl>
++        <Lbl label="Day (1–31)"><input aria-label="On this day day" className={inputCls} inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value)} /></Lbl>
++        <Lbl label="Kind">
++          <select aria-label="On this day kind" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>
++            <option value="events">Events</option><option value="selected">Selected</option>
++            <option value="births">Births</option><option value="deaths">Deaths</option>
++            <option value="holidays">Holidays</option><option value="all">All</option>
++          </select>
++        </Lbl>
++        <div className="flex items-end">
++          <Primary disabled={busy} onClick={async () => {
++            const r = await act('on-this-day', { month: Number(month), day: Number(day), kind }, 'On This Day loaded from Wikipedia.');
++            if (r) setResult(r);
++          }}><CalendarDays className="h-4 w-4" aria-hidden /> Load date</Primary>
++        </div>
++      </div>
++      {result ? (
++        <div className="mt-4 space-y-4">
++          <p className="font-serif text-lg font-semibold">{result.month}/{result.day} in history
++            <span className="ml-2 text-sm font-normal text-[#8a7550]">Source: Wikipedia On This Day ({result.source})</span></p>
++          {groups.map(([key, label]) => {
++            const rows: Rec[] = result[key] || [];
++            if (!rows.length) return null;
++            return (
++              <div key={key}>
++                <h4 className="text-sm font-semibold">{label} ({rows.length})</h4>
++                <ul className="mt-1 space-y-1.5 text-sm">
++                  {rows.slice(0, 12).map((e: Rec, i: number) => (
++                    <li key={i}><strong>{e.year ?? 'Year not stated'}</strong> — {e.text}
++                      {e.pages?.[0]?.url ? <> · <a className="underline" href={e.pages[0].url} target="_blank" rel="noreferrer">{e.pages[0].title}</a></> : null}
++                    </li>
++                  ))}
++                </ul>
++                {rows.length > 12 ? <p className="text-sm text-[#8a7550]">Showing 12 of {rows.length} listed {label.toLowerCase()}.</p> : null}
++              </div>
++            );
++          })}
++          {!groups.some(([key]) => (result[key] || []).length) ? (
++            <Empty>Wikipedia listed no entries for that date and kind.</Empty>
++          ) : null}
++        </div>
++      ) : <p className="mt-4"><Empty>Not loaded yet.</Empty></p>}
++      <p className="mt-4 text-sm text-[#8a7550]">The DTU feed-ingest macro exists in the substrate but is not surfaced here; this room reads the feed without writing records.</p>
++    </Section>
++  );
++}
++
++/* ── Board shell ──────────────────────────────────────────────────────── */
++export default function MuseumBoard({ room, onRoomChange }: { room: Room; onRoomChange: (room: Room) => void }) {
++  const [board, setBoard] = useState<Board | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [timelineId, setTimelineId] = useState('');
++  const [eventId, setEventId] = useState('');
++  const load = useCallback(async () => {
++    try {
++      const result = await run('museum-board');
++      setBoard(result as Board);
++      setError('');
++    } catch (e) {
++      setError(cleanError((e as Error).message));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++  const act: Act = useCallback(async (action, input, success) => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result.note || success);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#f4ecdc] p-4 text-[#33291a]">
++        {error ? (
++          <div className="rounded-xl border border-[#e0d0ab] bg-[#fdfaf2] p-4">
++            <p className="font-medium">Museum wall could not load — no timelines, events, or sources are shown rather than invented.</p>
++            <p className="mt-1 text-sm text-[#8a7550]">{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className="text-sm text-[#8a7550]">Loading museum wall…</p>}
++      </div>
++    );
++  }
++  const timeline = board.timelines.find((t) => t.id === timelineId) || board.timelines[0] || null;
++  const event = timeline?.events?.find((e: Rec) => e.id === eventId)
++    || board.timelines.flatMap((t) => t.events).find((e: Rec) => e.id === eventId)
++    || timeline?.events?.[0] || null;
++  const props: RoomProps = {
++    board, timeline, event, busy, act,
++    onSelectTimeline: (id) => { setTimelineId(id); setEventId(''); },
++    onSelectEvent: setEventId,
++    goRoom: onRoomChange,
++  };
++  return (
++    <div className="min-h-full bg-[#f4ecdc] p-3 text-[#33291a] sm:p-4">
++      <nav aria-label="History rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-[#33291a] bg-[#33291a] text-white' : 'border-[#d8c9a8] bg-[#fdfaf2] text-[#57462a] hover:bg-[#f1e6cd]'}`}
++            onClick={() => onRoomChange(id)}>
++            {label}
++          </button>
++        ))}
++      </nav>
++      <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#e0d0ab] bg-[#fdfaf2] px-4 py-3 text-sm">
++        <Landmark className="mt-0.5 h-4 w-4 shrink-0" style={{ color: BRONZE }} aria-hidden />
++        <span><strong>Museum Timeline.</strong> An event card appears only with a source attached — disputed dates are labelled disputed.
++        Dates and claims come from the sources shown; Wikipedia is a starting point, not the final word.</span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-xl bg-[#eef3e4] px-4 py-3 text-sm text-[#3d5220]">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2" onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'timeline' ? <TimelineRoom {...props} /> : null}
++        {room === 'eras' ? <ErasRoom {...props} /> : null}
++        {room === 'regions' ? <RegionsRoom {...props} /> : null}
++        {room === 'figures' ? <FiguresRoom {...props} /> : null}
++        {room === 'sources' ? <SourcesRoom {...props} /> : null}
++        {room === 'map' ? <MapRoom {...props} /> : null}
++        {room === 'onthisday' ? <OnThisDayRoom busy={busy} act={act} /> : null}
++      </div>
++      <footer className="mt-4 rounded-xl border border-[#e0d0ab] bg-[#fdfaf2] p-4 text-sm text-[#57462a]">
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/atlas">Atlas places</Link> (located events send with provenance, deduped) ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs sources</Link> ·{' '}
++          <Link className="underline" href="/lenses/education">Education</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files</Link> — Docs/Education/Files link-only, not counted as transfers.
++          Export below downloads timelines, events, eras, sources, and figures; import dedupes by record id and never overwrites.
++        </p>
++        <p className="mt-2 text-[#8a7550]">
++          Older History panels (visual timeline, Wikipedia explorer, figures notebook, publish/compare tools) are unmounted, not deleted; their records are the same substrate shown here. The artifact calculators timelineBuild and causeEffect and the individual timeline/map/figure/dashboard reads are superseded by this board's one count basis; cause links here are operator-recorded claims without the calculator's strength or timelag fields.
++          Not surfaced: DTU feed ingest (On this day reads without writing), event media upload beyond stored references, and public embed rendering beyond the publish snapshot/link.
++          Reliability scores are a stated triage rubric, not proof. Cause links are operator-recorded claims.
++        </p>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++            try {
++              const result = await run('museum-export');
++              const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++              const url = URL.createObjectURL(blob);
++              const a = document.createElement('a');
++              a.href = url; a.download = 'concord-history-museum.json'; a.click();
++              URL.revokeObjectURL(url);
++              setNotice('Export downloaded: timelines with events, eras, attached sources, disputed flags, cause links, coordinates, and figures. Published snapshots are not exported.');
++            } catch (e) { setNotice(cleanError((e as Error).message)); }
++          }}><Download className="h-4 w-4" aria-hidden /> Export museum JSON</button>
++          <label className={`${btnCls} cursor-pointer`}>
++            <Upload className="h-4 w-4" aria-hidden /> Import museum JSON
++            <input type="file" accept="application/json" aria-label="Import museum export file" className="sr-only"
++              onChange={async (e) => {
++                const file = e.target.files?.[0];
++                e.target.value = '';
++                if (!file) return;
++                try {
++                  const payload = JSON.parse(await file.text());
++                  await act('museum-import', { payload }, 'Import finished — deduped by record id, nothing overwritten.');
++                } catch {
++                  setNotice('Import refused: that file is not a museum export JSON.');
++                }
++              }} />
++          </label>
++          <span className="inline-flex items-center gap-1 text-[#8a7550]"><Save className="h-4 w-4" aria-hidden /> {board.counts.events} event(s) · {board.counts.sources} source(s) · {board.counts.figures} figure(s)</span>
++        </div>
++      </footer>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/history-museum.test.tsx b/concord-frontend/tests/history-museum.test.tsx
+new file mode 100644
+index 0000000000..57a440c63f
+--- /dev/null
++++ b/concord-frontend/tests/history-museum.test.tsx
+@@ -0,0 +1,98 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, waitFor, act } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
++    <a href={href} className={className}>{children}</a>
++  ),
++}));
++
++import MuseumBoard from '@/components/history/MuseumBoard';
++
++const emptyBoard = {
++  basis: 'An event card appears only with a source attached — disputed dates are labelled disputed. Wikipedia is a starting point, not the final word.',
++  counts: { timelines: 0, published: 0, draft: 0, events: 0, sourcedEvents: 0, unsourcedEvents: 0,
++    singleSourceEvents: 0, corroboratedEvents: 0, disputedEvents: 0, sources: 0,
++    primarySources: 0, secondarySources: 0, otherSources: 0, eras: 0, figures: 0,
++    figuresByRegion: {}, byRegion: {}, locatedEvents: 0, unlocatedEvents: 0 },
++  timelines: [], figures: [], mapPoints: [],
++};
++const source = { id: 'src1', title: 'TEST Gazette report', url: 'https://example.com/gazette',
++  type: 'primary', author: 'TEST Reporter', date: '1848', bias: 'moderate',
++  reliabilityScore: 71, reliabilityWords: 'highly reliable by the stated rubric' };
++const event = { id: 'ev1', timelineId: 'tl1', title: 'TEST Revolutions across Europe', year: 1848,
++  dateLabel: '1848', category: 'political', description: 'TEST description', region: 'Europe', track: 'Europe',
++  lat: 48.85, lng: 2.35, place: 'TEST Paris', sources: [source], sourceStatus: 'single-source',
++  dateDisputed: true, disputedNote: 'TEST sources disagree on the month',
++  causeIds: [], causes: [], effects: [], media: [], atlasPlaceId: null };
++const timeline = { id: 'tl1', title: 'TEST Museum timeline', description: 'Gallery wall', status: 'draft',
++  share: null, events: [event], eventCount: 1, eraCount: 1,
++  tracks: [{ region: 'Europe', events: [event], eventCount: 1 }],
++  eras: [{ id: 'era1', name: 'TEST Industrial Age', startYear: 1760, endYear: 1914, eventCount: 1, duration: 154 }],
++  eraEventMemberships: 1, eventsInAnyEra: 1,
++  eraBasis: 'Era event counts include every event inside the stated range. Eras may overlap.',
++  span: { from: 1848, to: 1848 } };
++const populatedBoard = {
++  ...emptyBoard,
++  counts: { timelines: 1, published: 0, draft: 1, events: 1, sourcedEvents: 1, unsourcedEvents: 0,
++    singleSourceEvents: 1, corroboratedEvents: 0, disputedEvents: 1, sources: 1,
++    primarySources: 1, secondarySources: 0, otherSources: 0, eras: 1, figures: 1,
++    figuresByRegion: { Europe: 1 }, byRegion: { Europe: 1 }, locatedEvents: 1, unlocatedEvents: 0 },
++  timelines: [timeline],
++  figures: [{ id: 'fig1', name: 'TEST Figure One', role: 'Reformer', region: 'Europe',
++    birthYear: 1800, deathYear: 1870, bio: '', linkedEvents: [], linkedEventCount: 0 }],
++  mapPoints: [{ id: 'ev1', timelineId: 'tl1', title: event.title, year: 1848, dateLabel: '1848',
++    lat: 48.85, lng: 2.35, place: 'TEST Paris', region: 'Europe', sourceStatus: 'single-source', dateDisputed: true }],
++};
++function boardResult(board: unknown) {
++  return Promise.resolve({ data: { ok: true, result: board } });
++}
++beforeEach(() => lensRun.mockReset());
++
++describe('History Museum Timeline board', () => {
++  it('rooms once, aggregates reconcile, disputed/single-source labels, sole oxblood primary', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MuseumBoard room="timeline" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/1 timelines = 0 Published \(shared by link\) \+ 1 Draft/)).toBeInTheDocument());
++    for (const label of ['Timeline', 'Eras', 'Regions', 'Figures', 'Sources', 'Map', 'On this day']) {
++      expect(view!.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(view!.getAllByText(/Date disputed/).length).toBeGreaterThanOrEqual(1);
++    expect(view!.getAllByText(/Single source — treat with care/).length).toBeGreaterThanOrEqual(1);
++    expect(view!.getAllByText(/TEST Gazette report/).length).toBeGreaterThanOrEqual(1);
++    expect(view!.getAllByText(/TEST Industrial Age/).length).toBeGreaterThanOrEqual(2); // era band, era list, compare rail agree
++    expect(view!.getByText(/1 located event\(s\) plotted · 0 without recorded coordinates/)).toBeInTheDocument();
++    const add = view!.getByRole('button', { name: /Add event with source/ });
++    expect((add as HTMLElement).style.background).toContain('rgb(109, 20, 32)');
++    expect(view!.queryByText(/24 timelines|142 events|Treaty of Versailles, 1871|EM avatar/)).toBeNull();
++  });
++
++  it('empty board is honest: no timelines, events, eras, figures, or pins invented', async () => {
++    lensRun.mockImplementation(() => boardResult(emptyBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MuseumBoard room="timeline" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/0 timelines = 0 Published/)).toBeInTheDocument());
++    expect(view!.getByText(/No timelines yet/)).toBeInTheDocument();
++    expect(view!.getByText(/No located events yet/)).toBeInTheDocument();
++    expect(view!.queryByText(/Storming of the Bastille|Baroque & Enlightenment|128 participants/)).toBeNull();
++  });
++
++  it('sources, map, and on-this-day rooms name rubric, coordinates, and feed basis', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MuseumBoard room="sources" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Attached sources/)).toBeInTheDocument());
++    expect(view!.getByText(/It flags what to corroborate; it cannot prove a claim/)).toBeInTheDocument();
++    expect(view!.getAllByText(/Wikipedia is a starting point, not the final word/).length).toBeGreaterThanOrEqual(1);
++    await act(async () => { view!.rerender(<MuseumBoard room="map" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Schematic longitude\/latitude plot/)).toBeInTheDocument());
++    expect(view!.getAllByText(/Send to Atlas/).length).toBeGreaterThanOrEqual(1);
++    await act(async () => { view!.rerender(<MuseumBoard room="onthisday" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/loaded only when you ask/)).toBeInTheDocument());
++    expect(view!.getByText(/link-only, not counted as transfers/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/history.md b/docs/lens-dossiers/history.md
+new file mode 100644
+index 0000000000..b932842170
+--- /dev/null
++++ b/docs/lens-dossiers/history.md
+@@ -0,0 +1,122 @@
++# History dossier — Museum Timeline
++
++## 1. Identity
++
++Museum Timeline, approved by Ramaj 2026-12-22 18:15 ET (identity A over
++Archive Reading Room / Excavation Layers). Limestone gallery wall, bronze
++rail, parchment cards, serif era names, oxblood as the sole primary action
++colour. Rooms once: Timeline · Eras · Regions · Figures · Sources · Map ·
++On this day. Signature: "An event card appears only with a source attached —
++disputed dates are labelled disputed." Standing honesty line: "Dates and
++claims come from the sources shown — Wikipedia is a starting point, not the
++final word." Concept: `~/workspace/lens-redesign/history/concept-museumtimeline.webp`
++(not in repo; held for the PR concept picture).
++
++## 2. Substrate classification
++
++Domain `server/domains/history.js`. Wired: timelines/events/eras CRUD,
++figures + event links, event location + map points, publish snapshot /
++unpublish / public-get record, Wikipedia search/lookup/on-this-day/
++timeline-from-wikipedia, sourceEvaluate, comparePeriods, timeline-compare,
++plus new `museum-board` aggregate, `event-to-atlas`, `museum-export`,
++`museum-import`. Events now carry attached sources (title required, http(s)
++URL only, score recomputed on save), `sourceStatus`
++(unsourced/single-source/corroborated), `dateDisputed` + note, and validated
++same-timeline `causeIds`; Wikipedia-imported events carry the article as a
++named secondary source. Superseded by the board's one count basis:
++`timelineBuild`, `causeEffect` (cause links are operator-recorded claims
++without strength/timelag fields), `history-dashboard`, and the individual
++timeline/map/figure/publish-status reads. Unsurfaced, named in the footer:
++DTU `feed` ingest (On this day reads without writing), event media
++upload/manager beyond stored references, public embed rendering beyond the
++publish snapshot/link. Older History panels are unmounted, not deleted;
++their records are the same substrate shown on the board.
++
++## 3. Rooms and signature moments
++
++Timeline: left aggregate (timelines = published + draft; events = sourced +
++unsourced), era bands over parallel region tracks (one label per track,
++chronological cards, region tag, source tags and source lines), date-range
++filter, selected-event detail with Cause → Effect chain, sources with
++PRIMARY/SECONDARY tags and reliability in words, attach-source, disputed
++toggle, publish arm/confirm, sole oxblood "Add event with source". Eras:
++bands with counts inside stated ranges, memberships vs distinct events,
++compare periods. Regions: by-region aggregates, chronological event links,
++parallel timeline compare. Figures: aggregate by region (including "Region
++not stated"), link/unlink to real events, stale links shown as not found.
++Sources: attached-source aggregate, unsourced list, source-check evaluator,
++Wikipedia research. Map: schematic longitude/latitude plot of recorded
++coordinates only, located/unlocated counts, Send to Atlas. On this day:
++loaded only when asked, sourced entries or plain unavailable.
++
++## 4. Honesty boundaries
++
++Source state travels with every card: unsourced events are labelled
++unsourced claims, single-source says "treat with care", disputed dates are
++labelled with the operator's note. Reliability scores are a stated triage
++rubric (type, stated bias, author, date) — the basis text says it flags what
++to corroborate and cannot prove a claim. Sources are operator-entered
++records or Wikipedia lookup/import results; no citation is invented and no
++independent citation verification beyond title presence and URL shape is
++claimed. Counts reconcile on one basis: timelines = published + draft,
++events = sourced + unsourced, sources = primary + secondary + other,
++region and figure-region sums equal their totals, era memberships may
++exceed distinct events when eras overlap and the copy says so. Map pins
++exist only where coordinates were recorded; unlocated events are counted,
++never geocoded by guess. Publish creates a public read-only snapshot behind
++an arm/confirm that says so; the share URL base is server-configured and
++public embed rendering is not surfaced. Wikipedia/on-this-day failures show
++plain unavailable and invent nothing. Per-user isolation; cross-user writes
++refused. Money: none — no buying, selling, or payouts anywhere in the lens.
++
++## 5. Ecosystem
++
++Atlas is the counted connection: a located event sends to Atlas places via
++the existing dispatch as a `museum` place with History provenance (event,
++date, timeline, recorded coordinates, disputed flag, source titles or the
++unsourced warning), verified in the receiving surface, second send deduped.
++Docs sources, Education, and Files are link-only and labelled not counted
++as transfers. Export downloads the museum JSON (timelines, events, eras,
++sources, disputed flags, cause links, coordinates, media references,
++figures; published snapshots excluded, provenance stated); import dedupes
++by record id and never overwrites.
++
++## 6. Held and unsurfaced
++
++Held for later PR/Home: lens manifest/Home/menu registration and the
++concept binary (app-own-files scope; no shared menu/top bar/Home/manifest
++touched, no new font). Unsurfaced with reasons: DTU feed ingest, media
++upload beyond stored references, public embed rendering, drag scrubber /
++zoom-pan (date range is a numeric filter), map tiles/coastlines/clustering
++(schematic plot, named as such), cause-link strength/timelag/evidence
++fields from the old artifact calculator, survey-style citation verification.
++Era band strip is proportional within the shown span; overlaps and gaps mean
++it is not a continuous scale axis, and the labels/counts carry the exact
++figures.
++
++## 7. Proof
++
++Pins-first: `server/tests/history-museum-honesty.test.js` (11 tests) failed
++on the old substrate, then passed with the build. Relevant server suite
++109/109 across 29 suites (museum honesty, domain parity, full build,
++import/map-points, timeline parity, depth behaviour + figures). Frontend
++component test `tests/history-museum.test.tsx` 3/3; ESLint 0 errors
++(1 accepted set-state-in-effect warning); full typecheck not claimed.
++Exact-final live walk 27/27 on the VM dev server, one fresh TEST account,
++populated end to end (sourced/disputed/single-source/unsourced events, era
++overlap counts, regions, figures, source check, Wikipedia sourced-or-plain-
++unavailable, Atlas transfer verified + deduped, publish, export
++content-verified, import deduped), fresh-load true-390 new context every
++room overflow 0. Evidence: `~/workspace/history-build/` (screenshots 01–10,
++concept, export download, CONCEPT-CRITIQUE.md, walk/test logs). Local held
++branch only — no push, PR, merge, or deploy.
++
++## 8. Product Standard classification
++
++Standalone-product bar: a visitor who never heard of Concord gets a museum
++wall of sourced, disputed-labelled event cards with era bands, region
++tracks, figures, a source-check desk, a coordinates map, and an on-this-day
++rail — every number reconciled, every claim carrying its source state.
++Classification: **built and locally proven; Not ready** until a later push
++choice after Home/stack clears, Ramaj merges and deploys, and an independent
++live second walk passes on desktop plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/history-handoff.md b/docs/lens-handoffs/history-handoff.md
+new file mode 100644
+index 0000000000..a7c1ea7e27
+--- /dev/null
++++ b/docs/lens-handoffs/history-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — History · Museum Timeline (`redesign/history`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: History
++- GitHub branch: `redesign/history` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `b7538d6ca9152cda4a92834d37e813ab6a53daf3`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/history/APPROVED-LOOK.md`
++- Concept picture: `concept-museumtimeline.webp` in `~/workspace/lens-redesign/history/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/history-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/history/page.tsx` (M)
++- `concord-frontend/components/history/MuseumBoard.tsx` (A)
++- `concord-frontend/tests/history-museum.test.tsx` (A)
++- `docs/lens-dossiers/history.md` (A)
++- `server/domains/history.js` (M)
++- `server/tests/history-museum-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/history-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## History — Museum Timeline (Tier 3) DONE local
++- Branch `local/history-held-20261224`, head `b7538d6ca9152cda4a92834d37e813ab6a53daf3`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (main moved during build: PR #3384 visitor screens/icons, 102 files incl. `lib/api/client.ts` and one responsive class on the old History masthead; History commit `07fe82e31` on `d6f8dc82f` cherry-picked onto latest main, sole conflict was that masthead class on an element the redesign removes — rooms wrap, 390 re-proven; server+frontend tests and exact-final walk rerun on new base). Local only, no push/PR/merge/deploy.
++- 6 files: `server/domains/history.js` (+attached sources with recomputed rubric scores, sourceStatus unsourced/single-source/corroborated, dateDisputed+note, validated same-timeline causeIds, region alias, museum-board aggregate one count basis, event-to-atlas via existing Atlas dispatch, museum-export/import dedupe; sourceEvaluate basis cannot-prove; comparePeriods sharedFeatures Set→array wire fix), `server/tests/history-museum-honesty.test.js` (11 pins), `components/history/MuseumBoard.tsx`, history page thin shell (14 old panels unmounted, records preserved), `tests/history-museum.test.tsx` (3), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off.
++- Approved Museum Timeline Ramaj 2026-12-22 18:15 ET. Rooms Timeline · Eras · Regions · Figures · Sources · Map · On this day once; limestone wall, parchment cards, bronze rules, serif era names, sole oxblood Add event with source (walk-verified rgb(109,20,32)), signature "An event card appears only with a source attached — disputed dates are labelled disputed", Wikipedia-starting-point honesty line. Concept inventions not reproduced: Atlas top bar/breadcrumb/EM avatar, duplicated/misaligned track labels and wrong-row events, duplicate cards, wrong Versailles citation, map/compare count contradictions, misaligned scrubber, illustrative counts as fact.
++- Depth/honesty: source state on every card (unsourced labelled claim, single-source treat-with-care, disputed + note, corroborated at 2+); sources operator-entered or Wikipedia lookup/import only, title required, http(s) URL only, scores recomputed on save/import; reliability rubric basis cannot prove; counts reconcile timelines=published+draft, events=sourced+unsourced, sources=primary+secondary+other, region/figure-region sums, era memberships vs distinct when overlapping; cause links validated same-timeline, operator-recorded claims; map pins only recorded coordinates, located+unlocated=events, unlocated Atlas send refused no invented position; publish arm/confirm public snapshot, share base server-configured; Wikipedia/on-this-day sourced or plain unavailable; per-user isolation + cross-user refusal pinned; export provenance (snapshots excluded), import dedupe/never overwrite/wrong-kind refused. Walk-caught product fixes: silent form inheritance of place/coords/source author/date into next event (Atlas notes proved it) — reset clears them; comparePeriods sharedFeatures never reached UI (Set JSON {}) — array + wire pin; era memberships line added to Eras room; Sources/Map selection now selects timeline+event together.
++- Ecosystem: Atlas counted transfer — located event → Atlas `museum` place with History provenance (event/date/timeline/recorded coords/disputed/sources), verified in receiving surface via places-list, second send deduped, one place. Docs/Education/Files link-only labelled not counted; export/import JSON verified.
++- Proof exact-final on cherry-picked head/base: populated TEST walk **27/27** `museum70952321`, errors=[] — empty honest rooms once/no invented timelines/events/sources → sourced disputed single-source card + source line, sole oxblood → earlier/East Asia/Americas/unsourced events, tracks chronological, counts reconcile → second source corroborates, reliability words → cause→effect chain → overlapping eras 10 memberships across 5 distinct → compare periods durations/shared steam → regions aggregate → second timeline parallel compare span 1722–1900 → figures by region + link → sources aggregate/unsourced list → source check 81/100 cannot-prove/author yes → Wikipedia search/lookup sourced (live feed answered) → map 1 located + 6 unlocated schematic → Atlas send + dedupe + receiving verified → on-this-day 7/14 sourced entries → publish arm/confirm counts 2=1+1 share link → export content-verified (2 timelines/7 events/7 sources/2 figures/disputed+2-source event/provenance) → import deduped → dashboard aggregates → fresh-load true-390 new context every room overflow 0, desktop+mobile screenshots inspected → zero page errors. One mobile-login navigation race in harness fixed (recheck /api/auth/me before retry goto); exact-final rerun above.
++- Tests on new base: server **109/109**, 29 suites (museum honesty 11 pins, domain parity, full-build, import/map-points, timeline parity, depth behavior + figures); frontend **3/3** new board suite; ESLint touched 0 errors/1 warning (set-state-in-effect load pattern); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; cards grid under tracks not hanging from continuous rail at exact year positions, numeric date-range no drag scrubber/zoom/pan; era strip proportional within shown span not continuous scale (overlaps/gaps), exact ranges/counts in text; schematic lon/lat map no tiles/coastlines/clustering; rubric triage not proof, no independent citation verification beyond title/URL shape; cause links no strength/timelag/evidence fields; Wikipedia feed-dependent, unavailable plain; public embed/public-get UI unsurfaced, share base may not resolve locally; board publish-stale flag is event-count based (signature check lives in publish-status macro, copy does not overclaim); media upload/manager unmounted beyond stored references; DTU feed ingest unsurfaced (On this day reads without writing); timelineBuild/causeEffect/individual reads superseded named in footer/dossier; Docs/Education/Files link-only. Evidence `~/workspace/history-build/` screenshots 00 side-by-side + 01–10 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **34 of 50 done, 16 remaining**. Next: **AR**. Quality checkpoint 7 due after Observe, before Telecom.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `History: Museum Timeline (held redesign, money off)`
++
++Body outline:
++- One app: History redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/history.js b/server/domains/history.js
+index 8e8392a59f..ce6311717b 100644
+--- a/server/domains/history.js
++++ b/server/domains/history.js
+@@ -93,7 +93,7 @@ export default function registerHistoryActions(registerLensAction) {
+     const typeScore = type === "primary" ? 90 : type === "secondary" ? 60 : 30;
+     const biasScore = bias === "none" || bias === "low" ? 90 : bias === "moderate" ? 50 : 20;
+     const reliability = Math.round((typeScore * 0.4 + biasScore * 0.3 + (author ? 20 : 0) + (date ? 10 : 0)));
+-    return { ok: true, result: { title: source.title || artifact.title, type, author, date, bias, reliabilityScore: reliability, formula: "reliability = 0.4 × source-type score (primary 90 · secondary 60 · other 30) + 0.3 × bias score (none/low 90 · moderate 50 · other 20) + 20 with an author named + 10 with a date", classification: reliability >= 70 ? "highly-reliable" : reliability >= 40 ? "use-with-caution" : "questionable", corroborationNeeded: reliability < 60, evaluation: { sourceType: typeScore, biasAssessment: biasScore, authorAttribution: author ? "yes" : "missing", dateProvenance: date ? "yes" : "missing" } } };
++    return { ok: true, result: { title: source.title || artifact.title, type, author, date, bias, reliabilityScore: reliability, formula: "reliability = 0.4 × source-type score (primary 90 · secondary 60 · other 30) + 0.3 × bias score (none/low 90 · moderate 50 · other 20) + 20 with an author named + 10 with a date", classification: reliability >= 70 ? "highly-reliable" : reliability >= 40 ? "use-with-caution" : "questionable", corroborationNeeded: reliability < 60, basis: "Score is a triage heuristic from type, stated bias, author, and date only. It can flag what to corroborate; it cannot prove a claim true or false — read the source and corroborate against independent sources.", evaluation: { sourceType: typeScore, biasAssessment: biasScore, authorAttribution: author ? "yes" : "missing", dateProvenance: date ? "yes" : "missing" } } };
+   });
+   registerLensAction("history", "comparePeriods", (ctx, artifact, _params) => {
+     const periods = artifact.data?.periods || [];
+@@ -115,7 +115,7 @@ export default function registerHistoryActions(registerLensAction) {
+       if (p.governance) row.governance = p.governance;
+       return row;
+     });
+-    return { ok: true, result: { periods: compared, longestPeriod: compared.sort((a, b) => b.duration - a.duration)[0]?.name, shortestPeriod: compared.sort((a, b) => a.duration - b.duration)[0]?.name, sharedFeatures: compared.reduce((shared, p) => { if (shared === null) return new Set(p.keyFeatures); return new Set([...shared].filter(f => p.keyFeatures.includes(f))); }, null) || [] } };
++    return { ok: true, result: { periods: compared, longestPeriod: compared.sort((a, b) => b.duration - a.duration)[0]?.name, shortestPeriod: compared.sort((a, b) => a.duration - b.duration)[0]?.name, sharedFeatures: [...(compared.reduce((shared, p) => { if (shared === null) return new Set(p.keyFeatures); return new Set([...shared].filter(f => p.keyFeatures.includes(f))); }, null) || [])] } };
+   });
+   registerLensAction("history", "causeEffect", (ctx, artifact, _params) => {
+     const chains = artifact.data?.chains || [];
+@@ -355,6 +355,56 @@ export default function registerHistoryActions(registerLensAction) {
+   const hsLat = (v) => { const n = Number(v); return Number.isFinite(n) && n >= -90 && n <= 90 ? n : null; };
+   const hsLng = (v) => { const n = Number(v); return Number.isFinite(n) && n >= -180 && n <= 180 ? n : null; };
+   const hsTrack = (v) => hsClean(v, 60) || "main";
++  const hsSourceScore = (source) => {
++    const type = ["primary", "secondary"].includes(String(source.type || "").toLowerCase())
++      ? String(source.type).toLowerCase() : "other";
++    const bias = hsClean(source.bias, 40).toLowerCase() || "unknown";
++    const typeScore = type === "primary" ? 90 : type === "secondary" ? 60 : 30;
++    const biasScore = bias === "none" || bias === "low" ? 90 : bias === "moderate" ? 50 : 20;
++    const reliabilityScore = Math.round(typeScore * 0.4 + biasScore * 0.3 + (source.author ? 20 : 0) + (source.date ? 10 : 0));
++    return {
++      type, bias, reliabilityScore,
++      reliabilityWords: reliabilityScore >= 70 ? "highly reliable by the stated rubric"
++        : reliabilityScore >= 40 ? "use with caution — corroborate" : "questionable — corroboration needed",
++    };
++  };
++  // Returns { sources } or { error }. A source needs a title; a URL, when
++  // stated, must be http(s). Reliability is the sourceEvaluate rubric,
++  // recomputed here so a stored source never carries a stale score.
++  const hsSources = (raw) => {
++    if (raw == null) return { sources: [] };
++    if (!Array.isArray(raw)) return { error: "sources must be a list of { title, url, type, author, date, bias }" };
++    const sources = [];
++    for (const item of raw.slice(0, 12)) {
++      const title = hsClean(item?.title, 300);
++      if (!title) return { error: "every source needs a title — an unnamed citation is not a source" };
++      const url = hsClean(item?.url, 1000);
++      if (url && !/^https?:\/\//i.test(url)) return { error: `source "${title}" url must be http(s)` };
++      const base = {
++        id: hsClean(item?.id, 80) || hsId("src"), title, url,
++        author: hsClean(item?.author, 200), date: hsClean(item?.date, 60),
++        note: hsClean(item?.note, 600),
++      };
++      sources.push({ ...base, ...hsSourceScore({ ...item, author: base.author, date: base.date }) });
++    }
++    return { sources };
++  };
++  const hsSourceStatus = (event) => {
++    const n = Array.isArray(event.sources) ? event.sources.length : 0;
++    return n === 0 ? "unsourced" : n === 1 ? "single-source" : "corroborated";
++  };
++  const hsCauseIds = (timeline, raw, selfId = null) => {
++    if (raw == null) return { causeIds: [] };
++    if (!Array.isArray(raw)) return { error: "causeIds must be a list of event ids on this timeline" };
++    const causeIds = [];
++    for (const id of raw.slice(0, 12)) {
++      const ev = timeline.events.find((e) => e.id === id);
++      if (!ev) return { error: `cause event not found on this timeline: ${hsClean(id, 80)}` };
++      if (selfId && id === selfId) return { error: "an event cannot be its own cause" };
++      if (!causeIds.includes(id)) causeIds.push(id);
++    }
++    return { causeIds };
++  };
+ 
+   registerLensAction("history", "event-add", (ctx, _a, params = {}) => {
+   try {
+@@ -365,6 +415,10 @@ export default function registerHistoryActions(registerLensAction) {
+     if (!title) return { ok: false, error: "event title required" };
+     const year = hsYear(params.year);
+     if (year == null) return { ok: false, error: "event year required (negative for BCE)" };
++    const src = hsSources(params.sources);
++    if (src.error) return { ok: false, error: src.error };
++    const causes = hsCauseIds(t, params.causeIds);
++    if (causes.error) return { ok: false, error: causes.error };
+     const event = {
+       id: hsId("ev"),
+       title,
+@@ -372,13 +426,18 @@ export default function registerHistoryActions(registerLensAction) {
+       dateLabel: hsClean(params.dateLabel, 60) || (year < 0 ? `${Math.abs(year)} BCE` : String(year)),
+       category: hsClean(params.category, 60) || "general",
+       description: hsClean(params.description, 2000),
+-      track: hsTrack(params.track),
++      track: hsTrack(params.region || params.track),
+       lat: hsLat(params.lat),
+       lng: hsLng(params.lng),
+       place: hsClean(params.place, 200),
++      sources: src.sources,
++      dateDisputed: params.dateDisputed === true,
++      disputedNote: hsClean(params.disputedNote, 600),
++      causeIds: causes.causeIds,
+       media: [],
+       createdAt: hsNow(),
+     };
++    event.sourceStatus = hsSourceStatus(event);
+     t.events.push(event);
+     saveHistory();
+     return { ok: true, result: { event } };
+@@ -396,7 +455,21 @@ export default function registerHistoryActions(registerLensAction) {
+     if (params.dateLabel != null) event.dateLabel = hsClean(params.dateLabel, 60) || event.dateLabel;
+     if (params.category != null) event.category = hsClean(params.category, 60) || event.category;
+     if (params.description != null) event.description = hsClean(params.description, 2000);
+-    if (params.track != null) event.track = hsTrack(params.track);
++    if (params.track != null || params.region != null) event.track = hsTrack(params.region || params.track);
++    if (params.sources != null) {
++      const src = hsSources(params.sources);
++      if (src.error) return { ok: false, error: src.error };
++      event.sources = src.sources;
++    }
++    if (params.dateDisputed != null) event.dateDisputed = params.dateDisputed === true;
++    if (params.disputedNote != null) event.disputedNote = hsClean(params.disputedNote, 600);
++    if (params.causeIds != null) {
++      const causes = hsCauseIds(t, params.causeIds, event.id);
++      if (causes.error) return { ok: false, error: causes.error };
++      event.causeIds = causes.causeIds;
++    }
++    if (params.place != null) event.place = hsClean(params.place, 200);
++    event.sourceStatus = hsSourceStatus(event);
+     saveHistory();
+     return { ok: true, result: { event } };
+   });
+@@ -689,6 +762,11 @@ export default function registerHistoryActions(registerLensAction) {
+           lat: typeof e.lat === "number" ? e.lat : null,
+           lng: typeof e.lng === "number" ? e.lng : null,
+           place: e.place || "",
++          sources: Array.isArray(e.sources) ? e.sources : [],
++          sourceStatus: hsSourceStatus(e),
++          dateDisputed: e.dateDisputed === true,
++          disputedNote: e.disputedNote || "",
++          causeIds: Array.isArray(e.causeIds) ? e.causeIds : [],
+           media: Array.isArray(e.media) ? e.media : [],
+         })),
+         eras, tracks, categories,
+@@ -773,6 +851,11 @@ export default function registerHistoryActions(registerLensAction) {
+           lat: typeof e.lat === "number" ? e.lat : null,
+           lng: typeof e.lng === "number" ? e.lng : null,
+           place: e.place || "",
++          sources: Array.isArray(e.sources) ? e.sources : [],
++          sourceStatus: hsSourceStatus(e),
++          dateDisputed: e.dateDisputed === true,
++          disputedNote: e.disputedNote || "",
++          causeIds: Array.isArray(e.causeIds) ? e.causeIds : [],
+           media: Array.isArray(e.media) ? e.media : [],
+         })),
+       eras: t.eras.slice().sort((a, b) => (a.startYear ?? 0) - (b.startYear ?? 0)),
+@@ -932,6 +1015,11 @@ export default function registerHistoryActions(registerLensAction) {
+         track: "main",
+         lat: located ? aLat : null, lng: located ? aLng : null,
+         place: located ? hsClean(page.title, 200) : "",
++        sources: hsSources([{ title: `Wikipedia article "${page.title}"`, type: "secondary",
++          url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(page.title).replace(/ /g, "_"))}`,
++          note: "Sentence extracted from this article; Wikipedia is a starting point, not the final word." }]).sources,
++        sourceStatus: "single-source",
++        dateDisputed: false, disputedNote: "", causeIds: [],
+         media: [],
+         createdAt: hsNow(),
+       })),
+@@ -1029,4 +1117,257 @@ export default function registerHistoryActions(registerLensAction) {
+       return { ok: false, error: `wikimedia feed unreachable: ${e instanceof Error ? e.message : String(e)}` };
+     }
+   });
++  // ─── Museum Timeline board — one aggregate count basis ──────────────
++  // An event card appears only with its source state attached: sourced,
++  // single-source (treat with care), unsourced, and date-disputed labels
++  // derive from the stored sources/dispute fields, never decoration.
++  function museumEventView(timeline, event) {
++    const byId = new Map(timeline.events.map((e) => [e.id, e]));
++    const brief = (e) => ({ id: e.id, title: e.title, year: e.year, dateLabel: e.dateLabel });
++    return {
++      id: event.id, timelineId: timeline.id, title: event.title, year: event.year,
++      dateLabel: event.dateLabel, category: event.category || "general",
++      description: event.description || "", region: event.track || "main", track: event.track || "main",
++      lat: typeof event.lat === "number" ? event.lat : null,
++      lng: typeof event.lng === "number" ? event.lng : null,
++      place: event.place || "",
++      sources: Array.isArray(event.sources) ? event.sources : [],
++      sourceStatus: hsSourceStatus(event),
++      dateDisputed: event.dateDisputed === true,
++      disputedNote: event.disputedNote || "",
++      causeIds: Array.isArray(event.causeIds) ? event.causeIds : [],
++      causes: (Array.isArray(event.causeIds) ? event.causeIds : [])
++        .map((id) => byId.get(id)).filter(Boolean).map(brief),
++      effects: timeline.events
++        .filter((e) => Array.isArray(e.causeIds) && e.causeIds.includes(event.id)).map(brief),
++      media: Array.isArray(event.media) ? event.media : [],
++      atlasPlaceId: event.atlasPlaceId || null,
++      createdAt: event.createdAt,
++    };
++  }
++  function museumTimelineView(s, ctx, timeline) {
++    const pub = getPublicMap(s);
++    let share = null;
++    for (const [sid, snap] of pub) {
++      if (snap.timelineId === timeline.id && snap.owner === hsActor(ctx)) {
++        share = { shareId: sid, publishedAt: snap.publishedAt, eventCount: snap.events.length,
++          stale: snap.events.length !== timeline.events.length };
++        break;
++      }
++    }
++    const events = [...timeline.events].sort((a, b) => a.year - b.year)
++      .map((e) => museumEventView(timeline, e));
++    const regions = [...new Set(events.map((e) => e.region))].sort();
++    const tracks = regions.map((region) => ({
++      region,
++      events: events.filter((e) => e.region === region),
++      eventCount: events.filter((e) => e.region === region).length,
++    }));
++    const eras = [...timeline.eras].sort((a, b) => a.startYear - b.startYear).map((era) => ({
++      ...era,
++      eventCount: events.filter((e) => e.year >= era.startYear && e.year <= era.endYear).length,
++      duration: era.endYear - era.startYear,
++    }));
++    const inAnyEra = events.filter((e) => eras.some((era) => e.year >= era.startYear && e.year <= era.endYear));
++    return {
++      id: timeline.id, title: timeline.title, description: timeline.description || "",
++      status: share ? "published" : "draft", share,
++      source: timeline.source || null, sourceArticle: timeline.sourceArticle || null,
++      events, tracks, eras,
++      eventCount: events.length, eraCount: eras.length,
++      eraEventMemberships: eras.reduce((n, era) => n + era.eventCount, 0),
++      eventsInAnyEra: inAnyEra.length,
++      eraBasis: "Era event counts include every event whose year falls inside the era's stated range. Eras may overlap, so memberships can exceed the distinct events in any era; both numbers are shown.",
++      span: events.length ? { from: events[0].year, to: events[events.length - 1].year } : null,
++      createdAt: timeline.createdAt,
++    };
++  }
++
++  registerLensAction("history", "museum-board", (ctx, _a, _params = {}) => {
++    try {
++      const s = getHistoryState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const timelines = hsList(s, hsActor(ctx)).map((t) => museumTimelineView(s, ctx, t));
++      const figures = hsFigureList(s, hsActor(ctx)).map((f) => {
++        const linkedEvents = deriveLinkedEvents(s, ctx, f);
++        return { ...f, region: f.region || "", linkedEvents, linkedEventCount: linkedEvents.length };
++      });
++      const allEvents = timelines.flatMap((t) => t.events);
++      const allSources = allEvents.flatMap((e) => e.sources);
++      const byRegion = {};
++      for (const e of allEvents) byRegion[e.region] = (byRegion[e.region] || 0) + 1;
++      const figuresByRegion = {};
++      for (const f of figures) {
++        const key = f.region || "Region not stated";
++        figuresByRegion[key] = (figuresByRegion[key] || 0) + 1;
++      }
++      const published = timelines.filter((t) => t.status === "published").length;
++      return { ok: true, result: {
++        basis: "An event card appears only with a source attached — disputed dates are labelled disputed, single-source events are labelled treat with care, and unsourced events say so. Dates and claims come from the sources shown; Wikipedia is a starting point, not the final word. Counts reconcile from stored records: timelines = published (shared by link) + draft; events = sourced + unsourced; region and figure-region counts each sum to their totals.",
++        counts: {
++          timelines: timelines.length, published, draft: timelines.length - published,
++          events: allEvents.length,
++          sourcedEvents: allEvents.filter((e) => e.sources.length > 0).length,
++          unsourcedEvents: allEvents.filter((e) => e.sources.length === 0).length,
++          singleSourceEvents: allEvents.filter((e) => e.sourceStatus === "single-source").length,
++          corroboratedEvents: allEvents.filter((e) => e.sourceStatus === "corroborated").length,
++          disputedEvents: allEvents.filter((e) => e.dateDisputed).length,
++          sources: allSources.length,
++          primarySources: allSources.filter((x) => x.type === "primary").length,
++          secondarySources: allSources.filter((x) => x.type === "secondary").length,
++          otherSources: allSources.filter((x) => x.type !== "primary" && x.type !== "secondary").length,
++          eras: timelines.reduce((n, t) => n + t.eraCount, 0),
++          figures: figures.length, figuresByRegion, byRegion,
++          locatedEvents: allEvents.filter((e) => e.lat !== null && e.lng !== null).length,
++          unlocatedEvents: allEvents.filter((e) => e.lat === null || e.lng === null).length,
++        },
++        timelines, figures,
++        mapPoints: allEvents.filter((e) => e.lat !== null && e.lng !== null).map((e) => ({
++          id: e.id, timelineId: e.timelineId, title: e.title, year: e.year,
++          dateLabel: e.dateLabel, lat: e.lat, lng: e.lng, place: e.place, region: e.region,
++          sourceStatus: e.sourceStatus, dateDisputed: e.dateDisputed,
++        })),
++      } };
++    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
++  });
++
++  registerLensAction("history", "event-to-atlas", async (ctx, _a, params = {}) => {
++    try {
++      const s = getHistoryState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const t = findTimeline(s, ctx, params.timelineId);
++      if (!t) return { ok: false, error: "timeline not found" };
++      const event = t.events.find((e) => e.id === params.eventId);
++      if (!event) return { ok: false, error: "event not found" };
++      if (typeof event.lat !== "number" || typeof event.lng !== "number") {
++        return { ok: false, error: "this event has no recorded coordinates — set its location before sending it to Atlas; no position is invented" };
++      }
++      if (event.atlasPlaceId) {
++        return { ok: true, result: { deduped: true, atlasPlaceId: event.atlasPlaceId,
++          note: "Already in Atlas — second send created nothing." } };
++      }
++      const save = globalThis.__concordLensActions?.get?.("atlas.places-save");
++      const list = globalThis.__concordLensActions?.get?.("atlas.places-list");
++      if (typeof save !== "function") return { ok: false, error: "Atlas is unavailable in this runtime — the event was not sent." };
++      const name = event.place || event.title;
++      const sourceLine = (Array.isArray(event.sources) && event.sources.length)
++        ? ` Sources: ${event.sources.map((x) => x.title).join("; ")}.`
++        : " No source attached in History — treat with care.";
++      const atlasParams = {
++        name, lat: event.lat, lng: event.lng, category: "museum",
++        notes: `Saved from History Museum Timeline: "${event.title}" (${event.dateLabel}) on timeline "${t.title}". Coordinates as recorded by the operator.${event.dateDisputed ? " Date disputed in History." : ""}${sourceLine} History event id ${event.id}.`,
++      };
++      const saved = await save(ctx, { id: null, data: atlasParams, meta: {} }, atlasParams);
++      let place = saved?.result?.place || null;
++      let deduped = false;
++      if (!saved?.ok && typeof list === "function") {
++        const listed = await list(ctx, { id: null, data: {}, meta: {} }, {});
++        place = (listed?.result?.places || []).find((p) =>
++          String(p.name).toLowerCase() === name.toLowerCase() && p.lat === event.lat && p.lng === event.lng) || null;
++        deduped = Boolean(place);
++      }
++      if (!place) return { ok: false, error: "Atlas did not save this place — nothing was sent." };
++      event.atlasPlaceId = place.id;
++      event.atlasSentAt = hsNow();
++      saveHistory();
++      return { ok: true, result: { place, deduped,
++        note: deduped ? "Already in Atlas at these coordinates — linked the existing Atlas place, created nothing new."
++          : "Saved to Atlas as a museum place with History provenance and its source line." } };
++    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
++  });
++
++  registerLensAction("history", "museum-export", (ctx, _a, _params = {}) => {
++    try {
++      const s = getHistoryState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const timelines = hsList(s, hsActor(ctx)).map((t) => JSON.parse(JSON.stringify({
++        id: t.id, title: t.title, description: t.description || "",
++        source: t.source || null, sourceArticle: t.sourceArticle || null,
++        events: t.events, eras: t.eras, createdAt: t.createdAt,
++      })));
++      const figures = hsFigureList(s, hsActor(ctx)).map((f) => JSON.parse(JSON.stringify(f)));
++      return { ok: true, result: {
++        kind: "concord-history-museum", version: 1, exportedAt: hsNow(),
++        provenance: "History Museum Timeline export: timelines with events, eras, attached sources (title/type/author/date/bias/url), disputed-date flags, cause links, recorded coordinates, media references, and figures with event links. Source reliability words recompute from the stated rubric on import; disputed and single-source labels derive from these records. Published share snapshots are not exported.",
++        records: { timelines, figures },
++      } };
++    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
++  });
++
++  registerLensAction("history", "museum-import", (ctx, _a, params = {}) => {
++    try {
++      const payload = params.payload && typeof params.payload === "object" ? params.payload : params;
++      if (!payload || payload.kind !== "concord-history-museum" || !payload.records || typeof payload.records !== "object") {
++        return { ok: false, error: "import refused: not a concord-history-museum export" };
++      }
++      const s = getHistoryState(); if (!s) return { ok: false, error: "STATE unavailable" };
++      const timelines = hsList(s, hsActor(ctx));
++      const figures = hsFigureList(s, hsActor(ctx));
++      let added = 0, skipped = 0;
++      const skippedReasons = [];
++      for (const row of Array.isArray(payload.records.timelines) ? payload.records.timelines : []) {
++        if (!row || !hsClean(row.id, 120) || !hsClean(row.title, 200)) {
++          skipped += 1; skippedReasons.push("timeline without id/title"); continue;
++        }
++        if (timelines.some((t) => t.id === row.id)) { skipped += 1; continue; }
++        const events = [];
++        for (const e of Array.isArray(row.events) ? row.events : []) {
++          const year = hsYear(e?.year);
++          if (!e || !hsClean(e.id, 120) || !hsClean(e.title, 200) || year == null) {
++            skippedReasons.push(`event in "${row.title}" without id/title/year skipped`); continue;
++          }
++          const src = hsSources(e.sources || []);
++          if (src.error) { skippedReasons.push(`event "${e.title}": ${src.error}`); continue; }
++          events.push({
++            id: e.id, title: hsClean(e.title, 200), year,
++            dateLabel: hsClean(e.dateLabel, 60) || String(year),
++            category: hsClean(e.category, 60) || "general",
++            description: hsClean(e.description, 2000),
++            track: hsTrack(e.track || e.region),
++            lat: hsLat(e.lat), lng: hsLng(e.lng), place: hsClean(e.place, 200),
++            sources: src.sources,
++            dateDisputed: e.dateDisputed === true,
++            disputedNote: hsClean(e.disputedNote, 600),
++            causeIds: Array.isArray(e.causeIds) ? e.causeIds.filter((id) =>
++              (row.events || []).some((x) => x.id === id)) : [],
++            media: Array.isArray(e.media) ? e.media.filter((m) => /^https?:\/\//i.test(String(m?.url || ""))) : [],
++            createdAt: e.createdAt || hsNow(),
++          });
++        }
++        for (const e of events) e.sourceStatus = hsSourceStatus(e);
++        const eras = (Array.isArray(row.eras) ? row.eras : []).filter((era) =>
++          era && hsClean(era.id, 120) && hsClean(era.name, 120)
++          && hsYear(era.startYear) != null && hsYear(era.endYear) != null
++          && hsYear(era.startYear) <= hsYear(era.endYear))
++          .map((era) => ({ id: era.id, name: hsClean(era.name, 120),
++            startYear: hsYear(era.startYear), endYear: hsYear(era.endYear),
++            color: hsClean(era.color, 9) || "#8b5cf6" }));
++        timelines.push({
++          id: row.id, title: hsClean(row.title, 200),
++          description: hsClean(row.description, 1000),
++          source: row.source || null, sourceArticle: row.sourceArticle || null,
++          events, eras, createdAt: row.createdAt || hsNow(),
++        });
++        added += 1;
++      }
++      for (const row of Array.isArray(payload.records.figures) ? payload.records.figures : []) {
++        if (!row || !hsClean(row.id, 120) || !hsClean(row.name, 200)) {
++          skipped += 1; skippedReasons.push("figure without id/name"); continue;
++        }
++        if (figures.some((f) => f.id === row.id)) { skipped += 1; continue; }
++        figures.push({
++          id: row.id, name: hsClean(row.name, 200), role: hsClean(row.role, 120),
++          birthYear: hsYear(row.birthYear), deathYear: hsYear(row.deathYear),
++          region: hsClean(row.region, 60), bio: hsClean(row.bio, 2000),
++          linkedEvents: Array.isArray(row.linkedEvents) ? row.linkedEvents
++            .filter((l) => l && l.timelineId && l.eventId)
++            .map((l) => ({ timelineId: l.timelineId, eventId: l.eventId })) : [],
++          createdAt: row.createdAt || hsNow(),
++        });
++        added += 1;
++      }
++      saveHistory();
++      return { ok: true, result: { added, skipped, skippedReasons: skippedReasons.slice(0, 20),
++        note: added ? `Imported ${added} record(s); ${skipped} skipped (already present or invalid), nothing overwritten.`
++          : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
++  });
++
+ }
+diff --git a/server/tests/history-museum-honesty.test.js b/server/tests/history-museum-honesty.test.js
+new file mode 100644
+index 0000000000..fe5b9f4b7d
+--- /dev/null
++++ b/server/tests/history-museum-honesty.test.js
+@@ -0,0 +1,252 @@
++// Pins-first honesty for History Museum Timeline.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerHistoryActions from "../domains/history.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`history.${name}`);
++  if (!fn) throw new Error(`history.${name} not registered`);
++  return fn(ctx, { id: null, data, meta: {} }, params);
++}
++before(() => { registerHistoryActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function makeTimeline(ctx = A) {
++  const r = call("timeline-create", ctx, { title: "TEST Museum timeline", description: "TEST" });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.timeline;
++}
++function addEvent(timelineId, params, ctx = A) {
++  const r = call("event-add", ctx, { timelineId, ...params });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.event;
++}
++
++describe("history museum honesty", () => {
++  it("empty board reconciles and invents no events, eras, figures, or sources", () => {
++    const r = call("museum-board", A);
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const b = r.result;
++    assert.equal(b.counts.timelines, 0);
++    assert.equal(b.counts.published + b.counts.draft, 0);
++    assert.equal(b.counts.events, 0);
++    assert.equal(b.counts.sourcedEvents + b.counts.unsourcedEvents, 0);
++    assert.equal(b.counts.figures, 0);
++    assert.deepEqual(b.timelines, []);
++    assert.match(b.basis, /source attached/);
++    assert.match(b.basis, /Wikipedia is a starting point/);
++  });
++
++  it("events carry sources, disputed and single-source labels from records", () => {
++    const t = makeTimeline();
++    const unsourced = addEvent(t.id, { title: "TEST unsourced claim", year: 1800, track: "Europe" });
++    assert.deepEqual(unsourced.sources, []);
++    assert.equal(unsourced.sourceStatus, "unsourced");
++    const single = addEvent(t.id, {
++      title: "TEST single-source event", year: 1848, track: "Europe", dateDisputed: true,
++      disputedNote: "TEST sources disagree on the month",
++      sources: [{ title: "TEST Gazette report", type: "primary", author: "TEST Reporter", date: "1848", bias: "moderate", url: "https://example.com/gazette" }],
++    });
++    assert.equal(single.sourceStatus, "single-source");
++    assert.equal(single.dateDisputed, true);
++    assert.equal(single.sources[0].type, "primary");
++    assert.ok(single.sources[0].reliabilityScore > 0);
++    assert.match(single.sources[0].reliabilityWords, /reliable|caution|questionable/);
++    const corroborated = addEvent(t.id, {
++      title: "TEST corroborated event", year: 1871, track: "Europe",
++      sources: [
++        { title: "TEST treaty text", type: "primary", date: "1871" },
++        { title: "TEST later history", type: "secondary", author: "TEST Historian", date: "1950", bias: "low" },
++      ],
++    });
++    assert.equal(corroborated.sourceStatus, "corroborated");
++    const badUrl = call("event-add", A, { timelineId: t.id, title: "X", year: 1900,
++      sources: [{ title: "Bad", url: "javascript:alert(1)" }] });
++    assert.equal(badUrl.ok, false);
++    const b = call("museum-board", A).result;
++    assert.equal(b.counts.events, 3);
++    assert.equal(b.counts.sourcedEvents, 2);
++    assert.equal(b.counts.unsourcedEvents, 1);
++    assert.equal(b.counts.singleSourceEvents, 1);
++    assert.equal(b.counts.disputedEvents, 1);
++    assert.equal(b.counts.sources, 3);
++    assert.equal(b.counts.primarySources, 2);
++    assert.equal(b.counts.secondarySources, 1);
++  });
++
++  it("region tracks are chronological, one label per track, counts reconcile", () => {
++    const t = makeTimeline();
++    addEvent(t.id, { title: "Later Europe", year: 1871, track: "Europe", sources: [{ title: "S1" }] });
++    addEvent(t.id, { title: "Earlier Europe", year: 1722, track: "Europe", sources: [{ title: "S2" }] });
++    addEvent(t.id, { title: "East Asia event", year: 1868, track: "East Asia", sources: [{ title: "S3" }] });
++    addEvent(t.id, { title: "Americas event", year: 1861, track: "Americas", sources: [{ title: "S4" }] });
++    const b = call("museum-board", A).result;
++    const view = b.timelines[0];
++    assert.deepEqual(view.tracks.map(x => x.region), ["Americas", "East Asia", "Europe"]);
++    const europe = view.tracks.find(x => x.region === "Europe");
++    assert.deepEqual(europe.events.map(e => e.year), [1722, 1871]);
++    assert.equal(view.tracks.reduce((s, x) => s + x.eventCount, 0), b.counts.events);
++    assert.equal(b.counts.byRegion.Europe, 2);
++    assert.equal(Object.values(b.counts.byRegion).reduce((s, n) => s + n, 0), 4);
++  });
++
++  it("era bands count events inside their stated range; overlaps named", () => {
++    const t = makeTimeline();
++    call("era-add", A, { timelineId: t.id, name: "TEST Industrial Age", startYear: 1760, endYear: 1914 });
++    call("era-add", A, { timelineId: t.id, name: "TEST Long nineteenth century", startYear: 1789, endYear: 1914 });
++    addEvent(t.id, { title: "Inside both", year: 1848, sources: [{ title: "S" }] });
++    addEvent(t.id, { title: "Inside industrial only", year: 1770, sources: [{ title: "S" }] });
++    addEvent(t.id, { title: "Outside both", year: 1500, sources: [{ title: "S" }] });
++    const view = call("museum-board", A).result.timelines[0];
++    const industrial = view.eras.find(e => e.name.includes("Industrial"));
++    const long19 = view.eras.find(e => e.name.includes("Long"));
++    assert.equal(industrial.eventCount, 2);
++    assert.equal(long19.eventCount, 1);
++    assert.equal(view.eraEventMemberships, 3);
++    assert.equal(view.eventsInAnyEra, 2);
++    assert.match(view.eraBasis, /overlap/);
++  });
++
++  it("cause links validate against own timeline events and derive effects", () => {
++    const t = makeTimeline();
++    const cause = addEvent(t.id, { title: "TEST cause", year: 1848, sources: [{ title: "S" }] });
++    const effect = addEvent(t.id, { title: "TEST effect", year: 1849, sources: [{ title: "S" }], causeIds: [cause.id] });
++    assert.deepEqual(effect.causeIds, [cause.id]);
++    const bad = call("event-add", A, { timelineId: t.id, title: "Bad link", year: 1850, causeIds: ["ev_missing"] });
++    assert.equal(bad.ok, false);
++    assert.match(bad.error, /cause event not found/);
++    const view = call("museum-board", A).result.timelines[0];
++    const causeView = view.events.find(e => e.id === cause.id);
++    const effectView = view.events.find(e => e.id === effect.id);
++    assert.deepEqual(effectView.causes.map(c => c.title), ["TEST cause"]);
++    assert.deepEqual(causeView.effects.map(c => c.title), ["TEST effect"]);
++  });
++
++  it("figures aggregate by region and stale links stay honest", () => {
++    const t = makeTimeline();
++    const ev = addEvent(t.id, { title: "TEST linked event", year: 1868, sources: [{ title: "S" }] });
++    const f1 = call("figure-add", A, { name: "TEST Figure One", region: "East Asia", role: "Reformer", birthYear: 1830, deathYear: 1900 }).result.figure;
++    call("figure-add", A, { name: "TEST Figure Two", region: "Europe" });
++    call("figure-add", A, { name: "TEST Figure Three" });
++    const linked = call("figure-link-event", A, { figureId: f1.id, timelineId: t.id, eventId: ev.id });
++    assert.equal(linked.ok, true);
++    let b = call("museum-board", A).result;
++    assert.equal(b.counts.figures, 3);
++    assert.equal(Object.values(b.counts.figuresByRegion).reduce((s, n) => s + n, 0), 3);
++    assert.equal(b.counts.figuresByRegion["East Asia"], 1);
++    assert.equal(b.counts.figuresByRegion["Region not stated"], 1);
++    call("event-delete", A, { timelineId: t.id, eventId: ev.id });
++    b = call("museum-board", A).result;
++    const fig = b.figures.find(f => f.id === f1.id);
++    assert.equal(fig.linkedEvents[0].found, false);
++  });
++
++  it("map counts located vs unlocated; Atlas send dedupes with provenance", async () => {
++    const t = makeTimeline();
++    const located = addEvent(t.id, { title: "TEST located event", year: 1861, place: "TEST Battlefield",
++      lat: 38.8, lng: -77.2, sources: [{ title: "S" }] });
++    addEvent(t.id, { title: "TEST unlocated event", year: 1862, sources: [{ title: "S" }] });
++    let b = call("museum-board", A).result;
++    assert.equal(b.counts.locatedEvents, 1);
++    assert.equal(b.counts.unlocatedEvents, 1);
++    assert.equal(b.mapPoints.length, 1);
++    const places = [];
++    globalThis.__concordLensActions.set("atlas.places-save", async (ctx, artifact, params) => {
++      const dupe = places.find(p => p.name === params.name && p.lat === params.lat && p.lng === params.lng);
++      if (dupe) return { ok: false, error: `already saved: "${dupe.name}" at these coordinates` };
++      const place = { id: `place_${places.length + 1}`, number: "PL-00001", ...params };
++      places.push(place);
++      return { ok: true, result: { place } };
++    });
++    globalThis.__concordLensActions.set("atlas.places-list", async () => ({ ok: true, result: { places } }));
++    const sent = await call("event-to-atlas", A, { timelineId: t.id, eventId: located.id });
++    assert.equal(sent.ok, true, JSON.stringify(sent));
++    assert.equal(sent.result.place.category, "museum");
++    assert.match(sent.result.place.notes, /History Museum Timeline/);
++    assert.match(sent.result.place.notes, /TEST located event/);
++    const again = await call("event-to-atlas", A, { timelineId: t.id, eventId: located.id });
++    assert.equal(again.ok, true);
++    assert.equal(again.result.deduped, true);
++    assert.equal(places.length, 1);
++    const unlocated = call("museum-board", A).result.timelines[0].events.find(e => e.title.includes("unlocated"));
++    const refused = await call("event-to-atlas", A, { timelineId: t.id, eventId: unlocated.id });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /no recorded coordinates/);
++  });
++
++  it("published vs draft counts reconcile and publish snapshot carries sources", () => {
++    const t1 = makeTimeline();
++    addEvent(t1.id, { title: "TEST published event", year: 1900, dateDisputed: true,
++      sources: [{ title: "TEST source", type: "secondary" }] });
++    const t2 = call("timeline-create", A, { title: "TEST draft timeline" }).result.timeline;
++    let b = call("museum-board", A).result;
++    assert.equal(b.counts.timelines, 2);
++    assert.equal(b.counts.published, 0);
++    assert.equal(b.counts.draft, 2);
++    const pub = call("timeline-publish", A, { timelineId: t1.id });
++    assert.equal(pub.ok, true, JSON.stringify(pub));
++    b = call("museum-board", A).result;
++    assert.equal(b.counts.published, 1);
++    assert.equal(b.counts.draft, 1);
++    assert.equal(b.timelines.find(x => x.id === t1.id).status, "published");
++    assert.equal(b.timelines.find(x => x.id === t2.id).status, "draft");
++    const snap = call("timeline-public-get", B, { shareId: pub.result.shareId });
++    assert.equal(snap.ok, true);
++    assert.equal(snap.result.events[0].sources[0].title, "TEST source");
++    assert.equal(snap.result.events[0].dateDisputed, true);
++  });
++
++  it("source evaluation names what it can and cannot prove; isolation holds", () => {
++    const r = call("sourceEvaluate", A, {}, { title: "TEST memoir", type: "primary", author: "TEST Author", date: "1901", bias: "moderate" });
++    assert.equal(r.ok, true);
++    assert.match(r.result.basis, /cannot prove/);
++    assert.match(r.result.basis, /corroborat/);
++    const t = makeTimeline();
++    addEvent(t.id, { title: "TEST private event", year: 1900, sources: [{ title: "S" }] });
++    assert.equal(call("museum-board", B).result.counts.events, 0);
++    const cross = call("event-add", B, { timelineId: t.id, title: "Cross", year: 1901 });
++    assert.equal(cross.ok, false);
++  });
++
++  it("export/import dedupes timelines, figures, sources; wrong kind refused", () => {
++    const t = makeTimeline();
++    addEvent(t.id, { title: "TEST export event", year: 1868, track: "East Asia", place: "TEST City",
++      lat: 35.6, lng: 139.7, sources: [{ title: "TEST source", type: "primary" }] });
++    call("era-add", A, { timelineId: t.id, name: "TEST Era", startYear: 1868, endYear: 1912 });
++    call("figure-add", A, { name: "TEST Export Figure", region: "East Asia" });
++    const exp = call("museum-export", A).result;
++    assert.equal(exp.kind, "concord-history-museum");
++    assert.match(exp.provenance, /sources/);
++    assert.equal(exp.records.timelines.length, 1);
++    assert.equal(exp.records.timelines[0].events[0].sources.length, 1);
++    assert.equal(exp.records.figures.length, 1);
++    const again = call("museum-import", A, { payload: exp });
++    assert.equal(again.ok, true, JSON.stringify(again));
++    assert.equal(again.result.added, 0);
++    const toB = call("museum-import", B, { payload: exp });
++    assert.equal(toB.ok, true);
++    assert.equal(toB.result.added, 2);
++    assert.equal(call("museum-board", B).result.counts.events, 1);
++    const wrong = call("museum-import", A, { payload: { kind: "nope", records: {} } });
++    assert.equal(wrong.ok, false);
++  });
++
++  it("comparePeriods sharedFeatures survives the JSON wire as an array", () => {
++    const r = call("comparePeriods", A, {}, { periods: [
++      { name: "TEST Industrial", startYear: 1760, endYear: 1914, features: ["steam", "railways"] },
++      { name: "TEST Early modern", startYear: 1500, endYear: 1760, features: ["print", "steam"] },
++    ] });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const wire = JSON.parse(JSON.stringify(r.result));
++    assert.deepEqual(wire.sharedFeatures, ["steam"]);
++    assert.equal(wire.longestPeriod, "TEST Early modern");
++  });
++});

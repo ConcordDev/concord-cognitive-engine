@@ -1,0 +1,2875 @@
+diff --git a/concord-frontend/app/lenses/observe/page.tsx b/concord-frontend/app/lenses/observe/page.tsx
+index afbd9e933b..be05a36254 100644
+--- a/concord-frontend/app/lenses/observe/page.tsx
++++ b/concord-frontend/app/lenses/observe/page.tsx
+@@ -1,192 +1,33 @@
+ 'use client';
+-
+-/**
+- * /lenses/observe — Observer mode: compose empirical reports.
+- *
+- * Phase 9.2 #10. Wraps observer.compose_report. Generates a citable
+- * kind='empirical_report' DTU from the world's ripple state in the
+- * last hour. Currency: CC (royalty cascade flows from citers to
+- * the observer).
+- */
+-// Error handling: LensErrorBoundary (auto-mounted by LensShell) catches render/effect errors. Local fetch errors caught with try/catch where shown.
+-// Empty state: handled inline when data is empty (Sprint 17 invariant).
+-
+ import { useState } from 'react';
+-import { useLensCommand } from '@/hooks/useLensCommand';
+-import { Activity, Eye, FileText, GitBranch, Wrench } from 'lucide-react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { useLensNav } from '@/hooks/useLensNav';
+-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { ObservabilityRepos } from '@/components/observe/ObservabilityRepos';
+-import { ObserveActionPanel } from '@/components/observe/ObserveActionPanel';
+-import { ObservePlatform } from '@/components/observe/ObservePlatform';
+-import { PipingProvider } from '@/components/panel-polish';
+-
+-interface RippleEnvelope {
+-  ripples?: Record<string, unknown[]>;
+-  focusOutcome?: { statement: string } | null;
+-  coverage?: { statement: string; sources?: { label: string; count: number }[] } | null;
+-}
+-
+-interface Report {
+-  ok: boolean;
+-  dtuId?: string;
+-  ripple?: RippleEnvelope;
+-  error?: string;
+-  reason?: string;
+-}
+-
+-async function macro(domain: string, name: string, input: Record<string, unknown> = {}) {
+-  const r = await fetch('/api/lens/run', {
+-    method: 'POST', credentials: 'include',
+-    headers: { 'Content-Type': 'application/json' },
+-    body: JSON.stringify({ domain, name, input }),
+-  }).catch(() => null);
+-  const j = r ? await r.json().catch(() => null) : null;
+-  // POST /api/lens/run always answers { ok: true, result: PAYLOAD } where
+-  // `ok` is just the transport flag — PAYLOAD (the macro's own { ok, ... })
+-  // carries the real success/failure + fields. Unwrap it here so `report.ok`
+-  // / `report.dtuId` / `report.ripple` read the macro's own verdict, not the
+-  // always-true transport flag.
+-  return j ? (j.result ?? j) : null;
+-}
+-
+-type ObserveView = 'compose' | 'platform' | 'ops' | 'tooling';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import SignalBenchBoard, { ROOMS, type Room } from '@/components/observe/SignalBenchBoard';
+ 
+-const VIEWS: { id: ObserveView; label: string; keys: string; hint: string; icon: typeof Eye }[] = [
+-  { id: 'compose', label: 'Compose', keys: '1', hint: 'Compose a citable empirical report from a world', icon: FileText },
+-  { id: 'platform', label: 'Telemetry', keys: '2', hint: 'Live metrics, logs, traces, monitors and on-call', icon: Activity },
+-  { id: 'ops', label: 'Ops actions', keys: '3', hint: 'Service log, alerts, SLO and incident actions', icon: Wrench },
+-  { id: 'tooling', label: 'Tooling', keys: '4', hint: 'Open-source observability repos on GitHub', icon: GitBranch },
+-];
++const HOTKEYS: Record<Room, string> = {
++  overview: 'o', metrics: 'm', logs: 'l', traces: 't', alerts: 'a',
++  slos: 's', incidents: 'i', synthetics: 'y', oncall: 'c', reports: 'r',
++};
+ 
+ export default function ObservePage() {
+   useLensNav('observe');
+-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('observe');
+-  const [view, setView] = useState<ObserveView>('compose');
+-  const [worldId, setWorldId] = useState('concordia-hub');
+-  const [focus, setFocus] = useState('');
+-  const [composing, setComposing] = useState(false);
+-  const [report, setReport] = useState<Report | null>(null);
+-
++  const [room, setRoom] = useState<Room>('overview');
+   useLensCommand(
+-    VIEWS.map((v) => ({
+-      id: `observe-${v.id}`,
+-      keys: v.keys,
+-      description: `${v.label} — ${v.hint}`,
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
+       category: 'navigation' as const,
+-      action: () => setView(v.id),
++      action: () => setRoom(id),
+     })),
+     { lensId: 'observe' },
+   );
+-
+-  const compose = async () => {
+-    setComposing(true);
+-    const r = await macro('observer', 'compose_report', { worldId, focus: focus || null });
+-    setReport(r);
+-    setComposing(false);
+-  };
+-
+-
+   return (
+     <LensShell lensId="observe" asMain={false}>
+-
+-      <DepthBadge lensId="observe" size="sm" className="ml-2" />
+-      <NorthStarFrame
+-        lensId="observe"
+-        crumb="Observer"
+-        subtitle="Every composition becomes a citable empirical-report DTU. Royalties flow to you when others cite it."
+-        actions={
+-          <>
+-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+-            <DTUExportButton domain="observe" data={{}} compact />
+-          </>
+-        }
+-        tabs={VIEWS}
+-        activeTab={view}
+-        onTab={(id) => setView(id as ObserveView)}
+-        tabsLabel="Observer views"
+-        cta={{ label: 'Observe a world', icon: Eye, onClick: () => setView('compose'), title: 'Open the observer composer (1)' }}
+-      >
+-        {view === 'compose' && (
+-          <div className="max-w-3xl">
+-            <section className="mb-4 space-y-3 rounded-2xl border border-white/10 bg-[#111] p-5">
+-              <p className="text-sm text-zinc-400">
+-                Don&apos;t intervene, report. Reads the world&apos;s ripple state from the last hour and writes it as a{' '}
+-                <code className="text-cyan-300">kind=&apos;empirical_report&apos;</code> DTU. <strong>Currency: CC.</strong>
+-              </p>
+-              <input
+-                type="text" placeholder="World id"
+-                value={worldId} onChange={(e) => setWorldId(e.target.value)}
+-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+-              />
+-              <input
+-                type="text" placeholder="Focus (optional, e.g. 'faction Concord stance')"
+-                value={focus} onChange={(e) => setFocus(e.target.value)}
+-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+-              />
+-              <button
+-                type="button" onClick={compose} disabled={composing || !worldId}
+-                className="w-full rounded-xl bg-cyan-700 py-2 text-sm text-white hover:bg-cyan-600 disabled:opacity-50"
+-              >
+-                {composing ? 'Composing report…' : 'Compose Report'}
+-              </button>
+-            </section>
+-
+-            {report && (
+-              <div className={`rounded-2xl border p-4 text-sm ${report.ok ? 'border-emerald-700/40 bg-emerald-950/30 text-emerald-100' : 'border-rose-700/40 bg-rose-950/30 text-rose-100'}`}>
+-                {report.ok ? (
+-                  <>
+-                    <p className="font-bold">✓ Report composed.</p>
+-                    <p className="mt-1 break-all font-mono text-xs">DTU id: {report.dtuId}</p>
+-                    {report.ripple?.coverage?.sources && (
+-                      <p className="mt-1 text-xs">
+-                        Recorded in window: {report.ripple.coverage.sources.map((s) => `${s.label} ${s.count}`).join(' · ')}
+-                      </p>
+-                    )}
+-                    {report.ripple?.focusOutcome?.statement && (
+-                      <p className="mt-1 text-xs">{report.ripple.focusOutcome.statement}</p>
+-                    )}
+-                    {report.ripple?.coverage?.statement && (
+-                      <p className="mt-1 text-xs text-emerald-200/70">{report.ripple.coverage.statement}</p>
+-                    )}
+-                    {report.ripple ? (
+-                      <pre className="mt-2 overflow-x-auto rounded border border-zinc-800 bg-zinc-950 p-2 text-[10px]">
+-                        {JSON.stringify(report.ripple.ripples ?? report.ripple, null, 2).slice(0, 800)}…
+-                      </pre>
+-                    ) : null}
+-                  </>
+-                ) : (
+-                  <p>Failed: {report.error || report.reason || 'unknown'}</p>
+-                )}
+-              </div>
+-            )}
+-          </div>
+-        )}
+-
+-        {view === 'platform' && <ObservePlatform />}
+-
+-        {view === 'ops' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-            <PipingProvider>
+-              <ObserveActionPanel />
+-            </PipingProvider>
+-          </section>
+-        )}
+-
+-        {view === 'tooling' && (
+-          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+-            <ObservabilityRepos />
+-          </section>
+-        )}
+-
+-        <RealtimeDataPanel domain="observe" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+-      </NorthStarFrame>
++      <CrossLensRecentsPanel lensId="observe" hideWhenEmpty />
++      <SignalBenchBoard room={room} onRoomChange={setRoom} />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/observe/SignalBenchBoard.tsx b/concord-frontend/components/observe/SignalBenchBoard.tsx
+new file mode 100644
+index 0000000000..e3b269ae4b
+--- /dev/null
++++ b/concord-frontend/components/observe/SignalBenchBoard.tsx
+@@ -0,0 +1,1432 @@
++'use client';
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  Activity, AlertTriangle, Bell, Clock, Download, FileText, Gauge, HeartPulse,
++  Plus, Radio, Search, ShieldCheck, Siren, Trash2, Upload, Users, X, Zap,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['overview', 'Overview'], ['metrics', 'Metrics'], ['logs', 'Logs'],
++  ['traces', 'Traces'], ['alerts', 'Alerts'], ['slos', 'SLOs'],
++  ['incidents', 'Incidents'], ['synthetics', 'Synthetics'],
++  ['oncall', 'On-call'], ['reports', 'Reports'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string, domain?: string) => Promise<Rec | null>;
++
++const AMBER = '#f59e0b';
++const PHOSPHOR = '#4ade80';
++const panel = 'rounded-2xl border border-white/10 bg-[#10151f]/95 p-4 shadow-[0_18px_50px_rgba(0,0,0,0.35)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-white/15 bg-[#0a0e16] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50';
++const muted = 'text-sm text-zinc-400';
++
++async function run(action: string, input: Rec = {}, domain = 'observe'): Promise<Rec> {
++  const res = await lensRun({ domain, action, input, inlineError: true });
++  const payload = res.data?.result;
++  if (!res.data?.ok || (payload && payload.ok === false && action !== 'compose_report')) {
++    throw new Error(payload?.error || res.data?.error || res.data?.message || `${action} failed`);
++  }
++  return payload;
++}
++function cleanError(message: string): string {
++  return message.replace(/https?:\/\/\S+/g, 'the service').slice(0, 300);
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-50">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-400">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-white/15 bg-white/[0.02] px-3 py-3 text-sm text-zinc-400">{children}</p>;
++}
++function Primary({ children, onClick, disabled }: {
++  children: ReactNode; onClick: () => void; disabled?: boolean;
++}) {
++  return (
++    <button type="button" disabled={disabled} onClick={onClick}
++      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50">
++      {children}
++    </button>
++  );
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-200">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++function stateWords(state: string): { label: string; cls: string } {
++  switch (state) {
++    case 'healthy': case 'ok': case 'up': case 'passing':
++      return { label: state === 'up' ? 'Up' : 'Healthy', cls: 'text-emerald-300' };
++    case 'degraded': case 'watch': case 'burning': case 'monitoring':
++      return { label: state[0].toUpperCase() + state.slice(1), cls: 'text-amber-300' };
++    case 'down': case 'critical': case 'firing': case 'alert':
++      return { label: state === 'alert' ? 'Firing' : state[0].toUpperCase() + state.slice(1), cls: 'text-red-300' };
++    case 'draft': return { label: 'Draft — fires nothing', cls: 'text-zinc-400' };
++    case 'no_data': return { label: 'No data', cls: 'text-zinc-400' };
++    case 'pending': return { label: 'Pending — never run', cls: 'text-zinc-400' };
++    default: return { label: state, cls: 'text-zinc-300' };
++  }
++}
++function StateWord({ state }: { state: string }) {
++  const w = stateWords(state);
++  return <span className={`font-medium ${w.cls}`}>{w.label}</span>;
++}
++
++interface RoomProps {
++  board: Rec; busy: boolean; act: Act; goRoom: (room: Room) => void;
++  service: string; onSelectService: (s: string) => void;
++}
++
++export default function SignalBenchBoard({ room, onRoomChange }: {
++  room: Room; onRoomChange: (room: Room) => void;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [service, setService] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('bench-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError(cleanError((e as Error).message));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.', domain = 'observe') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input, domain);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#080b12] p-4 text-zinc-100">
++        {error ? (
++          <div className={panel}>
++            <p className="font-medium">Signal Bench could not load — no services, alerts, or traces are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Loading Signal Bench…</p>}
++      </div>
++    );
++  }
++
++  const selectedService = board.services.find((s: Rec) => s.service === service)
++    || board.services.find((s: Rec) => s.state === 'down' || s.state === 'degraded')
++    || board.services[0] || null;
++  const handleRoom = (next: Room) => { setNotice(''); onRoomChange(next); };
++  const props: RoomProps = {
++    board, busy, act, goRoom: handleRoom,
++    service: selectedService?.service || '',
++    onSelectService: setService,
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#080b12] p-3 text-zinc-100 sm:p-4">
++      <nav aria-label="Observe rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-amber-400 bg-amber-400 text-zinc-950' : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:bg-white/10'}`}
++            onClick={() => handleRoom(id)}>
++            {label}
++            {id === 'alerts' && counts.alertsFiring ? ` · ${counts.alertsFiring} firing` : ''}
++            {id === 'incidents' && counts.incidentsOpen ? ` · ${counts.incidentsOpen} open` : ''}
++          </button>
++        ))}
++      </nav>
++      <p className="mt-3 flex flex-wrap items-start gap-2 rounded-2xl border border-white/10 bg-[#10151f]/95 px-4 py-3 text-sm">
++        <Activity className="mt-0.5 h-4 w-4 shrink-0" style={{ color: PHOSPHOR }} aria-hidden />
++        <span className="min-w-0 flex-1"><strong>Signal Bench.</strong> An alert fires only when a
++          monitor evaluation confirms it — a draft threshold fires nothing.</span>
++        <span className="inline-flex items-center gap-1 text-zinc-300">
++          <Clock className="h-4 w-4" aria-hidden /> {board.freshness.label}
++        </span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#2a1f08] px-4 py-3 text-sm text-amber-100">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'overview' ? <OverviewRoom {...props} /> : null}
++        {room === 'metrics' ? <MetricsRoom {...props} /> : null}
++        {room === 'logs' ? <LogsRoom {...props} /> : null}
++        {room === 'traces' ? <TracesRoom {...props} /> : null}
++        {room === 'alerts' ? <AlertsRoom {...props} /> : null}
++        {room === 'slos' ? <SlosRoom {...props} /> : null}
++        {room === 'incidents' ? <IncidentsRoom {...props} /> : null}
++        {room === 'synthetics' ? <SyntheticsRoom {...props} /> : null}
++        {room === 'oncall' ? <OncallRoom {...props} /> : null}
++        {room === 'reports' ? <ReportsRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.services} service(s) = {counts.healthy} Healthy + {counts.degraded} Degraded + {counts.down} Down ·{' '}
++          {counts.monitors} monitor(s) = {counts.alertsFiring} firing + {counts.monitorsOk} ok +{' '}
++          {counts.monitorsNoData} no-data + {counts.monitorsDraft} draft ·{' '}
++          {counts.synthetics} synthetic(s) = {counts.syntheticsPassing} passing + {counts.syntheticsFailing} failing +{' '}
++          {counts.syntheticsPending} pending · {counts.incidentsOpen} incident(s) open, {counts.incidentsResolved} resolved ·{' '}
++          {counts.metricPoints} metric point(s) · {counts.logs} log line(s) ({counts.logErrors} error) · {counts.traces} trace(s).
++        </p>
++        <p className={`mt-2 ${muted}`}>{board.serviceStateBasis}</p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/docs">Docs postmortem</Link> counted transfer
++          (incident sends with provenance, deduped by title) · <Link className="underline" href="/lenses/code">Code</Link> ·{' '}
++          <Link className="underline" href="/lenses/database">Database</Link> ·{' '}
++          <Link className="underline" href="/lenses/security">Security</Link> ·{' '}
++          <Link className="underline" href="/lenses/calendar">Calendar on-call</Link> — Code/Database/
++          Security/Calendar link-only (not counted) as transfers. Export downloads bench config
++          (monitors, synthetics, dashboards, incidents, SLOs, on-call); telemetry is re-ingested,
++          never exported as if it were config.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Older Observe panels (telemetry platform tabs, ops action panel, observability repos list)
++          are unmounted, not deleted; every macro they called is wired in these rooms except the
++          external repos catalogue, which stays a link-out. Resolved-alert history is not stored, so
++          no resolved count is shown — firing/ok/no-data/draft reconcile to the monitors on record.
++        </p>
++        <ExportImport act={act} busy={busy} />
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('bench-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-observe-signal-bench.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* board untouched on export failure */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export bench JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import bench JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import bench export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('bench-import', { data }, 'Import complete.');
++            } catch {
++              await act('bench-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </div>
++  );
++}
++
++function Waveform({ metric, threshold }: { metric: Rec; threshold?: number | null }) {
++  const points: Rec[] = metric?.recent || [];
++  if (!metric || points.length === 0) {
++    return <Empty>No points for this metric in the stored series — ingest points in Metrics and the trace draws only what arrived.</Empty>;
++  }
++  const values = points.map((p) => p.value);
++  const lo = Math.min(...values, threshold ?? Infinity);
++  const hi = Math.max(...values, threshold ?? -Infinity);
++  const span = hi - lo || 1;
++  const W = 720, H = 220, PAD = 28;
++  const x = (i: number) => PAD + (i / Math.max(1, points.length - 1)) * (W - PAD * 2);
++  const y = (v: number) => H - PAD - ((v - lo) / span) * (H - PAD * 2);
++  const line = points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ');
++  return (
++    <div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-xl bg-[#0a1410]" role="img"
++        aria-label={`Waveform of ${metric.name}, ${points.length} stored points, latest ${metric.latest}`}>
++        {Array.from({ length: 5 }, (_, i) => (
++          <line key={i} x1={PAD} x2={W - PAD} y1={PAD + i * ((H - PAD * 2) / 4)}
++            y2={PAD + i * ((H - PAD * 2) / 4)} stroke="rgba(74,222,128,0.14)" />
++        ))}
++        {threshold != null ? (
++          <>
++            <line x1={PAD} x2={W - PAD} y1={y(threshold)} y2={y(threshold)}
++              stroke={AMBER} strokeDasharray="6 5" />
++            <text x={W - PAD} y={y(threshold) - 6} textAnchor="end" fill={AMBER} fontSize="12">
++              Threshold {threshold} — confirmed by monitor evaluation
++            </text>
++          </>
++        ) : null}
++        <polyline points={line} fill="none" stroke={PHOSPHOR} strokeWidth="2.5" />
++        <circle cx={x(points.length - 1)} cy={y(values[values.length - 1])} r="4" fill={PHOSPHOR} />
++        <text x={PAD} y={16} fill="#a7f3c9" fontSize="12">{metric.name}</text>
++        <text x={W - PAD} y={16} textAnchor="end" fill="#a7f3c9" fontSize="12">
++          latest {metric.latest} · {points.length} stored point(s)
++        </text>
++        <text x={PAD} y={H - 8} fill="#6b8f7a" fontSize="11">
++          {new Date(points[0].ts).toLocaleTimeString()}
++        </text>
++        <text x={W - PAD} y={H - 8} textAnchor="end" fill="#6b8f7a" fontSize="11">
++          {new Date(points[points.length - 1].ts).toLocaleTimeString()}
++        </text>
++      </svg>
++      <p className={`mt-1 ${muted}`}>
++        Stored points only — gaps stay gaps. Range {Math.round(lo * 100) / 100} to {Math.round(hi * 100) / 100}.
++      </p>
++    </div>
++  );
++}
++
++function OverviewRoom({ board, busy, act, goRoom, service, onSelectService }: RoomProps) {
++  const [query, setQuery] = useState('');
++  const [metricName, setMetricName] = useState('');
++  const counts = board.counts;
++  const q = query.trim().toLowerCase();
++  const visible = board.services.filter((s: Rec) => !q || s.service.toLowerCase().includes(q));
++  const metric = board.metrics.find((m: Rec) => m.name === metricName)
++    || board.metrics.find((m: Rec) => m.name.startsWith(`${service}.`))
++    || board.metrics[0] || null;
++  const monitor = metric
++    ? board.monitors.find((m: Rec) => m.metric === metric.name && m.enabled) : null;
++  const latestTrace = board.traces[0] || null;
++  const firing = board.monitors.filter((m: Rec) => m.benchState === 'firing');
++  const openIncidents = board.incidents.filter((i: Rec) => i.status !== 'resolved');
++  const nextStep = counts.alertsFiring
++    ? `${firing[0].name} is firing at ${firing[0].lastValue} — open the trace to see which span is slow.`
++    : counts.incidentsOpen
++      ? `${openIncidents[0].severity.toUpperCase()} ${openIncidents[0].title} is ${openIncidents[0].status}.`
++      : counts.services === 0
++        ? 'Ingest metrics, logs, or a trace in Metrics/Logs/Traces — the bench draws only what arrives.'
++        : 'No firing alerts. Evaluate monitors after new telemetry lands; drafts fire nothing.';
++  return (
++    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
++      <Section title="Services"
++        sub={`${counts.services} service(s) · ${counts.healthy} Healthy · ${counts.degraded} Degraded · ${counts.down} Down`}>
++        <Lbl label="Filter services">
++          <span className="relative block">
++            <Search className="pointer-events-none absolute left-2 top-3 h-4 w-4 text-zinc-500" aria-hidden />
++            <input aria-label="Filter services" className={`${inputCls} pl-8`} placeholder="Filter services…"
++              value={query} onChange={(e) => setQuery(e.target.value)} />
++          </span>
++        </Lbl>
++        {board.services.length === 0 ? (
++          <div className="mt-3"><Empty>No services yet — a service appears when its logs or trace spans arrive. Absence is not health.</Empty></div>
++        ) : visible.length === 0 ? (
++          <div className="mt-3"><Empty>No services match “{query}” — {board.services.length} service(s) on record; clear the filter.</Empty></div>
++        ) : (
++          <ul className="mt-3 space-y-1">
++            {visible.map((s: Rec) => (
++              <li key={s.service}>
++                <button type="button" onClick={() => onSelectService(s.service)}
++                  aria-current={s.service === service ? 'true' : undefined}
++                  className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${s.service === service ? 'border-amber-400/70 bg-amber-400/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
++                  <span className="flex items-baseline justify-between gap-2">
++                    <strong className="text-zinc-50">{s.service}</strong>
++                    <span className="text-xs text-zinc-400">
++                      {s.errorRatePct != null ? `${s.errorRatePct}% errors` : 'no log lines'}
++                    </span>
++                  </span>
++                  <span className="block text-xs">
++                    <StateWord state={s.state} />
++                    <span className="text-zinc-400"> · {s.logCount} log line(s) · {s.traceCalls} span(s)
++                      {s.avgSpanMs != null ? ` · avg span ${s.avgSpanMs} ms` : ''}</span>
++                  </span>
++                </button>
++              </li>
++            ))}
++          </ul>
++        )}
++        {q && visible.length ? <p className={`mt-2 ${muted}`}>Showing {visible.length} of {board.services.length} service(s).</p> : null}
++      </Section>
++
++      <div className="min-w-0 space-y-4">
++        <Section title={metric ? metric.name : 'Waveform'}
++          sub={metric
++            ? `${metric.name.includes('.') ? metric.name.split('.')[0] : service || 'all services'} · stored points · ${board.freshness.label}`
++            : 'Ingest a metric and its stored points draw here — never a synthetic live line.'}>
++          {board.metrics.length > 1 ? (
++            <div className="mb-3 max-w-sm">
++              <Lbl label="Waveform metric">
++                <select aria-label="Waveform metric" className={inputCls}
++                  value={metric?.name || ''} onChange={(e) => setMetricName(e.target.value)}>
++                  {board.metrics.map((m: Rec) => <option key={m.name} value={m.name}>{m.name}</option>)}
++                </select>
++              </Lbl>
++            </div>
++          ) : null}
++          <Waveform metric={metric} threshold={monitor ? monitor.threshold : null} />
++          <p className={`mt-2 ${muted}`}>
++            An alert fires only when a monitor evaluation confirms it — a draft threshold fires nothing.
++            {monitor ? ` Monitor: ${monitor.name} · state ${monitor.benchState}${monitor.lastEval ? ` · evaluated ${new Date(monitor.lastEval).toLocaleTimeString()}` : ' · never evaluated'}.` : ' No enabled monitor on this metric.'}
++          </p>
++          <button type="button" disabled={busy || counts.monitors === 0} className={`${btnCls} mt-2`}
++            onClick={() => void act('monitorEvaluate', {}, 'Monitors evaluated against stored points — drafts fired nothing.')}>
++            <Zap className="h-4 w-4" aria-hidden /> Evaluate monitors
++          </button>
++        </Section>
++
++        <Section title="Latest trace"
++          sub={latestTrace
++            ? `${latestTrace.id} · ${latestTrace.rootService} ${latestTrace.rootName} · ${latestTrace.totalMs} ms · ${latestTrace.spanCount} span(s)${latestTrace.hasError ? ' · has error span' : ''}`
++            : 'No traces recorded yet.'}>
++          {latestTrace ? (
++            <>
++              <p className={muted}>
++                Slowest child span: {latestTrace.slowestSpan
++                  ? `${latestTrace.slowestSpan.service} ${latestTrace.slowestSpan.name} — ${latestTrace.slowestSpan.durationMs} ms of ${latestTrace.totalMs} ms`
++                  : 'none'}.
++              </p>
++              <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('traces')}>
++                Open trace waterfall
++              </button>
++            </>
++          ) : <Empty>Ingest a trace in Traces; the waterfall draws recorded spans only.</Empty>}
++        </Section>
++
++        <Section title="Recent logs" sub="Newest stored lines first. Search the full store in Logs.">
++          {board.recentLogs.length === 0
++            ? <Empty>No log lines stored yet.</Empty>
++            : (
++              <ul className="space-y-1 font-mono text-xs">
++                {board.recentLogs.slice(0, 6).map((l: Rec, i: number) => (
++                  <li key={l.id || `${l.ts}-${l.service}-${i}`} className="flex flex-wrap gap-2 rounded bg-white/[0.03] px-2 py-1.5">
++                    <span className="text-zinc-500">{new Date(l.ts).toLocaleTimeString()}</span>
++                    <span className={l.level === 'error' ? 'font-bold text-red-300' : 'text-zinc-400'}>
++                      {String(l.level).toUpperCase()}
++                    </span>
++                    <span className="text-zinc-300">{l.service}</span>
++                    <span className="min-w-0 flex-1 break-words text-zinc-200">{l.message}</span>
++                  </li>
++                ))}
++              </ul>
++            )}
++        </Section>
++
++        <div className={`${panel} flex flex-wrap items-center gap-3`}>
++          <AlertTriangle className="h-5 w-5 shrink-0" style={{ color: AMBER }} aria-hidden />
++          <p className="min-w-0 flex-1 text-sm"><strong className="text-zinc-50">Next step.</strong>{' '}
++            <span className="text-zinc-300">{nextStep}</span></p>
++          <Primary disabled={!latestTrace} onClick={() => goRoom('traces')}>Open trace</Primary>
++        </div>
++      </div>
++
++      <div className="space-y-4">
++        <Section title="Alerts"
++          sub={`${counts.alertsFiring} firing · ${counts.monitorsOk} ok · ${counts.monitorsNoData} no-data · ${counts.monitorsDraft} draft`}>
++          {board.monitors.length === 0
++            ? <Empty>No monitors yet — a threshold alone fires nothing until a monitor evaluates it.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.monitors.slice(0, 5).map((m: Rec) => (
++                  <li key={m.id}>
++                    <Bell className="mr-1 inline h-4 w-4" aria-hidden />
++                    <strong className="text-zinc-50">{m.name}</strong>{' '}
++                    <StateWord state={m.benchState} />
++                    <span className="block text-xs text-zinc-400">
++                      {m.metric} {m.op} {m.threshold} ({m.agg}, {m.windowMinutes}m) · {m.severity.toUpperCase()}
++                      {m.lastValue != null ? ` · last value ${m.lastValue}` : ' · never evaluated'}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('alerts')}>All alerts</button>
++        </Section>
++        <Section title="SLOs">
++          {board.slos.length === 0
++            ? <Empty>No SLOs defined — target, actual, and error budget appear only from a definition plus stored logs.</Empty>
++            : board.slos.slice(0, 3).map((slo: Rec) => (
++              <div key={slo.id} className="mb-3 text-sm">
++                <p><Gauge className="mr-1 inline h-4 w-4" aria-hidden />
++                  <strong className="text-zinc-50">{slo.name}</strong> <StateWord state={slo.status} /></p>
++                <p className="text-zinc-200">
++                  {slo.actualPct != null ? `${slo.actualPct}% actual` : 'Actual unknown — no stored logs'}
++                  {' '}· {slo.targetPct}% target · {slo.windowDays}-day window
++                </p>
++                <p className="text-xs text-zinc-400">
++                  Error budget {slo.errorBudgetPct}%
++                  {slo.remainingBudgetMinutes != null ? ` · ${slo.remainingBudgetMinutes} budget minute(s) left` : ''}
++                  {slo.burnRate != null ? ` · burn rate ${slo.burnRate}×` : ''}
++                  {' '}· {slo.sampleCount} log line(s) sampled
++                </p>
++              </div>
++            ))}
++          <button type="button" className={btnCls} onClick={() => goRoom('slos')}>SLO room</button>
++        </Section>
++        <Section title="Incidents" sub={`${counts.incidentsOpen} open · ${counts.incidentsResolved} resolved`}>
++          {openIncidents.length === 0
++            ? <Empty>No open incidents.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {openIncidents.slice(0, 4).map((i: Rec) => (
++                  <li key={i.id}>
++                    <Siren className="mr-1 inline h-4 w-4" aria-hidden />
++                    <strong className="text-zinc-50">{i.severity.toUpperCase()} {i.title}</strong>
++                    <span className="block text-xs text-zinc-400">
++                      {i.service} · {i.status} · opened {new Date(i.openedAt).toLocaleString()}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('incidents')}>Incidents room</button>
++        </Section>
++        <Section title="Synthetic checks"
++          sub={`Passing ${counts.syntheticsPassing} of ${counts.synthetics} · ${counts.syntheticsFailing} failing · ${counts.syntheticsPending} pending`}>
++          {board.synthetics.length === 0
++            ? <Empty>No synthetic checks defined.</Empty>
++            : (
++              <>
++                <p aria-hidden className="flex flex-wrap gap-1">
++                  {board.synthetics.map((c: Rec) => (
++                    <span key={c.id} title={`${c.name}: ${c.status}`}
++                      className={`h-2.5 w-2.5 rounded-full ${c.status === 'up' ? 'bg-emerald-400' : c.status === 'down' ? 'bg-red-400' : 'bg-zinc-500'}`} />
++                  ))}
++                </p>
++                <ul className="mt-2 space-y-1 text-sm">
++                  {board.synthetics.slice(0, 4).map((c: Rec) => (
++                    <li key={c.id}>{c.name} — <StateWord state={c.status} />
++                      <span className="text-xs text-zinc-400">
++                        {c.uptimePct != null ? ` · uptime ${c.uptimePct}% over ${c.history?.length || 0} run(s)` : ' · never run'}
++                        {c.lastRun ? ` · last run ${new Date(c.lastRun).toLocaleTimeString()}` : ''}
++                      </span>
++                    </li>
++                  ))}
++                </ul>
++              </>
++            )}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('synthetics')}>Synthetics room</button>
++        </Section>
++        <Section title="On-call">
++          {board.oncall.current ? (
++            <p className="text-sm">
++              <Users className="mr-1 inline h-4 w-4" aria-hidden />
++              Primary: <strong className="text-zinc-50">{board.oncall.current.person}</strong>
++              <span className="block text-xs text-zinc-400">
++                {new Date(board.oncall.current.startsAt).toLocaleString()}
++                {board.oncall.current.endsAt ? ` – ${new Date(board.oncall.current.endsAt).toLocaleString()}` : ' – open-ended'}
++                {' '}· {counts.pagesUnacked} unacked page(s)
++              </span>
++            </p>
++          ) : <Empty>Nobody on call right now — no schedule slot covers this moment.</Empty>}
++          <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('oncall')}>On-call room</button>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function MetricsRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ metric: '', value: '', service: '' });
++  const [query, setQuery] = useState<Rec | null>(null);
++  const [dashTitle, setDashTitle] = useState('');
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Ingest a point"
++          sub="One stored point with its real timestamp. Backfill is labelled by the timestamp you send — freshness always shows the latest point's age.">
++          <div className="grid gap-2 sm:grid-cols-3">
++            <Lbl label="Metric name"><input aria-label="Metric name" className={inputCls} placeholder="e.g. checkout.latency_p95" value={form.metric} onChange={(e) => set('metric', e.target.value)} /></Lbl>
++            <Lbl label="Value"><input aria-label="Metric value" type="number" step="any" className={inputCls} placeholder="e.g. 612" value={form.value} onChange={(e) => set('value', e.target.value)} /></Lbl>
++            <Lbl label="Service tag"><input aria-label="Metric service tag" className={inputCls} placeholder="e.g. checkout" value={form.service} onChange={(e) => set('service', e.target.value)} /></Lbl>
++          </div>
++          <Primary disabled={busy || !form.metric.trim() || form.value === ''} onClick={async () => {
++            const r = await act('metricIngest', {
++              metric: form.metric.trim(), value: Number(form.value),
++              tags: form.service.trim() ? { service: form.service.trim() } : {},
++            }, 'Point ingested with its real timestamp.');
++            if (r) setForm((f) => ({ ...f, value: '' }));
++          }}><Plus className="h-4 w-4" aria-hidden /> Ingest point</Primary>
++          <div className="mt-4">
++            {board.metrics.length === 0
++              ? <Empty>No metric series stored yet.</Empty>
++              : (
++                <ul className="space-y-2 text-sm">
++                  {board.metrics.map((m: Rec) => (
++                    <li key={m.name} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                      <span className="min-w-0 flex-1">
++                        <strong className="text-zinc-50">{m.name}</strong>
++                        <span className="block text-xs text-zinc-400">
++                          {m.points} point(s) · latest {m.latest}
++                          {m.lastTs ? ` · ${new Date(m.lastTs).toLocaleTimeString()}` : ''}
++                        </span>
++                      </span>
++                      <button type="button" disabled={busy} className={btnCls}
++                        aria-label={`Query metric ${m.name}`}
++                        onClick={async () => {
++                          const r = await act('metricQuery',
++                            { metric: m.name, windowMinutes: 1440, buckets: 30, agg: 'avg' },
++                            'Query computed over stored points in the stated window.');
++                          if (r) setQuery(r);
++                        }}>Query 24h</button>
++                      <ArmDelete label={`Delete metric ${m.name}`}
++                        consequence={`Delete series ${m.name} (${m.points} points)? Monitors on it go no-data.`}
++                        disabled={busy}
++                        onConfirm={() => void act('metricDelete', { metric: m.name }, 'Metric series deleted.')} />
++                    </li>
++                  ))}
++                </ul>
++              )}
++          </div>
++          {query ? (
++            <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++              <p>{query.metric} · {query.agg} over {query.windowMinutes}m · {query.stats.count} point(s)
++                {query.stats.count ? ` · min ${query.stats.min} · avg ${query.stats.avg} · max ${query.stats.max} · last ${query.stats.last}` : ' · no points in window'}</p>
++              <p className="mt-1 flex h-16 items-end gap-0.5" aria-hidden>
++                {(query.series || []).map((b: Rec, i: number) => {
++                  const vals = (query.series || []).map((x: Rec) => x.value).filter((v: Rec) => v != null);
++                  const hi = Math.max(...vals, 1);
++                  return (
++                    <span key={i} title={b.value == null ? `${b.label}: no points` : `${b.label}: ${b.value}`}
++                      className="min-w-1 flex-1 rounded-t"
++                      style={{
++                        height: b.value == null ? 2 : Math.max(4, (b.value / hi) * 64),
++                        background: b.value == null ? 'rgba(255,255,255,0.12)' : PHOSPHOR,
++                      }} />
++                  );
++                })}
++              </p>
++              <p className="text-xs text-zinc-400">Empty buckets stay empty — no interpolation across missing ingest.</p>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Dashboards"
++          sub="Saved widget layouts over the same stored telemetry. A dashboard renders records; it does not create data.">
++          {board.dashboards.length === 0
++            ? <Empty>No dashboards saved yet.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.dashboards.map((d: Rec) => (
++                  <li key={d.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <strong className="text-zinc-50">{d.title}</strong>
++                      <span className="block text-xs text-zinc-400">
++                        {(d.widgets || []).length} widget(s): {(d.widgets || []).map((w: Rec) => w.title || w.kind).join(', ') || 'none'}
++                      </span>
++                    </span>
++                    <ArmDelete label={`Delete dashboard ${d.title}`}
++                      consequence={`Delete dashboard “${d.title}”? Telemetry stays.`}
++                      disabled={busy}
++                      onConfirm={() => void act('dashboardDelete', { id: d.id }, 'Dashboard deleted.')} />
++                  </li>
++                ))}
++              </ul>
++            )}
++          <div className="mt-4 grid gap-2">
++            <Lbl label="Dashboard title">
++              <input aria-label="Dashboard title" className={inputCls} placeholder="e.g. Checkout health"
++                value={dashTitle} onChange={(e) => setDashTitle(e.target.value)} />
++            </Lbl>
++            <button type="button" disabled={busy || !dashTitle.trim()} className={btnCls}
++              onClick={async () => {
++                const widgets = board.metrics.slice(0, 4).map((m: Rec, i: number) => ({
++                  kind: 'timeseries', title: m.name, metric: m.name, agg: 'avg',
++                  x: (i % 2) * 6, y: Math.floor(i / 2) * 4, w: 6, h: 4,
++                }));
++                const r = await act('dashboardSave', { title: dashTitle.trim(), widgets },
++                  widgets.length
++                    ? `Dashboard saved with ${widgets.length} timeseries widget(s) over stored metrics.`
++                    : 'Dashboard saved empty — no metrics stored yet to widget.');
++                if (r) setDashTitle('');
++              }}>
++              <Plus className="h-4 w-4" aria-hidden /> Save dashboard from stored metrics
++            </button>
++          </div>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function LogsRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ level: 'info', service: '', message: '' });
++  const [queryText, setQueryText] = useState('');
++  const [results, setResults] = useState<Rec | null>(null);
++  const rows = results ? results.results : board.recentLogs;
++  return (
++    <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
++      <Section title="Ingest a log line"
++        sub="Stored with its real timestamp. Error lines move the service state by the stated rule — nothing is sampled or hidden.">
++        <div className="grid gap-2">
++          <Lbl label="Level">
++            <select aria-label="Log level" className={inputCls} value={form.level}
++              onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}>
++              {['debug', 'info', 'warn', 'error'].map((l) => <option key={l} value={l}>{l}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Service"><input aria-label="Log service" className={inputCls} placeholder="e.g. checkout" value={form.service} onChange={(e) => setForm((f) => ({ ...f, service: e.target.value }))} /></Lbl>
++          <Lbl label="Message"><input aria-label="Log message" className={inputCls} placeholder="e.g. payment.authorize timeout after 800ms" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} /></Lbl>
++          <Primary disabled={busy || !form.service.trim() || !form.message.trim()} onClick={async () => {
++            const r = await act('logIngest', {
++              level: form.level, service: form.service.trim(), message: form.message.trim(),
++            }, 'Log line stored.');
++            if (r) setForm((f) => ({ ...f, message: '' }));
++          }}><Plus className="h-4 w-4" aria-hidden /> Ingest log line</Primary>
++        </div>
++        <p className={`mt-3 ${muted}`}>
++          {board.counts.logs} line(s) stored · {board.counts.logErrors} error · {board.freshness.label}
++        </p>
++      </Section>
++      <Section title="Log search"
++        sub="Free text plus level:/service: facets over the stored lines. Matched count is the denominator — no silent truncation.">
++        <div className="flex flex-wrap gap-2">
++          <span className="min-w-56 flex-1">
++            <Lbl label="Search query">
++              <input aria-label="Log search query" className={inputCls}
++                placeholder="level:error service:checkout timeout"
++                value={queryText} onChange={(e) => setQueryText(e.target.value)} />
++            </Lbl>
++          </span>
++          <button type="button" disabled={busy} className={`${btnCls} self-end`}
++            onClick={async () => {
++              const r = await act('logSearch', { query: queryText, windowMinutes: 10080, limit: 100 },
++                'Search computed over stored lines.');
++              if (r) setResults(r);
++            }}>
++            <Search className="h-4 w-4" aria-hidden /> Search logs
++          </button>
++          {results ? (
++            <button type="button" className={`${btnCls} self-end`} onClick={() => setResults(null)}>
++              Clear search
++            </button>
++          ) : null}
++        </div>
++        {results ? (
++          <p className="mt-2 text-sm">
++            {results.matched} matched · showing {results.results.length}
++            {' '}· levels: {(results.facets.level || []).map((f: Rec) => `${f.value} ${f.count}`).join(' · ') || 'none'}
++            {' '}· services: {(results.facets.service || []).map((f: Rec) => `${f.value} ${f.count}`).join(' · ') || 'none'}
++          </p>
++        ) : <p className={`mt-2 ${muted}`}>Showing newest {Math.min(50, board.recentLogs.length)} of {board.counts.logs} stored line(s).</p>}
++        {rows.length === 0
++          ? <div className="mt-3"><Empty>{results ? 'No stored lines match — the store was searched, nothing invented.' : 'No log lines stored yet.'}</Empty></div>
++          : (
++            <ul className="mt-3 space-y-1 font-mono text-xs">
++              {rows.slice(0, 50).map((l: Rec) => (
++                <li key={l.id} className="flex flex-wrap gap-2 rounded bg-white/[0.03] px-2 py-1.5">
++                  <span className="text-zinc-500">{new Date(l.ts).toLocaleString()}</span>
++                  <span className={l.level === 'error' ? 'font-bold text-red-300' : 'text-zinc-400'}>
++                    {String(l.level).toUpperCase()}
++                  </span>
++                  <span className="text-zinc-300">{l.service}</span>
++                  <span className="min-w-0 flex-1 break-words text-zinc-200">{l.message}</span>
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++    </div>
++  );
++}
++
++function TracesRoom({ board, busy, act }: RoomProps) {
++  const [detail, setDetail] = useState<Rec | null>(null);
++  const [map, setMap] = useState<Rec | null>(null);
++  const [spanForm, setSpanForm] = useState({
++    rootService: '', rootName: '', childService: '', childName: '',
++    childMs: '120', totalMs: '300', childError: false,
++  });
++  const set = (k: string, v: Rec) => setSpanForm((f) => ({ ...f, [k]: v }));
++  const openTrace = async (id: string) => {
++    const r = await act('traceDetail', { traceId: id }, 'Trace waterfall loaded from recorded spans.');
++    if (r) setDetail(r.trace);
++  };
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Traces" sub="Recorded span sets only — durations are the spans' own numbers.">
++          {board.traces.length === 0
++            ? <Empty>No traces recorded yet. Ingest one below or from your services.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.traces.map((t: Rec) => (
++                  <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <strong className="text-zinc-50">{t.rootService} {t.rootName}</strong>
++                      <span className="block text-xs text-zinc-400">
++                        {t.id} · {t.totalMs} ms · {t.spanCount} span(s)
++                        {t.hasError ? ' · has error span' : ''}
++                        {t.slowestSpan ? ` · slowest ${t.slowestSpan.service} ${t.slowestSpan.name} ${t.slowestSpan.durationMs} ms` : ''}
++                      </span>
++                    </span>
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Open trace ${t.id}`} onClick={() => void openTrace(t.id)}>
++                      Waterfall
++                    </button>
++                  </li>
++                ))}
++              </ul>
++            )}
++          <button type="button" disabled={busy} className={`${btnCls} mt-3`}
++            onClick={async () => {
++              const r = await act('serviceMap', {}, 'Service map derived from recorded spans.');
++              if (r) setMap(r);
++            }}>
++            <Radio className="h-4 w-4" aria-hidden /> Derive service map
++          </button>
++          {map ? (
++            <div className="mt-2 text-sm">
++              <p>{(map.nodes || []).map((n: Rec) =>
++                `${n.service}: ${n.calls} call(s), ${n.errors} error(s), avg ${n.avgMs} ms`).join(' · ') || 'No span nodes.'}</p>
++              <p className="text-zinc-300">
++                Edges: {(map.edges || []).map((e: Rec) => `${e.from} → ${e.to} ×${e.count}`).join(' · ') || 'none recorded'}
++              </p>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Ingest a trace"
++          sub="A root span plus one child span with stated durations. Real services send full span sets through the same macro.">
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Root service"><input aria-label="Trace root service" className={inputCls} placeholder="e.g. api-gateway" value={spanForm.rootService} onChange={(e) => set('rootService', e.target.value)} /></Lbl>
++            <Lbl label="Root span name"><input aria-label="Trace root name" className={inputCls} placeholder="e.g. POST /checkout" value={spanForm.rootName} onChange={(e) => set('rootName', e.target.value)} /></Lbl>
++            <Lbl label="Child service"><input aria-label="Trace child service" className={inputCls} placeholder="e.g. payments" value={spanForm.childService} onChange={(e) => set('childService', e.target.value)} /></Lbl>
++            <Lbl label="Child span name"><input aria-label="Trace child name" className={inputCls} placeholder="e.g. authorize" value={spanForm.childName} onChange={(e) => set('childName', e.target.value)} /></Lbl>
++            <Lbl label="Child duration (ms)"><input aria-label="Trace child duration" type="number" min={0} className={inputCls} value={spanForm.childMs} onChange={(e) => set('childMs', e.target.value)} /></Lbl>
++            <Lbl label="Total duration (ms)"><input aria-label="Trace total duration" type="number" min={0} className={inputCls} value={spanForm.totalMs} onChange={(e) => set('totalMs', e.target.value)} /></Lbl>
++            <label className="flex min-h-11 items-center gap-2 text-sm">
++              <input type="checkbox" aria-label="Child span error" className="h-5 w-5"
++                checked={spanForm.childError} onChange={(e) => set('childError', e.target.checked)} />
++              Child span errored
++            </label>
++          </div>
++          <Primary disabled={busy || !spanForm.rootService.trim() || !spanForm.childService.trim()}
++            onClick={async () => {
++              const total = Math.max(0, Number(spanForm.totalMs) || 0);
++              const child = Math.min(total, Math.max(0, Number(spanForm.childMs) || 0));
++              const r = await act('traceIngest', {
++                spans: [
++                  { id: 'root', service: spanForm.rootService.trim(), name: spanForm.rootName.trim() || 'root', startMs: 0, durationMs: total },
++                  { id: 'child', parentId: 'root', service: spanForm.childService.trim(), name: spanForm.childName.trim() || 'child', startMs: Math.max(0, total - child), durationMs: child, error: spanForm.childError },
++                ],
++              }, 'Trace recorded with its stated spans.');
++              if (r?.traceId) await openTrace(r.traceId);
++            }}><Plus className="h-4 w-4" aria-hidden /> Ingest trace</Primary>
++        </Section>
++      </div>
++      {detail ? (
++        <Section title={`Waterfall — ${detail.rootService} ${detail.rootName}`}
++          sub={`${detail.id} · ${detail.totalMs} ms total · bar position/width are each span's share of the recorded total`}>
++          <ul className="space-y-2 text-sm">
++            {(detail.waterfall || []).map((sp: Rec) => (
++              <li key={sp.id} className="grid grid-cols-[150px_minmax(0,1fr)_90px] items-center gap-2">
++                <span className="min-w-0 truncate">
++                  {sp.service} <span className="text-zinc-400">{sp.name}</span>
++                </span>
++                <span className="relative block h-5 rounded bg-white/[0.04]">
++                  <span className="absolute top-0.5 h-4 rounded"
++                    style={{
++                      left: `${sp.offsetPct}%`, width: `${Math.max(1.5, sp.widthPct)}%`,
++                      background: sp.error ? '#f87171' : PHOSPHOR,
++                    }} />
++                </span>
++                <span className={sp.error ? 'font-medium text-red-300' : 'text-zinc-300'}>
++                  {sp.durationMs} ms{sp.error ? ' · error' : ''}
++                </span>
++              </li>
++            ))}
++          </ul>
++        </Section>
++      ) : null}
++    </div>
++  );
++}
++
++function AlertsRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({
++    name: '', metric: '', op: '>', agg: 'max', threshold: '500',
++    windowMinutes: '60', severity: 'sev3', type: 'threshold',
++  });
++  const [evaluations, setEvaluations] = useState<Rec[] | null>(null);
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  const counts = board.counts;
++  return (
++    <Section title="Monitors & alerts"
++      sub={`${counts.alertsFiring} firing · ${counts.monitorsOk} ok · ${counts.monitorsNoData} no-data · ${counts.monitorsDraft} draft. An alert fires only when an evaluation confirms it; a draft threshold fires nothing, even evaluated by name.`}>
++      {board.monitors.length === 0
++        ? <Empty>No monitors yet. Define one over a stored metric below — it fires nothing until evaluated against points.</Empty>
++        : (
++          <ul className="space-y-2 text-sm">
++            {board.monitors.map((m: Rec) => (
++              <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                <span className="min-w-0 flex-1">
++                  <Bell className="mr-1 inline h-4 w-4" aria-hidden />
++                  <strong className="text-zinc-50">{m.name}</strong>{' '}
++                  <StateWord state={m.benchState} />
++                  <span className="block text-xs text-zinc-400">
++                    {m.type} · {m.metric} {m.op} {m.threshold} ({m.agg}, {m.windowMinutes}m window) · {m.severity.toUpperCase()}
++                    {m.lastValue != null ? ` · last value ${m.lastValue}` : ' · never evaluated'}
++                    {m.lastEval ? ` · evaluated ${new Date(m.lastEval).toLocaleTimeString()}` : ''}
++                  </span>
++                </span>
++                <button type="button" disabled={busy} className={btnCls}
++                  aria-label={`Evaluate monitor ${m.name}`}
++                  onClick={async () => {
++                    const r = await act('monitorEvaluate', { id: m.id },
++                      m.enabled ? 'Monitor evaluated against stored points.' : 'Draft monitor — fires nothing until enabled.');
++                    if (r) setEvaluations(r.evaluations || []);
++                  }}>Evaluate</button>
++                <button type="button" disabled={busy} className={btnCls}
++                  aria-label={`Toggle monitor ${m.name}`} aria-pressed={!!m.enabled}
++                  onClick={() => void act('monitorSave', {
++                    id: m.id, name: m.name, metric: m.metric, op: m.op, agg: m.agg,
++                    threshold: m.threshold, windowMinutes: m.windowMinutes,
++                    severity: m.severity, type: m.type, enabled: !m.enabled,
++                  }, m.enabled ? 'Monitor drafted — it fires nothing while disabled.' : 'Monitor enabled — evaluate to confirm any alert.')}>
++                  {m.enabled ? 'Enabled' : 'Draft'}
++                </button>
++                <ArmDelete label={`Delete monitor ${m.name}`}
++                  consequence={`Delete monitor “${m.name}”? Its alert state goes with it.`}
++                  disabled={busy}
++                  onConfirm={() => void act('monitorDelete', { id: m.id }, 'Monitor deleted.')} />
++              </li>
++            ))}
++          </ul>
++        )}
++      {evaluations ? (
++        <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++          {evaluations.map((e: Rec) => (
++            <p key={e.id}>{e.name}: <StateWord state={e.state} /> — {e.reason}
++              {e.value != null ? ` (value ${e.value})` : ''}</p>
++          ))}
++        </div>
++      ) : null}
++      <div className="mt-4 grid gap-2 sm:grid-cols-3">
++        <Lbl label="Monitor name"><input aria-label="Monitor name" className={inputCls} placeholder="e.g. checkout latency p95 high" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++        <Lbl label="Metric">
++          <input aria-label="Monitor metric" className={inputCls} placeholder="e.g. checkout.latency_p95"
++            list="bench-metrics" value={form.metric} onChange={(e) => set('metric', e.target.value)} />
++          <datalist id="bench-metrics">
++            {board.metrics.map((m: Rec) => <option key={m.name} value={m.name} />)}
++          </datalist>
++        </Lbl>
++        <Lbl label="Type">
++          <select aria-label="Monitor type" className={inputCls} value={form.type} onChange={(e) => set('type', e.target.value)}>
++            <option value="threshold">Threshold</option><option value="anomaly">Anomaly band</option>
++          </select>
++        </Lbl>
++        <Lbl label="Operator">
++          <select aria-label="Monitor operator" className={inputCls} value={form.op} onChange={(e) => set('op', e.target.value)}>
++            {['>', '>=', '<', '<=', '=='].map((op) => <option key={op} value={op}>{op}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Aggregate">
++          <select aria-label="Monitor aggregate" className={inputCls} value={form.agg} onChange={(e) => set('agg', e.target.value)}>
++            {['avg', 'sum', 'min', 'max', 'count', 'last'].map((a) => <option key={a} value={a}>{a}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Threshold"><input aria-label="Monitor threshold" type="number" step="any" className={inputCls} value={form.threshold} onChange={(e) => set('threshold', e.target.value)} /></Lbl>
++        <Lbl label="Window (minutes)"><input aria-label="Monitor window" type="number" min={1} className={inputCls} value={form.windowMinutes} onChange={(e) => set('windowMinutes', e.target.value)} /></Lbl>
++        <Lbl label="Severity">
++          <select aria-label="Monitor severity" className={inputCls} value={form.severity} onChange={(e) => set('severity', e.target.value)}>
++            {['sev1', 'sev2', 'sev3', 'sev4'].map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
++          </select>
++        </Lbl>
++      </div>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <Primary disabled={busy || !form.metric.trim()} onClick={async () => {
++          const r = await act('monitorSave', {
++            name: form.name.trim() || undefined, metric: form.metric.trim(), op: form.op,
++            agg: form.agg, threshold: Number(form.threshold),
++            windowMinutes: Number(form.windowMinutes), severity: form.severity, type: form.type,
++          }, 'Monitor saved unevaluated — it fires nothing until an evaluation confirms.');
++          if (r) setForm((f) => ({ ...f, name: '' }));
++        }}><Plus className="h-4 w-4" aria-hidden /> Save monitor</Primary>
++        <button type="button" disabled={busy || board.monitors.length === 0} className={btnCls}
++          onClick={async () => {
++            const r = await act('monitorEvaluate', {}, 'Enabled monitors evaluated; drafts fired nothing.');
++            if (r) setEvaluations(r.evaluations || []);
++          }}>
++          <Zap className="h-4 w-4" aria-hidden /> Evaluate all enabled
++        </button>
++      </div>
++    </Section>
++  );
++}
++
++function SlosRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ name: '', service: '', targetPct: '99.9', windowDays: '30' });
++  const [calc, setCalc] = useState({ targetPct: '99.9', actualPct: '', windowDays: '30' });
++  const [calcResult, setCalcResult] = useState<Rec | null>(null);
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="SLO definitions"
++        sub="Actual derives from stored log lines for the service — a stated proxy with its sample count. No logs means actual unknown, never healthy.">
++        {board.slos.length === 0
++          ? <Empty>No SLOs defined yet.</Empty>
++          : (
++            <ul className="space-y-3 text-sm">
++              {board.slos.map((slo: Rec) => (
++                <li key={slo.id} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                  <p className="flex flex-wrap items-center gap-2">
++                    <strong className="min-w-0 flex-1 text-zinc-50">{slo.name}</strong>
++                    <StateWord state={slo.status} />
++                    <ArmDelete label={`Delete SLO ${slo.name}`}
++                      consequence={`Delete SLO “${slo.name}”? Logs stay.`} disabled={busy}
++                      onConfirm={() => void act('sloDelete', { id: slo.id }, 'SLO deleted.')} />
++                  </p>
++                  <p className="text-zinc-200">
++                    {slo.actualPct != null ? `${slo.actualPct}% actual` : 'Actual unknown'}
++                    {' '}· {slo.targetPct}% target · {slo.windowDays}-day window · service {slo.service}
++                  </p>
++                  <div className="mt-1 h-2 overflow-hidden rounded bg-white/10" aria-hidden>
++                    <div className="h-full" style={{
++                      width: `${slo.actualPct ?? 0}%`,
++                      background: slo.status === 'healthy' ? PHOSPHOR : slo.status === 'critical' ? '#f87171' : AMBER,
++                    }} />
++                  </div>
++                  <p className="mt-1 text-xs text-zinc-400">
++                    Error budget {slo.errorBudgetPct}%
++                    {slo.remainingBudgetMinutes != null ? ` · ${slo.remainingBudgetMinutes} budget minute(s) left` : ''}
++                    {slo.burnRate != null ? ` · burn rate ${slo.burnRate}×` : ''}
++                    {' '}· {slo.sampleCount} log line(s), {slo.errorCount} error
++                  </p>
++                  <p className="mt-1 text-xs text-zinc-500">{slo.basis}</p>
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-4 grid gap-2 sm:grid-cols-2">
++          <Lbl label="SLO name"><input aria-label="SLO name" className={inputCls} placeholder="e.g. Checkout availability" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++          <Lbl label="Service"><input aria-label="SLO service" className={inputCls} placeholder="e.g. checkout" value={form.service} onChange={(e) => setForm((f) => ({ ...f, service: e.target.value }))} /></Lbl>
++          <Lbl label="Target %"><input aria-label="SLO target" type="number" step="0.01" min={0} max={100} className={inputCls} value={form.targetPct} onChange={(e) => setForm((f) => ({ ...f, targetPct: e.target.value }))} /></Lbl>
++          <Lbl label="Window (days)"><input aria-label="SLO window" type="number" min={1} max={365} className={inputCls} value={form.windowDays} onChange={(e) => setForm((f) => ({ ...f, windowDays: e.target.value }))} /></Lbl>
++        </div>
++        <Primary disabled={busy || !form.name.trim() || !form.service.trim()} onClick={async () => {
++          const r = await act('sloSave', {
++            name: form.name.trim(), service: form.service.trim(),
++            targetPct: Number(form.targetPct), windowDays: Number(form.windowDays),
++          }, 'SLO defined — actual derives from stored logs, sample count shown.');
++          if (r) setForm((f) => ({ ...f, name: '' }));
++        }}><Plus className="h-4 w-4" aria-hidden /> Define SLO</Primary>
++      </Section>
++      <Section title="SLO calculator"
++        sub="Stated target and stated actual. The check does the budget arithmetic; it does not measure your actual for you.">
++        <div className="grid gap-2 sm:grid-cols-3">
++          <Lbl label="Target %"><input aria-label="Calculator target" type="number" step="0.01" className={inputCls} value={calc.targetPct} onChange={(e) => setCalc((f) => ({ ...f, targetPct: e.target.value }))} /></Lbl>
++          <Lbl label="Actual %"><input aria-label="Calculator actual" type="number" step="0.01" className={inputCls} placeholder="Measured by you" value={calc.actualPct} onChange={(e) => setCalc((f) => ({ ...f, actualPct: e.target.value }))} /></Lbl>
++          <Lbl label="Window (days)"><input aria-label="Calculator window" type="number" min={1} className={inputCls} value={calc.windowDays} onChange={(e) => setCalc((f) => ({ ...f, windowDays: e.target.value }))} /></Lbl>
++        </div>
++        <button type="button" disabled={busy || calc.actualPct === ''} className={`${btnCls} mt-3`}
++          onClick={async () => {
++            const r = await act('sloCheck', {
++              targetPct: Number(calc.targetPct), actualPct: Number(calc.actualPct),
++              windowDays: Number(calc.windowDays),
++            }, 'Budget arithmetic computed from your stated actual.');
++            if (r) setCalcResult(r);
++          }}>
++          <Gauge className="h-4 w-4" aria-hidden /> Check budget
++        </button>
++        {calcResult ? (
++          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++            <p><StateWord state={calcResult.status} /> · actual {calcResult.actualPct}% vs target {calcResult.targetPct}% ·
++              error budget {calcResult.errorBudgetPct}% · burn rate {calcResult.burnRate}× ·
++              {calcResult.remainingBudgetMinutes} budget minute(s) left in {calcResult.windowDays} days.</p>
++            <p className="mt-1 text-xs text-zinc-400">{calcResult.basis}</p>
++          </div>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++function IncidentsRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ title: '', severity: 'sev2', service: '' });
++  const [notes, setNotes] = useState<Record<string, string>>({});
++  const counts = board.counts;
++  return (
++    <Section title="Incidents"
++      sub={`${counts.incidentsOpen} open · ${counts.incidentsResolved} resolved. Status words agree with the service state and firing alerts — no healthy label over a firing SEV.`}>
++      {board.incidents.length === 0
++        ? <Empty>No incidents recorded. Open one when an alert confirms — or by hand, labelled as your call.</Empty>
++        : (
++          <ul className="space-y-3 text-sm">
++            {board.incidents.map((i: Rec) => (
++              <li key={i.id} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                <p className="flex flex-wrap items-center gap-2">
++                  <Siren className="h-4 w-4" aria-hidden />
++                  <strong className="min-w-0 flex-1 text-zinc-50">{i.severity.toUpperCase()} {i.title}</strong>
++                  <StateWord state={i.status === 'resolved' ? 'ok' : i.status} />
++                  <span className="text-xs text-zinc-400">
++                    {i.service} · {i.status} · opened {new Date(i.openedAt).toLocaleString()}
++                    {i.resolvedAt ? ` · resolved ${new Date(i.resolvedAt).toLocaleString()}` : ''}
++                  </span>
++                </p>
++                <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">
++                  {(i.timeline || []).map((t: Rec, n: number) => (
++                    <li key={n}>{new Date(t.at).toLocaleTimeString()} · {t.event}{t.note ? ` · ${t.note}` : ''}</li>
++                  ))}
++                </ul>
++                {i.status !== 'resolved' ? (
++                  <div className="mt-2 flex flex-wrap items-end gap-2">
++                    <span className="min-w-52 flex-1">
++                      <Lbl label={`Update note for ${i.title}`}>
++                        <input aria-label={`Update note ${i.title}`} className={inputCls}
++                          placeholder="What changed?"
++                          value={notes[i.id] || ''}
++                          onChange={(e) => setNotes((n) => ({ ...n, [i.id]: e.target.value }))} />
++                      </Lbl>
++                    </span>
++                    {i.status === 'investigating' ? (
++                      <button type="button" disabled={busy} className={btnCls}
++                        aria-label={`Mark monitoring ${i.title}`}
++                        onClick={() => void act('incidentUpdate',
++                          { id: i.id, status: 'monitoring', note: notes[i.id] || '' },
++                          'Incident monitoring — timeline updated.')}>Mark monitoring</button>
++                    ) : null}
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Resolve incident ${i.title}`}
++                      onClick={() => void act('incidentUpdate',
++                        { id: i.id, status: 'resolved', note: notes[i.id] || '' },
++                        'Incident resolved with its timeline intact.')}>Resolve</button>
++                  </div>
++                ) : null}
++                <button type="button" disabled={busy} className={`${btnCls} mt-2`}
++                  aria-label={`Send postmortem to Docs ${i.title}`}
++                  onClick={() => void act('incident-to-docs', { id: i.id },
++                    'Incident postmortem sent to Docs.')}>
++                  <FileText className="h-4 w-4" aria-hidden /> Send postmortem to Docs
++                </button>
++              </li>
++            ))}
++          </ul>
++        )}
++      <div className="mt-4 grid gap-2 sm:grid-cols-3">
++        <Lbl label="Incident title"><input aria-label="Incident title" className={inputCls} placeholder="e.g. Checkout latency elevated" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></Lbl>
++        <Lbl label="Severity">
++          <select aria-label="Incident severity" className={inputCls} value={form.severity}
++            onChange={(e) => setForm((f) => ({ ...f, severity: e.target.value }))}>
++            {['sev1', 'sev2', 'sev3', 'sev4'].map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Service"><input aria-label="Incident service" className={inputCls} placeholder="e.g. checkout" value={form.service} onChange={(e) => setForm((f) => ({ ...f, service: e.target.value }))} /></Lbl>
++      </div>
++      <Primary disabled={busy || !form.title.trim()} onClick={async () => {
++        const r = await act('incidentOpen', {
++          title: form.title.trim(), severity: form.severity,
++          service: form.service.trim() || 'unknown',
++        }, 'Incident opened as investigating with its timeline started.');
++        if (r) setForm((f) => ({ ...f, title: '' }));
++      }}><Siren className="h-4 w-4" aria-hidden /> Open incident</Primary>
++    </Section>
++  );
++}
++
++function SyntheticsRoom({ board, busy, act }: RoomProps) {
++  const [form, setForm] = useState({ name: '', url: '', expectStatus: '200', expectSubstring: '' });
++  const counts = board.counts;
++  return (
++    <Section title="Synthetic checks"
++      sub={`Passing ${counts.syntheticsPassing} of ${counts.synthetics} · ${counts.syntheticsFailing} failing · ${counts.syntheticsPending} pending. Dots and counts come from the same run history; a never-run check is pending, not passing. Private/loopback URLs are refused at save.`}>
++      {board.synthetics.length === 0
++        ? <Empty>No synthetic checks defined.</Empty>
++        : (
++          <>
++            <p aria-hidden className="flex flex-wrap gap-1">
++              {board.synthetics.map((c: Rec) => (
++                <span key={c.id} title={`${c.name}: ${c.status}`}
++                  className={`h-2.5 w-2.5 rounded-full ${c.status === 'up' ? 'bg-emerald-400' : c.status === 'down' ? 'bg-red-400' : 'bg-zinc-500'}`} />
++              ))}
++            </p>
++            <ul className="mt-3 space-y-2 text-sm">
++              {board.synthetics.map((c: Rec) => {
++                const last = (c.history || [])[c.history.length - 1];
++                return (
++                  <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <HeartPulse className="mr-1 inline h-4 w-4" aria-hidden />
++                      <strong className="text-zinc-50">{c.name}</strong>{' '}
++                      <StateWord state={c.status} />
++                      <span className="block break-all text-xs text-zinc-400">
++                        {c.method} {c.url} · expects {c.expectStatus}
++                        {c.expectSubstring ? ` + “${c.expectSubstring}”` : ''}
++                        {c.uptimePct != null ? ` · uptime ${c.uptimePct}% over ${c.history.length} run(s)` : ' · never run — uptime unknown'}
++                        {last ? ` · last ${last.ok ? 'pass' : 'fail'} ${last.statusCode || 'no response'} in ${last.latencyMs} ms${last.error ? ` (${last.error})` : ''}` : ''}
++                      </span>
++                    </span>
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Run synthetic ${c.name}`}
++                      onClick={() => void act('syntheticRun', { id: c.id },
++                        'Check executed — result recorded either way, failure included.')}>
++                      Run now
++                    </button>
++                    <ArmDelete label={`Delete synthetic ${c.name}`}
++                      consequence={`Delete check “${c.name}” and its run history?`}
++                      disabled={busy}
++                      onConfirm={() => void act('syntheticDelete', { id: c.id }, 'Synthetic check deleted.')} />
++                  </li>
++                );
++              })}
++            </ul>
++          </>
++        )}
++      <div className="mt-4 grid gap-2 sm:grid-cols-2">
++        <Lbl label="Check name"><input aria-label="Synthetic name" className={inputCls} placeholder="e.g. Example home" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++        <Lbl label="URL"><input aria-label="Synthetic URL" className={inputCls} placeholder="https://example.com" value={form.url} onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} /></Lbl>
++        <Lbl label="Expected status"><input aria-label="Synthetic expected status" type="number" className={inputCls} value={form.expectStatus} onChange={(e) => setForm((f) => ({ ...f, expectStatus: e.target.value }))} /></Lbl>
++        <Lbl label="Expected substring (optional)"><input aria-label="Synthetic expected substring" className={inputCls} placeholder="e.g. Example" value={form.expectSubstring} onChange={(e) => setForm((f) => ({ ...f, expectSubstring: e.target.value }))} /></Lbl>
++      </div>
++      <Primary disabled={busy || !form.url.trim()} onClick={async () => {
++        const r = await act('syntheticSave', {
++          name: form.name.trim() || undefined, url: form.url.trim(),
++          expectStatus: Number(form.expectStatus),
++          expectSubstring: form.expectSubstring.trim() || undefined,
++        }, 'Check saved as pending — it passes nothing until a run records a pass.');
++        if (r) setForm({ name: '', url: '', expectStatus: '200', expectSubstring: '' });
++      }}><Plus className="h-4 w-4" aria-hidden /> Save check</Primary>
++    </Section>
++  );
++}
++
++function OncallRoom({ board, busy, act }: RoomProps) {
++  const [person, setPerson] = useState('');
++  const [route, setRoute] = useState({ name: '', channel: 'dm', target: '', minSeverity: 'sev3' });
++  const [pageForm, setPageForm] = useState({ severity: 'sev2', summary: '' });
++  const [pageResult, setPageResult] = useState<Rec | null>(null);
++  const oncall = board.oncall;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="On-call rotation"
++        sub="Aggregate by role/person from the schedule you state. Nobody covering now means nobody — the board never invents a primary.">
++        {oncall.current ? (
++          <p className="text-sm">
++            <Users className="mr-1 inline h-4 w-4" aria-hidden />
++            Primary now: <strong className="text-zinc-50">{oncall.current.person}</strong>
++            <span className="block text-xs text-zinc-400">
++              {new Date(oncall.current.startsAt).toLocaleString()}
++              {oncall.current.endsAt ? ` – ${new Date(oncall.current.endsAt).toLocaleString()}` : ' – open-ended'}
++            </span>
++          </p>
++        ) : <Empty>Nobody on call right now.</Empty>}
++        {(oncall.schedule || []).length ? (
++          <ul className="mt-2 space-y-1 text-sm">
++            {oncall.schedule.map((sl: Rec, i: number) => (
++              <li key={i}>{sl.person}
++                <span className="text-xs text-zinc-400"> · {new Date(sl.startsAt).toLocaleString()}
++                  {sl.endsAt ? ` – ${new Date(sl.endsAt).toLocaleString()}` : ' – open-ended'}</span>
++              </li>
++            ))}
++          </ul>
++        ) : null}
++        <div className="mt-3 flex flex-wrap items-end gap-2">
++          <span className="min-w-52 flex-1">
++            <Lbl label="On-call person or team">
++              <input aria-label="On-call person" className={inputCls} placeholder="e.g. platform team"
++                value={person} onChange={(e) => setPerson(e.target.value)} />
++            </Lbl>
++          </span>
++          <button type="button" disabled={busy || !person.trim()} className={btnCls}
++            onClick={async () => {
++              const now = new Date();
++              const r = await act('oncallSetup', {
++                schedule: [...(oncall.schedule || []), {
++                  person: person.trim(), startsAt: now.toISOString(),
++                  endsAt: new Date(now.getTime() + 12 * 3600e3).toISOString(),
++                }],
++              }, 'On-call slot recorded for the next 12 hours.');
++              if (r) setPerson('');
++            }}>
++            <Plus className="h-4 w-4" aria-hidden /> Add 12h slot
++          </button>
++        </div>
++        <h4 className="mt-4 text-sm font-semibold text-zinc-50">Notification routes</h4>
++        {(oncall.routes || []).length === 0
++          ? <Empty>No routes — a page records unassigned delivery honestly instead of pretending to notify.</Empty>
++          : (
++            <ul className="mt-1 space-y-1 text-sm">
++              {oncall.routes.map((r: Rec) => (
++                <li key={r.id}>{r.name} · {r.channel} → {r.target}
++                  <span className="text-xs text-zinc-400"> · fires at {r.minSeverity.toUpperCase()} and above
++                    {r.channel === 'webhook' ? ' · actually POSTed (https, SSRF-guarded)' : ' · no sender wired — recorded not delivered'}</span>
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-3 grid gap-2 sm:grid-cols-2">
++          <Lbl label="Route name"><input aria-label="Route name" className={inputCls} placeholder="e.g. platform dm" value={route.name} onChange={(e) => setRoute((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++          <Lbl label="Channel">
++            <select aria-label="Route channel" className={inputCls} value={route.channel}
++              onChange={(e) => setRoute((f) => ({ ...f, channel: e.target.value }))}>
++              {['dm', 'email', 'webhook', 'sms'].map((c) => <option key={c} value={c}>{c}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Target"><input aria-label="Route target" className={inputCls} placeholder="handle, address, or https webhook" value={route.target} onChange={(e) => setRoute((f) => ({ ...f, target: e.target.value }))} /></Lbl>
++          <Lbl label="Minimum severity">
++            <select aria-label="Route minimum severity" className={inputCls} value={route.minSeverity}
++              onChange={(e) => setRoute((f) => ({ ...f, minSeverity: e.target.value }))}>
++              {['sev1', 'sev2', 'sev3', 'sev4'].map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
++            </select>
++          </Lbl>
++        </div>
++        <button type="button" disabled={busy || !route.target.trim()} className={`${btnCls} mt-3`}
++          onClick={async () => {
++            const r = await act('oncallSetup', {
++              routes: [...(oncall.routes || []), {
++                name: route.name.trim() || 'route', channel: route.channel,
++                target: route.target.trim(), minSeverity: route.minSeverity,
++              }],
++            }, 'Route recorded with its delivery honesty attached.');
++            if (r) setRoute({ name: '', channel: 'dm', target: '', minSeverity: 'sev3' });
++          }}>
++          <Plus className="h-4 w-4" aria-hidden /> Add route
++        </button>
++      </Section>
++      <Section title="Page on-call"
++        sub="Severity routes the page; webhook routes are really POSTed, dm/email/sms have no sender and record not-delivered with the reason. Ack stamps who and when — no invented ack times.">
++        <div className="grid gap-2 sm:grid-cols-[140px_minmax(0,1fr)]">
++          <Lbl label="Severity">
++            <select aria-label="Page severity" className={inputCls} value={pageForm.severity}
++              onChange={(e) => setPageForm((f) => ({ ...f, severity: e.target.value }))}>
++              {['sev1', 'sev2', 'sev3', 'sev4'].map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Page summary">
++            <input aria-label="Page summary" className={inputCls} placeholder="e.g. Checkout latency p95 high"
++              value={pageForm.summary} onChange={(e) => setPageForm((f) => ({ ...f, summary: e.target.value }))} />
++          </Lbl>
++        </div>
++        <Primary disabled={busy || !pageForm.summary.trim()} onClick={async () => {
++          const r = await act('pageOnCall',
++            { severity: pageForm.severity, summary: pageForm.summary.trim() },
++            'Page recorded with per-route delivery results.');
++          if (r) { setPageResult(r); setPageForm((f) => ({ ...f, summary: '' })); }
++        }}><Bell className="h-4 w-4" aria-hidden /> Page on-call</Primary>
++        {pageResult ? (
++          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++            <p>Paged {pageResult.page.pagedPerson} · {pageResult.routesMatched} route(s) matched ·{' '}
++              {pageResult.routesDelivered} delivered.</p>
++            {(pageResult.page.routesFired || []).map((f: Rec, i: number) => (
++              <p key={i} className="text-xs text-zinc-400">
++                {f.route} ({f.channel}): {f.delivered ? `delivered${f.status ? ` HTTP ${f.status}` : ''}` : `not delivered — ${f.reason}`}
++              </p>
++            ))}
++          </div>
++        ) : null}
++        <h4 className="mt-4 text-sm font-semibold text-zinc-50">Recent pages</h4>
++        {(oncall.recentPages || []).length === 0
++          ? <Empty>No pages recorded.</Empty>
++          : (
++            <ul className="mt-1 space-y-2 text-sm">
++              {oncall.recentPages.map((p: Rec) => (
++                <li key={p.id} className="flex flex-wrap items-center gap-2">
++                  <span className="min-w-0 flex-1">
++                    {p.severity.toUpperCase()} {p.summary}
++                    <span className="block text-xs text-zinc-400">
++                      paged {p.pagedPerson} · {new Date(p.at).toLocaleString()} ·{' '}
++                      {p.ackedBy ? `acked by ${p.ackedBy} ${p.ackedAt ? new Date(p.ackedAt).toLocaleTimeString() : ''}` : 'unacked'}
++                    </span>
++                  </span>
++                  {!p.ackedBy ? (
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Acknowledge page ${p.summary}`}
++                      onClick={() => void act('acknowledgePage',
++                        { id: p.id, ackedBy: oncall.current?.person || 'operator' },
++                        'Page acknowledged with a real timestamp.')}>
++                      Acknowledge
++                    </button>
++                  ) : null}
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++    </div>
++  );
++}
++
++function ReportsRoom({ busy, act }: RoomProps) {
++  const [worldId, setWorldId] = useState('concordia-hub');
++  const [focus, setFocus] = useState('');
++  const [report, setReport] = useState<Rec | null>(null);
++  return (
++    <Section title="Observer reports"
++      sub="Compose a citable empirical-report DTU from a world's recorded ripple state. The report is a record; this board makes no royalty or earnings claim for it.">
++      <div className="grid gap-2 sm:grid-cols-2">
++        <Lbl label="World id">
++          <input aria-label="Report world id" className={inputCls} value={worldId}
++            onChange={(e) => setWorldId(e.target.value)} />
++        </Lbl>
++        <Lbl label="Focus (optional)">
++          <input aria-label="Report focus" className={inputCls} placeholder="e.g. faction Concord stance"
++            value={focus} onChange={(e) => setFocus(e.target.value)} />
++        </Lbl>
++      </div>
++      <Primary disabled={busy || !worldId.trim()} onClick={async () => {
++        const r = await act('compose_report',
++          { worldId: worldId.trim(), focus: focus.trim() || null },
++          'Report composition returned — result below, success or failure as recorded.',
++          'observer');
++        if (r) setReport(r);
++      }}><FileText className="h-4 w-4" aria-hidden /> Compose report</Primary>
++      {report ? (
++        <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++          {report.ok ? (
++            <>
++              <p><ShieldCheck className="mr-1 inline h-4 w-4" aria-hidden /> Report composed.</p>
++              <p className="break-all font-mono text-xs">DTU id: {report.dtuId}</p>
++              {report.ripple?.coverage?.sources ? (
++                <p className="text-xs text-zinc-400">
++                  Recorded in window: {report.ripple.coverage.sources
++                    .map((s: Rec) => `${s.label} ${s.count}`).join(' · ')}
++                </p>
++              ) : null}
++              {report.ripple?.coverage?.statement ? (
++                <p className="text-xs text-zinc-400">{report.ripple.coverage.statement}</p>
++              ) : null}
++            </>
++          ) : (
++            <p>Composition failed: {report.error || report.reason || 'unknown'} — nothing was recorded as composed.</p>
++          )}
++        </div>
++      ) : <p className={`mt-3 ${muted}`}>No report composed this session.</p>}
++    </Section>
++  );
++}
+diff --git a/concord-frontend/tests/observe-lens-states.test.tsx b/concord-frontend/tests/observe-lens-states.test.tsx
+index de406958b2..e4fbb66ff4 100644
+--- a/concord-frontend/tests/observe-lens-states.test.tsx
++++ b/concord-frontend/tests/observe-lens-states.test.tsx
+@@ -1,107 +1,87 @@
+ /**
+- * /lenses/observe — envelope-unwrap contract for Observer Mode (finding 16).
+- *
+- * POST /api/lens/run ALWAYS answers `{ ok: true, result: PAYLOAD }` where the
+- * outer `ok` is only a transport flag — PAYLOAD (the macro's own
+- * `{ ok, dtuId, ripple }` / `{ ok:false, reason }` shape from
+- * `observer.compose_report` in server.js) carries the real success/failure +
+- * fields. The page's local `macro()` helper used to `setReport()` the raw
+- * fetch body untouched, so `report.ok` was always the transport-true value
+- * (masking real backend failures behind a "Report composed" success banner)
+- * and `report.dtuId` / `report.ripple` were always `undefined` despite an
+- * apparently successful compose.
+- *
+- * `macro()` now unwraps via `j.result ?? j`. These tests mock global fetch
+- * with the REAL nested envelope shape and assert the report banner reads the
+- * real verdict + fields. Heavy sibling components (repos, action panel,
+- * telemetry platform) do their own fetching and are stubbed inert so the
+- * test stays on the page's own compose-report flow.
++ * Observer compose envelope contract (finding 16), Signal Bench Reports room:
++ * lensRun unwraps transport; payload ok:false is a real failure shown as
++ * failure, never a fake "Report composed"; success shows the real DTU id.
+  */
+-
+ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+-import { render, waitFor, fireEvent, act } from '@testing-library/react';
++import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react';
+ import React from 'react';
+ 
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Record<string, unknown>) =>
++    React.createElement('a', { href, ...rest }, children as React.ReactNode),
++}));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
++    React.createElement('div', null, children),
+ }));
++vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+ vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+ vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+-vi.mock('@/hooks/useRealtimeLens', () => ({
+-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
+-}));
+-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'tester' } }) }));
+-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
+-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
+-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
+-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
+-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
+-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/lens/LensVerticalHero', () => ({ LensVerticalHero: () => null }));
+-vi.mock('@/components/observe/ObservabilityRepos', () => ({ ObservabilityRepos: () => null }));
+-vi.mock('@/components/observe/ObserveActionPanel', () => ({ ObserveActionPanel: () => null }));
+-vi.mock('@/components/observe/ObservePlatform', () => ({ ObservePlatform: () => null }));
+-vi.mock('@/components/panel-polish', () => ({
+-  PipingProvider: ({ children }: { children: React.ReactNode }) =>
+-    React.createElement(React.Fragment, null, children),
+-}));
+ 
+-// Import AFTER mocks are registered.
+ import ObservePage from '@/app/lenses/observe/page';
+ 
+-// `envelope()` mirrors the REAL /api/lens/run transport shape.
+-function envelope(macroResult: unknown) {
+-  return { ok: true, result: macroResult };
+-}
+-function jsonResponse(body: unknown) {
+-  return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+-}
++const BOARD = {
++  ok: true, basis: 'basis', serviceStateBasis: 'basis',
++  freshness: { dataAsOf: null, ageSeconds: null, label: 'No telemetry yet' },
++  counts: {
++    services: 0, healthy: 0, degraded: 0, down: 0,
++    monitors: 0, alertsFiring: 0, monitorsOk: 0, monitorsNoData: 0, monitorsDraft: 0,
++    synthetics: 0, syntheticsPassing: 0, syntheticsFailing: 0, syntheticsPending: 0,
++    incidentsOpen: 0, incidentsResolved: 0, metrics: 0, metricPoints: 0,
++    logs: 0, logErrors: 0, traces: 0, dashboards: 0, pagesUnacked: 0,
++  },
++  services: [], monitors: [], synthetics: [], incidents: [], slos: [],
++  metrics: [], dashboards: [], recentLogs: [], traces: [],
++  oncall: { current: null, schedule: [], routes: [], recentPages: [] },
++};
+ 
+-beforeEach(() => { vi.clearAllMocks(); });
+-afterEach(() => { vi.restoreAllMocks(); });
+-
+-describe('observe lens — envelope unwrap (finding 16)', () => {
+-  it('renders the real dtuId + ripple from result on a successful compose', async () => {
+-    // @ts-expect-error test global
+-    global.fetch = vi.fn(() => jsonResponse(envelope({
+-      ok: true,
+-      dtuId: 'empirical_report:u1:abc123',
+-      ripple: { events: 3, factions: ['Concord'] },
+-    })));
+-    const { getByText, container } = render(<ObservePage />);
+-
+-    await act(async () => { fireEvent.click(getByText('Compose Report')); });
+-
+-    await waitFor(() => expect(getByText(/Report composed/)).toBeInTheDocument());
+-    expect(getByText(/empirical_report:u1:abc123/)).toBeInTheDocument();
+-    // pre-fix dtuId/ripple were always undefined despite the "composed" banner.
+-    expect(container.textContent).not.toMatch(/DTU id: undefined/);
+-    expect(container.textContent).toMatch(/"events": 3/);
++function mockCompose(payload: unknown) {
++  lensRunMock.mockImplementation(async (spec?: { action: string }) => {
++    if (!spec || spec.action === 'bench-board') return { data: { ok: true, result: BOARD } };
++    if (spec?.action === 'compose_report') return { data: { ok: true, result: payload } };
++    return { data: { ok: true, result: { ok: true } } };
+   });
++}
+ 
+-  it('surfaces a genuine macro-level failure instead of a false success banner', async () => {
+-    // @ts-expect-error test global
+-    global.fetch = vi.fn(() => jsonResponse(envelope({ ok: false, reason: 'no_actor' })));
+-    const { getByText, container } = render(<ObservePage />);
++async function compose() {
++  render(<ObservePage />);
++  await waitFor(() => expect(screen.getByRole('button', { name: 'Reports' })).toBeInTheDocument());
++  fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
++  fireEvent.click(await screen.findByRole('button', { name: /Compose report/ }));
++}
+ 
+-    await act(async () => { fireEvent.click(getByText('Compose Report')); });
++beforeEach(() => lensRunMock.mockReset());
++afterEach(() => cleanup());
+ 
+-    // pre-fix `report.ok` was always the transport-true value, so this
+-    // rendered as a fake success ("Report composed.") instead of a failure.
+-    await waitFor(() => expect(getByText(/Failed: no_actor/)).toBeInTheDocument());
+-    expect(container.textContent).not.toMatch(/Report composed/);
++describe('observe Reports — envelope unwrap (finding 16)', () => {
++  it('renders the real dtuId + coverage on a successful compose', async () => {
++    mockCompose({
++      ok: true, dtuId: 'empirical_report:u1:abc123',
++      ripple: { coverage: { sources: [{ label: 'events', count: 3 }], statement: 'Recorded state only.' } },
++    });
++    await compose();
++    await waitFor(() => expect(screen.getByText(/Report composed/)).toBeInTheDocument());
++    expect(screen.getByText(/empirical_report:u1:abc123/)).toBeInTheDocument();
++    expect(screen.getByText(/events 3/)).toBeInTheDocument();
+   });
+ 
+-  it('a thrown/unreachable compose call is treated as a null report (no crash, no fake success)', async () => {
+-    // @ts-expect-error test global
+-    global.fetch = vi.fn(() => Promise.reject(new Error('network down')));
+-    const { getByText, queryByText } = render(<ObservePage />);
+-
+-    await act(async () => { fireEvent.click(getByText('Compose Report')); });
++  it('surfaces a genuine macro-level failure instead of a false success', async () => {
++    mockCompose({ ok: false, reason: 'no_actor' });
++    await compose();
++    await waitFor(() => expect(screen.getByText(/Composition failed: no_actor/)).toBeInTheDocument());
++    expect(screen.queryByText(/Report composed\./)).toBeNull();
++  });
+ 
+-    await waitFor(() => expect(queryByText('Composing report…')).toBeNull());
+-    expect(queryByText(/Report composed/)).toBeNull();
++  it('no royalty promise in Reports copy', async () => {
++    mockCompose({ ok: true, dtuId: 'x', ripple: {} });
++    const { container } = render(<ObservePage />);
++    await waitFor(() => expect(screen.getByRole('button', { name: 'Reports' })).toBeInTheDocument());
++    fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
++    await screen.findByRole('button', { name: /Compose report/ });
++    expect(container.textContent).toMatch(/no royalty or earnings claim/);
++    expect(container.textContent).not.toMatch(/earn CC|royalt(y|ies) (are|will)/i);
+   });
+ });
+diff --git a/concord-frontend/tests/observe-signalbench.test.tsx b/concord-frontend/tests/observe-signalbench.test.tsx
+new file mode 100644
+index 0000000000..bcf1323fa5
+--- /dev/null
++++ b/concord-frontend/tests/observe-signalbench.test.tsx
+@@ -0,0 +1,115 @@
++/**
++ * Signal Bench board contract: rooms once, freshness honesty (never faked
++ * live), aggregates reconcile, service state agrees with a firing alert,
++ * draft fires nothing, SLO actual/budget/burn or unknown, synthetic
++ * dots/counts same records, sole amber Open trace, footer link-only labels.
++ */
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import { render, screen, waitFor, cleanup } from '@testing-library/react';
++import React from 'react';
++
++const lensRunMock = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: lensRunMock }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: Rec) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++type Rec = Record<string, unknown>;
++
++import SignalBenchBoard from '@/components/observe/SignalBenchBoard';
++
++const EMPTY = {
++  ok: true,
++  basis: 'An alert fires only when a monitor evaluation confirms it. Freshness is the latest ingested point — delayed ingest shown, never faked live.',
++  serviceStateBasis: 'down ≥50% error logs; degraded any errors; healthy otherwise.',
++  freshness: { dataAsOf: null, ageSeconds: null, label: 'No telemetry yet — ingest a metric, log, or trace. Nothing is shown live.' },
++  counts: {
++    services: 0, healthy: 0, degraded: 0, down: 0,
++    monitors: 0, alertsFiring: 0, monitorsOk: 0, monitorsNoData: 0, monitorsDraft: 0,
++    synthetics: 0, syntheticsPassing: 0, syntheticsFailing: 0, syntheticsPending: 0,
++    incidentsOpen: 0, incidentsResolved: 0, metrics: 0, metricPoints: 0,
++    logs: 0, logErrors: 0, traces: 0, dashboards: 0, pagesUnacked: 0,
++  },
++  services: [], monitors: [], synthetics: [], incidents: [], slos: [],
++  metrics: [], dashboards: [], recentLogs: [], traces: [],
++  oncall: { current: null, schedule: [], routes: [], recentPages: [] },
++};
++
++const POPULATED = {
++  ...EMPTY,
++  freshness: { dataAsOf: new Date().toISOString(), ageSeconds: 300, label: 'Data as of 5m ago — delayed ingest shown, never faked live' },
++  counts: {
++    ...EMPTY.counts,
++    services: 2, healthy: 1, degraded: 1, down: 0,
++    monitors: 4, alertsFiring: 1, monitorsOk: 1, monitorsNoData: 1, monitorsDraft: 1,
++    synthetics: 3, syntheticsPassing: 1, syntheticsFailing: 1, syntheticsPending: 1,
++    incidentsOpen: 1, metrics: 1, metricPoints: 6, logs: 9, logErrors: 2, traces: 1,
++  },
++  services: [
++    { service: 'checkout', state: 'degraded', logCount: 8, errorCount: 2, errorRatePct: 25, traceCalls: 1, traceErrors: 1, avgSpanMs: 670, lastSeen: Date.now() },
++    { service: 'search', state: 'healthy', logCount: 1, errorCount: 0, errorRatePct: 0, traceCalls: 0, traceErrors: 0, avgSpanMs: null, lastSeen: Date.now() },
++  ],
++  monitors: [
++    { id: 'm1', name: 'checkout latency p95 high', metric: 'checkout.latency_p95', op: '>', agg: 'max', threshold: 500, windowMinutes: 60, severity: 'sev2', type: 'threshold', enabled: true, benchState: 'firing', lastValue: 670, lastEval: Date.now() },
++    { id: 'm2', name: 'draft threshold', metric: 'checkout.latency_p95', op: '>', agg: 'max', threshold: 100, windowMinutes: 60, severity: 'sev3', type: 'threshold', enabled: false, benchState: 'draft', lastValue: null, lastEval: null },
++  ],
++  synthetics: [
++    { id: 's1', name: 'Example home', url: 'https://example.com', method: 'GET', expectStatus: 200, status: 'up', uptimePct: 100, history: [{ ok: true, statusCode: 200, latencyMs: 90 }] },
++    { id: 's2', name: 'Broken', url: 'https://example.org', method: 'GET', expectStatus: 200, status: 'down', uptimePct: 0, history: [{ ok: false, statusCode: 503, latencyMs: 40 }] },
++    { id: 's3', name: 'Pending', url: 'https://example.net', method: 'GET', expectStatus: 200, status: 'pending', uptimePct: null, history: [] },
++  ],
++  incidents: [{ id: 'i1', title: 'Checkout latency elevated', severity: 'sev2', service: 'checkout', status: 'investigating', openedAt: Date.now(), timeline: [] }],
++  slos: [{ id: 'slo1', name: 'Checkout availability', service: 'checkout', targetPct: 99.9, windowDays: 30, actualPct: 75, sampleCount: 8, errorCount: 2, errorBudgetPct: 0.1, burnRate: 250, remainingBudgetMinutes: 0, status: 'critical', basis: 'Actual is the success share of 8 stored log line(s) for checkout — a log-derived proxy.' }],
++  metrics: [{ name: 'checkout.latency_p95', points: 6, latest: 670, lastTs: Date.now(), recent: [400, 450, 520, 580, 630, 670].map((value, i) => ({ ts: Date.now() - (6 - i) * 1000, value })) }],
++  recentLogs: [{ ts: Date.now(), level: 'error', service: 'checkout', message: 'payment timeout' }],
++  traces: [{ id: 'trace-1', rootService: 'api-gateway', rootName: 'POST /checkout', totalMs: 670, spanCount: 2, hasError: true, slowestSpan: { service: 'payments', name: 'authorize', durationMs: 500, error: true } }],
++  oncall: { current: { person: 'platform team', startsAt: new Date().toISOString(), endsAt: null }, schedule: [], routes: [], recentPages: [] },
++};
++
++function mockBoard(board: unknown) {
++  lensRunMock.mockImplementation(async (spec?: { action: string }) => {
++    if (spec?.action === 'bench-board') return { data: { ok: true, result: board } };
++    return { data: { ok: true, result: { ok: true } } };
++  });
++}
++
++beforeEach(() => lensRunMock.mockReset());
++afterEach(() => cleanup());
++
++describe('Signal Bench', () => {
++  it('empty board: rooms once, signature, no telemetry invented, never live', async () => {
++    mockBoard(EMPTY);
++    const { container } = render(<SignalBenchBoard room="overview" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No telemetry yet/)).toBeInTheDocument());
++    const nav = screen.getByRole('navigation', { name: 'Observe rooms' });
++    const navButtons = Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim());
++    expect(navButtons).toEqual(['Overview', 'Metrics', 'Logs', 'Traces', 'Alerts', 'SLOs', 'Incidents', 'Synthetics', 'On-call', 'Reports']);
++    expect(container.textContent).toMatch(/a draft threshold fires nothing/);
++    expect(container.textContent).toMatch(/No services yet/);
++    expect(container.textContent).not.toMatch(/checkout|api-gateway|trace-1/);
++    expect(container.textContent).not.toMatch(/\bLIVE\b/);
++    expect(container.textContent).toMatch(/Docs.*counted transfer/);
++    expect(container.textContent).toMatch(/link-only \(not counted\)/);
++    expect(container.textContent).toMatch(/Resolved-alert history is not stored/);
++  });
++
++  it('populated: states agree, waveform threshold, SLO + synthetics reconcile', async () => {
++    mockBoard(POPULATED);
++    const { container } = render(<SignalBenchBoard room="overview" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getAllByText(/Data as of 5m ago/).length).toBeGreaterThan(0));
++    // checkout degraded (not healthy) beside its firing SEV2
++    expect(container.textContent).toMatch(/checkout/);
++    expect(container.textContent).toMatch(/Degraded/);
++    expect(container.textContent).toMatch(/25% errors/);
++    expect(container.textContent).toMatch(/1 firing/);
++    expect(container.textContent).toMatch(/Threshold 500 — confirmed by monitor evaluation/);
++    expect(container.textContent).toMatch(/75% actual/);
++    expect(container.textContent).toMatch(/99\.9% target/);
++    expect(container.textContent).toMatch(/Passing 1 of 3 · 1 failing · 1 pending/);
++    expect(container.textContent).toMatch(/SEV2 Checkout latency elevated/);
++    expect(container.textContent).toMatch(/platform team/);
++    expect(container.textContent).toMatch(/Slowest child span: payments authorize — 500 ms/);
++    const openTrace = screen.getByRole('button', { name: 'Open trace' });
++    expect(openTrace.className).toMatch(/bg-amber-500/);
++  });
++});
+diff --git a/docs/lens-dossiers/observe.md b/docs/lens-dossiers/observe.md
+new file mode 100644
+index 0000000000..36b1aa49b8
+--- /dev/null
++++ b/docs/lens-dossiers/observe.md
+@@ -0,0 +1,114 @@
++# Observe dossier — Signal Bench
++
++## 1. Identity
++Signal Bench, approved Ramaj 2026-12-22 18:18 ET
++(`~/workspace/lens-redesign/observe/APPROVED-LOOK.md`,
++concept `concept-signalbench.webp`). Dark bench, phosphor-green
++traces, sole amber primary. Distinct from AR dark glass/azure and
++History limestone/bronze. Signature: "An alert fires only when a
++monitor evaluation confirms it — a draft threshold fires nothing."
++Freshness: age of the latest ingested point, delayed ingest shown,
++never faked live.
++
++## 2. Substrate classification
++Domain `server/domains/observe.js`, route `/lenses/observe`.
++Wired in rooms: metricIngest/List/Delete/Query, dashboardSave/List/
++Delete, logIngest/logSearch, traceIngest/List/Detail, serviceMap,
++monitorSave/List/Delete/Evaluate, syntheticSave/List/Delete/Run,
++oncallSetup/Status, pageOnCall, acknowledgePage, sloCheck, plus new
++bench-board aggregate, incidentOpen/incidentUpdate (persistent
++incidents), sloSave/sloDelete (persistent SLO definitions),
++incident-to-docs, bench-export/bench-import. Observer
++`compose_report` preserved in the Reports room.
++Superseded/named: artifact calculators serviceLog / incidentTrack /
++alertSummary remain registered for artifact dispatch but are not
++surfaced — rooms use the persistent records and bench-board
++aggregate instead. Old panels (ObservePlatform, ObserveActionPanel,
++ObservabilityRepos, NorthStarFrame, LiveIndicator,
++RealtimeDataPanel) unmounted, not deleted; the external repos
++catalogue stays a link-out. Export provider for metric rows kept.
++
++## 3. Rooms and signature moments
++Overview · Metrics · Logs · Traces · Alerts · SLOs · Incidents ·
++Synthetics · On-call · Reports (Reports preserves the existing
++observer compose feature). Overview: services aggregate with
++search-to-narrow and state in words, stored-points waveform with
++threshold line, latest trace + slowest child span, recent logs,
++right rail alerts/SLOs/incidents/synthetics/on-call, next-step bar
++with sole amber Open trace. Draft monitor evaluated by name returns
++draft and fires nothing — the signature moment, walked end to end.
++
++## 4. Honesty boundaries
++- Services derive from stored logs + trace spans by a stated rule
++  (down ≥50% error logs with 2+ lines, or every span errored with
++  no ok logs; degraded any errors or firing monitor on metric
++  prefix; healthy otherwise). Absence is not health.
++- Alerts fire only on monitor evaluation; unevaluated = no-data,
++  disabled = draft, ghost metric = no-data, never healthy/firing.
++- SLO actual is the success share of stored log lines with sample
++  count, labelled a proxy; no logs = actual unknown, never healthy.
++  sloCheck remaining-budget arithmetic fixed (99.9/99.94/30d ≈ 17
++  budget minutes, not ~the whole window) and its basis states the
++  actual must be measured — the check does not measure it.
++- Synthetics: real HTTP via SSRF-guarded fetch; private/loopback/
++  unverifiable URLs refused at save with plain copy; never-run =
++  pending, uptime unknown; dots and counts from the same records.
++- Paging: webhook routes really POST; DM/email/SMS recorded
++  not-delivered with reason, never "notified". Ack stamps real time.
++- Reports: empirical-report DTU record only; no royalty/earnings
++  claim; compose failure shown plainly.
++- Counts reconcile on stated bases in the footer; resolved-alert
++  history is not stored and no resolved count is shown.
++- Money off; no payments. Per-user isolation pinned.
++
++## 5. Ecosystem
++Docs postmortem counted transfer: incident-to-docs sends a populated
++sheet (severity/service/status, service state at send or
++unknown-not-healthy, timeline, freshness note, provenance with
++incident id and snapshot/dedupe caveat) via existing Docs dispatch,
++deduped by title, verified in the receiving page in the walk.
++Code / Database / Security / Calendar link-only, labelled not
++counted. Export downloads bench config JSON (monitors, synthetics
++history-stripped, dashboards, incidents, SLOs, on-call
++schedule/routes); telemetry and page history excluded by provenance;
++import dedupes by id, never overwrites, imported monitors return
++unevaluated and synthetics pending.
++
++## 6. Held and unsurfaced
++Manifest/Home label/icon and concept binary held for the Home pass
++(no shared files touched; no new font). Resolved-alert history /
++MTTR unsurfaced (no substrate). Dual-axis waveform, inline overview
++waterfall, drag-grid dashboard renderer, synthetic scheduler,
++ack escalation, host/infrastructure telemetry: unbuilt, named in
++critique. Old panel component files deletion owed only after Claude
++confirms nothing else imports them.
++
++## 7. Proof
++Exact-final live walk 29/29, TEST user `bench47709990`, errors=[]:
++empty honest board; metric ingest/query/dashboard; log ingest +
++DSL search facets; trace ingest/waterfall/service map; overview
++state reconciliation (4 = 2 Healthy + 1 Degraded + 1 Down);
++monitor unevaluated→firing 670>500, draft fires nothing, ghost
++no-data; SLO derived 75% critical + ghost unknown + calculator
++~17m; incident open→monitoring→Docs verified/deduped→resolved;
++synthetic refused plainly in this environment (no invented pass);
++on-call DM page not-delivered + ack; Reports composed DTU;
++export content-verified + import deduped; fresh-load true-390 all
++10 rooms overflow 0, mobile screenshot inspected.
++Server relevant suite 47/49, 15 suites — 2 synthetic parity
++failures proven pre-existing at base (public-URL DNS assessment
++under no-egress preload; base run 35/37, same 2). Honesty pins
++12/12. Frontend 6/6 (signalbench 2, lens-states 3, metric-delete
++1). ESLint 0 errors / 1 warning (set-state-in-effect on initial
++load). Full typecheck not claimed.
++Evidence `~/workspace/observe-build/` screenshots 00–14 + concept +
++export, critique, walk/test logs.
++
++## 8. Product Standard classification
++Standalone observability bench for someone who never heard of
++Concord: ingest metrics/logs/traces, monitors that fire only on
++confirmed evaluation, SLOs with stated proxy basis, incidents with
++postmortem handoff, synthetics, on-call paging with honest delivery
++records. Not ready: local held branch only; readiness requires
++later push choice after Home/stack clears, Ramaj merge/deploy, and
++an independent live second walk (desktop + fresh-load 390).
+diff --git a/docs/lens-handoffs/observe-handoff.md b/docs/lens-handoffs/observe-handoff.md
+new file mode 100644
+index 0000000000..d585fcd9eb
+--- /dev/null
++++ b/docs/lens-handoffs/observe-handoff.md
+@@ -0,0 +1,69 @@
++# Handoff — Observe · Signal Bench (`redesign/observe`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Observe
++- GitHub branch: `redesign/observe` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `490b6bce8d2caed71abe2303ea7650adcd590dd7`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/observe/APPROVED-LOOK.md`
++- Concept picture: `concept-signalbench.webp` in `~/workspace/lens-redesign/observe/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/observe-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/observe/page.tsx` (M)
++- `concord-frontend/components/observe/SignalBenchBoard.tsx` (A)
++- `concord-frontend/tests/observe-lens-states.test.tsx` (M)
++- `concord-frontend/tests/observe-signalbench.test.tsx` (A)
++- `docs/lens-dossiers/observe.md` (A)
++- `server/domains/observe.js` (M)
++- `server/tests/observe-signalbench-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/observe-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Observe — Signal Bench (Tier 3) DONE local
++- Branch `local/observe-held-20261224`, head `490b6bce8d2caed71abe2303ea7650adcd590dd7`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR/merge/deploy. Branch-handoff/push work deferred until after the full queue per Ramaj cadence correction 2026-12-24 14:01 ET.
++- 7 files: `server/domains/observe.js` (+bench-board aggregate one count basis, persistent incidentOpen/incidentUpdate, sloSave/sloDelete with log-derived actual proxy, sloCheck remaining-budget fix + basis, monitorEvaluate draft-by-id fires nothing, service derivation stated rule, slowest child span, incident-to-docs dispatch dedupe, bench-export/import telemetry-excluded, synthetic refusal copy plain), `server/tests/observe-signalbench-honesty.test.js` (12 pins), `components/observe/SignalBenchBoard.tsx` (1,431 lines), observe page thin shell (old ObservePlatform/ActionPanel/Repos/NorthStar/LiveIndicator/Realtime panels unmounted not deleted, observer compose preserved in Reports room), `tests/observe-signalbench.test.tsx` (2), updated `tests/observe-lens-states.test.tsx` (3, envelope contract on Reports room), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off (Reports DTU record only, no royalty claim).
++- Approved Signal Bench Ramaj 2026-12-22 18:18 ET. Rooms Overview · Metrics · Logs · Traces · Alerts · SLOs · Incidents · Synthetics · On-call · Reports once; dark bench, phosphor trace, sole amber primary, signature "An alert fires only when a monitor evaluation confirms it — a draft threshold fires nothing", freshness age from latest ingested point never faked live. Concept inventions not reproduced: masthead/OP avatar/environment/us-east-1/build, checkout Healthy beside critical firing + SEV-2 (one derived state: checkout Degraded 25% errors while SEV2 fires, payments Down, search/api-gateway Healthy), synthetic dots contradicting counts (same records), resolved-alert count 12 (no history substrate — firing/ok/no-data/draft reconcile, resolved unsurfaced named), invented services/trace/gateway ids.
++- Depth/honesty: services derive from logs+spans stated rule, absence not health; monitor unevaluated=no-data, disabled=draft evaluated-by-name fires nothing, ghost=no-data; SLO actual log-success proxy with sample count, ghost actual unknown never healthy, calculator budget arithmetic basis stated-actual (99.9/99.94/30d ≈17m); synthetics SSRF-guarded real HTTP, unverifiable/private refused plainly, never-run pending uptime unknown, dots=counts records; paging webhook really POSTs, DM/email/SMS recorded not-delivered with reason never "notified", ack real timestamp; incidents persistent timeline investigating→monitoring→resolved; dashboards saved widget layouts over stored metrics; metric query empty buckets stay empty; log search DSL matched denominator + facets; trace waterfall recorded spans, service map derived; export config-only provenance, import dedupe/never overwrite/imported monitors unevaluated; isolation pinned. Walk-caught fixes: footer count keys blank (servicesHealthy vs server healthy/degraded/down), slowest span named root (now slowest child, pinned), overview selected api-gateway while drawing checkout metric (selection prefers down/degraded, waveform label from metric prefix), notice persisted across rooms (clears on room change), synthetic refusal copy claimed private for unresolvable public URL (now could-not-verify plain, guard unchanged).
++- Ecosystem: Docs counted transfer — incident postmortem populated sheet via existing dispatch, verified receiving page blocks (7), deduped by title second send, provenance incident id + snapshot caveat. Code/Database/Security/Calendar link-only labelled not counted; export/import JSON verified.
++- Proof exact-final populated TEST walk **29/29** `bench47709990`, errors=[] — empty honest rooms once/no invented telemetry → latency points 400→670 + request-rate, query stats min400/avg541.667/max670 empty buckets → dashboard 2 widgets → logs 6 ok+2 error checkout +1 search, DSL search 2 matched facets → trace api-gateway→payments error waterfall slowest child 500ms, service map edges → overview 4=2 Healthy+1 Degraded+1 Down freshness/waveform/latest trace → monitor unevaluated no-data → evaluate firing 670>500 → draft toggle+evaluate fires nothing firing still 1 → ghost no-data, counts 3=1+0+1+1 → overview firing agrees Degraded, threshold line, sole amber Open trace rgb(245,158,11) → SLO 75% actual Critical burn250 sample8 basis, ghost unknown, calculator ~17m → incident SEV2 monitoring timeline → Docs send+dedupe+receiving verified → resolved 0 open/1 resolved → synthetic example.com refused plainly in this environment, no invented pass (saved-check history pinned server-side) → on-call slot + DM route, page 0 delivered not-delivered reason, ack stamped → Reports composed DTU, no royalty promise → export content-verified (3 monitors/1 incident/2 SLOs/1 dashboard, telemetry excluded provenance) → import deduped → final overview aggregate → fresh-load true-390 new context all 10 rooms overflow 0, desktop+mobile screenshots inspected → zero page errors.
++- Tests: server **47/49**, 15 suites — 2 synthetic parity failures proven pre-existing at base (base 35/37 same 2; public-URL DNS assessment under no-egress preload); honesty pins 12/12; frontend **6/6** (signalbench 2 + lens-states 3 + metric-delete 1 old-panel); ESLint touched 0 errors/1 warning (set-state-in-effect load); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; waveform single selectable metric stored-points polyline not dual-axis, no p95 computed; waterfall in Traces room not inline overview, recent logs below fold; service state derivation not agent health, no host/infra telemetry; SLO proxy not traffic measurement; synthetics on-demand no scheduler claimed; no ack escalation; dashboard drag-grid renderer unmounted; resolved-alert history/MTTR no substrate; artifact calculators serviceLog/incidentTrack/alertSummary superseded named; old panel files deletion owed after import check. Evidence `~/workspace/observe-build/` screenshots 00 side-by-side + 01–14 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, pins-first/server/server-base/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **36 of 50 done, 14 remaining**. Next: **Telecom** after quality checkpoint 7.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Observe: Signal Bench (held redesign, money off)`
++
++Body outline:
++- One app: Observe redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/observe.js b/server/domains/observe.js
+index 5a22ab9889..3b80f28dd7 100644
+--- a/server/domains/observe.js
++++ b/server/domains/observe.js
+@@ -36,6 +36,8 @@ export default function registerObserveActions(registerLensAction) {
+     if (!(s.monitors instanceof Map)) s.monitors = new Map();    // userId -> Array<monitor>
+     if (!(s.synthetics instanceof Map)) s.synthetics = new Map();// userId -> Array<syntheticCheck>
+     if (!(s.oncall instanceof Map)) s.oncall = new Map();        // userId -> { schedule, routes, pages }
++    if (!(s.incidents instanceof Map)) s.incidents = new Map();  // userId -> Array<incident>
++    if (!(s.slos instanceof Map)) s.slos = new Map();            // userId -> Array<slo>
+     return s;
+   }
+   function save() {
+@@ -157,7 +159,15 @@ export default function registerObserveActions(registerLensAction) {
+         errorBudgetPct: Math.round(errorBudgetPct * 1000) / 1000,
+         burnRate: Math.round(burnRate * 100) / 100,
+         status,
+-        remainingBudgetMinutes: Math.max(0, Math.round((target - (100 - actual)) / 100 * windowDays * 24 * 60)),
++        // Remaining = (budget − consumed) as a share of the window:
++        // budget 100−target, consumed 100−actual. (The old formula
++        // returned ~the whole window, which read as budget that did
++        // not exist.)
++        remainingBudgetMinutes: Math.max(0, Math.round(
++          ((100 - target) - (100 - actual)) / 100 * windowDays * 24 * 60)),
++        basis: `Error budget is ${Math.round(errorBudgetPct * 1000) / 1000}% of the ${windowDays}-day window; ` +
++          `burn rate is consumed budget over allowed budget. Actual must come from measured ` +
++          `success over the window — this check does not measure it for you.`,
+       },
+     };
+   });
+@@ -636,6 +646,14 @@ export default function registerObserveActions(registerLensAction) {
+       const target = params.id ? list.filter((m) => m.id === params.id) : list.filter((m) => m.enabled);
+       const evaluations = [];
+       for (const mon of target) {
++        if (!mon.enabled) {
++          // A draft threshold fires nothing — evaluating a disabled
++          // monitor by id reports draft and changes no state.
++          evaluations.push({ id: mon.id, name: mon.name, state: "draft", value: null,
++            breached: false, reason: "draft monitor (disabled) — fires nothing until enabled",
++            severity: mon.severity });
++          continue;
++        }
+         const series = userMetrics.get(mon.metric) || [];
+         const cutoff = Date.now() - mon.windowMinutes * 60 * 1000;
+         const vals = series.filter((p) => p.ts >= cutoff).map((p) => p.value);
+@@ -696,7 +714,7 @@ export default function registerObserveActions(registerLensAction) {
+       // INC-76: reject private/link-local/loopback/metadata hosts at save.
+       // Unresolvable names are kept (the run path still fails closed).
+       const assessed = await assessPublicUrl(url);
+-      if (!assessed.ok) return { ok: false, error: PUBLIC_URL_BLOCKED };
++      if (!assessed.ok) return { ok: false, error: "check refused — the URL could not be verified as a public address (private, loopback, or unresolvable in this environment); nothing was saved" };
+       let chk = params.id ? list.find((c) => c.id === params.id) : null;
+       const reqMethod = String(params.method || "GET").toUpperCase();
+       const fields = {
+@@ -954,4 +972,399 @@ export default function registerObserveActions(registerLensAction) {
+       return { ok: true, result: { page } };
+     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+   });
++  // ── Signal Bench: incidents, SLOs, board aggregate, docs, export ───────
++  const BENCH_BASIS =
++    "An alert fires only when a monitor evaluation confirms it — a draft threshold fires nothing. " +
++    "Freshness is the latest ingested point, shown with its age; delayed ingest is labelled, never faked live. " +
++    "Service state derives from stored logs and trace spans by the stated rule; counts reconcile: " +
++    "services = healthy + degraded + down, monitors = firing + ok + no-data + draft, " +
++    "synthetics = passing + failing + pending.";
++  const SERVICE_STATE_BASIS =
++    "Down: at least half of a service's stored log lines are errors (2+ lines), or every recorded " +
++    "trace span for it errored with no ok log lines. Degraded: any error log lines, any errored " +
++    "spans, or a firing monitor on its metric prefix. Healthy: telemetry present and none of the above. " +
++    "A service with no telemetry does not appear — absence is not health.";
++
++  function deriveServices(s, uid, monitors) {
++    const logs = s.logs.get(uid) || [];
++    const traces = s.traces.get(uid) || [];
++    const byService = new Map();
++    const ensure = (name) => {
++      if (!byService.has(name)) byService.set(name, {
++        service: name, logCount: 0, errorCount: 0, traceCalls: 0, traceErrors: 0,
++        traceMs: 0, lastSeen: null,
++      });
++      return byService.get(name);
++    };
++    for (const l of logs) {
++      const row = ensure(l.service || "unknown");
++      row.logCount++;
++      if (l.level === "error") row.errorCount++;
++      row.lastSeen = Math.max(row.lastSeen || 0, l.ts || 0) || null;
++    }
++    for (const t of traces) {
++      for (const sp of t.spans || []) {
++        const row = ensure(sp.service || "unknown");
++        row.traceCalls++;
++        if (sp.error) row.traceErrors++;
++        row.traceMs += sp.durationMs || 0;
++        row.lastSeen = Math.max(row.lastSeen || 0, t.ts || 0) || null;
++      }
++    }
++    const firingPrefixes = monitors
++      .filter((m) => m.enabled && m.state === "alert")
++      .map((m) => String(m.metric || "").split(".")[0]);
++    return [...byService.values()].map((row) => {
++      const errorRatePct = row.logCount
++        ? Math.round((row.errorCount / row.logCount) * 10000) / 100 : null;
++      let state = "healthy";
++      if ((row.logCount >= 2 && errorRatePct >= 50)
++        || (row.traceCalls > 0 && row.traceErrors === row.traceCalls && row.logCount - row.errorCount === 0)) {
++        state = "down";
++      } else if (row.errorCount > 0 || row.traceErrors > 0 || firingPrefixes.includes(row.service)) {
++        state = "degraded";
++      }
++      return {
++        service: row.service, state,
++        logCount: row.logCount, errorCount: row.errorCount, errorRatePct,
++        traceCalls: row.traceCalls, traceErrors: row.traceErrors,
++        avgSpanMs: row.traceCalls ? Math.round(row.traceMs / row.traceCalls) : null,
++        lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
++      };
++    }).sort((a, b) => a.service.localeCompare(b.service));
++  }
++
++  function sloView(s, uid, slo) {
++    const logs = (s.logs.get(uid) || []).filter((l) => l.service === slo.service);
++    const sampleCount = logs.length;
++    const errors = logs.filter((l) => l.level === "error").length;
++    const actualPct = sampleCount
++      ? Math.round(((sampleCount - errors) / sampleCount) * 10000) / 100 : null;
++    const errorBudgetPct = Math.round((100 - slo.targetPct) * 1000) / 1000;
++    let burnRate = null, status = "no_data", remainingBudgetMinutes = null;
++    if (actualPct != null) {
++      burnRate = errorBudgetPct > 0
++        ? Math.round(((100 - actualPct) / errorBudgetPct) * 100) / 100 : null;
++      status = actualPct >= slo.targetPct ? "healthy"
++        : burnRate > 2 ? "critical" : burnRate > 1 ? "burning" : "watch";
++      remainingBudgetMinutes = Math.max(0, Math.round(
++        ((100 - slo.targetPct) - (100 - actualPct)) / 100 * slo.windowDays * 24 * 60));
++    }
++    return {
++      ...slo, actualPct, sampleCount, errorCount: errors,
++      errorBudgetPct, burnRate, status, remainingBudgetMinutes,
++      basis: sampleCount
++        ? `Actual is success share of ${sampleCount} stored log lines for ${slo.service} ` +
++          `(${errors} error) — a log-derived proxy over stored lines, not a ${slo.windowDays}-day ` +
++          `traffic measurement. Error budget ${errorBudgetPct}% of the window.`
++        : `No stored log lines for ${slo.service} — actual unknown, never shown as healthy.`,
++    };
++  }
++
++  /** incidentOpen — persistent incident record (incidentTrack stays legacy artifact shape). */
++  registerLensAction("observe", "incidentOpen", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const title = clean(params.title, 200);
++      if (!title) return { ok: false, error: "title required" };
++      const incident = {
++        id: oId("inc"), title,
++        severity: ["sev1", "sev2", "sev3", "sev4"].includes(params.severity) ? params.severity : "sev3",
++        service: clean(params.service || "unknown", 60),
++        status: "investigating",
++        openedAt: oNow(), resolvedAt: null,
++        timeline: [{ at: oNow(), event: "opened", note: clean(params.note || "", 400) }],
++      };
++      listFor(s.incidents, actor(ctx)).push(incident);
++      save();
++      return { ok: true, result: { incident } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** incidentUpdate — status transitions with timeline; resolved stamps resolvedAt. */
++  registerLensAction("observe", "incidentUpdate", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const list = s.incidents.get(actor(ctx)) || [];
++      const incident = list.find((i) => i.id === params.id);
++      if (!incident) return { ok: false, error: "incident not found" };
++      if (params.status != null
++        && !["investigating", "monitoring", "resolved"].includes(params.status)) {
++        return { ok: false, error: "status must be investigating, monitoring, or resolved" };
++      }
++      if (params.status) {
++        incident.status = params.status;
++        incident.resolvedAt = params.status === "resolved" ? oNow() : null;
++      }
++      incident.timeline.push({
++        at: oNow(), event: params.status || "note", note: clean(params.note || "", 400),
++      });
++      save();
++      return { ok: true, result: { incident } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** sloSave — persistent SLO definition; actual derives on the board. */
++  registerLensAction("observe", "sloSave", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const name = clean(params.name, 120);
++      const service = clean(params.service, 60);
++      if (!name || !service) return { ok: false, error: "name and service required" };
++      const targetPct = Number(params.targetPct);
++      if (!Number.isFinite(targetPct) || targetPct <= 0 || targetPct >= 100) {
++        return { ok: false, error: "targetPct must be between 0 and 100 (exclusive)" };
++      }
++      const list = listFor(s.slos, actor(ctx));
++      let slo = params.id ? list.find((x) => x.id === params.id) : null;
++      const fields = {
++        name, service, targetPct,
++        windowDays: Math.max(1, Math.min(365, num(params.windowDays, 30))),
++      };
++      if (slo) { Object.assign(slo, fields); slo.updatedAt = oNow(); }
++      else {
++        slo = { id: oId("slo"), ...fields, createdAt: oNow(), updatedAt: oNow() };
++        list.push(slo);
++      }
++      save();
++      return { ok: true, result: { slo } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  registerLensAction("observe", "sloDelete", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const list = s.slos.get(actor(ctx)) || [];
++      const idx = list.findIndex((x) => x.id === params.id);
++      if (idx < 0) return { ok: false, error: "slo not found" };
++      list.splice(idx, 1);
++      save();
++      return { ok: true, result: { deleted: params.id, total: list.length } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** bench-board — one aggregate/count/freshness basis for the Signal Bench. */
++  registerLensAction("observe", "bench-board", (ctx) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const uid = actor(ctx);
++      const monitors = s.monitors.get(uid) || [];
++      const synthetics = s.synthetics.get(uid) || [];
++      const incidents = [...(s.incidents.get(uid) || [])]
++        .sort((a, b) => (b.openedAt > a.openedAt ? 1 : -1));
++      const services = deriveServices(s, uid, monitors);
++      const userMetrics = s.metrics.get(uid) || new Map();
++      const metrics = [...userMetrics.entries()].map(([name, series]) => ({
++        name, points: series.length,
++        latest: series.length ? series[series.length - 1].value : null,
++        lastTs: series.length ? series[series.length - 1].ts : null,
++        recent: series.slice(-60).map((p) => ({ ts: p.ts, value: p.value })),
++      })).sort((a, b) => a.name.localeCompare(b.name));
++      const logs = [...(s.logs.get(uid) || [])].sort((a, b) => b.ts - a.ts);
++      const traces = [...(s.traces.get(uid) || [])].sort((a, b) => b.ts - a.ts);
++      const oncall = s.oncall.get(uid) || { schedule: [], routes: [], pages: [] };
++      const now = Date.now();
++      const current = (oncall.schedule || []).find((sl) => {
++        const start = Date.parse(sl.startsAt) || 0;
++        const end = sl.endsAt ? (Date.parse(sl.endsAt) || Infinity) : Infinity;
++        return now >= start && now <= end;
++      }) || null;
++      let dataAsOfMs = null;
++      const consider = (ts) => { if (ts) dataAsOfMs = Math.max(dataAsOfMs || 0, ts); };
++      for (const m of metrics) consider(m.lastTs);
++      if (logs.length) consider(logs[0].ts);
++      if (traces.length) consider(traces[0].ts);
++      for (const c of synthetics) if (c.lastRun) consider(Date.parse(c.lastRun));
++      const ageSeconds = dataAsOfMs ? Math.max(0, Math.round((now - dataAsOfMs) / 1000)) : null;
++      const freshness = {
++        dataAsOf: dataAsOfMs ? new Date(dataAsOfMs).toISOString() : null,
++        ageSeconds,
++        label: !dataAsOfMs
++          ? "No telemetry yet — ingest metrics, logs, or traces; nothing is shown as live."
++          : ageSeconds > 120
++            ? `Data as of ${Math.round(ageSeconds / 60)} min ago — delayed ingest shown, never faked live.`
++            : `Data as of ${ageSeconds}s ago — latest ingested point, not a live stream.`,
++      };
++      const monitorState = (m) => !m.enabled ? "draft"
++        : m.state === "alert" ? "firing"
++        : (m.state === "no_data" || !m.lastEval) ? "no_data" : "ok";
++      const counts = {
++        services: services.length,
++        healthy: services.filter((x) => x.state === "healthy").length,
++        degraded: services.filter((x) => x.state === "degraded").length,
++        down: services.filter((x) => x.state === "down").length,
++        monitors: monitors.length,
++        alertsFiring: monitors.filter((m) => monitorState(m) === "firing").length,
++        monitorsOk: monitors.filter((m) => monitorState(m) === "ok").length,
++        monitorsNoData: monitors.filter((m) => monitorState(m) === "no_data").length,
++        monitorsDraft: monitors.filter((m) => monitorState(m) === "draft").length,
++        synthetics: synthetics.length,
++        syntheticsPassing: synthetics.filter((c) => c.status === "up").length,
++        syntheticsFailing: synthetics.filter((c) => c.status === "down").length,
++        syntheticsPending: synthetics.filter((c) => c.status !== "up" && c.status !== "down").length,
++        incidentsOpen: incidents.filter((i) => i.status !== "resolved").length,
++        incidentsResolved: incidents.filter((i) => i.status === "resolved").length,
++        metrics: metrics.length,
++        metricPoints: metrics.reduce((n, m) => n + m.points, 0),
++        logs: logs.length,
++        logErrors: logs.filter((l) => l.level === "error").length,
++        traces: traces.length,
++        dashboards: (s.dashboards.get(uid) || []).length,
++        pagesUnacked: (oncall.pages || []).filter((p) => !p.ackedBy).length,
++      };
++      return { ok: true, result: {
++        basis: BENCH_BASIS, serviceStateBasis: SERVICE_STATE_BASIS,
++        freshness, counts, services,
++        monitors: monitors.map((m) => ({ ...m, benchState: monitorState(m) })),
++        synthetics, incidents,
++        slos: (s.slos.get(uid) || []).map((slo) => sloView(s, uid, slo)),
++        metrics,
++        dashboards: s.dashboards.get(uid) || [],
++        recentLogs: logs.slice(0, 50),
++        traces: traces.slice(0, 50).map((t) => ({
++          id: t.id, rootService: t.rootService, rootName: t.rootName,
++          spanCount: t.spanCount, totalMs: t.totalMs, hasError: t.hasError, ts: t.ts,
++          // Slowest child span: the root span's duration is the trace total,
++          // naming it "slowest" tells the operator nothing.
++          slowestSpan: (() => {
++            const spans = t.spans || [];
++            const children = spans.filter((sp) => sp.parentId);
++            const pool = children.length ? children : spans;
++            return [...pool].sort((a, b) => b.durationMs - a.durationMs)[0] || null;
++          })(),
++        })),
++        oncall: {
++          current, schedule: oncall.schedule || [], routes: oncall.routes || [],
++          recentPages: [...(oncall.pages || [])].slice(-20).reverse(),
++        },
++      } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** incident-to-docs — postmortem spec sheet via existing Docs dispatch, deduped by title. */
++  registerLensAction("observe", "incident-to-docs", async (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const uid = actor(ctx);
++      const incident = (s.incidents.get(uid) || []).find((i) => i.id === params.id);
++      if (!incident) return { ok: false, error: "incident not found" };
++      const registry = globalThis.__concordLensActions;
++      const pageList = registry && registry.get("docs.page-list");
++      const pageCreate = registry && registry.get("docs.page-create");
++      const blockAdd = registry && registry.get("docs.block-add");
++      if (!pageList || !pageCreate || !blockAdd) {
++        return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++      }
++      const title = `Incident — ${incident.title}`;
++      const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++      const existing = listed && listed.ok
++        ? (listed.result.pages || []).find((pg) => pg.title.toLowerCase() === title.toLowerCase())
++        : null;
++      if (existing) {
++        return { ok: true, result: { deduped: true, pageId: existing.id, title,
++          note: "Already in Docs — second send created nothing." } };
++      }
++      const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title, icon: "🚨" });
++      if (!created || !created.ok) {
++        return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++      }
++      const pageId = created.result.page.id;
++      const services = deriveServices(s, uid, s.monitors.get(uid) || []);
++      const svc = services.find((x) => x.service === incident.service);
++      const lines = [
++        `Postmortem sheet sent from Observe Signal Bench. ${incident.severity.toUpperCase()} · ${incident.service} · status ${incident.status} · opened ${incident.openedAt}${incident.resolvedAt ? ` · resolved ${incident.resolvedAt}` : ""}.`,
++        svc
++          ? `Service state at send: ${svc.state} — ${svc.errorCount} error of ${svc.logCount} stored log lines (${svc.errorRatePct ?? "no"}% errors), ${svc.traceErrors} errored of ${svc.traceCalls} trace spans.`
++          : `No stored telemetry for ${incident.service} at send time — state unknown, not healthy.`,
++        "Timeline:",
++        ...incident.timeline.map((t) => `- ${t.at} · ${t.event}${t.note ? ` · ${t.note}` : ""}`),
++        "Freshness note: telemetry ages are shown on the bench; delayed ingest is labelled, never faked live.",
++        `Provenance: Observe incident id ${incident.id}. Original stays in Observe; this page is a snapshot — re-send after resolving is deduped by title, so update the page by hand or rename it.`,
++      ];
++      for (const text of lines) {
++        await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++      }
++      return { ok: true, result: { deduped: false, pageId, title,
++        note: "Incident postmortem sent to Docs with provenance." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** bench-export — config records; telemetry excluded. */
++  registerLensAction("observe", "bench-export", (ctx) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const uid = actor(ctx);
++      const oncall = s.oncall.get(uid) || { schedule: [], routes: [], pages: [] };
++      return { ok: true, result: {
++        kind: "concord-observe-signal-bench", version: 1,
++        exportedAt: new Date().toISOString(),
++        provenance: "Monitors, synthetic checks, dashboards, incidents, SLO definitions, and on-call " +
++          "schedule/routes from Observe Signal Bench. Telemetry (metric points, log lines, traces) and " +
++          "page history are not exported — re-ingest telemetry at the destination; imported monitors " +
++          "return unevaluated and fire nothing until an evaluation confirms.",
++        records: {
++          monitors: s.monitors.get(uid) || [],
++          synthetics: (s.synthetics.get(uid) || []).map(({ history, ...rest }) => rest),
++          dashboards: s.dashboards.get(uid) || [],
++          incidents: s.incidents.get(uid) || [],
++          slos: s.slos.get(uid) || [],
++          oncall: { schedule: oncall.schedule || [], routes: oncall.routes || [] },
++        },
++      } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
++  /** bench-import — dedupe by record id, never overwrite. */
++  registerLensAction("observe", "bench-import", (ctx, _artifact, params = {}) => {
++    try {
++      const s = getObserveState();
++      if (!s) return { ok: false, error: "state unavailable" };
++      const data = params.data || {};
++      if (data.kind !== "concord-observe-signal-bench" || !data.records) {
++        return { ok: false, error: "not a concord-observe-signal-bench export" };
++      }
++      const uid = actor(ctx);
++      let added = 0, deduped = 0;
++      const skipped = [];
++      const mergeList = (map, rows, label, prepare) => {
++        const list = listFor(map, uid);
++        for (const row of (Array.isArray(rows) ? rows : [])) {
++          if (!row || !row.id) { skipped.push(`${label} missing id`); continue; }
++          if (list.some((x) => x.id === row.id)) { deduped++; continue; }
++          list.push(prepare ? prepare(row) : row);
++          added++;
++        }
++      };
++      mergeList(s.monitors, data.records.monitors, "monitor",
++        (m) => ({ ...m, state: "ok", lastEval: null, lastValue: null }));
++      mergeList(s.synthetics, data.records.synthetics, "synthetic",
++        (c) => ({ ...c, status: "pending", lastRun: null, uptimePct: null, history: [] }));
++      mergeList(s.dashboards, data.records.dashboards, "dashboard");
++      mergeList(s.incidents, data.records.incidents, "incident");
++      mergeList(s.slos, data.records.slos, "slo");
++      const incomingOncall = data.records.oncall || {};
++      const cur = s.oncall.get(uid);
++      if ((incomingOncall.schedule || []).length || (incomingOncall.routes || []).length) {
++        if (!cur || (!(cur.schedule || []).length && !(cur.routes || []).length)) {
++          s.oncall.set(uid, {
++            schedule: incomingOncall.schedule || [], routes: incomingOncall.routes || [],
++            pages: (cur && cur.pages) || [],
++          });
++          added++;
++        } else deduped++;
++      }
++      save();
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} record(s); ${deduped} already present (deduped), nothing overwritten.`
++          : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
++  });
++
+ }
+diff --git a/server/tests/observe-signalbench-honesty.test.js b/server/tests/observe-signalbench-honesty.test.js
+new file mode 100644
+index 0000000000..7a58ad6dcc
+--- /dev/null
++++ b/server/tests/observe-signalbench-honesty.test.js
+@@ -0,0 +1,273 @@
++// Pins-first honesty for Observe Signal Bench.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerObserveActions from "../domains/observe.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`observe.${name}`);
++  if (!fn) throw new Error(`observe.${name} not registered`);
++  return fn(ctx, { id: null, data, meta: {} }, params);
++}
++before(() => { registerObserveActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function seedTelemetry(ctx = A) {
++  const now = Date.now();
++  const points = [];
++  for (let i = 0; i < 10; i++) {
++    points.push({ metric: "checkout.latency_p95", value: 400 + i * 30, ts: now - (10 - i) * 60000, tags: { service: "checkout" } });
++    points.push({ metric: "checkout.request_rate", value: 900 + i, ts: now - (10 - i) * 60000, tags: { service: "checkout" } });
++  }
++  assert.equal(call("metricIngest", ctx, { points }).ok, true);
++  const logs = [];
++  for (let i = 0; i < 8; i++) logs.push({ level: "info", service: "checkout", message: `TEST ok ${i}`, ts: now - i * 60000 });
++  logs.push({ level: "error", service: "checkout", message: "TEST payment timeout", ts: now - 30000 });
++  logs.push({ level: "error", service: "checkout", message: "TEST payment retry failed", ts: now - 20000 });
++  for (let i = 0; i < 4; i++) logs.push({ level: "info", service: "search", message: `TEST search ok ${i}`, ts: now - i * 60000 });
++  assert.equal(call("logIngest", ctx, { entries: logs }).ok, true);
++  const trace = call("traceIngest", ctx, { traceId: "trace_test_1", spans: [
++    { id: "s1", service: "api-gateway", name: "POST /checkout", startMs: 0, durationMs: 1420 },
++    { id: "s2", parentId: "s1", service: "checkout", name: "handler", startMs: 20, durationMs: 1380 },
++    { id: "s3", parentId: "s2", service: "payments", name: "authorize", startMs: 200, durationMs: 842, error: true },
++    { id: "s4", parentId: "s2", service: "postgres", name: "INSERT orders", startMs: 1100, durationMs: 112 },
++  ] });
++  assert.equal(trace.ok, true, JSON.stringify(trace));
++  return now;
++}
++
++describe("observe signal bench honesty", () => {
++  it("empty board reconciles, freshness says no data, nothing faked live", () => {
++    const r = call("bench-board", A);
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const b = r.result;
++    assert.equal(b.counts.services, 0);
++    assert.equal(b.counts.healthy + b.counts.degraded + b.counts.down, 0);
++    assert.equal(b.freshness.dataAsOf, null);
++    assert.match(b.freshness.label, /No telemetry yet/);
++    assert.match(b.basis, /alert fires only when a monitor evaluation confirms/);
++    assert.match(b.basis, /draft threshold fires nothing/);
++    assert.match(b.basis, /never faked live/);
++  });
++
++  it("services derive from logs/traces with stated state rule, counts reconcile", () => {
++    seedTelemetry();
++    const b = call("bench-board", A).result;
++    const names = b.services.map((s) => s.service).sort();
++    assert.deepEqual(names, ["api-gateway", "checkout", "payments", "postgres", "search"]);
++    assert.equal(b.counts.services, 5);
++    assert.equal(b.counts.healthy + b.counts.degraded + b.counts.down, 5);
++    const checkout = b.services.find((s) => s.service === "checkout");
++    assert.equal(checkout.logCount, 10);
++    assert.equal(checkout.errorCount, 2);
++    assert.equal(checkout.errorRatePct, 20);
++    assert.equal(checkout.state, "degraded", "errors present but under half: degraded, not healthy");
++    const search = b.services.find((s) => s.service === "search");
++    assert.equal(search.state, "healthy");
++    assert.match(b.serviceStateBasis, /Degraded:/);
++    assert.equal(b.traces[0].slowestSpan.service, "checkout",
++      "slowest child span, not the root span whose duration is the trace total");
++    assert.ok(b.freshness.dataAsOf);
++    assert.ok(b.freshness.ageSeconds >= 0);
++  });
++
++  it("monitor evaluation confirms alert; draft (disabled) fires nothing", () => {
++    seedTelemetry();
++    const mon = call("monitorSave", A, {
++      name: "TEST checkout latency p95 high", metric: "checkout.latency_p95",
++      op: ">", agg: "max", threshold: 500, windowMinutes: 60, severity: "sev2",
++    }).result.monitor;
++    let b = call("bench-board", A).result;
++    assert.equal(b.counts.alertsFiring, 0, "unevaluated monitor is not firing");
++    const ev = call("monitorEvaluate", A, { id: mon.id });
++    assert.equal(ev.ok, true);
++    assert.equal(ev.result.alerting, 1);
++    assert.equal(ev.result.evaluations[0].value, 670);
++    b = call("bench-board", A).result;
++    assert.equal(b.counts.alertsFiring, 1);
++    assert.equal(b.monitors[0].state, "alert");
++    // Draft: disable, re-evaluate by id — must not fire or change state to alert.
++    call("monitorSave", A, { id: mon.id, name: mon.name, metric: mon.metric, op: ">", agg: "max",
++      threshold: 500, windowMinutes: 60, severity: "sev2", enabled: false });
++    const ev2 = call("monitorEvaluate", A, { id: mon.id });
++    assert.equal(ev2.result.alerting, 0);
++    assert.equal(ev2.result.evaluations[0].state, "draft");
++    assert.match(ev2.result.evaluations[0].reason, /draft|disabled/);
++    b = call("bench-board", A).result;
++    assert.equal(b.counts.alertsFiring, 0);
++    assert.equal(b.counts.monitorsDraft, 1);
++    assert.equal(b.counts.monitors, b.counts.alertsFiring + b.counts.monitorsOk
++      + b.counts.monitorsNoData + b.counts.monitorsDraft);
++  });
++
++  it("monitor with no data is no_data, never healthy or firing", () => {
++    const mon = call("monitorSave", A, { name: "TEST ghost", metric: "ghost.metric",
++      op: ">", threshold: 1, windowMinutes: 15 }).result.monitor;
++    const ev = call("monitorEvaluate", A, { id: mon.id });
++    assert.equal(ev.result.evaluations[0].state, "no_data");
++    assert.equal(ev.result.evaluations[0].value, null);
++    assert.equal(ev.result.alerting, 0);
++  });
++
++  it("sloCheck remaining budget is budget minus consumed, basis stated", () => {
++    const r = call("sloCheck", A, { targetPct: 99.9, actualPct: 99.94, windowDays: 30 });
++    assert.equal(r.ok, true);
++    // budget 0.1% of 43200m = 43.2m; consumed 0.06% = 25.92m; remaining ~17m
++    assert.ok(r.result.remainingBudgetMinutes >= 16 && r.result.remainingBudgetMinutes <= 18,
++      `remaining ${r.result.remainingBudgetMinutes}`);
++    assert.equal(r.result.status, "healthy");
++    assert.match(r.result.basis, /Error budget/);
++    const bad = call("sloCheck", A, { targetPct: 99.9, actualPct: 99.5, windowDays: 30 });
++    assert.equal(bad.result.remainingBudgetMinutes, 0);
++    assert.equal(bad.result.status, "critical");
++  });
++
++  it("persistent SLO actual derives from service logs; no logs means no actual", () => {
++    seedTelemetry();
++    const slo = call("sloSave", A, { name: "TEST checkout availability", service: "checkout",
++      targetPct: 99.9, windowDays: 30 });
++    assert.equal(slo.ok, true, JSON.stringify(slo));
++    const b = call("bench-board", A).result;
++    assert.equal(b.slos.length, 1);
++    // 8 ok of 10 logs = 80% success in window
++    assert.equal(b.slos[0].actualPct, 80);
++    assert.equal(b.slos[0].sampleCount, 10);
++    assert.equal(b.slos[0].status, "critical");
++    assert.match(b.slos[0].basis, /log lines/);
++    const ghost = call("sloSave", A, { name: "TEST ghost slo", service: "ghost",
++      targetPct: 99, windowDays: 7 }).result.slo;
++    const b2 = call("bench-board", A).result;
++    const g = b2.slos.find((x) => x.id === ghost.id);
++    assert.equal(g.actualPct, null);
++    assert.equal(g.status, "no_data");
++  });
++
++  it("persistent incidents open/update/resolve with timeline, counts reconcile", () => {
++    const inc = call("incidentOpen", A, { title: "TEST checkout latency elevated",
++      severity: "sev2", service: "checkout" });
++    assert.equal(inc.ok, true, JSON.stringify(inc));
++    const id = inc.result.incident.id;
++    assert.equal(inc.result.incident.status, "investigating");
++    const upd = call("incidentUpdate", A, { id, status: "monitoring", note: "TEST watching p95" });
++    assert.equal(upd.ok, true);
++    assert.equal(upd.result.incident.timeline.length, 2);
++    let b = call("bench-board", A).result;
++    assert.equal(b.counts.incidentsOpen, 1);
++    assert.equal(b.counts.incidentsResolved, 0);
++    const res = call("incidentUpdate", A, { id, status: "resolved", note: "TEST p95 back under threshold" });
++    assert.equal(res.result.incident.status, "resolved");
++    assert.ok(res.result.incident.resolvedAt);
++    b = call("bench-board", A).result;
++    assert.equal(b.counts.incidentsOpen, 0);
++    assert.equal(b.counts.incidentsResolved, 1);
++    const bad = call("incidentUpdate", A, { id, status: "whatever" });
++    assert.equal(bad.ok, false);
++  });
++
++  it("synthetics counts reconcile passing/failing/pending from run history", async () => {
++    // Seed the record directly: syntheticSave's public-URL DNS assessment
++    // fails closed under the no-egress test preload (same 2 failures at
++    // base in observe-domain-parity). This pin tests board derivation.
++    call("bench-board", A); // initialise state buckets
++    globalThis._concordSTATE.observeLens.synthetics.set("user_a", [{
++      id: "syn_test", name: "TEST example check", url: "https://example.com",
++      method: "GET", intervalMinutes: 5, expectStatus: 200, expectSubstring: "",
++      timeoutMs: 10000, enabled: true, status: "pending", lastRun: null,
++      uptimePct: null, history: [],
++    }]);
++    let b = call("bench-board", A).result;
++    assert.equal(b.counts.synthetics, 1);
++    assert.equal(b.counts.syntheticsPending, 1);
++    assert.equal(b.counts.syntheticsPassing + b.counts.syntheticsFailing
++      + b.counts.syntheticsPending, b.counts.synthetics);
++    assert.equal(b.synthetics[0].uptimePct, null, "never run: uptime unknown, not 100%");
++  });
++
++  it("on-call page records delivery honestly; ack stamps the page", async () => {
++    call("oncallSetup", A, {
++      schedule: [{ person: "TEST platform team", startsAt: new Date(Date.now() - 3600e3).toISOString(),
++        endsAt: new Date(Date.now() + 3600e3).toISOString() }],
++      routes: [{ name: "TEST dm route", channel: "dm", target: "platform-team", minSeverity: "sev3" }],
++    });
++    const page = await call("pageOnCall", A, { severity: "sev2", summary: "TEST checkout latency" });
++    assert.equal(page.ok, true, JSON.stringify(page));
++    assert.equal(page.result.routesDelivered, 0, "dm has no sender: recorded, not delivered");
++    assert.match(page.result.page.routesFired[0].reason, /not connected/);
++    const ack = call("acknowledgePage", A, { id: page.result.page.id, ackedBy: "TEST platform team" });
++    assert.equal(ack.ok, true);
++    assert.ok(ack.result.page.ackedAt);
++    const b = call("bench-board", A).result;
++    assert.equal(b.oncall.current.person, "TEST platform team");
++    assert.equal(b.counts.pagesUnacked, 0);
++  });
++
++  it("incident-to-docs transfers postmortem with provenance and dedupes", async () => {
++    seedTelemetry();
++    const inc = call("incidentOpen", A, { title: "TEST checkout latency elevated",
++      severity: "sev2", service: "checkout" }).result.incident;
++    const pages = [];
++    globalThis.__concordLensActions.set("docs.page-list", () => ({ ok: true, result: { pages, count: pages.length } }));
++    globalThis.__concordLensActions.set("docs.page-create", (ctx, _a, params) => {
++      if (pages.some((p) => p.title.toLowerCase() === params.title.toLowerCase())) {
++        return { ok: false, error: "already exists" };
++      }
++      const page = { id: "pg1", title: params.title, blocks: [] };
++      pages.push(page);
++      return { ok: true, result: { page } };
++    });
++    globalThis.__concordLensActions.set("docs.block-add", (ctx, _a, params) => {
++      const page = pages.find((p) => p.id === params.pageId);
++      page.blocks.push({ type: params.type, text: params.text });
++      return { ok: true, result: { blockCount: page.blocks.length } };
++    });
++    const r1 = await call("incident-to-docs", A, { id: inc.id });
++    assert.equal(r1.ok, true, JSON.stringify(r1));
++    assert.equal(r1.result.deduped, false);
++    const text = pages[0].blocks.map((x) => x.text).join("\n");
++    assert.match(text, /SEV2/);
++    assert.match(text, /Signal Bench/);
++    assert.match(text, /checkout/);
++    const r2 = await call("incident-to-docs", A, { id: inc.id });
++    assert.equal(r2.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++
++  it("export/import config dedupes; telemetry excluded with provenance", () => {
++    seedTelemetry();
++    call("monitorSave", A, { name: "TEST mon", metric: "checkout.latency_p95", op: ">", threshold: 500 });
++    call("incidentOpen", A, { title: "TEST inc", severity: "sev3", service: "checkout" });
++    call("sloSave", A, { name: "TEST slo", service: "checkout", targetPct: 99.9, windowDays: 30 });
++    const exp = call("bench-export", A);
++    assert.equal(exp.ok, true, JSON.stringify(exp));
++    assert.equal(exp.result.kind, "concord-observe-signal-bench");
++    assert.equal(exp.result.records.monitors.length, 1);
++    assert.equal(exp.result.records.incidents.length, 1);
++    assert.equal(exp.result.records.slos.length, 1);
++    assert.match(exp.result.provenance, /Telemetry .* not exported/);
++    const imp1 = call("bench-import", A, { data: exp.result });
++    assert.equal(imp1.result.added, 0);
++    assert.ok(imp1.result.deduped >= 3);
++    const imp2 = call("bench-import", B, { data: exp.result });
++    assert.ok(imp2.result.added >= 3);
++    const wrong = call("bench-import", A, { data: { kind: "nope", records: {} } });
++    assert.equal(wrong.ok, false);
++  });
++
++  it("isolation: another user sees no services, monitors, or incidents", () => {
++    seedTelemetry();
++    call("monitorSave", A, { name: "TEST mon", metric: "checkout.latency_p95", op: ">", threshold: 500 });
++    call("incidentOpen", A, { title: "TEST inc", severity: "sev2", service: "checkout" });
++    const b = call("bench-board", B).result;
++    assert.equal(b.counts.services, 0);
++    assert.equal(b.counts.monitors, 0);
++    assert.equal(b.counts.incidentsOpen, 0);
++    assert.equal(b.freshness.dataAsOf, null);
++  });
++});

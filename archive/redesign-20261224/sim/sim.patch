@@ -1,0 +1,2597 @@
+diff --git a/concord-frontend/app/lenses/sim/page.tsx b/concord-frontend/app/lenses/sim/page.tsx
+index 9b7e9c62b0..8c2310a6b1 100644
+--- a/concord-frontend/app/lenses/sim/page.tsx
++++ b/concord-frontend/app/lenses/sim/page.tsx
+@@ -1,13 +1,32 @@
+ 'use client';
+ 
++/** Sim — Tanks & Pipes. Tank levels move only when a run completes;
++ * drafts change nothing. Estimates from stated assumptions, not predictions. */
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { SimConsole } from '@/components/sim/SimConsole';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import TanksPipesBoard, { ROOMS, type Room } from '@/components/sim/TanksPipesBoard';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import { useLensNav } from '@/hooks/useLensNav';
++
++const KEY: Record<Room, string> = {
++  scenarios: 's', parameters: 'p', runs: 'r', results: 'e', comparison: 'c', models: 'm',
++};
+ 
+-/** Thin shell. AnyLogic-style console lives in components/sim/. */
+ export default function SimLensPage() {
++  useLensNav('sim');
++  const [room, setRoom] = useState<Room>('scenarios');
++  useLensCommand(
++    ROOMS.map(([id, description]) => ({
++      id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
++    { lensId: 'sim' },
++  );
+   return (
+     <LensShell lensId="sim" asMain={false}>
+-      <SimConsole />
++      <TanksPipesBoard room={room} onRoomChange={setRoom} />
++      <CrossLensRecentsPanel lensId="sim" hideWhenEmpty />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/sim/TanksPipesBoard.tsx b/concord-frontend/components/sim/TanksPipesBoard.tsx
+new file mode 100644
+index 0000000000..8b3d22673a
+--- /dev/null
++++ b/concord-frontend/components/sim/TanksPipesBoard.tsx
+@@ -0,0 +1,1243 @@
++'use client';
++
++/**
++ * Sim — Tanks & Pipes.
++ * Deep slate-blue bench, glass stock tanks with cyan levels, steel pipes,
++ * valve-orange reserved for Run scenario. Tank levels, trajectory,
++ * percentiles, histogram, and sensitivity all come from one completed run
++ * record and its assumptions snapshot; saving/editing a draft changes
++ * nothing. Estimates from stated assumptions — not a prediction.
++ */
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import {
++  BarChart3, Boxes, Check, Copy, Download, FlaskConical, Gauge, GitCompare,
++  History, Play, Plus, RefreshCw, Save, Search, Sigma, SlidersHorizontal,
++  Target, Trash2, Upload, Users, X,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['scenarios', 'Scenarios'], ['parameters', 'Parameters'], ['runs', 'Runs'],
++  ['results', 'Results'], ['comparison', 'Comparison'], ['models', 'Models'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = Record<string, any>;
++interface Board { basis: string; counts: Rec; models: Rec[]; scenarios: Rec[]; runs: Rec[]; latestRun: Rec | null }
++
++const ORANGE = '#f97316';
++const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#b9c9d6] bg-white px-3 py-2 text-sm text-[#102a43] placeholder:text-[#7a8fa3] focus:border-[#1b7fa8] focus:outline-none';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#9fb8c9] bg-[#e8f2f8] px-3 py-2 text-sm font-medium text-[#123a56] hover:bg-[#d9eaf4] disabled:opacity-50';
++const primaryCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50';
++const cardCls = 'min-w-0 rounded-xl border border-[#c7d6e2] bg-[#f4f8fb] p-4 shadow-[0_1px_3px_rgba(3,20,36,0.25)] text-[#102a43]';
++const GROUPS: [string, string][] = [['baseline', 'Baseline'], ['growth', 'Growth'], ['stress', 'Stress test'], ['archived', 'Archived']];
++const groupLabel = (g: string) => GROUPS.find(([id]) => id === g)?.[1] || g;
++const fmt = (v: unknown, digits = 2) => {
++  const n = Number(v);
++  return v == null || !Number.isFinite(n) ? 'not computed' : n.toLocaleString('en-US', { maximumFractionDigits: digits });
++};
++const fmtWhen = (v: unknown) => {
++  const d = new Date(String(v || ''));
++  return Number.isNaN(d.getTime()) ? 'time not recorded' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
++};
++function cleanError(raw: unknown): string {
++  const s = String(raw || 'Something went wrong — nothing was recorded.');
++  if (/[A-Z_]{3,}(_KEY|_SECRET|_TOKEN)\b|https?:\/\/|ENOTFOUND|ECONN/i.test(s)) return 'That source is unavailable right now — no data was loaded.';
++  return s.slice(0, 360);
++}
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'sim', action, input, inlineError: true })
++    .catch(() => ({ data: { ok: false, error: 'Simulation request failed — nothing was recorded.' } }));
++  const data = (res as Rec)?.data ?? res;
++  if (!data || data.ok === false) throw new Error(cleanError(data?.error || data?.message));
++  return (data.result ?? data) as Rec;
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block min-w-0">
++      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#48657c]">{label}</span>
++      {children}
++    </label>
++  );
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={cardCls}>
++      <h3 className="text-base font-semibold text-[#0d3552]">{title}</h3>
++      {sub ? <p className="mb-3 mt-0.5 text-sm text-[#48657c]">{sub}</p> : <div className="mb-3" />}
++      {children}
++    </section>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-[#b9c9d6] bg-white/70 px-3 py-3 text-sm text-[#48657c]">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
++  const [armed, setArmed] = useState(false);
++  if (!armed) return (
++    <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 py-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setArmed(true)}>
++      <Trash2 className="h-4 w-4" aria-hidden /> Delete
++    </button>
++  );
++  return (
++    <span className="inline-flex flex-wrap items-center gap-1 text-sm">
++      <span className="font-medium text-[#7a271a]">{consequence}</span>
++      <button type="button" className="min-h-11 rounded-lg bg-[#b42318] px-3 py-2 font-semibold text-white" onClick={onConfirm}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
++    </span>
++  );
++}
++
++function TankHero({ model, runRecord, scenario }: { model: Rec | null; runRecord: Rec | null; scenario: Rec | null }) {
++  if (!model) return <Empty>No model selected yet. Build a stock-and-flow model in Models, link a scenario to it, then run it — tanks are never invented. Tank levels move only when a run completes — a draft changes nothing.</Empty>;
++  const stocks: Rec[] = runRecord?.modelSnapshot?.stocks || model.model?.stocks || model.stocks || [];
++  const flows: Rec[] = runRecord?.modelSnapshot?.flows || model.model?.flows || model.flows || [];
++  const levels: Rec = runRecord?.finalState || Object.fromEntries(stocks.map((s) => [s.name, s.initial]));
++  return (
++    <div className="overflow-hidden rounded-xl border border-[#2b5878] bg-gradient-to-b from-[#123a5c] to-[#0b2742] p-4 text-white shadow-inner">
++      <div className="flex flex-wrap items-start justify-between gap-2">
++        <div>
++          <h3 className="text-lg font-semibold">Stock-and-flow model</h3>
++          <p className="text-sm text-[#b9d6ea]">
++            Saved structure · {stocks.length} stock(s) · {flows.length} flow(s)
++            {runRecord ? ` · final levels from Run #${runRecord.runNumber} (${runRecord.scenarioName})` : ' · initial levels from the draft model — not a run'}
++          </p>
++        </div>
++        <span className="rounded-full border border-[#5b87a8] px-2.5 py-1 text-xs font-medium text-[#d7ecfa]">
++          {runRecord ? `Run #${runRecord.runNumber} completed` : 'Draft — not run yet'}
++        </span>
++      </div>
++      {scenario?.staleSinceRun && runRecord ? (
++        <p className="mt-3 rounded-lg bg-[#fff4e5] px-3 py-2 text-sm font-medium text-[#7a3b00]">
++          Parameters edited since Run #{runRecord.runNumber}. Tank levels still show that completed run until you run again.
++        </p>
++      ) : null}
++      <div className="relative mt-5">
++        <div className="absolute left-[8%] right-[8%] top-24 hidden h-3 rounded-full bg-gradient-to-b from-[#d7e6f0] via-[#7d9db3] to-[#496a82] opacity-70 md:block" aria-hidden />
++        <div className="relative grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
++          {stocks.map((stock) => {
++            const value = Number(levels[stock.name] ?? stock.initial);
++            const capacity = stock.capacity != null ? Number(stock.capacity) : Math.max(Math.abs(Number(stock.initial)), Math.abs(value), 1) * 1.25;
++            const pct = Math.max(0, Math.min(100, (value / capacity) * 100));
++            return (
++              <div key={stock.name} className="min-w-0 text-center">
++                <p className="truncate font-semibold">{stock.label || stock.name}</p>
++                <p className="text-2xl font-bold tabular-nums">{fmt(value, Math.abs(value) >= 100 ? 0 : 2)} <span className="text-sm font-medium text-[#b9d6ea]">{stock.unit}</span></p>
++                <div className="relative mx-auto mt-2 h-52 w-full max-w-[190px] overflow-hidden rounded-b-[28px] rounded-t-lg border-2 border-[#cfe3f2]/80 bg-[#dff2fd]/15 shadow-[inset_0_0_24px_rgba(255,255,255,0.18)]" role="img" aria-label={`${stock.label || stock.name} level ${fmt(value)} ${stock.unit} of gauge capacity ${fmt(capacity)}`}>
++                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#087ea8] to-[#35c4ee]" style={{ height: `${pct}%` }} />
++                  <div className="absolute inset-0 opacity-35" style={{ backgroundImage: 'repeating-linear-gradient(to top, transparent 0, transparent 25px, rgba(255,255,255,0.75) 26px)' }} />
++                  <div className="absolute left-3 top-0 h-full w-5 bg-white/20 blur-[2px]" />
++                </div>
++                <p className="mx-auto mt-1 max-w-[210px] rounded bg-[#dbe8f2] px-2 py-1 text-xs font-medium text-[#23465f]">
++                  Stock · initial {fmt(stock.initial)} {stock.unit}{stock.capacity != null ? ` · gauge capacity ${fmt(stock.capacity)}` : ' · no capacity recorded'}
++                </p>
++                {value < 0 ? <p className="mt-1 text-xs font-semibold text-[#ffd6a5]">Below zero — integrator does not clamp.</p> : null}
++                {stock.capacity != null && value > Number(stock.capacity) ? <p className="mt-1 text-xs font-semibold text-[#ffd6a5]">Above gauge capacity — capacity is not a clamp.</p> : null}
++              </div>
++            );
++          })}
++        </div>
++      </div>
++      <ul className="mt-5 grid gap-2 text-sm md:grid-cols-2">
++        {flows.map((flow) => {
++          const series: number[] = runRecord?.flowSeries?.[flow.name] || [];
++          const lastRate = series.length ? series[series.length - 1] : null;
++          return (
++            <li key={flow.name} className="flex items-start gap-2 rounded-lg bg-white/10 px-3 py-2">
++              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#9fc6de] text-[#bfe9ff]" aria-hidden>✳</span>
++              <span>
++                <strong>{flow.label || flow.name}</strong>: {flow.from || 'outside'} → {flow.to || 'outside'}
++                {lastRate != null ? <> · final rate {fmt(lastRate)} {flow.unit}</> : <> · rate appears after a run completes</>}
++                <br /><span className="font-mono text-xs text-[#b9d6ea]">{flow.expr}{flow.unit ? ` · ${flow.unit}` : ''}</span>
++              </span>
++            </li>
++          );
++        })}
++      </ul>
++      {runRecord?.feedbackLoops?.length ? (
++        <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-sm">
++          Feedback sign heuristic: {runRecord.feedbackLoops.map((l: Rec) => `${l.flow} (${l.polarity}, references ${l.referencesStocks.join(', ')})`).join(' · ')}. Polarity is inferred from flow direction/expression sign, not proof of loop behaviour.
++        </p>
++      ) : null}
++      <p className="mt-4 text-center text-sm font-medium text-[#d7ecfa]">Tank levels move only when a run completes — a draft changes nothing.</p>
++    </div>
++  );
++}
++
++function TrajectoryChart({ runRecord }: { runRecord: Rec }) {
++  const stocks: Rec[] = runRecord.modelSnapshot?.stocks || [];
++  const rows: Rec[] = runRecord.trajectory || [];
++  if (!rows.length || !stocks.length) return <Empty>No trajectory recorded for this run.</Empty>;
++  const values = rows.flatMap((r) => stocks.map((s) => Number(r[s.name])).filter(Number.isFinite));
++  const min = Math.min(0, ...values), max = Math.max(...values, 1);
++  const colors = ['#1b7fa8', '#7a6aa5', '#4d7c3a', '#315f8f', '#8a6d3b', '#b42318'];
++  const x = (i: number) => 44 + (i / Math.max(1, rows.length - 1)) * 716;
++  const y = (v: number) => 226 - ((v - min) / Math.max(1, max - min)) * 196;
++  return (
++    <div>
++      <svg viewBox="0 0 800 260" className="w-full rounded-lg bg-white" role="img" aria-label={`Trajectory chart for Run ${runRecord.runNumber}, ${stocks.map((s) => s.label || s.name).join(', ')} over ${runRecord.steps} ${runRecord.timeUnit}`}>
++        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
++          const v = min + f * (max - min);
++          return <g key={f}><line x1="44" x2="760" y1={y(v)} y2={y(v)} stroke="#dbe8f2" /><text x="4" y={y(v) + 4} fontSize="11" fill="#48657c">{fmt(v, 0)}</text></g>;
++        })}
++        {stocks.map((stock, si) => (
++          <polyline key={stock.name} fill="none" stroke={colors[si % colors.length]} strokeWidth={stock.name === runRecord.outputStock ? 3.5 : 2}
++            points={rows.map((r, i) => `${x(i)},${y(Number(r[stock.name]))}`).join(' ')} />
++        ))}
++        <text x="44" y="252" fontSize="11" fill="#48657c">0</text>
++        <text x="700" y="252" fontSize="11" fill="#48657c">{runRecord.steps} {runRecord.timeUnit}</text>
++      </svg>
++      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
++        {stocks.map((stock, si) => (
++          <span key={stock.name}><span aria-hidden style={{ color: colors[si % colors.length] }}>━</span> {stock.label || stock.name} ({stock.unit}) final {fmt(runRecord.finalState?.[stock.name])}</span>
++        ))}
++      </p>
++      <p className="mt-1 text-sm text-[#48657c]">Same completed run as the tank levels and percentiles. Output stock is the heavier line. No uncertainty band is drawn around the deterministic trajectory; Monte Carlo spread is the histogram/percentiles from the same assumptions.</p>
++    </div>
++  );
++}
++
++function Histogram({ runRecord }: { runRecord: Rec }) {
++  const bins: Rec[] = runRecord.histogram || [];
++  const max = Math.max(1, ...bins.map((b) => Number(b.count) || 0));
++  return (
++    <div>
++      <div className="flex h-36 items-end gap-1" role="img" aria-label={`Monte Carlo histogram, ${runRecord.completedTrials} completed trials, median ${fmt(runRecord.percentiles?.p50)} ${runRecord.outputUnit}`}>
++        {bins.map((bin, i) => (
++          <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
++            <span className="text-[11px] tabular-nums text-[#48657c]">{bin.count}</span>
++            <div className="w-full rounded-t bg-gradient-to-t from-[#1b7fa8] to-[#7cc7e8]" style={{ height: `${Math.max(3, (Number(bin.count) / max) * 104)}px` }} title={`${fmt(bin.from)} to ${fmt(bin.to)}: ${bin.count} trials`} />
++          </div>
++        ))}
++      </div>
++      <p className="mt-1 flex justify-between text-xs text-[#48657c]"><span>{fmt(bins[0]?.from)}</span><span>{runRecord.outputStock} final ({runRecord.outputUnit})</span><span>{fmt(bins[bins.length - 1]?.to)}</span></p>
++      <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
++        <p className="rounded-lg bg-white px-2 py-2">10th<br /><strong className="text-lg">{fmt(runRecord.percentiles?.p10)}</strong></p>
++        <p className="rounded-lg bg-white px-2 py-2">Median<br /><strong className="text-lg">{fmt(runRecord.percentiles?.p50)}</strong></p>
++        <p className="rounded-lg bg-white px-2 py-2">90th<br /><strong className="text-lg">{fmt(runRecord.percentiles?.p90)}</strong></p>
++      </div>
++      <p className="mt-2 rounded-lg bg-[#e8f2f8] px-3 py-2 text-sm">
++        90% range {fmt(runRecord.range90?.lower)}–{fmt(runRecord.range90?.upper)} {runRecord.outputUnit} (5th–95th percentile of {runRecord.completedTrials} seeded trials, seed {runRecord.seed}) — not a promise.
++      </p>
++    </div>
++  );
++}
++
++function Tornado({ runRecord }: { runRecord: Rec }) {
++  const rows: Rec[] = runRecord.sensitivity || [];
++  const max = Math.max(0.0001, ...rows.map((r) => Math.abs(Number(r.elasticity) || 0)));
++  if (!rows.length) return <Empty>No parameters were stated for sensitivity.</Empty>;
++  return (
++    <div className="space-y-2 text-sm">
++      {rows.map((row) => {
++        const e = Number(row.elasticity);
++        const width = Number.isFinite(e) ? (Math.abs(e) / max) * 48 : 0;
++        return (
++          <div key={row.parameter} className="grid grid-cols-[110px_minmax(0,1fr)_64px] items-center gap-2">
++            <span className="truncate font-medium">{row.label || row.parameter}</span>
++            <span className="relative h-6 rounded bg-white" role="img" aria-label={`${row.label || row.parameter} elasticity ${row.elasticity ?? 'not computed'}, ${row.direction}`}>
++              <span className="absolute left-1/2 top-0 h-full w-px bg-[#7a8fa3]" />
++              {Number.isFinite(e) ? <span className={`absolute top-1 h-4 rounded ${e >= 0 ? 'bg-[#1b7fa8]' : 'bg-[#b7791f]'}`} style={e >= 0 ? { left: '50%', width: `${width}%` } : { right: '50%', width: `${width}%` }} /> : null}
++            </span>
++            <span className="text-right font-semibold tabular-nums">{row.elasticity == null ? 'n/c' : `${e > 0 ? '+' : ''}${fmt(e, 3)}`}</span>
++          </div>
++        );
++      })}
++      <p className="text-[#48657c]">Signed elasticity from ±10% parameter perturbations rerunning the same model. Most sensitive: <strong>{rows[0]?.label || rows[0]?.parameter}</strong> by absolute elasticity; sign shows direction on {runRecord.outputStock}.</p>
++    </div>
++  );
++}
++
++type ParamRow = { name: string; label: string; value: string; unit: string; distType: string; stddev: string; min: string; mode: string; max: string };
++const paramToRow = (p: Rec): ParamRow => ({
++  name: p.name || '', label: p.label || p.name || '', value: String(p.value ?? ''), unit: p.unit || '',
++  distType: p.distribution?.type || 'fixed', stddev: String(p.distribution?.stddev ?? ''),
++  min: String(p.distribution?.min ?? ''), mode: String(p.distribution?.mode ?? ''), max: String(p.distribution?.max ?? ''),
++});
++const rowToParam = (r: ParamRow): Rec => ({
++  name: r.name.trim(), label: r.label.trim() || r.name.trim(), value: Number(r.value), unit: r.unit.trim(),
++  distribution: r.distType === 'normal' ? { type: 'normal', stddev: Number(r.stddev) }
++    : r.distType === 'uniform' ? { type: 'uniform', min: Number(r.min), max: Number(r.max) }
++    : r.distType === 'triangular' ? { type: 'triangular', min: Number(r.min), mode: Number(r.mode), max: Number(r.max) }
++    : { type: 'fixed' },
++});
++function ParamRows({ rows, setRows, prefix }: { rows: ParamRow[]; setRows: (r: ParamRow[]) => void; prefix: string }) {
++  const update = (i: number, patch: Partial<ParamRow>) => setRows(rows.map((r, j) => j === i ? { ...r, ...patch } : r));
++  return (
++    <div className="space-y-3">
++      {rows.map((row, i) => (
++        <div key={i} className="rounded-lg border border-[#c7d6e2] bg-white p-3">
++          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
++            <Lbl label="Parameter name"><input aria-label={`${prefix} parameter ${i + 1} name`} className={inputCls} value={row.name} onChange={(e) => update(i, { name: e.target.value })} placeholder="orderGrowth" /></Lbl>
++            <Lbl label="Label"><input aria-label={`${prefix} parameter ${i + 1} label`} className={inputCls} value={row.label} onChange={(e) => update(i, { label: e.target.value })} placeholder="Order growth" /></Lbl>
++            <Lbl label="Value"><input aria-label={`${prefix} parameter ${i + 1} value`} type="number" step="any" className={inputCls} value={row.value} onChange={(e) => update(i, { value: e.target.value })} /></Lbl>
++            <Lbl label="Unit"><input aria-label={`${prefix} parameter ${i + 1} unit`} className={inputCls} value={row.unit} onChange={(e) => update(i, { unit: e.target.value })} placeholder="/week" /></Lbl>
++            <Lbl label="Distribution">
++              <select aria-label={`${prefix} parameter ${i + 1} distribution`} className={inputCls} value={row.distType} onChange={(e) => update(i, { distType: e.target.value })}>
++                <option value="fixed">Fixed</option><option value="normal">Normal</option><option value="uniform">Uniform</option><option value="triangular">Triangular</option>
++              </select>
++            </Lbl>
++            {row.distType === 'normal' ? <Lbl label="Std dev"><input aria-label={`${prefix} parameter ${i + 1} stddev`} type="number" step="any" className={inputCls} value={row.stddev} onChange={(e) => update(i, { stddev: e.target.value })} /></Lbl> : null}
++            {row.distType === 'uniform' || row.distType === 'triangular' ? <>
++              <Lbl label="Min"><input aria-label={`${prefix} parameter ${i + 1} min`} type="number" step="any" className={inputCls} value={row.min} onChange={(e) => update(i, { min: e.target.value })} /></Lbl>
++              {row.distType === 'triangular' ? <Lbl label="Mode"><input aria-label={`${prefix} parameter ${i + 1} mode`} type="number" step="any" className={inputCls} value={row.mode} onChange={(e) => update(i, { mode: e.target.value })} /></Lbl> : null}
++              <Lbl label="Max"><input aria-label={`${prefix} parameter ${i + 1} max`} type="number" step="any" className={inputCls} value={row.max} onChange={(e) => update(i, { max: e.target.value })} /></Lbl>
++            </> : null}
++          </div>
++          <button type="button" className="mt-2 min-h-11 rounded-lg px-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
++            Remove parameter {row.label || row.name || i + 1}
++          </button>
++        </div>
++      ))}
++      <button type="button" className={btnCls} onClick={() => setRows([...rows, { name: '', label: '', value: '', unit: '', distType: 'fixed', stddev: '', min: '', mode: '', max: '' }])}>
++        <Plus className="h-4 w-4" aria-hidden /> Add parameter
++      </button>
++    </div>
++  );
++}
++
++const EXAMPLE_MODEL = {
++  name: 'Illustrative tanks example',
++  stocks: [
++    { name: 'customers', label: 'Customers', unit: 'people', initial: '100', capacity: '250' },
++    { name: 'inventory', label: 'Inventory', unit: 'units', initial: '500', capacity: '1000' },
++    { name: 'cash', label: 'Cash reserve', unit: '$k', initial: '40', capacity: '120' },
++  ],
++  flows: [
++    { name: 'newCustomers', label: 'New customers', expr: 'customers * orderGrowth', from: '', to: 'customers', unit: 'people/week' },
++    { name: 'churned', label: 'Churn', expr: 'customers * churn', from: 'customers', to: '', unit: 'people/week' },
++    { name: 'fulfilment', label: 'Fulfilment', expr: 'min(inventory * 0.08, customers * 0.03)', from: 'inventory', to: '', unit: 'units/week' },
++    { name: 'reorder', label: 'Reorder', expr: 'max(0, (600 - inventory) / leadTime)', from: '', to: 'inventory', unit: 'units/week' },
++    { name: 'salesCash', label: 'Sales cash', expr: 'min(inventory * 0.08, customers * 0.03) * 0.02', from: '', to: 'cash', unit: '$k/week' },
++    { name: 'reorderCost', label: 'Reorder cost', expr: 'max(0, (600 - inventory) / leadTime) * 0.01', from: 'cash', to: '', unit: '$k/week' },
++  ],
++  params: [
++    { name: 'orderGrowth', value: '0.04' }, { name: 'churn', value: '0.018' }, { name: 'leadTime', value: '9' },
++  ],
++};
++const EXAMPLE_PARAMS: ParamRow[] = [
++  { name: 'orderGrowth', label: 'Order growth', value: '0.04', unit: '/week', distType: 'normal', stddev: '0.011', min: '', mode: '', max: '' },
++  { name: 'churn', label: 'Churn', value: '0.018', unit: '/week', distType: 'uniform', stddev: '', min: '0.008', mode: '', max: '0.028' },
++  { name: 'leadTime', label: 'Lead time', value: '9', unit: 'days', distType: 'triangular', stddev: '', min: '5', mode: '9', max: '14' },
++];
++
++export default function TanksPipesBoard({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) => void }) {
++  const [board, setBoard] = useState<Board | null>(null);
++  const [loadError, setLoadError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [search, setSearch] = useState('');
++  const [selectedScenarioId, setSelectedScenarioId] = useState('');
++  const [selectedRun, setSelectedRun] = useState<Rec | null>(null);
++  const importRef = useRef<HTMLInputElement>(null);
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('tanks-board') as unknown as Board;
++      setBoard(result); setLoadError('');
++      setSelectedScenarioId((cur) => cur && result.scenarios.some((s) => s.id === cur) ? cur : (result.scenarios[0]?.id || ''));
++      setSelectedRun((cur) => {
++        if (cur && result.runs.some((r) => r.id === cur.id)) return cur;
++        return result.latestRun;
++      });
++      return result;
++    } catch (e) {
++      setLoadError(cleanError((e as Error).message));
++      return null;
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act = useCallback(async (action: string, input: Rec, success: string) => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      setNotice(result.note || success);
++      await load();
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  const scenario = board?.scenarios.find((s) => s.id === selectedScenarioId) || board?.scenarios[0] || null;
++  const model = scenario?.modelId ? board?.models.find((m) => m.id === scenario.modelId) || null : board?.models[0] || null;
++  const scenarioRun = selectedRun && scenario && selectedRun.scenarioId === scenario.id ? selectedRun
++    : board?.latestRun && scenario && board.latestRun.scenarioId === scenario.id ? board.latestRun : null;
++
++  useEffect(() => {
++    if (!scenario?.latestRunId || selectedRun?.id === scenario.latestRunId) return;
++    let cancelled = false;
++    run('run-load', { id: scenario.latestRunId })
++      .then((r) => { if (!cancelled && r.run) setSelectedRun(r.run); })
++      .catch(() => {});
++    return () => { cancelled = true; };
++  }, [scenario?.latestRunId, selectedRun?.id]);
++
++  const runScenario = useCallback(async (scenarioId: string) => {
++    setBusy(true);
++    try {
++      const result = await run('tanks-run', { scenarioId });
++      if (result.run) setSelectedRun(result.run);
++      setNotice(result.note || 'Run completed.');
++      await load();
++      if (result.run) setSelectedRun(result.run);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally { setBusy(false); }
++  }, [load]);
++
++  if (!board) return (
++    <div className="min-h-[60vh] rounded-xl bg-[#0d2137] p-6 text-white">
++      <p className="font-semibold">{loadError ? 'Tanks & Pipes could not load.' : 'Loading Tanks & Pipes…'}</p>
++      {loadError ? <><p className="mt-2 text-sm text-[#b9d6ea]">{loadError}</p><button type="button" className={`${btnCls} mt-4`} onClick={() => void load()}><RefreshCw className="h-4 w-4" aria-hidden /> Retry</button></> : null}
++    </div>
++  );
++
++  const counts = board.counts;
++  const filteredScenarios = board.scenarios.filter((s) => `${s.name} ${s.group} ${s.modelName || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
++
++  const dashboard = (
++    <div className="space-y-4">
++      <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
++        <div className="space-y-4">
++          <Section title="Scenarios" sub={`${counts.scenarios} scenarios = ${GROUPS.map(([id, label]) => `${label} ${counts.byGroup[id] || 0}`).join(' + ')} · ${counts.models} model(s) · ${counts.runs} completed run(s)`}>
++            <div className="relative">
++              <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#7a8fa3]" aria-hidden />
++              <input aria-label="Search scenarios" className={`${inputCls} pl-9`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search to narrow" />
++            </div>
++            <ul className="mt-3 space-y-2">
++              {GROUPS.map(([id, label]) => (
++                <li key={id} className="flex items-center justify-between text-sm">
++                  <span><span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: id === 'baseline' ? '#22b8e6' : id === 'growth' ? '#1b7fa8' : id === 'stress' ? '#b7791f' : '#7a8fa3' }} />{label}</span>
++                  <strong>{counts.byGroup[id] || 0}</strong>
++                </li>
++              ))}
++            </ul>
++            {filteredScenarios.length ? (
++              <ul className="mt-3 space-y-2">
++                {filteredScenarios.slice(0, 6).map((s) => (
++                  <li key={s.id}>
++                    <button type="button" aria-pressed={scenario?.id === s.id} onClick={() => setSelectedScenarioId(s.id)}
++                      className={`min-h-11 w-full rounded-lg border px-3 py-2 text-left text-sm ${scenario?.id === s.id ? 'border-[#1b7fa8] bg-[#dff2fd]' : 'border-[#c7d6e2] bg-white'}`}>
++                      <strong>{s.name}</strong> · {groupLabel(s.group)}<br />
++                      <span className="text-[#48657c]">{s.status}{s.latestRunNumber ? ` · Run #${s.latestRunNumber}` : ''} · {s.modelName || 'no model linked'}</span>
++                    </button>
++                  </li>
++                ))}
++              </ul>
++            ) : <div className="mt-3"><Empty>{counts.scenarios ? 'No scenarios match that search.' : 'No scenarios yet. The board starts empty rather than inventing a baseline.'}</Empty></div>}
++            {filteredScenarios.length > 6 ? <p className="mt-2 text-sm text-[#48657c]">+{filteredScenarios.length - 6} more — search to narrow. Group counts above already sum to all {counts.scenarios} scenarios.</p> : null}
++            <p className="mt-3 text-sm text-[#48657c]">{counts.draftScenarios} draft scenario(s) not run yet · {counts.staleScenarios} edited since their latest run. Drafts are unnumbered; run numbers belong only to completed runs.</p>
++          </Section>
++          <Section title="Parameters" sub="Assumptions affect every run. Editing here is a draft until saved; tank levels move only on a completed run.">
++            {scenario ? (
++              <>
++                <ul className="space-y-2 text-sm">
++                  {(scenario.parameters || []).map((p: Rec) => (
++                    <li key={p.name} className="rounded-lg bg-white px-3 py-2">
++                      <strong>{p.label}</strong> {fmt(p.value, 4)} {p.unit}<br />
++                      <span className="text-[#48657c]">{p.distribution?.type === 'normal' ? `Normal · ± ${fmt(p.distribution.stddev, 4)} SD`
++                        : p.distribution?.type === 'uniform' ? `Uniform · ${fmt(p.distribution.min, 4)}–${fmt(p.distribution.max, 4)}`
++                        : p.distribution?.type === 'triangular' ? `Triangular · ${fmt(p.distribution.min, 4)}–${fmt(p.distribution.max, 4)}, mode ${fmt(p.distribution.mode, 4)}`
++                        : 'Fixed'}</span>
++                    </li>
++                  ))}
++                </ul>
++                {scenario.unusedParameters?.length ? <p className="mt-2 text-sm font-medium text-[#7a3b00]">Unused parameter(s): {scenario.unusedParameters.join(', ')} — no flow references them.</p> : null}
++                <button type="button" className={`${btnCls} mt-3`} onClick={() => onRoomChange('parameters')}><SlidersHorizontal className="h-4 w-4" aria-hidden /> Edit parameters</button>
++              </>
++            ) : <Empty>No scenario selected. Create one below after saving a model.</Empty>}
++          </Section>
++        </div>
++
++        <div className="min-w-0 space-y-3">
++          <TankHero model={model} runRecord={scenarioRun} scenario={scenario} />
++          <div className="flex flex-wrap items-center gap-2">
++            <button type="button" disabled={busy || !scenario} className={primaryCls} style={{ background: ORANGE }}
++              onClick={() => scenario && void runScenario(scenario.id)}>
++              <Play className="h-4 w-4" aria-hidden /> Run scenario
++            </button>
++            <button type="button" className={btnCls} onClick={() => onRoomChange('parameters')}><Save className="h-4 w-4" aria-hidden /> Save as draft</button>
++            <button type="button" className={btnCls} onClick={() => onRoomChange('models')}><Boxes className="h-4 w-4" aria-hidden /> Edit model</button>
++            <span className="text-sm text-[#48657c]">{scenario ? `${scenario.name} · ${scenario.steps} ${scenario.timeUnit} · seed ${scenario.seed} · ${scenario.trials} Monte Carlo trials · output ${scenario.outputStock}` : 'Select or create a scenario to run.'}</span>
++          </div>
++          <Section title={scenarioRun ? `Results over ${scenarioRun.steps} ${scenarioRun.timeUnit}` : 'Results'} sub={scenarioRun ? `${scenarioRun.outputStock} (${scenarioRun.outputUnit}) · Run #${scenarioRun.runNumber} · ${scenarioRun.scenarioName}` : 'No completed run for the selected scenario yet.'}>
++            {scenarioRun ? <TrajectoryChart runRecord={scenarioRun} /> : <Empty>Run the selected scenario to draw its trajectory. A draft draws no results line.</Empty>}
++          </Section>
++        </div>
++
++        <div className="space-y-4">
++          <Section title={scenarioRun ? `Monte Carlo — ${scenarioRun.completedTrials} trials` : 'Monte Carlo'} sub={scenarioRun ? `Final ${scenarioRun.outputStock} · seed ${scenarioRun.seed}` : 'Percentiles appear only after a completed run.'}>
++            {scenarioRun ? <Histogram runRecord={scenarioRun} /> : <Empty>No trials yet — no median, percentile, or range is invented.</Empty>}
++          </Section>
++          <Section title="Sensitivity — what moves the result most" sub={scenarioRun ? `Signed elasticity on final ${scenarioRun.outputStock}` : 'Signed tornado appears after a completed run.'}>
++            {scenarioRun ? <Tornado runRecord={scenarioRun} /> : <Empty>No sensitivity yet. Churn-like parameters can be negative; direction is shown, not just magnitude.</Empty>}
++          </Section>
++          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
++            <Section title="Agents" sub="SIR / Schelling / predator–prey grids">
++              <p className="text-sm text-[#48657c]">Seeded agent models with stated rules and counts that reconcile to the population/grid.</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => onRoomChange('models')}><Users className="h-4 w-4" aria-hidden /> Open agents</button>
++            </Section>
++            <Section title="Queues" sub="M/M/c discrete-event">
++              <p className="text-sm text-[#48657c]">Wait and utilisation from stated arrival/service rates; unstable queues are labelled unstable.</p>
++              <button type="button" className={`${btnCls} mt-3`} onClick={() => onRoomChange('models')}><Gauge className="h-4 w-4" aria-hidden /> Open queues</button>
++            </Section>
++          </div>
++          <Section title="Run history" sub="Completed runs only, numbered in completion order">
++            {board.runs.length ? (
++              <ul className="space-y-2 text-sm">
++                {board.runs.slice(0, 5).map((r) => (
++                  <li key={r.id} className="rounded-lg bg-white px-3 py-2">
++                    <strong>Run #{r.runNumber} — {r.scenarioName}</strong> · Completed<br />
++                    <span className="text-[#48657c]">{fmtWhen(r.completedAt)} · {r.completedTrials} trials · final {r.outputStock} {fmt(r.finalState?.[r.outputStock])} {r.outputUnit}</span>
++                  </li>
++                ))}
++              </ul>
++            ) : <Empty>No completed runs yet. Draft scenarios stay unnumbered.</Empty>}
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => onRoomChange('runs')}><History className="h-4 w-4" aria-hidden /> View all runs</button>
++          </Section>
++        </div>
++      </div>
++      <ScenarioEditor key={scenario?.id || 'new-scenario'} board={board} scenario={scenario} busy={busy}
++        onSaved={async (id) => { await load(); if (id) setSelectedScenarioId(id); }}
++        act={act} onSelect={setSelectedScenarioId} />
++    </div>
++  );
++
++  return (
++    <div className="min-h-full bg-[#0d2137] p-3 text-[#102a43] sm:p-4">
++      <nav aria-label="Sim rooms" className="mb-3 flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-pressed={room === id} onClick={() => onRoomChange(id)}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold ${room === id ? 'border-[#35c4ee] bg-[#123a5c] text-white underline decoration-[#35c4ee] decoration-2 underline-offset-4' : 'border-[#2b5878] bg-[#102f4c] text-[#cfe3f2]'}`}>
++            {label}
++          </button>
++        ))}
++      </nav>
++      <div role="note" className="mb-4 rounded-xl border-l-4 border-[#35c4ee] bg-[#f4f8fb] px-4 py-3 text-sm shadow-sm">
++        <strong className="text-[#0d3552]">Tanks &amp; Pipes.</strong> Drafts change nothing; completed runs move the tanks.
++        Structure is the saved model, nothing is live. Estimates from your assumptions — not a prediction. Check assumptions before deciding.
++      </div>
++      {notice ? (
++        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-[#e6f4ea] px-4 py-3 text-sm text-[#174a2a]" role="status">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2" onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </div>
++      ) : null}
++
++      {room === 'scenarios' ? dashboard : null}
++      {room === 'parameters' ? (
++        <ParametersRoom key={scenario ? `${scenario.id}:${scenario.version}:${scenario.assumptionsVersion}` : 'no-scenario'} board={board} scenario={scenario} busy={busy} act={act} runScenario={runScenario} onSelect={setSelectedScenarioId} />
++      ) : null}
++      {room === 'runs' ? (
++        <RunsRoom board={board} busy={busy} act={act} selectedRun={selectedRun}
++          onLoad={async (id) => { const r = await run('run-load', { id }).catch((e) => { setNotice(cleanError((e as Error).message)); return null; }); if (r?.run) { setSelectedRun(r.run); onRoomChange('results'); } }} />
++      ) : null}
++      {room === 'results' ? (
++        <ResultsRoom board={board} selectedRun={selectedRun}
++          onLoad={async (id) => { const r = await run('run-load', { id }).catch((e) => { setNotice(cleanError((e as Error).message)); return null; }); if (r?.run) setSelectedRun(r.run); }} />
++      ) : null}
++      {room === 'comparison' ? <ComparisonRoom key={board.runs.map((r) => r.id).join(',')} board={board} setNotice={setNotice} /> : null}
++      {room === 'models' ? <ModelsRoom board={board} busy={busy} act={act} load={load} setNotice={setNotice} /> : null}
++
++      <footer className="mt-4 rounded-xl border border-[#2b5878] bg-[#102f4c] p-4 text-sm text-[#cfe3f2]">
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/analytics">Analytics</Link> ·{' '}
++          <Link className="underline" href="/lenses/docs">Docs assumptions</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files export</Link> ·{' '}
++          <Link className="underline" href="/lenses/conkay">ConKay solvers</Link> — link-only, not counted as transfers.
++          Export below downloads the board JSON from this lens; import dedupes by record id and never overwrites.
++        </p>
++        <p className="mt-2 text-[#9fc6de]">
++          Older Sim console panels (scenario artifacts, studio, repos, toolkit, system-dynamics builder, agent/discrete runners) are unmounted, not deleted; their records are preserved.
++          Spiking-network macros are unsurfaced here — that substrate belongs to Neuro and carries its own honest boundary. Rule-engine scenarioRun, parameterSweep, formula monteCarlo, and sensitivityAnalysis macros are not surfaced in this board; Tanks & Pipes runs supersede them here with stored assumptions, seeded trials, and signed sensitivity. Direct systemDynamics preview and loadModel are likewise superseded by completed-run records and the tanks-board aggregate.
++        </p>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++            try {
++              const result = await run('tanks-export');
++              const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++              const url = URL.createObjectURL(blob);
++              const a = document.createElement('a');
++              a.href = url; a.download = 'concord-sim-tanks-pipes.json'; a.click();
++              URL.revokeObjectURL(url);
++              setNotice('Export downloaded: models, draft scenarios with assumptions, and completed runs with seed/trials/samples/basis.');
++            } catch (e) { setNotice(cleanError((e as Error).message)); }
++          }}><Download className="h-4 w-4" aria-hidden /> Export tanks JSON</button>
++          <label className={`${btnCls} cursor-pointer`}>
++            <Upload className="h-4 w-4" aria-hidden /> Import tanks JSON
++            <input ref={importRef} type="file" accept="application/json" aria-label="Import tanks export file" className="sr-only"
++              onChange={async (e) => {
++                const file = e.target.files?.[0];
++                e.target.value = '';
++                if (!file) return;
++                try {
++                  const parsed = JSON.parse(await file.text());
++                  await act('tanks-import', { board: parsed }, 'Import complete.');
++                } catch { setNotice('Import refused: that file is not valid JSON. Nothing was added.'); }
++              }} />
++          </label>
++        </div>
++      </footer>
++    </div>
++  );
++}
++
++function ScenarioEditor({ board, scenario, busy, act, onSaved, onSelect }: {
++  board: Board; scenario: Rec | null; busy: boolean;
++  act: (a: string, i: Rec, s: string) => Promise<Rec | null>;
++  onSaved: (id?: string) => Promise<void>; onSelect: (id: string) => void;
++}) {
++  const [editingId, setEditingId] = useState<string | null>(scenario?.id || null);
++  const [name, setName] = useState(scenario?.name || '');
++  const [group, setGroup] = useState(scenario?.group || 'baseline');
++  const [modelId, setModelId] = useState(scenario?.modelId || board.models[0]?.id || '');
++  const [description, setDescription] = useState(scenario?.description || '');
++  const [assumptions, setAssumptions] = useState((scenario?.assumptions || []).join('\n'));
++  const [steps, setSteps] = useState(String(scenario?.steps ?? 52));
++  const [dt, setDt] = useState(String(scenario?.dt ?? 1));
++  const [timeUnit, setTimeUnit] = useState(scenario?.timeUnit || 'week');
++  const [outputStock, setOutputStock] = useState(scenario?.outputStock || '');
++  const [seed, setSeed] = useState(String(scenario?.seed ?? 42));
++  const [trials, setTrials] = useState(String(scenario?.trials ?? 200));
++  const [params, setParams] = useState<ParamRow[]>((scenario?.parameters || []).map(paramToRow));
++  const model = board.models.find((m) => m.id === modelId) || board.models[0] || null;
++  const stocks: Rec[] = model?.model?.stocks || [];
++
++  const fill = (s: Rec | null) => {
++    setEditingId(s?.id || null);
++    setName(s?.name || ''); setGroup(s?.group || 'baseline'); setModelId(s?.modelId || board.models[0]?.id || '');
++    setDescription(s?.description || ''); setAssumptions((s?.assumptions || []).join('\n'));
++    setSteps(String(s?.steps ?? 52)); setDt(String(s?.dt ?? 1)); setTimeUnit(s?.timeUnit || 'week');
++    setOutputStock(s?.outputStock || ''); setSeed(String(s?.seed ?? 42)); setTrials(String(s?.trials ?? 200));
++    setParams((s?.parameters || []).map(paramToRow));
++  };
++  return (
++    <Section title={editingId ? 'Edit scenario draft' : 'New scenario draft'}
++      sub="A scenario is assumptions plus a linked model. Saving it creates no run and moves no tank. Completed runs keep their own assumptions snapshot.">
++      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
++        <Lbl label="Scenario name"><input aria-label="Scenario name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. TEST Baseline" /></Lbl>
++        <Lbl label="Group">
++          <select aria-label="Scenario group" className={inputCls} value={group} onChange={(e) => setGroup(e.target.value)}>
++            {GROUPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Linked model">
++          <select aria-label="Scenario linked model" className={inputCls} value={modelId || model?.id || ''} onChange={(e) => { setModelId(e.target.value); setOutputStock(''); }}>
++            <option value="">No model linked</option>
++            {board.models.map((m) => <option key={m.id} value={m.id}>{m.name} v{m.version || 1}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Output stock">
++          <select aria-label="Scenario output stock" className={inputCls} value={outputStock || stocks[0]?.name || ''} onChange={(e) => setOutputStock(e.target.value)}>
++            {stocks.map((s) => <option key={s.name} value={s.name}>{s.label || s.name} ({s.unit})</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Steps"><input aria-label="Scenario steps" type="number" min="1" max="520" className={inputCls} value={steps} onChange={(e) => setSteps(e.target.value)} /></Lbl>
++        <Lbl label="dt"><input aria-label="Scenario dt" type="number" step="any" className={inputCls} value={dt} onChange={(e) => setDt(e.target.value)} /></Lbl>
++        <Lbl label="Time unit"><input aria-label="Scenario time unit" className={inputCls} value={timeUnit} onChange={(e) => setTimeUnit(e.target.value)} /></Lbl>
++        <Lbl label="Seed"><input aria-label="Scenario seed" type="number" className={inputCls} value={seed} onChange={(e) => setSeed(e.target.value)} /></Lbl>
++        <Lbl label="Monte Carlo trials"><input aria-label="Scenario Monte Carlo trials" type="number" min="10" max="1000" className={inputCls} value={trials} onChange={(e) => setTrials(e.target.value)} /></Lbl>
++        <Lbl label="Description"><input aria-label="Scenario description" className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this scenario assumes" /></Lbl>
++      </div>
++      <div className="mt-3">
++        <Lbl label="Assumptions (one per line)">
++          <textarea aria-label="Scenario assumptions" className={`${inputCls} min-h-20`} value={assumptions} onChange={(e) => setAssumptions(e.target.value)} placeholder="Weekly steps&#10;Reorder target 600 units" />
++        </Lbl>
++      </div>
++      <h4 className="mb-2 mt-4 font-semibold text-[#0d3552]">Parameters with distributions</h4>
++      <ParamRows rows={params} setRows={setParams} prefix="Scenario" />
++      <div className="mt-3 flex flex-wrap gap-2">
++        <button type="button" disabled={busy || !name.trim()} className={btnCls} onClick={async () => {
++          const result = await act('scenario-save', {
++            ...(editingId ? { id: editingId } : {}), name, group, modelId: modelId || model?.id || null,
++            description, assumptions: assumptions.split('\n').map((a) => a.trim()).filter(Boolean),
++            parameters: params.filter((p) => p.name.trim()).map(rowToParam),
++            steps: Number(steps), dt: Number(dt), timeUnit, outputStock: outputStock || stocks[0]?.name || '',
++            seed: Number(seed), trials: Number(trials),
++          }, 'Draft saved. Tank levels move only when a run completes.');
++          if (result?.scenario?.id) { setEditingId(result.scenario.id); await onSaved(result.scenario.id); }
++        }}><Save className="h-4 w-4" aria-hidden /> Save scenario draft</button>
++        <button type="button" className={btnCls} onClick={() => fill(null)}>New scenario</button>
++        {scenario ? <button type="button" className={btnCls} onClick={() => fill(scenario)}>Edit selected scenario</button> : null}
++        <button type="button" className={btnCls} onClick={() => {
++          setName('Illustrative baseline'); setGroup('baseline'); setDescription('Illustrative assumptions — edit before deciding.');
++          setAssumptions('Weekly steps\nReorder target 600 units\nIllustrative only');
++          setSteps('52'); setDt('1'); setTimeUnit('week'); setOutputStock('inventory'); setSeed('42'); setTrials('200');
++          setParams(EXAMPLE_PARAMS);
++          if (board.models[0]) setModelId(board.models[0].id);
++        }}>Load illustrative scenario assumptions</button>
++        {scenario ? (
++          <>
++            <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++              const result = await act('scenario-clone', { id: scenario.id }, 'Scenario cloned as a draft. Completed runs were not copied.');
++              if (result?.scenario?.id) { onSelect(result.scenario.id); fill(result.scenario); }
++            }}><Copy className="h-4 w-4" aria-hidden /> Clone selected scenario</button>
++            <ArmDelete label={`Delete scenario ${scenario.name}`}
++              consequence={`Delete draft scenario ${scenario.name}? Completed runs are preserved with snapshots.`}
++              onConfirm={async () => { await act('scenario-delete', { id: scenario.id }, 'Scenario deleted.'); fill(null); }} />
++          </>
++        ) : null}
++      </div>
++      {!board.models.length ? <p className="mt-3 text-sm font-medium text-[#7a3b00]">Save a model in Models first — a scenario without a linked model cannot run.</p> : null}
++    </Section>
++  );
++}
++
++function ParametersRoom({ board, scenario, busy, act, runScenario, onSelect }: {
++  board: Board; scenario: Rec | null; busy: boolean;
++  act: (a: string, i: Rec, s: string) => Promise<Rec | null>;
++  runScenario: (id: string) => Promise<Rec | null>; onSelect: (id: string) => void;
++}) {
++  const [rows, setRows] = useState<ParamRow[]>((scenario?.parameters || []).map(paramToRow));
++  const [assumptions, setAssumptions] = useState((scenario?.assumptions || []).join('\n'));
++  if (!scenario) return <Section title="Parameters" sub="Assumptions affect every run."><Empty>No scenario yet. Create a scenario draft in Scenarios after saving a model.</Empty></Section>;
++  const dirty = JSON.stringify(rows.map(rowToParam)) !== JSON.stringify(scenario.parameters || [])
++    || assumptions !== (scenario.assumptions || []).join('\n');
++  return (
++    <div className="space-y-4">
++      <Section title={`Parameters — ${scenario.name}`} sub={`${groupLabel(scenario.group)} · ${scenario.status} · assumptions version ${scenario.assumptionsVersion}. Sliders edit the draft; saving does not move tanks.`}>
++        <Lbl label="Scenario">
++          <select aria-label="Parameters scenario" className={inputCls} value={scenario.id} onChange={(e) => onSelect(e.target.value)}>
++            {board.scenarios.map((s) => <option key={s.id} value={s.id}>{s.name} · {groupLabel(s.group)} · {s.status}</option>)}
++          </select>
++        </Lbl>
++        <div className="mt-4 space-y-3">
++          {rows.map((row, i) => {
++            const value = Number(row.value);
++            const lo = row.distType === 'uniform' || row.distType === 'triangular' ? Number(row.min)
++              : Number.isFinite(value) ? value - Math.abs(value || 1) * 0.75 : 0;
++            const hi = row.distType === 'uniform' || row.distType === 'triangular' ? Number(row.max)
++              : Number.isFinite(value) ? value + Math.abs(value || 1) * 0.75 : 1;
++            return (
++              <div key={row.name || i} className="rounded-lg border border-[#c7d6e2] bg-white p-3">
++                <div className="flex flex-wrap items-baseline justify-between gap-2">
++                  <strong>{row.label || row.name}</strong>
++                  <span className="tabular-nums">{row.value} {row.unit} · {row.distType === 'normal' ? `Normal ± ${row.stddev} SD`
++                    : row.distType === 'uniform' ? `Uniform ${row.min}–${row.max}`
++                    : row.distType === 'triangular' ? `Triangular ${row.min}–${row.max}, mode ${row.mode}` : 'Fixed'}</span>
++                </div>
++                <input aria-label={`${row.label || row.name} slider`} type="range" className="mt-2 min-h-11 w-full accent-[#1b7fa8]"
++                  min={lo} max={hi} step={Math.max((hi - lo) / 200, 0.0001)} value={Number.isFinite(value) ? value : lo}
++                  onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, value: e.target.value } : r))} />
++              </div>
++            );
++          })}
++        </div>
++        <h4 className="mb-2 mt-4 font-semibold text-[#0d3552]">Exact values and distributions</h4>
++        <ParamRows rows={rows} setRows={setRows} prefix="Parameters" />
++        <div className="mt-3">
++          <Lbl label="Assumptions (one per line)">
++            <textarea aria-label="Parameters assumptions" className={`${inputCls} min-h-20`} value={assumptions} onChange={(e) => setAssumptions(e.target.value)} />
++          </Lbl>
++        </div>
++        <div className="mt-3 flex flex-wrap items-center gap-2">
++          <button type="button" disabled={busy || !dirty} className={btnCls} onClick={async () => {
++            await act('scenario-save', {
++              ...scenario, parameters: rows.filter((r) => r.name.trim()).map(rowToParam),
++              assumptions: assumptions.split('\n').map((a) => a.trim()).filter(Boolean),
++            }, 'Draft saved. Tank levels move only when a run completes — a draft changes nothing.');
++          }}><Save className="h-4 w-4" aria-hidden /> Save draft parameters</button>
++          <button type="button" disabled={busy || dirty} className={primaryCls} style={{ background: ORANGE }} onClick={() => void runScenario(scenario.id)}>
++            <Play className="h-4 w-4" aria-hidden /> Run scenario
++          </button>
++          <span className="text-sm text-[#48657c]">{dirty ? 'Unsaved draft edits — save before running so the run snapshot matches what you see.' : 'Saved assumptions match the selected scenario.'}</span>
++        </div>
++      </Section>
++    </div>
++  );
++}
++
++function RunsRoom({ board, busy, act, selectedRun, onLoad }: {
++  board: Board; busy: boolean; act: (a: string, i: Rec, s: string) => Promise<Rec | null>;
++  selectedRun: Rec | null; onLoad: (id: string) => Promise<void>;
++}) {
++  return (
++    <Section title="Run history" sub="Completed runs only. Draft scenarios are unnumbered; deleted run numbers are not reused. Each run stores its model/assumptions snapshot, seed, trials, samples, and basis.">
++      {board.runs.length ? (
++        <ul className="grid gap-3 lg:grid-cols-2">
++          {board.runs.map((r) => (
++            <li key={r.id} className="rounded-lg border border-[#c7d6e2] bg-white p-3 text-sm">
++              <strong>Run #{r.runNumber} — {r.scenarioName}</strong> · Completed · {groupLabel(r.group)}<br />
++              <span className="text-[#48657c]">{fmtWhen(r.completedAt)} · {r.modelName} v{r.modelVersion} · {r.steps} {r.timeUnit} · seed {r.seed} · {r.completedTrials}/{r.trials} trials</span><br />
++              Final {r.outputStock}: <strong>{fmt(r.finalState?.[r.outputStock])} {r.outputUnit}</strong> · median {fmt(r.percentiles?.p50)} · 90% range {fmt(r.range90?.lower)}–{fmt(r.range90?.upper)}
++              {r.warnings?.length ? <><br /><span className="font-medium text-[#7a3b00]">{r.warnings.join(' ')}</span></> : null}
++              <span className="mt-2 flex flex-wrap gap-2">
++                <button type="button" className={btnCls} onClick={() => void onLoad(r.id)}><BarChart3 className="h-4 w-4" aria-hidden /> Load Run #{r.runNumber} results</button>
++                <ArmDelete label={`Delete Run ${r.runNumber}`} consequence={`Delete completed Run #${r.runNumber} and its samples?`}
++                  onConfirm={() => void act('run-delete', { id: r.id }, `Run #${r.runNumber} deleted. Run numbers are not reused.`)} />
++              </span>
++              {selectedRun?.id === r.id ? <span className="mt-1 block font-medium text-[#174a2a]">Currently loaded in Results.</span> : null}
++            </li>
++          ))}
++        </ul>
++      ) : <Empty>No completed runs yet. Save a model and scenario, then Run scenario — the first completed run becomes Run #1.</Empty>}
++      {busy ? <p className="mt-2 text-sm text-[#48657c]">Working…</p> : null}
++    </Section>
++  );
++}
++
++function ResultsRoom({ board, selectedRun, onLoad }: { board: Board; selectedRun: Rec | null; onLoad: (id: string) => Promise<void> }) {
++  if (!selectedRun) return <Section title="Results" sub="One completed run, one assumptions snapshot."><Empty>No completed run yet — no trajectory, percentile, or sensitivity is invented.</Empty></Section>;
++  const stocks: Rec[] = selectedRun.modelSnapshot?.stocks || [];
++  return (
++    <div className="space-y-4">
++      <Section title={`Results — Run #${selectedRun.runNumber} ${selectedRun.scenarioName}`}
++        sub={`${selectedRun.modelName} v${selectedRun.modelVersion} · completed ${fmtWhen(selectedRun.completedAt)} · ${selectedRun.steps} ${selectedRun.timeUnit} · seed ${selectedRun.seed} · ${selectedRun.completedTrials} Monte Carlo trials`}>
++        <Lbl label="Completed run">
++          <select aria-label="Results completed run" className={inputCls} value={selectedRun.id} onChange={(e) => void onLoad(e.target.value)}>
++            {board.runs.map((r) => <option key={r.id} value={r.id}>Run #{r.runNumber} — {r.scenarioName} · final {r.outputStock} {fmt(r.finalState?.[r.outputStock])}</option>)}
++          </select>
++        </Lbl>
++        <div className="mt-4"><TankHero model={{ model: selectedRun.modelSnapshot }} runRecord={selectedRun} scenario={null} /></div>
++        <p className="mt-3 rounded-lg bg-[#e8f2f8] px-3 py-2 text-sm">{selectedRun.basis}</p>
++        {selectedRun.warnings?.length ? <p className="mt-2 rounded-lg bg-[#fff4e5] px-3 py-2 text-sm font-medium text-[#7a3b00]">{selectedRun.warnings.join(' ')}</p> : null}
++      </Section>
++      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
++        <Section title={`Trajectory over ${selectedRun.steps} ${selectedRun.timeUnit}`} sub="Deterministic stock levels from the same run as the tanks">
++          <TrajectoryChart runRecord={selectedRun} />
++          <div className="mt-3 overflow-x-auto">
++            <table className="w-full min-w-[520px] text-left text-sm">
++              <thead><tr className="border-b border-[#c7d6e2]"><th className="py-2">Stock</th><th>Initial</th><th>Final</th><th>Change</th><th>Unit</th></tr></thead>
++              <tbody>
++                {stocks.map((s) => (
++                  <tr key={s.name} className="border-b border-[#e2ecf3]">
++                    <td className="py-2 font-medium">{s.label || s.name}</td>
++                    <td>{fmt(selectedRun.initialState?.[s.name])}</td>
++                    <td>{fmt(selectedRun.finalState?.[s.name])}</td>
++                    <td>{fmt(Number(selectedRun.finalState?.[s.name]) - Number(selectedRun.initialState?.[s.name]))}</td>
++                    <td>{s.unit}</td>
++                  </tr>
++                ))}
++              </tbody>
++            </table>
++          </div>
++        </Section>
++        <div className="space-y-4">
++          <Section title={`Monte Carlo — ${selectedRun.completedTrials} trials`} sub={`Final ${selectedRun.outputStock} distribution`}>
++            <Histogram runRecord={selectedRun} />
++          </Section>
++          <Section title="Sensitivity — signed tornado" sub="Direction and magnitude on the output stock">
++            <Tornado runRecord={selectedRun} />
++          </Section>
++        </div>
++      </div>
++      <Section title="Assumptions snapshot" sub={`Assumptions version ${selectedRun.assumptionsVersion} · model version ${selectedRun.modelVersion}`}>
++        <ul className="grid gap-2 text-sm md:grid-cols-2">
++          {(selectedRun.scenarioSnapshot?.parameters || []).map((p: Rec) => (
++            <li key={p.name} className="rounded-lg bg-white px-3 py-2"><strong>{p.label}</strong> {fmt(p.value, 4)} {p.unit} · {p.distribution?.type}</li>
++          ))}
++        </ul>
++        {(selectedRun.scenarioSnapshot?.assumptions || []).length ? (
++          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{selectedRun.scenarioSnapshot.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>
++        ) : <p className="mt-3 text-sm text-[#48657c]">No written assumptions were recorded for this run.</p>}
++      </Section>
++    </div>
++  );
++}
++
++function ComparisonRoom({ board, setNotice }: { board: Board; setNotice: (s: string) => void }) {
++  const [aId, setAId] = useState(board.runs[1]?.id || board.runs[0]?.id || '');
++  const [bId, setBId] = useState(board.runs[0]?.id || '');
++  const [diff, setDiff] = useState<Rec | null>(null);
++  const [runs, setRuns] = useState<Rec[]>([]);
++  if (board.runs.length < 2) return (
++    <Section title="Comparison" sub="Compare two completed runs from their Monte Carlo samples and final stocks.">
++      <Empty>Comparison needs two completed runs. Clone a scenario, change an assumption, save the draft, and run it — drafts themselves are never compared as results.</Empty>
++    </Section>
++  );
++  return (
++    <Section title="Comparison" sub="Welch two-sample comparison of the two runs' Monte Carlo output samples, plus final-stock deltas. Statistical significance here describes separation under stated assumptions, not real-world proof.">
++      <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
++        <Lbl label="Run A">
++          <select aria-label="Comparison Run A" className={inputCls} value={aId} onChange={(e) => setAId(e.target.value)}>
++            {board.runs.map((r) => <option key={r.id} value={r.id}>Run #{r.runNumber} — {r.scenarioName}</option>)}
++          </select>
++        </Lbl>
++        <Lbl label="Run B">
++          <select aria-label="Comparison Run B" className={inputCls} value={bId} onChange={(e) => setBId(e.target.value)}>
++            {board.runs.map((r) => <option key={r.id} value={r.id}>Run #{r.runNumber} — {r.scenarioName}</option>)}
++          </select>
++        </Lbl>
++        <button type="button" disabled={!aId || !bId || aId === bId} className={btnCls} onClick={async () => {
++          try {
++            const [ra, rb] = await Promise.all([run('run-load', { id: aId }), run('run-load', { id: bId })]);
++            if (ra.run.outputStock !== rb.run.outputStock) {
++              setNotice(`Comparison refused: Run #${ra.run.runNumber} output is ${ra.run.outputStock} but Run #${rb.run.runNumber} output is ${rb.run.outputStock}.`);
++              return;
++            }
++            const result = await run('scenarioDiff', { sampleA: ra.run.samples, sampleB: rb.run.samples });
++            setRuns([ra.run, rb.run]); setDiff(result);
++            setNotice(`Compared Run #${ra.run.runNumber} with Run #${rb.run.runNumber} on final ${ra.run.outputStock}.`);
++          } catch (e) { setNotice(cleanError((e as Error).message)); }
++        }}><GitCompare className="h-4 w-4" aria-hidden /> Compare completed runs</button>
++      </div>
++      {aId === bId ? <p className="mt-2 text-sm font-medium text-[#7a3b00]">Choose two different completed runs.</p> : null}
++      {diff && runs.length === 2 ? (
++        <div className="mt-4 space-y-3 text-sm">
++          <div className="grid gap-3 md:grid-cols-3">
++            <p className="rounded-lg bg-white px-3 py-3">Run #{runs[0].runNumber} mean final {runs[0].outputStock}<br /><strong className="text-xl">{fmt(diff.sampleA.mean)} {runs[0].outputUnit}</strong><br />n={diff.sampleA.n} trials · SD {fmt(diff.sampleA.std)}</p>
++            <p className="rounded-lg bg-white px-3 py-3">Run #{runs[1].runNumber} mean final {runs[1].outputStock}<br /><strong className="text-xl">{fmt(diff.sampleB.mean)} {runs[1].outputUnit}</strong><br />n={diff.sampleB.n} trials · SD {fmt(diff.sampleB.std)}</p>
++            <p className="rounded-lg bg-white px-3 py-3">Mean difference B − A<br /><strong className="text-xl">{fmt(diff.meanDifference)} {runs[0].outputUnit}</strong><br />{diff.percentChange == null ? 'Percent change not computed from a zero mean' : `${fmt(diff.percentChange)}% vs Run A mean`}</p>
++          </div>
++          <p className="rounded-lg bg-[#e8f2f8] px-3 py-3">
++            {diff.verdict} · Welch t={fmt(diff.tStatistic, 3)}, df={fmt(diff.degreesOfFreedom, 1)}, p={fmt(diff.pValue, 4)}, Cohen&apos;s d={fmt(diff.cohensD, 3)} ({diff.effectSize}).
++            P-value uses a normal approximation to Student&apos;s t. Samples are seeded Monte Carlo trials from each run&apos;s assumptions snapshot — separation is conditional on those assumptions.
++          </p>
++          <div className="overflow-x-auto">
++            <table className="w-full min-w-[520px] text-left">
++              <thead><tr className="border-b border-[#c7d6e2]"><th className="py-2">Stock</th><th>Run #{runs[0].runNumber} final</th><th>Run #{runs[1].runNumber} final</th><th>Delta B − A</th></tr></thead>
++              <tbody>
++                {(runs[0].modelSnapshot?.stocks || []).map((s: Rec) => (
++                  <tr key={s.name} className="border-b border-[#e2ecf3]">
++                    <td className="py-2 font-medium">{s.label || s.name} ({s.unit})</td>
++                    <td>{fmt(runs[0].finalState?.[s.name])}</td>
++                    <td>{fmt(runs[1].finalState?.[s.name])}</td>
++                    <td>{runs[1].finalState?.[s.name] == null ? 'not in Run B model' : fmt(Number(runs[1].finalState[s.name]) - Number(runs[0].finalState[s.name]))}</td>
++                  </tr>
++                ))}
++              </tbody>
++            </table>
++          </div>
++        </div>
++      ) : null}
++    </Section>
++  );
++}
++
++type StockRow = { name: string; label: string; unit: string; initial: string; capacity: string };
++type FlowRow = { name: string; label: string; expr: string; from: string; to: string; unit: string };
++type ModelParamRow = { name: string; value: string };
++function ModelsRoom({ board, busy, act, load, setNotice }: {
++  board: Board; busy: boolean;
++  act: (a: string, i: Rec, s: string) => Promise<Rec | null>;
++  load: () => Promise<Board | null>; setNotice: (s: string) => void;
++}) {
++  const [editingId, setEditingId] = useState<string | null>(null);
++  const [name, setName] = useState('');
++  const [stocks, setStocks] = useState<StockRow[]>([{ name: '', label: '', unit: '', initial: '', capacity: '' }]);
++  const [flows, setFlows] = useState<FlowRow[]>([{ name: '', label: '', expr: '', from: '', to: '', unit: '' }]);
++  const [params, setParams] = useState<ModelParamRow[]>([{ name: '', value: '' }]);
++  const [auxText, setAuxText] = useState('');
++  const stockNames = stocks.map((s) => s.name.trim()).filter(Boolean);
++
++  const fillModel = (record: Rec | null) => {
++    setEditingId(record?.id || null);
++    setName(record?.name || '');
++    setStocks((record?.model?.stocks || [{ name: '', label: '', unit: '', initial: '', capacity: '' }]).map((s: Rec) => ({
++      name: s.name || '', label: s.label || '', unit: s.unit || '', initial: String(s.initial ?? ''), capacity: String(s.capacity ?? ''),
++    })));
++    setFlows((record?.model?.flows || [{ name: '', label: '', expr: '', from: '', to: '', unit: '' }]).map((f: Rec) => ({
++      name: f.name || '', label: f.label || '', expr: f.expr || '', from: f.from || '', to: f.to || '', unit: f.unit || '',
++    })));
++    setParams(Object.entries(record?.model?.params || {}).map(([k, v]) => ({ name: k, value: String(v) })));
++    setAuxText((record?.model?.auxiliaries || []).map((a: Rec) => `${a.name} = ${a.expr}`).join('\n'));
++  };
++
++  return (
++    <div className="space-y-4">
++      <Section title="Saved models" sub="Stock-and-flow structure only — saving a model runs nothing and moves no tank. A model linked by scenarios cannot be deleted under them.">
++        {board.models.length ? (
++          <ul className="grid gap-3 lg:grid-cols-2">
++            {board.models.map((m) => (
++              <li key={m.id} className="rounded-lg border border-[#c7d6e2] bg-white p-3 text-sm">
++                <strong>{m.name}</strong> · v{m.version || 1} · {(m.model.stocks || []).length} stocks · {(m.model.flows || []).length} flows<br />
++                <span className="text-[#48657c]">{(m.model.stocks || []).map((s: Rec) => `${s.label || s.name} ${fmt(s.initial)} ${s.unit}`).join(' · ')}</span>
++                <span className="mt-2 flex flex-wrap gap-2">
++                  <button type="button" className={btnCls} onClick={() => fillModel(m)}>Edit model {m.name}</button>
++                  <ArmDelete label={`Delete model ${m.name}`} consequence={`Delete model ${m.name}? Scenarios linking it will block deletion.`}
++                    onConfirm={() => void act('deleteModel', { id: m.id }, `Model ${m.name} deleted.`)} />
++                </span>
++              </li>
++            ))}
++          </ul>
++        ) : <Empty>No saved models yet. Build one below or load the illustrative example into the form — nothing is saved until you save it.</Empty>}
++      </Section>
++
++      <Section title={editingId ? 'Edit stock-and-flow model' : 'Build stock-and-flow model'}
++        sub="Flows must connect the stocks they drain/fill, with units agreeing per time. Expressions may use stocks, parameters, auxiliaries, t, and min/max/abs/sqrt/exp/ln/sin/cos/floor/ceil/round/pow. Unknown names are refused.">
++        <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
++          <Lbl label="Model name"><input aria-label="Model name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. TEST Tanks" /></Lbl>
++          <button type="button" className={btnCls} onClick={() => {
++            setEditingId(null); setName(EXAMPLE_MODEL.name); setStocks(EXAMPLE_MODEL.stocks); setFlows(EXAMPLE_MODEL.flows); setParams(EXAMPLE_MODEL.params); setAuxText('');
++            setNotice('Illustrative model loaded into the form only. Review stocks, flows, units, and parameters, then Save model.');
++          }}>Load illustrative tanks example</button>
++        </div>
++        <h4 className="mb-2 mt-4 font-semibold text-[#0d3552]">Stocks (tanks)</h4>
++        <div className="space-y-2">
++          {stocks.map((stock, i) => (
++            <div key={i} className="grid gap-2 rounded-lg border border-[#c7d6e2] bg-white p-3 sm:grid-cols-2 lg:grid-cols-6">
++              <Lbl label="Name"><input aria-label={`Stock ${i + 1} name`} className={inputCls} value={stock.name} onChange={(e) => setStocks(stocks.map((s, j) => j === i ? { ...s, name: e.target.value } : s))} placeholder="inventory" /></Lbl>
++              <Lbl label="Label"><input aria-label={`Stock ${i + 1} label`} className={inputCls} value={stock.label} onChange={(e) => setStocks(stocks.map((s, j) => j === i ? { ...s, label: e.target.value } : s))} placeholder="Inventory" /></Lbl>
++              <Lbl label="Unit"><input aria-label={`Stock ${i + 1} unit`} className={inputCls} value={stock.unit} onChange={(e) => setStocks(stocks.map((s, j) => j === i ? { ...s, unit: e.target.value } : s))} placeholder="units" /></Lbl>
++              <Lbl label="Initial"><input aria-label={`Stock ${i + 1} initial`} type="number" step="any" className={inputCls} value={stock.initial} onChange={(e) => setStocks(stocks.map((s, j) => j === i ? { ...s, initial: e.target.value } : s))} /></Lbl>
++              <Lbl label="Gauge capacity"><input aria-label={`Stock ${i + 1} capacity`} type="number" step="any" className={inputCls} value={stock.capacity} onChange={(e) => setStocks(stocks.map((s, j) => j === i ? { ...s, capacity: e.target.value } : s))} placeholder="optional" /></Lbl>
++              <button type="button" className="min-h-11 self-end rounded-lg px-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setStocks(stocks.filter((_, j) => j !== i))}>Remove stock {stock.label || stock.name || i + 1}</button>
++            </div>
++          ))}
++        </div>
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => setStocks([...stocks, { name: '', label: '', unit: '', initial: '', capacity: '' }])}><Plus className="h-4 w-4" aria-hidden /> Add stock</button>
++
++        <h4 className="mb-2 mt-5 font-semibold text-[#0d3552]">Flows (pipes and valves)</h4>
++        <div className="space-y-2">
++          {flows.map((flow, i) => (
++            <div key={i} className="grid gap-2 rounded-lg border border-[#c7d6e2] bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
++              <Lbl label="Name"><input aria-label={`Flow ${i + 1} name`} className={inputCls} value={flow.name} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, name: e.target.value } : f))} placeholder="reorder" /></Lbl>
++              <Lbl label="Label"><input aria-label={`Flow ${i + 1} label`} className={inputCls} value={flow.label} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, label: e.target.value } : f))} placeholder="Reorder" /></Lbl>
++              <Lbl label="Expression"><input aria-label={`Flow ${i + 1} expression`} className={`${inputCls} font-mono`} value={flow.expr} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, expr: e.target.value } : f))} placeholder="max(0, (600 - inventory) / leadTime)" /></Lbl>
++              <Lbl label="Unit"><input aria-label={`Flow ${i + 1} unit`} className={inputCls} value={flow.unit} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, unit: e.target.value } : f))} placeholder="units/week" /></Lbl>
++              <Lbl label="From stock">
++                <select aria-label={`Flow ${i + 1} from stock`} className={inputCls} value={flow.from} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, from: e.target.value } : f))}>
++                  <option value="">Outside / source</option>{stockNames.map((n) => <option key={n} value={n}>{n}</option>)}
++                </select>
++              </Lbl>
++              <Lbl label="To stock">
++                <select aria-label={`Flow ${i + 1} to stock`} className={inputCls} value={flow.to} onChange={(e) => setFlows(flows.map((f, j) => j === i ? { ...f, to: e.target.value } : f))}>
++                  <option value="">Outside / sink</option>{stockNames.map((n) => <option key={n} value={n}>{n}</option>)}
++                </select>
++              </Lbl>
++              <button type="button" className="min-h-11 self-end rounded-lg px-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setFlows(flows.filter((_, j) => j !== i))}>Remove flow {flow.label || flow.name || i + 1}</button>
++            </div>
++          ))}
++        </div>
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => setFlows([...flows, { name: '', label: '', expr: '', from: '', to: '', unit: '' }])}><Plus className="h-4 w-4" aria-hidden /> Add flow</button>
++
++        <h4 className="mb-2 mt-5 font-semibold text-[#0d3552]">Model parameters</h4>
++        <div className="grid gap-2 md:grid-cols-2">
++          {params.map((param, i) => (
++            <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-lg border border-[#c7d6e2] bg-white p-3">
++              <Lbl label="Name"><input aria-label={`Model parameter ${i + 1} name`} className={inputCls} value={param.name} onChange={(e) => setParams(params.map((p, j) => j === i ? { ...p, name: e.target.value } : p))} placeholder="leadTime" /></Lbl>
++              <Lbl label="Value"><input aria-label={`Model parameter ${i + 1} value`} type="number" step="any" className={inputCls} value={param.value} onChange={(e) => setParams(params.map((p, j) => j === i ? { ...p, value: e.target.value } : p))} /></Lbl>
++              <button type="button" className="min-h-11 rounded-lg px-2 text-sm font-medium text-[#b42318] hover:bg-[#fdecea]" onClick={() => setParams(params.filter((_, j) => j !== i))}>Remove</button>
++            </div>
++          ))}
++        </div>
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => setParams([...params, { name: '', value: '' }])}><Plus className="h-4 w-4" aria-hidden /> Add model parameter</button>
++        <div className="mt-4">
++          <Lbl label="Auxiliaries (one per line: name = expression)">
++            <textarea aria-label="Model auxiliaries" className={`${inputCls} min-h-16 font-mono`} value={auxText} onChange={(e) => setAuxText(e.target.value)} placeholder="targetGap = max(0, 600 - inventory)" />
++          </Lbl>
++        </div>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <button type="button" disabled={busy || !name.trim()} className={btnCls} onClick={async () => {
++            const auxiliaries = auxText.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
++              const [auxName, ...rest] = line.split('=');
++              return { name: auxName.trim(), label: auxName.trim(), expr: rest.join('=').trim() };
++            });
++            const result = await act('saveModel', {
++              ...(editingId ? { id: editingId } : {}), name,
++              model: {
++                stocks: stocks.filter((s) => s.name.trim()).map((s) => ({ name: s.name.trim(), label: s.label.trim() || s.name.trim(), unit: s.unit.trim(), initial: Number(s.initial), capacity: s.capacity === '' ? null : Number(s.capacity) })),
++                flows: flows.filter((f) => f.name.trim()).map((f) => ({ name: f.name.trim(), label: f.label.trim() || f.name.trim(), expr: f.expr.trim(), from: f.from || null, to: f.to || null, unit: f.unit.trim() })),
++                auxiliaries,
++                params: Object.fromEntries(params.filter((p) => p.name.trim()).map((p) => [p.name.trim(), Number(p.value)])),
++              },
++            }, `Model ${name} saved. Saving structure runs nothing.`);
++            if (result?.id) { setEditingId(result.id); await load(); }
++          }}><Save className="h-4 w-4" aria-hidden /> Save model</button>
++          <button type="button" className={btnCls} onClick={() => fillModel(null)}>New model</button>
++        </div>
++      </Section>
++
++      <div className="grid items-start gap-4 xl:grid-cols-2">
++        <AgentPanel setNotice={setNotice} />
++        <QueuePanel setNotice={setNotice} />
++        <ToolkitPanel board={board} setNotice={setNotice} />
++        <Section title="What is not surfaced here" sub="Named, not hidden">
++          <ul className="list-disc space-y-1 pl-5 text-sm">
++            <li>Spiking-network LIF/STDP macros belong to Neuro; they are not dressed up as tank simulation.</li>
++            <li>Old Sim console scenario artifacts/studio/repos remain preserved but unmounted; new scenarios/runs above are the Tanks &amp; Pipes records.</li>
++            <li>No live structure, live solver version, saved-ago clock, or last-run clock is claimed unless it comes from a record above.</li>
++            <li>Analytics, Docs, Files, and ConKay are link-only in the footer; export/import is the verified file path.</li>
++          </ul>
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function AgentPanel({ setNotice }: { setNotice: (s: string) => void }) {
++  const [kind, setKind] = useState('sir');
++  const [seed, setSeed] = useState('42');
++  const [steps, setSteps] = useState('60');
++  const [population, setPopulation] = useState('300');
++  const [result, setResult] = useState<Rec | null>(null);
++  const [busy, setBusy] = useState(false);
++  return (
++    <Section title="Agents" sub="Seeded SIR, Schelling, or predator–prey grid. Counts come from the stated rules; not a forecast.">
++      <div className="grid gap-2 sm:grid-cols-2">
++        <Lbl label="Agent model">
++          <select aria-label="Agent model kind" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>
++            <option value="sir">SIR epidemic</option><option value="schelling">Schelling segregation</option><option value="predator-prey">Predator–prey</option>
++          </select>
++        </Lbl>
++        <Lbl label="Seed"><input aria-label="Agent seed" type="number" className={inputCls} value={seed} onChange={(e) => setSeed(e.target.value)} /></Lbl>
++        <Lbl label="Steps"><input aria-label="Agent steps" type="number" min="1" max="400" className={inputCls} value={steps} onChange={(e) => setSteps(e.target.value)} /></Lbl>
++        <Lbl label="Population / prey"><input aria-label="Agent population" type="number" min="4" className={inputCls} value={population} onChange={(e) => setPopulation(e.target.value)} /></Lbl>
++      </div>
++      <button type="button" disabled={busy} className={`${btnCls} mt-3`} onClick={async () => {
++        setBusy(true);
++        try {
++          const input: Rec = { kind, seed: Number(seed), steps: Number(steps), gridSize: 40 };
++          if (kind === 'sir') { input.population = Number(population); input.initialInfected = 5; input.infectionRate = 0.35; input.recoveryRate = 0.08; }
++          if (kind === 'predator-prey') { input.prey = Number(population); input.predators = 30; }
++          if (kind === 'schelling') { input.density = 0.7; input.threshold = 0.4; }
++          const r = await run('agentBased', input);
++          setResult(r);
++          setNotice(`Agent model ${kind} completed with seed ${seed}.`);
++        } catch (e) { setNotice(cleanError((e as Error).message)); } finally { setBusy(false); }
++      }}><Users className="h-4 w-4" aria-hidden /> Run agent model</button>
++      {result ? (
++        <div className="mt-3 text-sm">
++          <svg viewBox="0 0 400 260" className="w-full rounded-lg bg-[#0b2742]" role="img" aria-label={`Agent grid final state, ${result.agents?.length || 0} agents shown`}>
++            {(result.agents || []).slice(0, 800).map((a: Rec, i: number) => (
++              <circle key={i} cx={10 + (a.x / Math.max(1, result.gridSize - 1)) * 380} cy={10 + (a.y / Math.max(1, result.gridSize - 1)) * 240} r="3"
++                fill={a.state === 'I' || a.state === 'predator' ? '#f2a65a' : a.state === 'R' ? '#8fb573' : a.state === 'B' ? '#7cc7e8' : '#35c4ee'} />
++            ))}
++          </svg>
++          <p className="mt-2">
++            {result.kind === 'sir' ? <>Population {result.population} · peak infected {result.peakInfected} · final S {result.finalState.susceptible} + I {result.finalState.infected} + R {result.finalState.recovered} = {result.finalState.susceptible + result.finalState.infected + result.finalState.recovered}</>
++              : result.kind === 'schelling' ? <>Occupied {result.finalState.occupied} · unhappy {result.finalState.unhappy} · satisfaction {fmt(result.finalState.satisfaction, 3)}</>
++              : <>Final prey {result.finalState.prey} · predators {result.finalState.predators} · peak prey {result.peakPrey} · peak predators {result.peakPredators}</>}
++            {' '}· steps run {result.steps} · seed {result.seed}
++          </p>
++          <p className="mt-1 text-[#48657c]">{result.basis}</p>
++        </div>
++      ) : <p className="mt-3 text-sm text-[#48657c]">No agent run yet in this panel.</p>}
++    </Section>
++  );
++}
++
++function QueuePanel({ setNotice }: { setNotice: (s: string) => void }) {
++  const [arrival, setArrival] = useState('1');
++  const [service, setService] = useState('1.2');
++  const [servers, setServers] = useState('1');
++  const [jobs, setJobs] = useState('5000');
++  const [seed, setSeed] = useState('4242');
++  const [result, setResult] = useState<Rec | null>(null);
++  const [busy, setBusy] = useState(false);
++  return (
++    <Section title="Queues" sub="M/M/c discrete-event simulation from stated rates. Wait/utilisation are simulated estimates, not measured service.">
++      <div className="grid gap-2 sm:grid-cols-2">
++        <Lbl label="Arrival rate λ / time"><input aria-label="Queue arrival rate" type="number" step="any" className={inputCls} value={arrival} onChange={(e) => setArrival(e.target.value)} /></Lbl>
++        <Lbl label="Service rate μ / server"><input aria-label="Queue service rate" type="number" step="any" className={inputCls} value={service} onChange={(e) => setService(e.target.value)} /></Lbl>
++        <Lbl label="Servers"><input aria-label="Queue servers" type="number" min="1" max="200" className={inputCls} value={servers} onChange={(e) => setServers(e.target.value)} /></Lbl>
++        <Lbl label="Jobs"><input aria-label="Queue jobs" type="number" min="10" max="100000" className={inputCls} value={jobs} onChange={(e) => setJobs(e.target.value)} /></Lbl>
++        <Lbl label="Seed"><input aria-label="Queue seed" type="number" className={inputCls} value={seed} onChange={(e) => setSeed(e.target.value)} /></Lbl>
++      </div>
++      <button type="button" disabled={busy} className={`${btnCls} mt-3`} onClick={async () => {
++        setBusy(true);
++        try {
++          const r = await run('discreteEvent', { arrivalRate: Number(arrival), serviceRate: Number(service), servers: Number(servers), maxJobs: Number(jobs), seed: Number(seed) });
++          setResult(r);
++          setNotice(`Queue simulation completed: ${r.jobsServed} served, ${r.jobsBalked} balked.`);
++        } catch (e) { setNotice(cleanError((e as Error).message)); } finally { setBusy(false); }
++      }}><Gauge className="h-4 w-4" aria-hidden /> Run queue simulation</button>
++      {result ? (
++        <div className="mt-3 text-sm">
++          <p className="text-2xl font-bold text-[#0d3552]">wait {fmt(result.avgWaitTime, 3)} time units</p>
++          <p>Utilisation {fmt(Number(result.serverUtilization) * 100, 1)}% · traffic intensity ρ {fmt(result.trafficIntensity, 3)} · {result.stability}</p>
++          <p className="mt-1">Served {result.jobsServed} · arrived {result.jobsArrived} · balked {result.jobsBalked} · avg queue {fmt(result.avgQueueLength)} · max queue {result.maxQueueLength} · throughput {fmt(result.throughput)}/time</p>
++          <div className="mt-2 h-3 overflow-hidden rounded-full bg-[#dbe8f2]" role="img" aria-label={`Server utilisation ${fmt(Number(result.serverUtilization) * 100, 1)} percent`}>
++            <div className="h-full bg-[#1b7fa8]" style={{ width: `${Math.max(0, Math.min(100, Number(result.serverUtilization) * 100))}%` }} />
++          </div>
++          <p className="mt-2 text-[#48657c]">{result.basis}</p>
++        </div>
++      ) : <p className="mt-3 text-sm text-[#48657c]">No queue run yet. Draft rates alone claim no wait time.</p>}
++    </Section>
++  );
++}
++
++function ToolkitPanel({ board, setNotice }: { board: Board; setNotice: (s: string) => void }) {
++  const [expr, setExpr] = useState('customers * orderGrowth');
++  const [vars, setVars] = useState('customers=100, orderGrowth=0.04');
++  const [goalExpr, setGoalExpr] = useState('inventory + reorder * leadTime');
++  const [goalParam, setGoalParam] = useState('reorder');
++  const [goalTarget, setGoalTarget] = useState('600');
++  const [observed, setObserved] = useState('500, 505, 512, 520, 526, 530');
++  const [fitStock, setFitStock] = useState('inventory');
++  const [tunable, setTunable] = useState('leadTime');
++  const [tunableMin, setTunableMin] = useState('2');
++  const [tunableMax, setTunableMax] = useState('20');
++  const [modelId, setModelId] = useState(board.models[0]?.id || '');
++  const [output, setOutput] = useState<Rec | null>(null);
++  const [busy, setBusy] = useState(false);
++  const parseVars = () => Object.fromEntries(vars.split(',').map((part) => {
++    const [k, v] = part.split('=');
++    return [k.trim(), Number(v)];
++  }).filter(([k, v]) => k && Number.isFinite(v as number)));
++  const call = async (action: string, input: Rec, label: string) => {
++    setBusy(true);
++    try {
++      const r = await run(action, input);
++      setOutput({ label, ...r });
++      setNotice(`${label} completed.`);
++    } catch (e) { setNotice(cleanError((e as Error).message)); } finally { setBusy(false); }
++  };
++  return (
++    <Section title="Formula, goal-seek, calibration" sub="Safe expression evaluator (no eval), bracketed goal-seek, and coordinate-descent calibration against observed values you state.">
++      <div className="space-y-4 text-sm">
++        <div>
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Formula"><input aria-label="Toolkit formula" className={`${inputCls} font-mono`} value={expr} onChange={(e) => setExpr(e.target.value)} /></Lbl>
++            <Lbl label="Variables"><input aria-label="Toolkit variables" className={`${inputCls} font-mono`} value={vars} onChange={(e) => setVars(e.target.value)} /></Lbl>
++          </div>
++          <button type="button" disabled={busy} className={`${btnCls} mt-2`} onClick={() => void call('evaluateFormula', { expression: expr, variables: parseVars() }, 'Formula')}>
++            <Sigma className="h-4 w-4" aria-hidden /> Evaluate formula
++          </button>
++        </div>
++        <div>
++          <div className="grid gap-2 sm:grid-cols-3">
++            <Lbl label="Goal formula"><input aria-label="Goal-seek formula" className={`${inputCls} font-mono`} value={goalExpr} onChange={(e) => setGoalExpr(e.target.value)} /></Lbl>
++            <Lbl label="Parameter"><input aria-label="Goal-seek parameter" className={inputCls} value={goalParam} onChange={(e) => setGoalParam(e.target.value)} /></Lbl>
++            <Lbl label="Target"><input aria-label="Goal-seek target" type="number" step="any" className={inputCls} value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} /></Lbl>
++          </div>
++          <button type="button" disabled={busy} className={`${btnCls} mt-2`} onClick={() => void call('goalSeek', {
++            expression: goalExpr, parameter: goalParam, target: Number(goalTarget), min: 0, max: 100,
++            constants: { inventory: 500, leadTime: 9 },
++          }, 'Goal-seek')}><Target className="h-4 w-4" aria-hidden /> Goal-seek</button>
++          <p className="mt-1 text-[#48657c]">Constants in this panel: inventory=500, leadTime=9. Bracket 0–100; residual states any remaining gap.</p>
++        </div>
++        <div>
++          <div className="grid gap-2 sm:grid-cols-2">
++            <Lbl label="Calibration model">
++              <select aria-label="Calibration model" className={inputCls} value={modelId || board.models[0]?.id || ''} onChange={(e) => setModelId(e.target.value)}>
++                {board.models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
++              </select>
++            </Lbl>
++            <Lbl label="Fit stock"><input aria-label="Calibration fit stock" className={inputCls} value={fitStock} onChange={(e) => setFitStock(e.target.value)} /></Lbl>
++            <Lbl label="Observed values"><input aria-label="Calibration observed values" className={`${inputCls} font-mono`} value={observed} onChange={(e) => setObserved(e.target.value)} /></Lbl>
++            <Lbl label="Tunable parameter"><input aria-label="Calibration tunable parameter" className={inputCls} value={tunable} onChange={(e) => setTunable(e.target.value)} /></Lbl>
++            <Lbl label="Tunable min"><input aria-label="Calibration tunable min" type="number" step="any" className={inputCls} value={tunableMin} onChange={(e) => setTunableMin(e.target.value)} /></Lbl>
++            <Lbl label="Tunable max"><input aria-label="Calibration tunable max" type="number" step="any" className={inputCls} value={tunableMax} onChange={(e) => setTunableMax(e.target.value)} /></Lbl>
++          </div>
++          <button type="button" disabled={busy || !board.models.length} className={`${btnCls} mt-2`} onClick={() => {
++            const model = board.models.find((m) => m.id === (modelId || board.models[0]?.id));
++            if (!model) return;
++            void call('calibrate', {
++              model: model.model, fitStock,
++              observed: observed.split(',').map((v) => Number(v.trim())).filter(Number.isFinite),
++              tunable: [{ name: tunable, min: Number(tunableMin), max: Number(tunableMax) }],
++            }, 'Calibration');
++          }}><FlaskConical className="h-4 w-4" aria-hidden /> Calibrate to observed</button>
++          <p className="mt-1 text-[#48657c]">Calibration fits the stated observed series only; R²/RMSE describe that fit, not future accuracy.</p>
++        </div>
++        {output ? (
++          <div className="rounded-lg bg-white p-3">
++            <strong>{output.label} result</strong>
++            {output.value !== undefined ? <p className="mt-1 text-lg">{output.expression} = <strong>{fmt(output.value, 6)}</strong></p> : null}
++            {output.solution !== undefined ? <p className="mt-1">{output.parameter} = <strong>{fmt(output.solution, 6)}</strong> → output {fmt(output.achievedOutput, 6)} · residual {fmt(output.residual, 6)} · {output.method} · converged {String(output.converged)}<br /><span className="text-[#48657c]">{output.basis}</span></p> : null}
++            {output.calibratedParameters ? <p className="mt-1">Calibrated {Object.entries(output.calibratedParameters).map(([k, v]) => `${k}=${fmt(v, 4)}`).join(', ')} · RMSE {fmt(output.rmse)} · R² {fmt(output.rSquared, 4)} · {output.pointsMatched} points matched</p> : null}
++          </div>
++        ) : null}
++      </div>
++    </Section>
++  );
++}
+diff --git a/concord-frontend/tests/sim-tankspipes.test.tsx b/concord-frontend/tests/sim-tankspipes.test.tsx
+new file mode 100644
+index 0000000000..f5a650ce79
+--- /dev/null
++++ b/concord-frontend/tests/sim-tankspipes.test.tsx
+@@ -0,0 +1,133 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, waitFor, act } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
++    <a href={href} className={className}>{children}</a>
++  ),
++}));
++
++import TanksPipesBoard from '@/components/sim/TanksPipesBoard';
++
++const emptyBoard = {
++  basis: 'Tank levels come only from a completed run record.',
++  counts: { scenarios: 0, byGroup: { baseline: 0, growth: 0, stress: 0, archived: 0 }, models: 0, runs: 0, draftScenarios: 0, staleScenarios: 0 },
++  models: [], scenarios: [], runs: [], latestRun: null,
++};
++const model = {
++  id: 'model1', name: 'TEST Tanks', version: 1,
++  model: {
++    stocks: [
++      { name: 'customers', label: 'Customers', unit: 'people', initial: 100, capacity: 250 },
++      { name: 'inventory', label: 'Inventory', unit: 'units', initial: 500, capacity: 1000 },
++    ],
++    flows: [
++      { name: 'reorder', label: 'Reorder', expr: 'max(0, (600 - inventory) / leadTime)', from: null, to: 'inventory', unit: 'units/week' },
++    ],
++    auxiliaries: [], params: { orderGrowth: 0.04, churn: 0.018, leadTime: 9 },
++  },
++};
++const scenario = {
++  id: 'sc1', name: 'TEST Baseline', group: 'baseline', modelId: 'model1', modelName: 'TEST Tanks',
++  description: 'TEST', assumptions: ['Weekly steps'], steps: 52, dt: 1, timeUnit: 'week',
++  outputStock: 'inventory', seed: 42, trials: 200, version: 1, assumptionsVersion: 'a123',
++  latestRunId: 'run1', latestRunNumber: 1, status: 'completed run current', staleSinceRun: false, unusedParameters: [],
++  parameters: [
++    { name: 'orderGrowth', label: 'Order growth', value: 0.04, unit: '/week', distribution: { type: 'normal', stddev: 0.011 } },
++    { name: 'churn', label: 'Churn', value: 0.018, unit: '/week', distribution: { type: 'uniform', min: 0.008, max: 0.028 } },
++    { name: 'leadTime', label: 'Lead time', value: 9, unit: 'days', distribution: { type: 'triangular', min: 5, mode: 9, max: 14 } },
++  ],
++};
++const runRecord = {
++  id: 'run1', runNumber: 1, status: 'completed', scenarioId: 'sc1', scenarioName: 'TEST Baseline', group: 'baseline',
++  modelId: 'model1', modelName: 'TEST Tanks', modelVersion: 1, assumptionsVersion: 'a123',
++  seed: 42, trials: 200, completedTrials: 200, failedTrials: 0, steps: 52, dt: 1, timeUnit: 'week',
++  outputStock: 'inventory', outputUnit: 'units', completedAt: '2026-12-24T12:00:00.000Z',
++  initialState: { customers: 100, inventory: 500 }, finalState: { customers: 310, inventory: 530 },
++  trajectory: [{ t: 0, customers: 100, inventory: 500 }, { t: 52, customers: 310, inventory: 530 }],
++  flowSeries: { reorder: [11, 8] }, feedbackLoops: [{ flow: 'reorder', referencesStocks: ['inventory'], polarity: 'balancing' }],
++  samples: [500, 530, 560], histogram: [{ from: 480, to: 520, count: 80 }, { from: 520, to: 580, count: 120 }],
++  percentiles: { p5: 490, p10: 500, p25: 515, p50: 530, p75: 545, p90: 560, p95: 570 },
++  range90: { lower: 490, upper: 570 },
++  sensitivity: [
++    { parameter: 'churn', label: 'Churn', elasticity: 0.42, sensitivity: 0.42, direction: 'positive' },
++    { parameter: 'orderGrowth', label: 'Order growth', elasticity: -0.31, sensitivity: 0.31, direction: 'negative' },
++  ],
++  warnings: [], basis: '90% range is the 5th–95th percentile range, not a promise.',
++  scenarioSnapshot: scenario, modelSnapshot: model.model,
++};
++const populatedBoard = {
++  basis: 'Tank levels, trajectory, percentiles, and sensitivity come only from a completed run record.',
++  counts: { scenarios: 1, byGroup: { baseline: 1, growth: 0, stress: 0, archived: 0 }, models: 1, runs: 1, draftScenarios: 0, staleScenarios: 0 },
++  models: [model], scenarios: [scenario], runs: [{ ...runRecord, samples: undefined, trajectory: undefined }], latestRun: runRecord,
++};
++function boardResult(board: unknown) {
++  return Promise.resolve({ data: { ok: true, result: board } });
++}
++beforeEach(() => lensRun.mockReset());
++
++describe('Sim Tanks & Pipes board', () => {
++  it('rooms once, aggregate reconciles, tanks/percentiles/sensitivity from completed run, sole orange run', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<TanksPipesBoard room="scenarios" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/1 scenarios = Baseline 1 \+ Growth 0 \+ Stress test 0 \+ Archived 0/)).toBeInTheDocument());
++    const nav = view!.getByRole('navigation', { name: 'Sim rooms' });
++    for (const label of ['Scenarios', 'Parameters', 'Runs', 'Results', 'Comparison', 'Models']) {
++      expect(nav.querySelectorAll('button')).toBeTruthy();
++      expect(view!.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(view!.getByText(/Tank levels move only when a run completes/)).toBeInTheDocument();
++    expect(view!.getByText(/final levels from Run #1/)).toBeInTheDocument();
++    expect(view!.getByText(/90% range 490–570 units/)).toBeInTheDocument();
++    expect(view!.getByText(/not a promise/)).toBeInTheDocument();
++    expect(view!.getByText('+0.42')).toBeInTheDocument();
++    expect(view!.getByText('-0.31')).toBeInTheDocument();
++    expect(view!.getByText(/Most sensitive:/)).toBeInTheDocument();
++    const runButton = view!.getByRole('button', { name: /Run scenario/ });
++    expect((runButton as HTMLElement).style.background).toContain('rgb(249, 115, 22)');
++    expect(view!.queryByText(/Live structure|Assumptions saved 2 min ago|Solver ConKay|1,240|Run #1042/)).toBeNull();
++  });
++
++  it('empty board is honest: no tanks, scenarios, runs, percentiles, or sensitivity invented', async () => {
++    lensRun.mockImplementation(() => boardResult(emptyBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<TanksPipesBoard room="scenarios" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/No scenarios yet/)).toBeInTheDocument());
++    expect(view!.getByText(/0 scenarios = Baseline 0/)).toBeInTheDocument();
++    expect(view!.getByText(/No model selected yet/)).toBeInTheDocument();
++    expect(view!.getByText(/No trials yet/)).toBeInTheDocument();
++    expect(view!.getByText(/No completed runs yet/)).toBeInTheDocument();
++    expect(view!.queryByText(/Customers 1,240|Median 940|wait 6\.4/)).toBeNull();
++  });
++
++  it('parameters room labels distributions and draft boundary', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<TanksPipesBoard room="parameters" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Parameters — TEST Baseline/)).toBeInTheDocument());
++    expect(view!.getByText(/Normal ± 0\.011 SD/)).toBeInTheDocument();
++    expect(view!.getByText(/Uniform 0\.008–0\.028/)).toBeInTheDocument();
++    expect(view!.getByText(/Triangular 5–14, mode 9/)).toBeInTheDocument();
++    expect(view!.getByText(/saving does not move tanks/i)).toBeInTheDocument();
++    expect(view!.getByRole('button', { name: /Save draft parameters/ })).toBeDisabled();
++  });
++
++  it('results and models rooms name basis, agents, queues, and unsurfaced spiking', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<TanksPipesBoard room="results" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/Results — Run #1 TEST Baseline/)).toBeInTheDocument());
++    expect(view!.getByText(/Assumptions snapshot/)).toBeInTheDocument();
++    await act(async () => { view!.rerender(<TanksPipesBoard room="models" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText('Saved models')).toBeInTheDocument());
++    expect(view!.getByText(/Flows must connect the stocks they drain\/fill/)).toBeInTheDocument();
++    expect(view!.getByRole('button', { name: /Run agent model/ })).toBeInTheDocument();
++    expect(view!.getByRole('button', { name: /Run queue simulation/ })).toBeInTheDocument();
++    expect(view!.getByText(/Spiking-network LIF\/STDP macros belong to Neuro/)).toBeInTheDocument();
++    expect(view!.getByText(/link-only, not counted as transfers/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/sim.md b/docs/lens-dossiers/sim.md
+new file mode 100644
+index 0000000000..ea50e8c8e2
+--- /dev/null
++++ b/docs/lens-dossiers/sim.md
+@@ -0,0 +1,25 @@
++# Sim — Tanks & Pipes
++
++## 1. Identity
++Approved look "Tanks & Pipes" (Ramaj 2026-12-22 18:13 ET): deep slate-blue bench, glass tanks with cyan levels and gauge marks, steel flow cards, valve-orange reserved for the sole primary action, Run scenario. Signature: "Tank levels move only when a run completes — a draft changes nothing." Distinct from Eco (no cedar, contour map, trees or cream paper) and from every prior overnight lens.
++
++## 2. Rooms
++Scenarios · Parameters · Runs · Results · Comparison · Models, once, inside the board. Scenarios is the dashboard: scenario aggregate with one counting rule, parameter summary with distribution labels, tank hero, trajectory, Monte Carlo histogram/percentiles, signed sensitivity tornado, Agents/Queues cards, run history, scenario editor. Parameters edits draft assumptions (sliders + exact values); Runs lists completed numbered runs only; Results reads one completed run end to end; Comparison diffs two completed runs (Welch t, Cohen's d, final-stock deltas); Models holds the stock-and-flow builder plus agent, queue and formula/goal-seek/calibration panels.
++
++## 3. Substrate
++Server domain `server/domains/sim.js`. New records, all owner-scoped: models (stocks/flows/auxiliaries/params, versioned), draft scenarios (group, linked model, output stock, steps/dt/time unit, seed, trials, parameters with fixed/normal/uniform/triangular distributions, assumptions), completed runs (numbered only on success, numbers never reused; scenario/model snapshots, assumptions hash, seed, trials, trajectory, flow series, samples, histogram, percentiles, signed sensitivity, warnings, basis). New macros: `tanks-board` aggregate, `scenario-save/clone/delete`, `tanks-run`, `run-load/delete`, `tanks-export/import`. Wired existing macros: `saveModel/listModels/deleteModel` (referenced model cannot be deleted under scenarios), `agentBased` (SIR/Schelling/predator–prey), `discreteEvent` (M/M/c), `evaluateFormula`, `goalSeek`, `calibrate`, `scenarioDiff`. Safe expression evaluator only — no eval/Function.
++
++## 4. Honesty boundaries
++Estimates from stated assumptions, not a prediction; banner and run basis say so. Drafts are unnumbered and move no tank; editing assumptions after a run marks the scenario stale while tanks keep showing the last completed run. Model validation refuses flows that do not connect real stocks, self-flows, transfers between different stock units, flow units that do not start with the connected stock unit, and unknown expression names. Distribution validation refuses degenerate ranges. Monte Carlo percentiles are empirical from the stated seed/trials; the 90% range is the 5th–95th percentile range, explicitly not a promise or confidence interval for reality. Sensitivity is signed elasticity. Failed/non-finite trials are counted and excluded; fewer than 10 successful trials refuses and records no run. Below-zero and above-gauge-capacity finals warn; capacity is a gauge, not a clamp. Agent counts reconcile to population/grid; queue wait averages are over served jobs only, balked counted separately, unstable queues labelled unstable. Calibration R²/RMSE describe fit to the stated observed series, not future accuracy. No live structure, solver version, saved-ago or last-run clock is claimed without a record.
++
++## 5. Ecosystem
++Analytics, Docs assumptions, Files export and ConKay solvers are link-only in the footer and labelled not counted as transfers. The verified file path is export/import JSON (`concord-sim-tanks-pipes`): export carries models, draft scenarios with assumptions, and completed runs with seed/trials/samples/basis and provenance; import dedupes by record id, never overwrites, validates models/scenarios, and renumbers colliding imported runs while preserving the original run number.
++
++## 6. Held and unsurfaced
++Held for later PR: manifest/Home entry and concept binary (no shared menu/top bar/Home/manifest/shared-hook changes here; no new font). Unsurfaced, named on-board: spiking LIF/STDP macros (belong to Neuro); rule-engine `scenarioRun`, `parameterSweep`, formula `monteCarlo`, `sensitivityAnalysis` (superseded here by stored-assumption runs with seeded trials and signed sensitivity); direct `systemDynamics` preview and `loadModel` (superseded by completed-run records and the `tanks-board` aggregate). Old SimConsole panels (scenario artifacts, studio, repos, toolkit, system-dynamics builder, agent/discrete runners) are unmounted, not deleted; their records are preserved and not migrated into Tanks & Pipes records. Money/buying/selling/payouts off; cash is a model stock only.
++
++## 7. Proof
++Pins-first honesty suite `server/tests/sim-tankspipes-honesty.test.js` (10 tests: empty board, draft unnumbered, run coherence/same-seed reproducibility, stale-on-edit, signed sensitivity, topology/unit/distribution refusals, user isolation, referenced-model delete refusal, formula Monte Carlo basis, sweep/sensitivity basis, export/import dedupe). Server suite 97/97 across honesty + domain parity + depth behavior + predator–prey capacity. Frontend component suite `tests/sim-tankspipes.test.tsx` 4/4 (rooms once, aggregate reconciliation, same-run tanks/percentiles/sensitivity, sole orange Run, honest empty, distribution labels, unsurfaced copy). Exact-final live walk on VM dev servers, one TEST account: empty board → model builder → draft scenario → parameter edit moves no tank → Run #1 coherence → stale on edit → Run #2 → clone to stress → Run #3 → run history/delete arm-keep → Results Run #1 → Comparison Run #1 vs #3 → SIR counts sum → queue stable/unstable → formula/goal-seek residual/calibration → export content-verified → import deduped → dashboard populated → fresh-load true-390 new context every room overflow 0. Screenshots, side-by-side and critique in `~/workspace/sim-build/` outside the repo. Full typecheck not claimed; ESLint on touched frontend files 0 errors.
++
++## 8. Product Standard classification
++Stand-alone simulation product for someone who never heard of Concord: build a stock-and-flow model, state assumptions with distributions, run seeded Monte Carlo, read signed sensitivity, compare completed runs, export with provenance. Classification: **Not ready** — local held build only; readiness requires a later push choice after Home/stack clears, Ramaj merge/deploy, and an independent live second walk on desktop plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/sim-handoff.md b/docs/lens-handoffs/sim-handoff.md
+new file mode 100644
+index 0000000000..3a4eb7a6c0
+--- /dev/null
++++ b/docs/lens-handoffs/sim-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — Sim · Tanks & Pipes (`redesign/sim`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Sim
++- GitHub branch: `redesign/sim` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `f112e594319e937a2a4da4111805abd7a40d6dd6`
++- Base main: `640e4779a09ec83cb074df28a0845211a97c57fa`
++- Approved look: `~/workspace/lens-redesign/sim/APPROVED-LOOK.md`
++- Concept picture: `concept-tankspipes.webp` in `~/workspace/lens-redesign/sim/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/sim-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/sim/page.tsx` (M)
++- `concord-frontend/components/sim/TanksPipesBoard.tsx` (A)
++- `concord-frontend/tests/sim-tankspipes.test.tsx` (A)
++- `docs/lens-dossiers/sim.md` (A)
++- `server/domains/sim.js` (M)
++- `server/tests/sim-tankspipes-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/sim-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Sim — Tanks & Pipes (Tier 3) DONE local
++- Branch `local/sim-held-20261224`, head `f112e594319e937a2a4da4111805abd7a40d6dd6`, base/main `640e4779a09ec83cb074df28a0845211a97c57fa` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR/merge/deploy.
++- 6 files: `server/domains/sim.js` (+tanks-board aggregate, scenario-save/clone/delete, tanks-run, run-load/delete, tanks-export/import; model topology/unit/expression validation; distribution validation fixed/normal/uniform/triangular; seeded stock-and-flow Monte Carlo; signed elasticity; honesty basis on systemDynamics/parameterSweep/monteCarlo/sensitivityAnalysis/goalSeek/discreteEvent/agentBased/scenarioRun), `server/tests/sim-tankspipes-honesty.test.js` (10 pins), `components/sim/TanksPipesBoard.tsx`, sim page thin shell (old SimConsole/panels unmounted, records preserved, not migrated), `tests/sim-tankspipes.test.tsx` (4), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off (cash is a model stock only); separate `immersive-sim.js` untouched.
++- Approved Tanks & Pipes Ramaj 2026-12-22 18:13 ET. Rooms Scenarios · Parameters · Runs · Results · Comparison · Models once; deep slate-blue bench, pale enamel cards, glass tanks cyan levels/gauge capacity, steel flow cards, sole valve-orange Run scenario, signature "Tank levels move only when a run completes — a draft changes nothing", honesty line estimates-from-assumptions not a prediction. Concept inventions not reproduced: top-bar label/avatar, saved-ago/last-run/updated clocks, Solver ConKay 2.4, "Live structure", contradictory group counts, wrong pipe topology, all-positive sensitivity, median/chart/tank disagreement, numbered draft, illustrative figures as fact.
++- Depth/honesty: drafts unnumbered and move no tank; run numbers only on completion, never reused; tank levels/trajectory/histogram/percentiles/sensitivity from one completed run record with scenario/model snapshots, assumptions hash, seed/trials; edited assumptions mark scenario stale while tanks keep last completed run; flows must connect real stocks, no self-flows, unit agreement per tank, unknown expression names refused, safe evaluator no eval; distributions validated; failed/non-finite trials counted/excluded, <10 successful refuses no run; 90% range = empirical 5th–95th percentile, not a promise/confidence interval for reality; sensitivity signed elasticity (churn +, order growth − in TEST model); below-zero/above-gauge warnings, capacity not a clamp; referenced model cannot be deleted under scenarios; owner isolation pinned; agent counts reconcile to population, queue served-only averages/balked separate/unstable labelled; goal-seek residual/method basis, calibration fit-to-observed only; export provenance, import dedupe/never overwrite/wrong-kind refused, imported run-number collision renumbered preserving original.
++- Ecosystem: Analytics/Docs/Files/ConKay link-only labelled, not counted as transfers; export/import JSON is the verified file path (download content-checked, import deduped in walk).
++- Proof exact-final populated TEST walk **22/22** `tanks68280804`, errors=[] (rerun after footer unsurfaced-copy correction + trajectory colour off orange): empty honest rooms once/no invented tanks/runs/percentiles → model builder illustrative→TEST Tanks 3 stocks/6 flows structure only → draft scenario aggregate 1=Baseline1+0+0+0 unnumbered initial levels not a run → parameter distributions labelled, draft edit moves no tank → Run #1 tanks/trajectory/Monte Carlo 200 trials/range/sensitivity coherent, sole orange → edit churn stale, tanks still Run #1 → Run #2 clears stale → clone to TEST Stress aggregate 2=1+0+1+0 draft unnumbered → Run #3 → run history numbered completed only/delete arm-keep → Results Run #1 trajectory/table/assumptions/basis → Comparison Run #1 vs #3 Welch/Cohen d/conditional basis → SIR S+I+R=300 basis → queue stable wait/utilisation then unstable labelled → formula/goal-seek residual 0.000477/calibration RMSE/R²/points → export verified 1 model/2 scenarios/3 runs samples+basis+provenance → import deduped → dashboard populated → fresh-load true-390 new context every room overflow 0, mobile screenshot inspected → zero page errors. Earlier walk failures were assertion copy/timing (empty-state signature, saved-list wait, goal-seek residual exact value, toolkit output overwritten by calibration); empty-state signature added to product, assertions corrected to rendered copy, exact-final rerun above.
++- Tests: server **97/97**, 21 suites (sim-tankspipes-honesty, sim-domain-parity, depth/sim-behavior, sim-predator-prey-capacity-005); frontend **4/4** new board suite (old SimConsole source tests not claimed as board proof); ESLint touched 0 errors/3 warnings (set-state-in-effect load pattern); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; schematic tank board not photoreal render, flow cards not routed pipe geometry; Monte Carlo trials capped 1000/run, sensitivity one-at-a-time ±10% not global variance decomposition; Euler only, dt operator assumption, feedback polarity sign heuristic; deterministic value vs sampling distribution separate inputs (uniform/triangular value edit without range edit changes deterministic run, not MC spread — labelled); agent/queue/toolkit seeded scenario models not forecasts/measured systems, goal-seek constants stated not editable; spiking LIF/STDP unsurfaced (Neuro); rule-engine scenarioRun/parameterSweep/formula monteCarlo/sensitivityAnalysis + direct systemDynamics/loadModel unsurfaced/superseded named in footer/dossier; old console artifacts/studio/repos unmounted preserved not migrated. Evidence `~/workspace/sim-build/` screenshots 00 side-by-side + 01–10 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk-final.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **32 of 50 done, 18 remaining**. Next: **Experience**. Quality checkpoint 7 due after Observe, before Telecom.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Sim: Tanks & Pipes (held redesign, money off)`
++
++Body outline:
++- One app: Sim redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/sim.js b/server/domains/sim.js
+index 6e819a0751..ef1462a0cb 100644
+--- a/server/domains/sim.js
++++ b/server/domains/sim.js
+@@ -29,10 +29,16 @@ function getSimState() {
+   if (!STATE) return null;
+   if (!STATE.simLens) {
+     STATE.simLens = {
+-      models: new Map(),  // userId -> Map<modelId, sdModel>
+-      seq: new Map(),     // userId -> integer counter
++      models: new Map(),    // userId -> Map<modelId, sdModel>
++      scenarios: new Map(), // userId -> Map<scenarioId, scenario>
++      runs: new Map(),      // userId -> Map<runId, completedRun>
++      seq: new Map(),       // userId -> integer counter
++      runSeq: new Map(),    // userId -> completed-run counter (drafts unnumbered)
+     };
+   }
++  if (!STATE.simLens.scenarios) STATE.simLens.scenarios = new Map();
++  if (!STATE.simLens.runs) STATE.simLens.runs = new Map();
++  if (!STATE.simLens.runSeq) STATE.simLens.runSeq = new Map();
+   return STATE.simLens;
+ }
+ 
+@@ -336,6 +342,205 @@ function integrateSystemDynamics(model, opts) {
+   };
+ }
+ 
++
++// ─── Tanks & Pipes records: scenarios, completed runs, honesty helpers ──────
++const SIM_GROUPS = ["baseline", "growth", "stress", "archived"];
++const SIM_FUNCS = new Set([...Object.keys(FUNCS1), ...Object.keys(FUNCS2)]);
++function simClone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
++function simIdent(v) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(v || "")); }
++function simFinite(v) { return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)); }
++function simStable(v) {
++  if (Array.isArray(v)) return `[${v.map(simStable).join(",")}]`;
++  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${simStable(v[k])}`).join(",")}}`;
++  return JSON.stringify(v);
++}
++function simHash(v) {
++  const s = simStable(v); let h = 0x811c9dc5;
++  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
++  return `a${(h >>> 0).toString(16).padStart(8, "0")}`;
++}
++function exprRefs(expr) {
++  const refs = [];
++  for (const m of String(expr || "").matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
++    if (!SIM_FUNCS.has(m[0]) && !refs.includes(m[0])) refs.push(m[0]);
++  }
++  return refs;
++}
++function validateDistribution(dist, label = "distribution") {
++  const d = dist && typeof dist === "object" ? dist : { type: "fixed" };
++  const type = String(d.type || "fixed").toLowerCase();
++  if (type === "fixed") return { type };
++  if (type === "normal") {
++    if (!simFinite(d.stddev) || Number(d.stddev) <= 0) throw new Error(`${label}: normal distribution needs stddev > 0`);
++    return { type, stddev: Number(d.stddev) };
++  }
++  if (type === "uniform") {
++    if (!simFinite(d.min) || !simFinite(d.max) || Number(d.min) >= Number(d.max)) throw new Error(`${label}: uniform distribution needs min < max`);
++    return { type, min: Number(d.min), max: Number(d.max) };
++  }
++  if (type === "triangular") {
++    if (!simFinite(d.min) || !simFinite(d.mode) || !simFinite(d.max) || !(Number(d.min) <= Number(d.mode) && Number(d.mode) <= Number(d.max) && Number(d.min) < Number(d.max))) {
++      throw new Error(`${label}: triangular distribution needs min <= mode <= max and min < max`);
++    }
++    return { type, min: Number(d.min), mode: Number(d.mode), max: Number(d.max) };
++  }
++  throw new Error(`${label}: unknown distribution "${type}" (use fixed | normal | uniform | triangular)`);
++}
++function normalizeParameter(p) {
++  if (!p || !simIdent(p.name)) throw new Error("parameter name must be an identifier (letters, digits, underscore; not starting with a digit)");
++  if (!simFinite(p.value)) throw new Error(`parameter "${p.name}" needs a finite value`);
++  return {
++    name: String(p.name),
++    label: String(p.label || p.name).slice(0, 80),
++    value: Number(p.value),
++    unit: String(p.unit || "").slice(0, 40),
++    distribution: validateDistribution(p.distribution, `parameter "${p.name}"`),
++  };
++}
++function normalizeSimModel(model) {
++  if (!model || !Array.isArray(model.stocks) || model.stocks.length === 0) throw new Error("model with stocks[] is required");
++  if (model.stocks.length > 24) throw new Error("model supports at most 24 stocks");
++  const stocks = []; const stockByName = new Map();
++  for (const s of model.stocks) {
++    if (!s || !simIdent(s.name)) throw new Error("every stock needs an identifier name");
++    if (stockByName.has(s.name)) throw new Error(`duplicate stock "${s.name}"`);
++    if (!simFinite(s.initial)) throw new Error(`stock "${s.name}" needs a finite initial level`);
++    const capacity = s.capacity === null || s.capacity === undefined || s.capacity === "" ? null : Number(s.capacity);
++    if (capacity !== null && (!Number.isFinite(capacity) || capacity <= 0)) throw new Error(`stock "${s.name}" capacity must be > 0 when recorded`);
++    const stock = { name: String(s.name), label: String(s.label || s.name).slice(0, 80), unit: String(s.unit || "").slice(0, 40), initial: Number(s.initial), capacity };
++    stocks.push(stock); stockByName.set(stock.name, stock);
++  }
++  const params = {};
++  for (const [k, v] of Object.entries(model.params || {})) {
++    if (!simIdent(k)) throw new Error(`parameter "${k}" must be an identifier`);
++    if (stockByName.has(k)) throw new Error(`parameter "${k}" collides with a stock name`);
++    if (!simFinite(v)) throw new Error(`parameter "${k}" needs a finite value`);
++    params[k] = Number(v);
++  }
++  const auxiliaries = []; const auxNames = new Set();
++  for (const a of Array.isArray(model.auxiliaries) ? model.auxiliaries : []) {
++    if (!a || !simIdent(a.name) || !a.expr) throw new Error("every auxiliary needs an identifier name and expr");
++    if (stockByName.has(a.name) || a.name in params || auxNames.has(a.name)) throw new Error(`auxiliary "${a.name}" collides with an existing name`);
++    const known = new Set([...stockByName.keys(), ...Object.keys(params), ...auxNames, "t"]);
++    const unknown = exprRefs(a.expr).filter((r) => !known.has(r));
++    if (unknown.length) throw new Error(`auxiliary "${a.name}" references unknown name(s): ${unknown.join(", ")}`);
++    auxiliaries.push({ name: String(a.name), label: String(a.label || a.name).slice(0, 80), expr: String(a.expr), unit: String(a.unit || "").slice(0, 40) });
++    auxNames.add(a.name);
++  }
++  const flows = []; const flowNames = new Set();
++  for (const f of Array.isArray(model.flows) ? model.flows : []) {
++    if (!f || !simIdent(f.name) || !f.expr) throw new Error("every flow needs an identifier name and expr");
++    if (flowNames.has(f.name)) throw new Error(`duplicate flow "${f.name}"`);
++    const from = f.from ? String(f.from) : null;
++    const to = f.to ? String(f.to) : null;
++    if (!from && !to) throw new Error(`flow "${f.name}" must connect from and/or to a stock`);
++    if (from && !stockByName.has(from)) throw new Error(`flow "${f.name}" from-stock "${from}" is not a stock in this model`);
++    if (to && !stockByName.has(to)) throw new Error(`flow "${f.name}" to-stock "${to}" is not a stock in this model`);
++    if (from && to && from === to) throw new Error(`flow "${f.name}" cannot flow from a stock to itself`);
++    const fromUnit = from ? stockByName.get(from).unit : "";
++    const toUnit = to ? stockByName.get(to).unit : "";
++    if (from && to && fromUnit && toUnit && fromUnit !== toUnit) {
++      throw new Error(`flow "${f.name}" connects ${fromUnit} to ${toUnit}; split it into unit-agreeing flows with the conversion stated`);
++    }
++    const unit = String(f.unit || "").slice(0, 40);
++    const stockUnit = fromUnit || toUnit;
++    if (unit && stockUnit && !unit.startsWith(`${stockUnit}/`)) {
++      throw new Error(`flow "${f.name}" unit "${unit}" does not agree with stock unit "${stockUnit}" per time`);
++    }
++    const known = new Set([...stockByName.keys(), ...Object.keys(params), ...auxNames, "t"]);
++    const unknown = exprRefs(f.expr).filter((r) => !known.has(r));
++    if (unknown.length) throw new Error(`flow "${f.name}" references unknown name(s): ${unknown.join(", ")}`);
++    flows.push({ name: String(f.name), label: String(f.label || f.name).slice(0, 80), expr: String(f.expr), from, to, unit });
++    flowNames.add(f.name);
++  }
++  if (flows.length > 48) throw new Error("model supports at most 48 flows");
++  return { stocks, flows, auxiliaries, params };
++}
++function normalizeScenarioInput(input, existing = null) {
++  const name = String(input.name || existing?.name || "").trim();
++  if (!name) throw new Error("scenario name is required");
++  const group = String(input.group || existing?.group || "baseline").toLowerCase();
++  if (!SIM_GROUPS.includes(group)) throw new Error(`scenario group must be one of ${SIM_GROUPS.join(", ")}`);
++  const parameters = (Array.isArray(input.parameters) ? input.parameters : existing?.parameters || []).map(normalizeParameter);
++  const seen = new Set();
++  for (const p of parameters) { if (seen.has(p.name)) throw new Error(`duplicate parameter "${p.name}"`); seen.add(p.name); }
++  if (parameters.length > 24) throw new Error("scenario supports at most 24 parameters");
++  const steps = parseInt(input.steps ?? existing?.steps ?? 52, 10);
++  if (!Number.isFinite(steps) || steps < 1 || steps > 520) throw new Error("steps must be an integer from 1 to 520");
++  const dt = Number(input.dt ?? existing?.dt ?? 1);
++  if (!Number.isFinite(dt) || dt <= 0 || dt > 10) throw new Error("dt must be > 0 and <= 10");
++  const trials = parseInt(input.trials ?? existing?.trials ?? 200, 10);
++  if (!Number.isFinite(trials) || trials < 10 || trials > 1000) throw new Error("Monte Carlo trials for a stock-and-flow run must be 10 to 1000");
++  const seedRaw = input.seed ?? existing?.seed ?? 42;
++  if (!simFinite(seedRaw)) throw new Error("seed must be a finite integer");
++  const outputStock = String(input.outputStock || existing?.outputStock || "");
++  if (outputStock && !simIdent(outputStock)) throw new Error("outputStock must be a stock identifier");
++  return {
++    name: name.slice(0, 120), group,
++    modelId: input.modelId !== undefined ? (input.modelId || null) : (existing?.modelId || null),
++    description: String(input.description ?? existing?.description ?? "").slice(0, 1000),
++    assumptions: (Array.isArray(input.assumptions) ? input.assumptions : existing?.assumptions || [])
++      .map((a) => String(a).trim()).filter(Boolean).slice(0, 20),
++    parameters, steps, dt,
++    timeUnit: String(input.timeUnit || existing?.timeUnit || "week").slice(0, 24),
++    outputStock, seed: Math.trunc(Number(seedRaw)), trials,
++  };
++}
++function scenarioAssumptionsHash(scenario) {
++  return simHash({
++    modelId: scenario.modelId, parameters: scenario.parameters,
++    steps: scenario.steps, dt: scenario.dt, outputStock: scenario.outputStock,
++  });
++}
++function percentileSorted(sorted, p) {
++  if (!sorted.length) return null;
++  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * p)));
++  return round3(sorted[idx]);
++}
++function simPercentiles(samples) {
++  const sorted = [...samples].sort((a, b) => a - b);
++  return {
++    p5: percentileSorted(sorted, 0.05), p10: percentileSorted(sorted, 0.10),
++    p25: percentileSorted(sorted, 0.25), p50: percentileSorted(sorted, 0.50),
++    p75: percentileSorted(sorted, 0.75), p90: percentileSorted(sorted, 0.90),
++    p95: percentileSorted(sorted, 0.95),
++  };
++}
++function simHistogram(samples, bins = 12) {
++  if (!samples.length) return [];
++  const min = Math.min(...samples), max = Math.max(...samples);
++  if (min === max) return [{ from: round3(min), to: round3(max), count: samples.length }];
++  const width = (max - min) / bins;
++  const out = Array.from({ length: bins }, (_, i) => ({ from: round3(min + i * width), to: round3(min + (i + 1) * width), count: 0 }));
++  for (const v of samples) {
++    const idx = Math.min(bins - 1, Math.max(0, Math.floor((v - min) / width)));
++    out[idx].count++;
++  }
++  return out;
++}
++function sampleParameter(param, rng) {
++  const d = param.distribution || { type: "fixed" };
++  if (d.type === "normal") return param.value + gaussian(rng) * d.stddev;
++  if (d.type === "uniform") return d.min + rng() * (d.max - d.min);
++  if (d.type === "triangular") {
++    const u = rng(); const fc = (d.mode - d.min) / (d.max - d.min);
++    return u < fc
++      ? d.min + Math.sqrt(u * (d.max - d.min) * (d.mode - d.min))
++      : d.max - Math.sqrt((1 - u) * (d.max - d.min) * (d.max - d.mode));
++  }
++  return param.value;
++}
++function simUserMaps(state, uid) {
++  if (!state.models.has(uid)) state.models.set(uid, new Map());
++  if (!state.scenarios.has(uid)) state.scenarios.set(uid, new Map());
++  if (!state.runs.has(uid)) state.runs.set(uid, new Map());
++  return { models: state.models.get(uid), scenarios: state.scenarios.get(uid), runs: state.runs.get(uid) };
++}
++function runSummary(run) {
++  const { samples, trajectory, flowSeries, scenarioSnapshot, modelSnapshot, ...rest } = run;
++  return { ...rest, sampleCount: Array.isArray(samples) ? samples.length : 0, trajectoryPoints: Array.isArray(trajectory) ? trajectory.length : 0 };
++}
++
+ export default function registerSimActions(registerLensAction) {
+   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+   // ════════════════════════════════════════════════════════════════════════
+@@ -346,6 +551,12 @@ export default function registerSimActions(registerLensAction) {
+     const rules = artifact.data?.rules || [];
+     const steps = parseInt(artifact.data?.steps) || 10;
+     if (Object.keys(state).length === 0) return { ok: true, result: { message: "Provide initialState object and rules to simulate." } };
++    const warnings = [];
++    for (const rule of rules) {
++      const field = rule.field || rule.variable;
++      if (!field || !(field in state)) warnings.push(`Rule for unknown field "${field || "(missing)"}" was not applied.`);
++      else if (!["growth", "multiply", "decay", "add", "cap", "floor"].includes(rule.type)) warnings.push(`Rule type "${rule.type}" for ${field} is unknown and was not applied.`);
++    }
+     const history = [{ step: 0, state: { ...state } }];
+     let current = { ...state };
+     for (let i = 1; i <= Math.min(steps, 100); i++) {
+@@ -369,39 +580,57 @@ export default function registerSimActions(registerLensAction) {
+       history.push({ step: i, state: { ...next } });
+       current = next;
+     }
+-    return { ok: true, result: { stepsRun: history.length - 1, initialState: history[0].state, finalState: current, deltas: Object.fromEntries(Object.keys(state).map(k => [k, { start: state[k], end: current[k], change: (parseFloat(current[k]) || 0) - (parseFloat(state[k]) || 0) }])), history: history.length <= 20 ? history : [history[0], ...history.filter((_, i) => i % Math.ceil(history.length / 10) === 0), history[history.length - 1]] } };
++    return { ok: true, result: { stepsRun: history.length - 1, initialState: history[0].state, finalState: current, deltas: Object.fromEntries(Object.keys(state).map(k => [k, { start: state[k], end: current[k], change: (parseFloat(current[k]) || 0) - (parseFloat(state[k]) || 0) }])), history: history.length <= 20 ? history : [history[0], ...history.filter((_, i) => i % Math.ceil(history.length / 10) === 0), history[history.length - 1]], warnings,
++      basis: "Deterministic rule application in stated order each step; growth/decay/add/cap/floor use the recorded rate/value/max/min or the documented defaults where a rule omits them. Estimates from stated rules — not a prediction." } };
+   });
+ 
+-  registerLensAction("sim", "parameterSweep", (ctx, artifact, _params) => {
+-    const base = artifact.data?.baseState || {};
+-    const param = artifact.data?.parameter || "";
+-    const range = artifact.data?.range || {};
+-    const rules = artifact.data?.rules || [];
+-    const steps = parseInt(artifact.data?.steps) || 10;
+-    if (!param) return { ok: true, result: { message: "Specify parameter, range {min, max, step}, baseState, and rules." } };
+-    const min = parseFloat(range.min) || 0;
+-    const max = parseFloat(range.max) || 10;
+-    const step = parseFloat(range.step) || 1;
+-    const results = [];
+-    for (let val = min; val <= max; val += step) {
+-      let current = { ...base, [param]: val };
+-      for (let s = 0; s < Math.min(steps, 50); s++) {
+-        const next = { ...current };
+-        rules.forEach(rule => {
+-          const field = rule.field;
+-          if (field && field in next) {
+-            const v = parseFloat(next[field]) || 0;
+-            if (rule.type === "growth") next[field] = Math.round(v * (1 + (parseFloat(rule.rate) || 0.1)) * 1000) / 1000;
+-            else if (rule.type === "decay") next[field] = Math.round(v * (1 - (parseFloat(rule.rate) || 0.1)) * 1000) / 1000;
+-            else if (rule.type === "add") next[field] = Math.round((v + (parseFloat(rule.value) || 1)) * 1000) / 1000;
+-          }
+-        });
+-        current = next;
++  registerLensAction("sim", "parameterSweep", (ctx, artifact, params) => {
++    try {
++      const input = { ...(artifact.data || {}), ...(params || {}) };
++      const base = input.baseState || {};
++      const param = input.parameter || "";
++      const range = input.range || {};
++      const rules = input.rules || [];
++      const steps = parseInt(input.steps) || 10;
++      if (!param) return { ok: true, result: { message: "Specify parameter, range {min, max, step}, baseState, and rules." } };
++      if (!simFinite(range.min) || !simFinite(range.max) || !simFinite(range.step)) return { ok: false, error: "sweep range needs finite min, max, and step" };
++      const min = Number(range.min), max = Number(range.max), step = Number(range.step);
++      if (step <= 0) return { ok: false, error: "sweep step must be > 0" };
++      if (max < min) return { ok: false, error: "sweep max must be >= min" };
++      const count = Math.floor((max - min) / step) + 1;
++      if (count > 501) return { ok: false, error: `sweep would produce ${count} rows; cap is 501 — widen the step` };
++      if (steps < 1 || steps > 50) return { ok: false, error: "sweep steps per run must be 1 to 50" };
++      const outputField = input.outputField || Object.keys(base).find(k => k !== param) || param;
++      const results = [];
++      for (let i = 0; i < count; i++) {
++        const val = round3(min + i * step);
++        let current = { ...base, [param]: val };
++        for (let sIdx = 0; sIdx < steps; sIdx++) {
++          const next = { ...current };
++          rules.forEach(rule => {
++            const field = rule.field;
++            if (field && field in next) {
++              const v = parseFloat(next[field]) || 0;
++              if (rule.type === "growth") next[field] = Math.round(v * (1 + (parseFloat(rule.rate) || 0.1)) * 1000) / 1000;
++              else if (rule.type === "decay") next[field] = Math.round(v * (1 - (parseFloat(rule.rate) || 0.1)) * 1000) / 1000;
++              else if (rule.type === "add") next[field] = Math.round((v + (parseFloat(rule.value) || 1)) * 1000) / 1000;
++            }
++          });
++          current = next;
++        }
++        results.push({ paramValue: val, finalState: current, outcome: current[outputField] });
+       }
+-      results.push({ paramValue: val, finalState: current });
+-    }
+-    const outputField = Object.keys(base).find(k => k !== param) || param;
+-    return { ok: true, result: { parameter: param, sweepRange: { min, max, step }, runsCompleted: results.length, stepsPerRun: steps, results: results.map(r => ({ [param]: r.paramValue, outcome: r.finalState[outputField] })), bestOutcome: results.sort((a, b) => (parseFloat(b.finalState[outputField]) || 0) - (parseFloat(a.finalState[outputField]) || 0))[0] } };
++      const numeric = results.filter((r) => Number.isFinite(Number(r.outcome)));
++      const highestOutcome = numeric.length ? [...numeric].sort((a, b) => Number(b.outcome) - Number(a.outcome))[0] : null;
++      const lowestOutcome = numeric.length ? [...numeric].sort((a, b) => Number(a.outcome) - Number(b.outcome))[0] : null;
++      return { ok: true, result: {
++        parameter: param, outputField, sweepRange: { min, max, step },
++        runsCompleted: results.length, stepsPerRun: steps,
++        results: results.map(r => ({ [param]: r.paramValue, outcome: r.outcome })),
++        highestOutcome, lowestOutcome, bestOutcome: highestOutcome,
++        basis: `Each row reruns the stated rules for ${steps} step(s) with only ${param} changed. Highest/lowest describe the ${outputField} outcome in this sweep — highest is not "best" without a stated objective.`,
++      } };
++    } catch (e) { return { ok: false, error: `parameterSweep refused: ${e.message}` }; }
+   });
+ 
+   registerLensAction("sim", "monteCarlo", (ctx, artifact, params) => {
+@@ -428,11 +657,18 @@ export default function registerSimActions(registerLensAction) {
+     for (let t = 0; t < trials; t++) {
+       const vals = {};
+       variables.forEach(v => {
+-        if (v.mean !== undefined && v.stddev !== undefined) {
+-          const u1 = rng(), u2 = rng();
+-          vals[v.name] = parseFloat(v.mean) + parseFloat(v.stddev) * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
++        if (!v || !simIdent(v.name)) throw new Error("every Monte Carlo variable needs an identifier name");
++        if (v.distribution) {
++          const centre = simFinite(v.value) ? Number(v.value)
++            : simFinite(v.mean) ? Number(v.mean)
++            : simFinite(v.min) && simFinite(v.max) ? (Number(v.min) + Number(v.max)) / 2 : 0;
++          vals[v.name] = sampleParameter(normalizeParameter({ name: v.name, value: centre, unit: v.unit || "", distribution: v.distribution }), rng);
++        } else if (v.mean !== undefined && v.stddev !== undefined) {
++          if (!simFinite(v.mean) || !simFinite(v.stddev) || Number(v.stddev) <= 0) throw new Error(`variable "${v.name}": normal needs finite mean and stddev > 0`);
++          vals[v.name] = parseFloat(v.mean) + parseFloat(v.stddev) * gaussian(rng);
+         } else {
+-          const min = parseFloat(v.min) || 0, max = parseFloat(v.max) || 1;
++          if (!simFinite(v.min) || !simFinite(v.max) || Number(v.min) >= Number(v.max)) throw new Error(`variable "${v.name}": uniform needs min < max, or state a distribution`);
++          const min = Number(v.min), max = Number(v.max);
+           vals[v.name] = min + rng() * (max - min);
+         }
+       });
+@@ -441,7 +677,7 @@ export default function registerSimActions(registerLensAction) {
+       else if (formula === "product") outcome = Object.values(vals).reduce((s, v) => s * v, 1);
+       else if (formula === "max") outcome = Math.max(...Object.values(vals));
+       else if (formula === "min") outcome = Math.min(...Object.values(vals));
+-      else outcome = Object.values(vals).reduce((s, v) => s + v, 0);
++      else throw new Error(`unknown Monte Carlo formula "${formula}" (use sum | product | max | min)`);
+       results.push(outcome);
+     }
+     results.sort((a, b) => a - b);
+@@ -452,16 +688,23 @@ export default function registerSimActions(registerLensAction) {
+     const p50 = results[Math.floor(trials * 0.50)];
+     const p75 = results[Math.floor(trials * 0.75)];
+     const p95 = results[Math.floor(trials * 0.95)];
+-    return { ok: true, result: { trials, formula, seeded, seed, mean: Math.round(mean * 1000) / 1000, stddev: Math.round(Math.sqrt(variance) * 1000) / 1000, min: Math.round(results[0] * 1000) / 1000, max: Math.round(results[trials - 1] * 1000) / 1000, percentiles: { p5: Math.round(p5 * 1000) / 1000, p25: Math.round(p25 * 1000) / 1000, p50: Math.round(p50 * 1000) / 1000, p75: Math.round(p75 * 1000) / 1000, p95: Math.round(p95 * 1000) / 1000 }, confidenceInterval90: { lower: Math.round(p5 * 1000) / 1000, upper: Math.round(p95 * 1000) / 1000 } } };
++    const percentiles = simPercentiles(results);
++    return { ok: true, result: { trials, formula, seeded, seed, mean: Math.round(mean * 1000) / 1000, stddev: Math.round(Math.sqrt(variance) * 1000) / 1000, min: Math.round(results[0] * 1000) / 1000, max: Math.round(results[trials - 1] * 1000) / 1000,
++      percentiles, histogram: simHistogram(results),
++      range90: { lower: percentiles.p5, upper: percentiles.p95 },
++      confidenceInterval90: { lower: percentiles.p5, upper: percentiles.p95 },
++      basis: `${trials} ${seeded ? `seeded (seed ${seed}) ` : "unseeded "}trials sampling the stated variable distributions and applying formula "${formula}". Percentiles and histogram are empirical trial results; the 90% range is the empirical 5th–95th percentile range — not a confidence interval for reality and not a promise.`,
++    } };
+     } catch (e) { return handlerFailure(e); }
+ });
+ 
+-  registerLensAction("sim", "sensitivityAnalysis", (ctx, artifact, _params) => {
++  registerLensAction("sim", "sensitivityAnalysis", (ctx, artifact, params) => {
+   try {
+-    const baseState = artifact.data?.baseState || {};
+-    const rules = artifact.data?.rules || [];
+-    const perturbation = parseFloat(artifact.data?.perturbation) || 10;
+-    const steps = parseInt(artifact.data?.steps) || 10;
++    const input = { ...(artifact.data || {}), ...(params || {}) };
++    const baseState = input.baseState || {};
++    const rules = input.rules || [];
++    const perturbation = parseFloat(input.perturbation) || 10;
++    const steps = parseInt(input.steps) || 10;
+     const fields = Object.keys(baseState).filter(k => !isNaN(parseFloat(baseState[k])));
+     if (fields.length === 0) return { ok: true, result: { message: "Provide baseState with numeric fields and rules." } };
+     const runSim = (state) => {
+@@ -482,20 +725,23 @@ export default function registerSimActions(registerLensAction) {
+       return current;
+     };
+     const baseline = runSim(baseState);
+-    const outputField = fields[fields.length - 1];
++    const outputField = input.outputField && fields.includes(input.outputField) ? input.outputField : fields[fields.length - 1];
+     const baselineOutput = parseFloat(baseline[outputField]) || 0;
+     const sensitivity = fields.map(field => {
+       const baseVal = parseFloat(baseState[field]) || 0;
+-      const delta = baseVal * (perturbation / 100);
++      const delta = baseVal !== 0 ? Math.abs(baseVal) * (perturbation / 100) : perturbation / 100;
+       const upState = { ...baseState, [field]: baseVal + delta };
+       const downState = { ...baseState, [field]: baseVal - delta };
+       const upOutput = parseFloat(runSim(upState)[outputField]) || 0;
+       const downOutput = parseFloat(runSim(downState)[outputField]) || 0;
+-      const outputChange = ((upOutput - downOutput) / 2);
+-      const elasticity = baselineOutput !== 0 ? Math.round((outputChange / baselineOutput) * 100 * 10) / 10 : 0;
+-      return { parameter: field, baseValue: baseVal, perturbation: `±${perturbation}%`, outputUp: Math.round(upOutput * 1000) / 1000, outputDown: Math.round(downOutput * 1000) / 1000, sensitivity: Math.round(Math.abs(elasticity) * 10) / 10, direction: elasticity > 0 ? "positive" : elasticity < 0 ? "negative" : "neutral" };
+-    }).sort((a, b) => b.sensitivity - a.sensitivity);
+-    return { ok: true, result: { outputField, baselineOutput: Math.round(baselineOutput * 1000) / 1000, perturbationPercent: perturbation, sensitivity, mostSensitive: sensitivity[0]?.parameter, leastSensitive: sensitivity[sensitivity.length - 1]?.parameter } };
++      const elasticity = baseVal !== 0 && baselineOutput !== 0
++        ? round3(((upOutput - downOutput) / baselineOutput) / ((2 * delta) / baseVal))
++        : null;
++      const direction = upOutput > downOutput ? "positive" : upOutput < downOutput ? "negative" : "neutral";
++      return { parameter: field, baseValue: baseVal, perturbation: baseVal !== 0 ? `±${perturbation}%` : `±${perturbation / 100} absolute`, outputUp: Math.round(upOutput * 1000) / 1000, outputDown: Math.round(downOutput * 1000) / 1000, elasticity, sensitivity: elasticity === null ? null : round3(Math.abs(elasticity)), direction };
++    }).sort((a, b) => (b.sensitivity ?? -1) - (a.sensitivity ?? -1));
++    return { ok: true, result: { outputField, baselineOutput: Math.round(baselineOutput * 1000) / 1000, perturbationPercent: perturbation, sensitivity, mostSensitive: sensitivity[0]?.parameter, leastSensitive: sensitivity[sensitivity.length - 1]?.parameter,
++      basis: `Signed elasticity: ((output at +perturbation − output at −perturbation) / baseline output) / ((2 × perturbation) / base value), rerunning the stated rules ${steps} step(s) each way. Sign shows direction; ranking uses absolute elasticity. Elasticity is null where base value or baseline output is zero.` } };
+     } catch (e) { return handlerFailure(e); }
+ });
+ 
+@@ -512,8 +758,16 @@ export default function registerSimActions(registerLensAction) {
+       if (!Array.isArray(src.stocks) || src.stocks.length === 0) {
+         return { ok: true, result: { message: "Provide model.stocks [{name,initial}], model.flows [{name,expr,from?,to?}], optional model.auxiliaries and model.params." } };
+       }
+-      const result = integrateSystemDynamics(src, opts);
+-      return { ok: true, result };
++      const model = normalizeSimModel(src);
++      const result = integrateSystemDynamics(model, opts);
++      const warnings = [];
++      for (const stock of model.stocks) {
++        const final = result.finalState[stock.name];
++        if (final < 0) warnings.push(`${stock.label} ends below zero (${final} ${stock.unit}); stocks are not clamped.`);
++        if (stock.capacity !== null && final > stock.capacity) warnings.push(`${stock.label} ends above recorded capacity (${final} > ${stock.capacity} ${stock.unit}); capacity is a gauge mark, not a clamp.`);
++      }
++      return { ok: true, result: { ...result, model, warnings,
++        basis: `Euler integration, ${result.stepsRun} steps × dt ${result.dt}. Flow expressions and parameter values are operator assumptions; feedback-loop polarity is a sign heuristic from flow direction/expression, not a proof of loop behaviour. Estimates from your assumptions — not a prediction.` } };
+     } catch (e) {
+       return { ok: false, error: `system dynamics failed: ${e.message}` };
+     }
+@@ -531,6 +785,7 @@ export default function registerSimActions(registerLensAction) {
+       if (!model || !Array.isArray(model.stocks)) {
+         return { ok: false, error: "model with stocks[] is required" };
+       }
++      const normalizedModel = normalizeSimModel(model);
+       if (!state.models.has(uid)) state.models.set(uid, new Map());
+       const userModels = state.models.get(uid);
+       const id = p.id && userModels.has(p.id) ? p.id : nextId(state, uid, "sdmodel");
+@@ -538,16 +793,17 @@ export default function registerSimActions(registerLensAction) {
+       const existing = userModels.get(id);
+       const record = {
+         id,
+-        name,
+-        model,
++        name: String(name).slice(0, 120),
++        model: normalizedModel,
+         modelType: "system-dynamics",
++        version: existing ? (existing.version || 1) + 1 : 1,
+         createdAt: existing ? existing.createdAt : now,
+         updatedAt: now,
+       };
+       userModels.set(id, record);
+-      return { ok: true, result: { saved: true, id, name, updatedAt: now } };
++      return { ok: true, result: { saved: true, id, name: record.name, version: record.version, updatedAt: now, model: normalizedModel } };
+     } catch (e) {
+-      return { ok: false, error: `saveModel failed: ${e.message}` };
++      return { ok: false, error: `saveModel refused: ${e.message}` };
+     }
+   });
+ 
+@@ -560,9 +816,11 @@ export default function registerSimActions(registerLensAction) {
+       const models = userModels
+         ? Array.from(userModels.values())
+             .map((m) => ({
+-              id: m.id, name: m.name, modelType: m.modelType,
++              id: m.id, name: m.name, modelType: m.modelType, version: m.version || 1,
+               stockCount: (m.model.stocks || []).length,
+               flowCount: (m.model.flows || []).length,
++              stocks: (m.model.stocks || []).map((s) => ({ name: s.name, label: s.label || s.name, unit: s.unit || "", initial: s.initial, capacity: s.capacity ?? null })),
++              flows: (m.model.flows || []).map((f) => ({ name: f.name, label: f.label || f.name, from: f.from || null, to: f.to || null, unit: f.unit || "" })),
+               createdAt: m.createdAt, updatedAt: m.updatedAt,
+             }))
+             .sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
+@@ -596,8 +854,13 @@ export default function registerSimActions(registerLensAction) {
+       const uid = userId(ctx);
+       const id = (params && params.id) || artifact.data?.id;
+       if (!id) return { ok: false, error: "id is required" };
+-      const userModels = state.models.get(uid);
+-      const had = userModels && userModels.delete(id);
++      const { models: userModels, scenarios } = simUserMaps(state, uid);
++      if (!userModels.has(id)) return { ok: true, result: { deleted: false, id } };
++      const referencing = [...scenarios.values()].filter((sc) => sc.modelId === id);
++      if (referencing.length) {
++        return { ok: false, error: `model is linked by ${referencing.length} scenario(s) (${referencing.map((sc) => sc.name).join(", ")}); relink or delete those scenarios first` };
++      }
++      const had = userModels.delete(id);
+       return { ok: true, result: { deleted: !!had, id } };
+     } catch (e) {
+       return { ok: false, error: `deleteModel failed: ${e.message}` };
+@@ -666,6 +929,7 @@ export default function registerSimActions(registerLensAction) {
+           series, peakInfected,
+           totalInfected: last.infected + last.recovered,
+           finalState: last,
++          basis: `Seeded agent-based SIR model (seed ${seed}) on a ${grid}×${grid} toroidal grid: random movement, infection within radius ${radius} with probability ${beta} per contact step, recovery probability ${gamma} per step. Counts sum to population ${n}; a scenario from stated assumptions, not an epidemiological forecast.`,
+           agents: agents.slice(0, 600).map((a) => ({ x: a.x, y: a.y, state: a.state })),
+         } };
+       }
+@@ -721,6 +985,7 @@ export default function registerSimActions(registerLensAction) {
+         return { ok: true, result: {
+           kind: "schelling", steps: series.length - 1, gridSize: grid, seed,
+           density, threshold, series, finalState: last,
++          basis: `Seeded Schelling model (seed ${seed}) on a ${grid}×${grid} toroidal grid at density ${density}; an agent is unhappy below same-type neighbour share ${threshold} and relocates to a random empty cell. Satisfaction is occupied-cell share not unhappy at each step.`,
+           agents: out.slice(0, 800),
+         } };
+       }
+@@ -808,6 +1073,7 @@ export default function registerSimActions(registerLensAction) {
+           series, finalState: last,
+           peakPrey: series.reduce((m, r) => Math.max(m, r.prey), 0),
+           peakPredators: series.reduce((m, r) => Math.max(m, r.predators), 0),
++          basis: `Seeded predator–prey agent model (seed ${seed}) on a ${grid}×${grid} toroidal grid with carrying capacity ${capacity}; prey breed probability ${preyBreed}, hunt success ${huntSuccess}, predator energy/starvation rules as coded. A scenario from stated assumptions, not an ecological forecast.`,
+           agents: agents.slice(0, 800).map((a) => ({ x: a.x, y: a.y, state: a.type })),
+         } };
+       }
+@@ -925,6 +1191,8 @@ export default function registerSimActions(registerLensAction) {
+         maxQueueLength: maxQueueLen,
+         serverUtilization: round3(utilization),
+         throughput: round3(throughput),
++        stability: rho < 1 ? "stable in expectation (traffic intensity < 1)" : "unstable in expectation (traffic intensity >= 1): queue grows without bound over a long horizon; finite-run averages depend on jobs simulated",
++        basis: `Seeded M/M/${servers} discrete-event simulation (seed ${seed}): exponential interarrivals at rate ${arrivalRate} and exponential service at rate ${serviceRate} per server, ${maxJobs} jobs requested. Average wait/system time are over served jobs only; balked jobs are counted separately and excluded. Utilization is time-weighted busy servers ÷ ${servers}. Estimates from stated rates — not a measured queue.`,
+       } };
+     } catch (e) {
+       return { ok: false, error: `discreteEvent failed: ${e.message}` };
+@@ -1043,7 +1311,11 @@ export default function registerSimActions(registerLensAction) {
+         solution: Math.round(solution * 1e6) / 1e6,
+         achievedOutput: Math.round(achieved * 1e6) / 1e6,
+         residual: objective === "target" ? Math.round(Math.abs(achieved - target) * 1e6) / 1e6 : null,
+-        converged: objective === "target" ? Math.abs(achieved - target) < Math.max(tol, 1e-3) : true,
++        converged: objective === "target" ? Math.abs(achieved - target) < Math.max(tol, 1e-3) : Math.abs(hi0 - lo0) > 0 && iterations.length > 0 && Math.abs(achieved - f(solution)) < Math.max(tol, 1e-3),
++        method: objective === "target" ? (iterations.some((i) => i.method === "grid-scan") ? "grid-scan (no sign change in bracket)" : "bisection") : "golden-section",
++        basis: objective === "target"
++          ? "Solution is the parameter value whose formula output is closest to the target inside the stated bracket; residual states the remaining gap. No sign change means the target may be unreachable in the bracket."
++          : "Golden-section search inside the stated bracket; it finds a local optimum for unimodal formulas and does not prove a global optimum for multimodal formulas.",
+         iterationCount: iterations.length,
+         iterations: iterations.slice(0, 40),
+       } };
+@@ -1213,6 +1485,311 @@ export default function registerSimActions(registerLensAction) {
+     }
+   });
+ 
++  // ════════════════════════════════════════════════════════════════════════
++  // ── Tanks & Pipes: scenarios, completed runs, board, export/import ─────
++  // Tank levels derive only from a completed run record. Saving or editing
++  // a draft scenario creates no run, no run number, and no tank level.
++  // ════════════════════════════════════════════════════════════════════════
++  function tanksBoardFor(state, uid) {
++    const { models, scenarios, runs } = simUserMaps(state, uid);
++    const modelList = [...models.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
++    const runList = [...runs.values()].sort((a, b) => b.runNumber - a.runNumber);
++    const latestByScenario = new Map();
++    for (const run of [...runList].reverse()) latestByScenario.set(run.scenarioId, run);
++    const scenarioList = [...scenarios.values()]
++      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
++      .map((scenario) => {
++        const latest = latestByScenario.get(scenario.id) || null;
++        const model = scenario.modelId ? models.get(scenario.modelId) : null;
++        const assumptionsVersion = scenarioAssumptionsHash(scenario);
++        const stale = !!latest && (latest.assumptionsVersion !== assumptionsVersion || (model && latest.modelVersion !== model.version));
++        const referenced = new Set();
++        if (model) {
++          for (const f of model.model.flows || []) exprRefs(f.expr).forEach((r) => referenced.add(r));
++          for (const a of model.model.auxiliaries || []) exprRefs(a.expr).forEach((r) => referenced.add(r));
++        }
++        return {
++          ...simClone(scenario), assumptionsVersion,
++          modelName: model ? model.name : null, modelVersion: model ? model.version : null,
++          latestRunId: latest ? latest.id : null, latestRunNumber: latest ? latest.runNumber : null,
++          status: !latest ? "draft — not run yet" : stale ? "parameters edited since run" : "completed run current",
++          staleSinceRun: stale,
++          staleReason: stale ? "Assumptions changed since the latest completed run; tank levels still show that run until you run again." : null,
++          unusedParameters: model ? scenario.parameters.filter((p) => !referenced.has(p.name)).map((p) => p.name) : [],
++        };
++      });
++    const byGroup = Object.fromEntries(SIM_GROUPS.map((g) => [g, scenarioList.filter((s) => s.group === g).length]));
++    return {
++      basis: "Tank levels, trajectory, percentiles, and sensitivity come only from a completed run record and its stored assumptions snapshot. Draft edits change nothing until a run completes. Estimates from your assumptions — not a prediction.",
++      counts: {
++        scenarios: scenarioList.length, byGroup, models: modelList.length, runs: runList.length,
++        draftScenarios: scenarioList.filter((s) => !s.latestRunId).length,
++        staleScenarios: scenarioList.filter((s) => s.staleSinceRun).length,
++      },
++      models: simClone(modelList),
++      scenarios: scenarioList,
++      runs: runList.slice(0, 100).map(runSummary),
++      latestRun: runList[0] ? simClone(runList[0]) : null,
++    };
++  }
++
++  registerLensAction("sim", "tanks-board", (ctx) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      return { ok: true, result: tanksBoardFor(state, userId(ctx)) };
++    } catch (e) { return { ok: false, error: `tanks-board failed: ${e.message}` }; }
++  });
++
++  registerLensAction("sim", "scenario-save", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const uid = userId(ctx);
++      const { models, scenarios } = simUserMaps(state, uid);
++      const input = { ...(artifact.data || {}), ...(params || {}) };
++      const existing = input.id ? scenarios.get(input.id) : null;
++      const normalized = normalizeScenarioInput(input, existing);
++      let model = null;
++      if (normalized.modelId) {
++        model = models.get(normalized.modelId);
++        if (!model) return { ok: false, error: "scenario modelId does not match a saved model in this account" };
++        if (!normalized.outputStock) normalized.outputStock = model.model.stocks[0]?.name || "";
++        if (!model.model.stocks.some((s) => s.name === normalized.outputStock)) {
++          return { ok: false, error: `outputStock "${normalized.outputStock}" is not a stock in the linked model` };
++        }
++      }
++      const now = new Date().toISOString();
++      const id = existing ? existing.id : nextId(state, uid, "scenario");
++      const record = {
++        id, ...normalized,
++        version: existing ? (existing.version || 1) + 1 : 1,
++        createdAt: existing ? existing.createdAt : now, updatedAt: now,
++      };
++      scenarios.set(id, record);
++      const board = tanksBoardFor(state, uid);
++      return { ok: true, result: { saved: true, scenario: board.scenarios.find((s) => s.id === id), note: "Draft saved. Tank levels move only when a run completes — a draft changes nothing." } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "scenario-clone", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const uid = userId(ctx);
++      const { scenarios } = simUserMaps(state, uid);
++      const id = params?.id || artifact.data?.id;
++      const source = id ? scenarios.get(id) : null;
++      if (!source) return { ok: false, error: "scenario not found in this account" };
++      const now = new Date().toISOString();
++      const clone = {
++        ...simClone(source), id: nextId(state, uid, "scenario"),
++        name: `${source.name} copy`.slice(0, 120), version: 1, createdAt: now, updatedAt: now,
++      };
++      scenarios.set(clone.id, clone);
++      const board = tanksBoardFor(state, uid);
++      return { ok: true, result: { cloned: true, scenario: board.scenarios.find((s) => s.id === clone.id), note: "Scenario cloned as a draft. Completed runs were not copied." } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "scenario-delete", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const { scenarios, runs } = simUserMaps(state, userId(ctx));
++      const id = params?.id || artifact.data?.id;
++      if (!id || !scenarios.has(id)) return { ok: false, error: "scenario not found in this account" };
++      scenarios.delete(id);
++      const preservedRuns = [...runs.values()].filter((r) => r.scenarioId === id).length;
++      return { ok: true, result: { deleted: true, id, preservedRuns, note: preservedRuns ? `${preservedRuns} completed run record(s) preserved with their assumptions snapshot.` : "Draft scenario deleted; no completed runs existed." } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "tanks-run", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const uid = userId(ctx);
++      const { models, scenarios, runs } = simUserMaps(state, uid);
++      const input = { ...(artifact.data || {}), ...(params || {}) };
++      const scenario = input.scenarioId ? scenarios.get(input.scenarioId) : null;
++      if (!scenario) return { ok: false, error: "scenario not found in this account" };
++      const modelRecord = scenario.modelId ? models.get(scenario.modelId) : null;
++      if (!modelRecord) return { ok: false, error: "link this scenario to a saved model before running" };
++      const model = normalizeSimModel(modelRecord.model);
++      if (!model.stocks.some((s) => s.name === scenario.outputStock)) return { ok: false, error: `outputStock "${scenario.outputStock}" is not a stock in the linked model` };
++      const trials = input.trials !== undefined ? parseInt(input.trials, 10) : scenario.trials;
++      if (!Number.isFinite(trials) || trials < 10 || trials > 1000) return { ok: false, error: "Monte Carlo trials for a stock-and-flow run must be 10 to 1000" };
++      const seed = input.seed !== undefined ? Math.trunc(Number(input.seed)) : scenario.seed;
++      if (!Number.isFinite(seed)) return { ok: false, error: "seed must be a finite integer" };
++      const baseParams = { ...model.params };
++      for (const p of scenario.parameters) baseParams[p.name] = p.value;
++      const deterministic = integrateSystemDynamics({ ...model, params: baseParams }, { steps: scenario.steps, dt: scenario.dt });
++      const rng = makeRng(seed);
++      const samples = []; let failedTrials = 0;
++      for (let i = 0; i < trials; i++) {
++        const sampled = { ...baseParams };
++        for (const p of scenario.parameters) sampled[p.name] = sampleParameter(p, rng);
++        try {
++          const trial = integrateSystemDynamics({ ...model, params: sampled }, { steps: scenario.steps, dt: scenario.dt });
++          const value = trial.finalState[scenario.outputStock];
++          if (!Number.isFinite(value)) throw new Error("non-finite output");
++          samples.push(round3(value));
++        } catch { failedTrials++; }
++      }
++      if (samples.length < 10) return { ok: false, error: `run refused: only ${samples.length} of ${trials} Monte Carlo trials produced a finite ${scenario.outputStock}; no run was recorded` };
++      const percentiles = simPercentiles(samples);
++      const baselineOutput = deterministic.finalState[scenario.outputStock];
++      const sensitivity = scenario.parameters.map((p) => {
++        const delta = p.value !== 0 ? Math.abs(p.value) * 0.1 : 0.1;
++        const runAt = (value) => integrateSystemDynamics(
++          { ...model, params: { ...baseParams, [p.name]: value } },
++          { steps: scenario.steps, dt: scenario.dt },
++        ).finalState[scenario.outputStock];
++        let outputUp = null, outputDown = null, elasticity = null;
++        try {
++          outputUp = round3(runAt(p.value + delta));
++          outputDown = round3(runAt(p.value - delta));
++          if (p.value !== 0 && baselineOutput !== 0) {
++            elasticity = round3(((outputUp - outputDown) / baselineOutput) / ((2 * delta) / p.value));
++          }
++        } catch { /* named below via null outputs */ }
++        const direction = outputUp === null || outputDown === null ? "not computed"
++          : outputUp > outputDown ? "positive" : outputUp < outputDown ? "negative" : "neutral";
++        return {
++          parameter: p.name, label: p.label, baseValue: p.value, unit: p.unit,
++          perturbation: p.value !== 0 ? "±10%" : "±0.1 absolute",
++          outputUp, outputDown, elasticity,
++          sensitivity: elasticity === null ? null : round3(Math.abs(elasticity)), direction,
++        };
++      }).sort((a, b) => (b.sensitivity ?? -1) - (a.sensitivity ?? -1));
++      const referenced = new Set();
++      for (const f of model.flows) exprRefs(f.expr).forEach((r) => referenced.add(r));
++      for (const a of model.auxiliaries) exprRefs(a.expr).forEach((r) => referenced.add(r));
++      const warnings = [];
++      const unused = scenario.parameters.filter((p) => !referenced.has(p.name)).map((p) => p.name);
++      if (unused.length) warnings.push(`Unused parameter(s) not referenced by any flow/auxiliary: ${unused.join(", ")}.`);
++      for (const stock of model.stocks) {
++        const final = deterministic.finalState[stock.name];
++        if (final < 0) warnings.push(`${stock.label} ends below zero (${final} ${stock.unit}); the integrator does not clamp stocks.`);
++        if (stock.capacity !== null && final > stock.capacity) warnings.push(`${stock.label} ends above its recorded capacity (${final} > ${stock.capacity} ${stock.unit}); capacity is a gauge mark, not a clamp.`);
++      }
++      if (failedTrials) warnings.push(`${failedTrials} Monte Carlo trial(s) produced no finite output and were excluded; percentiles use ${samples.length} completed trials.`);
++      const runNumber = (state.runSeq.get(uid) || 0) + 1;
++      state.runSeq.set(uid, runNumber);
++      const run = {
++        id: nextId(state, uid, "run"), runNumber, status: "completed",
++        scenarioId: scenario.id, scenarioName: scenario.name, group: scenario.group,
++        modelId: modelRecord.id, modelName: modelRecord.name, modelVersion: modelRecord.version || 1,
++        assumptionsVersion: scenarioAssumptionsHash(scenario),
++        seed, trials, completedTrials: samples.length, failedTrials,
++        steps: scenario.steps, dt: scenario.dt, timeUnit: scenario.timeUnit,
++        outputStock: scenario.outputStock,
++        outputUnit: model.stocks.find((s) => s.name === scenario.outputStock)?.unit || "",
++        completedAt: new Date().toISOString(),
++        method: deterministic.method, initialState: deterministic.initialState,
++        finalState: deterministic.finalState, trajectory: deterministic.trajectory,
++        flowSeries: deterministic.flowSeries, feedbackLoops: deterministic.feedbackLoops,
++        samples, histogram: simHistogram(samples), percentiles,
++        range90: { lower: percentiles.p5, upper: percentiles.p95 },
++        sensitivity, warnings,
++        basis: `Deterministic Euler stock-and-flow run (${scenario.steps} steps × dt ${scenario.dt} ${scenario.timeUnit}) plus ${samples.length} seeded Monte Carlo trials (seed ${seed}) sampling the stated parameter distributions. Percentiles are empirical trial percentiles; the 90% range is the 5th–95th percentile range, not a promise and not a confidence interval for reality. Estimates from your assumptions — not a prediction.`,
++        scenarioSnapshot: simClone(scenario), modelSnapshot: simClone(model),
++      };
++      runs.set(run.id, run);
++      return { ok: true, result: { run: simClone(run), note: `Run #${runNumber} completed. Tank levels now show this run's final state.` } };
++    } catch (e) { return { ok: false, error: `run refused: ${e.message}; no run was recorded` }; }
++  });
++
++  registerLensAction("sim", "run-load", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const { runs } = simUserMaps(state, userId(ctx));
++      const id = params?.id || artifact.data?.id;
++      const run = id ? runs.get(id) : null;
++      if (!run) return { ok: false, error: "completed run not found in this account" };
++      return { ok: true, result: { run: simClone(run) } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "run-delete", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const { runs } = simUserMaps(state, userId(ctx));
++      const id = params?.id || artifact.data?.id;
++      if (!id || !runs.has(id)) return { ok: false, error: "completed run not found in this account" };
++      const runNumber = runs.get(id).runNumber;
++      runs.delete(id);
++      return { ok: true, result: { deleted: true, id, runNumber, note: `Run #${runNumber} deleted. Run numbers are not reused.` } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "tanks-export", (ctx) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const { models, scenarios, runs } = simUserMaps(state, userId(ctx));
++      return { ok: true, result: {
++        kind: "concord-sim-tanks-pipes", version: 1, exportedAt: new Date().toISOString(),
++        provenance: "Models, draft scenarios with their stated assumptions/distributions, and completed run records with assumptions snapshots, seed, trials, samples, and basis. Estimates from assumptions — not predictions.",
++        records: {
++          models: simClone([...models.values()]),
++          scenarios: simClone([...scenarios.values()]),
++          runs: simClone([...runs.values()]),
++        },
++      } };
++    } catch (e) { return { ok: false, error: e.message }; }
++  });
++
++  registerLensAction("sim", "tanks-import", (ctx, artifact, params) => {
++    try {
++      const state = getSimState();
++      if (!state) return { ok: false, error: "state unavailable" };
++      const uid = userId(ctx);
++      const { models, scenarios, runs } = simUserMaps(state, uid);
++      const board = params?.board || artifact.data?.board || params || artifact.data;
++      if (!board || board.kind !== "concord-sim-tanks-pipes" || !board.records) {
++        return { ok: false, error: "import refused: expected a concord-sim-tanks-pipes export" };
++      }
++      let added = 0, deduped = 0; const skipped = [];
++      for (const record of Array.isArray(board.records.models) ? board.records.models : []) {
++        if (!record?.id || models.has(record.id)) { deduped++; continue; }
++        try {
++          models.set(record.id, { ...simClone(record), model: normalizeSimModel(record.model), version: record.version || 1 });
++          added++;
++        } catch (e) { skipped.push(`model ${record.name || record.id}: ${e.message}`); }
++      }
++      for (const record of Array.isArray(board.records.scenarios) ? board.records.scenarios : []) {
++        if (!record?.id || scenarios.has(record.id)) { deduped++; continue; }
++        try {
++          const normalized = normalizeScenarioInput(record, null);
++          if (normalized.modelId && !models.has(normalized.modelId)) throw new Error("linked model is not in this account or the import");
++          scenarios.set(record.id, { ...simClone(record), ...normalized, version: record.version || 1 });
++          added++;
++        } catch (e) { skipped.push(`scenario ${record.name || record.id}: ${e.message}`); }
++      }
++      const usedNumbers = new Set([...runs.values()].map((r) => r.runNumber));
++      for (const record of Array.isArray(board.records.runs) ? board.records.runs : []) {
++        if (!record?.id || runs.has(record.id)) { deduped++; continue; }
++        if (record.status !== "completed" || !Array.isArray(record.samples) || !record.finalState) {
++          skipped.push(`run ${record.id}: not a completed run record`); continue;
++        }
++        const imported = simClone(record);
++        if (!Number.isFinite(imported.runNumber) || usedNumbers.has(imported.runNumber)) {
++          imported.originalRunNumber = imported.runNumber ?? null;
++          imported.runNumber = (state.runSeq.get(uid) || 0) + 1;
++        }
++        state.runSeq.set(uid, Math.max(state.runSeq.get(uid) || 0, imported.runNumber));
++        usedNumbers.add(imported.runNumber);
++        runs.set(imported.id, imported);
++        added++;
++      }
++      return { ok: true, result: { added, deduped, skipped, note: added ? `Imported ${added} record(s); ${deduped} already present (deduped), nothing overwritten.` : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) { return { ok: false, error: `import refused: ${e.message}` }; }
++  });
++
+   // ════════════════════════════════════════════════════════════════════════
+   // ── NEW: spiking neural substrate (LIF + STDP + dynamic topology) ──────
+   // ════════════════════════════════════════════════════════════════════════
+diff --git a/server/tests/sim-tankspipes-honesty.test.js b/server/tests/sim-tankspipes-honesty.test.js
+new file mode 100644
+index 0000000000..b4f5bd1129
+--- /dev/null
++++ b/server/tests/sim-tankspipes-honesty.test.js
+@@ -0,0 +1,199 @@
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerSimActions from "../domains/sim.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}) {
++  const fn = ACTIONS.get(`sim.${name}`);
++  if (!fn) throw new Error(`sim.${name} not registered`);
++  return fn(ctx, { id: null, data: params, meta: {} }, params);
++}
++before(() => registerSimActions(register));
++beforeEach(() => { globalThis._concordSTATE = { simLens: undefined }; });
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++const model = {
++  stocks: [
++    { name: "customers", label: "Customers", unit: "people", initial: 100, capacity: 250 },
++    { name: "inventory", label: "Inventory", unit: "units", initial: 500, capacity: 1000 },
++    { name: "cash", label: "Cash reserve", unit: "$k", initial: 40, capacity: 120 },
++  ],
++  flows: [
++    { name: "newCustomers", label: "New customers", expr: "customers * orderGrowth", to: "customers", unit: "people/week" },
++    { name: "churned", label: "Churn", expr: "customers * churn", from: "customers", unit: "people/week" },
++    { name: "fulfilment", label: "Fulfilment", expr: "min(inventory * 0.08, customers * 0.03)", from: "inventory", unit: "units/week" },
++    { name: "reorder", label: "Reorder", expr: "max(0, (600 - inventory) / leadTime)", to: "inventory", unit: "units/week" },
++    { name: "salesCash", label: "Sales cash", expr: "min(inventory * 0.08, customers * 0.03) * 0.02", to: "cash", unit: "$k/week" },
++    { name: "reorderCost", label: "Reorder cost", expr: "max(0, (600 - inventory) / leadTime) * 0.01", from: "cash", unit: "$k/week" },
++  ],
++  auxiliaries: [],
++  params: { orderGrowth: 0.04, churn: 0.018, leadTime: 9 },
++};
++function seedScenario(ctx = A, overrides = {}) {
++  const saved = call("saveModel", ctx, { name: "TEST Tanks", model });
++  assert.equal(saved.ok, true, JSON.stringify(saved));
++  const scenario = call("scenario-save", ctx, {
++    name: "TEST Baseline", group: "baseline", modelId: saved.result.id,
++    description: "TEST assumptions", assumptions: ["TEST weekly steps"],
++    parameters: [
++      { name: "orderGrowth", label: "Order growth", value: 0.04, unit: "/week", distribution: { type: "normal", stddev: 0.011 } },
++      { name: "churn", label: "Churn", value: 0.018, unit: "/week", distribution: { type: "uniform", min: 0.008, max: 0.028 } },
++      { name: "leadTime", label: "Lead time", value: 9, unit: "days", distribution: { type: "triangular", min: 5, mode: 9, max: 14 } },
++    ],
++    steps: 52, dt: 1, timeUnit: "week", outputStock: "inventory", seed: 42, trials: 200,
++    ...overrides,
++  });
++  assert.equal(scenario.ok, true, JSON.stringify(scenario));
++  return { modelId: saved.result.id, scenario: scenario.result.scenario };
++}
++
++describe("sim Tanks & Pipes honesty", () => {
++  it("empty board counts zero and invents no tanks, scenarios, or runs", () => {
++    const r = call("tanks-board", A);
++    assert.equal(r.ok, true);
++    assert.deepEqual(r.result.counts, {
++      scenarios: 0, byGroup: { baseline: 0, growth: 0, stress: 0, archived: 0 },
++      models: 0, runs: 0, draftScenarios: 0, staleScenarios: 0,
++    });
++    assert.equal(r.result.latestRun, null);
++    assert.match(r.result.basis, /completed run/i);
++  });
++
++  it("draft scenario is unnumbered and moves no tank until a run completes", () => {
++    const { scenario } = seedScenario();
++    let board = call("tanks-board", A).result;
++    assert.equal(board.counts.scenarios, 1);
++    assert.equal(board.counts.byGroup.baseline, 1);
++    assert.equal(board.counts.runs, 0);
++    assert.equal(board.counts.draftScenarios, 1);
++    assert.equal(board.latestRun, null);
++    assert.equal(scenario.runNumber, undefined);
++    const run = call("tanks-run", A, { scenarioId: scenario.id });
++    assert.equal(run.ok, true, JSON.stringify(run));
++    assert.equal(run.result.run.runNumber, 1);
++    assert.equal(run.result.run.status, "completed");
++    board = call("tanks-board", A).result;
++    assert.equal(board.counts.runs, 1);
++    assert.equal(board.counts.draftScenarios, 0);
++    assert.equal(board.latestRun.id, run.result.run.id);
++  });
++
++  it("run is coherent: trajectory, tanks, histogram, percentiles, and seed agree", () => {
++    const { scenario } = seedScenario();
++    const r1 = call("tanks-run", A, { scenarioId: scenario.id }).result.run;
++    const r2 = call("tanks-run", A, { scenarioId: scenario.id }).result.run;
++    assert.equal(r2.runNumber, 2);
++    const { t: finalT, ...finalStocks } = r1.trajectory[r1.trajectory.length - 1];
++    assert.equal(finalT, 52);
++    assert.deepEqual(r1.finalState, finalStocks);
++    assert.equal(r1.samples.length, 200);
++    assert.equal(r1.histogram.reduce((s, b) => s + b.count, 0), 200);
++    assert.ok(r1.percentiles.p10 <= r1.percentiles.p50 && r1.percentiles.p50 <= r1.percentiles.p90);
++    assert.deepEqual(r1.percentiles, r2.percentiles);
++    assert.deepEqual(r1.samples, r2.samples);
++    assert.match(r1.basis, /90% range.*5th.*95th.*not a promise/i);
++    assert.equal(r1.range90.lower, r1.percentiles.p5);
++    assert.equal(r1.range90.upper, r1.percentiles.p95);
++  });
++
++  it("editing assumptions after a run marks the scenario stale, not silently current", () => {
++    const { scenario } = seedScenario();
++    call("tanks-run", A, { scenarioId: scenario.id });
++    const edited = call("scenario-save", A, {
++      ...scenario,
++      parameters: scenario.parameters.map((p) => p.name === "churn" ? { ...p, value: 0.03 } : p),
++    });
++    assert.equal(edited.ok, true, JSON.stringify(edited));
++    const board = call("tanks-board", A).result;
++    assert.equal(board.counts.staleScenarios, 1);
++    assert.equal(board.scenarios[0].staleSinceRun, true);
++    assert.match(board.scenarios[0].staleReason, /assumptions changed/i);
++  });
++
++  it("sensitivity is signed: churn raises inventory, order growth lowers it", () => {
++    const { scenario } = seedScenario();
++    const run = call("tanks-run", A, { scenarioId: scenario.id }).result.run;
++    const byName = Object.fromEntries(run.sensitivity.map((s) => [s.parameter, s]));
++    assert.ok(byName.churn.elasticity > 0, JSON.stringify(run.sensitivity));
++    assert.ok(byName.orderGrowth.elasticity < 0, JSON.stringify(run.sensitivity));
++    assert.equal(byName.churn.direction, "positive");
++    assert.equal(byName.orderGrowth.direction, "negative");
++  });
++
++  it("model and parameter validation refuses wrong topology, units, and distributions", () => {
++    const badFlow = structuredClone(model);
++    badFlow.flows[0].to = "inventory";
++    assert.equal(call("saveModel", A, { name: "bad", model: badFlow }).ok, false);
++    const badExpr = structuredClone(model);
++    badExpr.flows[0].expr = "customers * mystery";
++    assert.equal(call("saveModel", A, { name: "bad2", model: badExpr }).ok, false);
++    const { modelId } = seedScenario();
++    const badDist = call("scenario-save", A, {
++      name: "bad dist", group: "baseline", modelId, outputStock: "inventory",
++      parameters: [{ name: "leadTime", value: 9, unit: "days", distribution: { type: "triangular", min: 10, mode: 9, max: 14 } }],
++    });
++    assert.equal(badDist.ok, false);
++    assert.match(badDist.error, /triangular/i);
++  });
++
++  it("board isolates users and referenced models cannot be deleted under scenarios", () => {
++    const { modelId } = seedScenario();
++    assert.equal(call("tanks-board", B).result.counts.scenarios, 0);
++    const del = call("deleteModel", A, { id: modelId });
++    assert.equal(del.ok, false);
++    assert.match(del.error, /scenario/i);
++  });
++
++  it("formula Monte Carlo supports triangular, p10/p90, histogram, and range basis", () => {
++    const r = call("monteCarlo", A, {
++      trials: 1000, seed: 7, formula: "sum",
++      variables: [{ name: "leadTime", distribution: { type: "triangular", min: 5, mode: 9, max: 14 } }],
++    });
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.ok(r.result.percentiles.p10 <= r.result.percentiles.p50);
++    assert.ok(r.result.percentiles.p50 <= r.result.percentiles.p90);
++    assert.equal(r.result.histogram.reduce((s, b) => s + b.count, 0), 1000);
++    assert.match(r.result.basis, /empirical.*not a confidence interval.*not a promise/i);
++  });
++
++  it("sweep and sensitivity name highest, signed elasticity, and basis", () => {
++    assert.equal(call("parameterSweep", A, {
++      baseState: { x: 1, y: 10 }, parameter: "x", range: { min: 0, max: 4, step: 0 }, rules: [], steps: 1,
++    }).ok, false);
++    const sweep = call("parameterSweep", A, {
++      baseState: { x: 1, y: 10 }, parameter: "x", range: { min: 0, max: 2, step: 1 },
++      rules: [{ field: "y", type: "add", value: 1 }], steps: 2, outputField: "y",
++    });
++    assert.equal(sweep.ok, true);
++    assert.ok(sweep.result.highestOutcome);
++    assert.match(sweep.result.basis, /highest.*not.*best/i);
++    const sens = call("sensitivityAnalysis", A, {
++      baseState: { churn: 0.02, inventory: 100 },
++      rules: [{ field: "inventory", type: "growth", rate: 0.1 }],
++      perturbation: 10, steps: 5, outputField: "inventory",
++    });
++    assert.equal(sens.ok, true);
++    assert.ok("elasticity" in sens.result.sensitivity[0]);
++    assert.match(sens.result.basis, /signed elasticity/i);
++  });
++
++  it("export/import dedupes, preserves provenance, and refuses wrong kind", () => {
++    const { scenario } = seedScenario();
++    call("tanks-run", A, { scenarioId: scenario.id });
++    const exp = call("tanks-export", A).result;
++    assert.equal(exp.kind, "concord-sim-tanks-pipes");
++    assert.equal(exp.records.scenarios.length, 1);
++    assert.equal(exp.records.runs.length, 1);
++    assert.match(exp.provenance, /assumptions/i);
++    const again = call("tanks-import", A, { board: exp });
++    assert.equal(again.ok, true);
++    assert.equal(again.result.added, 0);
++    assert.ok(again.result.deduped >= 3);
++    const other = call("tanks-import", B, { board: exp });
++    assert.equal(other.result.added, 3);
++    assert.equal(call("tanks-board", B).result.counts.runs, 1);
++    assert.equal(call("tanks-import", A, { board: { kind: "nope", records: {} } }).ok, false);
++  });
++});

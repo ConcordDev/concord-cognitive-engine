@@ -1,0 +1,2601 @@
+diff --git a/concord-frontend/app/lenses/ar/page-client.tsx b/concord-frontend/app/lenses/ar/page-client.tsx
+index da365f6f9b..92da6459bc 100644
+--- a/concord-frontend/app/lenses/ar/page-client.tsx
++++ b/concord-frontend/app/lenses/ar/page-client.tsx
+@@ -1,487 +1,33 @@
+ 'use client';
+-
+-/**
+- * ─────────────────────────────────────────────────────────────────────────
+- * CONCORD // AR STUDIO — Wave 2 rebuild (Frontend Rebuild Program,
+- * docs/FRONTEND_REBUILD_PROGRAM.md)
+- * ─────────────────────────────────────────────────────────────────────────
+- * Reference-parity target: Adobe Aero / 8th Wall Studio-class WebXR AR
+- * scene authoring (see docs/lens-specs/ar-capability-map.md step-1.5
+- * checklist). This lens is a genuine augmented-reality FEATURE-AUTHORING
+- * tool (scenes, spatial anchors, 3D model placement, WebXR sessions,
+- * marker/image targets) — not Concord's in-game world (that's the
+- * separate "Concordia" / world lens).
+- *
+- * Honest-by-construction — every surface traces to a real macro:
+- *   • Scene Studio         → ar.sceneSave/sceneList/sceneGet/sceneDelete,
+- *                            ar.behaviorValidate, ar.animationTimeline,
+- *                            ar.imageTargetCompile/imageTargetList,
+- *                            ar.publishScene, ar.webxrPreview (all
+- *                            DB-backed via migration 332 ar_scenes/
+- *                            ar_image_targets/ar_publishes) — was ALREADY
+- *                            real and complete (components/ar/SceneStudio.tsx,
+- *                            904 LOC); untouched here beyond re-mounting.
+- *   • Spatial Diagnostics  → ar.spatialMapping / ar.markerDetection /
+- *                            ar.sceneGraph — three pure-compute macros with
+- *                            ZERO frontend callers before this rebuild
+- *                            (confirmed by grep). Now a real workbench.
+- *   • Asset Library        → a real "My Models" catalog (generic
+- *                            lens-artifact CRUD, Model3D type only) +
+- *                            live Sketchfab search (components/ar/
+- *                            SketchfabModels.tsx, real Sketchfab v3
+- *                            search via the Concord server, no key) — was ALREADY real, kept.
+- *   • AR Preview viewport   → ar.render (deterministic drawList + WebXR
+- *                            session plan) driving a real Three.js
+- *                            viewport, with an honest `navigator.xr
+- *                            .isSessionSupported('immersive-ar')`
+- *                            feature-detect gate before offering
+- *                            immersive-ar — was already real, kept as-is.
+- *
+- * RESOLVED the SceneStudio-vs-generic-CRUD duplication flagged in the
+- * rebuild brief: the old page's "Scenes" tab was a flat, disconnected
+- * generic-artifact CRUD (useLensData('ar','Scene')) with NO relationship to
+- * SceneStudio's real ar_scenes-backed authoring model (objects + behaviors
+- * + audio + settings) — a strictly worse duplicate. RETIRED. The old
+- * "Layers"/"Configs" tabs carried fields (`dtuDensity`, disconnected
+- * `trackingMode`/`renderQuality`/`resolution`/`fps`) that no macro
+- * anywhere reads — sliders that went nowhere, a real instance of the
+- * "control presented as functional but wired to nothing" pattern this
+- * program's audits were built to catch. RETIRED. "Anchors" is now a real
+- * workbench input inside Spatial Diagnostics instead of a disconnected
+- * catalog record. "Captures" had no backing capture pipeline (no macro,
+- * no getUserMedia code anywhere) — honestly scoped as a future build
+- * rather than shipped as an empty-looking feature; see the capability map.
+- * "3D Models" survives, narrowed to real self-reported asset metadata,
+- * folded into the new Asset Library tab alongside the (already-real)
+- * Sketchfab search.
+- *
+- * RETIRED the entire generated-scaffold surface: ManifestActionBar,
+- * AutoActionStrip, RecentMineCard, CrossLensRecentsPanel, LensVerticalHero,
+- * UniversalActions, LensFeaturePanel. Also dropped the dead
+- * `useRealtimeLens('ar')` panel/live-indicator — `ar` has no registered
+- * realtime socket channel (`DOMAIN_EVENTS` in useRealtimeLens.ts has no
+- * `ar` entry and the server never emits `ar:update`), so `isLive` was
+- * permanently false and `realtimeData` permanently null — the same
+- * dead-panel anti-pattern already fixed in the `history` lens rebuild.
+- *
+- * Full capability map + reference-parity checklist:
+- * docs/lens-specs/ar-capability-map.md
+- * ─────────────────────────────────────────────────────────────────────────
+- */
+-
+-import { useState, useRef, useEffect, useCallback } from 'react';
+-import { Glasses, Camera, Boxes, ScanEye, Library, X } from 'lucide-react';
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { DTUExportButton } from '@/components/lens/DTUExportButton';
+-import { DensityToggle, StatTile, StatTileGrid } from '@/components/ui';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+ import { useLensNav } from '@/hooks/useLensNav';
+ import { useLensCommand } from '@/hooks/useLensCommand';
+-import { useLensData } from '@/lib/hooks/use-lens-data';
+-import { useQuery } from '@tanstack/react-query';
+-import { lensRun } from '@/lib/api/client';
+-import { ds } from '@/lib/design-system';
+-import { cn } from '@/lib/utils';
+-import { SceneStudio } from '@/components/ar/SceneStudio';
+-import { SpatialDiagnostics } from '@/components/ar/SpatialDiagnostics';
+-import { AssetLibrary, type ArRenderPlan } from '@/components/ar/AssetLibrary';
+-
+-type Tab = 'studio' | 'diagnostics' | 'library';
++import MagicWindowBoard, { ROOMS, type Room } from '@/components/ar/MagicWindowBoard';
+ 
+-const TABS: { id: Tab; label: string; hotkey: string; icon: typeof Boxes; description: string }[] = [
+-  { id: 'studio', label: 'Scene Studio', hotkey: '1', icon: Boxes, description: 'Author objects, behaviors, animation, image targets, and publish AR scenes' },
+-  { id: 'diagnostics', label: 'Spatial Diagnostics', hotkey: '2', icon: ScanEye, description: 'Analyze spatial anchors, fiducial markers, and scene-graph hierarchies' },
+-  { id: 'library', label: 'Asset Library', hotkey: '3', icon: Library, description: 'Catalog reference models and search Sketchfab' },
+-];
++const HOTKEYS: Record<Room, string> = {
++  scenes: 's', models: 'm', anchors: 'a',
++  behaviours: 'b', animation: 'n', publish: 'p',
++};
+ 
+ export default function ARLensPage() {
+   useLensNav('ar');
+-
+-  const [tab, setTab] = useState<Tab>('studio');
++  const [room, setRoom] = useState<Room>('scenes');
+   useLensCommand(
+-    TABS.map((t) => ({
+-      id: `tab-${t.id}`,
+-      keys: t.hotkey,
+-      description: t.label,
++    ROOMS.map(([id, label]) => ({
++      id: `room-${id}`,
++      keys: HOTKEYS[id],
++      description: label,
+       category: 'navigation' as const,
+-      action: () => setTab(t.id),
++      action: () => setRoom(id),
+     })),
+     { lensId: 'ar' },
+   );
+-
+-  // Real, cheap header counts — deduped with AssetLibrary's own useLensData
+-  // call by react-query's shared cache (same queryKey), so this costs no
+-  // extra network round-trip beyond what the Asset Library tab already
+-  // fetches when mounted.
+-  const { items: models } = useLensData('ar', 'Model3D', { seed: [] });
+-  // Header counts ride a react-query read of the SAME list calls the
+-  // Scene Studio renders (sceneList / imageTargetList return
+-  // count = list length). SceneStudio reports every list reload
+-  // through onCountsStale → refreshCounts, so the header can no longer
+-  // sit at a stale mount-time snapshot while the list beside it has
+-  // already moved (FIX-ar-003 / FIX-ar-010).
+-  const countsQuery = useQuery({
+-    queryKey: ['ar', 'counts'],
+-    queryFn: async () => {
+-      const [s, t] = await Promise.all([
+-        lensRun('ar', 'sceneList', {}),
+-        lensRun('ar', 'imageTargetList', {}),
+-      ]);
+-      return {
+-        scenes: (s.data?.result as { count?: number } | null)?.count ?? 0,
+-        targets: (t.data?.result as { count?: number } | null)?.count ?? 0,
+-      };
+-    },
+-  });
+-  const sceneCount = countsQuery.data?.scenes ?? null;
+-  const targetCount = countsQuery.data?.targets ?? null;
+-  const countsRefetchRef = useRef(countsQuery.refetch);
+-  countsRefetchRef.current = countsQuery.refetch;
+-  const refreshCounts = useCallback(() => { void countsRefetchRef.current(); }, []);
+-
+-  const switchTab = useCallback((next: Tab) => {
+-    setTab((prev) => {
+-      if (prev !== next) refreshCounts();
+-      return next;
+-    });
+-  }, [refreshCounts]);
+-
+-  // ── Live AR preview viewport (Three.js) ──────────────────────────────
+-  const viewportRef = useRef<HTMLDivElement>(null);
+-  const animFrameRef = useRef<number>(0);
+-  const [arEnabled, setArEnabled] = useState(false);
+-  const [renderPlan, setRenderPlan] = useState<ArRenderPlan | null>(null);
+-  const [previewTitle, setPreviewTitle] = useState<string | null>(null);
+-  const [arSupported, setArSupported] = useState(false);
+-  const renderPlanRef = useRef<ArRenderPlan | null>(null);
+-  renderPlanRef.current = renderPlan;
+-  // Generation of the live viewport init. initThree is async (dynamic
+-  // three import); a re-run while an earlier init is still in flight
+-  // must orphan that init, or the two race to own the container and the
+-  // stale one can win — the saved scene never renders, or a previous
+-  // scene stays up (FIX-ar-004).
+-  const initGenRef = useRef(0);
+-
+-  // Feature-detect immersive-ar once (WebXR needs a secure context; defaults to `self`).
+-  useEffect(() => {
+-    const xr = (navigator as Navigator & { xr?: { isSessionSupported?: (m: string) => Promise<boolean> } }).xr;
+-    if (!xr?.isSessionSupported) return;
+-    xr.isSessionSupported('immersive-ar').then((ok) => setArSupported(!!ok)).catch(() => setArSupported(false));
+-  }, []);
+-
+-  useEffect(() => {
+-    if (!arEnabled || !viewportRef.current) return;
+-
+-    const container = viewportRef.current;
+-    let disposed = false;
+-    const gen = ++initGenRef.current;
+-
+-    interface RenderDrawItem { id?: string; kind?: string; model?: string | null; transform?: { position?: { x: number; y: number; z: number }; rotation?: { x: number; y: number; z: number }; scale?: number }; opacity?: number; color?: string }
+-
+-    const initThree = async () => {
+-      const THREE = await import('three');
+-      if (disposed || gen !== initGenRef.current || !container) return;
+-
+-      const width = container.clientWidth;
+-      const height = container.clientHeight;
+-
+-      const scene = new THREE.Scene();
+-      scene.background = new THREE.Color(0x0d0d14);
+-
+-      const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
+-      camera.position.set(0, 1.5, 4);
+-      camera.lookAt(0, 0, 0);
+-
+-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+-      renderer.setSize(width, height);
+-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+-      container.innerHTML = '';
+-      container.appendChild(renderer.domElement);
+-
+-      const ambient = new THREE.AmbientLight(0x404060, 0.6);
+-      scene.add(ambient);
+-      const dirLight = new THREE.DirectionalLight(0xa855f7, 1.2);
+-      dirLight.position.set(3, 5, 4);
+-      scene.add(dirLight);
+-      const fillLight = new THREE.DirectionalLight(0x00d4ff, 0.4);
+-      fillLight.position.set(-3, 2, -2);
+-      scene.add(fillLight);
+-
+-      // Renderables: when ar.render produced a drawList, render those real
+-      // objects; otherwise show an idle demo torus-knot — a decorative
+-      // "nothing previewed yet" visual, never mistakable for real scene
+-      // content (no data/labels attached to it).
+-      const disposables: { dispose: () => void }[] = [];
+-      const spin: { obj: { rotation: { x: number; y: number } }; sx: number; sy: number }[] = [];
+-      const plan = renderPlanRef.current;
+-      const drawList = Array.isArray(plan?.drawList) ? (plan!.drawList as RenderDrawItem[]) : [];
+-      if (drawList.length > 0) {
+-        for (const d of drawList) {
+-          const isSphere = typeof d.model === 'string' && /sphere/i.test(d.model);
+-          const geo = isSphere ? new THREE.SphereGeometry(0.5, 32, 24) : new THREE.BoxGeometry(0.9, 0.9, 0.9);
+-          let color = 0xa855f7;
+-          try { color = new THREE.Color(d.color || '#a855f7').getHex(); } catch { /* default */ }
+-          const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.3, transparent: (d.opacity ?? 1) < 1, opacity: d.opacity ?? 1 });
+-          const mesh = new THREE.Mesh(geo, mat);
+-          const p = d.transform?.position; if (p) mesh.position.set(p.x || 0, p.y || 0, p.z || 0);
+-          const rot = d.transform?.rotation; if (rot) mesh.rotation.set((rot.x || 0) * Math.PI / 180, (rot.y || 0) * Math.PI / 180, (rot.z || 0) * Math.PI / 180);
+-          const s = d.transform?.scale; if (s) mesh.scale.setScalar(s);
+-          scene.add(mesh);
+-          disposables.push(geo, mat);
+-          spin.push({ obj: mesh, sx: 0.1, sy: 0.2 });
+-        }
+-      } else {
+-        const geometry = new THREE.TorusKnotGeometry(1, 0.35, 128, 32);
+-        const material = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x4a1a8a, emissiveIntensity: 0.3, metalness: 0.6, roughness: 0.25 });
+-        const torusKnot = new THREE.Mesh(geometry, material);
+-        scene.add(torusKnot);
+-        disposables.push(geometry, material);
+-        spin.push({ obj: torusKnot, sx: 0.3, sy: 0.5 });
+-      }
+-
+-      const gridHelper = new THREE.GridHelper(10, 20, 0x2a2a3a, 0x1a1a24);
+-      gridHelper.position.y = -1.5;
+-      scene.add(gridHelper);
+-
+-      const sphereGeo = new THREE.IcosahedronGeometry(3, 1);
+-      const wireframeMat = new THREE.MeshBasicMaterial({ color: 0x00fff7, wireframe: true, transparent: true, opacity: 0.06 });
+-      const wireSphere = new THREE.Mesh(sphereGeo, wireframeMat);
+-      scene.add(wireSphere);
+-
+-      let mouseX = 0;
+-      let mouseY = 0;
+-      const onPointerMove = (e: PointerEvent) => {
+-        const rect = container.getBoundingClientRect();
+-        mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+-        mouseY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+-      };
+-      container.addEventListener('pointermove', onPointerMove);
+-
+-      const clock = new THREE.Clock();
+-      const animate = () => {
+-        if (disposed) return;
+-        animFrameRef.current = requestAnimationFrame(animate);
+-        const elapsed = clock.getElapsedTime();
+-        for (const s of spin) { s.obj.rotation.x = elapsed * s.sx; s.obj.rotation.y = elapsed * s.sy; }
+-        wireSphere.rotation.y = elapsed * 0.1;
+-        wireSphere.rotation.x = elapsed * 0.05;
+-        camera.position.x = 4 * Math.sin(elapsed * 0.2) + mouseX * 1.5;
+-        camera.position.y = 1.5 + mouseY * -0.8;
+-        camera.lookAt(0, 0, 0);
+-        renderer.render(scene, camera);
+-      };
+-      animate();
+-
+-      const onResize = () => {
+-        if (disposed || !container) return;
+-        const w = container.clientWidth;
+-        const h = container.clientHeight;
+-        camera.aspect = w / h;
+-        camera.updateProjectionMatrix();
+-        renderer.setSize(w, h);
+-      };
+-      const resizeObserver = new ResizeObserver(onResize);
+-      resizeObserver.observe(container);
+-
+-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-      (container as any).__threeCleanup = () => {
+-        disposed = true;
+-        cancelAnimationFrame(animFrameRef.current);
+-        container.removeEventListener('pointermove', onPointerMove);
+-        resizeObserver.disconnect();
+-        for (const d of disposables) d.dispose();
+-        sphereGeo.dispose();
+-        wireframeMat.dispose();
+-        renderer.dispose();
+-        if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
+-      };
+-    };
+-
+-    initThree();
+-    return () => {
+-      disposed = true;
+-      const cleanup = (container as unknown as Record<string, unknown>).__threeCleanup as (() => void) | undefined;
+-      if (cleanup) cleanup();
+-    };
+-  }, [arEnabled, renderPlan]);
+-
+-  const enterAR = useCallback(async () => {
+-    const plan = renderPlan;
+-    const xr = (navigator as Navigator & { xr?: { requestSession?: (m: string, o?: Record<string, unknown>) => Promise<unknown> } }).xr;
+-    if (!plan || !xr?.requestSession) return;
+-    try {
+-      const THREE = await import('three');
+-      const session = await xr.requestSession('immersive-ar', {
+-        requiredFeatures: (plan.requiredFeatures as string[]) || ['local-floor'],
+-        optionalFeatures: ['dom-overlay'],
+-      }) as unknown;
+-      const canvas = document.createElement('canvas');
+-      const gl = canvas.getContext('webgl2', { xrCompatible: true }) as WebGLRenderingContext;
+-      const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+-      renderer.xr.enabled = true;
+-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-      await renderer.xr.setSession(session as any);
+-      const scene = new THREE.Scene();
+-      const camera = new THREE.PerspectiveCamera();
+-      for (const d of (plan.drawList as { color?: string; transform?: { position?: { x: number; y: number; z: number } } }[]) || []) {
+-        const geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+-        let color = 0xa855f7; try { color = new THREE.Color(d.color || '#a855f7').getHex(); } catch { /* default */ }
+-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color }));
+-        const p = d.transform?.position; if (p) mesh.position.set(p.x || 0, p.y || 0, (p.z || 0) - 1);
+-        scene.add(mesh);
+-      }
+-      scene.add(new THREE.HemisphereLight(0xffffff, 0x444466, 1));
+-      renderer.setAnimationLoop(() => renderer.render(scene, camera));
+-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-      (session as any).addEventListener?.('end', () => renderer.setAnimationLoop(null));
+-    } catch (err) { console.error('Enter AR failed:', err); }
+-  }, [renderPlan]);
+-
+-  const handlePreview = useCallback((plan: ArRenderPlan, title: string) => {
+-    setRenderPlan(plan);
+-    setPreviewTitle(title);
+-    setArEnabled(true);
+-  }, []);
+-
+-  // FIX-ar-004: the selected scene, reported by SceneStudio. The page
+-  // previously had no reference to it, so its fixed "Start preview"
+-  // button could only toggle the viewport and the saved scene never
+-  // rendered.
+-  const [selectedScene, setSelectedScene] = useState<{ id: string; name: string } | null>(null);
+-  const handleSceneChange = useCallback((s: { id: string; name: string } | null) => setSelectedScene(s), []);
+-
+-  // FIX-ar-004: Start preview renders the saved scene. Previously the
+-  // button only toggled arEnabled and never set renderPlan, so the
+-  // viewport showed the demo torus knot and the idle message even with
+-  // a scene selected. With a scene selected, the button now builds the
+-  // scene's plan through the existing ar.render macro and hands it to
+-  // handlePreview — the same path the Asset Library's "Preview in AR"
+-  // uses. With no scene selected it keeps the toggle-only behaviour:
+-  // the demo torus and idle message are the honest
+-  // nothing-previewed-yet state. A failed render falls through to the
+-  // toggle-only path below — no plan, no claim.
+-  const startPreview = useCallback(async () => {
+-    if (arEnabled) { setArEnabled(false); return; }
+-    if (selectedScene) {
+-      const res = await lensRun('ar', 'render', { sceneId: selectedScene.id });
+-      const plan = res.data?.result as ArRenderPlan | null;
+-      if (res.data?.ok && plan && Array.isArray(plan.drawList)) {
+-        handlePreview(plan, selectedScene.name);
+-        return;
+-      }
+-    }
+-    setArEnabled(true);
+-  }, [arEnabled, selectedScene, handlePreview]);
+-
+   return (
+     <LensShell lensId="ar" asMain={false}>
+-
+-      <div data-lens-theme="ar" className="relative min-h-full space-y-5 px-8 pb-28 pt-6">
+-        <header className="space-y-4">
+-          <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
+-            <div className="min-w-0">
+-              <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Augmented reality</h1>
+-              <p className="mt-2 max-w-2xl text-[14px] text-zinc-500">
+-                WebXR scene authoring — spatial anchors, 3D placement, behaviors, and publish-to-phone.
+-              </p>
+-            </div>
+-            <div className="flex shrink-0 items-center gap-3 pt-2">
+-              <DepthBadge lensId="ar" size="sm" />
+-              <DensityToggle variant="dropdown" />
+-              <DTUExportButton domain="ar" data={{ scenes: sceneCount, models: models.length, imageTargets: targetCount }} compact />
+-            </div>
+-          </div>
+-
+-          <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="AR workspace sections">
+-            {TABS.map((t) => {
+-              const on = tab === t.id;
+-              return (
+-                <button
+-                  key={t.id}
+-                  type="button"
+-                  onClick={() => switchTab(t.id)}
+-                  aria-current={on ? 'page' : undefined}
+-                  title={`${t.description} (${t.hotkey})`}
+-                  className={cn(
+-                    'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+-                    on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+-                  )}
+-                >
+-                  <t.icon className="h-3.5 w-3.5" />
+-                  {t.label}
+-                  <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{t.hotkey}</kbd>
+-                </button>
+-              );
+-            })}
+-          </nav>
+-
+-          <StatTileGrid columns={4}>
+-            <StatTile label="Scenes authored" value={sceneCount ?? '—'} icon={<Boxes className="w-4 h-4" />} />
+-            <StatTile label="Image targets" value={targetCount ?? '—'} icon={<ScanEye className="w-4 h-4" />} />
+-            <StatTile label="Cataloged models" value={models.length} icon={<Library className="w-4 h-4" />} />
+-            <StatTile label="Immersive-AR" value={arSupported ? 'Supported' : 'Screen-only'} caption={arSupported ? 'ARCore/ARKit detected' : 'no XR device — inline preview'} />
+-          </StatTileGrid>
+-
+-          {/* AR preview viewport — driven by ar.render, either from a Model3D
+-              catalog preview (Asset Library) or a published scene link opened
+-              on-device. Not a scene editor viewport (SceneStudio has its own). */}
+-          {arEnabled && (
+-            <div className={ds.panel}>
+-              <div className="flex items-center justify-between mb-2">
+-                <span className="text-sm text-gray-300">{previewTitle ? `Previewing: ${previewTitle}` : 'AR preview'}</span>
+-                {previewTitle && (
+-                  <button onClick={() => { setRenderPlan(null); setPreviewTitle(null); }} className={ds.btnGhost} aria-label="Clear preview">
+-                    <X className="w-3.5 h-3.5" />
+-                  </button>
+-                )}
+-              </div>
+-              <div className="h-64 relative overflow-hidden rounded-lg bg-lattice-deep">
+-                <div ref={viewportRef} className="w-full h-full" />
+-              </div>
+-              <div className="flex items-center gap-2 mt-2 px-1 flex-wrap">
+-                <div className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
+-                <span className="text-xs text-neon-cyan">{renderPlan ? '3D viewport active' : 'Idle viewport — select "Preview in AR" on a model, or publish a scene'}</span>
+-                {renderPlan && <span className="text-xs text-gray-400">· {renderPlan.objectCount ?? (renderPlan.drawList as unknown[] | undefined)?.length ?? 0} object(s)</span>}
+-                {renderPlan && (
+-                  arSupported ? (
+-                    <button onClick={() => void enterAR()} className={cn(ds.btnPrimary, ds.btnSmall, 'ml-auto')}>
+-                      <Glasses className="w-3.5 h-3.5" /> Enter AR
+-                    </button>
+-                  ) : (
+-                    <span className="text-xs text-gray-500 ml-auto" title="immersive-ar requires an AR-capable device (ARCore/ARKit) over HTTPS">Inline preview · immersive-ar unavailable on this device</span>
+-                  )
+-                )}
+-                {!renderPlan && <span className="text-xs text-gray-400 ml-auto">Move pointer to orbit</span>}
+-              </div>
+-            </div>
+-          )}
+-        </header>
+-
+-        {/* Workspace body */}
+-        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+-          {tab === 'studio' && (
+-            <section className="rounded-xl border border-lattice-border bg-zinc-950/40 p-4">
+-              <SceneStudio onCountsStale={refreshCounts} onSceneChange={handleSceneChange} />
+-            </section>
+-          )}
+-          {tab === 'diagnostics' && (
+-            <section className="rounded-xl border border-lattice-border bg-zinc-950/40 p-4">
+-              <SpatialDiagnostics />
+-            </section>
+-          )}
+-          {tab === 'library' && <AssetLibrary onPreview={handlePreview} />}
+-        </div>
+-
+-        <button
+-          type="button"
+-          onClick={() => void startPreview()}
+-          title="Toggle the AR preview"
+-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+-        >
+-          {arEnabled ? <Camera className="h-4 w-4" /> : <Glasses className="h-4 w-4" />}
+-          {arEnabled ? 'Stop preview' : 'Start preview'}
+-        </button>
+-      </div>
++      <CrossLensRecentsPanel lensId="ar" hideWhenEmpty />
++      <MagicWindowBoard room={room} onRoomChange={setRoom} />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/ar/MagicWindowBoard.tsx b/concord-frontend/components/ar/MagicWindowBoard.tsx
+new file mode 100644
+index 0000000000..49d9910acf
+--- /dev/null
++++ b/concord-frontend/components/ar/MagicWindowBoard.tsx
+@@ -0,0 +1,1263 @@
++'use client';
++import { useCallback, useEffect, useState, type ReactNode } from 'react';
++import Link from 'next/link';
++import dynamic from 'next/dynamic';
++import {
++  Anchor, Boxes, Camera, Clapperboard, Download, Film, Glasses, Layers,
++  Link2, Plus, Rocket, ScanEye, Search, ShieldCheck, Trash2, Upload, X,
++  Zap,
++} from 'lucide-react';
++import { lensRun } from '@/lib/api/client';
++
++// The real studio/diagnostics/library stay mounted inside their rooms —
++// the Magic Window is the shell and count basis, not a replacement editor.
++const SceneStudio = dynamic(
++  () => import('./SceneStudio').then((m) => m.SceneStudio), { ssr: false });
++const SpatialDiagnostics = dynamic(
++  () => import('./SpatialDiagnostics').then((m) => m.SpatialDiagnostics), { ssr: false });
++const AssetLibrary = dynamic(
++  () => import('./AssetLibrary').then((m) => m.AssetLibrary), { ssr: false });
++
++export const ROOMS = [
++  ['scenes', 'Scenes'], ['models', 'Models'], ['anchors', 'Anchors'],
++  ['behaviours', 'Behaviours'], ['animation', 'Animation'], ['publish', 'Publish'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = any;
++type Act = (action: string, input?: Rec, success?: string) => Promise<Rec | null>;
++
++const AZURE = '#2f7bff';
++const panel = 'rounded-2xl border border-white/10 bg-[#121a26]/90 p-4 shadow-[0_18px_50px_rgba(0,0,0,0.35)]';
++const inputCls = 'min-h-11 w-full rounded-lg border border-white/15 bg-[#0b111c] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50';
++const muted = 'text-sm text-zinc-400';
++
++async function run(action: string, input: Rec = {}): Promise<Rec> {
++  const res = await lensRun({ domain: 'ar', action, input, inlineError: true });
++  if (!res.data?.ok) throw new Error(res.data?.error || res.data?.message || `${action} failed`);
++  return res.data.result;
++}
++function cleanError(message: string): string {
++  return message.replace(/https?:\/\/\S+/g, 'the service').slice(0, 300);
++}
++function rid(prefix: string): string {
++  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
++}
++function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
++  return (
++    <section className={panel}>
++      <h3 className="text-base font-semibold text-zinc-50">{title}</h3>
++      {sub ? <p className={`mt-1 ${muted}`}>{sub}</p> : null}
++      <div className="mt-3">{children}</div>
++    </section>
++  );
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block text-xs font-semibold uppercase tracking-wide text-zinc-400">
++      {label}<span className="mt-1 block normal-case tracking-normal">{children}</span>
++    </label>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg border border-dashed border-white/15 bg-white/[0.02] px-3 py-3 text-sm text-zinc-400">{children}</p>;
++}
++function Primary({ children, onClick, disabled }: {
++  children: ReactNode; onClick: () => void; disabled?: boolean;
++}) {
++  return (
++    <button type="button" disabled={disabled} onClick={onClick}
++      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
++      style={{ background: AZURE }}>
++      {children}
++    </button>
++  );
++}
++function ArmDelete({ label, consequence, onConfirm, disabled }: {
++  label: string; consequence: string; onConfirm: () => void; disabled?: boolean;
++}) {
++  const [arm, setArm] = useState(false);
++  if (!arm) {
++    return (
++      <button type="button" disabled={disabled} className={btnCls} aria-label={label}
++        onClick={() => setArm(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2 text-sm text-zinc-200">
++      {consequence}
++      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white"
++        onClick={() => { setArm(false); onConfirm(); }}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArm(false)}>Keep</button>
++    </span>
++  );
++}
++function statusWords(scene: Rec): string {
++  if (!scene) return '';
++  if (scene.status === 'published') return scene.publish?.stale ? 'Published — edited since publish' : 'Published';
++  if (scene.status === 'archived') return 'Archived';
++  return 'Draft';
++}
++/** Strip board-derived fields before sceneSave; published is derived, never stored. */
++function savable(scene: Rec): Rec {
++  const { publish: _p, anchorState: _a, ...rest } = scene;
++  return { ...rest, status: scene.status === 'archived' ? 'archived' : 'draft' };
++}
++
++interface RoomProps {
++  board: Rec; scene: Rec; object: Rec; busy: boolean; act: Act;
++  onSelectScene: (id: string) => void; onSelectObject: (id: string) => void;
++  goRoom: (room: Room) => void;
++  saveScene: (scene: Rec, success: string) => Promise<Rec | null>;
++}
++
++export default function MagicWindowBoard({ room, onRoomChange }: {
++  room: Room; onRoomChange: (room: Room) => void;
++}) {
++  const [board, setBoard] = useState<Rec | null>(null);
++  const [error, setError] = useState('');
++  const [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [sceneId, setSceneId] = useState('');
++  const [objectId, setObjectId] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      const result = await run('window-board');
++      setBoard(result);
++      setError('');
++    } catch (e) {
++      setError(cleanError((e as Error).message));
++    }
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  const act: Act = useCallback(async (action, input = {}, success = 'Done.') => {
++    setBusy(true);
++    try {
++      const result = await run(action, input);
++      await load();
++      setNotice(result?.note || success);
++      return result;
++    } catch (e) {
++      setNotice(cleanError((e as Error).message));
++      return null;
++    } finally {
++      setBusy(false);
++    }
++  }, [load]);
++
++  const saveScene = useCallback(async (scene: Rec, success: string) => {
++    const result = await act('sceneSave', { scene: savable(scene) }, success);
++    if (result?.scene?.id) setSceneId(result.scene.id);
++    return result;
++  }, [act]);
++
++  if (!board) {
++    return (
++      <div className="min-h-full bg-[#0a0f18] p-4 text-zinc-100">
++        {error ? (
++          <div className={panel}>
++            <p className="font-medium">Magic Window could not load — no scenes, anchors, or links are shown rather than invented.</p>
++            <p className={`mt-1 ${muted}`}>{error}</p>
++            <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Retry</button>
++          </div>
++        ) : <p className={muted}>Loading Magic Window…</p>}
++      </div>
++    );
++  }
++
++  const scene = board.scenes.find((s: Rec) => s.id === sceneId) || board.scenes[0] || null;
++  const object = scene?.objects?.find((o: Rec) => o.id === objectId) || scene?.objects?.[0] || null;
++  const props: RoomProps = {
++    board, scene, object, busy, act,
++    onSelectScene: (id) => { setSceneId(id); setObjectId(''); },
++    onSelectObject: setObjectId,
++    goRoom: onRoomChange,
++    saveScene,
++  };
++  const counts = board.counts;
++
++  return (
++    <div className="min-h-full bg-[#0a0f18] p-3 text-zinc-100 sm:p-4">
++      <nav aria-label="AR rooms" className="flex flex-wrap gap-2">
++        {ROOMS.map(([id, label]) => (
++          <button key={id} type="button" aria-current={room === id ? 'page' : undefined}
++            className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${room === id ? 'border-zinc-100 bg-zinc-100 text-zinc-900' : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:bg-white/10'}`}
++            onClick={() => onRoomChange(id)}>
++            {label}
++          </button>
++        ))}
++      </nav>
++      <p className="mt-3 flex items-start gap-2 rounded-2xl border border-white/10 bg-[#121a26]/90 px-4 py-3 text-sm">
++        <Glasses className="mt-0.5 h-4 w-4 shrink-0" style={{ color: AZURE }} aria-hidden />
++        <span><strong>Magic Window.</strong> An object anchors only when placement and tracking are
++          confirmed — a draft floats until then. Placement here is the recorded transform; tracking,
++          camera, resolution, and frame rate exist only inside a live WebXR session and are never
++          claimed on this board.</span>
++      </p>
++      {notice ? (
++        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-2xl bg-[#12233d] px-4 py-3 text-sm text-sky-100">
++          <span>{notice}</span>
++          <button type="button" aria-label="Dismiss notice" className="min-h-11 min-w-11 rounded-lg px-2"
++            onClick={() => setNotice('')}><X className="h-4 w-4" aria-hidden /></button>
++        </p>
++      ) : null}
++      <div className="mt-4">
++        {room === 'scenes' ? <ScenesRoom {...props} /> : null}
++        {room === 'models' ? <ModelsRoom {...props} /> : null}
++        {room === 'anchors' ? <AnchorsRoom {...props} /> : null}
++        {room === 'behaviours' ? <BehavioursRoom {...props} /> : null}
++        {room === 'animation' ? <AnimationRoom {...props} /> : null}
++        {room === 'publish' ? <PublishRoom {...props} /> : null}
++      </div>
++      <footer className={`${panel} mt-4 text-sm`}>
++        <p>{board.basis}</p>
++        <p className="mt-2">
++          {counts.scenes} scene(s) = {counts.published} Published + {counts.drafts} Drafts + {counts.archived} Archived ·{' '}
++          {counts.objects} object(s) · {counts.behaviors} behaviour(s) ({counts.behaviorsEnabled} on) ·{' '}
++          {counts.imageTargets} image target(s) · {counts.captures} capture(s) · {counts.publishes} publish record(s).
++        </p>
++        <p className="mt-2">
++          Ecosystem: <Link className="underline" href="/lenses/docs">Docs spec sheet</Link> (scene sends
++          with provenance, deduped by title) · <Link className="underline" href="/lenses/studio">Studio</Link> ·{' '}
++          <Link className="underline" href="/lenses/darkroom">Darkroom captures</Link> ·{' '}
++          <Link className="underline" href="/lenses/files">Files</Link> — Studio/Darkroom/Files link-only,
++          not counted as transfers. Export downloads scenes and image targets; import dedupes by record
++          id and never overwrites.
++        </p>
++        <p className={`mt-2 ${muted}`}>
++          Camera is used only when you start a preview in the studio editor; nothing is recorded unless
++          you capture. WebXR immersive-ar needs a supported device browser over HTTPS — elsewhere the
++          screen preview and this schematic are what you get, labelled as such. Sketchfab search in
++          Models is an external catalogue; its results are Sketchfab&apos;s, not Concord records.
++        </p>
++        <ExportImport act={act} busy={busy} />
++      </footer>
++    </div>
++  );
++}
++
++function ExportImport({ act, busy }: { act: Act; busy: boolean }) {
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      <button type="button" disabled={busy} className={btnCls} onClick={async () => {
++        try {
++          const result = await run('window-export');
++          const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
++          const url = URL.createObjectURL(blob);
++          const a = document.createElement('a');
++          a.href = url; a.download = 'concord-ar-magic-window.json'; a.click();
++          URL.revokeObjectURL(url);
++        } catch { /* notice path is act-based; export failure leaves board untouched */ }
++      }}><Download className="h-4 w-4" aria-hidden /> Export window JSON</button>
++      <label className={`${btnCls} cursor-pointer`}>
++        <Upload className="h-4 w-4" aria-hidden /> Import window JSON
++        <input type="file" accept="application/json" className="sr-only" aria-label="Import window export file"
++          onChange={async (e) => {
++            const file = e.target.files?.[0];
++            if (!file) return;
++            try {
++              const data = JSON.parse(await file.text());
++              await act('window-import', { data }, 'Import complete.');
++            } catch {
++              await act('window-import', { data: null }, 'Import complete.');
++            }
++            e.target.value = '';
++          }} />
++      </label>
++    </div>
++  );
++}
++
++function Viewfinder({ scene, object, onSelectObject }: {
++  scene: Rec; object: Rec; onSelectObject: (id: string) => void;
++}) {
++  const objects: Rec[] = scene?.objects || [];
++  // Top-down schematic projection of recorded transforms: x ∈ [-2,2] m,
++  // z ∈ [-3, 0.5] m. A placement diagram, never a camera feed.
++  const px = (x: number) => Math.min(96, Math.max(4, ((x + 2) / 4) * 100));
++  const pz = (z: number) => Math.min(92, Math.max(8, ((z + 3) / 3.5) * 100));
++  return (
++    <div className="relative min-h-[340px] overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(120%_120%_at_50%_0%,#1d2c42_0%,#0d1624_55%,#08101c_100%)]"
++      aria-label="Schematic placement viewfinder">
++      <div className="absolute inset-x-4 bottom-8 top-32 opacity-70"
++        style={{
++          backgroundImage: 'linear-gradient(rgba(125,180,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(125,180,255,0.35) 1px, transparent 1px)',
++          backgroundSize: '44px 30px',
++          transform: 'perspective(520px) rotateX(58deg)',
++          transformOrigin: 'bottom',
++        }} aria-hidden />
++      <span className="absolute left-3 top-3 rounded-md bg-black/50 px-2 py-1 text-xs text-zinc-200">
++        Schematic placement — not a camera feed
++      </span>
++      <span className="absolute right-3 top-3 rounded-md bg-black/50 px-2 py-1 text-xs text-zinc-200">
++        {scene ? `${scene.anchor} anchor · ${statusWords(scene)}` : 'No scene selected'}
++      </span>
++      {(['left-3 top-12 border-l-2 border-t-2', 'right-3 top-12 border-r-2 border-t-2',
++        'bottom-3 left-3 border-b-2 border-l-2', 'bottom-3 right-3 border-b-2 border-r-2'] as const).map((pos) => (
++        <span key={pos} aria-hidden className={`absolute h-8 w-8 rounded-sm border-sky-300/70 ${pos}`} />
++      ))}
++      {objects.length === 0 ? (
++        <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-sm text-zinc-300">
++          {scene ? 'No objects placed yet — add one in Models and it appears here at its recorded transform.'
++            : 'Create a scene and place objects; the viewfinder draws recorded transforms only.'}
++        </p>
++      ) : objects.map((o) => {
++        const selected = object && o.id === object.id;
++        return (
++          <button key={o.id} type="button" aria-label={`Select object ${o.name}`}
++            onClick={() => onSelectObject(o.id)}
++            className="absolute -translate-x-1/2 -translate-y-1/2 text-center"
++            style={{ left: `${px(o.position?.x ?? 0)}%`, top: `${pz(o.position?.z ?? 0)}%`, opacity: o.visible === false ? 0.35 : 1 }}>
++            <span aria-hidden className={`mx-auto block rounded-full border-2 ${selected ? 'border-sky-300' : 'border-sky-500/70'}`}
++              style={{ width: 88, height: 30, boxShadow: selected ? '0 0 0 8px rgba(47,123,255,0.18)' : '0 0 0 4px rgba(47,123,255,0.08)' }} />
++            <span aria-hidden className="mx-auto -mt-11 flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold text-[#08101c]"
++              style={{ background: o.color || '#7db4ff', opacity: o.opacity ?? 1 }}>
++              {(o.name || '?').replace(/^TEST /, '').slice(0, 1).toUpperCase()}
++            </span>
++            <span className="mt-2 block rounded bg-black/70 px-1.5 py-0.5 text-[11px] text-zinc-100">
++              {o.name}{o.visible === false ? ' · hidden' : ''}
++              <span className="block text-[10px] text-zinc-400">
++                x {o.position?.x ?? 0} · z {o.position?.z ?? 0} m
++              </span>
++            </span>
++          </button>
++        );
++      })}
++      <p className="absolute bottom-3 left-1/2 w-[min(92%,520px)] -translate-x-1/2 rounded-lg bg-black/60 px-3 py-2 text-center text-xs text-zinc-200">
++        An object anchors only when placement and tracking are confirmed — a draft floats until then.
++      </p>
++    </div>
++  );
++}
++
++function SceneListGroup({ title, scenes, scene, onSelectScene }: {
++  title: string; scenes: Rec[]; scene: Rec; onSelectScene: (id: string) => void;
++}) {
++  if (!scenes.length) return null;
++  return (
++    <div className="mt-3">
++      <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
++        {title} · {scenes.length}
++      </h4>
++      <ul className="mt-1 space-y-1">
++        {scenes.map((s) => (
++          <li key={s.id}>
++            <button type="button" onClick={() => onSelectScene(s.id)}
++              aria-current={scene && s.id === scene.id ? 'true' : undefined}
++              className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${scene && s.id === scene.id ? 'border-sky-400/70 bg-sky-400/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
++              <span className="block font-medium text-zinc-50">{s.name}</span>
++              <span className="block text-xs text-zinc-400">
++                {statusWords(s)} · {(s.objects || []).length} object(s) · {s.anchor} anchor · v{s.version}
++              </span>
++            </button>
++          </li>
++        ))}
++      </ul>
++    </div>
++  );
++}
++
++function ScenesRoom({ board, scene, object, busy, act, onSelectScene, onSelectObject, goRoom, saveScene }: RoomProps) {
++  const [query, setQuery] = useState('');
++  const [newName, setNewName] = useState('');
++  const [publishArm, setPublishArm] = useState(false);
++  const counts = board.counts;
++  const q = query.trim().toLowerCase();
++  const visible = board.scenes.filter((s: Rec) => !q || s.name.toLowerCase().includes(q));
++  const nextStep = !scene
++    ? 'Create a scene, then place an object.'
++    : scene.status === 'archived'
++      ? 'Archived — unarchive in Publish before it can go live again.'
++      : (scene.objects || []).length === 0
++        ? 'Add an object in Models — an empty scene cannot publish.'
++        : scene.status === 'published'
++          ? (scene.publish?.stale
++            ? 'Edited since publish — republish so the link serves the current version.'
++            : 'Published. Open the link on a supported phone to confirm tracking in a live session.')
++          : 'Confirm placement in the viewfinder, then publish to test on a phone.';
++  return (
++    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
++      <div className="space-y-4">
++        <Section title="Scenes"
++          sub={`${counts.scenes} scene(s) = ${counts.published} Published + ${counts.drafts} Drafts + ${counts.archived} Archived`}>
++          <Lbl label="Search scenes">
++            <span className="relative block">
++              <Search className="pointer-events-none absolute left-2 top-3 h-4 w-4 text-zinc-500" aria-hidden />
++              <input aria-label="Search scenes" className={`${inputCls} pl-8`} placeholder="Search to narrow"
++                value={query} onChange={(e) => setQuery(e.target.value)} />
++            </span>
++          </Lbl>
++          {board.scenes.length === 0 ? (
++            <div className="mt-3"><Empty>No scenes yet. Name your first scene below — nothing is pre-filled or invented.</Empty></div>
++          ) : visible.length === 0 ? (
++            <div className="mt-3"><Empty>No scenes match “{query}” — {board.scenes.length} scene(s) exist; clear the search to see them.</Empty></div>
++          ) : (
++            <>
++              <SceneListGroup title="Published" scene={scene} onSelectScene={onSelectScene}
++                scenes={visible.filter((s: Rec) => s.status === 'published')} />
++              <SceneListGroup title="Drafts" scene={scene} onSelectScene={onSelectScene}
++                scenes={visible.filter((s: Rec) => s.status === 'draft')} />
++              <SceneListGroup title="Archived" scene={scene} onSelectScene={onSelectScene}
++                scenes={visible.filter((s: Rec) => s.status === 'archived')} />
++              {q ? <p className={`mt-2 ${muted}`}>Showing {visible.length} of {board.scenes.length} scene(s).</p> : null}
++            </>
++          )}
++          <div className="mt-4 grid gap-2">
++            <Lbl label="New scene name">
++              <input aria-label="New scene name" className={inputCls} placeholder="e.g. Living room"
++                value={newName} onChange={(e) => setNewName(e.target.value)} />
++            </Lbl>
++            <button type="button" disabled={busy || !newName.trim()} className={btnCls}
++              onClick={async () => {
++                const r = await saveScene(
++                  { name: newName.trim(), anchor: 'plane', objects: [], behaviors: [], audio: [], status: 'draft' },
++                  'Draft scene created — it floats until objects are placed and a session confirms tracking.');
++                if (r?.scene?.id) setNewName('');
++              }}>
++              <Plus className="h-4 w-4" aria-hidden /> New scene
++            </button>
++          </div>
++        </Section>
++        <Section title="At a glance">
++          <ul className={`space-y-1 ${muted}`}>
++            <li>{counts.objects} placed object(s) across all scenes</li>
++            <li>{counts.behaviors} behaviour(s), {counts.behaviorsEnabled} switched on</li>
++            <li>{counts.imageTargets} compiled image target(s)</li>
++            <li>{counts.captures} capture(s) in the gallery</li>
++          </ul>
++        </Section>
++      </div>
++
++      <div className="min-w-0 space-y-4">
++        <Viewfinder scene={scene} object={object} onSelectObject={onSelectObject} />
++        <div className={`${panel} flex flex-wrap items-center gap-3`}>
++          <p className="min-w-0 flex-1 text-sm">
++            <strong className="text-zinc-50">Next step.</strong>{' '}
++            <span className="text-zinc-300">{nextStep}</span>
++          </p>
++          {publishArm && scene ? (
++            <span className="inline-flex flex-wrap items-center gap-2 text-sm">
++              Publish “{scene.name}” v{scene.version}? Anyone with the link can open it until it expires.
++              <Primary disabled={busy} onClick={async () => {
++                setPublishArm(false);
++                await act('publishScene',
++                  { sceneId: scene.id, baseUrl: window.location.origin },
++                  'Published — the share link and QR payload now exist in Publish.');
++              }}><Rocket className="h-4 w-4" aria-hidden /> Confirm publish</Primary>
++              <button type="button" className={btnCls} onClick={() => setPublishArm(false)}>Not yet</button>
++            </span>
++          ) : (
++            <>
++              <Primary disabled={busy || !scene || scene.status === 'archived' || (scene.objects || []).length === 0}
++                onClick={() => setPublishArm(true)}>
++                <Rocket className="h-4 w-4" aria-hidden /> Publish scene
++              </Primary>
++              <button type="button" disabled={busy || !scene} className={btnCls}
++                onClick={() => scene && void saveScene(scene, 'Draft saved at its recorded placement.')}>
++                Save draft
++              </button>
++            </>
++          )}
++        </div>
++        {scene ? (
++          <Section title={scene.name}
++            sub={`${statusWords(scene)} · ${scene.anchor} anchor · version ${scene.version} · updated ${new Date(scene.updatedAt).toLocaleString()}`}>
++            <p className={muted}>{scene.anchorState}. Objects: {(scene.objects || []).map((o: Rec) => o.name).join(', ') || 'none placed'}.</p>
++            <div className="mt-3 flex flex-wrap gap-2">
++              <button type="button" className={btnCls} onClick={() => goRoom('models')}>
++                <Boxes className="h-4 w-4" aria-hidden /> Place objects
++              </button>
++              <button type="button" className={btnCls} onClick={() => goRoom('publish')}>
++                <Link2 className="h-4 w-4" aria-hidden /> Publish &amp; link
++              </button>
++              {scene.status === 'archived' ? (
++                <button type="button" disabled={busy} className={btnCls}
++                  onClick={() => void saveScene({ ...scene, status: 'draft' }, 'Scene unarchived back to draft.')}>
++                  Unarchive
++                </button>
++              ) : (
++                <button type="button" disabled={busy} className={btnCls}
++                  onClick={() => void saveScene({ ...scene, status: 'archived' }, 'Scene archived — its publish link, if any, still expires on its own date.')}>
++                  Archive scene
++                </button>
++              )}
++              <ArmDelete label={`Delete scene ${scene.name}`}
++                consequence={`Delete “${scene.name}” with ${(scene.objects || []).length} object(s)? Publish records remain until expiry.`}
++                disabled={busy}
++                onConfirm={() => void act('sceneDelete', { sceneId: scene.id }, 'Scene deleted.')} />
++            </div>
++          </Section>
++        ) : null}
++      </div>
++
++      <Inspector scene={scene} object={object} busy={busy} saveScene={saveScene} goRoom={goRoom} />
++    </div>
++  );
++}
++
++function Inspector({ scene, object, busy, saveScene, goRoom }: {
++  scene: Rec; object: Rec; busy: boolean;
++  saveScene: RoomProps['saveScene']; goRoom: RoomProps['goRoom'];
++}) {
++  const [draft, setDraft] = useState<Rec | null>(null);
++  useEffect(() => { setDraft(object ? JSON.parse(JSON.stringify(object)) : null); }, [object?.id, scene?.id, scene?.version]); // eslint-disable-line react-hooks/exhaustive-deps
++  if (!scene) {
++    return (
++      <div className="space-y-4">
++        <Section title="Inspector"><Empty>No scene selected — create one and its objects, anchor, and behaviours inspect here.</Empty></Section>
++      </div>
++    );
++  }
++  const vec = (label: string, field: string, unit: string) => (
++    <div>
++      <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">{label}</p>
++      <div className="mt-1 grid grid-cols-3 gap-1">
++        {(['x', 'y', 'z'] as const).map((axis) => (
++          <label key={axis} className="text-xs text-zinc-400">
++            {axis.toUpperCase()} {unit}
++            <input aria-label={`${label} ${axis}`} type="number" step="0.01" className={`${inputCls} mt-0.5 px-2`}
++              value={draft?.[field]?.[axis] ?? 0}
++              onChange={(e) => setDraft((d: Rec) => d && ({ ...d, [field]: { ...d[field], [axis]: e.target.value === '' ? '' : Number(e.target.value) } }))} />
++          </label>
++        ))}
++      </div>
++    </div>
++  );
++  return (
++    <div className="space-y-4">
++      <Section title="Inspector" sub={object ? `${object.name} — ${object.kind}${object.model ? ` · ${object.model}` : ''}` : 'No object placed yet'}>
++        {object && draft ? (
++          <div className="space-y-3">
++            {vec('Position', 'position', 'm')}
++            {vec('Scale', 'scale', '×')}
++            {vec('Rotation', 'rotation', '°')}
++            <button type="button" disabled={busy} className={btnCls}
++              onClick={() => void saveScene(
++                { ...scene, objects: scene.objects.map((o: Rec) => (o.id === draft.id ? draft : o)) },
++                'Placement recorded. Tracking is still unconfirmed until a live session.')}>
++              Record placement
++            </button>
++          </div>
++        ) : <Empty>Add an object in Models; its recorded transform edits here.</Empty>}
++      </Section>
++      <Section title="Anchor">
++        <p className="text-sm text-zinc-200">
++          <Anchor className="mr-1 inline h-4 w-4" aria-hidden />
++          {scene.anchor} anchor — {scene.anchorState}.
++        </p>
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('anchors')}>
++          Anchor &amp; targets
++        </button>
++      </Section>
++      <Section title="Behaviours">
++        {(scene.behaviors || []).length === 0
++          ? <Empty>No behaviours yet — tap, proximity, and timer triggers live in Behaviours.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {scene.behaviors.map((b: Rec) => {
++                const tgt = scene.objects.find((o: Rec) => o.id === b.targetId);
++                return (
++                  <li key={b.id} className="flex flex-wrap items-center gap-2">
++                    <span className="min-w-0 flex-1">
++                      <Zap className="mr-1 inline h-4 w-4" aria-hidden />
++                      {b.trigger} → {b.action}
++                      <span className="block text-xs text-zinc-400">on {tgt ? tgt.name : 'no target'}</span>
++                    </span>
++                    <button type="button" disabled={busy} className={btnCls}
++                      aria-label={`Toggle behaviour ${b.trigger} ${b.action}`}
++                      aria-pressed={b.enabled !== false}
++                      onClick={() => void saveScene(
++                        { ...scene, behaviors: scene.behaviors.map((x: Rec) => x.id === b.id ? { ...x, enabled: x.enabled === false } : x) },
++                        b.enabled === false ? 'Behaviour switched on.' : 'Behaviour switched off.')}>
++                      {b.enabled === false ? 'Off' : 'On'}
++                    </button>
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++      </Section>
++      <Section title="Layers" sub="Object opacity and visibility, saved to the scene record.">
++        {(scene.objects || []).length === 0
++          ? <Empty>No layers — placed objects appear here.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {scene.objects.map((o: Rec) => (
++                <li key={o.id} className="flex flex-wrap items-center gap-2">
++                  <Layers className="h-4 w-4 shrink-0" aria-hidden />
++                  <span className="min-w-0 flex-1 truncate">{o.name}</span>
++                  <span className="text-xs text-zinc-400">{Math.round((o.opacity ?? 1) * 100)}%</span>
++                  <input type="range" min={0} max={100} step={5} aria-label={`Opacity ${o.name}`}
++                    className="w-24" value={Math.round((o.opacity ?? 1) * 100)}
++                    onChange={(e) => void saveScene(
++                      { ...scene, objects: scene.objects.map((x: Rec) => x.id === o.id ? { ...x, opacity: Number(e.target.value) / 100 } : x) },
++                      'Layer opacity recorded.')} />
++                  <button type="button" disabled={busy} className={btnCls}
++                    aria-label={`Toggle visibility ${o.name}`} aria-pressed={o.visible !== false}
++                    onClick={() => void saveScene(
++                      { ...scene, objects: scene.objects.map((x: Rec) => x.id === o.id ? { ...x, visible: x.visible === false } : x) },
++                      o.visible === false ? 'Object shown.' : 'Object hidden — still in the scene record.')}>
++                    {o.visible === false ? 'Hidden' : 'Shown'}
++                  </button>
++                </li>
++              ))}
++            </ul>
++          )}
++      </Section>
++      <Section title="Publish">
++        {scene.publish ? (
++          <p className="break-all text-sm">
++            <Link2 className="mr-1 inline h-4 w-4" aria-hidden />
++            {scene.publish.url}
++            <span className="block text-xs text-zinc-400">
++              Published {new Date(scene.publish.publishedAt).toLocaleString()} · expires {new Date(scene.publish.expiresAt).toLocaleDateString()}
++              {scene.publish.expired ? ' · expired' : ''}{scene.publish.stale ? ' · scene edited since — link serves the published version' : ''}
++            </span>
++          </p>
++        ) : (
++          <p className={muted}>Draft — not published yet. No QR or link exists until publish is confirmed;
++            nothing here pretends otherwise.</p>
++        )}
++        <button type="button" className={`${btnCls} mt-2`} onClick={() => goRoom('publish')}>
++          <Rocket className="h-4 w-4" aria-hidden /> Publish room
++        </button>
++      </Section>
++      <Section title="Preview & privacy">
++        <p className={muted}>
++          <Camera className="mr-1 inline h-4 w-4" aria-hidden />
++          Camera is used only when you start preview in the studio editor — nothing is recorded
++          unless you capture. WebXR AR needs a supported phone browser; on this device you may get
++          the screen preview instead, and the board says which.
++        </p>
++      </Section>
++    </div>
++  );
++}
++
++function ModelsRoom({ scene, object, busy, onSelectObject, saveScene }: RoomProps) {
++  const [form, setForm] = useState({ name: '', kind: 'model', model: '', x: '0', y: '0', z: '-1.2', clip: '' });
++  const [planNote, setPlanNote] = useState('');
++  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Placed objects"
++          sub={scene ? `In “${scene.name}” — transforms are recorded placement, not confirmed tracking.` : 'Create a scene first.'}>
++          {!scene ? <Empty>No scene selected. Create one in Scenes, then place objects here.</Empty> : (
++            <>
++              {(scene.objects || []).length === 0
++                ? <Empty>No objects placed yet.</Empty>
++                : (
++                  <ul className="space-y-2 text-sm">
++                    {scene.objects.map((o: Rec) => (
++                      <li key={o.id} className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 ${object && o.id === object.id ? 'border-sky-400/70 bg-sky-400/10' : 'border-white/10 bg-white/[0.03]'}`}>
++                        <button type="button" className="min-w-0 flex-1 text-left"
++                          aria-label={`Select object ${o.name}`} onClick={() => onSelectObject(o.id)}>
++                          <strong className="text-zinc-50">{o.name}</strong>
++                          <span className="block text-xs text-zinc-400">
++                            {o.kind}{o.model ? ` · ${o.model}` : ''} · x {o.position?.x ?? 0}, y {o.position?.y ?? 0}, z {o.position?.z ?? 0} m
++                            {o.animation?.clip ? ` · clip ${o.animation.clip}` : ''}
++                            {o.physics?.enabled ? ` · physics ${o.physics.body}` : ''}
++                            {o.occlusion?.enabled ? ' · occlusion on' : ''}
++                          </span>
++                        </button>
++                        <ArmDelete label={`Delete object ${o.name}`}
++                          consequence={`Remove ${o.name} from the scene? Behaviours targeting it will fail validation.`}
++                          disabled={busy}
++                          onConfirm={() => void saveScene(
++                            { ...scene, objects: scene.objects.filter((x: Rec) => x.id !== o.id) },
++                            'Object removed from the scene record.')} />
++                      </li>
++                    ))}
++                  </ul>
++                )}
++              <div className="mt-4 grid gap-2 sm:grid-cols-2">
++                <Lbl label="Object name"><input aria-label="Object name" className={inputCls} placeholder="e.g. Chair — Product" value={form.name} onChange={(e) => set('name', e.target.value)} /></Lbl>
++                <Lbl label="Object kind">
++                  <select aria-label="Object kind" className={inputCls} value={form.kind} onChange={(e) => set('kind', e.target.value)}>
++                    <option value="model">Model</option><option value="primitive">Primitive</option>
++                    <option value="sprite">Sprite</option><option value="text">Text</option><option value="light">Light</option>
++                  </select>
++                </Lbl>
++                <Lbl label="Model file or URL"><input aria-label="Object model" className={inputCls} placeholder="e.g. chair.glb — blank for primitive" value={form.model} onChange={(e) => set('model', e.target.value)} /></Lbl>
++                <Lbl label="Animation clip"><input aria-label="Object animation clip" className={inputCls} placeholder="e.g. settle — blank for none" value={form.clip} onChange={(e) => set('clip', e.target.value)} /></Lbl>
++                <Lbl label="Position x (m)"><input aria-label="Object position x" type="number" step="0.01" className={inputCls} value={form.x} onChange={(e) => set('x', e.target.value)} /></Lbl>
++                <Lbl label="Position z (m)"><input aria-label="Object position z" type="number" step="0.01" className={inputCls} value={form.z} onChange={(e) => set('z', e.target.value)} /></Lbl>
++              </div>
++              <div className="mt-3">
++                <Primary disabled={busy || !form.name.trim()} onClick={async () => {
++                  const obj = {
++                    id: rid('obj'), name: form.name.trim(), kind: form.kind,
++                    model: form.model.trim() || null,
++                    primitive: form.kind === 'primitive' ? 'box' : null,
++                    position: { x: Number(form.x) || 0, y: Number(form.y) || 0, z: Number(form.z) || 0 },
++                    rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
++                    color: '#7db4ff', opacity: 1, visible: true,
++                    physics: { enabled: false, body: 'static', mass: 1, restitution: 0.2 },
++                    occlusion: { enabled: false, castShadow: true, receiveShadow: true },
++                    animation: form.clip.trim() ? { clip: form.clip.trim(), autoplay: false, loop: true } : null,
++                  };
++                  const r = await saveScene({ ...scene, objects: [...(scene.objects || []), obj] },
++                    'Object placed at its recorded transform — a draft floats until a session confirms tracking.');
++                  if (r) { onSelectObject(obj.id); setForm((f) => ({ ...f, name: '', model: '', clip: '' })); }
++                }}><Plus className="h-4 w-4" aria-hidden /> Place object</Primary>
++              </div>
++            </>
++          )}
++        </Section>
++        <Section title="Asset library & Sketchfab"
++          sub="Catalogue reference models and live Sketchfab search. External results are Sketchfab's; placing one records its reference on your scene.">
++          {planNote ? <p className="mb-2 text-sm text-sky-200">{planNote}</p> : null}
++          <AssetLibrary onPreview={(plan: Rec, title: string) => setPlanNote(
++            `Preview plan for ${title}: ${plan?.objectCount ?? plan?.drawList?.length ?? 0} object(s), session ${plan?.sessionMode || 'immersive-ar'}, fallback ${plan?.fallback || 'screen-ar'}. A plan, not a session — open the studio editor below to render it.`)} />
++        </Section>
++      </div>
++      <Section title="Studio editor — real 3D viewport, WebXR session, captures"
++        sub="The full editor stays mounted here: transform gizmos, physics/occlusion, behaviour graph, image targets, QR publish, canvas captures, and the navigator.xr immersive-ar launcher. Camera starts only when you start it.">
++        <SceneStudio />
++      </Section>
++    </div>
++  );
++}
++
++function AnchorsRoom({ board, scene, busy, act, saveScene }: RoomProps) {
++  const [target, setTarget] = useState({ name: '', width: '1200', height: '900', physicalWidthCm: '', featurePoints: '', contrastScore: '' });
++  const [extent, setExtent] = useState({ width: '0.6', height: '0.05', depth: '0.6', radius: '2' });
++  const [spatial, setSpatial] = useState<Rec | null>(null);
++  const setT = (k: string, v: string) => setTarget((f) => ({ ...f, [k]: v }));
++  return (
++    <div className="space-y-4">
++      <div className="grid gap-4 xl:grid-cols-2">
++        <Section title="Scene anchor"
++          sub={scene ? `“${scene.name}” — ${scene.anchorState}.` : 'Create a scene first.'}>
++          {!scene ? <Empty>No scene selected.</Empty> : (
++            <div className="grid gap-2 sm:grid-cols-2">
++              <Lbl label="Anchor type">
++                <select aria-label="Anchor type" className={inputCls} value={scene.anchor}
++                  onChange={(e) => void saveScene({ ...scene, anchor: e.target.value }, 'Anchor type recorded. Tracking still confirms only in a live session.')}>
++                  {['plane', 'point', 'image', 'face', 'object', 'geo', 'world_origin'].map((a) => (
++                    <option key={a} value={a}>{a}</option>
++                  ))}
++                </select>
++              </Lbl>
++              <Lbl label="Tracking mode">
++                <select aria-label="Tracking mode" className={inputCls} value={scene.settings?.trackingMode || 'world'}
++                  onChange={(e) => void saveScene({ ...scene, settings: { ...scene.settings, trackingMode: e.target.value } }, 'Tracking mode recorded as a session request, not a result.')}>
++                  <option value="world">World</option><option value="face">Face</option>
++                  <option value="image">Image</option><option value="object">Object</option>
++                  <option value="body">Body</option><option value="geo">Geo</option><option value="screen">Screen only</option>
++                </select>
++              </Lbl>
++              <Lbl label="Render quality">
++                <select aria-label="Render quality" className={inputCls} value={scene.settings?.renderQuality || 'high'}
++                  onChange={(e) => void saveScene({ ...scene, settings: { ...scene.settings, renderQuality: e.target.value } }, 'Render quality recorded.')}>
++                  <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
++                </select>
++              </Lbl>
++              <label className="flex min-h-11 items-center gap-2 text-sm">
++                <input type="checkbox" aria-label="Plane detection" className="h-5 w-5"
++                  checked={scene.settings?.planeDetection !== false}
++                  onChange={(e) => void saveScene({ ...scene, settings: { ...scene.settings, planeDetection: e.target.checked } }, 'Plane-detection request recorded.')} />
++                Request plane detection in session
++              </label>
++            </div>
++          )}
++        </Section>
++        <Section title="Spatial mapping check"
++          sub="Bounding volumes, proximity, and occlusion overlaps computed from the selected scene's recorded object positions and the extent you state.">
++          <div className="grid gap-2 sm:grid-cols-4">
++            {(['width', 'height', 'depth', 'radius'] as const).map((k) => (
++              <Lbl key={k} label={k === 'radius' ? 'Proximity radius (m)' : `Extent ${k} (m)`}>
++                <input aria-label={k === 'radius' ? 'Proximity radius' : `Extent ${k}`} type="number" step="0.01"
++                  className={inputCls} value={extent[k]}
++                  onChange={(e) => setExtent((f) => ({ ...f, [k]: e.target.value }))} />
++              </Lbl>
++            ))}
++          </div>
++          <button type="button" disabled={busy || !scene || (scene.objects || []).length === 0}
++            className={`${btnCls} mt-3`}
++            onClick={async () => {
++              const r = await act('spatialMapping', {
++                anchors: scene.objects.map((o: Rec) => ({
++                  id: o.id, position: o.position,
++                  extent: { width: Number(extent.width), height: Number(extent.height), depth: Number(extent.depth) },
++                })),
++                proximityRadius: Number(extent.radius),
++              }, 'Spatial mapping computed from recorded positions and your stated extent.');
++              if (r) setSpatial(r);
++            }}>
++            <ScanEye className="h-4 w-4" aria-hidden /> Check scene geometry
++          </button>
++          {spatial ? (
++            <p className="mt-2 text-sm text-zinc-200">
++              {spatial.anchorCount} anchor(s) · {(spatial.proximityPairs || []).length} proximity pair(s) within {extent.radius} m ·{' '}
++              {(spatial.occlusionZones || []).length} overlapping volume(s).
++              <span className="block text-xs text-zinc-400">
++                Computed from recorded transforms and the stated extent — a geometry check, not a room scan.
++              </span>
++            </p>
++          ) : null}
++        </Section>
++      </div>
++      <Section title="Image targets"
++        sub="Compile a printed image into a trackable anchor. The score is a heuristic from the inputs you state — assumed inputs are named, and only a live session on the print confirms tracking.">
++        {board.imageTargets.length === 0
++          ? <Empty>No image targets compiled yet.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {board.imageTargets.map((t: Rec) => (
++                <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    <strong className="text-zinc-50">{t.name}</strong>
++                    <span className="block text-xs text-zinc-400">
++                      {t.width}×{t.height} · {t.megapixels} MP · trackability {t.trackabilityScore} ({t.rating}) ·
++                      print {t.physical?.widthCm}×{t.physical?.heightCm} cm
++                      {(t.assumedInputs || []).length ? ` · assumed: ${t.assumedInputs.join(', ')}` : ' · all inputs stated'}
++                    </span>
++                    {(t.warnings || []).map((w: string) => (
++                      <span key={w} className="block text-xs text-amber-300">{w}</span>
++                    ))}
++                  </span>
++                  <ArmDelete label={`Delete image target ${t.name}`}
++                    consequence={`Delete target “${t.name}”? Scenes anchored to image keep their anchor type.`}
++                    disabled={busy}
++                    onConfirm={() => void act('imageTargetDelete', { targetId: t.id }, 'Image target deleted.')} />
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-4 grid gap-2 sm:grid-cols-3">
++          <Lbl label="Target name"><input aria-label="Target name" className={inputCls} placeholder="e.g. Poster" value={target.name} onChange={(e) => setT('name', e.target.value)} /></Lbl>
++          <Lbl label="Image width (px)"><input aria-label="Target width" type="number" className={inputCls} value={target.width} onChange={(e) => setT('width', e.target.value)} /></Lbl>
++          <Lbl label="Image height (px)"><input aria-label="Target height" type="number" className={inputCls} value={target.height} onChange={(e) => setT('height', e.target.value)} /></Lbl>
++          <Lbl label="Print width (cm, optional)"><input aria-label="Target print width" type="number" step="0.1" className={inputCls} placeholder="Assumed 20 if blank" value={target.physicalWidthCm} onChange={(e) => setT('physicalWidthCm', e.target.value)} /></Lbl>
++          <Lbl label="Feature points (optional)"><input aria-label="Target feature points" type="number" className={inputCls} placeholder="Assumed from size if blank" value={target.featurePoints} onChange={(e) => setT('featurePoints', e.target.value)} /></Lbl>
++          <Lbl label="Contrast 0–1 (optional)"><input aria-label="Target contrast" type="number" step="0.05" min={0} max={1} className={inputCls} placeholder="Assumed 0.65 if blank" value={target.contrastScore} onChange={(e) => setT('contrastScore', e.target.value)} /></Lbl>
++        </div>
++        <button type="button" disabled={busy || !target.name.trim()} className={`${btnCls} mt-3`}
++          onClick={async () => {
++            const input: Rec = {
++              name: target.name.trim(), width: Number(target.width), height: Number(target.height),
++              sceneId: scene?.id || undefined,
++            };
++            if (target.physicalWidthCm !== '') input.physicalWidthCm = Number(target.physicalWidthCm);
++            if (target.featurePoints !== '') input.featurePoints = Number(target.featurePoints);
++            if (target.contrastScore !== '') input.contrastScore = Number(target.contrastScore);
++            const r = await act('imageTargetCompile', input,
++              'Image target compiled — heuristic score, not measured tracking.');
++            if (r) setTarget((f) => ({ ...f, name: '' }));
++          }}>
++          <Anchor className="h-4 w-4" aria-hidden /> Compile image target
++        </button>
++      </Section>
++      <Section title="Spatial diagnostics"
++        sub="Marker detection and scene-graph analysis on stated inputs — diagnostic calculators, not a room scan.">
++        <SpatialDiagnostics />
++      </Section>
++    </div>
++  );
++}
++
++const TRIGGERS = ['tap', 'proximity', 'scene_start', 'anchor_found', 'timer', 'gaze'];
++const ACTIONS = ['play_animation', 'play_audio', 'show', 'hide', 'transform', 'navigate', 'emit_signal'];
++
++function BehavioursRoom({ scene, busy, act, saveScene }: RoomProps) {
++  const [form, setForm] = useState({ trigger: 'tap', action: 'play_animation', targetId: '', radius: '2' });
++  const [audio, setAudio] = useState({ name: '', clipUrl: '', radius: '3', volume: '0.5' });
++  const [validation, setValidation] = useState<Rec | null>(null);
++  if (!scene) return <Section title="Behaviours"><Empty>Create a scene first — behaviours attach to its objects.</Empty></Section>;
++  const targetName = (id: string) => scene.objects.find((o: Rec) => o.id === id)?.name || 'no target';
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Behaviours"
++        sub={`Trigger → action on “${scene.name}” objects. Recorded rules — they run only inside a live session.`}>
++        {(scene.behaviors || []).length === 0
++          ? <Empty>No behaviours yet. Add tap → animate or near → play sound below.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {scene.behaviors.map((b: Rec) => (
++                <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    <Zap className="mr-1 inline h-4 w-4" aria-hidden />
++                    {b.trigger} → {b.action}
++                    <span className="block text-xs text-zinc-400">
++                      on {targetName(b.targetId)}
++                      {b.trigger === 'proximity' ? ` · radius ${b.triggerParams?.radius ?? 'not stated — defaults to 1 m in session'}` : ''}
++                    </span>
++                  </span>
++                  <button type="button" disabled={busy} className={btnCls}
++                    aria-label={`Toggle behaviour ${b.trigger} ${b.action}`} aria-pressed={b.enabled !== false}
++                    onClick={() => void saveScene(
++                      { ...scene, behaviors: scene.behaviors.map((x: Rec) => x.id === b.id ? { ...x, enabled: x.enabled === false } : x) },
++                      b.enabled === false ? 'Behaviour switched on.' : 'Behaviour switched off.')}>
++                    {b.enabled === false ? 'Off' : 'On'}
++                  </button>
++                  <ArmDelete label={`Delete behaviour ${b.trigger} ${b.action}`}
++                    consequence="Delete this behaviour rule?" disabled={busy}
++                    onConfirm={() => void saveScene(
++                      { ...scene, behaviors: scene.behaviors.filter((x: Rec) => x.id !== b.id) },
++                      'Behaviour deleted.')} />
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-4 grid gap-2 sm:grid-cols-2">
++          <Lbl label="Trigger">
++            <select aria-label="Behaviour trigger" className={inputCls} value={form.trigger}
++              onChange={(e) => setForm((f) => ({ ...f, trigger: e.target.value }))}>
++              {TRIGGERS.map((t) => <option key={t} value={t}>{t}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Action">
++            <select aria-label="Behaviour action" className={inputCls} value={form.action}
++              onChange={(e) => setForm((f) => ({ ...f, action: e.target.value }))}>
++              {ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Target object">
++            <select aria-label="Behaviour target" className={inputCls} value={form.targetId}
++              onChange={(e) => setForm((f) => ({ ...f, targetId: e.target.value }))}>
++              <option value="">Choose object…</option>
++              {scene.objects.map((o: Rec) => <option key={o.id} value={o.id}>{o.name}</option>)}
++            </select>
++          </Lbl>
++          {form.trigger === 'proximity' ? (
++            <Lbl label="Proximity radius (m)">
++              <input aria-label="Behaviour radius" type="number" step="0.1" className={inputCls}
++                value={form.radius} onChange={(e) => setForm((f) => ({ ...f, radius: e.target.value }))} />
++            </Lbl>
++          ) : null}
++        </div>
++        <div className="mt-3 flex flex-wrap gap-2">
++          <button type="button" disabled={busy || !form.targetId} className={btnCls}
++            onClick={() => void saveScene({
++              ...scene,
++              behaviors: [...(scene.behaviors || []), {
++                id: rid('bhv'), trigger: form.trigger, action: form.action,
++                targetId: form.targetId, enabled: true,
++                triggerParams: form.trigger === 'proximity' ? { radius: Number(form.radius) } : {},
++                actionParams: {},
++              }],
++            }, 'Behaviour recorded — it runs only inside a live session.')}>
++            <Plus className="h-4 w-4" aria-hidden /> Add behaviour
++          </button>
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={async () => {
++              const r = await act('behaviorValidate', { sceneId: scene.id },
++                'Behaviour graph checked statically — the scene was not run.');
++              if (r) setValidation(r);
++            }}>
++            <ShieldCheck className="h-4 w-4" aria-hidden /> Validate behaviours
++          </button>
++        </div>
++        {validation ? (
++          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++            <p>{validation.valid ? 'Graph valid' : 'Graph has errors'} · {validation.behaviorCount} behaviour(s) ·{' '}
++              {validation.errorCount} error(s) · {validation.warningCount} warning(s) ·{' '}
++              {(validation.inertObjects || []).length} object(s) with no behaviour.</p>
++            {(validation.issues || []).map((i: Rec, n: number) => (
++              <p key={n} className={i.severity === 'error' ? 'text-red-300' : 'text-amber-300'}>
++                {i.severity}: {i.message}
++              </p>
++            ))}
++            <p className="mt-1 text-xs text-zinc-400">{validation.basis}</p>
++          </div>
++        ) : null}
++      </Section>
++      <Section title="Spatial audio"
++        sub="Sound sources placed in the scene. A clip URL is a reference — playback happens in session, and a missing file fails there, not silently here.">
++        {(scene.audio || []).length === 0
++          ? <Empty>No audio sources placed.</Empty>
++          : (
++            <ul className="space-y-2 text-sm">
++              {scene.audio.map((a: Rec) => (
++                <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                  <span className="min-w-0 flex-1">
++                    {a.name}
++                    <span className="block break-all text-xs text-zinc-400">
++                      {a.clipUrl || 'no clip stated'} · radius {a.radius} m · volume {a.volume} · {a.loop ? 'loops' : 'plays once'}
++                    </span>
++                  </span>
++                  <ArmDelete label={`Delete audio ${a.name}`} consequence="Delete this audio source?"
++                    disabled={busy}
++                    onConfirm={() => void saveScene(
++                      { ...scene, audio: scene.audio.filter((x: Rec) => x.id !== a.id) },
++                      'Audio source deleted.')} />
++                </li>
++              ))}
++            </ul>
++          )}
++        <div className="mt-4 grid gap-2 sm:grid-cols-2">
++          <Lbl label="Audio name"><input aria-label="Audio name" className={inputCls} placeholder="e.g. Soft chime" value={audio.name} onChange={(e) => setAudio((f) => ({ ...f, name: e.target.value }))} /></Lbl>
++          <Lbl label="Clip URL"><input aria-label="Audio clip URL" className={inputCls} placeholder="e.g. soft_chime.mp3" value={audio.clipUrl} onChange={(e) => setAudio((f) => ({ ...f, clipUrl: e.target.value }))} /></Lbl>
++          <Lbl label="Radius (m)"><input aria-label="Audio radius" type="number" step="0.1" className={inputCls} value={audio.radius} onChange={(e) => setAudio((f) => ({ ...f, radius: e.target.value }))} /></Lbl>
++          <Lbl label="Volume 0–1"><input aria-label="Audio volume" type="number" step="0.05" min={0} max={1} className={inputCls} value={audio.volume} onChange={(e) => setAudio((f) => ({ ...f, volume: e.target.value }))} /></Lbl>
++        </div>
++        <button type="button" disabled={busy || !audio.name.trim()} className={`${btnCls} mt-3`}
++          onClick={async () => {
++            const r = await saveScene({
++              ...scene,
++              audio: [...(scene.audio || []), {
++                id: rid('aud'), name: audio.name.trim(), clipUrl: audio.clipUrl.trim() || null,
++                position: { x: 0, y: 0, z: -1 }, radius: Number(audio.radius),
++                volume: Number(audio.volume), loop: true, rolloff: 'linear',
++              }],
++            }, 'Audio source placed at the stated radius and volume.');
++            if (r) setAudio((f) => ({ ...f, name: '', clipUrl: '' }));
++          }}>
++          <Plus className="h-4 w-4" aria-hidden /> Add audio source
++        </button>
++      </Section>
++    </div>
++  );
++}
++
++function AnimationRoom({ scene, busy, act }: RoomProps) {
++  const [tracks, setTracks] = useState<Rec[]>([]);
++  const [form, setForm] = useState({ objectId: '', property: 'position', t: '0', value: '0' });
++  const [fps, setFps] = useState('30');
++  const [compiled, setCompiled] = useState<Rec | null>(null);
++  if (!scene) return <Section title="Animation"><Empty>Create a scene first — tracks animate its objects.</Empty></Section>;
++  const objectName = (id: string) => scene.objects.find((o: Rec) => o.id === id)?.name || id;
++  return (
++    <div className="space-y-4">
++      <Section title="Animation timeline"
++        sub="Build keyframe tracks from stated times and values, then compile duration, frames, and overlaps. Nothing plays here — playback is a session act.">
++        {(scene.objects || []).some((o: Rec) => o.animation?.clip) ? (
++          <p className={`mb-3 ${muted}`}>
++            <Clapperboard className="mr-1 inline h-4 w-4" aria-hidden />
++            Model clips on record: {scene.objects.filter((o: Rec) => o.animation?.clip)
++              .map((o: Rec) => `${o.name} · ${o.animation.clip}${o.animation.autoplay ? ' (autoplay)' : ''}`).join(' · ')}
++          </p>
++        ) : <p className={`mb-3 ${muted}`}>No model animation clips on record — add a clip name when placing an object, or build keyframe tracks below.</p>}
++        <div className="grid gap-2 sm:grid-cols-4">
++          <Lbl label="Track object">
++            <select aria-label="Track object" className={inputCls} value={form.objectId}
++              onChange={(e) => setForm((f) => ({ ...f, objectId: e.target.value }))}>
++              <option value="">Choose object…</option>
++              {scene.objects.map((o: Rec) => <option key={o.id} value={o.id}>{o.name}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Property">
++            <select aria-label="Track property" className={inputCls} value={form.property}
++              onChange={(e) => setForm((f) => ({ ...f, property: e.target.value }))}>
++              {['position', 'rotation', 'scale', 'opacity'].map((p) => <option key={p} value={p}>{p}</option>)}
++            </select>
++          </Lbl>
++          <Lbl label="Keyframe time (s)"><input aria-label="Keyframe time" type="number" step="0.1" min={0} className={inputCls} value={form.t} onChange={(e) => setForm((f) => ({ ...f, t: e.target.value }))} /></Lbl>
++          <Lbl label="Keyframe value"><input aria-label="Keyframe value" type="number" step="0.01" className={inputCls} value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} /></Lbl>
++        </div>
++        <div className="mt-3 flex flex-wrap items-end gap-2">
++          <button type="button" disabled={!form.objectId} className={btnCls}
++            onClick={() => setTracks((ts) => {
++              const key = `${form.objectId}:${form.property}`;
++              const existing = ts.find((t) => t.key === key);
++              const kf = { t: Number(form.t), value: Number(form.value) };
++              if (existing) {
++                return ts.map((t) => t.key === key ? { ...t, keyframes: [...t.keyframes, kf] } : t);
++              }
++              return [...ts, { key, objectId: form.objectId, property: form.property, easing: 'linear', keyframes: [kf] }];
++            })}>
++            <Plus className="h-4 w-4" aria-hidden /> Add keyframe
++          </button>
++          <Lbl label="Frames per second">
++            <input aria-label="Animation fps" type="number" min={1} max={120} className={`${inputCls} w-28`}
++              value={fps} onChange={(e) => setFps(e.target.value)} />
++          </Lbl>
++          <Primary disabled={busy || tracks.length === 0} onClick={async () => {
++            const r = await act('animationTimeline',
++              { fps: Number(fps), tracks: tracks.map(({ key: _k, ...t }) => t) },
++              'Timeline compiled from your stated keyframes.');
++            if (r) setCompiled(r);
++          }}><Film className="h-4 w-4" aria-hidden /> Compile timeline</Primary>
++          {tracks.length ? (
++            <button type="button" className={btnCls} onClick={() => { setTracks([]); setCompiled(null); }}>
++              Clear tracks
++            </button>
++          ) : null}
++        </div>
++        {tracks.length === 0
++          ? <div className="mt-3"><Empty>No tracks yet — add keyframes at stated times; the strip below draws only what you state.</Empty></div>
++          : (
++            <ul className="mt-3 space-y-2 text-sm">
++              {tracks.map((t) => {
++                const maxT = Math.max(1, ...tracks.flatMap((x) => x.keyframes.map((k: Rec) => k.t)));
++                return (
++                  <li key={t.key}>
++                    <span className="text-zinc-200">{objectName(t.objectId)} · {t.property}</span>
++                    <span className="relative mt-1 block h-8 rounded-lg bg-white/[0.04]">
++                      {t.keyframes.map((k: Rec, n: number) => (
++                        <span key={n} title={`${k.t}s → ${k.value}`}
++                          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px]"
++                          style={{ left: `${(k.t / maxT) * 96 + 2}%`, background: AZURE }} />
++                      ))}
++                    </span>
++                    <span className="text-xs text-zinc-400">
++                      {[...t.keyframes].sort((a: Rec, b: Rec) => a.t - b.t)
++                        .map((k: Rec) => `${k.t}s → ${k.value}`).join(' · ')}
++                    </span>
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++        {compiled ? (
++          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++            <p>Duration {compiled.duration}s · {compiled.frameCount} frame(s) at {compiled.fps} fps ·{' '}
++              {compiled.trackCount} track(s) · {compiled.hasOverlaps
++                ? `${compiled.overlaps.length} overlapping track pair(s) on the same object/property`
++                : 'no overlapping tracks'}.</p>
++            <p className="mt-1 text-xs text-zinc-400">{compiled.basis}</p>
++          </div>
++        ) : null}
++      </Section>
++    </div>
++  );
++}
++
++function PublishRoom({ board, scene, busy, act, saveScene }: RoomProps) {
++  const [arm, setArm] = useState(false);
++  const [plan, setPlan] = useState<Rec | null>(null);
++  const [slugCheck, setSlugCheck] = useState('');
++  if (!scene) return <Section title="Publish"><Empty>Create a scene first — publish mints a link only for a placed, unarchived scene.</Empty></Section>;
++  const publish = scene.publish;
++  return (
++    <div className="grid gap-4 xl:grid-cols-2">
++      <Section title="Publish scene"
++        sub="A share link and QR payload exist only after publish is confirmed — never before, never invented.">
++        <p className="text-sm">
++          <strong className="text-zinc-50">{scene.name}</strong> · {statusWords(scene)} · v{scene.version} ·{' '}
++          {(scene.objects || []).length} object(s) · {scene.anchor} anchor
++        </p>
++        {publish ? (
++          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
++            <p className="break-all"><Link2 className="mr-1 inline h-4 w-4" aria-hidden />{publish.url}</p>
++            <p className="mt-1 break-all text-xs text-zinc-400">QR payload (encode this exact URL): {publish.qrPayload}</p>
++            <p className="mt-1 text-xs text-zinc-400">
++              Published {new Date(publish.publishedAt).toLocaleString()} · expires {new Date(publish.expiresAt).toLocaleDateString()}
++              {publish.expired ? ' · expired — republish for a live link' : ''}
++              {publish.stale ? ' · scene edited since publish — link serves the published version until republished' : ''}
++              {publish.requiresWebXR ? ' · needs WebXR on the phone' : ' · screen tracking'}
++              {publish.markerBased ? ' · marker-based (image anchor)' : ''}
++            </p>
++            <button type="button" disabled={busy} className={`${btnCls} mt-2`}
++              onClick={async () => {
++                const r = await act('publishBySlug', { slug: publish.slug }, 'Share link checked against the publish record.');
++                if (r) setSlugCheck(`Link resolves: “${r.scene?.name || publish.slug}” with ${(r.scene?.objects || []).length} object(s) on the published record.`);
++              }}>
++              <ShieldCheck className="h-4 w-4" aria-hidden /> Verify link resolves
++            </button>
++            {slugCheck ? <p className="mt-2 text-sm text-sky-200">{slugCheck}</p> : null}
++          </div>
++        ) : (
++          <p className={`mt-2 ${muted}`}>Draft — not published yet. No QR, no link, no phone URL exists for this scene.</p>
++        )}
++        <div className="mt-3 flex flex-wrap gap-2">
++          {arm ? (
++            <span className="inline-flex flex-wrap items-center gap-2 text-sm">
++              Publish “{scene.name}” v{scene.version}? Anyone with the link can open it until it expires.
++              <Primary disabled={busy} onClick={async () => {
++                setArm(false);
++                await act('publishScene', { sceneId: scene.id, baseUrl: window.location.origin },
++                  'Published — share link and QR payload are above.');
++              }}><Rocket className="h-4 w-4" aria-hidden /> Confirm publish</Primary>
++              <button type="button" className={btnCls} onClick={() => setArm(false)}>Not yet</button>
++            </span>
++          ) : (
++            <Primary disabled={busy || scene.status === 'archived' || (scene.objects || []).length === 0}
++              onClick={() => setArm(true)}>
++              <Rocket className="h-4 w-4" aria-hidden /> {publish ? 'Republish scene' : 'Publish scene'}
++            </Primary>
++          )}
++          {scene.status === 'archived' ? (
++            <button type="button" disabled={busy} className={btnCls}
++              onClick={() => void saveScene({ ...scene, status: 'draft' }, 'Scene unarchived back to draft.')}>
++              Unarchive to publish
++            </button>
++          ) : null}
++          {(scene.objects || []).length === 0
++            ? <p className={muted}>Add an object in Models first — an empty scene cannot publish.</p> : null}
++        </div>
++        <div className="mt-4 border-t border-white/10 pt-3">
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={async () => {
++              const r = await act('scene-to-docs', { sceneId: scene.id }, 'Scene spec sent to Docs.');
++              if (r?.deduped) setSlugCheck('Already in Docs — second send created nothing.');
++            }}>
++            <Upload className="h-4 w-4" aria-hidden /> Send spec sheet to Docs
++          </button>
++          <p className={`mt-1 ${muted}`}>Populated spec (objects, behaviours, anchor, publish state) with
++            provenance; deduped by page title. The scene itself stays here.</p>
++        </div>
++      </Section>
++      <div className="space-y-4">
++        <Section title="WebXR session plan"
++          sub="What a phone session will request, derived from the anchor and objects. A plan, not a session.">
++          <button type="button" disabled={busy} className={btnCls}
++            onClick={async () => {
++              const r = await act('webxrPreview', { sceneId: scene.id }, 'Session plan computed from the scene record.');
++              if (r) setPlan(r);
++            }}>
++            <Glasses className="h-4 w-4" aria-hidden /> Compute session plan
++          </button>
++          {plan ? (
++            <div className="mt-3 text-sm">
++              <p>Mode {plan.sessionMode} · reference space {plan.referenceSpace} · fallback {plan.fallback} ·{' '}
++                {plan.objectCount} object(s) · ~{plan.estimatedDrawCalls} draw call(s) at {plan.renderQuality} quality.</p>
++              <p className="mt-1 text-zinc-300">Required: {(plan.requiredFeatures || []).join(', ') || 'none'}.</p>
++              <p className="text-zinc-300">Optional: {(plan.optionalFeatures || []).join(', ') || 'none'}.</p>
++              <p className="mt-1 text-xs text-zinc-400">{plan.basis}</p>
++            </div>
++          ) : null}
++        </Section>
++        <Section title="Captures"
++          sub="Real canvas screenshots/recordings from the studio editor. Metadata here; blobs load in the gallery.">
++          {board.captures.length === 0
++            ? <Empty>No captures yet — capture from the studio editor in Models; nothing is recorded unless you capture.</Empty>
++            : (
++              <ul className="space-y-2 text-sm">
++                {board.captures.map((c: Rec) => (
++                  <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
++                    <span className="min-w-0 flex-1">
++                      <Camera className="mr-1 inline h-4 w-4" aria-hidden />
++                      {c.label || 'Untitled capture'}
++                      <span className="block text-xs text-zinc-400">
++                        {c.mimeType} · {Math.round((c.byteSize || 0) / 1024)} KB
++                        {c.durationMs ? ` · ${Math.round(c.durationMs / 100) / 10}s` : ''} · {new Date(c.createdAt).toLocaleString()}
++                      </span>
++                    </span>
++                    <ArmDelete label={`Delete capture ${c.label || c.id}`}
++                      consequence="Delete this capture permanently?" disabled={busy}
++                      onConfirm={() => void act('captureDelete', { captureId: c.id }, 'Capture deleted.')} />
++                  </li>
++                ))}
++              </ul>
++            )}
++        </Section>
++        <Section title="Publish records"
++          sub={`${board.counts.publishes} record(s) on file — each link expires on its own date.`}>
++          {board.publishes.length === 0
++            ? <Empty>No publish records yet.</Empty>
++            : (
++              <ul className="space-y-1 text-sm">
++                {board.publishes.map((p: Rec) => (
++                  <li key={p.id} className="break-all">
++                    {p.sceneName} v{p.version} — {p.url}
++                    <span className="block text-xs text-zinc-400">
++                      published {new Date(p.publishedAt).toLocaleDateString()} · expires {new Date(p.expiresAt).toLocaleDateString()}
++                      {p.expired ? ' · expired' : ''}
++                    </span>
++                  </li>
++                ))}
++              </ul>
++            )}
++        </Section>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/ar-magicwindow.test.tsx b/concord-frontend/tests/ar-magicwindow.test.tsx
+new file mode 100644
+index 0000000000..1a58286ceb
+--- /dev/null
++++ b/concord-frontend/tests/ar-magicwindow.test.tsx
+@@ -0,0 +1,84 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, waitFor, act } from '@testing-library/react';
++import React from 'react';
++
++const lensRun = vi.hoisted(() => vi.fn());
++vi.mock('@/lib/api/client', () => ({ lensRun: (...args: unknown[]) => lensRun(...args) }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
++    <a href={href} className={className}>{children}</a>
++  ),
++}));
++vi.mock('next/dynamic', () => ({
++  default: () => function DynamicStub() { return <div>studio surface</div>; },
++}));
++
++import MagicWindowBoard from '@/components/ar/MagicWindowBoard';
++
++const emptyBoard = {
++  basis: 'An object anchors only when placement and tracking are confirmed — a draft floats until then. no stored record confirms tracking. QR and share link exist only after publish is confirmed.',
++  counts: { scenes: 0, published: 0, drafts: 0, archived: 0, objects: 0, behaviors: 0,
++    behaviorsEnabled: 0, audioSources: 0, imageTargets: 0, captures: 0, publishes: 0 },
++  scenes: [], imageTargets: [], captures: [], publishes: [],
++};
++const scene = {
++  id: 'arscene_1', name: 'TEST Living room', anchor: 'plane', status: 'draft', version: 2,
++  updatedAt: '2026-12-24T12:00:00.000Z',
++  anchorState: 'placement recorded — tracking not confirmed in any stored record',
++  publish: null,
++  objects: [{ id: 'obj_chair', name: 'TEST Chair', kind: 'model', model: 'chair.glb',
++    position: { x: 0.42, y: 0, z: -1.18 }, rotation: { x: 0, y: -32, z: 0 },
++    scale: { x: 1, y: 1, z: 1 }, color: '#7db4ff', opacity: 1, visible: true,
++    animation: { clip: 'settle', autoplay: false } }],
++  behaviors: [{ id: 'bhv1', trigger: 'tap', action: 'play_animation', targetId: 'obj_chair', enabled: true, triggerParams: {} }],
++  audio: [],
++  settings: { trackingMode: 'world', renderQuality: 'high', planeDetection: true },
++};
++const populatedBoard = {
++  ...emptyBoard,
++  counts: { scenes: 1, published: 0, drafts: 1, archived: 0, objects: 1, behaviors: 1,
++    behaviorsEnabled: 1, audioSources: 0, imageTargets: 0, captures: 0, publishes: 0 },
++  scenes: [scene],
++};
++function boardResult(board: unknown) {
++  return Promise.resolve({ data: { ok: true, result: board } });
++}
++beforeEach(() => lensRun.mockReset());
++
++describe('AR Magic Window board', () => {
++  it('rooms once, aggregate reconciles, draft floats, sole azure publish', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MagicWindowBoard room="scenes" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getAllByText(/1 scene\(s\) = 0 Published \+ 1 Drafts \+ 0 Archived/).length).toBeGreaterThanOrEqual(2)); // rail + footer agree
++    for (const label of ['Scenes', 'Models', 'Anchors', 'Behaviours', 'Animation', 'Publish']) {
++      expect(view!.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(view!.getAllByText(/a draft floats until then/).length).toBeGreaterThanOrEqual(1);
++    expect(view!.getByText(/Schematic placement — not a camera feed/)).toBeInTheDocument();
++    expect(view!.getByText(/Draft — not published yet\. No QR or link exists/)).toBeInTheDocument();
++    expect(view!.queryByText(/Tracking good|1080p|60 fps|drift 2 mm|magicwindow\.app|Saved · just now/)).toBeNull();
++    const publish = view!.getByRole('button', { name: /Publish scene/ });
++    expect((publish as HTMLElement).style.background).toContain('rgb(47, 123, 255)');
++  });
++
++  it('empty board is honest: no scenes, objects, or links invented', async () => {
++    lensRun.mockImplementation(() => boardResult(emptyBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MagicWindowBoard room="scenes" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getAllByText(/0 scene\(s\) = 0 Published/).length).toBeGreaterThanOrEqual(1));
++    expect(view!.getByText(/No scenes yet/)).toBeInTheDocument();
++    expect(view!.queryByText(/Living room|Kitchen demo|24 scenes/)).toBeNull();
++  });
++
++  it('publish and anchors rooms name link-after-publish and heuristic basis', async () => {
++    lensRun.mockImplementation(() => boardResult(populatedBoard));
++    let view: ReturnType<typeof render>;
++    await act(async () => { view = render(<MagicWindowBoard room="publish" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/No QR, no link, no phone URL exists/)).toBeInTheDocument());
++    expect(view!.getByText(/deduped by page title/)).toBeInTheDocument();
++    await act(async () => { view!.rerender(<MagicWindowBoard room="anchors" onRoomChange={vi.fn()} />); });
++    await waitFor(() => expect(view!.getByText(/score is a heuristic/)).toBeInTheDocument());
++    expect(view!.getByText(/link-only,\s*not counted as transfers/)).toBeInTheDocument();
++  });
++});
+diff --git a/docs/lens-dossiers/ar.md b/docs/lens-dossiers/ar.md
+new file mode 100644
+index 0000000000..ba7c6aad65
+--- /dev/null
++++ b/docs/lens-dossiers/ar.md
+@@ -0,0 +1,125 @@
++# AR dossier — Magic Window
++
++## 1. Identity
++
++Magic Window, approved by Ramaj 2026-12-22 18:17 ET. Dark glass panels,
++azure sole primary action, viewfinder hero with corner brackets and floor
++grid. Rooms once: Scenes · Models · Anchors · Behaviours · Animation ·
++Publish. Signature: "An object anchors only when placement and tracking
++are confirmed — a draft floats until then." Concept:
++`~/workspace/lens-redesign/ar/concept-magicwindow.webp` (not in repo; held
++for the PR concept picture). Deliberately no limestone/bronze/parchment —
++distinct from History Museum Timeline.
++
++## 2. Substrate classification
++
++Domain `server/domains/ar.js`. Wired: sceneSave/List/Get/Delete,
++behaviorValidate, animationTimeline, imageTargetCompile/List/Delete,
++publishScene/publishBySlug, webxrPreview, render, captureUpload/List/Get/
++Delete, spatialMapping, plus new `window-board` aggregate, `scene-to-docs`,
++`window-export`, `window-import`. Scene status is draft/archived on the
++record; published is derived from the latest publish record (stale when
++the scene version moved, expired on its own date) — never stored, never
++accepted as input. Existing editor surfaces stay mounted in their rooms:
++SceneStudio (real 3D viewport, transform editing, physics/occlusion,
++behaviour graph, image targets, QR publish, canvas captures, navigator.xr
++immersive-ar launcher) in Models, AssetLibrary + Sketchfab search in
++Models, SpatialDiagnostics (spatialMapping/markerDetection/sceneGraph
++calculators) in Anchors. No editor capability was dropped; the old page
++header stat tiles/floating preview button/DTU export button are replaced
++by the board aggregate, next-step bar, and window export.
++
++## 3. Rooms and signature moments
++
++Scenes: aggregate scenes = published + drafts + archived, search with
++showing-X-of-Y, grouped lists, schematic viewfinder (floor grid, anchor
++rings, object markers at recorded transforms with coordinates, corner
++brackets, signature caption), state-derived next step, sole azure Publish
++scene with arm/confirm, inspector (position/scale/rotation record
++placement), anchor state in words, behaviour On/Off toggles, layers
++opacity/visibility, publish card, preview & privacy panel. Models:
++placed objects add/delete, asset library/Sketchfab, studio editor.
++Anchors: anchor type/tracking mode/render quality/plane-detection
++requests, spatial geometry check from recorded positions + stated extent,
++image targets with assumed inputs named, diagnostics. Behaviours:
++trigger → action rules, toggles, static validation with basis, spatial
++audio sources. Animation: keyframe tracks, strip, compile duration/
++frames/overlaps. Publish: link + QR payload only after confirmed publish,
++verify-resolves, WebXR session plan, captures metadata, publish records,
++Docs spec-sheet send.
++
++## 4. Honesty boundaries
++
++The hero is labelled "Schematic placement — not a camera feed". Tracking,
++camera, resolution, and frame rate exist only inside a live WebXR session
++and are never claimed on the board; no stored record confirms tracking,
++so anchor state stays "placement recorded — tracking not confirmed in any
++stored record" even for published scenes. Publish gates: archived and
++empty scenes are refused and no link is minted; the link is minted on the
++real origin at confirm time, QR payload is that exact URL, expiry and
++staleness are shown in words. Invalid scene status, non-finite
++transforms, and zero/negative scale are refused instead of coerced.
++Image-target trackability is a heuristic from stated inputs; assumed
++featurePoints/contrastScore/physicalWidthCm are named per target.
++Behaviour validation is a static graph check that does not run the scene;
++animation compile derives only from stated keyframes; the WebXR plan is
++a plan, not a session. Counts reconcile on one basis; search narrowing
++states its denominator. Per-user isolation; cross-user publish/get/export
++refused or empty. Money: none anywhere in the lens.
++
++## 5. Ecosystem
++
++Docs is the counted connection: `scene-to-docs` sends a populated spec
++sheet (objects with transforms, behaviours, anchor, publish state,
++tracking caveat, provenance with scene id) via the existing Docs
++dispatch, verified in the receiving page's blocks, deduped by page title
++(second send creates nothing). Studio, Darkroom captures, and Files are
++link-only and labelled not counted. Sketchfab results are external
++catalogue data, named as such. Export downloads scenes + image targets
++with provenance (capture blobs and publish links excluded; imported
++scenes return as drafts); import dedupes by record id and never
++overwrites.
++
++## 6. Held and unsurfaced
++
++Held for later PR/Home: lens manifest/Home/menu registration and the
++concept binary (app-own-files scope; no shared menu/top bar/Home/manifest
++touched, no new font). Named gaps: hero is schematic, not camera/3D
++(real viewport is SceneStudio in Models); tracking confirmation is not
++stored back from sessions; QR shown as payload URL, not a rendered QR
++image on the board; animation tracks compile but are not persisted onto
++the scene (model clips are), scalar keyframe values, linear easing only;
++image-target compile takes stated dimensions/counts, no pixel upload on
++the board; captures are taken on the studio canvas, board lists metadata
++and deletes; catalogue assets referenced, not vendored.
++
++## 7. Proof
++
++Pins-first: `server/tests/ar-magicwindow-honesty.test.js` (11 tests)
++failed on the old substrate, then passed with the build. Relevant server
++suite 51/51 across 11 suites (magic-window honesty, domain parity, scene
++persistence, publish-by-slug DB, image-target delete). Frontend component
++test `tests/ar-magicwindow.test.tsx` 3/3; ESLint 0 errors (2 accepted
++warnings: board load + inspector draft sync); full typecheck not claimed.
++Exact-final live walk 21/21 on the VM dev server, one fresh TEST account,
++populated end to end (draft gate, two placed objects, inspector/layers,
++behaviours + validation + audio, animation compile 4s/120 frames, image
++targets stated vs assumed, spatial geometry, real capture upload listed,
++publish link/QR/verify/plan, Docs transfer verified + deduped, archive
++aggregate, export content-verified, import deduped), fresh-load true-390
++new context every room overflow 0, desktop + mobile screenshots
++inspected, second polish (viewfinder markers/grid) then exact-final
++rewalk. Evidence: `~/workspace/ar-build/` (screenshots 00–09, concept,
++export download, CONCEPT-CRITIQUE.md, walk/test logs). Local held branch
++only — no push, PR, merge, or deploy.
++
++## 8. Product Standard classification
++
++Standalone-product bar: a visitor who never heard of Concord gets an AR
++authoring window — scenes grouped by real status, a placement viewfinder
++that never fakes a camera, behaviours/animation/anchors with stated-input
++calculators, and a publish flow that mints a real phone link only when
++confirmed — with the full studio editor one room away. Classification:
++**built and locally proven; Not ready** until a later push choice after
++Home/stack clears, Ramaj merges and deploys, and an independent live
++second walk passes on desktop plus fresh-load 390px.
+diff --git a/docs/lens-handoffs/ar-handoff.md b/docs/lens-handoffs/ar-handoff.md
+new file mode 100644
+index 0000000000..44e121c406
+--- /dev/null
++++ b/docs/lens-handoffs/ar-handoff.md
+@@ -0,0 +1,68 @@
++# Handoff — AR · Magic Window (`redesign/ar`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: AR
++- GitHub branch: `redesign/ar` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `13152f08631e6ecfbf53b2f99d710e14f5eedef6`
++- Base main: `8b5226fda446e90a476074b10e2d14b4ab735aab`
++- Approved look: `~/workspace/lens-redesign/ar/APPROVED-LOOK.md`
++- Concept picture: `concept-magicwindow.webp` in `~/workspace/lens-redesign/ar/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/ar-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/ar/page-client.tsx` (M)
++- `concord-frontend/components/ar/MagicWindowBoard.tsx` (A)
++- `concord-frontend/tests/ar-magicwindow.test.tsx` (A)
++- `docs/lens-dossiers/ar.md` (A)
++- `server/domains/ar.js` (M)
++- `server/tests/ar-magicwindow-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/ar-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## AR — Magic Window (Tier 3) DONE local
++- Branch `local/ar-held-20261224`, head `13152f08631e6ecfbf53b2f99d710e14f5eedef6`, base/main `8b5226fda446e90a476074b10e2d14b4ab735aab` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR/merge/deploy.
++- 6 files: `server/domains/ar.js` (+window-board aggregate one count basis, scene status draft/archived with published derived from latest publish record stale/expired, publish gates archived/empty refused no link minted, invalid status/non-finite transform/zero scale refused, image-target assumedInputs+basis, basis on behaviorValidate/animationTimeline/render plan, scene-to-docs dispatch dedupe, window-export/import), `server/tests/ar-magicwindow-honesty.test.js` (11 pins), `components/ar/MagicWindowBoard.tsx`, ar page-client thin shell (SceneStudio/AssetLibrary+Sketchfab/SpatialDiagnostics stay mounted in Models/Anchors rooms — no editor capability dropped; old header stat tiles/floating preview/DTU button replaced by board aggregate/next-step/export), `tests/ar-magicwindow.test.tsx` (3), dossier created. No shared menu/top/Home/manifest/hooks; no new font; money off.
++- Approved Magic Window Ramaj 2026-12-22 18:17 ET. Rooms Scenes · Models · Anchors · Behaviours · Animation · Publish once; dark glass, azure sole Publish scene (walk-verified rgb(47,123,255)), viewfinder corner brackets/floor grid/anchor rings/object markers at recorded transforms with coordinates, signature "An object anchors only when placement and tracking are confirmed — a draft floats until then". Concept inventions not reproduced: masthead/Saved-just-now/avatar, Live camera/Tracking good/1080p·60fps/drift 2mm (hero labelled schematic placement not a camera feed), Scene 04 dual status and +18-more count contradiction (groups/search denominators from records), QR+magicwindow.app while draft (no QR/link until confirmed publish on real origin), double-Z gizmo, green dots, meta honesty labelling, photoreal occlusion as fact.
++- Depth/honesty: status derived never stored-as-published; anchor state stays placement-recorded/tracking-unconfirmed even published (no session confirmation stored back); inspector record-placement, layers opacity/visibility saved to record; behaviours trigger→action toggles + static validation basis does-not-run; spatial audio stated radius/volume/clip reference; animation keyframe tracks compile duration/frames/overlaps from stated keyframes; image-target heuristic with assumed inputs named per target; spatial geometry from recorded positions + stated extent, not a room scan; publish arm/confirm anyone-with-link expiry, QR payload exact URL, stale/expired in words, publishBySlug verify; WebXR plan features from anchor/objects, plan-not-session basis, screen fallback named; captures real canvas blobs via existing macro, board metadata only; counts reconcile scenes=published+drafts+archived rail=footer; isolation pinned. Walk-caught fix: duplicate accessible name "Run spatial mapping" vs embedded diagnostics — board action renamed "Check scene geometry"; publish expiry server-derived; viewfinder second polish (rings/tiles/coords/grid) then exact-final rewalk.
++- Ecosystem: Docs counted transfer — populated spec sheet (objects/transforms, behaviours, anchor, publish state, tracking caveat, provenance+scene id) via existing dispatch, verified in receiving page blocks (10 blocks), deduped by title second send; Studio/Darkroom/Files link-only labelled; Sketchfab external catalogue named; export/import JSON verified (captures/publish links excluded by provenance, imported scenes draft).
++- Proof exact-final populated TEST walk **21/21** `window89839631`, errors=[] — empty honest rooms once/no invented scenes/tracking/links → draft aggregate publish gated empty → two objects placed recorded transforms, studio editor + asset library mounted → viewfinder markers/inspector 0.42/layers, sole azure → behaviours tap/proximity toggled off, validate graph valid static basis, audio source → animation 4s/120 frames/2 tracks/no overlaps, model clip named → image targets stated vs assumed named, spatial geometry 2 anchors → real capture upload listed metadata, draft no link → publish arm/confirm real local link+QR payload+expiry, verify resolves 2 objects, session plan required local-floor+plane-detection fallback screen-ar → Docs send + dedupe + receiving verified → archive aggregate 2=1+0+1 → export verified (2 scenes/2 targets/provenance) → import deduped → dashboard aggregate/viewfinder/published → fresh-load true-390 new context every room overflow 0, desktop+mobile screenshots inspected → zero page errors.
++- Tests: server **51/51**, 11 suites (magic-window honesty 11 pins, domain parity, scene persistence, publish-by-slug DB, image-target delete); frontend **3/3** new board suite; ESLint touched 0 errors/2 warnings (board load + inspector draft sync patterns); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; hero schematic not camera/3D (real viewport SceneStudio in Models); tracking confirmation not stored back from sessions; QR as payload URL not rendered QR image on board; animation tracks compile not persisted to scene, scalar values linear easing; image-target stated dimensions/counts no pixel upload on board; captures taken on studio canvas, board metadata/delete; catalogue assets referenced not vendored; Studio/Darkroom/Files link-only. Evidence `~/workspace/ar-build/` screenshots 00 side-by-side + 01–09 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk.log, pins-first/server/frontend/eslint logs. Not ready until push choice after Home/stack clears, Ramaj merge/deploy, independent live second walk desktop + fresh 390.
++- Count basis 50 builds incl Restaurant: **35 of 50 done, 15 remaining**. Next: **Observe**. Quality checkpoint 7 due after Observe, before Telecom.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `AR: Magic Window (held redesign, money off)`
++
++Body outline:
++- One app: AR redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/ar.js b/server/domains/ar.js
+index 5e6de0462f..cd7594c3ee 100644
+--- a/server/domains/ar.js
++++ b/server/domains/ar.js
+@@ -733,6 +733,7 @@ export default function registerArActions(registerLensAction) {
+       objectCount: drawList.length,
+       renderQuality: settings.renderQuality || "high",
+       estimatedDrawCalls: drawList.length + (drawList.some((d) => d.occlusion) ? 1 : 0),
++      basis: "A session plan, not a session: features derive from the scene anchor and objects. Camera, tracking quality, resolution, and frame rate exist only inside a live WebXR session on a supported device and are never claimed here.",
+     };
+   }
+ 
+@@ -798,6 +799,26 @@ export default function registerArActions(registerLensAction) {
+       const now = new Date().toISOString();
+       const existing = input.id ? scenes.get(input.id) : null;
+       const id = existing ? existing.id : rid("arscene");
++      if (input.status != null && !["draft", "archived"].includes(input.status)) {
++        return { ok: false, error: "invalid status — a scene is draft or archived; published is derived from a publish record" };
++      }
++      const sceneStatus = input.status || (existing && existing.status) || "draft";
++      // Transforms are placement claims: refuse non-finite values and zero
++      // scale instead of silently coercing them into a placed object.
++      for (const o of (Array.isArray(input.objects) ? input.objects : [])) {
++        for (const field of ["position", "rotation", "scale"]) {
++          const v = o && o[field];
++          if (v == null) continue;
++          for (const axis of ["x", "y", "z"]) {
++            if (v[axis] != null && !Number.isFinite(Number(v[axis]))) {
++              return { ok: false, error: `object "${(o && o.name) || "Object"}" has a non-numeric ${field}.${axis} — placement must be stated in numbers` };
++            }
++          }
++          if (field === "scale" && ["x", "y", "z"].some((axis) => v[axis] != null && Number(v[axis]) <= 0)) {
++            return { ok: false, error: `object "${(o && o.name) || "Object"}" has a zero or negative scale — scale must be above zero` };
++          }
++        }
++      }
+ 
+       const objects = Array.isArray(input.objects) ? input.objects : [];
+       const normObjects = objects.map((o) => ({
+@@ -853,6 +874,7 @@ export default function registerArActions(registerLensAction) {
+       const scene = {
+         id,
+         name: sceneName,
++        status: sceneStatus,
+         anchor: VALID_ANCHORS.includes(input.anchor) ? input.anchor : "plane",
+         objects: normObjects,
+         behaviors: normBehaviors,
+@@ -997,6 +1019,7 @@ export default function registerArActions(registerLensAction) {
+           actionCounts,
+           graph,
+           inertObjects,
++          basis: "Static check of the recorded trigger → action graph against the scene's objects. It does not run the scene, start the camera, or confirm tracking.",
+         },
+       };
+     } catch (e) {
+@@ -1018,7 +1041,7 @@ export default function registerArActions(registerLensAction) {
+       const p = params || {};
+       const tracks = Array.isArray(p.tracks) ? p.tracks : [];
+       if (tracks.length === 0) {
+-        return { ok: true, result: { duration: 0, tracks: [], frameCount: 0, message: "No animation tracks." } };
++        return { ok: true, result: { duration: 0, tracks: [], frameCount: 0, message: "No animation tracks.", basis: "Compiled only from the keyframes you stated; nothing is animated until a session plays it." } };
+       }
+       const fps = clampNum(p.fps, 1, 120, 30);
+       let duration = 0;
+@@ -1072,6 +1095,7 @@ export default function registerArActions(registerLensAction) {
+           overlaps,
+           hasOverlaps: overlaps.length > 0,
+           sampledTrack,
++          basis: "Duration, frames, and overlaps compile from the keyframes you stated at the stated fps; the sampled track holds the last stated keyframe value. Nothing is animated until a session plays it.",
+         },
+       };
+     } catch (e) {
+@@ -1117,8 +1141,16 @@ export default function registerArActions(registerLensAction) {
+       const physicalWidthCm = clampNum(p.physicalWidthCm, 1, 1000, 20);
+       const physicalHeightCm = Math.round((physicalWidthCm / aspect) * 100) / 100;
+ 
++      const assumedInputs = [];
++      if (p.featurePoints == null) assumedInputs.push("featurePoints");
++      if (p.contrastScore == null) assumedInputs.push("contrastScore");
++      if (p.physicalWidthCm == null) assumedInputs.push("physicalWidthCm");
+       const target = {
+         id: rid("imgt"),
++        assumedInputs,
++        basis: "Trackability is a heuristic from feature points, contrast, and aspect" +
++          (assumedInputs.length ? ` — ${assumedInputs.join(", ")} assumed, not stated` : " as stated") +
++          "; it is not measured tracking. Only a live session on the printed target confirms tracking.",
+         name: p.name,
+         width: w,
+         height: h,
+@@ -1175,6 +1207,12 @@ export default function registerArActions(registerLensAction) {
+       if (!p.sceneId) return { ok: false, error: "sceneId is required" };
+       const scene = sceneStore(ctx).get(p.sceneId);
+       if (!scene) return { ok: false, error: "scene not found" };
++      if (scene.status === "archived") {
++        return { ok: false, error: "scene is archived — unarchive it before publishing; no link was minted" };
++      }
++      if (!Array.isArray(scene.objects) || scene.objects.length === 0) {
++        return { ok: false, error: "scene has no objects — add an object to anchor before publishing; no link was minted" };
++      }
+ 
+       const slug = rid("p").slice(2);
+       const baseUrl = (typeof p.baseUrl === "string" && p.baseUrl) || "https://concord-os.org";
+@@ -1478,4 +1516,176 @@ export default function registerArActions(registerLensAction) {
+       return { ok: false, error: String(e && e.message || e) };
+     }
+   });
++  // ── Magic Window board / docs transfer / export-import ──────────────────
++  const WINDOW_BASIS =
++    "An object anchors only when placement and tracking are confirmed — a draft floats until then. " +
++    "Placement here is the recorded transform; no stored record confirms tracking, which happens only " +
++    "inside a live WebXR session. QR and share link exist only after publish is confirmed. " +
++    "Counts reconcile from stored records: scenes = published + drafts + archived.";
++
++  function latestPublishByScene(ctx) {
++    const byScene = new Map();
++    for (const rec of publishStore(ctx).values()) {
++      const prev = byScene.get(rec.sceneId);
++      if (!prev || rec.publishedAt > prev.publishedAt) byScene.set(rec.sceneId, rec);
++    }
++    return byScene;
++  }
++  function sceneView(scene, publish) {
++    const archived = scene.status === "archived";
++    const status = archived ? "archived" : publish ? "published" : "draft";
++    return {
++      ...scene,
++      status,
++      anchorState: "placement recorded — tracking not confirmed in any stored record",
++      publish: publish ? {
++        id: publish.id, slug: publish.slug, url: publish.url, qrPayload: publish.qrPayload,
++        publishedAt: publish.publishedAt, expiresAt: publish.expiresAt,
++        expired: Date.parse(publish.expiresAt) < Date.now(),
++        version: publish.version,
++        stale: publish.version !== scene.version,
++        requiresWebXR: publish.requiresWebXR, markerBased: publish.markerBased,
++      } : null,
++    };
++  }
++
++  /** window-board — one aggregate/count basis for the Magic Window. */
++  registerLensAction("ar", "window-board", (ctx) => {
++    try {
++      const publishes = latestPublishByScene(ctx);
++      const scenes = [...sceneStore(ctx).values()]
++        .sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
++        .map((sc) => sceneView(sc, publishes.get(sc.id) || null));
++      const targets = [...targetStore(ctx).values()]
++        .sort((a, b) => (b.compiledAt > a.compiledAt ? 1 : -1));
++      const captures = [...captureStore(ctx).values()]
++        .sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1))
++        .map(captureMeta);
++      const publishRecords = [...publishStore(ctx).values()]
++        .sort((a, b) => (b.publishedAt > a.publishedAt ? 1 : -1))
++        .map((rec) => ({ ...rec, expired: Date.parse(rec.expiresAt) < Date.now() }));
++      const counts = {
++        scenes: scenes.length,
++        published: scenes.filter((x) => x.status === "published").length,
++        drafts: scenes.filter((x) => x.status === "draft").length,
++        archived: scenes.filter((x) => x.status === "archived").length,
++        objects: scenes.reduce((n, x) => n + (x.objects || []).length, 0),
++        behaviors: scenes.reduce((n, x) => n + (x.behaviors || []).length, 0),
++        behaviorsEnabled: scenes.reduce((n, x) => n + (x.behaviors || []).filter((b) => b.enabled !== false).length, 0),
++        audioSources: scenes.reduce((n, x) => n + (x.audio || []).length, 0),
++        imageTargets: targets.length,
++        captures: captures.length,
++        publishes: publishRecords.length,
++      };
++      return { ok: true, result: { basis: WINDOW_BASIS, counts, scenes, imageTargets: targets, captures, publishes: publishRecords } };
++    } catch (e) {
++      return { ok: false, error: String(e && e.message || e) };
++    }
++  });
++
++  /**
++   * scene-to-docs — send a populated scene spec sheet to Docs via the
++   * existing dispatch. Dedupes by page title; provenance in the page body.
++   */
++  registerLensAction("ar", "scene-to-docs", async (ctx, artifact, params) => {
++    try {
++      const p = params || {};
++      const scene = p.sceneId ? sceneStore(ctx).get(p.sceneId) : null;
++      if (!scene) return { ok: false, error: "scene not found" };
++      const registry = globalThis.__concordLensActions;
++      const pageList = registry && registry.get("docs.page-list");
++      const pageCreate = registry && registry.get("docs.page-create");
++      const blockAdd = registry && registry.get("docs.block-add");
++      if (!pageList || !pageCreate || !blockAdd) {
++        return { ok: false, error: "Docs is unavailable in this runtime — nothing was sent" };
++      }
++      const title = `AR scene — ${scene.name}`;
++      const listed = await pageList(ctx, { id: null, data: {}, meta: {} }, {});
++      const existing = listed && listed.ok
++        ? (listed.result.pages || []).find((pg) => pg.title.toLowerCase() === title.toLowerCase())
++        : null;
++      if (existing) {
++        return { ok: true, result: { deduped: true, pageId: existing.id, title,
++          note: "Already in Docs — second send created nothing." } };
++      }
++      const created = await pageCreate(ctx, { id: null, data: {}, meta: {} }, { title, icon: "🪟" });
++      if (!created || !created.ok) {
++        return { ok: false, error: (created && created.error) || "Docs refused the page — nothing was sent" };
++      }
++      const pageId = created.result.page.id;
++      const publish = latestPublishByScene(ctx).get(scene.id) || null;
++      const lines = [
++        `Scene spec sent from AR Magic Window. Anchor: ${scene.anchor}. Status: ${scene.status === "archived" ? "archived" : publish ? "published" : "draft"} (scene version ${scene.version}).`,
++        "Placement is the recorded transform; tracking not confirmed in any stored record — it happens only inside a live WebXR session.",
++        `Objects (${(scene.objects || []).length}):`,
++        ...(scene.objects || []).map((o) =>
++          `- ${o.name} (${o.kind}${o.model ? `, ${o.model}` : ""}) at x ${o.position?.x ?? 0}, y ${o.position?.y ?? 0}, z ${o.position?.z ?? 0} m; opacity ${o.opacity ?? 1}${o.animation?.clip ? `; animation clip ${o.animation.clip}` : ""}`),
++        `Behaviours (${(scene.behaviors || []).length}):`,
++        ...(scene.behaviors || []).map((b) => {
++          const tgt = (scene.objects || []).find((o) => o.id === b.targetId);
++          return `- ${b.trigger} → ${b.action} on ${tgt ? tgt.name : "no target"} (${b.enabled === false ? "off" : "on"})`;
++        }),
++        publish
++          ? `Published link: ${publish.url} (published ${publish.publishedAt}, expires ${publish.expiresAt}${publish.version !== scene.version ? "; scene edited since publish — link serves the published version" : ""}).`
++          : "Not published — no share link or QR exists yet.",
++        `Provenance: AR scene id ${scene.id}, exported from the Magic Window board. Original stays in AR; this page is a spec snapshot.`,
++      ];
++      for (const text of lines) {
++        await blockAdd(ctx, { id: null, data: {}, meta: {} }, { pageId, type: "paragraph", text });
++      }
++      return { ok: true, result: { deduped: false, pageId, title,
++        note: "Scene spec sent to Docs with provenance." } };
++    } catch (e) {
++      return { ok: false, error: String(e && e.message || e) };
++    }
++  });
++
++  /** window-export — scenes + image targets JSON; captures/publishes excluded. */
++  registerLensAction("ar", "window-export", (ctx) => {
++    try {
++      const scenes = [...sceneStore(ctx).values()];
++      const imageTargets = [...targetStore(ctx).values()];
++      return { ok: true, result: {
++        kind: "concord-ar-magic-window", version: 1,
++        exportedAt: new Date().toISOString(),
++        provenance: "Scenes (objects, behaviours, audio, anchor, status) and compiled image targets from AR Magic Window. " +
++          "Capture blobs and publish links are not exported — captures stay in the gallery, and an imported scene is a draft until published again.",
++        records: { scenes, imageTargets },
++      } };
++    } catch (e) {
++      return { ok: false, error: String(e && e.message || e) };
++    }
++  });
++
++  /** window-import — dedupe by record id, never overwrite. */
++  registerLensAction("ar", "window-import", (ctx, artifact, params) => {
++    try {
++      const data = (params && params.data) || {};
++      if (data.kind !== "concord-ar-magic-window" || !data.records) {
++        return { ok: false, error: "not a concord-ar-magic-window export" };
++      }
++      const scenes = sceneStore(ctx);
++      const targets = targetStore(ctx);
++      let added = 0, deduped = 0;
++      const skipped = [];
++      for (const sc of (Array.isArray(data.records.scenes) ? data.records.scenes : [])) {
++        if (!sc || !sc.id || !sc.name || !Array.isArray(sc.objects)) { skipped.push("scene missing id/name/objects"); continue; }
++        if (scenes.get(sc.id)) { deduped++; continue; }
++        scenes.set(sc.id, { ...sc, status: sc.status === "archived" ? "archived" : "draft" });
++        added++;
++      }
++      for (const t of (Array.isArray(data.records.imageTargets) ? data.records.imageTargets : [])) {
++        if (!t || !t.id || !t.name) { skipped.push("image target missing id/name"); continue; }
++        if (targets.get(t.id)) { deduped++; continue; }
++        targets.set(t.id, t);
++        added++;
++      }
++      return { ok: true, result: { added, deduped, skipped: skipped.slice(0, 8),
++        note: added ? `Imported ${added} record(s); ${deduped} already present (deduped), nothing overwritten.`
++          : "Nothing added — every record id was already present (deduped), nothing overwritten." } };
++    } catch (e) {
++      return { ok: false, error: String(e && e.message || e) };
++    }
++  });
++
+ }
+diff --git a/server/tests/ar-magicwindow-honesty.test.js b/server/tests/ar-magicwindow-honesty.test.js
+new file mode 100644
+index 0000000000..ead33a1828
+--- /dev/null
++++ b/server/tests/ar-magicwindow-honesty.test.js
+@@ -0,0 +1,245 @@
++// Pins-first honesty for AR Magic Window.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerArActions from "../domains/ar.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
++function call(name, ctx, params = {}, data = {}) {
++  const fn = ACTIONS.get(`ar.${name}`);
++  if (!fn) throw new Error(`ar.${name} not registered`);
++  return fn(ctx, { id: null, data, meta: {} }, params);
++}
++before(() => { registerArActions(register); });
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.__concordLensActions = new Map();
++});
++const A = { actor: { userId: "user_a" }, userId: "user_a" };
++const B = { actor: { userId: "user_b" }, userId: "user_b" };
++
++function makeScene(ctx = A, extra = {}) {
++  const r = call("sceneSave", ctx, { scene: {
++    name: "TEST Living room", anchor: "plane",
++    objects: [
++      { id: "obj_chair", name: "TEST Chair", kind: "model", model: "chair.glb",
++        position: { x: 0.42, y: 0, z: -1.18 }, rotation: { x: 0, y: -32, z: 0 },
++        scale: { x: 1, y: 1, z: 1 }, opacity: 1, animation: { clip: "settle", autoplay: false } },
++      { id: "obj_robot", name: "TEST Robot", kind: "model", model: "robot.glb",
++        position: { x: -0.8, y: 0, z: -1.4 }, opacity: 0.9 },
++    ],
++    behaviors: [
++      { id: "bhv1", trigger: "tap", action: "play_animation", targetId: "obj_chair", enabled: true },
++      { id: "bhv2", trigger: "proximity", action: "play_audio", targetId: "obj_robot",
++        triggerParams: { radius: 2 }, enabled: false },
++    ],
++    audio: [{ id: "aud1", name: "TEST chime", clipUrl: "chime.mp3", radius: 3, volume: 0.5 }],
++    ...extra,
++  } });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  return r.result.scene;
++}
++
++describe("ar magic window honesty", () => {
++  it("empty board reconciles and invents no scenes, tracking, or links", () => {
++    const r = call("window-board", A);
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const b = r.result;
++    assert.equal(b.counts.scenes, 0);
++    assert.equal(b.counts.published + b.counts.drafts + b.counts.archived, 0);
++    assert.equal(b.counts.objects, 0);
++    assert.equal(b.scenes.length, 0);
++    assert.match(b.basis, /anchors only when placement and tracking are confirmed/);
++    assert.match(b.basis, /no stored record confirms tracking/);
++    assert.match(b.basis, /QR and share link exist only after publish/);
++  });
++
++  it("scene status derives from records: draft, published, stale, archived", () => {
++    const s1 = makeScene();
++    const s2 = makeScene(A, { name: "TEST Draft scene" });
++    const s3 = makeScene(A, { name: "TEST Old scene", status: "archived" });
++    let b = call("window-board", A).result;
++    assert.equal(b.counts.scenes, 3);
++    assert.equal(b.counts.drafts, 2);
++    assert.equal(b.counts.archived, 1);
++    assert.equal(b.counts.published, 0);
++    const pub = call("publishScene", A, { sceneId: s1.id, baseUrl: "http://127.0.0.1:3000" });
++    assert.equal(pub.ok, true, JSON.stringify(pub));
++    assert.match(pub.result.publish.url, /^http:\/\/127\.0\.0\.1:3000\/ar\/view\//);
++    b = call("window-board", A).result;
++    assert.equal(b.counts.published, 1);
++    assert.equal(b.counts.drafts, 1);
++    assert.equal(b.counts.archived, 1);
++    const view = b.scenes.find((s) => s.id === s1.id);
++    assert.equal(view.status, "published");
++    assert.equal(view.publish.stale, false);
++    assert.equal(view.anchorState, "placement recorded — tracking not confirmed in any stored record");
++    // Edit after publish -> stale, still published count, version moves.
++    const edited = call("sceneSave", A, { scene: { ...s1, name: "TEST Living room v2" } });
++    assert.equal(edited.ok, true);
++    b = call("window-board", A).result;
++    const stale = b.scenes.find((s) => s.id === s1.id);
++    assert.equal(stale.publish.stale, true);
++    assert.equal(stale.status, "published");
++    assert.ok(s2.id && s3.id);
++  });
++
++  it("publish gates: archived and empty scenes refused, nothing minted", () => {
++    const archived = makeScene(A, { status: "archived" });
++    const r1 = call("publishScene", A, { sceneId: archived.id });
++    assert.equal(r1.ok, false);
++    assert.match(r1.error, /archived/);
++    const empty = call("sceneSave", A, { scene: { name: "TEST Empty", objects: [] } }).result.scene;
++    const r2 = call("publishScene", A, { sceneId: empty.id });
++    assert.equal(r2.ok, false);
++    assert.match(r2.error, /no objects/);
++    const b = call("window-board", A).result;
++    assert.equal(b.counts.publishes, 0);
++    assert.equal(b.counts.published, 0);
++  });
++
++  it("invalid status and non-finite transforms refused, not silently coerced", () => {
++    const bad1 = call("sceneSave", A, { scene: { name: "TEST X", status: "live", objects: [] } });
++    assert.equal(bad1.ok, false);
++    assert.match(bad1.error, /status/);
++    const bad2 = call("sceneSave", A, { scene: { name: "TEST Y", objects: [
++      { id: "o1", name: "TEST Bad", position: { x: "near", y: 0, z: 0 } },
++    ] } });
++    assert.equal(bad2.ok, false);
++    assert.match(bad2.error, /TEST Bad|position/);
++    const bad3 = call("sceneSave", A, { scene: { name: "TEST Z", objects: [
++      { id: "o1", name: "TEST Zero", scale: { x: 0, y: 1, z: 1 } },
++    ] } });
++    assert.equal(bad3.ok, false);
++    assert.match(bad3.error, /scale/);
++  });
++
++  it("board counts objects/behaviors/audio/targets/captures from records", () => {
++    makeScene();
++    call("imageTargetCompile", A, { name: "TEST poster", width: 1200, height: 900,
++      physicalWidthCm: 30, featurePoints: 900, contrastScore: 0.8 });
++    const cap = call("captureUpload", A, {
++      dataUrl: "data:image/png;base64,iVBORw0KGgo=", mimeType: "image/png", label: "TEST shot",
++    });
++    assert.equal(cap.ok, true, JSON.stringify(cap));
++    const b = call("window-board", A).result;
++    assert.equal(b.counts.objects, 2);
++    assert.equal(b.counts.behaviors, 2);
++    assert.equal(b.counts.behaviorsEnabled, 1);
++    assert.equal(b.counts.audioSources, 1);
++    assert.equal(b.counts.imageTargets, 1);
++    assert.equal(b.counts.captures, 1);
++    assert.equal(b.captures[0].label, "TEST shot");
++    assert.equal(b.captures[0].dataUrl, undefined, "board never ships capture blobs");
++    assert.equal(b.scenes[0].objects.length, 2);
++    assert.equal(b.scenes[0].behaviors[1].enabled, false);
++  });
++
++  it("image target score names assumed inputs; stated inputs not flagged", () => {
++    const assumed = call("imageTargetCompile", A, { name: "TEST assumed", width: 1000, height: 1000 });
++    assert.equal(assumed.ok, true);
++    assert.ok(assumed.result.target.assumedInputs.includes("featurePoints"));
++    assert.ok(assumed.result.target.assumedInputs.includes("contrastScore"));
++    assert.match(assumed.result.target.basis, /heuristic/);
++    assert.match(assumed.result.target.basis, /not measured tracking/);
++    const stated = call("imageTargetCompile", A, { name: "TEST stated", width: 1000, height: 1000,
++      featurePoints: 500, contrastScore: 0.7, physicalWidthCm: 25 });
++    assert.deepEqual(stated.result.target.assumedInputs, []);
++  });
++
++  it("behavior validation and animation compile carry basis, counts reconcile", () => {
++    const scene = makeScene();
++    const v = call("behaviorValidate", A, { sceneId: scene.id });
++    assert.equal(v.ok, true);
++    assert.equal(v.result.behaviorCount, 2);
++    assert.equal(v.result.objectCount, 2);
++    assert.match(v.result.basis, /Static check/);
++    assert.match(v.result.basis, /does not run the scene/);
++    const t = call("animationTimeline", A, { fps: 30, tracks: [
++      { objectId: "obj_chair", property: "position", keyframes: [{ t: 0, value: 0 }, { t: 2, value: 1 }] },
++      { objectId: "obj_robot", property: "opacity", keyframes: [{ t: 0, value: 0.9 }, { t: 4, value: 1 }] },
++    ] });
++    assert.equal(t.ok, true);
++    assert.equal(t.result.duration, 4);
++    assert.equal(t.result.frameCount, 120);
++    assert.match(t.result.basis, /keyframes you stated/);
++  });
++
++  it("scene-to-docs transfers spec with provenance and dedupes by title", async () => {
++    const scene = makeScene();
++    const pages = [];
++    globalThis.__concordLensActions.set("docs.page-list", () => ({ ok: true, result: { pages, count: pages.length } }));
++    globalThis.__concordLensActions.set("docs.page-create", (ctx, _a, params) => {
++      if (pages.some((p) => p.title.toLowerCase() === params.title.toLowerCase())) {
++        return { ok: false, error: "already exists" };
++      }
++      const page = { id: "pg1", title: params.title, blocks: [] };
++      pages.push(page);
++      return { ok: true, result: { page } };
++    });
++    globalThis.__concordLensActions.set("docs.block-add", (ctx, _a, params) => {
++      const page = pages.find((p) => p.id === params.pageId);
++      page.blocks.push({ type: params.type, text: params.text });
++      return { ok: true, result: { blockCount: page.blocks.length } };
++    });
++    const r1 = await call("scene-to-docs", A, { sceneId: scene.id });
++    assert.equal(r1.ok, true, JSON.stringify(r1));
++    assert.equal(r1.result.deduped, false);
++    assert.equal(pages.length, 1);
++    const text = pages[0].blocks.map((b) => b.text).join("\n");
++    assert.match(text, /TEST Chair/);
++    assert.match(text, /tap → play_animation/);
++    assert.match(text, /AR Magic Window/);
++    assert.match(text, /tracking not confirmed/);
++    const r2 = await call("scene-to-docs", A, { sceneId: scene.id });
++    assert.equal(r2.ok, true);
++    assert.equal(r2.result.deduped, true);
++    assert.equal(pages.length, 1);
++  });
++
++  it("export/import dedupes scenes and targets, excludes captures and publishes", () => {
++    const scene = makeScene();
++    call("publishScene", A, { sceneId: scene.id, baseUrl: "http://127.0.0.1:3000" });
++    call("imageTargetCompile", A, { name: "TEST poster", width: 800, height: 600,
++      featurePoints: 400, contrastScore: 0.6 });
++    const exp = call("window-export", A);
++    assert.equal(exp.ok, true, JSON.stringify(exp));
++    assert.equal(exp.result.kind, "concord-ar-magic-window");
++    assert.equal(exp.result.records.scenes.length, 1);
++    assert.equal(exp.result.records.imageTargets.length, 1);
++    assert.match(exp.result.provenance, /Capture blobs and publish links are not exported/);
++    const imp1 = call("window-import", A, { data: exp.result });
++    assert.equal(imp1.ok, true, JSON.stringify(imp1));
++    assert.equal(imp1.result.added, 0);
++    assert.equal(imp1.result.deduped, 2);
++    const imp2 = call("window-import", B, { data: exp.result });
++    assert.equal(imp2.result.added, 2);
++    const bBoard = call("window-board", B).result;
++    assert.equal(bBoard.counts.scenes, 1);
++    assert.equal(bBoard.counts.published, 0, "imported scene is a draft; publish link not imported");
++    const wrong = call("window-import", A, { data: { kind: "nope", records: {} } });
++    assert.equal(wrong.ok, false);
++  });
++
++  it("isolation: another user sees none of it and cannot publish or export it", () => {
++    const scene = makeScene();
++    const b = call("window-board", B).result;
++    assert.equal(b.counts.scenes, 0);
++    assert.equal(call("publishScene", B, { sceneId: scene.id }).ok, false);
++    assert.equal(call("sceneGet", B, { sceneId: scene.id }).ok, false);
++    const exp = call("window-export", B).result;
++    assert.equal(exp.records.scenes.length, 0);
++  });
++
++  it("webxr plan names features from anchor/objects and screen fallback", () => {
++    const scene = makeScene();
++    const plan = call("webxrPreview", A, { sceneId: scene.id });
++    assert.equal(plan.ok, true);
++    assert.equal(plan.result.sessionMode, "immersive-ar");
++    assert.ok(plan.result.requiredFeatures.includes("plane-detection"));
++    assert.equal(plan.result.fallback, "screen-ar");
++    assert.equal(plan.result.objectCount, 2);
++    assert.match(plan.result.basis, /plan, not a session/);
++  });
++});

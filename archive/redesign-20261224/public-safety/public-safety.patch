@@ -1,0 +1,2330 @@
+diff --git a/concord-frontend/app/lenses/emergency-services/page.tsx b/concord-frontend/app/lenses/emergency-services/page.tsx
+index 6a6f2f4f77..b8871046a1 100644
+--- a/concord-frontend/app/lenses/emergency-services/page.tsx
++++ b/concord-frontend/app/lenses/emergency-services/page.tsx
+@@ -1,16 +1,35 @@
+ 'use client';
+ 
++/** Public Safety — The Dispatch Board. Calm coordination board from
++ * real incident/unit records; older Emergency Services panels stay
++ * unmounted, records preserved. Not an official emergency service —
++ * in an emergency call 911; dispatch here sends no page or radio call. */
++import { useState } from 'react';
+ import { LensShell } from '@/components/lens/LensShell';
+-import { DepthBadge } from '@/components/lens/DepthBadge';
+-import { EmergencyWorkspace } from '@/components/emergency-services/EmergencyWorkspace';
++import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
++import DispatchBoard, { ROOMS, type Room } from '@/components/emergency-services/DispatchBoard';
++import { useLensCommand } from '@/hooks/useLensCommand';
++import { useLensNav } from '@/hooks/useLensNav';
+ 
+-export default function EmergencyServicesLensPage() {
++const KEY: Record<Room, string> = {
++  board: 'b', incidents: 'i', units: 'u', triage: 't',
++  timeline: 'l', readiness: 'r', quakes: 'q',
++};
+ 
++export default function EmergencyServicesLensPage() {
++  useLensNav('emergency-services');
++  const [room, setRoom] = useState<Room>('board');
++  useLensCommand(
++    ROOMS.map(([id, description]) => ({
++      id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const,
++      action: () => setRoom(id),
++    })),
++    { lensId: 'emergency-services' },
++  );
+   return (
+     <LensShell lensId="emergency-services" asMain={false}>
+-
+-      <DepthBadge lensId="emergency-services" size="sm" className="ml-2" />
+-      <EmergencyWorkspace />
++      <DispatchBoard room={room} onRoomChange={setRoom} />
++      <CrossLensRecentsPanel lensId="emergency-services" hideWhenEmpty />
+     </LensShell>
+   );
+ }
+diff --git a/concord-frontend/components/emergency-services/DispatchBoard.tsx b/concord-frontend/components/emergency-services/DispatchBoard.tsx
+new file mode 100644
+index 0000000000..a489ce64eb
+--- /dev/null
++++ b/concord-frontend/components/emergency-services/DispatchBoard.tsx
+@@ -0,0 +1,1186 @@
++'use client';
++
++/**
++ * Public Safety — The Dispatch Board.
++ * Calm light CAD-style coordination board. Incidents/units are records
++ * in the selected scope (personal or one agency); positions are
++ * operator-entered — a unit marker moves only when its position record
++ * is updated, and status words change only on confirmed transitions
++ * through the server lifecycle. Nearest-unit is a recommendation
++ * (kind-fit first, straight-line distance, ETA estimate at 50 km/h);
++ * dispatching records an assignment in Concord and sends no page,
++ * radio call, or 911-console message. Not an official emergency
++ * service — in an emergency call 911.
++ */
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import {
++  Activity, CalendarPlus, Download, MapPin, Plus, Radio, Search,
++  ShieldAlert, Siren, Trash2, Upload, Users, Waves,
++} from 'lucide-react';
++import Link from 'next/link';
++import { lensRun } from '@/lib/api/client';
++
++export const ROOMS = [
++  ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
++  ['triage', 'Triage'], ['timeline', 'Timeline'], ['readiness', 'Readiness'],
++  ['quakes', 'Quakes'],
++] as const;
++export type Room = (typeof ROOMS)[number][0];
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++type Rec = Record<string, any>;
++interface Board {
++  scope: string; orgId: string | null; tier: string | null;
++  basis: string; safety: string; counts: Rec;
++  incidents: Rec[]; units: Rec[]; queue: Rec[]; queueRule: string;
++  readiness: Rec; alerts: Rec[]; recentEvents: Rec[];
++}
++
++const BLUE = '#1d5fd6';
++const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none';
++const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50';
++const cardCls = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,40,80,0.06)]';
++
++const KIND_LABEL: Record<string, string> = {
++  ambulance: 'Ambulance (EMS)', fire_engine: 'Fire engine', ladder: 'Ladder',
++  patrol: 'Patrol', rescue: 'Rescue', command: 'Command', hazmat: 'Hazmat',
++};
++const KIND_GROUP: Record<string, string> = {
++  ambulance: 'EMS', fire_engine: 'Fire', ladder: 'Fire', patrol: 'Patrol',
++  rescue: 'Support', command: 'Support', hazmat: 'Support',
++};
++const STATUS_NEXT_LABEL: Record<string, string> = {
++  dispatched: 'Mark dispatched', en_route: 'Confirm en route', on_scene: 'Confirm on scene',
++  transporting: 'Confirm transporting', clear: 'Confirm clear', available: 'Stand down to available',
++  out_of_service: 'Mark out of service',
++};
++
++function cleanError(raw: unknown): string {
++  const s = String(raw || 'Something went wrong — nothing was recorded.');
++  const friendly: Record<string, string> = {
++    incident_has_active_unit: 'This incident still has an active unit — clear or stand the unit down before deleting the incident.',
++    unit_is_assigned: 'This unit is committed to an incident — clear it before deleting the roster record.',
++    org_not_found: 'That agency was not found.',
++    not_a_member: 'You are not a member of that agency, so its board is not shown.',
++    insufficient_role: 'Your agency role is read-only for this action (trainee seat).',
++    agency_not_open: 'That agency is not open to join — its chief must open the listing first.',
++    target_agency_not_accepting_mutual_aid: 'That agency has not consented to receive mutual-aid shares.',
++    already_shared: 'That incident is already shared with that agency.',
++    cannot_share_with_own_agency: 'An agency cannot share an incident with itself.',
++    leader_cannot_leave: 'The agency chief cannot leave — delete the agency or hand over leadership through Concord organizations first.',
++  };
++  if (friendly[s]) return friendly[s];
++  if (/[A-Z_]{3,}(_KEY|_SECRET|_TOKEN)\b|https?:\/\//i.test(s)) return 'That source is unavailable right now — no data was loaded.';
++  return s.slice(0, 300);
++}
++function fmtWhen(v: unknown): string {
++  if (!v) return '—';
++  const d = new Date(String(v));
++  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
++}
++function distWords(km: unknown): string {
++  const n = Number(km);
++  return Number.isFinite(n) ? `${n} km (${(n * 0.621371).toFixed(1)} mi)` : 'distance unknown';
++}
++function ageWords(v: unknown): string {
++  if (!v) return '';
++  const mins = Math.round((Date.now() - new Date(String(v)).getTime()) / 60000);
++  if (!Number.isFinite(mins)) return '';
++  if (mins < 90) return `${Math.max(0, mins)} min old`;
++  const hrs = Math.round(mins / 60);
++  return hrs < 48 ? `${hrs} h old` : `${Math.round(hrs / 24)} days old`;
++}
++async function externalRun(action: string, input: Rec) {
++  try {
++    return await lensRun({ domain: 'emergency-services', action, input, inlineError: true, signal: AbortSignal.timeout(25000) });
++  } catch {
++    return { data: { ok: false, result: null, error: 'source timed out' } };
++  }
++}
++function Lbl({ label, children }: { label: string; children: ReactNode }) {
++  return (
++    <label className="block min-w-0">
++      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
++      {children}
++    </label>
++  );
++}
++function Section({ title, sub, children, action }: { title: string; sub?: string; children: ReactNode; action?: ReactNode }) {
++  return (
++    <section className={cardCls} aria-label={title}>
++      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
++        <div className="min-w-0">
++          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
++          {sub ? <p className="mt-0.5 text-sm text-slate-500">{sub}</p> : null}
++        </div>
++        {action}
++      </div>
++      {children}
++    </section>
++  );
++}
++function Empty({ children }: { children: ReactNode }) {
++  return <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-600">{children}</p>;
++}
++function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
++  const [armed, setArmed] = useState(false);
++  if (!armed) {
++    return (
++      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-700 hover:bg-red-50" onClick={() => setArmed(true)}>
++        <Trash2 className="h-4 w-4" aria-hidden /> Delete
++      </button>
++    );
++  }
++  return (
++    <span className="inline-flex flex-wrap items-center gap-2">
++      <span className="text-sm text-red-800">{consequence}</span>
++      <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white" onClick={onConfirm}>Confirm delete</button>
++      <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
++    </span>
++  );
++}
++
++/** Schematic board map: positioned records only, recommendation dashed. */
++function BoardMap({ board, selected, nearest, onSelect }: {
++  board: Board; selected: Rec | null; nearest: Rec | null; onSelect: (id: string) => void;
++}) {
++  const incPins = board.incidents.filter((i) => i.hasPosition && i.status !== 'resolved' && i.status !== 'cancelled');
++  const unitPins = board.units.filter((u) => u.hasPosition);
++  const W = 720; const H = 360; const PAD = 54;
++  const pts = [...incPins, ...unitPins];
++  let bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null = null;
++  if (pts.length) {
++    const lats = pts.map((p) => Number(p.lat)); const lngs = pts.map((p) => Number(p.lng));
++    const latPad = Math.max(0.008, (Math.max(...lats) - Math.min(...lats)) * 0.25);
++    const lngPad = Math.max(0.012, (Math.max(...lngs) - Math.min(...lngs)) * 0.25);
++    bounds = { minLat: Math.min(...lats) - latPad, maxLat: Math.max(...lats) + latPad, minLng: Math.min(...lngs) - lngPad, maxLng: Math.max(...lngs) + lngPad };
++  }
++  const x = (lng: number) => bounds ? PAD + ((lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * (W - PAD * 2) : 0;
++  const y = (lat: number) => bounds ? H - PAD - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * (H - PAD * 2) : 0;
++  const recUnit = nearest?.recommended ? unitPins.find((u) => u.id === nearest.recommended.id) : null;
++  return (
++    <figure className="min-w-0 overflow-hidden rounded-xl border border-slate-300 bg-[#eef3f8]" aria-label="Dispatch board map">
++      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img"
++        aria-label={pts.length ? `Schematic map with ${incPins.length} positioned open incidents and ${unitPins.length} positioned units` : 'Schematic map with no positioned records'}>
++        <defs>
++          <pattern id="db-grid" width="36" height="36" patternUnits="userSpaceOnUse">
++            <path d="M36 0H0V36" fill="none" stroke="#d7e2ee" strokeWidth="1" />
++          </pattern>
++        </defs>
++        <rect width={W} height={H} fill="#eef3f8" />
++        <rect width={W} height={H} fill="url(#db-grid)" />
++        {bounds ? [0, 0.25, 0.5, 0.75, 1].map((t) => {
++          const lat = bounds!.minLat + t * (bounds!.maxLat - bounds!.minLat);
++          const lng = bounds!.minLng + t * (bounds!.maxLng - bounds!.minLng);
++          return (
++            <g key={t} fontSize="11" fill="#64748b">
++              <line x1={PAD} x2={W - PAD} y1={y(lat)} y2={y(lat)} stroke="#c3d2e4" strokeDasharray="3 5" />
++              <line x1={x(lng)} x2={x(lng)} y1={PAD} y2={H - PAD} stroke="#c3d2e4" strokeDasharray="3 5" />
++              <text x={8} y={y(lat) + 4}>{lat.toFixed(3)}°</text>
++              <text x={x(lng) - 20} y={H - 14}>{lng.toFixed(3)}°</text>
++            </g>
++          );
++        }) : null}
++        {selected?.hasPosition && recUnit ? (
++          <g>
++            <line x1={x(Number(recUnit.lng))} y1={y(Number(recUnit.lat))} x2={x(Number(selected.lng))} y2={y(Number(selected.lat))}
++              stroke={BLUE} strokeWidth="2.5" strokeDasharray="7 6" strokeLinecap="round" />
++            <text x={Math.max(150, (x(Number(recUnit.lng)) + x(Number(selected.lng))) / 2 - 14)} y={(y(Number(recUnit.lat)) + y(Number(selected.lat))) / 2 + 2}
++              textAnchor="end" fontSize="12" fontWeight="600" fill={BLUE} stroke="#eef3f8" strokeWidth="4" paintOrder="stroke">
++              <tspan x={Math.max(150, (x(Number(recUnit.lng)) + x(Number(selected.lng))) / 2 - 14)} dy="0">Recommended</tspan>
++              <tspan x={Math.max(150, (x(Number(recUnit.lng)) + x(Number(selected.lng))) / 2 - 14)} dy="15">estimate {distWords(nearest.recommended.distanceKm)} · ~{nearest.recommended.etaMinutes} min</tspan>
++            </text>
++          </g>
++        ) : null}
++        {unitPins.map((u) => (
++          <g key={u.id}>
++            <rect x={x(Number(u.lng)) - 13} y={y(Number(u.lat)) - 11} width="26" height="22" rx="6"
++              fill={u.status === 'available' ? '#ffffff' : '#dbeafe'} stroke={BLUE} strokeWidth="1.6" />
++            <text x={x(Number(u.lng))} y={y(Number(u.lat)) + 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#1e3a5f">
++              {KIND_GROUP[u.kind] === 'EMS' ? 'EMS' : KIND_GROUP[u.kind] === 'Fire' ? 'FIR' : KIND_GROUP[u.kind] === 'Patrol' ? 'PAT' : 'SUP'}
++            </text>
++            <text x={x(Number(u.lng)) > W - 190 ? x(Number(u.lng)) - 17 : x(Number(u.lng)) + 17} y={y(Number(u.lat)) - 2} textAnchor={x(Number(u.lng)) > W - 190 ? 'end' : 'start'} fontSize="12" fontWeight="600" fill="#1e3a5f" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{u.name}</text>
++            <text x={x(Number(u.lng)) > W - 190 ? x(Number(u.lng)) - 17 : x(Number(u.lng)) + 17} y={y(Number(u.lat)) + 12} textAnchor={x(Number(u.lng)) > W - 190 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{u.statusWords}</text>
++          </g>
++        ))}
++        {incPins.map((i) => (
++          <g key={i.id} style={{ cursor: 'pointer' }} onClick={() => onSelect(i.id)}>
++            <circle cx={x(Number(i.lng))} cy={y(Number(i.lat))} r={selected?.id === i.id ? 15 : 12}
++              fill={i.priority <= 2 ? '#fee2e2' : i.priority === 3 ? '#fef3c7' : '#e2e8f0'}
++              stroke={selected?.id === i.id ? BLUE : '#475569'} strokeWidth={selected?.id === i.id ? 2.6 : 1.6} />
++            <text x={x(Number(i.lng))} y={y(Number(i.lat)) + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">P{i.priority}</text>
++            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) - 2} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="12" fontWeight="600" fill="#1e293b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.summary.slice(0, 34)}</text>
++            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) + 12} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.statusWords} · waiting {i.ageMinutes} min</text>
++            <title>{`Select incident ${i.summary}`}</title>
++          </g>
++        ))}
++        {!pts.length ? (
++          <g textAnchor="middle">
++            <text x={W / 2} y={H / 2 - 12} fontSize="19" fontWeight="600" fill="#33506e">No positioned records on this board</text>
++            <text x={W / 2} y={H / 2 + 16} fontSize="13" fill="#64748b">
++              Incidents and units appear here only when a position is recorded for them — nothing is placed by guess.
++            </text>
++          </g>
++        ) : null}
++        <g fontSize="11" fill="#33506e">
++          <rect x={14} y={14} width="286" height="64" rx="8" fill="#ffffff" stroke="#c3d2e4" />
++          <line x1={26} x2={62} y1={36} y2={36} stroke={BLUE} strokeWidth="2.5" strokeDasharray="7 6" />
++          <text x={70} y={40}>Recommended route (estimate, not dispatched)</text>
++          <circle cx={44} cy={60} r="8" fill="#fee2e2" stroke="#475569" />
++          <text x={70} y={64}>Incident pin at recorded position</text>
++        </g>
++        <text x={W - 14} y={28} textAnchor="end" fontSize="11" fill="#64748b">SCHEMATIC — recorded positions only, no live GPS</text>
++      </svg>
++      <figcaption className="border-t border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
++        A unit moves only when its status is confirmed — nothing moves on a guess.
++        {' '}{board.counts.positionedIncidents} of {board.counts.openIncidents} open incidents and {board.counts.positionedUnits} of {board.counts.units} units have recorded positions
++        {board.counts.unpositionedOpenIncidents + board.counts.unpositionedUnits > 0
++          ? `; ${board.counts.unpositionedOpenIncidents} open incident(s) and ${board.counts.unpositionedUnits} unit(s) are unpositioned and listed, not pinned.`
++          : '.'}
++      </figcaption>
++    </figure>
++  );
++}
++
++export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) => void }) {
++  const [board, setBoard] = useState<Board | null>(null);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [orgId, setOrgId] = useState<string | null>(null);
++  const [agencies, setAgencies] = useState<Rec[]>([]);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [nearest, setNearest] = useState<Rec | null>(null);
++  const [confirmDispatch, setConfirmDispatch] = useState(false);
++  const [queueSearch, setQueueSearch] = useState('');
++  const [showAllQueue, setShowAllQueue] = useState(false);
++  const importRef = useRef<HTMLInputElement>(null);
++
++  const [incForm, setIncForm] = useState({ summary: '', kind: 'medical', priority: '2', location: '', lat: '', lng: '' });
++  const [unitForm, setUnitForm] = useState({ name: '', kind: 'ambulance', station: '', lat: '', lng: '' });
++  const [posForm, setPosForm] = useState<Record<string, { lat: string; lng: string }>>({});
++  const [manualUnit, setManualUnit] = useState('');
++  const [followUpAt, setFollowUpAt] = useState('');
++  const [triageForm, setTriageForm] = useState({ severity: '', breathing: 'yes', conscious: 'yes', pulse: '' });
++  const [triageResult, setTriageResult] = useState<Rec | null>(null);
++  const [agencyForm, setAgencyForm] = useState({ name: '', visibility: 'private', joinOrgId: '', targetOrgId: '', shareNote: '' });
++  const [mutualAid, setMutualAid] = useState<Rec | null>(null);
++  const [commitUnitId, setCommitUnitId] = useState('');
++  const [quakes, setQuakes] = useState<Rec | string | null>(null);
++  const [feedResult, setFeedResult] = useState<string | null>(null);
++  const [timeline, setTimeline] = useState<Rec | null>(null);
++  const [editForm, setEditForm] = useState<Record<string, { name: string; kind: string; station: string }>>({});
++  const [browseAgencies, setBrowseAgencies] = useState<Rec[] | null>(null);
++  const [members, setMembers] = useState<Rec[] | null>(null);
++  const [roleForm, setRoleForm] = useState<Record<string, string>>({});
++
++  const scoped = useCallback((input: Rec = {}) => (orgId ? { ...input, orgId } : input), [orgId]);
++
++  const load = useCallback(async () => {
++    const r = await lensRun({ domain: 'emergency-services', action: 'dispatch-board', input: orgId ? { orgId } : {}, inlineError: true });
++    if (r.data?.ok && r.data.result) { setBoard(r.data.result as Board); setLoadError(null); }
++    else setLoadError(cleanError(r.data?.error));
++    const a = await lensRun({ domain: 'emergency-services', action: 'agency-mine', input: {}, inlineError: true });
++    if (a.data?.ok) setAgencies(a.data.result?.organizations || []);
++  }, [orgId]);
++  useEffect(() => { void load(); }, [load]);
++
++  const run = useCallback(async (action: string, input: Rec, successNote?: string, useScope = true) => {
++    setBusy(true);
++    try {
++      const r = await lensRun({ domain: 'emergency-services', action, input: useScope ? scoped(input) : input, inlineError: true });
++      if (!r.data?.ok) { setNotice(cleanError(r.data?.error || r.data?.message)); return null; }
++      if (successNote) setNotice(successNote);
++      else if (r.data.result?.note) setNotice(String(r.data.result.note));
++      await load();
++      return (r.data.result ?? {}) as Rec;
++    } finally { setBusy(false); }
++  }, [load, scoped]);
++
++  const selected = useMemo(
++    () => board?.incidents.find((i) => i.id === selectedId)
++      || board?.incidents.find((i) => i.id === board.queue[0]?.id)
++      || board?.incidents[0] || null,
++    [board, selectedId],
++  );
++
++  useEffect(() => {
++    setConfirmDispatch(false);
++    if (!selected) { setNearest(null); return; }
++    let live = true;
++    void lensRun({ domain: 'emergency-services', action: 'nearest-unit', input: scoped({ incidentId: selected.id }), inlineError: true })
++      .then((r) => { if (live) setNearest(r.data?.ok ? r.data.result : null); });
++    return () => { live = false; };
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [selected?.id, board?.counts.units, board?.counts.openIncidents, orgId]);
++
++  useEffect(() => {
++    if (room !== 'timeline' || !selected) { setTimeline(null); return; }
++    let live = true;
++    void lensRun({ domain: 'emergency-services', action: 'incident-timeline', input: scoped({ incidentId: selected.id }), inlineError: true })
++      .then((r) => { if (live) setTimeline(r.data?.ok ? r.data.result : { events: [], eventCount: 0, durationMinutes: null, error: cleanError(r.data?.error) }); });
++    return () => { live = false; };
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [room, selected?.id, board?.counts.events, orgId]);
++
++  if (!board) {
++    return (
++      <div className="min-w-0 bg-[#e8eef5] p-4 sm:p-6">
++        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700" role="status">
++          {loadError ? `Dispatch board could not load: ${loadError}` : 'Loading the dispatch board…'}
++        </p>
++      </div>
++    );
++  }
++  const c = board.counts;
++  const unitName = (id: string | null) => board.units.find((u) => u.id === id)?.name || null;
++  const filteredQueue = queueSearch.trim()
++    ? board.queue.filter((q) => `${q.summary} ${q.kind} ${q.priorityLabel} ${q.band}`.toLowerCase().includes(queueSearch.trim().toLowerCase()))
++    : board.queue;
++  const queueShown = showAllQueue ? filteredQueue : filteredQueue.slice(0, 6);
++  const rec = nearest?.recommended || null;
++  const canDispatchNearest = Boolean(selected && rec && selected.status !== 'resolved' && selected.status !== 'cancelled' && !selected.assignedUnitId);
++
++  async function createIncident() {
++    const res = await run('incident-create-geo', {
++      summary: incForm.summary, kind: incForm.kind, priority: Number(incForm.priority),
++      location: incForm.location,
++      lat: incForm.lat.trim() === '' ? undefined : Number(incForm.lat),
++      lng: incForm.lng.trim() === '' ? undefined : Number(incForm.lng),
++    });
++    if (res?.incident) {
++      setSelectedId(res.incident.id);
++      setNotice(`Incident recorded: ${res.incident.summary} (${res.incident.kind}, P${res.incident.priority}). ${res.incident.lat == null ? 'No position recorded — it is listed in triage but not pinned, and nearest-unit will not guess.' : 'Pinned at its recorded position.'} This records coordination only; it does not alert any real service.`);
++      setIncForm({ summary: '', kind: 'medical', priority: '2', location: '', lat: '', lng: '' });
++    }
++  }
++  async function createUnit() {
++    const res = await run('unit-add', { name: unitForm.name, kind: unitForm.kind, station: unitForm.station });
++    if (res?.unit) {
++      if (unitForm.lat.trim() !== '' && unitForm.lng.trim() !== '') {
++        await run('unit-position', { id: res.unit.id, lat: Number(unitForm.lat), lng: Number(unitForm.lng) });
++      }
++      setNotice(`Unit ${res.unit.name} (${KIND_LABEL[res.unit.kind]}) on the roster as Available.${unitForm.lat ? ' Position recorded as entered — not live GPS.' : ' No position recorded — it will not pin or rank for nearest until one is entered.'}`);
++      setUnitForm({ name: '', kind: 'ambulance', station: '', lat: '', lng: '' });
++    }
++  }
++  async function dispatch(unitId: string, unitLabel: string) {
++    if (!selected) return;
++    const res = await run('dispatch-unit', { incidentId: selected.id, unitId });
++    if (res?.unit) {
++      setConfirmDispatch(false);
++      setNotice(`Dispatch recorded: ${unitLabel} assigned to “${selected.summary}”${res.distanceKm != null ? ` (${distWords(res.distanceKm)} straight-line from recorded positions)` : ' (distance unknown — a position is unrecorded)'}. Status is Dispatched (record confirmed). No page, radio call, or 911 message was sent — confirm with the crew through your real channel.`);
++    }
++  }
++  async function exportBoard() {
++    const r = await lensRun({ domain: 'emergency-services', action: 'dispatch-export', input: scoped({}), inlineError: true });
++    if (!r.data?.ok || !r.data.result?.export) { setNotice(cleanError(r.data?.error)); return; }
++    const blob = new Blob([JSON.stringify(r.data.result.export, null, 2)], { type: 'application/json' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url; a.download = 'public-safety-dispatch-export.json'; a.click();
++    URL.revokeObjectURL(url);
++    setNotice('Export downloaded — incident/unit/event records in this scope, positions labelled operator-entered. Importing back dedupes by record id.');
++  }
++  async function importFile(file: File) {
++    try {
++      const parsed = JSON.parse(await file.text());
++      await run('dispatch-import', { export: parsed });
++    } catch { setNotice('That file is not a readable Dispatch Board export — nothing was imported.'); }
++  }
++
++  const incidentCard = (i: Rec) => (
++    <li key={i.id} className={`rounded-lg border p-3 ${selected?.id === i.id ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
++      <button type="button" className="min-h-11 w-full text-left" aria-label={`Select incident ${i.summary}`} onClick={() => setSelectedId(i.id)}>
++        <span className="font-semibold">{i.summary}</span>
++        <span className="ml-2 text-sm text-slate-600">{i.priorityLabel} · {i.band} · {i.kind}</span>
++        <span className="block text-sm text-slate-600">
++          {i.statusWords} · waiting {i.ageMinutes} min
++          {i.assignedUnitId ? ` · unit ${unitName(i.assignedUnitId) || 'record removed'}` : ' · unassigned'}
++          {i.hasPosition ? ` · pinned ${Number(i.lat).toFixed(3)}, ${Number(i.lng).toFixed(3)}` : ' · no position recorded'}
++        </span>
++        {i.location ? <span className="block text-sm text-slate-600">Location as recorded: {i.location}</span> : null}
++      </button>
++      <div className="mt-1 flex flex-wrap items-center gap-1">
++        <button type="button" className={btnCls} onClick={() => { setSelectedId(i.id); onRoomChange('timeline'); }}>Timeline</button>
++        {i.status !== 'resolved' && i.status !== 'cancelled' ? (
++          <button type="button" className={btnCls} disabled={busy} aria-label={`Cancel incident ${i.summary}`}
++            onClick={() => void run('incident-status', { id: i.id, status: 'cancelled' }, `Incident “${i.summary}” cancelled on the board record. Any assigned unit keeps its own status until confirmed clear or stood down.`)}>Cancel incident</button>
++        ) : null}
++        <ArmDelete label={`Delete incident ${i.summary}`} consequence="Delete this incident record? The server refuses while a unit is active on it; timeline events naming it remain in the log."
++          onConfirm={() => void run('incident-delete', { id: i.id }, `Incident “${i.summary}” deleted.`)} />
++      </div>
++    </li>
++  );
++
++  return (
++    <div className="min-w-0 overflow-x-clip bg-[#e8eef5] text-slate-900">
++      <div className="mx-auto min-w-0 max-w-[1500px] px-3 py-4 sm:px-5">
++        <nav aria-label="Public Safety rooms" className="mb-3 flex flex-wrap gap-1.5">
++          {ROOMS.map(([id, label]) => (
++            <button key={id} type="button" aria-pressed={room === id} onClick={() => onRoomChange(id)}
++              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${room === id ? 'bg-[#173a5e] text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
++              {label}
++            </button>
++          ))}
++          <span className="ml-auto flex items-center gap-2">
++            <label className="text-sm text-slate-600" htmlFor="ps-scope">Board scope</label>
++            <select id="ps-scope" aria-label="Board scope" className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
++              value={orgId || ''} onChange={(e) => { setOrgId(e.target.value || null); setSelectedId(null); setMutualAid(null); setMembers(null); }}>
++              <option value="">Personal board</option>
++              {agencies.map((a) => <option key={a.id} value={a.id}>{a.name} (agency)</option>)}
++            </select>
++          </span>
++        </nav>
++
++        <p className="mb-3 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-950" role="note">
++          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
++          <span>Planning and coordination board — not an official emergency service. In an emergency call 911. Dispatching here records an assignment in Concord; it sends no page, radio call, or 911-console message.</span>
++        </p>
++        {notice ? <p className="mb-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" role="status">{notice}</p> : null}
++        {board.alerts.length ? (
++          <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert">
++            <Siren className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
++            <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${a.ageMinutes} min${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
++          </p>
++        ) : null}
++
++        {room === 'board' ? (
++          <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
++            <Section title="Triage queue" sub={`${c.openIncidents} open = ${c.bands.High} High + ${c.bands.Medium} Medium + ${c.bands.Low} Low · ${c.unassignedOpen} unassigned`}>
++              <div className="relative mb-2">
++                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" aria-hidden />
++                <input aria-label="Search triage queue" className={`${inputCls} pl-9`} placeholder="Search queue (medical, High…)" value={queueSearch} onChange={(e) => setQueueSearch(e.target.value)} />
++              </div>
++              {queueShown.length ? (
++                <ol className="space-y-2">
++                  {queueShown.map((q, idx) => (
++                    <li key={q.id}>
++                      <button type="button" aria-label={`Select queued incident ${q.summary}`} onClick={() => setSelectedId(q.id)}
++                        className={`min-h-11 w-full rounded-lg border p-3 text-left ${selected?.id === q.id ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
++                        <span className="font-semibold">#{idx + 1} {q.summary}</span>
++                        <span className="block text-sm text-slate-600">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · score {q.dispatchScore}</span>
++                        <span className="block text-sm text-slate-600">{q.statusWords}{q.waitingUnassigned ? ' · unassigned' : ` · unit ${unitName(q.assignedUnitId) || 'assigned'}`}{q.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned > 5 min)' : ''}</span>
++                      </button>
++                    </li>
++                  ))}
++                </ol>
++              ) : <Empty>{board.queue.length ? 'No queued incidents match that search.' : 'Queue is empty — no open incidents on this board. That says nothing about the real world; record an incident in the Incidents room.'}</Empty>}
++              {filteredQueue.length > queueShown.length ? (
++                <button type="button" className={`${btnCls} mt-2 w-full`} onClick={() => setShowAllQueue(true)}>
++                  +{filteredQueue.length - queueShown.length} more — show all, or search to narrow
++                </button>
++              ) : null}
++              <p className="mt-2 text-xs text-slate-500">{board.queueRule}</p>
++            </Section>
++
++            <div className="min-w-0 space-y-4">
++              <BoardMap board={board} selected={selected} nearest={nearest} onSelect={setSelectedId} />
++              {selected ? (
++                <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${selected.ageMinutes} min`}>
++                  <div className="text-sm text-slate-700">
++                    {selected.location ? <p>Location as recorded: {selected.location}</p> : <p>No location text recorded.</p>}
++                    <p>{selected.hasPosition ? `Position recorded: ${Number(selected.lat).toFixed(4)}, ${Number(selected.lng).toFixed(4)} (operator-entered, not live GPS).` : 'No position recorded — nearest-unit cannot rank and no pin is guessed. Add coordinates when the incident is created, or dispatch manually from the Incidents room.'}</p>
++                    {nearest?.noPosition ? <p className="mt-1 font-medium text-amber-900">Nearest unit: not computed — incident has no recorded position.</p> : null}
++                    {nearest && !nearest.noPosition ? (
++                      rec ? (
++                        <p className="mt-1">Recommended: <strong>{rec.name}</strong> ({KIND_LABEL[rec.kind]}) — estimate {distWords(rec.distanceKm)} straight-line, ~{rec.etaMinutes} min at an assumed 50 km/h. Recommendation only until you confirm dispatch; the unit marker does not move on a recommendation.</p>
++                      ) : (
++                        <p className="mt-1 font-medium text-amber-900">
++                          No kind-matching available unit with a recorded position to recommend
++                          {nearest.wantedUnpositioned?.length ? ` — ${nearest.wantedUnpositioned.map((u: Rec) => u.name).join(', ')} match${nearest.wantedUnpositioned.length === 1 ? 'es' : ''} the kind but ha${nearest.wantedUnpositioned.length === 1 ? 's' : 've'} no recorded position` : ''}
++                          {nearest.ranked?.length ? `. Positioned available units of other kinds: ${nearest.ranked.map((u: Rec) => `${u.name} (${KIND_LABEL[u.kind]}, est. ${distWords(u.distanceKm)})`).join('; ')} — dispatch manually only if that is the right call.` : '.'}
++                        </p>
++                      )
++                    ) : null}
++                    {selected.assignedUnitId ? <p className="mt-1">Assigned unit record: <strong>{unitName(selected.assignedUnitId) || 'record removed'}</strong>. Advance its confirmed status in the Units room.</p> : null}
++                  </div>
++                  <div className="mt-3 flex flex-wrap items-end gap-2">
++                    <Lbl label="Calendar follow-up date/time">
++                      <input aria-label="Calendar follow-up date and time" type="datetime-local" className={inputCls} value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} />
++                    </Lbl>
++                    <button type="button" className={btnCls} disabled={busy || !followUpAt}
++                      onClick={() => void run('dispatch-calendar-incident', { incidentId: selected.id, at: new Date(followUpAt).toISOString() })}>
++                      <CalendarPlus className="h-4 w-4" aria-hidden /> Send follow-up to Calendar
++                    </button>
++                    <button type="button" className={btnCls} onClick={() => onRoomChange('timeline')}>Incident timeline</button>
++                  </div>
++                </Section>
++              ) : (
++                <Section title="Selected incident" sub="Nothing selected">
++                  <Empty>No incidents on this board yet. Record one in the Incidents room — with coordinates if you want it pinned and ranked for nearest unit.</Empty>
++                  <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('incidents')}><Plus className="h-4 w-4" aria-hidden /> Record an incident</button>
++                </Section>
++              )}
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="Units" sub={`${c.units} on roster = ${Object.entries(c.unitByStatus).map(([k, v]) => `${v} ${k.replaceAll('_', ' ')}`).join(' + ') || 'none'}`}>
++                {['EMS', 'Fire', 'Patrol', 'Support'].map((group) => {
++                  const groupUnits = board.units.filter((u) => KIND_GROUP[u.kind] === group);
++                  if (!groupUnits.length) return null;
++                  return (
++                    <div key={group} className="mb-2">
++                      <h4 className="text-sm font-semibold text-slate-700">{group} — {groupUnits.filter((u) => u.status === 'available').length} available of {groupUnits.length}</h4>
++                      <ul className="mt-1 space-y-1 text-sm">
++                        {groupUnits.map((u) => (
++                          <li key={u.id} className="rounded-lg bg-slate-50 px-3 py-2">
++                            <span className="font-semibold">{u.name}</span> · {KIND_LABEL[u.kind]}
++                            <span className="block text-slate-600">{u.statusWords}{u.station ? ` · ${u.station}` : ''}{u.hasPosition ? ' · position recorded' : ' · no position recorded'}</span>
++                          </li>
++                        ))}
++                      </ul>
++                    </div>
++                  );
++                })}
++                {!board.units.length ? <Empty>No units on the roster. Add units in the Units room — readiness and nearest-unit stay honestly empty until then.</Empty> : null}
++                {confirmDispatch && rec && selected ? (
++                  <div className="mt-3 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm" role="alertdialog" aria-label="Confirm dispatch">
++                    <p className="font-semibold">Confirm dispatch record</p>
++                    <p>Assign <strong>{rec.name}</strong> ({KIND_LABEL[rec.kind]}) to “{selected.summary}”? Estimate {distWords(rec.distanceKm)} straight-line, ~{rec.etaMinutes} min at 50 km/h — not a road route or arrival promise. This records the assignment in Concord only; no page or radio call is sent.</p>
++                    <div className="mt-2 flex flex-wrap gap-2">
++                      <button type="button" disabled={busy} onClick={() => void dispatch(rec.id, rec.name)}
++                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: BLUE }}>
++                        <Radio className="h-4 w-4" aria-hidden /> Confirm dispatch
++                      </button>
++                      <button type="button" className={btnCls} onClick={() => setConfirmDispatch(false)}>Not yet</button>
++                    </div>
++                  </div>
++                ) : (
++                  <button type="button" disabled={busy || !canDispatchNearest} onClick={() => setConfirmDispatch(true)}
++                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: BLUE }}>
++                    <Radio className="h-4 w-4" aria-hidden /> Dispatch nearest unit
++                  </button>
++                )}
++                {!canDispatchNearest ? (
++                  <p className="mt-1 text-xs text-slate-500">
++                    {!selected ? 'Select an incident first.'
++                      : selected.assignedUnitId ? 'Selected incident already has an assigned unit record.'
++                      : selected.status === 'resolved' || selected.status === 'cancelled' ? 'Selected incident is closed.'
++                      : 'No kind-matching available positioned unit to recommend — see the selected incident for why, or dispatch manually in Incidents.'}
++                  </p>
++                ) : null}
++              </Section>
++              <Section title="Readiness" sub="Available ÷ roster · Ready ≥60% · Stretched 30–59% · full rule in Readiness room">
++                <p className="text-sm"><strong>{board.readiness.statusWords}</strong>{board.readiness.readinessPct != null ? ` · ${board.readiness.readinessPct}% available (${c.availableUnits} of ${c.units})` : ''}</p>
++                {board.readiness.kindCoverageGaps?.length ? (
++                  <p className="mt-1 text-sm text-amber-900">Coverage gaps for live demand: {board.readiness.kindCoverageGaps.map((k: string) => KIND_LABEL[k]).join(', ')}. Gap = live incident wants that kind, none available.</p>
++                ) : <p className="mt-1 text-sm text-slate-600">No kind coverage gaps for current live demand.</p>}
++                <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('readiness')}><Activity className="h-4 w-4" aria-hidden /> Readiness & agencies</button>
++              </Section>
++              <Section title="Recent timeline" sub="Confirmed record events only — received, dispatched, status changes">
++                {board.recentEvents.length ? (
++                  <ol className="space-y-1.5 text-sm">
++                    {board.recentEvents.slice(0, 6).map((e) => (
++                      <li key={e.id} className="rounded-lg bg-slate-50 px-3 py-2">
++                        <span className="font-medium">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
++                        <span className="block text-slate-500">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
++                      </li>
++                    ))}
++                  </ol>
++                ) : <Empty>No timeline events yet. Events appear when incidents are created and unit statuses are confirmed.</Empty>}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'incidents' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Incidents" sub={`${c.openIncidents} open (${c.bands.High} High + ${c.bands.Medium} Medium + ${c.bands.Low} Low) · ${c.resolvedIncidents} resolved · ${c.cancelledIncidents} cancelled`}>
++              {board.incidents.length ? <ul className="space-y-2">{board.incidents.map(incidentCard)}</ul>
++                : <Empty>No incident records. Recording one here does not alert any real service — in an emergency call 911 first.</Empty>}
++            </Section>
++            <div className="min-w-0 space-y-4">
++              <Section title="Record an incident" sub="Coordinates optional — without them the incident lists in triage but never pins and nearest-unit will not guess">
++                <div className="grid gap-3 sm:grid-cols-2">
++                  <Lbl label="Summary"><input aria-label="Incident summary" className={inputCls} placeholder="TEST structure fire report" value={incForm.summary} onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })} /></Lbl>
++                  <Lbl label="Kind">
++                    <select aria-label="Incident kind" className={inputCls} value={incForm.kind} onChange={(e) => setIncForm({ ...incForm, kind: e.target.value })}>
++                      {['medical', 'fire', 'police', 'rescue', 'hazmat', 'traffic', 'other'].map((k) => <option key={k} value={k}>{k}</option>)}
++                    </select>
++                  </Lbl>
++                  <Lbl label="Priority">
++                    <select aria-label="Incident priority" className={inputCls} value={incForm.priority} onChange={(e) => setIncForm({ ...incForm, priority: e.target.value })}>
++                      <option value="1">P1 — Critical (High)</option>
++                      <option value="2">P2 — Emergency (High)</option>
++                      <option value="3">P3 — Urgent (Medium)</option>
++                      <option value="4">P4 — Routine (Low)</option>
++                      <option value="5">P5 — Non-urgent (Low)</option>
++                    </select>
++                  </Lbl>
++                  <Lbl label="Location as reported"><input aria-label="Incident location" className={inputCls} placeholder="TEST corner of Main and 1st" value={incForm.location} onChange={(e) => setIncForm({ ...incForm, location: e.target.value })} /></Lbl>
++                  <Lbl label="Latitude (optional)"><input aria-label="Incident latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.700" value={incForm.lat} onChange={(e) => setIncForm({ ...incForm, lat: e.target.value })} /></Lbl>
++                  <Lbl label="Longitude (optional)"><input aria-label="Incident longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.900" value={incForm.lng} onChange={(e) => setIncForm({ ...incForm, lng: e.target.value })} /></Lbl>
++                </div>
++                <button type="button" className={`${btnCls} mt-3`} disabled={busy || !incForm.summary.trim()} onClick={() => void createIncident()}>
++                  <Plus className="h-4 w-4" aria-hidden /> Record incident
++                </button>
++              </Section>
++              <Section title="Manual dispatch" sub="For when nearest-unit cannot recommend (no position, wrong kind only) — your call, recorded the same way, still no page sent">
++                {selected ? (
++                  <>
++                    <p className="text-sm">Selected: <strong>{selected.summary}</strong> · {selected.statusWords}{selected.assignedUnitId ? ` · already assigned to ${unitName(selected.assignedUnitId) || 'a unit'}` : ''}</p>
++                    {nearest?.ranked?.length ? (
++                      <ul className="mt-2 space-y-1 text-sm">
++                        {nearest.ranked.map((u: Rec) => (
++                          <li key={u.id} className="rounded-lg bg-slate-50 px-3 py-2">
++                            {u.name} ({KIND_LABEL[u.kind]}) — estimate {distWords(u.distanceKm)} · ~{u.etaMinutes} min{u.kindMatch ? ' · kind match' : ' · different kind than this incident usually wants'}
++                          </li>
++                        ))}
++                      </ul>
++                    ) : null}
++                    <div className="mt-3 flex flex-wrap items-end gap-2">
++                      <Lbl label="Available unit">
++                        <select aria-label="Manual dispatch unit" className={inputCls} value={manualUnit} onChange={(e) => setManualUnit(e.target.value)}>
++                          <option value="">Choose an available unit</option>
++                          {board.units.filter((u) => u.status === 'available').map((u) => (
++                            <option key={u.id} value={u.id}>{u.name} — {KIND_LABEL[u.kind]}{u.hasPosition ? '' : ' (no position recorded)'}</option>
++                          ))}
++                        </select>
++                      </Lbl>
++                      <button type="button" className={btnCls} disabled={busy || !manualUnit || Boolean(selected.assignedUnitId)}
++                        onClick={() => void dispatch(manualUnit, unitName(manualUnit) || 'unit')}>
++                        <Radio className="h-4 w-4" aria-hidden /> Dispatch selected unit
++                      </button>
++                    </div>
++                    {!board.units.some((u) => u.status === 'available') ? <p className="mt-2 text-sm text-amber-900">No available units on the roster — manual dispatch has nothing to assign. That is the board's record; real mutual aid runs through your official channels.</p> : null}
++                  </>
++                ) : <Empty>Select or record an incident first.</Empty>}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'units' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Unit roster" sub={`${c.units} units · status changes only through confirmed lifecycle transitions; illegal jumps are refused by the server`}>
++              {board.units.length ? (
++                <ul className="space-y-2">
++                  {board.units.map((u) => (
++                    <li key={u.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
++                      <p><span className="font-semibold">{u.name}</span> · {KIND_LABEL[u.kind]} · {KIND_GROUP[u.kind]}{u.station ? ` · ${u.station}` : ''}</p>
++                      <p className="text-slate-600">
++                        {u.statusWords}
++                        {u.assignedIncidentId ? ` · on incident “${board.incidents.find((i) => i.id === u.assignedIncidentId)?.summary || 'record' }”` : ''}
++                        {u.hasPosition ? ` · position recorded ${Number(u.lat).toFixed(4)}, ${Number(u.lng).toFixed(4)} (operator-entered)` : ' · no position recorded — not pinned, cannot rank for nearest'}
++                      </p>
++                      <div className="mt-2 flex flex-wrap gap-1">
++                        {(u.allowedNext || []).filter((n: string) => n !== 'dispatched').map((next: string) => (
++                          <button key={next} type="button" className={btnCls} disabled={busy} aria-label={`${STATUS_NEXT_LABEL[next] || next} for ${u.name}`}
++                            onClick={async () => {
++                              const res = await run('unit-status-advance', { id: u.id, status: next });
++                              if (res?.unit) setNotice(`${u.name}: ${res.transition.from.replaceAll('_', ' ')} → ${res.unit.status.replaceAll('_', ' ')} (record confirmed).${next === 'clear' ? ' Incident resolved on the board.' : ''}${next === 'available' && res.incident?.status === 'open' ? ' Incident is back to open, awaiting a unit.' : ''} The marker moves only when a new position is recorded.`);
++                            }}>
++                            {STATUS_NEXT_LABEL[next] || next}
++                          </button>
++                        ))}
++                        <ArmDelete label={`Delete unit ${u.name}`} consequence="Delete this roster record? The server refuses while the unit is committed to an incident."
++                          onConfirm={() => void run('unit-delete', { id: u.id }, `Unit ${u.name} removed from the roster.`)} />
++                      </div>
++                      <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
++                        <Lbl label={`Latitude for ${u.name}`}>
++                          <input aria-label={`Latitude for ${u.name}`} type="number" step="any" className={inputCls} placeholder="e.g. 41.710"
++                            value={posForm[u.id]?.lat || ''} onChange={(e) => setPosForm({ ...posForm, [u.id]: { lat: e.target.value, lng: posForm[u.id]?.lng || '' } })} />
++                        </Lbl>
++                        <Lbl label={`Longitude for ${u.name}`}>
++                          <input aria-label={`Longitude for ${u.name}`} type="number" step="any" className={inputCls} placeholder="e.g. -73.910"
++                            value={posForm[u.id]?.lng || ''} onChange={(e) => setPosForm({ ...posForm, [u.id]: { lat: posForm[u.id]?.lat || '', lng: e.target.value } })} />
++                        </Lbl>
++                        <button type="button" className={`${btnCls} self-end`} disabled={busy || !posForm[u.id]?.lat || !posForm[u.id]?.lng}
++                          aria-label={`Record position for ${u.name}`}
++                          onClick={() => void run('unit-position', { id: u.id, lat: Number(posForm[u.id].lat), lng: Number(posForm[u.id].lng) }, `Position recorded for ${u.name} as entered — the marker moves to the recorded coordinates. This is not live GPS.`)}>
++                          <MapPin className="h-4 w-4" aria-hidden /> Record position
++                        </button>
++                      </div>
++                      <details className="mt-2 rounded-lg bg-slate-50 px-3 py-2">
++                        <summary className="min-h-11 cursor-pointer py-2 font-medium">Edit unit record</summary>
++                        <div className="grid gap-2 sm:grid-cols-3">
++                          <Lbl label={`Edit name for ${u.name}`}>
++                            <input aria-label={`Edit name for ${u.name}`} className={inputCls}
++                              value={editForm[u.id]?.name ?? u.name}
++                              onChange={(e) => setEditForm({ ...editForm, [u.id]: { name: e.target.value, kind: editForm[u.id]?.kind ?? u.kind, station: editForm[u.id]?.station ?? (u.station || '') } })} />
++                          </Lbl>
++                          <Lbl label={`Edit kind for ${u.name}`}>
++                            <select aria-label={`Edit kind for ${u.name}`} className={inputCls}
++                              value={editForm[u.id]?.kind ?? u.kind}
++                              onChange={(e) => setEditForm({ ...editForm, [u.id]: { name: editForm[u.id]?.name ?? u.name, kind: e.target.value, station: editForm[u.id]?.station ?? (u.station || '') } })}>
++                              {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
++                            </select>
++                          </Lbl>
++                          <Lbl label={`Edit station for ${u.name}`}>
++                            <input aria-label={`Edit station for ${u.name}`} className={inputCls}
++                              value={editForm[u.id]?.station ?? (u.station || '')}
++                              onChange={(e) => setEditForm({ ...editForm, [u.id]: { name: editForm[u.id]?.name ?? u.name, kind: editForm[u.id]?.kind ?? u.kind, station: e.target.value } })} />
++                          </Lbl>
++                        </div>
++                        <div className="mt-2 flex flex-wrap gap-2">
++                          <button type="button" className={btnCls} disabled={busy} aria-label={`Save unit record ${u.name}`}
++                            onClick={() => void run('unit-update', {
++                              id: u.id,
++                              name: editForm[u.id]?.name ?? u.name,
++                              kind: editForm[u.id]?.kind ?? u.kind,
++                              station: editForm[u.id]?.station ?? (u.station || ''),
++                            }, `Unit record updated: ${editForm[u.id]?.name ?? u.name}. Kind changes affect nearest-unit fitness from now on; past timeline events keep their original words.`)}>
++                            Save unit record
++                          </button>
++                          {u.hasPosition ? (
++                            <button type="button" className={btnCls} disabled={busy} aria-label={`Clear recorded position for ${u.name}`}
++                              onClick={() => void run('unit-update', { id: u.id, lat: null, lng: null }, `Recorded position cleared for ${u.name} — it is unpinned and cannot rank for nearest until a position is recorded again.`)}>
++                              Clear recorded position
++                            </button>
++                          ) : null}
++                        </div>
++                      </details>
++                    </li>
++                  ))}
++                </ul>
++              ) : <Empty>No units on the roster yet.</Empty>}
++            </Section>
++            <Section title="Add a unit" sub="Kind drives nearest-unit fitness: medical→ambulance, fire→engine/ladder, police/traffic→patrol, rescue→rescue, hazmat→hazmat">
++              <div className="grid gap-3 sm:grid-cols-2">
++                <Lbl label="Unit name / call sign"><input aria-label="Unit name" className={inputCls} placeholder="TEST Amb 1" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
++                <Lbl label="Kind">
++                  <select aria-label="Unit kind" className={inputCls} value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value })}>
++                    {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
++                  </select>
++                </Lbl>
++                <Lbl label="Station"><input aria-label="Unit station" className={inputCls} placeholder="TEST Station 1" value={unitForm.station} onChange={(e) => setUnitForm({ ...unitForm, station: e.target.value })} /></Lbl>
++                <Lbl label="Latitude (optional)"><input aria-label="Unit latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.710" value={unitForm.lat} onChange={(e) => setUnitForm({ ...unitForm, lat: e.target.value })} /></Lbl>
++                <Lbl label="Longitude (optional)"><input aria-label="Unit longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.910" value={unitForm.lng} onChange={(e) => setUnitForm({ ...unitForm, lng: e.target.value })} /></Lbl>
++              </div>
++              <button type="button" className={`${btnCls} mt-3`} disabled={busy || !unitForm.name.trim()} onClick={() => void createUnit()}>
++                <Plus className="h-4 w-4" aria-hidden /> Add unit to roster
++              </button>
++              <p className="mt-2 text-sm text-slate-600">New units start Available. A unit becomes Dispatched only through a confirmed dispatch assignment — there is no button to fake a status the lifecycle does not allow.</p>
++            </Section>
++          </div>
++        ) : null}
++
++        {room === 'triage' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Triage queue" sub={board.queueRule}>
++              {board.queue.length ? (
++                <ol className="space-y-2">
++                  {board.queue.map((q, idx) => (
++                    <li key={q.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
++                      <button type="button" className="min-h-11 w-full text-left" aria-label={`Select triage incident ${q.summary}`} onClick={() => { setSelectedId(q.id); onRoomChange('board'); }}>
++                        <span className="font-semibold">#{idx + 1} {q.summary}</span>
++                        <span className="block text-slate-600">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
++                        <span className="block text-slate-600">{q.statusWords}{q.boardRuleBreach ? ' · board-rule breach: P1/P2 unassigned over 5 minutes (board rule, not an official SLA)' : ''}</span>
++                      </button>
++                    </li>
++                  ))}
++                </ol>
++              ) : <Empty>Queue empty — no open incidents. Waiting times and scores appear from real created-at records, never invented.</Empty>}
++              <p className="mt-2 text-sm text-slate-600">Open split: {c.openIncidents} = {c.bands.High} High (P1–P2) + {c.bands.Medium} Medium (P3) + {c.bands.Low} Low (P4–P5). {c.unassignedOpen} unassigned.</p>
++            </Section>
++            <Section title="Patient triage training calculator" sub="Training/planning aid only — it does not direct care, diagnose, or replace protocols. In a real emergency call 911 and follow dispatcher and local protocol direction">
++              <div className="grid gap-3 sm:grid-cols-2">
++                <Lbl label="Reported severity 1–5 (1 most severe)"><input aria-label="Triage severity" type="number" min="1" max="5" className={inputCls} value={triageForm.severity} onChange={(e) => setTriageForm({ ...triageForm, severity: e.target.value })} /></Lbl>
++                <Lbl label="Pulse bpm"><input aria-label="Triage pulse" type="number" className={inputCls} value={triageForm.pulse} onChange={(e) => setTriageForm({ ...triageForm, pulse: e.target.value })} /></Lbl>
++                <Lbl label="Breathing">
++                  <select aria-label="Triage breathing" className={inputCls} value={triageForm.breathing} onChange={(e) => setTriageForm({ ...triageForm, breathing: e.target.value })}>
++                    <option value="yes">Breathing</option><option value="no">Not breathing</option>
++                  </select>
++                </Lbl>
++                <Lbl label="Conscious">
++                  <select aria-label="Triage conscious" className={inputCls} value={triageForm.conscious} onChange={(e) => setTriageForm({ ...triageForm, conscious: e.target.value })}>
++                    <option value="yes">Conscious</option><option value="no">Unconscious</option>
++                  </select>
++                </Lbl>
++              </div>
++              <button type="button" className={`${btnCls} mt-3`} disabled={busy || !triageForm.severity || !triageForm.pulse} onClick={async () => {
++                const input = {
++                  severity: Number(triageForm.severity), pulse: Number(triageForm.pulse),
++                  breathing: triageForm.breathing === 'yes', conscious: triageForm.conscious === 'yes',
++                };
++                const r = await lensRun({ domain: 'emergency-services', action: 'triageAssess', input: { ...input, vitals: { breathing: input.breathing, conscious: input.conscious, pulse: input.pulse } }, inlineError: true });
++                setTriageResult(r.data?.ok ? r.data.result : { error: cleanError(r.data?.error) });
++              }}>Run training calculation</button>
++              {triageResult ? (
++                triageResult.error ? <p className="mt-2 text-sm text-amber-900">{triageResult.error}</p> : (
++                  <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
++                    <p><strong>Training category: {triageResult.triageColor}</strong> (level {triageResult.triageLevel}) from severity {triageResult.reportedSeverity}, breathing {triageResult.breathing ? 'yes' : 'no'}, conscious {triageResult.conscious ? 'yes' : 'no'}, pulse {triageResult.pulse}.</p>
++                    <p className="text-slate-600">Calculator response band: {triageResult.responseTime} — a category label from the training model, not an arrival promise.</p>
++                    <p className="mt-1 text-slate-600">General training actions the model lists: {(triageResult.actions || []).join('; ')}. Follow dispatcher/local protocol direction for any real patient.</p>
++                  </div>
++                )
++              ) : <p className="mt-2 text-sm text-slate-600">All four inputs are required — the calculator's silent defaults (severity 3, pulse 80) are never used here.</p>}
++            </Section>
++          </div>
++        ) : null}
++
++        {room === 'timeline' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title={selected ? `Timeline: ${selected.summary}` : 'Incident timeline'} sub="Chronological confirmed events for the selected incident">
++              {board.incidents.length ? (
++                <div className="mb-3 flex flex-wrap gap-1">
++                  {board.incidents.slice(0, 12).map((i) => (
++                    <button key={i.id} type="button" aria-pressed={selected?.id === i.id} onClick={() => setSelectedId(i.id)}
++                      className={`min-h-11 rounded-full px-3 py-2 text-sm ${selected?.id === i.id ? 'bg-[#173a5e] text-white' : 'border border-slate-300 bg-white'}`}>
++                      {i.summary.slice(0, 28)}
++                    </button>
++                  ))}
++                </div>
++              ) : null}
++              {selected ? (
++                <>
++                  <ol className="space-y-2 text-sm">
++                    {(timeline?.events || []).map((e: Rec) => (
++                      <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3">
++                        <span className="font-semibold">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
++                        <span className="block text-slate-500">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
++                      </li>
++                    ))}
++                  </ol>
++                  {timeline && !timeline.events?.length ? (
++                    <Empty>{timeline.error ? `Timeline could not load: ${timeline.error}` : `No timeline events for this incident. Incidents created without the geo path may have no created event — the incident record itself (created ${fmtWhen(selected.createdAt)}) is the start of its history here.`}</Empty>
++                  ) : null}
++                  {timeline?.eventCount ? <p className="mt-2 text-sm text-slate-600">{timeline.eventCount} confirmed event(s){timeline.durationMinutes != null ? ` spanning ${timeline.durationMinutes} min from first to last event` : ''}. Stages are shown only when a real event recorded them.</p> : null}
++                  <p className="mt-2 text-sm text-slate-600">Current record: {selected.statusWords} · created {fmtWhen(selected.createdAt)}{selected.closedAt ? ` · closed ${fmtWhen(selected.closedAt)}` : ''}.</p>
++                </>
++              ) : <Empty>No incident selected — record one in the Incidents room.</Empty>}
++            </Section>
++            <Section title="Board event log" sub={`${c.events} confirmed events in this scope, newest first (recent 40 shown)`}>
++              {board.recentEvents.length ? (
++                <ol className="space-y-1.5 text-sm">
++                  {board.recentEvents.map((e) => {
++                    const inc = board.incidents.find((i) => i.id === e.incidentId);
++                    return (
++                      <li key={e.id} className="rounded-lg bg-slate-50 px-3 py-2">
++                        <span className="font-medium">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
++                        <span className="block text-slate-500">{inc ? `${inc.summary} · ` : ''}{fmtWhen(e.at)} · {ageWords(e.at)}</span>
++                      </li>
++                    );
++                  })}
++                </ol>
++              ) : <Empty>No events yet. The log records confirmed actions only — nothing is backfilled or simulated.</Empty>}
++            </Section>
++          </div>
++        ) : null}
++
++        {room === 'readiness' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <div className="min-w-0 space-y-4">
++              <Section title="Readiness rollup" sub={board.readiness.rule}>
++                <p className="text-lg font-semibold">{board.readiness.statusWords}</p>
++                <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
++                  <div><dt className="text-slate-500">Roster total</dt><dd className="font-semibold">{c.units}</dd></div>
++                  <div><dt className="text-slate-500">Available</dt><dd className="font-semibold">{c.availableUnits}{board.readiness.readinessPct != null ? ` (${board.readiness.readinessPct}%)` : ''}</dd></div>
++                  {Object.entries(c.unitByStatus).map(([k, v]) => (
++                    <div key={k}><dt className="text-slate-500">{k.replaceAll('_', ' ')}</dt><dd>{String(v)}</dd></div>
++                  ))}
++                </dl>
++                <h4 className="mt-3 text-sm font-semibold">By kind (sums to roster)</h4>
++                <ul className="mt-1 space-y-1 text-sm">
++                  {Object.entries(c.unitByKind).map(([k, v]) => (
++                    <li key={k} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
++                      <span>{KIND_LABEL[k] || k} · {KIND_GROUP[k] || ''}</span>
++                      <span>{board.units.filter((u) => u.kind === k && u.status === 'available').length} available of {String(v)}</span>
++                    </li>
++                  ))}
++                  {!c.units ? <li className="text-slate-600">No roster — readiness cannot be derived, and no percentage is invented.</li> : null}
++                </ul>
++                {board.readiness.kindCoverageGaps?.length ? (
++                  <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
++                    Coverage gaps for live demand: {board.readiness.kindCoverageGaps.map((k: string) => KIND_LABEL[k]).join(', ')}. {board.readiness.gapRule}
++                  </p>
++                ) : <p className="mt-2 text-sm text-slate-600">No kind coverage gaps for current live demand. {board.readiness.gapRule}</p>}
++                <p className="mt-2 text-sm text-slate-600">Crew, equipment, fuel, and station state are not recorded on this board, so readiness here means roster availability only — never "all systems normal".</p>
++              </Section>
++              <Section title="Alerts" sub="High-priority (P1/P2) unassigned incidents from the triage queue">
++                {board.alerts.length ? (
++                  <ul className="space-y-2 text-sm">
++                    {board.alerts.map((a) => (
++                      <li key={a.incidentId} className="rounded-lg border border-amber-300 bg-amber-50 p-3">
++                        <strong>{a.level}:</strong> {a.summary} · waiting {a.ageMinutes} min
++                        {a.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned over 5 minutes — this board\u2019s rule, not an official SLA)' : ''}
++                      </li>
++                    ))}
++                  </ul>
++                ) : <Empty>No high-priority unassigned incidents on this board. That is a statement about these records only — not an all-clear for the real world.</Empty>}
++              </Section>
++            </div>
++
++            <div className="min-w-0 space-y-4">
++              <Section title="Agencies" sub="An agency is a shared board scope with roles (chief / supervisor / responder / trainee read-only). Personal board stays the default">
++                <p className="text-sm text-slate-700">Current scope: <strong>{orgId ? (agencies.find((a) => a.id === orgId)?.name || orgId) : 'Personal board'}</strong>{board.tier ? ` · your role ${board.tier}` : ''}</p>
++                {agencies.length ? (
++                  <ul className="mt-2 space-y-1 text-sm">
++                    {agencies.map((a) => (
++                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
++                        <span><strong>{a.name}</strong> <span className="text-slate-500">id {a.id}</span></span>
++                        <button type="button" className={btnCls} aria-label={`Open agency board ${a.name}`} onClick={() => { setOrgId(a.id); setSelectedId(null); setMembers(null); setMutualAid(null); }}>Open board</button>
++                      </li>
++                    ))}
++                  </ul>
++                ) : <p className="mt-2 text-sm text-slate-600">You belong to no agencies yet. Create one to share a board with a crew, or join an open agency by id.</p>}
++                <div className="mt-3 grid gap-3 sm:grid-cols-2">
++                  <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="TEST Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
++                  <Lbl label="New agency listing">
++                    <select aria-label="New agency listing" className={inputCls} value={agencyForm.visibility} onChange={(e) => setAgencyForm({ ...agencyForm, visibility: e.target.value })}>
++                      <option value="private">Private — join by invitation only (join-by-id refused)</option>
++                      <option value="open">Open — crew can join by agency id</option>
++                    </select>
++                  </Lbl>
++                  <Lbl label="Join open agency by id"><input aria-label="Join agency id" className={inputCls} placeholder="Agency id from its chief" value={agencyForm.joinOrgId} onChange={(e) => setAgencyForm({ ...agencyForm, joinOrgId: e.target.value })} /></Lbl>
++                </div>
++                <div className="mt-2 flex flex-wrap gap-2">
++                  <button type="button" className={btnCls} disabled={busy || !agencyForm.name.trim()} onClick={async () => {
++                    const res = await run('agency-create', { name: agencyForm.name, visibility: agencyForm.visibility }, undefined, false);
++                    if (res?.organization) {
++                      setNotice(`Agency “${res.organization.name}” created — you are its chief. Its board starts empty; personal-board records are not copied over. ${agencyForm.visibility === 'open' ? `Crew can join with agency id ${res.organization.id}.` : 'It is private: join-by-id is refused until a chief opens the listing.'}`);
++                      setAgencyForm({ ...agencyForm, name: '' });
++                    }
++                  }}><Users className="h-4 w-4" aria-hidden /> Create agency</button>
++                  <button type="button" className={btnCls} disabled={busy || !agencyForm.joinOrgId.trim()} onClick={async () => {
++                    const res = await run('agency-join', { orgId: agencyForm.joinOrgId.trim() }, undefined, false);
++                    if (res) setNotice(`Joined agency as ${res.emsRole || res.role}. Open its board from the scope selector.`);
++                  }}>Join agency</button>
++                  {orgId ? (
++                    <>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const res = await run('agency-mutual-aid-consent', { orgId, enabled: true }, undefined, false);
++                        if (res) setNotice('This agency now consents to receive mutual-aid incident shares from other agencies. Consent can be withdrawn by a chief/supervisor.');
++                      }}>Consent to receive mutual aid</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const res = await run('agency-mutual-aid-consent', { orgId, enabled: false }, undefined, false);
++                        if (res) setNotice('Mutual-aid consent withdrawn — other agencies can no longer share incidents to this agency.');
++                      }}>Withdraw consent</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const res = await run('agency-set-visibility', { orgId, visibility: 'open' }, undefined, false);
++                        if (res) setNotice('Agency listing opened — crew who have the agency id can join as responder. Chiefs can close it again.');
++                      }}>Open agency listing</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const res = await run('agency-set-visibility', { orgId, visibility: 'private' }, undefined, false);
++                        if (res) setNotice('Agency listing closed — join-by-id is refused; existing members keep access.');
++                      }}>Close agency listing</button>
++                    </>
++                  ) : null}
++                  <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                    const r = await lensRun({ domain: 'emergency-services', action: 'agency-list', input: { limit: 25 }, inlineError: true });
++                    if (r.data?.ok) setBrowseAgencies(r.data.result.organizations || []);
++                    else setNotice(cleanError(r.data?.error));
++                  }}>Browse open agencies</button>
++                  {orgId ? (
++                    <>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const r = await lensRun({ domain: 'emergency-services', action: 'agency-members', input: { orgId }, inlineError: true });
++                        if (r.data?.ok) setMembers(r.data.result.members || []);
++                        else setNotice(cleanError(r.data?.error));
++                      }}>List agency members</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const res = await run('agency-leave', { orgId }, undefined, false);
++                        if (res) { setOrgId(null); setMembers(null); setMutualAid(null); setNotice('You left the agency. Its board is no longer shown to you; the agency and its records remain for its members.'); }
++                      }}>Leave agency</button>
++                      <ArmDelete label="Delete this agency" consequence="Delete this agency? Memberships dissolve and its board scope becomes unreachable; export first if records must be kept."
++                        onConfirm={async () => {
++                          const res = await run('agency-delete', { orgId }, undefined, false);
++                          if (res) { setOrgId(null); setMembers(null); setMutualAid(null); setNotice('Agency deleted. You are back on your personal board.'); }
++                        }} />
++                    </>
++                  ) : null}
++                </div>
++                {browseAgencies ? (
++                  <div className="mt-3 text-sm">
++                    <h4 className="font-semibold">Open agencies ({browseAgencies.length})</h4>
++                    {browseAgencies.length ? (
++                      <ul className="mt-1 space-y-1">
++                        {browseAgencies.map((a) => (
++                          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
++                            <span><strong>{a.name}</strong> <span className="text-slate-500">id {a.id} · {a.recruitCriteria === 'open' ? 'open listing' : 'private (member view)'}</span></span>
++                            {agencies.some((m) => m.id === a.id)
++                              ? <span className="text-slate-600">You are a member</span>
++                              : <button type="button" className={btnCls} disabled={busy} aria-label={`Join agency ${a.name}`} onClick={async () => {
++                                  const res = await run('agency-join', { orgId: a.id }, undefined, false);
++                                  if (res) setNotice(`Joined ${a.name} as ${res.emsRole || res.role}. Open its board from the scope selector.`);
++                                }}>Join</button>}
++                          </li>
++                        ))}
++                      </ul>
++                    ) : <p className="text-slate-600">No open agencies listed. Private agencies are visible only to their members.</p>}
++                  </div>
++                ) : null}
++                {members && orgId ? (
++                  <div className="mt-3 text-sm">
++                    <h4 className="font-semibold">Agency members ({members.length})</h4>
++                    <p className="text-slate-600">Roles: chief (full command) · supervisor (write + consent) · responder (write) · trainee (read-only). Member ids are shown shortened; names are not part of this roster record.</p>
++                    <ul className="mt-1 space-y-1">
++                      {members.map((m) => (
++                        <li key={m.userId} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
++                          <span>Member {String(m.userId).slice(0, 8)}… · <strong>{m.emsRole}</strong></span>
++                          {m.emsRole !== 'chief' ? (
++                            <>
++                              <select aria-label={`Role for member ${String(m.userId).slice(0, 8)}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2"
++                                value={roleForm[m.userId] || m.emsRole}
++                                onChange={(e) => setRoleForm({ ...roleForm, [m.userId]: e.target.value })}>
++                                <option value="supervisor">supervisor</option>
++                                <option value="responder">responder</option>
++                                <option value="trainee">trainee</option>
++                              </select>
++                              <button type="button" className={btnCls} disabled={busy} aria-label={`Set role for member ${String(m.userId).slice(0, 8)}`}
++                                onClick={() => void run('agency-set-role', { orgId, targetUserId: m.userId, role: roleForm[m.userId] || m.emsRole }, `Member role set to ${roleForm[m.userId] || m.emsRole}. A second chief cannot be minted by role change.`, false)}>
++                                Set role
++                              </button>
++                            </>
++                          ) : <span className="text-slate-600">Chief role cannot be changed here.</span>}
++                        </li>
++                      ))}
++                    </ul>
++                  </div>
++                ) : null}
++              </Section>
++
++              <Section title="Mutual aid" sub="Share one of this agency's real incidents with a consenting agency; they may commit one of their real available units. In-Concord records only — no page or radio call is sent">
++                {!orgId ? <Empty>Open an agency board (scope selector above) to share incidents or answer shares. Personal-board incidents cannot be shared.</Empty> : (
++                  <>
++                    <div className="grid gap-3 sm:grid-cols-2">
++                      <Lbl label="Target agency id"><input aria-label="Mutual aid target agency id" className={inputCls} placeholder="Consenting agency id" value={agencyForm.targetOrgId} onChange={(e) => setAgencyForm({ ...agencyForm, targetOrgId: e.target.value })} /></Lbl>
++                      <Lbl label="Share note"><input aria-label="Mutual aid share note" className={inputCls} placeholder="TEST request: one engine" value={agencyForm.shareNote} onChange={(e) => setAgencyForm({ ...agencyForm, shareNote: e.target.value })} /></Lbl>
++                    </div>
++                    <div className="mt-2 flex flex-wrap gap-2">
++                      <button type="button" className={btnCls} disabled={busy || !selected || !agencyForm.targetOrgId.trim()} onClick={async () => {
++                        const res = await run('mutual-aid-share', { sourceOrgId: orgId, targetOrgId: agencyForm.targetOrgId.trim(), incidentId: selected!.id, note: agencyForm.shareNote }, undefined, false);
++                        if (res?.share) setNotice(`Incident “${selected!.summary}” shared with ${res.share.targetOrgName || 'the target agency'} as a mutual-aid record. They see it on their board; nothing was paged or radioed.`);
++                      }}>Share selected incident</button>
++                      <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                        const r = await lensRun({ domain: 'emergency-services', action: 'mutual-aid-list', input: { orgId }, inlineError: true });
++                        if (r.data?.ok) setMutualAid(r.data.result);
++                        else setNotice(cleanError(r.data?.error));
++                      }}>List mutual-aid shares</button>
++                    </div>
++                    {selected ? <p className="mt-1 text-sm text-slate-600">Selected incident: {selected.summary}. Sharing requires the target agency's consent and your responder-or-above role here.</p> : <p className="mt-1 text-sm text-slate-600">Select an incident on the Board first.</p>}
++                    {mutualAid ? (
++                      <div className="mt-3 space-y-3 text-sm">
++                        <p>Mutual aid consent for this agency: <strong>{mutualAid.mutualAidEnabled ? 'consenting to receive shares' : 'not consenting'}</strong>.</p>
++                        <div>
++                          <h4 className="font-semibold">Shared by us ({mutualAid.sharedByUs?.length || 0})</h4>
++                          {(mutualAid.sharedByUs || []).map((sh: Rec) => (
++                            <div key={sh.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2">
++                              {sh.incident?.summary || sh.incidentId} → {sh.targetOrgName} · {sh.status}
++                              {sh.committedUnits?.length ? ` · committed: ${sh.committedUnits.map((u: Rec) => u.unitName).join(', ')}` : ' · no unit committed yet'}
++                              {sh.status === 'active' ? (
++                                <button type="button" className={`${btnCls} ml-2`} disabled={busy} aria-label={`Recall share ${sh.id}`}
++                                  onClick={() => void run('mutual-aid-recall', { shareId: sh.id }, 'Share recalled. Units already committed keep their dispatched status until their own agency confirms clear or stands them down.', false)}>
++                                  Recall share
++                                </button>
++                              ) : null}
++                            </div>
++                          ))}
++                          {!mutualAid.sharedByUs?.length ? <p className="text-slate-600">Nothing shared by this agency.</p> : null}
++                        </div>
++                        <div>
++                          <h4 className="font-semibold">Shared with us ({mutualAid.sharedWithUs?.length || 0})</h4>
++                          {(mutualAid.sharedWithUs || []).map((sh: Rec) => (
++                            <div key={sh.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2">
++                              {sh.incident?.summary || sh.incidentId} ← {sh.sourceOrgName} · {sh.status}
++                              {sh.note ? ` · note: ${sh.note}` : ''}
++                              {sh.committedUnits?.length ? ` · committed: ${sh.committedUnits.map((u: Rec) => u.unitName).join(', ')}` : ''}
++                              {sh.status === 'active' ? (
++                                <span className="mt-2 flex flex-wrap items-end gap-2">
++                                  <Lbl label="Commit our available unit">
++                                    <select aria-label="Mutual aid commit unit" className={inputCls} value={commitUnitId} onChange={(e) => setCommitUnitId(e.target.value)}>
++                                      <option value="">Choose available unit</option>
++                                      {board.units.filter((u) => u.status === 'available').map((u) => <option key={u.id} value={u.id}>{u.name} — {KIND_LABEL[u.kind]}</option>)}
++                                    </select>
++                                  </Lbl>
++                                  <button type="button" className={btnCls} disabled={busy || !commitUnitId} aria-label={`Commit unit to share ${sh.id}`}
++                                    onClick={() => void run('mutual-aid-commit-unit', { shareId: sh.id, unitId: commitUnitId }, 'Unit committed on the record — its status is now Dispatched. Confirm with the crew through your real channel; no page was sent.', false)}>
++                                    Commit unit
++                                  </button>
++                                </span>
++                              ) : null}
++                            </div>
++                          ))}
++                          {!mutualAid.sharedWithUs?.length ? <p className="text-slate-600">No shares received. Shares arrive only from agencies you have consented to hear from.</p> : null}
++                        </div>
++                      </div>
++                    ) : null}
++                  </>
++                )}
++              </Section>
++            </div>
++          </div>
++        ) : null}
++
++        {room === 'quakes' ? (
++          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
++            <Section title="Earthquake feed" sub="USGS Earthquake Hazards Program, magnitude 2.5+ past day — read live with source and fetch time, or plainly unavailable">
++              <div className="flex flex-wrap gap-2">
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  setQuakes(null);
++                  const r = await externalRun('quakes-list', { limit: 20 });
++                  if (r.data?.ok) setQuakes(r.data.result);
++                  else setQuakes('USGS feed unavailable right now — no earthquake data was loaded. That says nothing about seismic activity; check earthquake.usgs.gov and official local guidance.');
++                }}><Waves className="h-4 w-4" aria-hidden /> Fetch USGS quakes</button>
++                <button type="button" className={btnCls} disabled={busy} onClick={async () => {
++                  const r = await externalRun('feed', { limit: 5 });
++                  if (r.data?.ok) setFeedResult(`USGS sample ingested as public feed records: ${r.data.result.ingested} new, ${r.data.result.skipped} already seen. Source: ${r.data.result.source}.`);
++                  else setFeedResult('USGS ingest unavailable right now — nothing was ingested.');
++                }}>Ingest USGS sample as feed records</button>
++              </div>
++              {feedResult ? <p className="mt-2 text-sm text-slate-700">{feedResult}</p> : null}
++              {typeof quakes === 'string' ? <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">{quakes}</p> : null}
++              {quakes && typeof quakes !== 'string' ? (
++                <div className="mt-3 text-sm">
++                  <p className="text-slate-600">
++                    {quakes.count} of {quakes.totalInFeed} feed events shown · source {quakes.source} · fetched {fmtWhen(quakes.fetchedAt)}
++                    {quakes.feedGeneratedAt ? ` · feed generated ${fmtWhen(quakes.feedGeneratedAt)} (${ageWords(quakes.feedGeneratedAt)})` : ''}.
++                  </p>
++                  <p className="mt-1 text-slate-600">{quakes.note}</p>
++                  {quakes.quakes?.length ? (
++                    <ul className="mt-2 space-y-1.5">
++                      {quakes.quakes.map((q: Rec) => (
++                        <li key={q.id} className="rounded-lg bg-slate-50 px-3 py-2">
++                          <strong>M{q.magnitude ?? '—'}</strong> — {q.place}
++                          <span className="block text-slate-600">
++                            {q.time ? `${fmtWhen(q.time)} · ${ageWords(q.time)}` : 'time not reported'}
++                            {q.depthKm != null ? ` · depth ${q.depthKm} km` : ''}
++                            {q.tsunamiFlag ? ' · USGS tsunami flag set — follow official tsunami guidance' : ''}
++                            {q.url ? <> · <a className="underline" href={q.url} target="_blank" rel="noreferrer">USGS event page</a></> : null}
++                          </span>
++                        </li>
++                      ))}
++                    </ul>
++                  ) : <Empty>The feed returned no 2.5+ events in the past day. That is the feed window talking — not a safety guarantee.</Empty>}
++                </div>
++              ) : null}
++              {!quakes ? <p className="mt-3 text-sm text-slate-600">No quake data loaded yet. Fetching reads USGS directly; nothing is cached and presented as current.</p> : null}
++            </Section>
++            <Section title="What this board is not" sub="Boundaries printed, not buried">
++              <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
++                <li>Not an official emergency service, CAD system, or 911 console. In an emergency call 911.</li>
++                <li>Dispatch, mutual aid, and status changes are Concord records. No SMS page, radio call, or console message is sent — confirm with crews through real channels.</li>
++                <li>Positions are operator-entered records, not live GPS/AVL. A marker moves only when a position record is updated.</li>
++                <li>Nearest-unit distance is straight-line from recorded coordinates; ETA assumes 50 km/h. Neither is a road route or arrival promise.</li>
++                <li>Readiness is roster availability only. Triage score and board-rule breaches are this board's sorting rules, not clinical or official standards.</li>
++                <li>Earthquake data is USGS-reported with fetch time; a quiet feed is not an all-clear.</li>
++              </ul>
++            </Section>
++          </div>
++        ) : null}
++
++        <footer className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
++          <p>{board.basis}</p>
++          <p className="mt-1">
++            Ecosystem: Calendar follow-up is the counted connection — a populated incident record sent at a time you choose, verified on Calendar, deduped on same-time resend, provenance and 911 boundary in the event text.
++            {' '}<Link className="font-medium text-slate-800 underline" href="/lenses/atlas">Atlas</Link> sites and{' '}
++            <Link className="font-medium text-slate-800 underline" href="/lenses/calendar">Calendar</Link> shifts are link-only beyond that transfer; Messages to units is not wired — no message is claimed sent.
++            Agency mutual aid is a real in-Concord share/commit record between consenting agencies.
++          </p>
++          <p className="mt-1">
++            Older Emergency Services panels (CAD console, EMS overview, workspace, mutual-aid panel) are unmounted in this redesign; incident/unit/agency records are preserved.
++            Unsurfaced substrate, named: dispatch-optimize and incident-log artifact benches (the board queue/readiness derive from live records instead), resource-readiness bench (manual numbers superseded by roster-derived readiness).
++            Patient triage calculator is training-only in the Triage room.
++          </p>
++          <div className="mt-3 flex flex-wrap gap-2">
++            <button type="button" className={btnCls} disabled={busy} onClick={() => void exportBoard()}><Download className="h-4 w-4" aria-hidden /> Export dispatch JSON</button>
++            <button type="button" className={btnCls} disabled={busy} onClick={() => importRef.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Import dispatch JSON</button>
++            <input ref={importRef} type="file" accept="application/json" className="hidden" aria-label="Import dispatch export file"
++              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
++          </div>
++        </footer>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/tests/emergency-dispatchboard.test.tsx b/concord-frontend/tests/emergency-dispatchboard.test.tsx
+new file mode 100644
+index 0000000000..5ddbd16bb6
+--- /dev/null
++++ b/concord-frontend/tests/emergency-dispatchboard.test.tsx
+@@ -0,0 +1,183 @@
++/**
++ * Public Safety — The Dispatch Board contract.
++ * Rooms once; 911 boundary standing; band counts reconcile; an
++ * unpositioned incident is listed, never pinned or ranked; nearest
++ * unit is a labelled recommendation until dispatch is confirmed;
++ * readiness shows its roster rule; empty board invents nothing.
++ */
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { render, screen, waitFor } from '@testing-library/react';
++import React from 'react';
++
++const mocks = vi.hoisted(() => ({ lensRun: vi.fn() }));
++vi.mock('@/lib/api/client', () => ({ lensRun: mocks.lensRun }));
++vi.mock('next/link', () => ({
++  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
++    React.createElement('a', { href, ...rest }, children),
++}));
++
++import DispatchBoard from '@/components/emergency-services/DispatchBoard';
++
++const now = new Date().toISOString();
++function boardFixture(over: Record<string, unknown> = {}) {
++  const incidents = [
++    {
++      id: 'inc1', summary: 'TEST medical call', kind: 'medical', priority: 1,
++      priorityLabel: 'P1 — Critical', band: 'High', status: 'open', statusWords: 'Open — awaiting unit',
++      location: 'TEST Main St', lat: 41.7, lng: -73.9, hasPosition: true,
++      assignedUnitId: null, ageMinutes: 0, createdAt: now,
++    },
++    {
++      id: 'inc2', summary: 'TEST alarm report', kind: 'fire', priority: 3,
++      priorityLabel: 'P3 — Urgent', band: 'Medium', status: 'open', statusWords: 'Open — awaiting unit',
++      location: '', lat: null, lng: null, hasPosition: false,
++      assignedUnitId: null, ageMinutes: 0, createdAt: now,
++    },
++    {
++      id: 'inc3', summary: 'TEST welfare check', kind: 'other', priority: 5,
++      priorityLabel: 'P5 — Non-urgent', band: 'Low', status: 'open', statusWords: 'Open — awaiting unit',
++      location: '', lat: null, lng: null, hasPosition: false,
++      assignedUnitId: null, ageMinutes: 0, createdAt: now,
++    },
++  ];
++  const units = [
++    {
++      id: 'u1', name: 'TEST Amb 1', kind: 'ambulance', status: 'available', statusWords: 'Available',
++      station: 'TEST Station 1', lat: 41.71, lng: -73.91, hasPosition: true,
++      assignedIncidentId: null, allowedNext: ['dispatched', 'out_of_service'],
++    },
++    {
++      id: 'u2', name: 'TEST Engine 1', kind: 'fire_engine', status: 'dispatched', statusWords: 'Dispatched (record confirmed)',
++      station: 'TEST Station 1', lat: 41.72, lng: -73.92, hasPosition: true,
++      assignedIncidentId: 'inc-other', allowedNext: ['en_route', 'available', 'out_of_service'],
++    },
++    {
++      id: 'u3', name: 'TEST Patrol 1', kind: 'patrol', status: 'available', statusWords: 'Available',
++      station: '', lat: null, lng: null, hasPosition: false,
++      assignedIncidentId: null, allowedNext: ['dispatched', 'out_of_service'],
++    },
++  ];
++  return {
++    scope: 'user', orgId: null, tier: null,
++    basis: 'Counts are this board\u2019s incident/unit records in the selected scope. Positions are operator-entered records with no live GPS.',
++    safety: 'Planning and coordination board — not an official emergency service. In an emergency call 911.',
++    counts: {
++      incidents: 3, openIncidents: 3, resolvedIncidents: 0, cancelledIncidents: 0,
++      bands: { High: 1, Medium: 1, Low: 1 }, unassignedOpen: 3, boardRuleBreaches: 0,
++      units: 3, unitByStatus: { available: 2, dispatched: 1 },
++      unitByKind: { ambulance: 1, fire_engine: 1, patrol: 1 }, availableUnits: 2,
++      positionedIncidents: 1, unpositionedOpenIncidents: 2,
++      positionedUnits: 2, unpositionedUnits: 1, events: 1,
++    },
++    incidents, units,
++    queue: incidents.map((i, idx) => ({
++      id: i.id, summary: i.summary, kind: i.kind, priority: i.priority,
++      priorityLabel: i.priorityLabel, band: i.band, status: i.status,
++      statusWords: i.statusWords, assignedUnitId: null, ageMinutes: 0,
++      dispatchScore: [125, 85, 45][idx], waitingUnassigned: true, boardRuleBreach: false,
++    })),
++    queueRule: 'Triage order is the board\u2019s dispatch score: (6 − priority) × 20 + waiting minutes capped at 40 + 25 if unassigned.',
++    readiness: {
++      readinessPct: 67,
++      statusWords: 'Ready — at least 60% of the roster available',
++      rule: 'Readiness % = available units ÷ roster total. Ready ≥60%, Stretched 30–59%.',
++      kindCoverageGaps: ['fire_engine'],
++      gapRule: 'A kind gap means a live incident wants that unit kind and no unit of that kind is available.',
++    },
++    alerts: [{ incidentId: 'inc1', level: 'critical', summary: 'TEST medical call', ageMinutes: 0, boardRuleBreach: false }],
++    recentEvents: [{ id: 'e1', incidentId: 'inc1', kind: 'created', detail: 'Incident recorded', at: now }],
++    ...over,
++  };
++}
++
++function emptyBoard() {
++  return boardFixture({
++    counts: {
++      incidents: 0, openIncidents: 0, resolvedIncidents: 0, cancelledIncidents: 0,
++      bands: { High: 0, Medium: 0, Low: 0 }, unassignedOpen: 0, boardRuleBreaches: 0,
++      units: 0, unitByStatus: {}, unitByKind: {}, availableUnits: 0,
++      positionedIncidents: 0, unpositionedOpenIncidents: 0,
++      positionedUnits: 0, unpositionedUnits: 0, events: 0,
++    },
++    incidents: [], units: [], queue: [], alerts: [], recentEvents: [],
++    readiness: {
++      readinessPct: null, statusWords: 'No roster — readiness cannot be derived',
++      rule: 'Readiness % = available units ÷ roster total.',
++      kindCoverageGaps: [], gapRule: 'A kind gap means a live incident wants that unit kind and no unit of that kind is available.',
++    },
++  });
++}
++
++beforeEach(() => {
++  mocks.lensRun.mockReset();
++  mocks.lensRun.mockImplementation(async (spec: { action: string }) => {
++    if (spec.action === 'dispatch-board') return { data: { ok: true, result: boardFixture(), error: null } };
++    if (spec.action === 'agency-mine') return { data: { ok: true, result: { organizations: [] }, error: null } };
++    if (spec.action === 'nearest-unit') {
++      return {
++        data: {
++          ok: true, error: null,
++          result: {
++            incidentId: 'inc1', noPosition: false,
++            recommended: { id: 'u1', name: 'TEST Amb 1', kind: 'ambulance', distanceKm: 1.4, etaMinutes: 2, kindMatch: true },
++            ranked: [{ id: 'u1', name: 'TEST Amb 1', kind: 'ambulance', distanceKm: 1.4, etaMinutes: 2, kindMatch: true }],
++            wantedUnpositioned: [],
++          },
++        },
++      };
++    }
++    return { data: { ok: true, result: {}, error: null } };
++  });
++});
++
++describe('Dispatch Board', () => {
++  it('renders rooms once, 911 boundary, caption, reconciled bands, and a recommendation that has not dispatched', async () => {
++    render(<DispatchBoard room="board" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/A unit moves only when its status is confirmed/)).toBeTruthy());
++    for (const label of ['Board', 'Incidents', 'Units', 'Triage', 'Timeline', 'Readiness', 'Quakes']) {
++      expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
++    }
++    expect(screen.getByText(/Planning and coordination board — not an official emergency service\. In an emergency call 911/)).toBeTruthy();
++    expect(screen.getByText(/3 open = 1 High \+ 1 Medium \+ 1 Low/)).toBeTruthy();
++    expect(screen.getByText(/1 of 3 open incidents and 2 of 3 units have recorded positions/)).toBeTruthy();
++    expect(screen.getByText(/2 open incident\(s\) and 1 unit\(s\) are unpositioned and listed, not pinned/)).toBeTruthy();
++    await waitFor(() => expect(screen.getByText(/Recommended:/)).toBeTruthy());
++    expect(screen.getByText(/Recommendation only until you confirm dispatch/)).toBeTruthy();
++    expect(screen.getByText(/estimate 1\.4 km \(0\.9 mi\) straight-line/)).toBeTruthy();
++    const primary = screen.getByRole('button', { name: /Dispatch nearest unit/ });
++    expect((primary as HTMLElement).style.backgroundColor).toBe('rgb(29, 95, 214)');
++    expect(screen.getByText(/Ready — at least 60% of the roster available/)).toBeTruthy();
++    expect(screen.getByText(/Available ÷ roster · Ready ≥60% · Stretched 30–59%/)).toBeTruthy();
++    expect(screen.queryByText(/All systems normal/)).toBeNull();
++  });
++
++  it('empty board is honest: no queue, no roster, no invented readiness or dispatch', async () => {
++    mocks.lensRun.mockImplementation(async (spec: { action: string }) => {
++      if (spec.action === 'dispatch-board') return { data: { ok: true, result: emptyBoard(), error: null } };
++      if (spec.action === 'agency-mine') return { data: { ok: true, result: { organizations: [] }, error: null } };
++      return { data: { ok: true, result: {}, error: null } };
++    });
++    render(<DispatchBoard room="board" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/Queue is empty — no open incidents/)).toBeTruthy());
++    expect(screen.getByText(/No positioned records on this board/)).toBeTruthy();
++    expect(screen.getByText(/No units on the roster/)).toBeTruthy();
++    expect(screen.getByText(/No roster — readiness cannot be derived/)).toBeTruthy();
++    expect((screen.getByRole('button', { name: /Dispatch nearest unit/ }) as HTMLButtonElement).disabled).toBe(true);
++  });
++
++  it('triage room prints the score formula and the training calculator refuses silent defaults', async () => {
++    render(<DispatchBoard room="triage" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/dispatch score 125 = \(6−1\)×20/)).toBeTruthy());
++    expect(screen.getByText(/Training\/planning aid only — it does not direct care/)).toBeTruthy();
++    expect((screen.getByRole('button', { name: /Run training calculation/ }) as HTMLButtonElement).disabled).toBe(true);
++    expect(screen.getByText(/silent defaults \(severity 3, pulse 80\) are never used/)).toBeTruthy();
++  });
++
++  it('quakes room loads nothing until fetched and never calls a quiet feed an all-clear', async () => {
++    render(<DispatchBoard room="quakes" onRoomChange={() => {}} />);
++    await waitFor(() => expect(screen.getByText(/No quake data loaded yet/)).toBeTruthy());
++    expect(screen.getByText(/USGS Earthquake Hazards Program, magnitude 2\.5\+ past day/)).toBeTruthy();
++    expect(screen.getByText(/a quiet feed is not an all-clear/)).toBeTruthy();
++    expect(screen.getByText(/Not an official emergency service, CAD system, or 911 console/)).toBeTruthy();
++  });
++});
+diff --git a/concord-frontend/tests/emergency-services-lens-states.test.tsx b/concord-frontend/tests/emergency-services-lens-states.test.tsx
+index 4b5b795909..b602ad340e 100644
+--- a/concord-frontend/tests/emergency-services-lens-states.test.tsx
++++ b/concord-frontend/tests/emergency-services-lens-states.test.tsx
+@@ -1,141 +1,49 @@
+-import { beforeEach, describe, expect, it, vi } from 'vitest';
+-import { fireEvent, render, waitFor } from '@testing-library/react';
++/**
++ * Emergency Services page shell — Public Safety Dispatch Board redesign.
++ * The page mounts the Dispatch Board (older CAD/agency/field/quake
++ * panels unmounted, records preserved) and owns only room state.
++ * Board behaviour and the standing 911 boundary are pinned in
++ * emergency-dispatchboard.test.tsx.
++ */
++import { describe, expect, it, vi } from 'vitest';
++import { fireEvent, render } from '@testing-library/react';
+ import React from 'react';
+ 
+-const lensRun = vi.fn();
+-const persist = vi.fn();
+-const restore = vi.fn(() => null);
+-
+-vi.mock('@/lib/api/client', () => ({
+-  lensRun: (...args: unknown[]) => lensRun(...args),
+-}));
+-vi.mock('@/lib/lens-state-persistence', () => ({
+-  useLensStatePersistence: () => ({ restore, persist }),
+-}));
+-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
++vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
+ vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ramaj' } }) }));
+ vi.mock('@/components/lens/LensShell', () => ({
+   LensShell: ({ children }: { children: React.ReactNode }) => <div data-testid="lens-shell">{children}</div>,
+ }));
+-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
+-vi.mock('@/components/emergency-services/CADConsole', () => ({ CADConsole: () => <div data-testid="cad-console" /> }));
+-vi.mock('@/components/emergency-services/AgencyMutualAidPanel', () => ({ AgencyMutualAidPanel: () => <div data-testid="agency-panel" /> }));
+-vi.mock('@/components/emergency-services/EmergencyServicesActionPanel', () => ({ EmergencyServicesActionPanel: () => <div data-testid="field-panel" /> }));
+-vi.mock('@/components/emergency-services/QuakeFeed', () => ({ QuakeFeed: () => <div data-testid="quake-feed" /> }));
+-vi.mock('framer-motion', () => ({
+-  motion: new Proxy({}, {
+-    get: () => ({ children, ...props }: { children?: React.ReactNode }) => <div {...props}>{children}</div>,
+-  }),
++vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({
++  CrossLensRecentsPanel: () => null,
++}));
++vi.mock('@/components/emergency-services/DispatchBoard', () => ({
++  ROOMS: [
++    ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
++    ['triage', 'Triage'], ['timeline', 'Timeline'], ['readiness', 'Readiness'],
++    ['quakes', 'Quakes'],
++  ],
++  default: ({ room, onRoomChange }: { room: string; onRoomChange: (r: string) => void }) => (
++    <div data-testid="dispatch-board">
++      <span>room:{room}</span>
++      <button type="button" onClick={() => onRoomChange('quakes')}>go quakes</button>
++    </div>
++  ),
+ }));
+ 
+ import EmergencyServicesLensPage from '@/app/lenses/emergency-services/page';
+ 
+-const EMPTY_DASHBOARD = {
+-  incidents: 0,
+-  openIncidents: 0,
+-  units: 0,
+-  availableUnits: 0,
+-  byKind: {},
+-};
+-const ACTIVE_DASHBOARD = {
+-  incidents: 3,
+-  openIncidents: 1,
+-  units: 4,
+-  availableUnits: 2,
+-  byKind: { fire: 1, medical: 2 },
+-};
+-
+-function response(result = EMPTY_DASHBOARD, ok = true, error?: string) {
+-  return Promise.resolve({ data: { ok, result, error } });
+-}
+-
+-beforeEach(() => {
+-  lensRun.mockReset();
+-  persist.mockReset();
+-  restore.mockReset();
+-  restore.mockReturnValue(null);
+-});
+-
+-describe('Emergency Services north-star workspace', () => {
+-  it('loads the real CAD summary and renders the concept empty board', async () => {
+-    lensRun.mockReturnValue(response());
+-    const { getByText } = render(<EmergencyServicesLensPage />);
+-
+-    expect(getByText('Emergency Services')).toBeInTheDocument();
+-    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('emergency-services', 'ems-dashboard', {}));
+-    expect(getByText('No call on the board.')).toBeInTheDocument();
+-    expect(getByText('Open the board')).toBeInTheDocument();
++describe('Emergency Services Dispatch Board page shell', () => {
++  it('mounts the Dispatch Board on the Board room by default', () => {
++    const { getByTestId, getByText } = render(<EmergencyServicesLensPage />);
++    expect(getByTestId('lens-shell')).toBeInTheDocument();
++    expect(getByTestId('dispatch-board')).toBeInTheDocument();
++    expect(getByText('room:board')).toBeInTheDocument();
+   });
+ 
+-  it('stands the limitation copy at the door, ahead of the invitation (S1/F2)', async () => {
+-    lensRun.mockReturnValue(response());
++  it('room state changes flow through the shell', () => {
+     const { getByText } = render(<EmergencyServicesLensPage />);
+-
+-    // The not-an-emergency statement and the direction to real
+-    // emergency services render in the un-opened (door) state — the
+-    // state a person in an actual emergency would land on.
+-    await waitFor(() => expect(getByText('No call on the board.')).toBeInTheDocument());
+-    expect(getByText(/Not an emergency service\./)).toBeInTheDocument();
+-    expect(getByText(/call 911 now/)).toBeInTheDocument();
+-  });
+-
+-  it('keeps the limitation copy standing once the board is open (S1/F2)', async () => {
+-    lensRun.mockReturnValue(response(ACTIVE_DASHBOARD));
+-    const { getByText, getByTestId } = render(<EmergencyServicesLensPage />);
+-
+-    await waitFor(() => expect(getByTestId('cad-console')).toBeInTheDocument());
+-    expect(getByText(/Not an emergency service\./)).toBeInTheDocument();
+-  });
+-
+-  it('shows loading and a retryable board error instead of an empty success state', async () => {
+-    let fail = true;
+-    lensRun.mockImplementation(() => fail
+-      ? response(EMPTY_DASHBOARD, false, 'CAD store offline')
+-      : response());
+-    const { container, getByText } = render(<EmergencyServicesLensPage />);
+-
+-    expect(container.querySelector('[role="status"]')).toBeTruthy();
+-    await waitFor(() => expect(getByText('CAD store offline')).toBeInTheDocument());
+-    expect(container.querySelector('[role="alert"]')).toBeTruthy();
+-    expect(() => getByText('No call on the board.')).toThrow();
+-
+-    fail = false;
+-    fireEvent.click(getByText('Retry'));
+-    await waitFor(() => expect(getByText('No call on the board.')).toBeInTheDocument());
+-  });
+-
+-  it('opens the call board from the one primary action and persists presentation state', async () => {
+-    lensRun.mockReturnValue(response());
+-    const { getByText, getByTestId } = render(<EmergencyServicesLensPage />);
+-    await waitFor(() => expect(getByText('Open the board')).toBeInTheDocument());
+-
+-    fireEvent.click(getByText('Open the board'));
+-    expect(getByTestId('cad-console')).toBeInTheDocument();
+-    expect(persist).toHaveBeenCalledWith({ tool: 'board', boardOpened: true });
+-  });
+-
+-  it('opens immediately when the real backend reports an active call', async () => {
+-    lensRun.mockReturnValue(response(ACTIVE_DASHBOARD));
+-    const { getByTestId, getByText, queryByText } = render(<EmergencyServicesLensPage />);
+-
+-    await waitFor(() => expect(getByTestId('cad-console')).toBeInTheDocument());
+-    expect(getByText('1 open · 2 available · 4 rostered')).toBeInTheDocument();
+-    expect(queryByText('No call on the board.')).toBeNull();
+-  });
+-
+-  it('uses one board-tool navigation model for agency, field, and seismic work', async () => {
+-    restore.mockReturnValue({ boardOpened: true, tool: 'board' });
+-    lensRun.mockReturnValue(response());
+-    const { getByText, getByTestId } = render(<EmergencyServicesLensPage />);
+-    await waitFor(() => expect(getByTestId('cad-console')).toBeInTheDocument());
+-
+-    fireEvent.click(getByText('Agency'));
+-    expect(getByTestId('agency-panel')).toBeInTheDocument();
+-    fireEvent.click(getByText('Field tools'));
+-    expect(getByTestId('field-panel')).toBeInTheDocument();
+-    fireEvent.click(getByText('Seismic'));
+-    expect(getByTestId('quake-feed')).toBeInTheDocument();
+-    expect(persist).toHaveBeenLastCalledWith({ tool: 'seismic', boardOpened: true });
++    fireEvent.click(getByText('go quakes'));
++    expect(getByText('room:quakes')).toBeInTheDocument();
+   });
+ });
+diff --git a/docs/lens-dossiers/emergency-services.md b/docs/lens-dossiers/emergency-services.md
+new file mode 100644
+index 0000000000..b690f6145b
+--- /dev/null
++++ b/docs/lens-dossiers/emergency-services.md
+@@ -0,0 +1,176 @@
++# Public Safety lens dossier — The Dispatch Board
++
++Approved look: Dispatch Board, Ramaj 2026-12-22 18:04 ET
++(`~/workspace/lens-redesign/public-safety/APPROVED-LOOK.md`,
++concept-dispatchboard.webp). Local held build 2026-12-24; Not ready until push
++choice after Home/stack clears, Ramaj merges/deploys, and an independent live
++second walk passes desktop + fresh 390px.
++
++## 1. What it is
++
++A calm light CAD-style coordination board for a person or agency crew tracking
++incidents and units as records: triage queue aggregate left, schematic
++recorded-position map centre, units/readiness aggregate right, sole
++dispatch-blue "Dispatch nearest unit" primary. It records incidents, units,
++confirmed status transitions, agency scopes with roles, mutual-aid
++share/commit records, timeline events, and USGS earthquake data. It is not an
++official emergency service, CAD system, or 911 console, and that boundary
++stands above every room: "Planning and coordination board — not an official
++emergency service. In an emergency call 911. Dispatching here records an
++assignment in Concord; it sends no page, radio call, or 911-console message."
++No prices, payments, official seals/badges, or "all systems normal" anywhere.
++
++## 2. Rooms
++
++Board · Incidents · Units · Triage · Timeline · Readiness · Quakes, once, plus
++a board-scope selector (personal board or one agency the user belongs to).
++Board is the three-column hero: triage queue with search and "+N more —
++search to narrow" · schematic lat/lng map with legend and the verbatim caption
++"A unit moves only when its status is confirmed — nothing moves on a guess" ·
++units grouped EMS/Fire/Patrol/Support, readiness in words with its rule, and
++the confirm-before-dispatch flow; selected-incident detail and recent timeline
++below. Incidents records incidents (coordinates optional) and manual dispatch.
++Units holds the roster, legal lifecycle transitions only, position recording,
++record edit, and clear-position. Triage prints the full queue with the score
++formula and a training-only patient calculator. Timeline shows the selected
++incident's full confirmed event log plus the board event log. Readiness holds
++the roster rollup, alerts, agencies (create/join/browse/members/roles/
++visibility/consent/leave/delete), and mutual aid (share/list/commit/recall).
++Quakes reads the USGS feed live with source/fetch times and can ingest a USGS
++sample as public feed records.
++
++## 3. Where the numbers come from
++
++One record basis per scope: incident/unit/event records in the selected scope
++(personal, or one agency verified by membership) via `dispatch-board`. Open
++incidents split High (P1–P2) + Medium (P3) + Low (P4–P5) and sum to the open
++total; unit status and kind counts each sum to the roster total;
++positioned/unpositioned counts are printed for incidents and units. Triage
++order is the board dispatch score (6 − priority) × 20 + waiting minutes capped
++at 40 + 25 if unassigned, derived from created-at; board-rule breach = P1/P2
++unassigned over 5 minutes. Readiness % = available units ÷ roster total
++(Ready ≥60%, Stretched 30–59%, Stretched thin >0–29%, none available, no
++roster = cannot be derived, never an invented percentage); kind gaps are
++demand-based (a live incident wants that kind and none is available).
++Nearest-unit is kind-fit first (medical→ambulance, fire→engine/ladder,
++police/traffic→patrol, rescue→rescue, hazmat→hazmat), then straight-line
++haversine distance from recorded coordinates, shown in km with miles
++conversion; ETA is an estimate at an assumed 50 km/h, minimum 1 minute.
++Positions are operator-entered records — a marker moves only when a position
++record is updated. A null-coordinate bug (Number(null) === 0 pinning
++position-less incidents at 0,0) is fixed and pinned.
++
++## 4. Honesty boundaries
++
++- Dispatch, mutual-aid commit, and status changes are Concord records. No SMS
++  page, radio call, or 911-console message is sent or claimed; confirm panels
++  and notices say to confirm with crews through real channels. A recommended
++  route is dashed and labelled estimate; assignment exists only after Confirm
++  dispatch, and status words change only through the server lifecycle
++  (illegal jumps refused, legal next set rendered from the server).
++- No position, no pin and no nearest ranking: unpositioned incidents/units are
++  listed and counted, wanted-kind unpositioned units are named, and manual
++  dispatch records distance as unknown. No live GPS/AVL, street tiles, road
++  routing, or arrival promise is claimed; the map is a labelled schematic.
++- Triage score and board-rule breaches are this board's sorting rules, not
++  clinical or official standards, and are named as such. The patient triage
++  calculator is training/planning only, requires all four inputs explicitly
++  (its silent severity-3/pulse-80 defaults are never used), labels response
++  time a category, and directs real patients to dispatcher/local protocol.
++- Readiness is roster availability only — crew, equipment, fuel, and station
++  state are not recorded, so no all-clear is ever derived. An empty queue or
++  quiet quake feed is a statement about these records/feed window only.
++- Agencies: membership and role gates are server-enforced (chief/supervisor/
++  responder write, trainee read-only); private agencies refuse join-by-id;
++  mutual aid requires target consent, a real incident in the source agency,
++  and a real available unit in the target roster; recall does not auto-stand
++  down committed units and the UI says so. Member names are not part of the
++  roster record (shortened ids + role words); a second chief cannot be minted
++  by role change.
++- Earthquakes are USGS Earthquake Hazards Program 2.5+ past-day data with
++  magnitude/place/time/age/depth/tsunami flag/event link, fetched live or
++  plainly unavailable with sanitised errors; ingest creates public feed
++  records with source named. Quakes are not pinned on the board map and imply
++  no local risk judgement.
++- Deletes arm/confirm with consequences; the server refuses deleting an
++  incident with an active unit or a unit committed to an incident, and those
++  refusals surface in plain words. Concept render inventions (Atlas masthead,
++  Jordan M. dispatcher, incident/unit ids, street names, solid pending route,
++  non-summing sub-counts, invented timeline stages, Board v2.4) are not
++  reproduced.
++
++## 5. Ecosystem connections
++
++Calendar is the counted connection: an incident follow-up at a time the
++operator chooses sends a populated event (kind, priority, status words,
++recorded location, assigned unit record, provenance, and the 911 boundary)
++through the existing `calendar.events-create` dispatch, verified in the
++receiving surface during the walk and deduped on same-time resend; no time is
++invented. Atlas sites and Calendar shifts are link-only beyond that transfer
++and labelled as such; Messages to units is named not wired — no message is
++claimed sent. Agency mutual aid is a real in-Concord share/commit record
++between consenting agencies, walked end to end. Export is a scoped
++incident/unit/event JSON with provenance (operator-entered positions, not an
++official incident report); import dedupes by record id and never overwrites.
++
++## 6. Substrate classification
++
++Wired: incident create-geo/list/status/delete, incident timeline, triage
++queue, active alerts (board aggregate), unit add/list/update/delete/position,
++nearest-unit, dispatch-unit, unit-status-advance, readiness rollup (board
++aggregate), agency create/join/leave/delete/members/set-role/mine/list/
++set-visibility/mutual-aid-consent, mutual-aid share/list/commit-unit/recall,
++USGS feed ingest, triageAssess (training-only), plus new dispatch-board /
++dispatch-export / dispatch-import / dispatch-calendar-incident / quakes-list.
++Unsurfaced, named in the footer: dispatchOptimize and incidentLog artifact
++benches (superseded by the record-derived queue; they default distances and
++response minutes and can assign one unit to every incident) and
++resourceReadiness bench (manual numbers superseded by roster-derived
++readiness; defaults supplies to 100%). Map-state/EMS-dashboard aggregates are
++superseded by dispatch-board on the same records. Older panels (CAD console,
++EMS overview, workspace, agency mutual-aid panel, quake feed panel) are
++unmounted; their incident/unit/agency records are preserved. No shared
++menu/top/Home/manifest/hooks touched; no new font; money off.
++
++## 7. Proof
++
++Pins first: `server/tests/emergency-dispatchboard-honesty.test.js` (8) —
++counts reconcile/isolation/anon/readiness, null coords never pin or rank,
++kind-fit before distance + ETA formula, lifecycle illegal/double-dispatch
++refusals, stand-down reopens, full run resolves with timeline events, triage
++order/score/rule wording, export/import dedupe + provenance, Calendar
++refuse/dedupe with 911 text, quakes mocked shape + plain failure. Frontend
++`tests/emergency-dispatchboard.test.tsx` (4) — rooms once, 911 boundary,
++caption, band equation, unpositioned honesty, recommendation-not-dispatched,
++sole blue primary, readiness rule, honest empty, triage defaults refused,
++quakes not loaded until fetched. Exact-final populated TEST walk on the VM
++dev server, 25/25, errors=[]: empty honest → roster (2 positioned, 1 not) →
++incidents P1 positioned/P3/P5 unpositioned → queue order/bands/map counts →
++nearest recommendation dashed, not dispatched → confirm dispatch → en route /
++on scene / clear resolves → timeline real events → unpositioned nearest
++refused + manual dispatch distance unknown → delete refusals → stand-down
++reopens → unit edit + clear position → Calendar verified + deduped → triage
++formula + training calculator → readiness rule → export verified → import
++deduped → agencies A/B created, browse/members, throwaway agency deleted →
++agency scope isolation + consent → mutual-aid share → commit → recall does
++not auto-stand-down → operator stand-down → USGS quakes sourced (20 of 44) +
++ingest → fresh-load 390px every room overflow 0 → zero page errors.
++Screenshots and concept side-by-side in
++`~/workspace/public-safety-build/screenshots/` with `CONCEPT-CRITIQUE.md`.
++Relevant suites: server 107/107 (9 suites), frontend 17/17 (6 suites),
++ESLint 0 errors / 3 warnings; full typecheck not claimed.
++
++## 8. Product Standard classification
++
++Standalone coordination product: a volunteer crew or small agency that never
++heard of Concord can record incidents and units, see an honest triage order
++and schematic board, get a kind-fit nearest recommendation with its estimate
++basis, confirm dispatch and status changes as records, share incidents with
++consenting agencies, and read sourced earthquake data — with every count
++reconciling on a stated basis and every absence labelled instead of filled.
++It deliberately does not page crews, route on roads, track live positions,
++direct patient care, or act as an official emergency service; those
++boundaries are printed in the product, not buried. Classification: **deep
++record/coordination product with sourced external data; not a CAD/911
++system, paging service, or clinical authority. Not ready** until
++push/merge/deploy and an independent live second walk.
+diff --git a/docs/lens-handoffs/public-safety-handoff.md b/docs/lens-handoffs/public-safety-handoff.md
+new file mode 100644
+index 0000000000..85a1404e34
+--- /dev/null
++++ b/docs/lens-handoffs/public-safety-handoff.md
+@@ -0,0 +1,67 @@
++# Handoff — Public Safety · The Dispatch Board (`redesign/public-safety`)
++
++For Claude to open the PR from this branch. One app per PR.
++**Not ready** until Ramaj merges/deploys and an independent live
++second walk passes (desktop + fresh-load 390px). Money off.
++
++- Lens: Public Safety
++- GitHub branch: `redesign/public-safety` (snapshot push of lens files + this handoff; local history does not transfer)
++- Lens head (local): `27d5d2271867d4c755a6217b5099faa6c41ae849`
++- Base main: `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576`
++- Approved look: `~/workspace/lens-redesign/public-safety/APPROVED-LOOK.md`
++- Concept picture: `concept-dispatchboard.webp` in `~/workspace/lens-redesign/public-safety/` and the approved-looks package (`~/workspace/lens-redesign/approved-looks-package/concord-approved-looks-2026-12-22.zip`, Mac Desktop copy). Binary is NOT in this branch (snapshot transport is text-only) — attach/include the concept picture in the PR.
++- Evidence (not in branch): `~/workspace/public-safety-build/` — screenshots incl. `00-concept-vs-build.png`, `CONCEPT-CRITIQUE.md`, walk script/log, test logs, export.json where applicable.
++- Dossier on branch: see `docs/lens-dossiers/` file in the changed-files list below (8 sections, Product Standard classification last).
++
++## Files changed (lens commit, vs base)
++
++- `concord-frontend/app/lenses/emergency-services/page.tsx` (M)
++- `concord-frontend/components/emergency-services/DispatchBoard.tsx` (A)
++- `concord-frontend/tests/emergency-dispatchboard.test.tsx` (A)
++- `concord-frontend/tests/emergency-services-lens-states.test.tsx` (M)
++- `docs/lens-dossiers/emergency-services.md` (A)
++- `server/domains/emergencyservices.js` (M)
++- `server/tests/emergency-dispatchboard-honesty.test.js` (A)
++- No deletions in the lens commit.
++- Plus this handoff file: `docs/lens-handoffs/public-safety-handoff.md`
++- No shared menu/top bar/Home/manifest changes unless named in the build record below; any shared-hook exception is named there. No new font unless named there (if a font was added, it must be in `concord-frontend/tests/setup.ts`).
++
++## Build record (from overnight queue log — rooms, substrate wired/unsurfaced, honesty rules, proof, held items)
++
++## Public Safety — The Dispatch Board (Tier 3) DONE local
++- Branch `local/public-safety-held-20261224`, head `27d5d2271867d4c755a6217b5099faa6c41ae849`, base/main `8ad5588d22bdfac2f1eecb3b4f28bd99c5479576` (ls-remote verified before build and before commit; main unmoved). Local only, no push/PR. Count basis: **29 of 50 done incl Restaurant; 21 remaining**, next Defense.
++- 7 files: `server/domains/emergencyservices.js` (+dispatch-board/export/import/calendar-incident/quakes-list over the 40-macro substrate; null-coords 0,0 pin bug fixed in emHasGeo), `server/tests/emergency-dispatchboard-honesty.test.js` (8 pins), `components/emergency-services/DispatchBoard.tsx`, emergency-services page thin shell (old CAD console/EMS overview/workspace/agency mutual-aid/quake panels unmounted, records preserved), `tests/emergency-dispatchboard.test.tsx` (4), `tests/emergency-services-lens-states.test.tsx` rewritten page contract, dossier created (none existed). No shared menu/top/Home/manifest/hooks; no new font.
++- Approved Dispatch Board Ramaj 2026-12-22 18:04 ET. Rooms Board · Incidents · Units · Triage · Timeline · Readiness · Quakes once + board-scope selector (personal/agency); calm light CAD board, left triage queue aggregate/search/+N more, centre schematic recorded-position map with legend + verbatim caption "A unit moves only when its status is confirmed — nothing moves on a guess", right EMS/Fire/Patrol/Support units + readiness words/rule, sole dispatch-blue Dispatch nearest unit with confirm panel, 911 banner every room, no masthead/alarm wall/green dots/"all systems normal".
++- Depth/honesty: counts reconcile stated basis (open = High+Medium+Low; status/kind each sum to roster; positioned/unpositioned printed); queue score formula + board-rule breach named board rule not SLA; nearest kind-fit before distance, straight-line km+mi, ETA estimate 50 km/h basis, wanted unpositioned named, no-position incident nearest not computed; recommendation dashed/labelled, marker moves only on position record, status only via server lifecycle legal-next set, dispatch/mutual-aid/status are Concord records — no page/radio/911 message claimed; manual dispatch distance unknown when unpositioned; timeline real confirmed events only per incident (no fabricated Received/Triaged stages); readiness available÷roster thresholds printed, kind gaps demand-based, no-roster cannot derive; triage calculator training-only all inputs explicit (silent defaults refused), response band category not promise; agencies membership/role gates server-enforced, private join-by-id refused, browse/members/roles/visibility/consent/leave/delete wired, member names not in roster record (shortened ids); mutual aid consent + real incident + real available unit, commit actually dispatches, recall does not auto-stand-down and says so; unit edit/clear-position parity; deletes arm/confirm with active-unit/committed-unit refusals plain; quakes USGS sourced fetch/feed times or plain unavailable, quiet feed not all-clear, ingest DTU records source named, errors sanitised; export scoped provenance not official report, import dedupe never overwrites.
++- Proof exact-final populated TEST walk **25/25** `dispatch78644606`, errors=[] (after map label/bounds second polish + unit-edit/agency-admin parity additions, exact-final rerun): empty honest → roster 2 positioned/1 unpositioned → incidents P1 positioned/P3/P5 unpositioned → queue order/bands/map counts → nearest recommendation not dispatched → confirm dispatch record-only → en route/on scene/clear resolves → timeline real events → unpositioned nearest refused + manual dispatch distance unknown → delete refusals → stand-down reopens → unit edit station + clear position unpins → Calendar follow-up verified events-list 1 event provenance+911 boundary after two sends deduped → triage formula + training calculator → readiness rule/kind counts → export verified (3 incidents/3 units) → import deduped → agencies A/B created open listing → browse/members/chief guard → throwaway agency C deleted arm-confirm → agency scope isolation + consent → mutual-aid share → commit real unit dispatched → recall not auto-stand-down → operator stand-down → USGS quakes sourced 20 of 44 + ingest 5 new → fresh-load 390 every room overflow 0, mobile screenshot inspected → zero page errors. Earlier walk assertion wording corrected to server status words (Unit dispatched/en route); transitions had succeeded.
++- Tests: server **107/107** 9 emergency suites (8 new pins); frontend **17/17** 6 suites (4 new + lens-states rewritten + cad-roster/distance-note/kindfit/slice-b7); ESLint 0 errors/3 warnings (set-state-in-effect load/nearest/timeline pattern); full typecheck not claimed.
++- Held/unsurfaced: manifest/Home/concept binary; no street tiles/road routing/live GPS-AVL/SMS-radio paging/911-console integration (schematic recorded positions named on board); dispatchOptimize/incidentLog/resourceReadiness artifact benches unsurfaced named (record-derived queue/readiness supersede; defaults named in dossier); map-state/EMS-dashboard aggregates board-covered; old panels unmounted records preserved. Calendar counted; Atlas/Calendar link-only beyond transfer, Messages named not wired. Evidence `~/workspace/public-safety-build/` screenshots 00 side-by-side + 01–09 + concept + export-download.json, CONCEPT-CRITIQUE.md, walk.mjs, walk-final.log, server/frontend-tests.log. Not ready until push/merge/deploy + independent live second walk.
++
++## Rebase instruction
++
++Snapshot warning: this GitHub branch was pushed as a file snapshot
++onto then-current main, carrying lens-head file contents. If main
++touched any of the same files after the lens base above, the PR
++diff may show reversions of main changes in those files — check
++each changed file against current main and preserve main's newer
++work where it does not conflict with the redesign intent.
++Rebase/cherry-pick onto latest main before opening the PR (base
++above may have moved). Preserve both sides on conflicts;
++watch shared manifest/Home, `server/domains/index.js` registrations,
++and overlapping domain files named in the build record. Re-run the
++lens server/frontend tests and a live walk of affected rooms after
++rebase. Held for Claude/Home pass: manifest label/tier/icon, fonts,
++shared hooks, old-panel deletions named in the build record, and
++the known-gaps/unbuilt list there — carry that list into the PR body.
++
++## Draft PR
++
++Title: `Public Safety: The Dispatch Board (held redesign, money off)`
++
++Body outline:
++- One app: Public Safety redesign from the approved concept (picture attached).
++- Rooms, sole action, signature moment, and substrate wired: see build record above.
++- Honesty/data-integrity rules and money-off state: see build record above.
++- Proof: exact-final walk, fresh-load 390, server/frontend test counts, export/transfer verification: see build record above.
++- Unbuilt / held / known gaps: copy from build record above — do not drop items.
++- Not ready until merge/deploy + independent live second walk (desktop + fresh 390).
+diff --git a/server/domains/emergencyservices.js b/server/domains/emergencyservices.js
+index a8907da04a..29f4f66757 100644
+--- a/server/domains/emergencyservices.js
++++ b/server/domains/emergencyservices.js
+@@ -456,7 +456,8 @@ export default function registerEmergencyServicesActions(registerLensAction) {
+     return ev;
+   }
+   function emHasGeo(o) {
+-    return o && Number.isFinite(Number(o.lat)) && Number.isFinite(Number(o.lng ?? o.lon));
++    if (!o || o.lat == null || o.lat === "" || (o.lng ?? o.lon) == null || (o.lng ?? o.lon) === "") return false;
++    return Number.isFinite(Number(o.lat)) && Number.isFinite(Number(o.lng ?? o.lon));
+   }
+   function emLngOf(o) {
+     return Number(o.lng ?? o.lon);
+@@ -1150,4 +1151,235 @@ export default function registerEmergencyServicesActions(registerLensAction) {
+       return { ok: false, error: `usgs unreachable: ${e instanceof Error ? e.message : String(e)}` };
+     }
+   });
++
++  // ── Dispatch Board aggregate / export / import / calendar / quakes ──
++  // One counting rule everywhere: open incidents split High (P1–P2) +
++  // Medium (P3) + Low (P4–P5) = open total; unit status counts sum to
++  // the roster total; kind counts sum to the same total. Positions are
++  // operator-entered records — a unit marker moves only when its
++  // position record is updated, never on a status guess. This board
++  // is a planning/coordination record, not an official emergency
++  // service: no page, radio call, or 911-console message is sent.
++  const DB_PRIORITY_BAND = (p) => (p <= 2 ? "High" : p === 3 ? "Medium" : "Low");
++  const DB_STATUS_WORDS = {
++    open: "Open — awaiting a unit", dispatched: "Unit dispatched (record confirmed)",
++    on_scene: "Unit on scene (record confirmed)", resolved: "Resolved", cancelled: "Cancelled",
++    available: "Available", en_route: "En route (record confirmed)",
++    transporting: "Transporting (record confirmed)", clear: "Clear",
++    out_of_service: "Out of service",
++  };
++  function dbBoard(s, scope) {
++    const incidents = emList(s.incidents, scope.key);
++    const units = emList(s.units, scope.key);
++    const now = Date.now();
++    const openIncidents = incidents.filter((i) => i.status !== "resolved" && i.status !== "cancelled");
++    const bands = { High: 0, Medium: 0, Low: 0 };
++    for (const i of openIncidents) bands[DB_PRIORITY_BAND(i.priority)]++;
++    const unitByStatus = {};
++    const unitByKind = {};
++    for (const u of units) {
++      unitByStatus[u.status] = (unitByStatus[u.status] || 0) + 1;
++      unitByKind[u.kind] = (unitByKind[u.kind] || 0) + 1;
++    }
++    const queue = openIncidents.map((i) => {
++      const ageMinutes = Math.max(0, Math.round((now - new Date(i.createdAt).getTime()) / 60000));
++      const score = (6 - i.priority) * 20 + Math.min(40, ageMinutes) + (i.assignedUnitId ? 0 : 25);
++      return {
++        id: i.id, summary: i.summary, kind: i.kind, priority: i.priority,
++        priorityLabel: PRIORITY_LABEL[i.priority], band: DB_PRIORITY_BAND(i.priority),
++        status: i.status, statusWords: DB_STATUS_WORDS[i.status] || i.status,
++        assignedUnitId: i.assignedUnitId, ageMinutes, dispatchScore: score,
++        waitingUnassigned: !i.assignedUnitId,
++        boardRuleBreach: i.priority <= 2 && !i.assignedUnitId && ageMinutes > 5,
++      };
++    }).sort((a, b) => b.dispatchScore - a.dispatchScore || a.priority - b.priority);
++    const available = unitByStatus.available || 0;
++    const readinessPct = units.length > 0 ? Math.round((available / units.length) * 100) : null;
++    const wantedKinds = new Set();
++    for (const i of openIncidents) for (const k of INCIDENT_UNIT_KINDS[i.kind] || []) wantedKinds.add(k);
++    const kindGaps = UNIT_KINDS.filter((k) => wantedKinds.has(k) && !units.some((u) => u.kind === k && u.status === "available"));
++    const positionedIncidents = openIncidents.filter((i) => emHasGeo(i));
++    const positionedUnits = units.filter((u) => emHasGeo(u));
++    const events = emLog(s, scope.key).slice().sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
++    return {
++      scope: scope.scope, orgId: scope.orgId, tier: scope.tier,
++      basis: "Counts are this board's incident/unit records in the selected scope (personal, or one agency you belong to). Open incidents split High (P1–P2) + Medium (P3) + Low (P4–P5) and sum to the open total; unit status and kind counts each sum to the roster total. Positions are operator-entered records with no live GPS; a unit marker moves only when its position record is updated. Distances are straight-line haversine from recorded coordinates; ETAs are estimates at an assumed 50 km/h, not road routes.",
++      safety: "Planning and coordination board — not an official emergency service. In an emergency call 911. Dispatching here records an assignment in Concord; it sends no page, radio call, or 911-console message.",
++      counts: {
++        incidents: incidents.length,
++        openIncidents: openIncidents.length,
++        resolvedIncidents: incidents.filter((i) => i.status === "resolved").length,
++        cancelledIncidents: incidents.filter((i) => i.status === "cancelled").length,
++        bands,
++        unassignedOpen: openIncidents.filter((i) => !i.assignedUnitId).length,
++        boardRuleBreaches: queue.filter((q) => q.boardRuleBreach).length,
++        units: units.length,
++        unitByStatus, unitByKind,
++        availableUnits: available,
++        positionedIncidents: positionedIncidents.length,
++        unpositionedOpenIncidents: openIncidents.length - positionedIncidents.length,
++        positionedUnits: positionedUnits.length,
++        unpositionedUnits: units.length - positionedUnits.length,
++        events: events.length,
++      },
++      incidents: incidents.slice().sort((a, b) => a.priority - b.priority || String(b.createdAt).localeCompare(String(a.createdAt)))
++        .map((i) => ({ ...i, priorityLabel: PRIORITY_LABEL[i.priority], band: DB_PRIORITY_BAND(i.priority), statusWords: DB_STATUS_WORDS[i.status] || i.status, hasPosition: emHasGeo(i), ageMinutes: Math.max(0, Math.round((now - new Date(i.createdAt).getTime()) / 60000)) })),
++      units: units.map((u) => ({ ...u, statusWords: DB_STATUS_WORDS[u.status] || u.status, allowedNext: UNIT_STATUS_FLOW[u.status] || [], hasPosition: emHasGeo(u) })),
++      queue,
++      queueRule: "Triage order is the board's dispatch score: (6 − priority) × 20 + waiting minutes capped at 40 + 25 if unassigned. It is a sorting aid, not a clinical or official priority determination. Board-rule breach = P1/P2 unassigned for over 5 minutes (this board's rule, not an official SLA).",
++      readiness: {
++        readinessPct,
++        statusWords: units.length === 0 ? "No roster — readiness cannot be derived"
++          : readinessPct >= 60 ? "Ready — at least 60% of the roster available"
++          : readinessPct >= 30 ? "Stretched — 30–59% of the roster available"
++          : readinessPct > 0 ? "Stretched thin — under 30% available"
++          : "No unit available",
++        rule: "Readiness % = available units ÷ roster total. Ready ≥60%, Stretched 30–59%, Stretched thin >0–29%, none available = no unit available. Derived from the roster only — crew, equipment, and station state are not recorded here.",
++        kindCoverageGaps: kindGaps,
++        gapRule: "A kind gap means a live incident wants that unit kind and no unit of that kind is available. Committed kinds with no live demand are not gaps.",
++      },
++      alerts: queue.filter((q) => q.priority <= 2 && q.waitingUnassigned)
++        .map((q) => ({ incidentId: q.id, level: q.priority === 1 ? "critical" : "high", summary: q.summary, ageMinutes: q.ageMinutes, boardRuleBreach: q.boardRuleBreach })),
++      recentEvents: events.slice(0, 40),
++    };
++  }
++
++  registerLensAction("emergency-services", "dispatch-board", (ctx, _a, params = {}) => {
++    const s = getEmsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const scope = emScope(ctx, params, null);
++    if (!scope.ok) return scope;
++    return { ok: true, result: dbBoard(s, scope) };
++  });
++
++  registerLensAction("emergency-services", "dispatch-export", (ctx, _a, params = {}) => {
++    const s = getEmsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const scope = emScope(ctx, params, null);
++    if (!scope.ok) return scope;
++    const b = dbBoard(s, scope);
++    return {
++      ok: true,
++      result: {
++        export: {
++          kind: "concord-public-safety-dispatch-board",
++          version: 1,
++          exportedAt: new Date().toISOString(),
++          scope: scope.scope,
++          provenance: "Exported from Public Safety — The Dispatch Board. Incident/unit/event records in the selected scope only. Positions are operator-entered records, not live GPS. Importing back dedupes by record id and never overwrites. This export is a coordination record, not an official incident report.",
++          records: {
++            incidents: emList(s.incidents, scope.key),
++            units: emList(s.units, scope.key),
++            events: emLog(s, scope.key),
++          },
++          counts: b.counts,
++        },
++      },
++    };
++  });
++
++  registerLensAction("emergency-services", "dispatch-import", (ctx, _a, params = {}) => {
++    const s = getEmsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const scope = emScope(ctx, params, EMS_WRITE_TIERS);
++    if (!scope.ok) return scope;
++    const payload = params.export && typeof params.export === "object" ? params.export : params;
++    if (payload.kind !== "concord-public-safety-dispatch-board" || !payload.records) {
++      return { ok: false, error: "not a Dispatch Board export (kind concord-public-safety-dispatch-board with records required)" };
++    }
++    const added = {}; const skipped = {};
++    const importInto = (key, list) => {
++      const incoming = Array.isArray(payload.records[key]) ? payload.records[key] : [];
++      const seen = new Set(list.map((r) => r.id));
++      added[key] = 0; skipped[key] = 0;
++      for (const rec of incoming) {
++        if (!rec || typeof rec !== "object" || !rec.id || seen.has(rec.id)) { skipped[key]++; continue; }
++        list.push({ ...rec, orgId: scope.orgId });
++        seen.add(rec.id);
++        added[key]++;
++      }
++    };
++    importInto("incidents", emList(s.incidents, scope.key));
++    importInto("units", emList(s.units, scope.key));
++    importInto("events", emLog(s, scope.key));
++    saveEms();
++    const totalAdded = Object.values(added).reduce((a, n) => a + n, 0);
++    return { ok: true, result: { added, skipped, totalAdded, note: totalAdded === 0 ? "Nothing added — every record id was already present (deduped)." : `Imported ${totalAdded} record(s); existing ids were skipped, not overwritten.` } };
++  });
++
++  registerLensAction("emergency-services", "dispatch-calendar-incident", async (ctx, _a, params = {}) => {
++    const s = getEmsState(); if (!s) return { ok: false, error: "STATE unavailable" };
++    const scope = emScope(ctx, params, EMS_WRITE_TIERS);
++    if (!scope.ok) return scope;
++    const incident = emList(s.incidents, scope.key).find((i) => i.id === String(params.incidentId || ""));
++    if (!incident) return { ok: false, error: "incident not found" };
++    if (!params.at) return { ok: false, error: "follow-up date/time required — no time is invented" };
++    const start = new Date(params.at);
++    if (!Number.isFinite(start.getTime())) return { ok: false, error: "follow-up date/time is not valid" };
++    if (incident.calendarEventId && incident.calendarFollowUpAt === start.toISOString()) {
++      return { ok: true, result: { deduped: true, eventId: incident.calendarEventId, note: "Already on Calendar at that time — second send created nothing." } };
++    }
++    const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
++    if (typeof fn !== "function") return { ok: false, error: "Calendar is not available in this deployment — nothing was sent." };
++    const unit = incident.assignedUnitId ? emList(s.units, scope.key).find((u) => u.id === incident.assignedUnitId) : null;
++    const res = await fn(ctx, { id: null, data: {}, meta: {} }, {
++      title: `Incident follow-up: ${incident.summary}`,
++      description: [
++        `Follow-up for a Public Safety Dispatch Board record: ${incident.kind} · ${PRIORITY_LABEL[incident.priority]} · status ${DB_STATUS_WORDS[incident.status] || incident.status}.`,
++        incident.location ? `Location as recorded: ${incident.location}.` : "No location text recorded.",
++        unit ? `Assigned unit record: ${unit.name} (${unit.kind}, ${DB_STATUS_WORDS[unit.status] || unit.status}).` : "No unit assigned on the board record.",
++        "Coordination record only — not an official emergency service. In an emergency call 911.",
++      ].join(" "),
++      start: start.toISOString(),
++      end: new Date(start.getTime() + 30 * 60000).toISOString(),
++      allDay: false,
++    });
++    const event = res?.result?.event || res?.event || null;
++    if (!res?.ok || !event?.id) return { ok: false, error: "Calendar refused the event — nothing was sent." };
++    incident.calendarEventId = event.id;
++    incident.calendarFollowUpAt = start.toISOString();
++    saveEms();
++    return { ok: true, result: { deduped: false, eventId: event.id, eventTitle: event.title || null, note: "Incident follow-up is on Calendar at the time you chose. Sending the same time again dedupes." } };
++  });
++
++  // quakes-list — read the USGS 2.5+ past-day feed as a list (the older
++  // `feed` macro ingests DTUs; this one only reads, with source and
++  // fetch time, so the Quakes room never shows stale data as current).
++  registerLensAction("emergency-services", "quakes-list", async (_ctx, _a, params = {}) => {
++    const limit = Math.max(1, Math.min(50, Math.round(Number(params.limit) || 20)));
++    try {
++      const r = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson");
++      if (!r || !r.ok) return { ok: false, error: "USGS feed unavailable" };
++      const data = await r.json();
++      const features = Array.isArray(data?.features) ? data.features : [];
++      const quakes = features.slice(0, limit).map((q) => {
++        const p = q.properties || {};
++        const coords = Array.isArray(q.geometry?.coordinates) ? q.geometry.coordinates : [];
++        return {
++          id: q.id,
++          magnitude: typeof p.mag === "number" ? p.mag : null,
++          place: p.place || "location not named by source",
++          time: p.time ? new Date(p.time).toISOString() : null,
++          updated: p.updated ? new Date(p.updated).toISOString() : null,
++          tsunamiFlag: Boolean(p.tsunami),
++          url: typeof p.url === "string" ? p.url : null,
++          lng: typeof coords[0] === "number" ? coords[0] : null,
++          lat: typeof coords[1] === "number" ? coords[1] : null,
++          depthKm: typeof coords[2] === "number" ? coords[2] : null,
++        };
++      });
++      return {
++        ok: true,
++        result: {
++          quakes,
++          count: quakes.length,
++          totalInFeed: features.length,
++          feedGeneratedAt: data?.metadata?.generated ? new Date(data.metadata.generated).toISOString() : null,
++          fetchedAt: new Date().toISOString(),
++          source: "USGS Earthquake Hazards Program (2.5+ magnitude, past day)",
++          note: "Magnitude/place/time as reported by USGS. A quiet list means no 2.5+ events in this feed window — not that the ground is safe. Follow official local guidance.",
++        },
++      };
++    } catch (_e) {
++      return { ok: false, error: "USGS feed unavailable" };
++    }
++  });
++
+ }
+diff --git a/server/tests/emergency-dispatchboard-honesty.test.js b/server/tests/emergency-dispatchboard-honesty.test.js
+new file mode 100644
+index 0000000000..4dbc3872cc
+--- /dev/null
++++ b/server/tests/emergency-dispatchboard-honesty.test.js
+@@ -0,0 +1,212 @@
++// Dispatch Board honesty pins — one counting rule (bands/status/kind
++// sums reconcile), position-less incidents never pin at 0,0 or get a
++// nearest-unit guess, kind-fit ranks before distance with ETA basis,
++// dispatch lifecycle refuses illegal transitions and stand-down
++// returns the incident to open, readiness rule stated, export/import
++// dedupes, Calendar follow-up refuses invented times and dedupes,
++// quakes list is sourced or plainly unavailable.
++import { describe, it, before, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import registerEmergencyServicesActions from "../domains/emergencyservices.js";
++
++const ACTIONS = new Map();
++function register(domain, name, fn) {
++  assert.equal(domain, "emergency-services");
++  ACTIONS.set(name, fn);
++}
++function call(name, ctx, input = {}) {
++  const fn = ACTIONS.get(name);
++  if (!fn) throw new Error(`emergency-services.${name} not registered`);
++  return fn(ctx, { id: null, domain: "emergency-services", type: "domain_action", data: input, meta: {} }, input);
++}
++before(() => registerEmergencyServicesActions(register));
++beforeEach(() => {
++  globalThis._concordSTATE = { dtus: new Map() };
++  globalThis._concordSaveStateDebounced = () => {};
++  globalThis.fetch = async () => { throw new Error("network disabled in test"); };
++  delete globalThis.__concordLensActions;
++});
++const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
++const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
++const ctxAnon = { actor: { userId: "anon" }, userId: "anon" };
++
++function seedUnit(ctx, over = {}) {
++  const r = call("unit-add", ctx, { name: "TEST Unit", kind: "ambulance", station: "TEST Station", ...over });
++  assert.equal(r.ok, true);
++  return r.result.unit;
++}
++function seedIncident(ctx, over = {}) {
++  const r = call("incident-create-geo", ctx, { summary: "TEST incident", kind: "medical", priority: 2, location: "TEST corner", ...over });
++  assert.equal(r.ok, true);
++  return r.result.incident;
++}
++
++describe("dispatch board — counts reconcile, isolation, anon", () => {
++  it("bands sum to open, status/kind sums equal roster, other user and anon empty", () => {
++    seedIncident(ctxA, { summary: "TEST P1", priority: 1, lat: 41.7, lng: -73.9 });
++    seedIncident(ctxA, { summary: "TEST P3", priority: 3 });
++    seedIncident(ctxA, { summary: "TEST P5", priority: 5, kind: "traffic" });
++    const amb = seedUnit(ctxA, { name: "TEST Amb 1" });
++    call("unit-position", ctxA, { id: amb.id, lat: 41.71, lng: -73.91 });
++    seedUnit(ctxA, { name: "TEST Engine 1", kind: "fire_engine" });
++    seedUnit(ctxA, { name: "TEST Patrol 1", kind: "patrol", status: "out_of_service" });
++    const b = call("dispatch-board", ctxA).result;
++    assert.equal(b.counts.openIncidents, 3);
++    assert.equal(b.counts.bands.High + b.counts.bands.Medium + b.counts.bands.Low, 3);
++    assert.deepEqual(b.counts.bands, { High: 1, Medium: 1, Low: 1 });
++    assert.equal(b.counts.units, 3);
++    assert.equal(Object.values(b.counts.unitByStatus).reduce((a, n) => a + n, 0), 3);
++    assert.equal(Object.values(b.counts.unitByKind).reduce((a, n) => a + n, 0), 3);
++    assert.equal(b.counts.positionedIncidents, 1);
++    assert.equal(b.counts.unpositionedOpenIncidents, 2);
++    assert.equal(b.counts.positionedUnits, 1);
++    assert.match(b.basis, /operator-entered/i);
++    assert.match(b.safety, /call 911/i);
++    assert.match(b.safety, /sends no page/i);
++    assert.equal(b.readiness.readinessPct, 67);
++    assert.match(b.readiness.rule, /available units ÷ roster total/);
++    const other = call("dispatch-board", ctxB).result;
++    assert.equal(other.counts.openIncidents, 0);
++    assert.equal(other.counts.units, 0);
++    assert.equal(other.readiness.readinessPct, null);
++    const anon = call("dispatch-board", ctxAnon).result;
++    assert.equal(anon.counts.incidents, 0);
++  });
++
++  it("position-less incident (null coords) never pins at 0,0 and nearest refuses to guess", () => {
++    const inc = seedIncident(ctxA, { summary: "TEST no position" });
++    assert.equal(inc.lat, null);
++    const amb = seedUnit(ctxA, { name: "TEST Amb" });
++    call("unit-position", ctxA, { id: amb.id, lat: 41.7, lng: -73.9 });
++    const map = call("map-state", ctxA).result;
++    assert.equal(map.incidentPins.length, 0, "null coords must not become a 0,0 pin");
++    const near = call("nearest-unit", ctxA, { incidentId: inc.id }).result;
++    assert.equal(near.noPosition, true);
++    assert.equal(near.recommended, null);
++    const b = call("dispatch-board", ctxA).result;
++    assert.equal(b.incidents[0].hasPosition, false);
++  });
++});
++
++describe("dispatch lifecycle + nearest kind-fit", () => {
++  it("kind-fit ranks before distance; ETA basis is straight-line at 50 km/h", () => {
++    const inc = seedIncident(ctxA, { summary: "TEST medical", kind: "medical", priority: 1, lat: 41.7, lng: -73.9 });
++    const engine = seedUnit(ctxA, { name: "TEST Engine near", kind: "fire_engine" });
++    call("unit-position", ctxA, { id: engine.id, lat: 41.701, lng: -73.901 });
++    const amb = seedUnit(ctxA, { name: "TEST Amb farther", kind: "ambulance" });
++    call("unit-position", ctxA, { id: amb.id, lat: 41.75, lng: -73.95 });
++    const near = call("nearest-unit", ctxA, { incidentId: inc.id }).result;
++    assert.equal(near.recommended.id, amb.id, "medical incident recommends ambulance, not nearest engine");
++    assert.equal(near.ranked[0].id, amb.id);
++    assert.ok(near.recommended.distanceKm > 0);
++    assert.equal(near.recommended.etaMinutes, Math.max(1, Math.round((near.recommended.distanceKm / 50) * 60)));
++  });
++
++  it("dispatch → en route → on scene → clear resolves; illegal jumps refused; stand-down reopens", () => {
++    const inc = seedIncident(ctxA, { summary: "TEST lifecycle", lat: 41.7, lng: -73.9 });
++    const amb = seedUnit(ctxA, { name: "TEST Amb life" });
++    call("unit-position", ctxA, { id: amb.id, lat: 41.71, lng: -73.91 });
++    const illegal = call("unit-status-advance", ctxA, { id: amb.id, status: "on_scene" });
++    assert.equal(illegal.ok, false);
++    assert.match(illegal.error, /illegal transition/);
++    const d = call("dispatch-unit", ctxA, { incidentId: inc.id, unitId: amb.id });
++    assert.equal(d.ok, true);
++    assert.equal(d.result.unit.status, "dispatched");
++    assert.ok(d.result.distanceKm > 0);
++    // Second dispatch of the same unit refused.
++    const inc2 = seedIncident(ctxA, { summary: "TEST second", lat: 41.72, lng: -73.92 });
++    assert.equal(call("dispatch-unit", ctxA, { incidentId: inc2.id, unitId: amb.id }).ok, false);
++    // Stand down: incident returns to open, assignee cleared.
++    const stand = call("unit-status-advance", ctxA, { id: amb.id, status: "available" });
++    assert.equal(stand.ok, true);
++    assert.equal(stand.result.incident.status, "open");
++    assert.equal(stand.result.incident.assignedUnitId, null);
++    // Full run to clear resolves the incident.
++    call("dispatch-unit", ctxA, { incidentId: inc.id, unitId: amb.id });
++    call("unit-status-advance", ctxA, { id: amb.id, status: "en_route" });
++    const onScene = call("unit-status-advance", ctxA, { id: amb.id, status: "on_scene" });
++    assert.equal(onScene.result.incident.status, "on_scene");
++    const clear = call("unit-status-advance", ctxA, { id: amb.id, status: "clear" });
++    assert.equal(clear.result.incident.status, "resolved");
++    assert.equal(clear.result.unit.status, "available");
++    const tl = call("incident-timeline", ctxA, { incidentId: inc.id }).result;
++    assert.ok(tl.eventCount >= 4);
++    assert.ok(tl.events.some((e) => e.kind === "dispatched"));
++  });
++
++  it("triage queue order follows the stated score; board-rule breach named as board rule", () => {
++    seedIncident(ctxA, { summary: "TEST low", priority: 5, kind: "other" });
++    seedIncident(ctxA, { summary: "TEST critical", priority: 1 });
++    seedIncident(ctxA, { summary: "TEST urgent", priority: 3 });
++    const b = call("dispatch-board", ctxA).result;
++    assert.equal(b.queue[0].summary, "TEST critical");
++    assert.equal(b.queue[0].dispatchScore, 100 + 0 + 25);
++    assert.match(b.queueRule, /not a clinical or official priority/);
++    assert.match(b.queueRule, /not an official SLA/);
++    assert.equal(b.alerts.length, 1);
++    assert.equal(b.alerts[0].level, "critical");
++  });
++});
++
++describe("dispatch export/import, calendar, quakes", () => {
++  it("export/import dedupes by id with provenance", () => {
++    const inc = seedIncident(ctxA, { summary: "TEST export incident", lat: 41.7, lng: -73.9 });
++    seedUnit(ctxA, { name: "TEST Export Unit" });
++    const exp = call("dispatch-export", ctxA).result.export;
++    assert.equal(exp.kind, "concord-public-safety-dispatch-board");
++    assert.match(exp.provenance, /not an official incident report/);
++    const first = call("dispatch-import", ctxB, { export: exp }).result;
++    assert.ok(first.totalAdded >= 2);
++    const second = call("dispatch-import", ctxB, { export: exp }).result;
++    assert.equal(second.totalAdded, 0);
++    assert.match(second.note, /deduped/i);
++    const bB = call("dispatch-board", ctxB).result;
++    assert.equal(bB.incidents[0].id, inc.id);
++    assert.equal(call("dispatch-import", ctxB, { export: { kind: "nope", records: {} } }).ok, false);
++  });
++
++  it("calendar follow-up refuses without a chosen time, then dedupes same time", async () => {
++    const inc = seedIncident(ctxA, { summary: "TEST follow-up" });
++    const refused = await call("dispatch-calendar-incident", ctxA, { incidentId: inc.id });
++    assert.equal(refused.ok, false);
++    assert.match(refused.error, /no time is invented/);
++    let created = 0;
++    globalThis.__concordLensActions = new Map([["calendar.events-create", async (_ctx, _art, params) => {
++      created++;
++      assert.match(params.title, /Incident follow-up: TEST follow-up/);
++      assert.match(params.description, /call 911/);
++      return { ok: true, result: { event: { id: "evt_ps_1", title: params.title } } };
++    }]]);
++    const first = await call("dispatch-calendar-incident", ctxA, { incidentId: inc.id, at: "2026-12-28T15:00:00.000Z" });
++    assert.equal(first.ok, true);
++    assert.equal(first.result.deduped, false);
++    const second = await call("dispatch-calendar-incident", ctxA, { incidentId: inc.id, at: "2026-12-28T15:00:00.000Z" });
++    assert.equal(second.result.deduped, true);
++    assert.equal(created, 1);
++  });
++
++  it("quakes list maps USGS shape with source/fetch time; failure is plain unavailable", async () => {
++    globalThis.fetch = async () => ({
++      ok: true,
++      json: async () => ({
++        metadata: { generated: 1766600000000 },
++        features: [{
++          id: "us7000test",
++          properties: { mag: 4.6, place: "TEST region", time: 1766590000000, updated: 1766595000000, tsunami: 0, url: "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test" },
++          geometry: { coordinates: [-73.9, 41.7, 10] },
++        }],
++      }),
++    });
++    const r = await call("quakes-list", ctxA, { limit: 5 });
++    assert.equal(r.ok, true);
++    assert.equal(r.result.quakes[0].magnitude, 4.6);
++    assert.equal(r.result.quakes[0].place, "TEST region");
++    assert.match(r.result.source, /USGS/);
++    assert.ok(r.result.fetchedAt);
++    assert.match(r.result.note, /not that the ground is safe/);
++    globalThis.fetch = async () => { throw new Error("down"); };
++    const fail = await call("quakes-list", ctxA, {});
++    assert.equal(fail.ok, false);
++    assert.equal(fail.error, "USGS feed unavailable");
++  });
++});
