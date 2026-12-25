@@ -144,6 +144,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.ui.colorblindPalettes': false, // AU-P13 Colorblind palettes
   'cf.hub.organicPlacement': false, // CP-06 Organic placement tables (125)
   'cf.hub.hubkitFamilies': false, // CP-08 HubKit family classification
+  'cf.hub.metro': false, // WF-W02 Hub metro from server layout
 });
 
 const FLAG_ENV = Object.freeze({
@@ -240,6 +241,7 @@ const FLAG_ENV = Object.freeze({
   'cf.ui.colorblindPalettes': 'CONCORDIA_FF_UI_COLORBLIND_PALETTES',
   'cf.hub.organicPlacement': 'CONCORDIA_FF_HUB_ORGANIC_PLACEMENT',
   'cf.hub.hubkitFamilies': 'CONCORDIA_FF_HUB_HUBKIT_FAMILIES',
+  'cf.hub.metro': 'CONCORDIA_FF_HUB_METRO',
 });
 
 /**
