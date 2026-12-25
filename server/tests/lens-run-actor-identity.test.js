@@ -125,6 +125,7 @@ const REVIEWED_NOT_TARGET = {
   "ingest.submit_url": "fixed 2026-11-28: session first",
   "quest.start": "fixed 2026-11-28: session first",
   "social.discover": "fixed 2026-11-28: session first",
+  "reflex.ask_council": "admin only; ownerId comes from ctx.actor, and only the proposal id is read from input",
   "federation.inbox": "session first; the direct match is the REST inbox route that follows it in server.js",
 };
 
