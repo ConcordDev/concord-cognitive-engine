@@ -484,6 +484,12 @@ describe('Keyboard', () => {
     const t = current().tracks.at(-1);
     act(() => P('ArrangeView').onCreateClip(t.id, 0));
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    // Undo still answers with the focus on a dropdown, and leaves a text box its own undo.
+    const list = document.body.appendChild(document.createElement('select')), box = document.body.appendChild(document.createElement('input'));
+    expect(fireEvent.keyDown(list, { key: 'z', ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(list, { key: 'z', ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(fireEvent.keyDown(box, { key: 'z', ctrlKey: true })).toBe(true);
+    list.remove(); box.remove();
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: 'y', ctrlKey: true });

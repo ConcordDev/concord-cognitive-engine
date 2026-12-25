@@ -771,8 +771,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
         if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
         return;
       }
-      if (isTyping(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
+      // A dropdown keeps plain letters for itself, but has no undo of its own.
+      if (isTyping(e.target) && !(mod && (e.target as HTMLElement).tagName === 'SELECT')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveKey(); return; }
