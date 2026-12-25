@@ -9,6 +9,7 @@ import { isSealed, openWithPassphrase, sealWithPassphrase } from "../lib/passphr
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 
+import { riskCheck } from "../lib/risk-check.js";
 export default function registerReflectionActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -734,7 +735,7 @@ export default function registerReflectionActions(registerLensAction) {
     };
     rfListB(s.entries, userId).push(entry);
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry) } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title, text].map((x) => x ?? "")).flag } };
   });
 
   registerLensAction("reflection", "entry-list", (ctx, _a, params = {}) => {
@@ -785,7 +786,7 @@ export default function registerReflectionActions(registerLensAction) {
     }
     entry.updatedAt = rfNow();
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry) } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title ?? "", params.text ?? ""]).flag } };
   });
 
   registerLensAction("reflection", "entry-delete", (ctx, _a, params = {}) => {
@@ -1428,7 +1429,7 @@ export default function registerReflectionActions(registerLensAction) {
     };
     rfListB(s.entries, userId).push(entry);
     saveRfState();
-    return { ok: true, result: { entry: rfEntryView(entry), transcriptComposer: composer } };
+    return { ok: true, result: { entry: rfEntryView(entry), riskFlag: riskCheck([params.title ?? "", transcript || ""]).flag, transcriptComposer: composer } };
   });
 
   // ── Year in review / export ─────────────────────────────────────────

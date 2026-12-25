@@ -18,6 +18,16 @@ export default function registerMentalhealthActions(registerLensAction) {
   registerLensAction("mental-health", "journalPrompt", (ctx, artifact, _params) => { const mood = (artifact.data?.currentMood || "neutral").toLowerCase(); const prompts = { happy: ["What made today great?", "Who contributed to your happiness?", "How can you create more moments like this?"], sad: ["What are you feeling right now?", "What would you tell a friend feeling this way?", "Name three things you are grateful for"], anxious: ["What is within your control right now?", "What would your future self say about this?", "Describe your safe place in detail"], neutral: ["What are you looking forward to?", "What did you learn today?", "Describe your ideal tomorrow"], angry: ["What boundary was crossed?", "What need is not being met?", "How would you handle this differently next time?"] }; const selected = prompts[mood] || prompts.neutral; return { ok: true, result: { mood, prompts: selected, instruction: "Write freely for 10 minutes without judgment", reminder: "Journaling is for you — there are no wrong answers" } }; });
 
   /**
+   * support-check: does this text call for the support card? For private
+   * writing saved outside this app. Nothing is stored or logged.
+   */
+  registerLensAction("mental-health", "support-check", (_ctx, _artifact, params = {}) => {
+    const text = (Array.isArray(params.text) ? params.text : [params.text])
+      .map((t) => String(t ?? "").slice(0, 20000)).slice(0, 10);
+    return { ok: true, result: { riskFlag: riskCheck(text).flag } };
+  });
+
+  /**
    * crisis-hotlines — Authoritative US + international crisis hotline
    * reference. Stable static data from 988lifeline.org and verified
    * national hotline registries — these are real published contacts,

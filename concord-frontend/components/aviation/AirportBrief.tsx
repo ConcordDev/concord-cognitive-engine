@@ -13,6 +13,7 @@
  * frequencies as copy-to-clipboard list, Save-as-DTU.
  */
 
+import { CATEGORY_WORDS, NOT_A_BRIEFING, flightCategory, readMetar, type FlightCategory } from '@/lib/aviation/flight-category';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -42,21 +43,18 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
   return data as MacroEnvelope<T>;
 }
 
-function flightCategoryFromMetar(raw: string): { label: 'VFR' | 'MVFR' | 'IFR' | 'LIFR' | '?'; color: string } {
-  // Parse ceiling + visibility from raw METAR for a quick category chip
-  // VFR: ceiling > 3000 AND vis > 5sm
-  // MVFR: 1000-3000 ceiling OR 3-5sm vis
-  // IFR: 500-1000 ceiling OR 1-3sm vis
-  // LIFR: <500 ceiling OR <1sm vis
-  if (!raw) return { label: '?', color: 'text-zinc-400 border-zinc-700' };
-  const visMatch = raw.match(/\s(\d{1,3})SM(?:\s|$)/);
-  const ceilMatch = raw.match(/(BKN|OVC)(\d{3})/);
-  const visSm = visMatch ? Number(visMatch[1]) : 99;
-  const ceilFt = ceilMatch ? Number(ceilMatch[2]) * 100 : 99999;
-  if (ceilFt < 500 || visSm < 1) return { label: 'LIFR', color: 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-500/10' };
-  if (ceilFt < 1000 || visSm < 3) return { label: 'IFR', color: 'text-red-300 border-red-500/40 bg-red-500/10' };
-  if (ceilFt < 3000 || visSm < 5) return { label: 'MVFR', color: 'text-amber-300 border-amber-500/40 bg-amber-500/10' };
-  return { label: 'VFR', color: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' };
+const CATEGORY_COLOR: Record<FlightCategory, string> = {
+  LIFR: 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-500/10',
+  IFR: 'text-red-300 border-red-500/40 bg-red-500/10',
+  MVFR: 'text-amber-300 border-amber-500/40 bg-amber-500/10',
+  VFR: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10',
+  UNK: 'text-zinc-400 border-zinc-700',
+};
+
+function flightCategoryFromMetar(raw: string): { label: string; color: string } {
+  const m = readMetar(raw);
+  const cat = flightCategory(m.visibilitySM, m.ceilingFt);
+  return { label: CATEGORY_WORDS[cat], color: CATEGORY_COLOR[cat] };
 }
 
 export function AirportBrief() {
@@ -74,11 +72,11 @@ export function AirportBrief() {
       else { setAirport(null); setError(apt.error || 'lookup failed'); return; }
       // Parallel METAR + TAF
       const [met, ta] = await Promise.all([
-        callMacro<{ raw: string; decoded?: unknown }>('weather-metar', { ids: ident }),
-        callMacro<{ raw: string; decoded?: unknown }>('weather-taf', { ids: ident }),
+        callMacro<{ reports?: Array<{ rawText?: string }> }>('weather-metar', { ids: ident }),
+        callMacro<{ forecasts?: Array<{ rawText?: string }> }>('weather-taf', { ids: ident }),
       ]);
-      if (met.ok && met.result) setMetar((met.result as { raw?: string; metars?: Array<{ rawOb?: string }> }).raw || (met.result as { metars?: Array<{ rawOb?: string }> }).metars?.[0]?.rawOb || JSON.stringify(met.result));
-      if (ta.ok && ta.result) setTaf((ta.result as { raw?: string; tafs?: Array<{ rawTAF?: string }> }).raw || (ta.result as { tafs?: Array<{ rawTAF?: string }> }).tafs?.[0]?.rawTAF || JSON.stringify(ta.result));
+      setMetar(met.result?.reports?.[0]?.rawText || null);
+      setTaf(ta.result?.forecasts?.[0]?.rawText || null);
     },
   });
 
@@ -138,6 +136,7 @@ export function AirportBrief() {
 
       {airport && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="space-y-3">
+          <p className="text-[11px] text-zinc-400">{NOT_A_BRIEFING}</p>
           {/* Hero */}
           <div className="rounded-lg border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 via-zinc-950/60 to-zinc-950/80 p-4">
             <div className="flex items-start justify-between gap-3">
@@ -215,6 +214,9 @@ export function AirportBrief() {
             </button>
             {!metar && lookupMutation.isPending && (
               <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-400"><Loader2 className="h-3 w-3 animate-spin" /> Loading METAR/TAF…</div>
+            )}
+            {!metar && !lookupMutation.isPending && (
+              <p className="text-[11px] text-zinc-400">No current weather report for this station. Check with Flight Service.</p>
             )}
             {(metar || taf) && (
               <div className="mt-2 space-y-2 text-xs">

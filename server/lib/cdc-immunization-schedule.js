@@ -9,6 +9,9 @@
 // each January; `reviewedFor` says which year it was last checked against.
 //
 // atMonths: the age (in months) at which each dose is first recommended.
+// untilMonths: past this age the vaccine is no longer routine for a healthy
+// child, so it is never listed as due. startByDays: too late to begin after this
+// many days. pastNote: what to say instead.
 // match: a case-insensitive pattern for the vaccine name or CVX code that
 // counts a recorded immunization toward the series.
 
@@ -22,10 +25,10 @@ export const SCHEDULE_META = {
 
 export const CHILD_SERIES = [
   { id: "hepb", name: "Hepatitis B", match: /hep(atitis)?\s*b|\bhepb\b/i, atMonths: [0, 1, 6] },
-  { id: "rota", name: "Rotavirus", match: /rota/i, atMonths: [2, 4] },
-  { id: "dtap", name: "DTaP (diphtheria, tetanus, whooping cough)", match: /dtap|dpt|pediarix|pentacel|vaxelis|kinrix|quadracel/i, atMonths: [2, 4, 6, 15, 48] },
-  { id: "hib", name: "Hib", match: /\bhib\b|haemophilus|acthib|pedvax/i, atMonths: [2, 4, 12] },
-  { id: "pcv", name: "Pneumococcal (PCV)", match: /pneumo|pcv|prevnar|vaxneuvance/i, atMonths: [2, 4, 6, 12] },
+  { id: "rota", name: "Rotavirus", match: /rota/i, atMonths: [2, 4], startByDays: 104, untilMonths: 8, pastNote: "Only for young babies: it isn't started after 15 weeks or given after 8 months. Nothing to do." },
+  { id: "dtap", name: "DTaP (diphtheria, tetanus, whooping cough)", match: /dtap|dpt|pediarix|pentacel|vaxelis|kinrix|quadracel/i, atMonths: [2, 4, 6, 15, 48], untilMonths: 84, pastNote: "Not used from age 7. Ask the doctor about catching up with Tdap." },
+  { id: "hib", name: "Hib", match: /\bhib\b|haemophilus|acthib|pedvax/i, atMonths: [2, 4, 12], untilMonths: 60, pastNote: "Not routine for healthy children 5 and over. Ask the doctor if there is a health condition." },
+  { id: "pcv", name: "Pneumococcal (PCV)", match: /pneumo|pcv|prevnar|vaxneuvance/i, atMonths: [2, 4, 6, 12], untilMonths: 60, pastNote: "Not routine for healthy children 5 and over. Ask the doctor if there is a health condition." },
   { id: "ipv", name: "Polio (IPV)", match: /polio|ipv/i, atMonths: [2, 4, 6, 48] },
   { id: "mmr", name: "MMR (measles, mumps, rubella)", match: /\bmmr\b|measles|proquad/i, atMonths: [12, 48] },
   { id: "var", name: "Chickenpox (varicella)", match: /varicella|varivax|chickenpox|proquad/i, atMonths: [12, 48] },

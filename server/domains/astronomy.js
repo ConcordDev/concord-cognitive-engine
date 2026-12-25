@@ -97,6 +97,35 @@ function sunEquatorial(date) {
   const dec = Math.asin(Math.sin(eps) * Math.sin(lambda)) * RAD;
   return { ra: ((ra % 360) + 360) % 360, dec, lambdaDeg: ((lambda * RAD) % 360 + 360) % 360 };
 }
+// Closest a telescope may be sent to the Sun. A slew can sweep past its
+// target, so this is a margin, not the size of the Sun's glare.
+const SUN_GUARD_DEG = 15;
+/** Degrees on the sky between a target and the Sun. */
+function sunSeparation(ra, dec, date) {
+  const sun = sunEquatorial(date);
+  const a = dec * DEG, b = sun.dec * DEG, d = (ra - sun.ra) * DEG;
+  return Math.acos(Math.max(-1, Math.min(1,
+    Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d)))) * RAD;
+}
+/**
+ * Why a slew to this target is refused, or null when it is fine. The guard
+ * lifts only when a known place says the Sun is properly down; with no place
+ * it always holds.
+ */
+function sunRefusal(name, ra, dec, obs, date = new Date()) {
+  const sep = sunSeparation(ra, dec, date);
+  if (sep >= SUN_GUARD_DEG) return null;
+  if (obs) {
+    const sun = sunEquatorial(date);
+    if (equatorialToHorizontal(sun.ra, sun.dec, obs.latitude, obs.longitude, date).altitude < -6) return null;
+  }
+  return {
+    ok: false,
+    error: "too_close_to_sun",
+    message: `${name} is ${sep.toFixed(1)}° from the Sun right now. Pointing a telescope that close can blind you and burn the camera, so Concord won't send it. Try again once it is more than ${SUN_GUARD_DEG}° away.`,
+    sunSeparationDeg: Math.round(sep * 10) / 10,
+  };
+}
 // Moon position (Meeus low-precision) -> equatorial + illuminated fraction.
 function moonState(date) {
   const jd = julianDate(date);
@@ -1555,6 +1584,8 @@ export default function registerAstronomyActions(registerLensAction) {
     const mount = s.gotoMounts.get(asAid(ctx)) || null;
     let altAz = null;
     const obs = parseObserver(params);
+    const refused = sunRefusal(targetName, ra, dec, obs);
+    if (refused) return refused;
     if (obs) {
       const h = equatorialToHorizontal(ra, dec, obs.latitude, obs.longitude, new Date());
       altAz = { altitude: Math.round(h.altitude * 100) / 100, azimuth: Math.round(h.azimuth * 100) / 100 };
@@ -1597,6 +1628,11 @@ export default function registerAstronomyActions(registerLensAction) {
     if (!cmd) return { ok: false, error: "command not found" };
     const status = ["queued", "slewing", "completed", "failed", "cancelled"]
       .includes(String(params.status).toLowerCase()) ? String(params.status).toLowerCase() : cmd.status;
+    // The Sun moves: a target that was safe when it was queued may not be now.
+    if (status === "slewing" || (status === "queued" && cmd.status !== "queued")) {
+      const refused = sunRefusal(cmd.targetName, cmd.ra, cmd.dec, parseObserver(params));
+      if (refused) return refused;
+    }
     cmd.status = status;
     cmd.updatedAt = asNow();
     saveAstroState();

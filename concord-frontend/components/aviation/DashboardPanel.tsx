@@ -1,5 +1,6 @@
 'use client';
 
+import { recordFlightCategory } from '@/lib/aviation/flight-category';
 import { useCallback, useState } from 'react';
 import {
   Plane, Navigation, Users, DollarSign, Clock, Fuel, Wrench, TrendingUp,
@@ -86,7 +87,7 @@ export function DashboardPanel({
   );
   const ifrStations = weatherBriefings.filter((w) => {
     const d = w.data as unknown as WeatherData;
-    return d.flightCategory === 'IFR' || d.flightCategory === 'LIFR';
+    return ['IFR', 'LIFR'].includes(recordFlightCategory(d));
   }).length;
 
   const handleAction = async (action: string, artifactId?: string) => {
@@ -370,8 +371,8 @@ export function DashboardPanel({
               <div className={ds.grid3}>
                 {weatherBriefings.slice(0, 6).map((w) => {
                   const d = w.data as unknown as WeatherData;
-                  const cat = d.flightCategory || 'VFR';
-                  const catColor = cat === 'VFR' ? 'text-green-400' : cat === 'MVFR' ? 'text-blue-400' : cat === 'IFR' ? 'text-red-400' : 'text-purple-400';
+                  const cat = recordFlightCategory(d);
+                  const catColor = cat === 'VFR' ? 'text-green-400' : cat === 'MVFR' ? 'text-blue-400' : cat === 'IFR' ? 'text-red-400' : cat === 'LIFR' ? 'text-purple-400' : 'text-gray-300';
                   return (
                     <div key={w.id} className="flex items-center gap-3 p-2 bg-lattice-elevated rounded-lg">
                       <CloudRain className={cn('w-4 h-4', catColor)} />
@@ -379,8 +380,8 @@ export function DashboardPanel({
                         <span className="font-mono text-sm font-bold text-white">{d.stationId || w.title}</span>
                         <div className="flex items-center gap-2 text-xs text-gray-400">
                           <span>{d.windDirection || '--'}°/{d.windSpeed || '--'}kt</span>
-                          <span>{d.visibility || '--'}SM</span>
-                          <span>{d.ceiling ? `${d.ceiling}ft` : 'CLR'}</span>
+                          <span>{d.visibility ?? '--'}SM</span>
+                          <span>{d.ceiling != null ? `${d.ceiling}ft` : '--'}</span>
                         </div>
                       </div>
                       <span className={cn('text-xs font-bold', catColor)}>{cat}</span>

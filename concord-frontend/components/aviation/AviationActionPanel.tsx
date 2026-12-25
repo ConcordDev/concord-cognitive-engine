@@ -6,6 +6,7 @@
  * perf-takeoff / perf-landing + mint/DM/publish/agent.
  */
 
+import { NOT_A_BRIEFING } from '@/lib/aviation/flight-category';
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Plane, Cloud, MapPin, ArrowDown, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
@@ -116,6 +117,7 @@ export function AviationActionPanel() {
       toResult ? `Takeoff: ${toResult.groundRoll_ft} ft / over50 ${toResult.over50ft_ft} ft` : '',
       ldgResult ? `Landing: ${ldgResult.groundRoll_ft} ft / over50 ${ldgResult.over50ft_ft} ft` : '',
       mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
+      m ? `\n${NOT_A_BRIEFING}` : '',
     ].filter(Boolean).join('\n');
     try {
       const messageId = await dmRecall.run(async () => {
@@ -232,6 +234,7 @@ export function AviationActionPanel() {
             {aptResult.airport.fuel.length > 0 && <div className="text-[10px] text-zinc-400 mt-1">fuel: {aptResult.airport.fuel.join(' · ')}</div>}
           </div>
         )}
+        {wxResult && <p className="text-[11px] text-zinc-400">{NOT_A_BRIEFING}</p>}
         {wxResult && wxResult.reports.map((m, i) => (
           <div key={i} className={cn('rounded-md border p-2.5', FLT_CAT_COLOR[m.flightCategory] ?? FLT_CAT_COLOR.UNK)}>
             <div className="text-[10px] uppercase tracking-wider font-semibold">{m.icaoId} · {m.flightCategory}</div>

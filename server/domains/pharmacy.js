@@ -187,6 +187,10 @@ export function findLabelInteractions(entries) {
 import { needNums, optNum, notComputed } from "../lib/lens-inputs.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 
+import { childMedicineWarning } from "../lib/child-medicine-warning.js";
+/** Worked out on every read, so it follows a corrected birth date and stops at 19. */
+const childWarningFor = (userId, med) => (med.personId && typeof globalThis._concordHouseholdPersonDob === "function"
+  ? childMedicineWarning(med.name, globalThis._concordHouseholdPersonDob(userId, med.personId)) : null);
 export default function registerPharmacyActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction = bindWave1(registerLensAction);
@@ -410,7 +414,7 @@ export default function registerPharmacyActions(registerLensAction) {
     }
     rlistB(s.medications, raid(ctx)).push(med);
     saveRxState();
-    return { ok: true, result: { medication: med } };
+    return { ok: true, result: { medication: med, childWarning: childWarningFor(raid(ctx), med) } };
   });
 
   registerLensAction("pharmacy", "med-list", (ctx, _a, params = {}) => {
@@ -421,7 +425,7 @@ export default function registerPharmacyActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        medications: meds.map((m) => ({ ...m, hasSchedule: s.schedules.has(m.id) })),
+        medications: meds.map((m) => ({ ...m, hasSchedule: s.schedules.has(m.id), childWarning: childWarningFor(raid(ctx), m) })),
         count: meds.length,
       },
     };
