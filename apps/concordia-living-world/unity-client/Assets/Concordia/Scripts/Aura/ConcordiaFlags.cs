@@ -173,6 +173,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.projectiles — SY-C25 ranged projectiles. Default OFF.</summary>
         public const string CombatProjectiles = "cf.combat.projectiles";
 
+        /// <summary>cf.mature.notice — MA-11 first-launch mature notice. Default OFF.</summary>
+        public const string MatureNotice = "cf.mature.notice";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -224,6 +227,7 @@ namespace Concordia.Aura
             { CombatArchetypes, false },
             { CombatAttackTokens, false },
             { CombatProjectiles, false },
+            { MatureNotice, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

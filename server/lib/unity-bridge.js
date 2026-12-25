@@ -83,6 +83,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.world.dayNight': false, // AR-W28 day/night
   'cf.input.gamepadLook': false, // AN-F23 gamepad look curves
   'cf.feel.shakeSettings': false, // AN-F22 shake respects settings
+  'cf.mature.notice': false, // MA-11 first-launch mature notice
   'cf.combat.projectiles': false, // SY-C25 ranged projectiles
   'cf.combat.attackTokens': false, // SY-C23 attack tokens
   'cf.combat.archetypes': false, // SY-C22 enemy archetype framework
@@ -135,6 +136,7 @@ const FLAG_ENV = Object.freeze({
   'cf.world.dayNight': 'CONCORDIA_FF_WORLD_DAY_NIGHT',
   'cf.input.gamepadLook': 'CONCORDIA_FF_INPUT_GAMEPAD_LOOK',
   'cf.feel.shakeSettings': 'CONCORDIA_FF_FEEL_SHAKE_SETTINGS',
+  'cf.mature.notice': 'CONCORDIA_FF_MATURE_NOTICE',
   'cf.combat.projectiles': 'CONCORDIA_FF_COMBAT_PROJECTILES',
   'cf.combat.attackTokens': 'CONCORDIA_FF_COMBAT_ATTACK_TOKENS',
   'cf.combat.archetypes': 'CONCORDIA_FF_COMBAT_ARCHETYPES',

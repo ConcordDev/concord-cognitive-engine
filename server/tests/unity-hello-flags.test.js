@@ -49,6 +49,7 @@ const EXPECTED_FLAGS = {
   "cf.world.dayNight": false,
   "cf.input.gamepadLook": false,
   "cf.feel.shakeSettings": false,
+  "cf.mature.notice": false, // MA-11
   "cf.combat.projectiles": false, // SY-C25
   "cf.combat.attackTokens": false, // SY-C23
   "cf.combat.archetypes": false, // SY-C22
