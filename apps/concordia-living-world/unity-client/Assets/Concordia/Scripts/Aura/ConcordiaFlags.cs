@@ -95,6 +95,9 @@ namespace Concordia.Aura
         /// <summary>cf.feel.shakeSettings — AN-F22 shake respects settings. Default OFF.</summary>
         public const string FeelShakeSettings = "cf.feel.shakeSettings";
 
+        /// <summary>cf.input.gamepadLook — AN-F23 gamepad look curves. Default OFF.</summary>
+        public const string InputGamepadLook = "cf.input.gamepadLook";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -119,6 +122,7 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { InputGamepadLook, false },
             { FeelShakeSettings, false },
         };
 

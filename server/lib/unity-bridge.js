@@ -72,6 +72,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.social': false, // AN-F17 interact clips
   'cf.anim.combat': false, // AN-F09 action clip sync
   'cf.perf.probe': false, // PF-01 perf probe
+  'cf.input.gamepadLook': false, // AN-F23 gamepad look curves
   'cf.feel.shakeSettings': false, // AN-F22 shake respects settings
 });
 
@@ -98,6 +99,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
   'cf.anim.combat': 'CONCORDIA_FF_ANIM_COMBAT',
   'cf.perf.probe': 'CONCORDIA_FF_PERF_PROBE',
+  'cf.input.gamepadLook': 'CONCORDIA_FF_INPUT_GAMEPAD_LOOK',
   'cf.feel.shakeSettings': 'CONCORDIA_FF_FEEL_SHAKE_SETTINGS',
 });
 
