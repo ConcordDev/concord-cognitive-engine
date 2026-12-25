@@ -169,6 +169,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.economy.dualWalletHud': false, // CI-G16 Dual wallet HUD
   'cf.economy.dtuWorldObjects': false, // CI-05 DTUs as in-world objects
   'cf.economy.evoAssetProvenance': false, // CI-06 Crafted/looted to evo-asset
+  'cf.economy.spellbookDtu': false, // CI-07 Spell-book DTU publish/sell/use
 });
 
 const FLAG_ENV = Object.freeze({
@@ -290,6 +291,7 @@ const FLAG_ENV = Object.freeze({
   'cf.economy.dualWalletHud': 'CONCORDIA_FF_ECONOMY_DUAL_WALLET_HUD',
   'cf.economy.dtuWorldObjects': 'CONCORDIA_FF_ECONOMY_DTU_WORLD_OBJECTS',
   'cf.economy.evoAssetProvenance': 'CONCORDIA_FF_ECONOMY_EVO_ASSET_PROVENANCE',
+  'cf.economy.spellbookDtu': 'CONCORDIA_FF_ECONOMY_SPELLBOOK_DTU',
 });
 
 /**

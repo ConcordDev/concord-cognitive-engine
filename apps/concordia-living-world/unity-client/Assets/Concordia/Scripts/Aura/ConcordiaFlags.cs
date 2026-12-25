@@ -380,6 +380,9 @@ namespace Concordia.Aura
         /// <summary>cf.economy.evoAssetProvenance — CI-06 Crafted/looted to evo-asset. Default OFF.</summary>
         public const string EconomyEvoAssetProvenance = "cf.economy.evoAssetProvenance";
 
+        /// <summary>cf.economy.spellbookDtu — CI-07 Spell-book DTU publish/sell/use. Default OFF.</summary>
+        public const string EconomySpellbookDtu = "cf.economy.spellbookDtu";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -500,6 +503,7 @@ namespace Concordia.Aura
             { EconomyDualWalletHud, false },
             { EconomyDtuWorldObjects, false },
             { EconomyEvoAssetProvenance, false },
+            { EconomySpellbookDtu, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
