@@ -278,6 +278,71 @@ function inlineHexCount(src) {
   return count;
 }
 
+// ---- 2b. CSS modules (owner-authorized correctness fix, 2026-12-25) ----
+//
+// The redesigned apps keep their breakpoints and motion in a `*.module.css`
+// beside their components, which the TSX-only regexes above can't see, so a
+// genuinely responsive, animated app read as neither. This credits a stylesheet
+// only for rules that can reach the screen:
+//   - the module is imported by one of the lens's own TSX files;
+//   - the rule's selector names a class that file really uses (`css.card`,
+//     `css['card']`), so a dead rule earns nothing;
+//   - responsive means a width query with a declaration in it, never
+//     prefers-reduced-motion, print or colour scheme;
+//   - motion means a running transition, or an animation whose @keyframes
+//     exist, never `none`, a zero duration, or a reduced-motion override.
+// Pinned both ways by server/tests/grade-ux-polish-idiom.test.js.
+const WIDTH_QUERY_RE = /^@(?:media|container)\b[^{]*(?:\b(?:min|max)-(?:width|inline-size)\s*:|\b(?:width|inline-size)\s*[<>]|[<>]=?\s*(?:width|inline-size)\b)/i;
+
+/** Every rule that holds declarations: { at: the at-rules round it, selector, body }. */
+function cssRules(src) {
+  const css = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [], stack = [];
+  let text = '';
+  for (const ch of css) {
+    if (ch === '{') { stack.push({ head: text.trim(), body: '' }); text = ''; }
+    else if (ch === '}') {
+      const own = stack.pop(); if (!own) { text = ''; continue; }
+      own.body += text; text = '';
+      if (own.body.includes(':')) {
+        const heads = [...stack.map((x) => x.head), own.head];
+        rules.push({ at: heads.filter((h) => h.startsWith('@')), selector: heads.filter((h) => !h.startsWith('@')).join(' '), body: own.body });
+      }
+    } else if (ch === ';') {
+      if (stack.length) stack[stack.length - 1].body += `${text};`;
+      text = '';
+    } else text += ch;
+  }
+  return rules;
+}
+
+const hasDuration = (value) => /(?:^|[\s,])(?:\d*\.)?\d+m?s\b/.test(value) && /[1-9]/.test((value.match(/(?:\d*\.)?\d+(?=m?s\b)/g) || []).join(''));
+
+function cssModuleSignals(tsxFiles) {
+  const out = { responsive: false, motion: false };
+  for (const file of tsxFiles) {
+    const src = readUtf8(file);
+    for (const m of src.matchAll(/import\s+(\w+)\s+from\s+['"]([^'"]+\.module\.css)['"]/g)) {
+      const [, name, spec] = m;
+      const at = spec.startsWith('@/') ? path.join(LENSES_DIR, '../..', spec.slice(2)) : path.resolve(path.dirname(file), spec);
+      const rules = cssRules(readUtf8(at));
+      const used = new Set([...src.matchAll(new RegExp(`\\b${name}(?:\\.([A-Za-z_]\\w*)|\\[\\s*['"]([\\w-]+)['"]\\s*\\])`, 'g'))].map((x) => x[1] || x[2]));
+      const reaches = (r) => (r.selector.match(/\.([A-Za-z_][\w-]*)/g) || []).some((c) => used.has(c.slice(1)));
+      const frames = new Set(rules.flatMap((r) => r.at.map((h) => /^@(?:-webkit-)?keyframes\s+([\w-]+)/.exec(h)?.[1]).filter(Boolean)));
+      for (const r of rules) {
+        if (!reaches(r) || r.at.some((h) => /prefers-reduced-motion|\bprint\b/.test(h))) continue;
+        if (r.at.some((h) => WIDTH_QUERY_RE.test(h))) out.responsive = true;
+        for (const d of r.body.split(';')) {
+          const [, prop, value] = /^\s*(transition|animation)\s*:\s*([\s\S]+)$/.exec(d) || [];
+          if (!prop || !hasDuration(value)) continue;
+          if (prop === 'transition' ? !/^\s*none\b/.test(value) : value.split(/[\s,]+/).some((w) => frames.has(w))) out.motion = true;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // ---- 3. Per-lens analysis ----
 
 function lensFiles(lens) {
@@ -295,6 +360,7 @@ function scanLens(lens) {
   if (!files) return null;
   const allFiles = [files.pageFile, ...files.componentFiles];
   const blob = allFiles.map(readUtf8).join('\n');
+  const css = cssModuleSignals(allFiles);
 
   // Anti-gaming: a `sr-only aria-hidden="true"` node is invisible to EVERYONE
   // (sr-only reveals to screen readers, aria-hidden hides from them) — a real
@@ -339,8 +405,8 @@ function scanLens(lens) {
     hasAria: ARIA_ATTR_RE.test(blob) || ROLE_ATTR_RE.test(blob),
     hasNativeButtons: NATIVE_BUTTON_RE.test(blob),
     hasKeyboardHandlers: KEYBOARD_HANDLER_RE.test(blob),
-    hasResponsive: RESPONSIVE_RE.test(blob),
-    hasAnimation: ANIMATION_RE.test(blob),
+    hasResponsive: RESPONSIVE_RE.test(blob) || css.responsive,
+    hasAnimation: ANIMATION_RE.test(blob) || css.motion,
     hasToasts: TOAST_RE.test(blob),
     hasAltOnImages: !/<img\b/.test(blob) || ALT_ATTR_RE.test(blob),
     divAsButtons: divAsButtonViolations(blob),
