@@ -212,6 +212,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.journal — AD-A02 quest journal. Default OFF.</summary>
         public const string QuestJournal = "cf.quest.journal";
 
+        /// <summary>cf.quest.tracker — AD-A03 tracker + waypoints. Default OFF.</summary>
+        public const string QuestTracker = "cf.quest.tracker";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -276,6 +279,7 @@ namespace Concordia.Aura
             { GearGatheringNodes, false },
             { GearCooking, false },
             { QuestJournal, false },
+            { QuestTracker, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

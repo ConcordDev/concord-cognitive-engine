@@ -113,6 +113,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.gear.gatheringNodes': false, // SY-G13 gathering nodes (all lands)
   'cf.gear.cooking': false, // SY-G14 cooking
   'cf.quest.journal': false, // AD-A02 quest journal
+  'cf.quest.tracker': false, // AD-A03 tracker + waypoints
 });
 
 const FLAG_ENV = Object.freeze({
@@ -178,6 +179,7 @@ const FLAG_ENV = Object.freeze({
   'cf.gear.gatheringNodes': 'CONCORDIA_FF_GEAR_GATHERING_NODES',
   'cf.gear.cooking': 'CONCORDIA_FF_GEAR_COOKING',
   'cf.quest.journal': 'CONCORDIA_FF_QUEST_JOURNAL',
+  'cf.quest.tracker': 'CONCORDIA_FF_QUEST_TRACKER',
 });
 
 /**

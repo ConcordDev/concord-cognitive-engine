@@ -79,6 +79,7 @@ const EXPECTED_FLAGS = {
   "cf.gear.gatheringNodes": false, // SY-G13
   "cf.gear.cooking": false, // SY-G14
   "cf.quest.journal": false, // AD-A02
+  "cf.quest.tracker": false, // AD-A03
 };
 
 const stubDeps = {
