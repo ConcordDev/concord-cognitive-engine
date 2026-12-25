@@ -287,6 +287,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.weaponTrails — AR-P02 Weapon trails. Default OFF.</summary>
         public const string CombatWeaponTrails = "cf.combat.weaponTrails";
 
+        /// <summary>cf.quest.observeObjective — AD-A06 Observe objective. Default OFF.</summary>
+        public const string QuestObserveObjective = "cf.quest.observeObjective";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -376,6 +379,7 @@ namespace Concordia.Aura
             { CoreTunyaSliceVerify, false },
             { AudioCombatMixer, false },
             { CombatWeaponTrails, false },
+            { QuestObserveObjective, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

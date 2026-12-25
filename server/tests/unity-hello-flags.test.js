@@ -104,6 +104,7 @@ const EXPECTED_FLAGS = {
   "cf.core.tunyaSliceVerify": false, // SY-03
   "cf.audio.combatMixer": false, // AU-P04
   "cf.combat.weaponTrails": false, // AR-P02
+  "cf.quest.observeObjective": false, // AD-A06
 };
 
 const stubDeps = {
