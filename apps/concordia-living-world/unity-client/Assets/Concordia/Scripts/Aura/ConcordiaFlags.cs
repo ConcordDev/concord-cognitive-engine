@@ -314,6 +314,9 @@ namespace Concordia.Aura
         /// <summary>cf.hub.gateTransition — WF-12 Gate transition + Sere waystone. Default OFF.</summary>
         public const string HubGateTransition = "cf.hub.gateTransition";
 
+        /// <summary>cf.hub.travelBook — WF-W30 Discovered gates + TravelBook. Default OFF.</summary>
+        public const string HubTravelBook = "cf.hub.travelBook";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -412,6 +415,7 @@ namespace Concordia.Aura
             { HubMetro, false },
             { HubCrownRoads, false },
             { HubGateTransition, false },
+            { HubTravelBook, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

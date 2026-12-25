@@ -147,6 +147,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.hub.metro': false, // WF-W02 Hub metro from server layout
   'cf.hub.crownRoads': false, // WF-W11 Crown Roads + wayposts
   'cf.hub.gateTransition': false, // WF-12 Gate transition + Sere waystone
+  'cf.hub.travelBook': false, // WF-W30 Discovered gates + TravelBook
 });
 
 const FLAG_ENV = Object.freeze({
@@ -246,6 +247,7 @@ const FLAG_ENV = Object.freeze({
   'cf.hub.metro': 'CONCORDIA_FF_HUB_METRO',
   'cf.hub.crownRoads': 'CONCORDIA_FF_HUB_CROWN_ROADS',
   'cf.hub.gateTransition': 'CONCORDIA_FF_HUB_GATE_TRANSITION',
+  'cf.hub.travelBook': 'CONCORDIA_FF_HUB_TRAVEL_BOOK',
 });
 
 /**
