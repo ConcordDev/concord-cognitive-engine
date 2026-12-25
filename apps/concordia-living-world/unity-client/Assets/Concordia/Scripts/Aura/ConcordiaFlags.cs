@@ -170,6 +170,9 @@ namespace Concordia.Aura
         /// <summary>cf.combat.attackTokens — SY-C23 attack tokens. Default OFF.</summary>
         public const string CombatAttackTokens = "cf.combat.attackTokens";
 
+        /// <summary>cf.combat.projectiles — SY-C25 ranged projectiles. Default OFF.</summary>
+        public const string CombatProjectiles = "cf.combat.projectiles";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -220,6 +223,7 @@ namespace Concordia.Aura
             { CombatEventConsumer, false },
             { CombatArchetypes, false },
             { CombatAttackTokens, false },
+            { CombatProjectiles, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
