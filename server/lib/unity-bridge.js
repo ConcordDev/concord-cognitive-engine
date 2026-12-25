@@ -118,6 +118,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.sync': false, // AD-A05 server quest sync
   'cf.quest.authority': false, // AD-01 quest authority unification
   'cf.quest.defeat': false, // AD-A13 defeat (server-confirmed)
+  'cf.quest.dialogue': false, // AD-A21 dialogue panel
 });
 
 const FLAG_ENV = Object.freeze({
@@ -188,6 +189,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.sync': 'CONCORDIA_FF_QUEST_SYNC',
   'cf.quest.authority': 'CONCORDIA_FF_QUEST_AUTHORITY',
   'cf.quest.defeat': 'CONCORDIA_FF_QUEST_DEFEAT',
+  'cf.quest.dialogue': 'CONCORDIA_FF_QUEST_DIALOGUE',
 });
 
 /**

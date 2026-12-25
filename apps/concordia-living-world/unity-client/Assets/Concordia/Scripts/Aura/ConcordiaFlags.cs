@@ -227,6 +227,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.defeat — AD-A13 defeat (server-confirmed). Default OFF.</summary>
         public const string QuestDefeat = "cf.quest.defeat";
 
+        /// <summary>cf.quest.dialogue — AD-A21 dialogue panel. Default OFF.</summary>
+        public const string QuestDialogue = "cf.quest.dialogue";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -296,6 +299,7 @@ namespace Concordia.Aura
             { QuestSync, false },
             { QuestAuthority, false },
             { QuestDefeat, false },
+            { QuestDialogue, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
