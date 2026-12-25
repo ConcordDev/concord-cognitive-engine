@@ -78,6 +78,9 @@ namespace Concordia
         bool _scanArmed;
         Core.ActionDef _presented;
         bool _wasGrounded = true;
+        // AN-F05 airborne anim state (cf.anim.jumpFallLand, default off)
+        Concordia.Aura.AirbornePhase _airbornePhase = Concordia.Aura.AirbornePhase.Grounded;
+        float _fallSpeedAtTouchdown, _landingT;
         public string prompt;
         public string toast;
         public string kitWeapon;
@@ -178,7 +181,12 @@ namespace Concordia
             cc.minMoveDistance = 0f;
             cc.skinWidth = 0.08f;
 
-            var grounded = cc.isGrounded;
+            // AN-F05 isGrounded loose end: cc.isGrounded before Move is
+            // last frame's answer. Behind cf.anim.jumpFallLand (default
+            // off = legacy read), coyote uses the locomotion snapshot's
+            // grounded from last frame (_wasGrounded, post-Move).
+            var grounded = Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimJumpFallLand)
+                ? _wasGrounded : cc.isGrounded;
             if (grounded) _coyote = 0.14f;
             else _coyote -= dt;
             var wall = (cc.collisionFlags & CollisionFlags.Sides) != 0;
@@ -255,6 +263,26 @@ namespace Concordia
                 LivingBody.Hero?.Climb(dt);
             _vel = snapshot.Velocity;
             grounded = snapshot.Grounded;
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimJumpFallLand))
+            {
+                var phase = Concordia.Aura.AirborneAnimState.Resolve(
+                    grounded, _vel.y, _fallSpeedAtTouchdown, _landingT);
+                if (Concordia.Aura.AirborneAnimState.ShouldStartLanding(
+                        _wasGrounded, grounded, _vel.y))
+                {
+                    _fallSpeedAtTouchdown = _vel.y;
+                    _landingT = 0.45f;
+                    phase = Concordia.Aura.AirborneAnimState.Resolve(
+                        grounded, _vel.y, _fallSpeedAtTouchdown, _landingT);
+                }
+                if (_landingT > 0f) _landingT -= dt;
+                if (phase != _airbornePhase)
+                {
+                    _airbornePhase = phase;
+                    var clip = Concordia.Aura.AirborneAnimState.ClipFor(phase);
+                    if (clip != null) Debug.Log("[AN-F05] " + phase + " clip=" + clip);
+                }
+            }
             if (grounded && !_wasGrounded) person?.Land();
             _wasGrounded = grounded;
             ReceiveLand();

@@ -74,6 +74,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.addressables — WF-04 addressables remote catalogs. Default OFF.</summary>
         public const string WorldAddressables = "cf.world.addressables";
 
+        /// <summary>cf.anim.jumpFallLand — AN-F05 jump/fall/land. Default OFF.</summary>
+        public const string AnimJumpFallLand = "cf.anim.jumpFallLand";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -92,6 +95,7 @@ namespace Concordia.Aura
             { QualityProfiles, false },
             { WorldCells, false },
             { WorldAddressables, false },
+            { AnimJumpFallLand, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
