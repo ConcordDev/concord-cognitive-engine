@@ -9,7 +9,7 @@ by this ticket.
 ## Manifest entry
 
 `server/lib/conkay/engines/entries/climlab.js` — id `climlab`,
-version pin **0.10.1**, licence **BSD-3-Clause**
+version pin **0.9.2**, licence **BSD-3-Clause**
 (as catalogued for the pinned release at registration,
 2026-11-19), link mode **process**. The framework resolves
 the engine's driver-env Python via `CONKAY_ENGINE_CLIMLAB_BIN` (default
@@ -20,11 +20,11 @@ provisioning. Ops: `health`, `ebm`. Kernel:
 
 ## Install (host provisioning, H2)
 
-Provision a driver venv at `/opt/concord-engines/climlab` (climlab 0.10.1, pip pin). Footprint: ~512 MB disk, 512 MB memory, 1 thread.
+Provision a driver venv at `/opt/concord-engines/climlab` (climlab 0.9.2, pip pin, plus `xarray six pooch attrs future`, which the wheel does not declare). Footprint: ~512 MB disk, 512 MB memory, 1 thread.
 
 ## Health
 
-`health`: climlab's energy-balance model stepped to equilibrium. The pass conditions are the model's own invariants: the state must stop moving (max |dTs| over one further step **< 0.01 K** — the budget is closed) and the global-mean Ts must sit in the physical band **270-300 K**. No stored temperature is asserted.
+`health`: climlab's energy-balance model stepped to equilibrium. The pass conditions are the model's own invariants: the state must stop moving (max |dTs| over one further step **< 0.01 K** — the budget is closed) and the area-weighted global-mean Ts must sit in the physical band **270-300 K**. No stored temperature is asserted.
 
 ## Absent behaviour
 

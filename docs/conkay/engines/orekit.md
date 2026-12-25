@@ -20,7 +20,7 @@ provisioning. Ops: `health`, `orbit`. Kernel:
 
 ## Install (host provisioning, H2)
 
-Provision a driver venv at `/opt/concord-engines/orekit` (orekit 13.1.0, pip pin; needs a JRE on the host) and the orekit-data set at `/opt/concord-engines/orekit-data` (OREKIT_DATA overrides; that path is the kernel's default; the archive layout is verified at first dispatch). Footprint: ~1 GB disk, 2 GB memory, 2 threads.
+Provision a driver venv at `/opt/concord-engines/orekit` (orekit 13.1.0: the pip package is `orekit_jpype`; conda's `orekit` works too; needs a JRE on the host) and the orekit-data set at `/opt/concord-engines/orekit-data` (OREKIT_DATA overrides; that path is the kernel's default; the archive layout is verified at first dispatch). Footprint: ~1 GB disk, 2 GB memory, 2 threads.
 
 ## Health
 

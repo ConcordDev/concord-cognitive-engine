@@ -31,6 +31,7 @@ MASS = 39.948  # argon, daltons
 def run_oscillator(k_kj):
     try:
         import openmm
+        import openmm.app  # not loaded by `import openmm`
         from openmm import unit
     except Exception as e:
         fail(3, "openmm import failed (%s) - the openmm driver "
@@ -42,7 +43,7 @@ def run_oscillator(k_kj):
     force.addParticle(0, [])
     system.addForce(force)
     integ = openmm.VerletIntegrator(0.001)  # 0.001 ps timestep
-    sim = openmm.app.Simulation(openmm.Topology(), system, integ,
+    sim = openmm.app.Simulation(openmm.app.Topology(), system, integ,
                                 openmm.Platform.getPlatformByName("CPU"))
     ctx = sim.context
     x0 = 0.1  # nm displacement

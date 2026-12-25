@@ -37,14 +37,17 @@ def run_ebm(solar_factor):
                 "env is not provisioned" % e)
     model = climlab.EBM()
     if solar_factor != 1.0:
-        model.param["S0"] = model.param["S0"] * float(solar_factor)
+        # the insolation process holds its own copy; model.param is not read again
+        sun = model.subprocess["insolation"]
+        sun.S0 = sun.S0 * float(solar_factor)
     for _ in range(1500):
         model.step_forward()
     before = np.array(model.state.Ts, dtype=float)
     model.step_forward()
     after = np.array(model.state.Ts, dtype=float)
     tendency = float(np.max(np.abs(after - before)))
-    ts = float(np.mean(after))
+    # climlab's EBM works in degrees C on equal steps of latitude
+    ts = float(climlab.global_mean(model.state.Ts)) + 273.15
     ok = tendency < 0.01 and 270.0 <= ts <= 300.0
     return {"globalMeanTsK": ts, "maxTendencyK": tendency,
             "converged": ok}
