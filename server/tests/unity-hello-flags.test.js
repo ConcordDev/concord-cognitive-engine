@@ -147,6 +147,7 @@ const EXPECTED_FLAGS = {
   "cf.audio.subtitles": false, // AU-P12
   "cf.audio.reducedMotionAudit": false, // AU-P14
   "cf.quest.stealthTraverse": false, // AD-A08
+  "cf.quest.timeWindow": false, // AD-A09
 };
 
 const stubDeps = {
