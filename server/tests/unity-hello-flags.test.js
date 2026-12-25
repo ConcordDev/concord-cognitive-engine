@@ -90,6 +90,7 @@ const EXPECTED_FLAGS = {
   "cf.loot.pickup": false, // SY-G07
   "cf.creative.conkayBridge": false, // CI-08
   "cf.combat.firearms": false, // SY-C36
+  "cf.combat.spellcasting": false, // SY-C37
 };
 
 const stubDeps = {
