@@ -54,11 +54,19 @@ export function validateManifest(manifest, label = "manifest") {
   if (manifest.version !== 1) fail(`version must be 1, got ${JSON.stringify(manifest.version)}`);
   if (!Array.isArray(manifest.rows)) fail("rows must be an array");
   const seen = new Set();
+  const bytesBySha = new Map();
   manifest.rows.forEach((row, i) => {
     const at = `rows[${i}]`;
     if (!row || typeof row !== "object") fail(`${at} is not an object`);
     if (typeof row.path !== "string" || row.path.length === 0) fail(`${at}.path missing`);
-    if (row.path.startsWith("/") || row.path.split("/").includes("..")) {
+    // Clean repo-relative POSIX path only: no absolute/drive/backslash,
+    // no traversal, no empty or "." segments, no trailing slash, no NUL.
+    // A manifest is data from regeneration; pull writes these paths.
+    if (
+      row.path.startsWith("/") || row.path.includes("\\") || row.path.includes("\0") ||
+      /^[A-Za-z]:/.test(row.path) ||
+      row.path.split("/").some((seg) => seg === "" || seg === "." || seg === "..")
+    ) {
       fail(`${at}.path must be a clean relative path, got ${JSON.stringify(row.path)}`);
     }
     if (seen.has(row.path)) fail(`duplicate path ${JSON.stringify(row.path)}`);
@@ -67,12 +75,17 @@ export function validateManifest(manifest, label = "manifest") {
       fail(`${at}.sha256 must be 64 lowercase hex chars`);
     }
     if (!Number.isInteger(row.bytes) || row.bytes < 0) fail(`${at}.bytes must be a non-negative integer`);
+    // Content addressing: one sha256 = one byte length, everywhere.
+    if (bytesBySha.has(row.sha256) && bytesBySha.get(row.sha256) !== row.bytes) {
+      fail(`${at}.sha256 ${row.sha256} already named with ${bytesBySha.get(row.sha256)} bytes, got ${row.bytes} bytes`);
+    }
+    bytesBySha.set(row.sha256, row.bytes);
     if (typeof row.family !== "string" || row.family.length === 0) fail(`${at}.family missing`);
     if (typeof row.source !== "string" || row.source.length === 0) fail(`${at}.source missing`);
     if (!LICENSE_CLASSES.has(row.license_class)) {
       fail(`${at}.license_class must be one of ${[...LICENSE_CLASSES].join(" | ")}, got ${JSON.stringify(row.license_class)}`);
     }
-    if (row.lod_tier !== null && typeof row.lod_tier !== "string") fail(`${at}.lod_tier must be a string or null`);
+    if (row.lod_tier !== null && (typeof row.lod_tier !== "string" || row.lod_tier.length === 0)) fail(`${at}.lod_tier must be a non-empty string or null`);
   });
   return manifest;
 }

@@ -140,3 +140,17 @@ describe("P0-04 asset rail", () => {
     assert.match(pull.stderr, /license_class/);
   });
 });
+
+describe("P0-04 batch-1 manifest hardening", () => {
+  it("refuses backslash/drive/empty-segment paths and same-sha different-bytes rows", async () => {
+    const { validateManifest } = await import("../../scripts/assets/asset-manifest.mjs");
+    const row = (path, bytes=3, sha="a".repeat(64)) => ({path, sha256:sha, bytes, family:"t", source:"pin", license_class:"tradeable", lod_tier:null});
+    for (const bad of ["Assets\\evil.fbx", "C:/evil.fbx", "Assets//evil.fbx", "./Assets/evil.fbx", "Assets/./evil.fbx", "Assets/evil.fbx/"]) {
+      assert.throws(() => validateManifest({version:1, rows:[row(bad)]}), /path/, bad);
+    }
+    assert.throws(() => validateManifest({version:1, rows:[row("a.bin",3), row("b.bin",4)]}), /sha256.*bytes|bytes.*sha256/);
+    assert.throws(() => validateManifest({version:1, rows:[{...row("a.bin"), lod_tier:""}]}), /lod_tier/);
+    // Same sha + same bytes at two paths is legitimate dedupe.
+    assert.equal(validateManifest({version:1, rows:[row("a.bin"), row("b.bin")]}).rows.length, 2);
+  });
+});

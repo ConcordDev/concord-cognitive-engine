@@ -14,7 +14,7 @@
 // Done-test of record (CONCORDIA_PLAN.md, P0-04): pull into an empty
 // dir reproduces sha256 for 100% of rows.
 
-import { copyFile, mkdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   DEFAULT_MANIFEST,
@@ -60,7 +60,11 @@ async function main() {
       continue;
     }
     await mkdir(path.dirname(dest), { recursive: true });
-    await copyFile(object, dest);
+    // Atomic materialise: a crashed pull never leaves a partial file at
+    // the destination path for Unity/CI to half-read.
+    const tmp = `${dest}.tmp-${process.pid}`;
+    await copyFile(object, tmp);
+    await rename(tmp, dest);
     const written = await fileInfo(dest);
     if (!written || written.size !== row.bytes || (await sha256File(dest)) !== row.sha256) {
       failures.push(`${row.path}: pulled bytes do not match manifest sha256 ${row.sha256}`);
