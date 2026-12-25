@@ -284,6 +284,9 @@ namespace Concordia.Aura
         /// <summary>cf.audio.combatMixer — AU-P04 Combat audio + mixer. Default OFF.</summary>
         public const string AudioCombatMixer = "cf.audio.combatMixer";
 
+        /// <summary>cf.combat.weaponTrails — AR-P02 Weapon trails. Default OFF.</summary>
+        public const string CombatWeaponTrails = "cf.combat.weaponTrails";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -372,6 +375,7 @@ namespace Concordia.Aura
             { CombatUnifiedDefense, false },
             { CoreTunyaSliceVerify, false },
             { AudioCombatMixer, false },
+            { CombatWeaponTrails, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
