@@ -61300,7 +61300,6 @@ function initChatSocketHandlers(io) {
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
             let _streamFreeGate = null;
             const _streamThink = thinkForModel(chatThinkLevel(prompt), _streamBrainModel);
-            const streamResult = _streamByoLimit
             const _streamLight = _streamByoLimit || _streamByo || _streamPlatform || _webContext || _streamGrounding ? null
               : await _lightChatReply({
                 db, userId: _streamUserId, mode: _streamMode, prompt, messages: _streamMessages, session: _streamSess.messages,
