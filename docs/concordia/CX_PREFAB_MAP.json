@@ -1,0 +1,62 @@
+{
+  "kind": "concordia-cx-prefab-map/v1",
+  "note": "Plate->prefab map by relative stem. Gaps are editor-seat fill work; prefabOnly includes the 5 root factory prefabs (humanoids/weapons/mount) and grouped HUD prefabs.",
+  "plates": 147,
+  "prefabs": 146,
+  "mapped": 139,
+  "plateGaps": [
+    "P0/HUD/Court/CX_HUD_Court_dialogue",
+    "P0/HUD/Court/CX_HUD_Court_health",
+    "P0/HUD/Court/CX_HUD_Court_inventory",
+    "P0/HUD/Court/CX_HUD_Court_questtoast",
+    "P0/HUD/Steel/CX_HUD_Steel_dialogue",
+    "P0/HUD/Steel/CX_HUD_Steel_health",
+    "P0/HUD/Steel/CX_HUD_Steel_inventory",
+    "P0/HUD/Steel/CX_HUD_Steel_questtoast"
+  ],
+  "prefabOnly": [
+    "CX_Humanoid_Female",
+    "CX_Humanoid_Male",
+    "CX_Mount_Horse",
+    "CX_Weapon_Hatchet",
+    "CX_Weapon_Longsword",
+    "P0/HUD/Court",
+    "P0/HUD/Steel"
+  ],
+  "byBand": {
+    "P0": {
+      "plates": 27,
+      "mapped": 19,
+      "gaps": [
+        "P0/HUD/Court/CX_HUD_Court_dialogue",
+        "P0/HUD/Court/CX_HUD_Court_health",
+        "P0/HUD/Court/CX_HUD_Court_inventory",
+        "P0/HUD/Court/CX_HUD_Court_questtoast",
+        "P0/HUD/Steel/CX_HUD_Steel_dialogue",
+        "P0/HUD/Steel/CX_HUD_Steel_health",
+        "P0/HUD/Steel/CX_HUD_Steel_inventory",
+        "P0/HUD/Steel/CX_HUD_Steel_questtoast"
+      ]
+    },
+    "P1": {
+      "plates": 29,
+      "mapped": 29,
+      "gaps": []
+    },
+    "P2": {
+      "plates": 43,
+      "mapped": 43,
+      "gaps": []
+    },
+    "P3": {
+      "plates": 19,
+      "mapped": 19,
+      "gaps": []
+    },
+    "P4": {
+      "plates": 29,
+      "mapped": 29,
+      "gaps": []
+    }
+  }
+}
