@@ -440,6 +440,9 @@ namespace Concordia.Aura
         /// <summary>cf.world.ambientDensity — AD-A24 Ambient life density. Default OFF.</summary>
         public const string WorldAmbientDensity = "cf.world.ambientDensity";
 
+        /// <summary>cf.world.livingLoop — AD-02 Living loop generalized. Default OFF.</summary>
+        public const string WorldLivingLoop = "cf.world.livingLoop";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -580,6 +583,7 @@ namespace Concordia.Aura
             { QuestDialogueTrees, false },
             { WorldNpcSchedules, false },
             { WorldAmbientDensity, false },
+            { WorldLivingLoop, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

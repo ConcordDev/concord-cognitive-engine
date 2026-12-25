@@ -155,6 +155,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.dialogueTrees": false, // AD-A22
   "cf.world.npcSchedules": false, // AD-A23
   "cf.world.ambientDensity": false, // AD-A24
+  "cf.world.livingLoop": false, // AD-02
 };
 
 const stubDeps = {
