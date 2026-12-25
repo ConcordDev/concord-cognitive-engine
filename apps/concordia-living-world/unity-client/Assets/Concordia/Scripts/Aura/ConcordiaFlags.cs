@@ -461,6 +461,9 @@ namespace Concordia.Aura
         /// <summary>cf.content.meshyPlacement — CP-07 Meshy placement tables (66). Default OFF.</summary>
         public const string ContentMeshyPlacement = "cf.content.meshyPlacement";
 
+        /// <summary>cf.content.creaturesCompile — CP-05 Creatures/bosses to creatures.json + spawn tables. Default OFF.</summary>
+        public const string ContentCreaturesCompile = "cf.content.creaturesCompile";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -608,6 +611,7 @@ namespace Concordia.Aura
             { AnimCreatureLocomotion, false },
             { MatureCreatureGore, false },
             { ContentMeshyPlacement, false },
+            { ContentCreaturesCompile, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

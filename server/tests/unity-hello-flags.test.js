@@ -162,6 +162,7 @@ const EXPECTED_FLAGS = {
   "cf.anim.creatureLocomotion": false, // AN-F20
   "cf.mature.creatureGore": false, // MA-07
   "cf.content.meshyPlacement": false, // CP-07
+  "cf.content.creaturesCompile": false, // CP-05
 };
 
 const stubDeps = {

@@ -196,6 +196,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.creatureLocomotion': false, // AN-F20 Creature locomotion families
   'cf.mature.creatureGore': false, // MA-07 Creature gore by family
   'cf.content.meshyPlacement': false, // CP-07 Meshy placement tables (66)
+  'cf.content.creaturesCompile': false, // CP-05 Creatures/bosses to creatures.json + spawn tables
 });
 
 const FLAG_ENV = Object.freeze({
@@ -344,6 +345,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.creatureLocomotion': 'CONCORDIA_FF_ANIM_CREATURE_LOCOMOTION',
   'cf.mature.creatureGore': 'CONCORDIA_FF_MATURE_CREATURE_GORE',
   'cf.content.meshyPlacement': 'CONCORDIA_FF_CONTENT_MESHY_PLACEMENT',
+  'cf.content.creaturesCompile': 'CONCORDIA_FF_CONTENT_CREATURES_COMPILE',
 });
 
 /**
