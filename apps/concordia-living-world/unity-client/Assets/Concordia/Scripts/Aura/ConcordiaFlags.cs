@@ -290,6 +290,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.observeObjective — AD-A06 Observe objective. Default OFF.</summary>
         public const string QuestObserveObjective = "cf.quest.observeObjective";
 
+        /// <summary>cf.quest.relicAnyOfTravel — AD-A07 Relic / any_of / travel objectives. Default OFF.</summary>
+        public const string QuestRelicAnyOfTravel = "cf.quest.relicAnyOfTravel";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -380,6 +383,7 @@ namespace Concordia.Aura
             { AudioCombatMixer, false },
             { CombatWeaponTrails, false },
             { QuestObserveObjective, false },
+            { QuestRelicAnyOfTravel, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

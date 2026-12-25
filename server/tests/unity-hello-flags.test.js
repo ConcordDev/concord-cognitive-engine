@@ -105,6 +105,7 @@ const EXPECTED_FLAGS = {
   "cf.audio.combatMixer": false, // AU-P04
   "cf.combat.weaponTrails": false, // AR-P02
   "cf.quest.observeObjective": false, // AD-A06
+  "cf.quest.relicAnyOfTravel": false, // AD-A07
 };
 
 const stubDeps = {
