@@ -20,7 +20,7 @@
 import { loadBuild, listBuilds } from "../conkay/build/index.js";
 import { coinId, costOf, fromNetwork } from "../coin-cabinet.js";
 import { unpriced } from "../trades-design-quote.js";
-import { bookCurrency, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
+import { bookCurrency, cents, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
 
 export const LIVE_JOB = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
 const JOB_SAYS = { completed: "Work done", invoiced: "Billed", cancelled: "Cancelled" };
@@ -44,6 +44,13 @@ const homeOf = (v, userId) => rows("realestateLens", "listings", userId).find((h
 const homeMoney = (userId) => { const currency = globalThis._concordSTATE?.realestateLens?.windowSettings?.get?.(userId)?.currency; return (n) => (currency ? moneyText(n, currency) : Number(n).toLocaleString("en-US")); };
 export const LIVE_VIEWING = (v) => v.status !== "cancelled" && !v.seen;
 const CAMPAIGN_SAYS = { draft: "Draft", in_review: "In review", approved: "Approved", scheduled: "Scheduled", run_recorded: "It's out" };
+/** One list from this person's restaurant. Its records are kept with Food's. */
+const pass = (store, userId) => globalThis._concordSTATE?.foodLens?.restaurantPass?.get?.(userId)?.[store] || [];
+const passMoney = (userId) => pass("settings", userId).currency;
+export const LIVE_TABLE = (b) => ["requested", "accepted"].includes(b.status);
+const TABLE_SAYS = { requested: "Asked for", seated: "Seated", completed: "Finished", cancelled: "Cancelled", "no-show": "Did not come" };
+const supplierOf = (o, userId) => pass("suppliers", userId).find((x) => x.id === o.supplierId)?.name;
+const orderTotal = (o) => (o.lines.every((l) => l.costPerUnit != null) ? cents(o.lines.reduce((n, l) => n + l.qtyOrdered * l.costPerUnit, 0)) : null);
 export const LIVE_COMMISSION = (c) => ["open", "claimed", "in_review"].includes(c.status);
 const COMMISSION_SAYS = { open: "On the board", claimed: "Being done", in_review: "Handed in", finished: "Finished", cancelled: "Taken down" };
 const coinQty = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
@@ -272,6 +279,29 @@ Object.assign(KINDS, {
     },
     card: (v, { userId }) => ({ ...on(v.date, "Viewing", LIVE_VIEWING(v)), body: [homeOf(v, userId)?.address, plain(v.notes) && `To remember: ${plain(v.notes)}`, plain(v.thoughts) && `Afterwards: ${plain(v.thoughts)}`].filter(Boolean).join("\n") }),
   },
+  "restaurant.booking": {
+    app: "restaurant", name: "Booking", is: ["text"],
+    all: ({ userId }) => pass("bookings", userId),
+    from: () => null,
+    made: (b) => [b.calendar?.confirmed && ref("calendar", "event", b.calendar.eventId)],
+    view: (b) => ({ title: `${b.guest}, table for ${b.partySize}`, at: b.createdAt, status: b.status === "accepted" ? wallText(`${b.date}T${b.time}`) : TABLE_SAYS[b.status] || b.status, state: LIVE_TABLE(b) || b.status === "seated" ? "live" : b.status === "completed" ? "done" : "off", href: go("restaurant", { room: "floor", open: b.id }) }),
+    card: (b) => ({ ...on(b.date, "Booking", LIVE_TABLE(b)), body: [`${b.partySize} at ${b.time}`, plain(b.notes)].filter(Boolean).join("\n") }),
+  },
+  "restaurant.order": {
+    app: "restaurant", name: "Order", is: ["spend", "text"],
+    all: ({ userId }) => pass("purchaseOrders", userId),
+    from: () => null,
+    view: (o, { userId }) => ({ title: `Order for ${supplierOf(o, userId) || "the kitchen"}`, at: o.createdAt, status: { draft: "Drafted", "recorded-sent": "Sent", received: "Delivered" }[o.status] || "Part delivered", state: o.status === "received" ? "done" : "live", href: go("restaurant", { room: "ordering", open: o.id }) }),
+    // Another app shows a cost in dollars, so only a kitchen that works in dollars passes one on.
+    card: (o, { userId }) => { const total = orderTotal(o); return { ...(total != null && passMoney(userId) === "USD" ? { cost: total } : {}), body: o.lines.map((l) => `- ${l.qtyOrdered} ${l.unit} ${l.name}`).join("\n") }; },
+  },
+  "restaurant.dish": {
+    app: "restaurant", name: "Dish", is: ["text"],
+    all: ({ userId }) => pass("dishes", userId),
+    from: () => null,
+    view: (d, { userId }) => ({ title: d.name, at: d.createdAt, status: d.price == null ? "No price yet" : passMoney(userId) ? moneyText(d.price, passMoney(userId)) : String(d.price), state: "live", href: go("restaurant", { room: "menu", open: d.id }) }),
+    card: (d) => ({ body: [d.section, d.allergenStatus === "declared" ? `Contains ${d.allergens.join(", ")}` : d.allergenStatus === "none-declared" ? "None of the listed allergens declared. Traces are possible" : "Allergens not declared yet"].filter(Boolean).join("\n") }),
+  },
   "marketing.campaign": {
     app: "marketing", name: "Campaign", is: ["text"],
     all: ({ userId }) => rows("marketingLens", "campaigns", userId),
@@ -317,7 +347,7 @@ Object.assign(KINDS, {
 });
 
 /** The one word an app is called by on screen. */
-export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
 
 /** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
 export function cardOf(node, who) {

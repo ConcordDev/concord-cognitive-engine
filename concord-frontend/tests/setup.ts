@@ -37,6 +37,9 @@ vi.mock('next/font/google', () => {
     Montserrat: face('Montserrat'),
     // Lab, The Bench (components/lab/benchFonts.ts)
     Inter: face('Inter'),
+    // Restaurant — The Pass (components/restaurant/pass/fonts.ts)
+    Antonio: face('Antonio'),
+    Host_Grotesk: face('Host Grotesk'),
     // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
     Petrona: face('Petrona'),
     // Death Insurance — the Sealed Envelope (components/death-insurance/envelope/fonts.ts)
