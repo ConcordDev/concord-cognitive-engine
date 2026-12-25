@@ -134,6 +134,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.validationPass': false, // AN-F24 Animation validation pass
   'cf.mature.courtHubGoreGuard': false, // MA-10 Court/Hub gore regression
   'cf.core.contentPacks': false, // SY-01 GameplayCore content packs
+  'cf.combat.unifiedDefense': false, // SY-10 Retire CombatDefenseEvaluator
 });
 
 const FLAG_ENV = Object.freeze({
@@ -220,6 +221,7 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.validationPass': 'CONCORDIA_FF_ANIM_VALIDATION_PASS',
   'cf.mature.courtHubGoreGuard': 'CONCORDIA_FF_MATURE_COURT_HUB_GORE_GUARD',
   'cf.core.contentPacks': 'CONCORDIA_FF_CORE_CONTENT_PACKS',
+  'cf.combat.unifiedDefense': 'CONCORDIA_FF_COMBAT_UNIFIED_DEFENSE',
 });
 
 /**

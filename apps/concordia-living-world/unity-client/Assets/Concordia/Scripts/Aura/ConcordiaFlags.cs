@@ -275,6 +275,9 @@ namespace Concordia.Aura
         /// <summary>cf.core.contentPacks — SY-01 GameplayCore content packs. Default OFF.</summary>
         public const string CoreContentPacks = "cf.core.contentPacks";
 
+        /// <summary>cf.combat.unifiedDefense — SY-10 Retire CombatDefenseEvaluator. Default OFF.</summary>
+        public const string CombatUnifiedDefense = "cf.combat.unifiedDefense";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -360,6 +363,7 @@ namespace Concordia.Aura
             { AnimValidationPass, false },
             { MatureCourtHubGoreGuard, false },
             { CoreContentPacks, false },
+            { CombatUnifiedDefense, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -150,31 +150,11 @@ namespace Concordia.GameplayCore.Combat
         bool TryGet(string combatId, out ICombatant combatant);
     }
 
-    /// DISCONNECTED from the live incoming path. Hostile and ConcordiaPlayer.TakeHit
-    /// resolve through Concordia.Core.HitResolver. Do not wire a third evaluator here.
-    public static class CombatDefenseEvaluator
-    {
-        public static CombatDefenseOutcome Evaluate(CombatDefenseState defense, CombatActionSpec action, Vector3 defenderForward, Vector3 attackDirection, float time)
-        {
-            if (defense.Mode == CombatDefenseMode.DodgeIFrames && time <= defense.DodgeIFramesUntil)
-                return CombatDefenseOutcome.Dodged;
-
-            var active = defense.Mode != CombatDefenseMode.None && time <= defense.EndsAt;
-            if (!active) return CombatDefenseOutcome.Hit;
-
-            var facing = defense.Facing.sqrMagnitude > 0.001f ? defense.Facing.normalized : defenderForward.normalized;
-            var incoming = attackDirection.sqrMagnitude > 0.001f ? attackDirection.normalized : -facing;
-            var directional = Vector3.Dot(facing, -incoming) >= Mathf.Clamp(action.DirectionalTolerance, -1f, 1f);
-
-            if (defense.Mode == CombatDefenseMode.PerfectGuard && time <= defense.PerfectGuardUntil && directional)
-                return CombatDefenseOutcome.PerfectGuarded;
-            if (defense.Mode == CombatDefenseMode.Parry && time <= defense.ParryUntil && directional)
-                return CombatDefenseOutcome.Parried;
-            if ((defense.Mode == CombatDefenseMode.Block || defense.Mode == CombatDefenseMode.DirectionalBlock) && (defense.Mode == CombatDefenseMode.Block || directional))
-                return CombatDefenseOutcome.Blocked;
-            return CombatDefenseOutcome.Hit;
-        }
-    }
+    /// SY-10: CombatDefenseEvaluator retired (deleted). It was
+    /// disconnected with zero code callers (audit pinned in
+    /// scripts/concordia/sy-10-retire-defense-evaluator.test.mjs);
+    /// the one defense grammar is Concordia.Core.HitResolver.
+    /// Do not re-add a second evaluator here.
 
     public sealed class CombatEventRecorder
     {

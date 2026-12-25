@@ -193,7 +193,7 @@ namespace Concordia
                 return;
             }
             // One defense grammar: ConcordiaPlayer.TakeHit → Core.HitResolver.
-            // GameplayCore.CombatDefenseEvaluator is not on this path.
+            // SY-10: retired CombatDefenseEvaluator was never on this path.
             player.TakeHit(damage, name, 0f);
         }
 
