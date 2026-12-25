@@ -2,18 +2,11 @@
 //
 // Travel lens — parity vs Google Flights / Kayak / Expedia for the
 // computational + reference layer. Real-data integrations cover:
-//   • Currency conversion via the European Central Bank-backed
-//     https://api.exchangerate.host (free, no key)
-//   • REST Countries (https://restcountries.com) for country reference
-//     data (visa-required, currency, language, capital, population) —
-//     free, no key, GDP-of-Belgium-class authoritative source.
-//   • Pure-compute helpers for trip budget, packing list, jet-lag.
+//   • Currency conversion at the European Central Bank's daily rates
+//   • Country facts, airports and time zones from open datasets in lib/travel
+//   • Weather (Open-Meteo), places (OpenStreetMap), aircraft (OpenSky)
 //
-// Per the "everything must be real" directive: no flight price
-// synthesis (real flight prices require a paid API like Amadeus or
-// Skyscanner); the budget macro is pure math on user inputs, and the
-// visa macro hits the real REST Countries reference instead of a
-// hand-curated table.
+// No fares or ticket prices: Concord never sells travel, and it does not guess.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
@@ -25,9 +18,11 @@ import { nominatimSearch } from "../lib/geo-feed-sources.js";
 // the honesty contract this module mirrors). Read-only import; gmail.js
 // itself is never modified.
 import { readGmailMessages, readGmailMessage } from "../lib/connector-client.js";
+import { FRANKFURTER_ATTRIBUTION, getFrankfurterLatest } from "../lib/market-feed-sources.js";
+import { countryNamed } from "../lib/travel/geo.js";
+import { registerTravelSample } from "../lib/travel/sample.js";
+import { registerTravelTrunk } from "../lib/travel/trunk.js";
 
-const EXCHANGE_API = "https://api.exchangerate.host";
-const REST_COUNTRIES_API = "https://restcountries.com/v3.1";
 
 // Real gate mirrors domains/gmail.js's own kill-switch (same env var) so an
 // operator who disables Gmail globally also disables this lens's use of it —
@@ -82,277 +77,24 @@ export function parseBookingEmail(text) {
 
 export default function registerTravelActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
-  /**
-   * trip-budget — Pure-compute trip cost breakdown. No price synthesis;
-   * caller supplies known flight cost (or omits and gets a derived
-   * estimate from style + days only, with a clear `derived:true` flag).
-   */
-  registerLensAction("travel", "tripBudget", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const days = parseInt(data.days, 10) || 7;
-    const destination = data.destination || "unknown";
-    const style = (data.travelStyle || "moderate").toLowerCase();
-    const dailyRates = { budget: 50, moderate: 150, luxury: 400 };
-    const daily = dailyRates[style] || 150;
-    const userFlightCost = parseFloat(data.flightCost);
-    const flights = Number.isFinite(userFlightCost) ? userFlightCost : daily * 3;
-    const accommodation = daily * 0.4 * days;
-    const food = daily * 0.25 * days;
-    const activities = daily * 0.2 * days;
-    const transport = daily * 0.15 * days;
-    const total = flights + accommodation + food + activities + transport;
-    return {
-      ok: true,
-      result: {
-        destination, days, style,
-        breakdown: {
-          flights: Math.round(flights),
-          accommodation: Math.round(accommodation),
-          food: Math.round(food),
-          activities: Math.round(activities),
-          localTransport: Math.round(transport),
-        },
-        totalEstimate: Math.round(total),
-        perDay: Math.round(total / days),
-        flightCostSource: Number.isFinite(userFlightCost) ? "user" : "derived",
-        tip: "Add 10-15% buffer for unexpected expenses. For real flight prices, query Amadeus / Skyscanner / Kiwi APIs.",
-      },
-    };
-  });
-
-  /**
-   * packing-list — Reference list, climate- and purpose-aware.
-   */
-  registerLensAction("travel", "packingList", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const climate = (data.climate || "temperate").toLowerCase();
-    const days = parseInt(data.days, 10) || 7;
-    const purpose = (data.purpose || "leisure").toLowerCase();
-    const base = ["Passport/ID", "Phone + charger", "Medications", "Travel insurance docs", "Cash + cards"];
-    const clothing = climate === "tropical"
-      ? [`Light shirts x${Math.min(days, 5)}`, "Shorts x3", "Swimsuit", "Sandals", "Sun hat", "Rain jacket"]
-      : climate === "cold"
-      ? [`Warm layers x${Math.min(days, 5)}`, "Pants x3", "Winter jacket", "Boots", "Gloves + hat", "Scarf"]
-      : [`Mix of layers x${Math.min(days, 5)}`, "Pants x3", "Light jacket", "Walking shoes", "Dress shoes"];
-    const extras = purpose === "business"
-      ? ["Suit/formal wear", "Laptop", "Business cards", "Presentation materials"]
-      : purpose === "adventure"
-      ? ["Hiking boots", "Daypack", "Water bottle", "First aid kit", "Headlamp"]
-      : ["Camera", "Book/kindle", "Sunglasses", "Snacks"];
-    return {
-      ok: true,
-      result: {
-        essentials: base, clothing, purposeSpecific: extras,
-        totalItems: base.length + clothing.length + extras.length,
-        tip: "Roll clothes to save space; wear bulkiest items on plane",
-      },
-    };
-  });
-
-  /**
-   * jet-lag — Pure-compute recovery estimate based on timezone shift.
-   */
-  registerLensAction("travel", "jetlagCalc", (_ctx, artifact, _params) => {
-    const data = artifact?.data || {};
-    const timezoneShift = parseInt(data.timezoneShift, 10) || 0;
-    const direction = (data.direction || "east").toLowerCase();
-    const recoveryDays = Math.ceil(Math.abs(timezoneShift) * (direction === "east" ? 1.5 : 1));
-    return {
-      ok: true,
-      result: {
-        timezoneShift: `${timezoneShift} hours ${direction}`,
-        recoveryDays,
-        severity: Math.abs(timezoneShift) > 8 ? "severe" : Math.abs(timezoneShift) > 4 ? "moderate" : "mild",
-        tips: [
-          "Adjust sleep schedule 1-2 days before",
-          "Stay hydrated on flight",
-          "Get sunlight at destination morning",
-          "Avoid alcohol and caffeine",
-          "Set watch to destination time on departure",
-        ],
-        melatoninTiming: direction === "east"
-          ? "Take at destination bedtime"
-          : "Take 2 hours before desired sleep",
-      },
-    };
-  });
-
-  /**
-   * country-info — Real reference data for a destination country via
-   * REST Countries (free, no API key). Returns capital, currencies,
-   * languages, region, population, timezones, calling code, driving
-   * side, postal code format, and the WGS84 lat/lng of the country
-   * centroid.
-   *
-   * params: { country: ISO 3166-1 alpha-2/alpha-3 code OR common name }
-   */
+  /** A country's money, languages, calling code and side of the road, from the dataset kept in lib/travel. */
   registerLensAction("travel", "country-info", async (_ctx, _artifact, params = {}) => {
     const country = String(params.country || "").trim();
     if (!country) return { ok: false, error: "country required (e.g. 'JP' or 'Japan')" };
-    // Use /alpha for code lookup, /name for fuzzy name lookup
-    const isCode = /^[A-Za-z]{2,3}$/.test(country);
-    const url = isCode
-      ? `${REST_COUNTRIES_API}/alpha/${encodeURIComponent(country)}`
-      : `${REST_COUNTRIES_API}/name/${encodeURIComponent(country)}?fullText=false`;
-    try {
-      const r = await fetch(url);
-      if (!r.ok) {
-        if (r.status === 404) return { ok: false, error: `country not found: ${country}` };
-        throw new Error(`rest countries ${r.status}`);
-      }
-      const arr = await r.json();
-      const c = Array.isArray(arr) ? arr[0] : arr;
-      if (!c) return { ok: false, error: "country lookup returned no data" };
-      // v3.1 answers HTTP 200 with { success:false, errors:[...] } after
-      // deprecation. That object is not a country. A demo v5 key is not
-      // used here: it returns one fixed country for every query.
-      if (c.success === false) {
-        const msg = Array.isArray(c.errors) && c.errors[0] && c.errors[0].message
-          ? String(c.errors[0].message)
-          : "country lookup unavailable";
-        return { ok: false, error: msg };
-      }
-      if (!c.cca2) return { ok: false, error: "country lookup returned no country code" };
-      return {
-        ok: true,
-        result: {
-          name: c.name?.common,
-          officialName: c.name?.official,
-          iso2: c.cca2,
-          iso3: c.cca3,
-          capital: c.capital?.[0] || null,
-          region: c.region,
-          subregion: c.subregion,
-          population: c.population,
-          areaKm2: c.area,
-          currencies: c.currencies ? Object.entries(c.currencies).map(([code, v]) => ({ code, name: v.name, symbol: v.symbol })) : [],
-          languages: c.languages ? Object.values(c.languages) : [],
-          timezones: c.timezones || [],
-          callingCode: c.idd?.root ? `${c.idd.root}${c.idd.suffixes?.[0] || ""}` : null,
-          drivingSide: c.car?.side || null,
-          postalCodeFormat: c.postalCode?.format || null,
-          latlng: c.latlng || null,
-          flag: c.flags?.svg || null,
-          coatOfArms: c.coatOfArms?.svg || null,
-          source: "rest-countries",
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `rest countries unreachable: ${e instanceof Error ? e.message : String(e)}` };
-    }
+    const c = countryNamed(country);
+    return c ? { ok: true, result: { ...c, iso2: c.code, source: "mledoze/countries" } } : { ok: false, error: `country not found: ${country}` };
   });
 
-  /**
-   * currency-convert — Real exchange rate lookup via exchangerate.host
-   * (ECB-backed, free, no API key). Converts an amount from one
-   * currency to another at the current ECB reference rate.
-   *
-   * params: { amount: number, from: ISO-4217 code, to: ISO-4217 code, date?: "YYYY-MM-DD" }
-   */
+  /** What an amount comes to in another currency, at the European Central Bank's latest daily rate. */
   registerLensAction("travel", "currency-convert", async (_ctx, _artifact, params = {}) => {
-    const amount = Number(params.amount);
-    const from = String(params.from || "").toUpperCase().trim();
-    const to = String(params.to || "").toUpperCase().trim();
+    const amount = Number(params.amount), from = String(params.from || "").toUpperCase().trim(), to = String(params.to || "").toUpperCase().trim();
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount > 0 required" };
-    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
-      return { ok: false, error: "from / to must be ISO-4217 codes (e.g. USD, EUR, JPY)" };
-    }
-    const dateSeg = params.date && /^\d{4}-\d{2}-\d{2}$/.test(String(params.date)) ? `/${params.date}` : "";
-    const url = `${EXCHANGE_API}${dateSeg}/convert?from=${from}&to=${to}&amount=${amount}`;
-    try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`exchangerate ${r.status}`);
-      const data = await r.json();
-      if (!data?.success && data?.success !== undefined) {
-        return { ok: false, error: `exchangerate.host returned ${data.error?.info || "failure"}` };
-      }
-      const rate = data.info?.rate ?? data.info?.quote ?? null;
-      const result = data.result;
-      if (result == null) return { ok: false, error: "exchangerate.host returned no result" };
-      return {
-        ok: true,
-        result: {
-          from, to, amount,
-          rate,
-          converted: Math.round(result * 10000) / 10000,
-          date: data.date,
-          source: "exchangerate.host (ECB)",
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `exchangerate unreachable: ${e instanceof Error ? e.message : String(e)}` };
-    }
+    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return { ok: false, error: "from / to must be ISO-4217 codes (e.g. USD, EUR, JPY)" };
+    const r = from === to ? { ok: true, data: { rates: { [to]: 1 }, date: null } } : await getFrankfurterLatest({ base: from, symbols: [to] });
+    const rate = Number(r.data?.rates?.[to]);
+    if (!r.ok || !(rate > 0)) return { ok: false, error: r.ok || r.httpStatus === 404 ? `There is no daily rate from ${from} to ${to}.` : "The exchange rate isn't answering right now." };
+    return { ok: true, result: { from, to, amount, rate, converted: Math.round(amount * rate * 100) / 100, date: r.data.date, source: FRANKFURTER_ATTRIBUTION } };
   });
-
-  /**
-   * visa-check — Real visa requirements lookup. Replaces the
-   * hardcoded visa-free table with REST Countries' authoritative
-   * country reference + a tiered approach:
-   *   1. Common Travel Area, EU/EEA freedom-of-movement, USMCA, and
-   *      well-documented bilateral arrangements ship as built-in
-   *      truth-tables (these change rarely and are public knowledge).
-   *   2. Anything not in those tables falls through to a clear
-   *      "consult official embassy" response — never synthesize visa
-   *      requirements (legal-grade data).
-   *
-   * Per directive: no hand-curated 24-country table presented as
-   * if it were comprehensive — own the gap honestly.
-   */
-  registerLensAction("travel", "visaCheck", (_ctx, artifact, _params) => {
-  try {
-    const data = artifact?.data || {};
-    const passport = (data.passportCountry || "US").toUpperCase().trim();
-    const destination = (data.destination || "").toUpperCase().trim();
-    const duration = parseInt(data.durationDays, 10) || 14;
-    if (!destination) return { ok: false, error: "destination required (ISO-2 country code)" };
-    // EU/EEA member states have freedom of movement within Schengen.
-    const SCHENGEN = new Set([
-      "AT","BE","BG","HR","CZ","DK","EE","FI","FR","DE","GR","HU","IS",
-      "IT","LV","LI","LT","LU","MT","NL","NO","PL","PT","RO","SK","SI",
-      "ES","SE","CH",
-    ]);
-    const EU = new Set([
-      "AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU",
-      "IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE",
-    ]);
-    const CTA = new Set(["GB","IE"]); // UK ↔ Ireland Common Travel Area
-    const USMCA = new Set(["US","CA","MX"]);
-    let arrangement = null;
-    let visaRequired = null;
-    let maxFreeStay = null;
-    if (EU.has(passport) && SCHENGEN.has(destination)) {
-      arrangement = "schengen-freedom-of-movement"; visaRequired = false; maxFreeStay = "unlimited";
-    } else if (CTA.has(passport) && CTA.has(destination)) {
-      arrangement = "common-travel-area"; visaRequired = false; maxFreeStay = "unlimited";
-    } else if (USMCA.has(passport) && USMCA.has(destination)) {
-      arrangement = "usmca-bilateral"; visaRequired = duration > 180; maxFreeStay = "180 days";
-    }
-    if (arrangement) {
-      return {
-        ok: true,
-        result: {
-          passport, destination, duration,
-          arrangement,
-          visaRequired,
-          maxFreeStay,
-          source: "built-in-bilateral-tables",
-          disclaimer: "Always verify current entry requirements with the destination's embassy.",
-        },
-      };
-    }
-    return {
-      ok: true,
-      result: {
-        passport, destination, duration,
-        arrangement: null,
-        visaRequired: null,
-        maxFreeStay: null,
-        source: "unknown",
-        disclaimer: "Visa requirements not in built-in bilateral tables. Concord does not synthesize visa requirements (legal-grade data). Consult the destination embassy's official website or use a licensed visa service (VisaHQ, iVisa).",
-      },
-    };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
 
   // ─── TripAdvisor + Hopper 2026 parity — trip planning ───────────────
   // Trips, itineraries, saved places + reviews, bookings, Hopper-style
@@ -747,78 +489,6 @@ export default function registerTravelActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
-  // ── Hopper-style price watches ──────────────────────────────────────
-  registerLensAction("travel", "price-watch-create", (ctx, _a, params = {}) => {
-  try {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const subject = tvclean(params.subject, 160);
-    if (!subject) return { ok: false, error: "subject required (e.g. 'SFO→NRT' or hotel name)" };
-    const currentPrice = tvnum(params.currentPrice);
-    if (currentPrice <= 0) return { ok: false, error: "currentPrice must be > 0" };
-    const watch = {
-      id: tvid("pw"), subject,
-      kind: ["flight", "hotel", "car"].includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "flight",
-      targetPrice: Math.max(0, tvnum(params.targetPrice)),
-      history: [{ price: Math.round(currentPrice * 100) / 100, at: tvnow() }],
-      createdAt: tvnow(),
-    };
-    tvlistB(s.priceWatches, tvaid(ctx)).push(watch);
-    saveTravelState();
-    return { ok: true, result: { watch } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
-
-  function watchView(w) {
-    const current = w.history[w.history.length - 1].price;
-    const first = w.history[0].price;
-    let trend = "flat";
-    if (w.history.length >= 2) {
-      const prev = w.history[w.history.length - 2].price;
-      trend = current > prev ? "rising" : current < prev ? "falling" : "flat";
-    }
-    const belowTarget = w.targetPrice > 0 && current <= w.targetPrice;
-    // Hopper-style: buy when at/below target or trending up; wait when falling.
-    const recommendation = belowTarget ? "buy_now" : trend === "rising" ? "buy_soon" : trend === "falling" ? "wait" : "watch";
-    return {
-      id: w.id, subject: w.subject, kind: w.kind, targetPrice: w.targetPrice,
-      currentPrice: current, lowestSeen: Math.min(...w.history.map((h) => h.price)),
-      changeFromStart: Math.round((current - first) * 100) / 100,
-      observations: w.history.length, trend, belowTarget, recommendation,
-      history: w.history,
-    };
-  }
-
-  registerLensAction("travel", "price-watch-list", (ctx, _a, _params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const watches = (s.priceWatches.get(tvaid(ctx)) || []).map(watchView);
-    return {
-      ok: true,
-      result: { watches, count: watches.length, triggered: watches.filter((w) => w.belowTarget).length },
-    };
-  });
-
-  registerLensAction("travel", "price-watch-update", (ctx, _a, params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const watch = (s.priceWatches.get(tvaid(ctx)) || []).find((w) => w.id === params.id);
-    if (!watch) return { ok: false, error: "price watch not found" };
-    const price = tvnum(params.price);
-    if (price <= 0) return { ok: false, error: "price must be > 0" };
-    watch.history.push({ price: Math.round(price * 100) / 100, at: tvnow() });
-    if (watch.history.length > 60) watch.history = watch.history.slice(-60);
-    saveTravelState();
-    return { ok: true, result: { watch: watchView(watch) } };
-  });
-
-  registerLensAction("travel", "price-watch-delete", (ctx, _a, params = {}) => {
-    const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.priceWatches.get(tvaid(ctx)) || [];
-    const i = arr.findIndex((w) => w.id === params.id);
-    if (i < 0) return { ok: false, error: "price watch not found" };
-    arr.splice(i, 1);
-    saveTravelState();
-    return { ok: true, result: { deleted: params.id } };
-  });
-
   // ── Budget ──────────────────────────────────────────────────────────
   registerLensAction("travel", "budget-set", (ctx, _a, params = {}) => {
     const s = getTravelState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1163,17 +833,14 @@ export default function registerTravelActions(registerLensAction) {
     const trips = s.trips.get(userId) || [];
     const upcoming = trips.filter((t) => t.startDate && t.startDate >= today);
     const nextTrip = upcoming.sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))[0] || null;
-    const watches = (s.priceWatches.get(userId) || []).map(watchView);
     let bookedCost = 0;
-    for (const list of s.bookings.values()) for (const b of list) bookedCost += tvnum(b.cost);
+    for (const t of trips) for (const b of s.bookings.get(t.id) || []) bookedCost += tvnum(b.cost);
     return {
       ok: true,
       result: {
         trips: trips.length,
         upcomingTrips: upcoming.length,
         nextTrip: nextTrip ? { id: nextTrip.id, name: nextTrip.name, destination: nextTrip.destination, startDate: nextTrip.startDate } : null,
-        priceWatches: watches.length,
-        watchesTriggered: watches.filter((w) => w.belowTarget).length,
         savedPlaces: [...s.places.values()].filter((p) => isPlaceSaved(s, p, userId)).length,
         totalBooked: Math.round(bookedCost * 100) / 100,
       },
@@ -1726,11 +1393,7 @@ export default function registerTravelActions(registerLensAction) {
     const displayCurrency = String(params.displayCurrency || "").toUpperCase().trim();
     if (/^[A-Z]{3}$/.test(displayCurrency) && displayCurrency !== "USD") {
       try {
-        const conv = await cachedFetchJson(
-          `${EXCHANGE_API}/convert?from=USD&to=${displayCurrency}&amount=1`,
-          { ttlMs: 60 * 60 * 1000 },
-        );
-        const rate = conv?.info?.rate ?? conv?.result ?? null;
+        const rate = Number((await getFrankfurterLatest({ base: "USD", symbols: [displayCurrency] })).data?.rates?.[displayCurrency]);
         if (Number.isFinite(rate) && rate > 0) {
           result.displayCurrency = displayCurrency;
           result.fxRate = rate;
@@ -1822,390 +1485,22 @@ export default function registerTravelActions(registerLensAction) {
     }
   });
 
-  // ─── Travel — The Steamer Trunk (approved look 2026-12-22) ───────────
-  // Label pastes only when a confirmed booking saves; failed save pastes
-  // nothing. Concord never sells tickets: no fares, prices-to-buy, or
-  // buy buttons — costs are operator records of bookings made elsewhere.
-  // Builds on existing trips/itinerary/bookings/budgets/checklists/docs
-  // stores so legacy records read through unchanged.
-  function trunkDoc(ctx) {
-    const s = getTravelState(); if (!s) return null;
-    if (!(s.trunk instanceof Map)) s.trunk = new Map();
-    const userId = tvaid(ctx);
-    if (!s.trunk.has(userId)) s.trunk.set(userId, { settings: { currency: null }, companions: [], notes: [], calendarLinks: {}, audit: [] });
-    return { s, doc: s.trunk.get(userId), userId };
-  }
-  const trunkDateOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
-  const trunkTimeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
-  const trunkNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-  function trunkBookingView(b) {
-    const status = b.trunkStatus || (b.confirmationCode ? "confirmed" : "needs-confirmation");
-    return {
-      id: b.id, tripId: b.tripId, type: b.type, provider: b.provider || null,
-      from: b.from || null, to: b.to || null, date: b.date || null, time: b.time || null,
-      status, confirmationCode: b.confirmationCode || null,
-      cost: trunkNum(b.cost), note: b.note || null,
-      labelPasted: status === "confirmed",
-      legacy: !b.trunkStatus,
-    };
-  }
-  function trunkBoard(ctx, params = {}) {
-    const got = trunkDoc(ctx); if (!got) return null;
-    const { s, doc, userId } = got;
-    const today = trunkDateOk(params.today) ? params.today : tvday(tvnow());
-    const trips = (s.trips.get(userId) || []).map((t) => ({
-      ...t, status: !t.startDate ? "draft" : t.endDate < today ? "past" : t.startDate > today ? "upcoming" : "active",
-    })).sort((a, b) => String(a.startDate || "9999").localeCompare(String(b.startDate || "9999")));
-    const trip = trips.find((t) => t.id === params.tripId) || trips.find((t) => t.status !== "past") || trips[0] || null;
-    if (!trip) {
-      return {
-        today, settings: doc.settings, trips, trip: null, bookings: [], labels: [], days: [],
-        papers: [], papersMissing: [], pack: { items: [], total: 0, done: 0 }, packSuggestions: [],
-        budget: null, companions: [], companionsByRole: {}, notes: [],
-        aggregate: { trips: 0, bookings: 0, needingConfirmation: 0, labelsPasted: 0 },
-        calendar: null,
-        note: "Concord never sells tickets. Labels paste on only when a confirmed booking is saved — a failed save pastes nothing.",
-      };
-    }
-    const bookings = (s.bookings.get(trip.id) || []).map(trunkBookingView)
-      .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")));
-    const labels = bookings.filter((b) => b.labelPasted);
-    const items = (s.itinerary.get(trip.id) || []).slice()
-      .sort((a, b) => String(a.day || "9999").localeCompare(String(b.day || "9999")) || String(a.time || "99").localeCompare(String(b.time || "99")));
-    const days = [];
-    if (trip.startDate && trip.endDate) {
-      const start = Date.parse(`${trip.startDate}T12:00:00Z`);
-      const count = Math.min(60, Math.round((Date.parse(`${trip.endDate}T12:00:00Z`) - start) / TV_DAY) + 1);
-      for (let i = 0; i < count; i++) {
-        const date = new Date(start + i * TV_DAY).toISOString().slice(0, 10);
-        days.push({ pin: i + 1, date, items: items.filter((x) => x.day === date) });
-      }
-    }
-    const papers = (s.travelDocs.get(userId) || [])
-      .filter((d) => !d.tripId || d.tripId === trip.id)
-      .map((d) => ({
-        id: d.id, title: d.title, kind: d.kind, tripId: d.tripId || null,
-        numberMasked: d.number ? `•••${String(d.number).slice(-4)}` : null,
-        expiryDate: d.expiryDate || null,
-        expiryStatus: !d.expiryDate ? "none" : d.expiryDate < today ? "expired"
-          : d.expiryDate <= tvday(new Date(Date.parse(`${today}T12:00:00Z`) + 180 * TV_DAY).toISOString()) ? "expiring-soon" : "valid",
-      }));
-    const papersMissing = [];
-    if (!papers.some((p) => p.kind === "passport")) papersMissing.push("Passport — not gathered here");
-    if (!papers.some((p) => p.kind === "insurance")) papersMissing.push("Travel insurance papers — not gathered here");
-    for (const b of bookings.filter((x) => x.status === "needs-confirmation")) {
-      papersMissing.push(`${b.type} confirmation (${b.provider || b.date || "undated"}) — needs confirmation`);
-    }
-    const packItems = s.checklists.get(trip.id) || [];
-    const budgetRaw = s.budgets.get(trip.id) || { categories: {} };
-    const planned = Object.values(budgetRaw.categories || {}).reduce((a, v) => a + (trunkNum(v) || 0), 0);
-    const recordedBooked = bookings.reduce((a, b) => a + (b.cost || 0), 0);
-    const companions = doc.companions.filter((c) => c.tripId === trip.id);
-    const companionsByRole = {};
-    for (const c of companions) companionsByRole[c.role] = (companionsByRole[c.role] || 0) + 1;
-    return {
-      today, settings: doc.settings, trips, trip, bookings, labels, days,
-      unscheduled: items.filter((x) => !x.day),
-      papers, papersMissing,
-      pack: { items: packItems, total: packItems.length, done: packItems.filter((i) => i.done).length },
-      packSuggestions: ["Passport", "Charger and adapter", "Medication in hand luggage", "Change of clothes in hand luggage", "Booking confirmations downloaded"],
-      budget: {
-        categories: budgetRaw.categories || {}, planned: Math.round(planned * 100) / 100,
-        recordedBooked: Math.round(recordedBooked * 100) / 100,
-        remaining: Math.round((planned - recordedBooked) * 100) / 100,
-        bookingsWithoutCost: bookings.filter((b) => b.cost == null).length,
-        currency: doc.settings.currency,
-        basis: "Planned amounts and recorded booking costs are operator records of bookings made elsewhere. Concord never sells tickets and shows no fares to buy; a booking with no recorded cost is counted separately, never zero-filled into the total silently.",
-      },
-      companions, companionsByRole,
-      notes: doc.notes.filter((n) => n.tripId === trip.id),
-      calendar: doc.calendarLinks[trip.id] || null,
-      aggregate: {
-        trips: trips.length, bookings: bookings.length,
-        needingConfirmation: bookings.filter((b) => b.status === "needs-confirmation").length,
-        labelsPasted: labels.length,
-      },
-      note: "Concord never sells tickets. A label goes on the trunk only when a confirmed booking is saved — a failed save pastes nothing. Offline carry is the downloaded export file; no sync or offline availability is claimed.",
-    };
+  /** The last few emails that look like confirmations, for the person to choose from. */
+  async function mailFor(ctx, userId, q) {
+    if (!GMAIL_ENABLED_FOR_TRAVEL_SYNC) return { ok: false, reason: "gmail_disabled" };
+    if (!ctx?.db || userId === "anon") return { ok: false, reason: "no_token" };
+    const list = await readGmailMessages(ctx.db, userId, { q, maxResults: 20, labelIds: ["INBOX"] }).catch(() => ({ ok: false }));
+    if (!list.ok) return { ok: false, reason: list.reason || "sync_failed" };
+    const all = await Promise.all((list.messages || []).map((m) => readGmailMessage(ctx.db, userId, m.id, { format: "full" }).catch(() => null)));
+    return { ok: true, messages: all.filter((r) => r?.ok && r.message).map(({ message: m }) => ({ id: m.id, subject: m.subject, text: [m.subject, m.text || m.html || m.snippet].filter(Boolean).join("\n") })) };
   }
 
-  registerLensAction("travel", "trunk-board", (ctx, _a, params = {}) => {
-    const board = trunkBoard(ctx, params);
-    if (!board) return { ok: false, error: "STATE unavailable" };
-    return { ok: true, result: board };
+  // The Steamer Trunk (lib/travel/trunk.js): the screen people use, on the same
+  // trips, bookings, plans, papers and lists as everything above.
+  registerTravelTrunk(registerLensAction, {
+    getTravelState, saveTravelState, uid: tvid, mail: mailFor,
+    find: (q) => nominatimSearch(q, { limit: 5 }), forecast: openMeteoJson,
+    call: async (domain, name, ctx, input) => globalThis.__concordLensActions?.get?.(`${domain}.${name}`)?.(ctx, { id: null, data: {}, meta: {} }, input),
   });
-
-  registerLensAction("travel", "trunk-settings-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
-      return { ok: false, error: "Currency must be a 3-letter code you choose — none is assumed from locale or destination." };
-    }
-    if (params.currency != null) got.doc.settings.currency = params.currency === "" ? null : String(params.currency);
-    saveTravelState();
-    return { ok: true, result: { settings: got.doc.settings } };
-  });
-
-  registerLensAction("travel", "trunk-trip-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const { s, userId } = got;
-    const name = tvclean(params.name, 120);
-    const destination = tvclean(params.destination, 120);
-    if (!name) return { ok: false, error: "Trip name required." };
-    if ((destination.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: "Enter a real destination (a place name with letters)." };
-    if (!trunkDateOk(params.startDate) || !trunkDateOk(params.endDate)) return { ok: false, error: "Trip start and end must be real dates." };
-    if (params.endDate < params.startDate) return { ok: false, error: "The end date must be on or after the start date." };
-    const travelers = Math.round(trunkNum(params.travelers) ?? 1);
-    if (travelers < 1 || travelers > 100) return { ok: false, error: "Travelers must be 1–100." };
-    const existing = params.id ? (s.trips.get(userId) || []).find((t) => t.id === params.id) : null;
-    if (params.id && !existing) return { ok: false, error: "Trip not found." };
-    const trip = existing || { id: tvid("trip"), createdAt: tvnow() };
-    Object.assign(trip, {
-      name, destination, startDate: params.startDate, endDate: params.endDate, travelers,
-      durationDays: Math.round((Date.parse(`${params.endDate}T12:00:00Z`) - Date.parse(`${params.startDate}T12:00:00Z`)) / TV_DAY) + 1,
-      notes: tvclean(params.notes, 500) || null,
-    });
-    if (!existing) tvlistB(s.trips, userId).push(trip);
-    saveTravelState();
-    return { ok: true, result: { trip, note: "Trip saved on the trunk. No bookings exist until you paste confirmations." } };
-  });
-
-  registerLensAction("travel", "trunk-booking-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const { s, userId } = got;
-    const trip = findTrip(s, userId, params.tripId);
-    if (!trip) return { ok: false, error: "Trip not found — nothing was pasted." };
-    const type = String(params.type || "").toLowerCase();
-    if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type)) {
-      return { ok: false, error: "Booking type must be flight, hotel, car, rail, activity or cruise — nothing was pasted." };
-    }
-    if (!trunkDateOk(params.date)) return { ok: false, error: "Booking date must be a real date — nothing was pasted." };
-    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Booking time must be HH:MM — nothing was pasted." };
-    const from = tvclean(params.from, 80) || null;
-    const to = tvclean(params.to, 80) || null;
-    if (["flight", "rail", "car"].includes(type) && from && to && from.toLowerCase() === to.toLowerCase()) {
-      return { ok: false, error: `From and to are both ${from} — direction must agree with the journey. Nothing was pasted.` };
-    }
-    const status = ["confirmed", "needs-confirmation", "cancelled"].includes(params.status) ? params.status : "needs-confirmation";
-    const confirmationCode = tvclean(params.confirmationCode, 60) || null;
-    if (status === "confirmed" && !confirmationCode) {
-      return { ok: false, error: "A confirmed booking needs its confirmation code — that is what pastes the label. Save it as needs-confirmation until you have the code." };
-    }
-    const cost = trunkNum(params.cost);
-    if (cost != null && cost < 0) return { ok: false, error: "Recorded cost cannot be negative." };
-    const list = tvlistB(s.bookings, trip.id);
-    const existing = params.id ? list.find((b) => b.id === params.id) : null;
-    if (params.id && !existing) return { ok: false, error: "Booking not found — nothing was pasted." };
-    // Payment/card fields are never read or stored.
-    const booking = existing || { id: tvid("bkg"), tripId: trip.id, createdAt: tvnow() };
-    Object.assign(booking, {
-      type, provider: tvclean(params.provider, 120) || null, from, to,
-      date: params.date, time: params.time || null, trunkStatus: status,
-      confirmationCode, cost, note: tvclean(params.note, 300) || null,
-    });
-    if (!existing) list.push(booking);
-    saveTravelState();
-    const view = trunkBookingView(booking);
-    return { ok: true, result: { booking: view, labelPasted: view.labelPasted, note: view.labelPasted ? "Confirmation saved — label pasted on the trunk." : "Saved as needs-confirmation — no label yet. It pastes when you confirm it with its code." } };
-  });
-
-  registerLensAction("travel", "trunk-booking-delete", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const list = got.s.bookings.get(String(params.tripId)) || [];
-    const i = list.findIndex((b) => b.id === params.id);
-    if (i < 0) return { ok: false, error: "Booking not found." };
-    list.splice(i, 1);
-    saveTravelState();
-    return { ok: true, result: { deleted: params.id, note: "Booking record deleted; its label comes off the trunk. The real booking with the provider is untouched — cancel there if you mean to." } };
-  });
-
-  registerLensAction("travel", "trunk-day-add", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const trip = findTrip(got.s, got.userId, params.tripId);
-    if (!trip) return { ok: false, error: "Trip not found." };
-    const title = tvclean(params.title, 160);
-    if (!title) return { ok: false, error: "Day plan title required." };
-    if (!trunkDateOk(params.day)) return { ok: false, error: "Day must be a real date." };
-    if (trip.startDate && trip.endDate && (params.day < trip.startDate || params.day > trip.endDate)) {
-      return { ok: false, error: `That day is outside the trip (${trip.startDate} to ${trip.endDate}). Extend the trip dates first if the plan changed.` };
-    }
-    if (params.time && !trunkTimeOk(params.time)) return { ok: false, error: "Time must be HH:MM." };
-    const item = {
-      id: tvid("itin"), tripId: trip.id, title, day: params.day, time: params.time || null,
-      category: tvclean(params.category, 40).toLowerCase() || "activity",
-      location: tvclean(params.location, 160) || null, note: tvclean(params.note, 400) || null, createdAt: tvnow(),
-    };
-    tvlistB(got.s.itinerary, trip.id).push(item);
-    saveTravelState();
-    return { ok: true, result: { item, note: "Day plan saved. Pins number the trip days in order and match these columns." } };
-  });
-
-  registerLensAction("travel", "trunk-day-delete", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const list = got.s.itinerary.get(String(params.tripId)) || [];
-    const i = list.findIndex((x) => x.id === params.id);
-    if (i < 0) return { ok: false, error: "Day plan not found." };
-    list.splice(i, 1);
-    saveTravelState();
-    return { ok: true, result: { deleted: params.id } };
-  });
-
-  registerLensAction("travel", "trunk-paper-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const { s, userId } = got;
-    if (params.tripId && !findTrip(s, userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const title = tvclean(params.title, 120);
-    if (!title) return { ok: false, error: "Paper title required." };
-    if (params.expiryDate && !trunkDateOk(params.expiryDate)) return { ok: false, error: "Expiry must be a real date or blank." };
-    const docRec = {
-      id: tvid("doc"), title,
-      kind: ["passport", "visa", "insurance", "ticket", "reservation", "vaccination", "other"].includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "other",
-      number: tvclean(params.number, 60) || null,
-      expiryDate: params.expiryDate || null,
-      tripId: params.tripId ? String(params.tripId) : null, createdAt: tvnow(),
-    };
-    tvlistB(s.travelDocs, userId).push(docRec);
-    saveTravelState();
-    return { ok: true, result: { paper: { id: docRec.id, title, kind: docRec.kind, numberMasked: docRec.number ? `•••${docRec.number.slice(-4)}` : null, expiryDate: docRec.expiryDate }, note: "Paper gathered. Its number is only ever shown masked and never exported in full." } };
-  });
-
-  registerLensAction("travel", "trunk-pack-add", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const item = tvclean(params.item, 120);
-    if (!item) return { ok: false, error: "Packing item required." };
-    const entry = { id: tvid("ck"), tripId: String(params.tripId), item, category: tvclean(params.category, 40).toLowerCase() || "general", done: false, createdAt: tvnow() };
-    tvlistB(got.s.checklists, entry.tripId).push(entry);
-    saveTravelState();
-    return { ok: true, result: { item: entry } };
-  });
-
-  registerLensAction("travel", "trunk-pack-toggle", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const entry = (got.s.checklists.get(String(params.tripId)) || []).find((i) => i.id === params.id);
-    if (!entry) return { ok: false, error: "Packing item not found." };
-    entry.done = params.done != null ? !!params.done : !entry.done;
-    saveTravelState();
-    const list = got.s.checklists.get(String(params.tripId)) || [];
-    return { ok: true, result: { item: entry, done: list.filter((i) => i.done).length, total: list.length } };
-  });
-
-  registerLensAction("travel", "trunk-budget-set", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const categories = {};
-    for (const [k, v] of Object.entries(params.categories || {})) {
-      const n = trunkNum(v);
-      if (n == null || n < 0) return { ok: false, error: `Planned ${k} must be 0 or more, or left out.` };
-      categories[tvclean(k, 40).toLowerCase()] = n;
-    }
-    got.s.budgets.set(String(params.tripId), { categories, updatedAt: tvnow() });
-    saveTravelState();
-    return { ok: true, result: { budget: { categories }, note: "Planned budget saved. Recorded booked costs come from your booking labels; nothing is priced or sold here." } };
-  });
-
-  registerLensAction("travel", "trunk-companion-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const name = tvclean(params.name, 80);
-    const role = tvclean(params.role, 40).toLowerCase();
-    if (!name || !role) return { ok: false, error: "Companion name and role required. Only groups that exist are shown — no empty Children/Guests rows." };
-    const companion = { id: tvid("cmp"), tripId: String(params.tripId), name, role, note: tvclean(params.note, 200) || null };
-    got.doc.companions.push(companion);
-    saveTravelState();
-    return { ok: true, result: { companion } };
-  });
-
-  registerLensAction("travel", "trunk-note-save", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    if (!findTrip(got.s, got.userId, params.tripId)) return { ok: false, error: "Trip not found." };
-    const title = tvclean(params.title, 120);
-    const body = tvclean(params.body, 1000);
-    const source = tvclean(params.source, 200);
-    if (!title || !body) return { ok: false, error: "Note title and body required." };
-    if (!source || !trunkDateOk(params.sourceDate)) {
-      return { ok: false, error: "Know-before-you-go facts need their source and the date you checked it — entry, visa and health rules change, and an unsourced note reads as fact." };
-    }
-    const note = { id: tvid("note"), tripId: String(params.tripId), title, body, source, sourceDate: params.sourceDate };
-    got.doc.notes.push(note);
-    saveTravelState();
-    return { ok: true, result: { note, noteText: "Saved with source and checked date. Re-check official guidance before you travel." } };
-  });
-
-  registerLensAction("travel", "trunk-calendar", async (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const trip = findTrip(got.s, got.userId, params.tripId);
-    if (!trip) return { ok: false, error: "Trip not found." };
-    if (!trip.startDate || !trip.endDate) return { ok: false, error: "Trip needs dates before it can go to Calendar." };
-    const existing = got.doc.calendarLinks[trip.id];
-    if (existing?.confirmed) return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for this trip — not added twice." } };
-    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
-    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this trip is a record only, no calendar event was created." } };
-    try {
-      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
-        title: `Trip: ${trip.name} — ${trip.destination}`,
-        start: `${trip.startDate}T09:00:00`, end: `${trip.endDate}T18:00:00`,
-        description: `Travel trunk trip ${trip.id}. Bookings and papers stay in Travel; this is the trip block only.`,
-      });
-      const eventId = r?.result?.event?.id || r?.result?.id || null;
-      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
-      got.doc.calendarLinks[trip.id] = { confirmed: true, eventId, at: tvnow() };
-      saveTravelState();
-      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Trip block in Calendar. In-app only — companions are not notified by this." } };
-    } catch (_e) {
-      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — trip stays a record here." } };
-    }
-  });
-
-  registerLensAction("travel", "trunk-export", (ctx, _a, params = {}) => {
-    const board = trunkBoard(ctx, params);
-    if (!board || !board.trip) return { ok: false, error: "No trip to export." };
-    const payload = {
-      provenance: `Steamer Trunk export ${new Date().toISOString()} — operator records entered in Concord. Concord never sells tickets; costs are records of bookings made elsewhere. Paper numbers are masked.`,
-      offlineNote: "Carry it with you: this downloaded file is your offline copy. No sync, saved-on-device state, or offline availability in the app is claimed.",
-      trip: board.trip, bookings: board.bookings, days: board.days,
-      papers: board.papers, papersMissing: board.papersMissing,
-      pack: board.pack, budget: board.budget,
-      companionsByRole: board.companionsByRole, notes: board.notes,
-    };
-    return { ok: true, result: { filename: "steamer-trunk-trip.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: payload.offlineNote } };
-  });
-
-  registerLensAction("travel", "trunk-import", (ctx, _a, params = {}) => {
-    const got = trunkDoc(ctx); if (!got) return { ok: false, error: "STATE unavailable" };
-    const trip = findTrip(got.s, got.userId, params.tripId);
-    if (!trip) return { ok: false, error: "Trip not found." };
-    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 200) : null;
-    if (!rows) return { ok: false, error: "Import rows must be a list of bookings." };
-    const list = tvlistB(got.s.bookings, trip.id);
-    let imported = 0; let deduped = 0; const rejected = [];
-    rows.forEach((row, idx) => {
-      const type = String(row.type || "").toLowerCase();
-      const status = ["confirmed", "needs-confirmation"].includes(row.status) ? row.status : "needs-confirmation";
-      if (!["flight", "hotel", "car", "rail", "activity", "cruise"].includes(type) || !trunkDateOk(row.date)) {
-        rejected.push({ row: idx + 1, reason: "Needs a booking type and a real date." }); return;
-      }
-      if (row.from && row.to && String(row.from).toLowerCase() === String(row.to).toLowerCase()) {
-        rejected.push({ row: idx + 1, reason: "From and to are the same — direction must agree." }); return;
-      }
-      if (status === "confirmed" && !tvclean(row.confirmationCode, 60)) {
-        rejected.push({ row: idx + 1, reason: "Confirmed rows need a confirmation code, or import as needs-confirmation." }); return;
-      }
-      const key = (b) => `${b.type}|${b.from || ""}|${b.to || ""}|${b.date}|${b.confirmationCode || ""}`;
-      const candidate = { type, from: tvclean(row.from, 80) || null, to: tvclean(row.to, 80) || null, date: row.date, confirmationCode: tvclean(row.confirmationCode, 60) || null };
-      if (list.some((b) => key(trunkBookingView(b)) === key(candidate))) { deduped++; return; }
-      list.push({
-        id: tvid("bkg"), tripId: trip.id, type, provider: tvclean(row.provider, 120) || null,
-        from: candidate.from, to: candidate.to, date: row.date,
-        time: trunkTimeOk(row.time) ? row.time : null, trunkStatus: status,
-        confirmationCode: candidate.confirmationCode, cost: trunkNum(row.cost),
-        note: tvclean(row.note, 300) || null, createdAt: tvnow(),
-      });
-      imported++;
-    });
-    saveTravelState();
-    return { ok: true, result: { imported, deduped, rejected, note: "Imported bookings paste labels only where confirmed with a code; duplicates skipped, rejections named." } };
-  });
+  registerTravelSample(registerLensAction);
 }

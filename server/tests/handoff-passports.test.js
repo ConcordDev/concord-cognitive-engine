@@ -13,6 +13,7 @@ import registerLab from "../domains/lab.js";
 import registerResearch from "../domains/research.js";
 import registerInsurance from "../domains/insurance.js";
 import registerFood from "../domains/food.js";
+import registerTravel from "../domains/travel.js";
 import registerRealestate from "../domains/realestate.js";
 import registerMarketing from "../domains/marketing.js";
 import registerCrypto from "../domains/crypto.js";
@@ -38,7 +39,7 @@ const arm = { design: { id: "arm", name: "Wall arm" },
   edges: [{ from: "ARM", to: "BAR", type: "CONTAINS" }] };
 
 const actions = new Map();
-for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
+for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 const NOW = { tz: "America/Chicago", today: day(0) };
 
@@ -68,6 +69,8 @@ async function desk() {
   await must("food.pass-booking-transition", { bookingId: table.id, to: "accepted" });
   await must("food.pass-stock-save", { name: "Butter", qty: 1, unit: "lb", par: 9, caseSize: 4, costPerUnit: 4.5 });
   const [order] = (await must("food.pass-po-generate")).purchaseOrders;
+  const trip = (await must("travel.trunk-trip-save", { name: "Lisbon", destination: "Lisbon", startDate: day(30), endDate: day(35), currency: "USD" })).trip;
+  await must("travel.trunk-day-add", { tripId: trip.id, title: "Tram 28", day: day(32) });
   const start = `${day(9)}T15:00:00.000Z`;
   const ids = {
     "conkay.design": design,
@@ -90,6 +93,8 @@ async function desk() {
     "insurance.claim": (await must("insurance.claim-file", { policyId: policy.id, carrier: "Acme Mutual", description: "Hail broke the shed window", incidentDate: day(-3) })).claim.id,
     "realestate.home": home.id,
     "realestate.viewing": (await must("realestate.viewing-request", { listingId: home.id, date: day(6), time: "11:00", notes: "Ask about the roof" })).viewing.id,
+    "travel.trip": trip.id,
+    "travel.booking": (await must("travel.trunk-booking-save", { tripId: trip.id, type: "flight", number: "TP 210", from: "EWR", to: "LIS", date: day(30), time: "21:55", endTime: "09:50", confirmationCode: "QX7T2M", cost: 640 })).booking.id,
     "restaurant.booking": table.id, "restaurant.order": order.id,
     "restaurant.dish": (await must("food.pass-dish-save", { name: "Lemon sole", price: 24, section: "Mains", allergenStatus: "declared", allergens: ["fish"], lines: [{ name: "Sole", qty: 1, unit: "ea", costPerUnit: 7 }] })).dish.id,
     "marketing.campaign": (await must("marketing.board-campaign-create", { name: "Spring open day", goal: "Get neighbours to visit" })).campaign.id,
@@ -365,6 +370,23 @@ describe("Restaurant", () => {
     assert.match(await say(), /8 lb Butter/); assert.match(await say(), /\$36\.00/);
     await must("food.pass-settings-save", { currency: "EUR" });
     assert.ok(!(await say()).includes("$"));
+  });
+});
+
+describe("Travel", () => {
+  it("puts a flight on the calendar at the airport's own clock, and takes it off again", async () => {
+    const { must, ref } = await desk(), on = ref("travel.booking"), took = await must("handoff.confirm", { ref: on, step: "travel-calendar", input: {} });
+    const event = () => globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => `calendar.event:${e.id}` === took.made);
+    assert.equal(new Date(event().start).toLocaleString("en-CA", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), "21:55");
+    assert.deepEqual(took.thread.nodes.map((n) => n.kind), ["travel.trip", "travel.booking", "calendar.event"]);
+    await must("handoff.undo", { id: took.undo }); assert.ok(!event() || event().deletedAt);
+  });
+  it("blocks the days of a trip, and passes a fare on only in dollars", async () => {
+    const { must, ids, ref } = await desk(), took = await must("handoff.confirm", { ref: ref("travel.trip"), step: "trip-calendar", input: {} });
+    const e = globalThis._concordSTATE.calendarLens.events.get("ana").find((x) => `calendar.event:${x.id}` === took.made); assert.deepEqual([e.allDay, e.start, e.end], [true, day(30), day(36)]);
+    await must("handoff.undo", { id: took.undo });
+    const say = async () => (await must("handoff.card", { ref: ref("travel.booking") })).text; assert.match(await say(), /\$640\.00/); assert.ok(!(await say()).includes("QX7T2M"), "the code stays in Travel");
+    await must("travel.trunk-booking-save", { tripId: ids["travel.trip"], id: ids["travel.booking"], currency: "EUR" }); assert.ok(!(await say()).includes("640"));
   });
 });
 

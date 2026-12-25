@@ -44,6 +44,12 @@ const homeOf = (v, userId) => rows("realestateLens", "listings", userId).find((h
 const homeMoney = (userId) => { const currency = globalThis._concordSTATE?.realestateLens?.windowSettings?.get?.(userId)?.currency; return (n) => (currency ? moneyText(n, currency) : Number(n).toLocaleString("en-US")); };
 export const LIVE_VIEWING = (v) => v.status !== "cancelled" && !v.seen;
 const CAMPAIGN_SAYS = { draft: "Draft", in_review: "In review", approved: "Approved", scheduled: "Scheduled", run_recorded: "It's out" };
+const trips = (userId) => rows("travelLens", "trips", userId);
+const tripMoney = (t, userId) => t.currency || globalThis._concordSTATE?.travelLens?.trunk?.get?.(userId)?.settings?.currency || null;
+const tripBookings = (userId) => trips(userId).flatMap((t) => rows("travelLens", "bookings", t.id));
+const tripState = (t) => { const today = new Date().toISOString().slice(0, 10); return !t.startDate || t.startDate > today ? "ahead" : t.endDate < today ? "over" : "on"; };
+export const LIVE_TRAVEL = (b) => b.trunkStatus !== "cancelled" && !!b.date;
+const KIND_OF_TRAVEL = { flight: "Flight", hotel: "Hotel", car: "Car", rail: "Train", activity: "Activity", cruise: "Boat" };
 /** One list from this person's restaurant. Its records are kept with Food's. */
 const pass = (store, userId) => globalThis._concordSTATE?.foodLens?.restaurantPass?.get?.(userId)?.[store] || [];
 const passMoney = (userId) => pass("settings", userId).currency;
@@ -279,6 +285,23 @@ Object.assign(KINDS, {
     },
     card: (v, { userId }) => ({ ...on(v.date, "Viewing", LIVE_VIEWING(v)), body: [homeOf(v, userId)?.address, plain(v.notes) && `To remember: ${plain(v.notes)}`, plain(v.thoughts) && `Afterwards: ${plain(v.thoughts)}`].filter(Boolean).join("\n") }),
   },
+  "travel.trip": {
+    app: "travel", name: "Trip", is: ["work", "text"],
+    all: ({ userId }) => trips(userId),
+    from: () => null,
+    made: (t, { userId }) => [ref("calendar", "event", globalThis._concordSTATE?.travelLens?.trunk?.get?.(userId)?.calendarLinks?.[t.id]?.eventId)],
+    view: (t) => ({ title: t.name, at: t.createdAt, status: { ahead: t.startDate ? `Leaves ${dayText(t.startDate)}` : "No dates yet", on: "Away now", over: "Home again" }[tripState(t)], state: tripState(t) === "over" ? "done" : "live", href: go("travel", { trip: t.id }) }),
+    card: (t) => ({ ...on(t.startDate, "Leaving", tripState(t) === "ahead"), body: [`${t.destination}, ${dayText(t.startDate)} to ${dayText(t.endDate)}`, ...rows("travelLens", "itinerary", t.id).filter((x) => !x.fromBooking).slice(0, 40).map((x) => `- ${x.day ? `${dayText(x.day)}: ` : ""}${x.title}`), plain(t.notes)].filter(Boolean).join("\n")}),
+  },
+  "travel.booking": {
+    app: "travel", name: "Booking", is: ["spend", "text"],
+    all: ({ userId }) => tripBookings(userId),
+    from: (b) => ref("travel", "trip", b.tripId),
+    made: (b, { userId }) => [ref("calendar", "event", globalThis._concordSTATE?.travelLens?.trunk?.get?.(userId)?.calendarLinks?.[b.id]?.eventId)],
+    view: (b) => ({ title: b.type === "flight" && b.number ? `${b.number}, ${b.from || ""} to ${b.to || ""}` : b.provider || [KIND_OF_TRAVEL[b.type], b.to].filter(Boolean).join(" to "), at: b.createdAt, status: !LIVE_TRAVEL(b) ? "Cancelled" : b.confirmationCode ? `Booked for ${dayText(b.date)}` : "Needs its code", state: LIVE_TRAVEL(b) ? "live" : "off", href: go("travel", { trip: b.tripId, room: "bookings", open: b.id }) }),
+    // Another app shows a cost in dollars, so only one paid in dollars is passed on.
+    card: (b, { userId }) => { const t = trips(userId).find((x) => x.id === b.tripId) || {}; return { ...on(b.date, KIND_OF_TRAVEL[b.type], LIVE_TRAVEL(b)), ...(Number(b.cost) > 0 && (b.currency || tripMoney(t, userId)) === "USD" ? { cost: cents(b.cost) } : {}), body: [b.provider, [b.from, b.to].filter(Boolean).join(" to "), b.address, plain(b.note)].filter(Boolean).join("\n") }; },
+  },
   "restaurant.booking": {
     app: "restaurant", name: "Booking", is: ["text"],
     all: ({ userId }) => pass("bookings", userId),
@@ -347,7 +370,7 @@ Object.assign(KINDS, {
 });
 
 /** The one word an app is called by on screen. */
-export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", restaurant: "Restaurant", travel: "Travel", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
 
 /** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
 export function cardOf(node, who) {
