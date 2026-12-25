@@ -67,6 +67,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.world.cells': false, // WF-03 terrain tiles / world cells
   'cf.world.addressables': false, // WF-04 addressables remote catalogs
   'cf.anim.jumpFallLand': false, // AN-F05 jump/fall/land
+  'cf.anim.crouch': false, // AN-F06 crouch
 });
 
 const FLAG_ENV = Object.freeze({
@@ -87,6 +88,7 @@ const FLAG_ENV = Object.freeze({
   'cf.world.cells': 'CONCORDIA_FF_WORLD_CELLS',
   'cf.world.addressables': 'CONCORDIA_FF_WORLD_ADDRESSABLES',
   'cf.anim.jumpFallLand': 'CONCORDIA_FF_ANIM_JUMP_FALL_LAND',
+  'cf.anim.crouch': 'CONCORDIA_FF_ANIM_CROUCH',
 });
 
 /**

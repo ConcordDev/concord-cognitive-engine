@@ -81,6 +81,11 @@ namespace Concordia
         // AN-F05 airborne anim state (cf.anim.jumpFallLand, default off)
         Concordia.Aura.AirbornePhase _airbornePhase = Concordia.Aura.AirbornePhase.Grounded;
         float _fallSpeedAtTouchdown, _landingT;
+        // AN-F06 crouch (cf.anim.crouch, default off): original capsule
+        // captured once so standing restores it exactly.
+        Concordia.Aura.CrouchPhase _crouchPhase = Concordia.Aura.CrouchPhase.Standing;
+        float _standHeight = -1f;
+        Vector3 _standCenter;
         public string prompt;
         public string toast;
         public string kitWeapon;
@@ -281,6 +286,26 @@ namespace Concordia
                     _airbornePhase = phase;
                     var clip = Concordia.Aura.AirborneAnimState.ClipFor(phase);
                     if (clip != null) Debug.Log("[AN-F05] " + phase + " clip=" + clip);
+                }
+            }
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimCrouch) && cc)
+            {
+                if (_standHeight < 0f) { _standHeight = cc.height; _standCenter = cc.center; }
+                var planarSpeed = new Vector3(_vel.x, 0f, _vel.z).magnitude;
+                var crouch = Concordia.Aura.CrouchAnimState.Resolve(
+                    KeyHeld(KeyCode.LeftControl), grounded, false, planarSpeed);
+                if (crouch != _crouchPhase)
+                {
+                    _crouchPhase = crouch;
+                    bool crouched = Concordia.Aura.CrouchAnimState.IsCrouched(crouch);
+                    float h = crouched
+                        ? _standHeight * Concordia.Aura.CrouchAnimState.HeightScaleProposal
+                        : _standHeight;
+                    cc.height = h;
+                    cc.center = new Vector3(_standCenter.x,
+                        _standCenter.y - (_standHeight - h) * 0.5f, _standCenter.z);
+                    var clip = Concordia.Aura.CrouchAnimState.ClipFor(crouch);
+                    Debug.Log("[AN-F06] " + crouch + (clip != null ? " clip=" + clip : ""));
                 }
             }
             if (grounded && !_wasGrounded) person?.Land();
