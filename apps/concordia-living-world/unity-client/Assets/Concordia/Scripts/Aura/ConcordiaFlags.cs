@@ -200,6 +200,9 @@ namespace Concordia.Aura
         /// <summary>cf.gear.forgePanel — SY-G09 forge/fabrication panel. Default OFF.</summary>
         public const string GearForgePanel = "cf.gear.forgePanel";
 
+        /// <summary>cf.gear.craftPath — SY-G10 server craft path. Default OFF.</summary>
+        public const string GearCraftPath = "cf.gear.craftPath";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -260,6 +263,7 @@ namespace Concordia.Aura
             { GearInventorySync, false },
             { GearContainers, false },
             { GearForgePanel, false },
+            { GearCraftPath, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
