@@ -221,6 +221,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.sync — AD-A05 server quest sync. Default OFF.</summary>
         public const string QuestSync = "cf.quest.sync";
 
+        /// <summary>cf.quest.authority — AD-01 quest authority unification. Default OFF.</summary>
+        public const string QuestAuthority = "cf.quest.authority";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -288,6 +291,7 @@ namespace Concordia.Aura
             { QuestTracker, false },
             { QuestGiverMarkers, false },
             { QuestSync, false },
+            { QuestAuthority, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

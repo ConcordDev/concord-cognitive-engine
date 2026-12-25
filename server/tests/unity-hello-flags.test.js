@@ -82,6 +82,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.tracker": false, // AD-A03
   "cf.quest.giverMarkers": false, // AD-A04
   "cf.quest.sync": false, // AD-A05
+  "cf.quest.authority": false, // AD-01
 };
 
 const stubDeps = {
