@@ -68,6 +68,9 @@ namespace Concordia.Aura
         /// <summary>cf.quality.profiles — PF-02 quality profiles. Default OFF.</summary>
         public const string QualityProfiles = "cf.quality.profiles";
 
+        /// <summary>cf.world.cells — WF-03 terrain tiles / world cells. Default OFF.</summary>
+        public const string WorldCells = "cf.world.cells";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -84,6 +87,7 @@ namespace Concordia.Aura
             { MmoResume, false },
             { MmoSingleStream, false },
             { QualityProfiles, false },
+            { WorldCells, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
