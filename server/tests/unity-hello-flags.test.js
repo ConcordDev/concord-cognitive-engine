@@ -153,6 +153,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.attendEvent": false, // AD-A12
   "cf.quest.hubStories": false, // AD-A16
   "cf.quest.dialogueTrees": false, // AD-A22
+  "cf.world.npcSchedules": false, // AD-A23
 };
 
 const stubDeps = {

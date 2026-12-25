@@ -434,6 +434,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.dialogueTrees — AD-A22 Authored dialogue trees + S24. Default OFF.</summary>
         public const string QuestDialogueTrees = "cf.quest.dialogueTrees";
 
+        /// <summary>cf.world.npcSchedules — AD-A23 NPC schedules S11. Default OFF.</summary>
+        public const string WorldNpcSchedules = "cf.world.npcSchedules";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -572,6 +575,7 @@ namespace Concordia.Aura
             { QuestAttendEvent, false },
             { QuestHubStories, false },
             { QuestDialogueTrees, false },
+            { WorldNpcSchedules, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -187,6 +187,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.attendEvent': false, // AD-A12 attend_event objective
   'cf.quest.hubStories': false, // AD-A16 Hub stories
   'cf.quest.dialogueTrees': false, // AD-A22 Authored dialogue trees + S24
+  'cf.world.npcSchedules': false, // AD-A23 NPC schedules S11
 });
 
 const FLAG_ENV = Object.freeze({
@@ -326,6 +327,7 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.attendEvent': 'CONCORDIA_FF_QUEST_ATTEND_EVENT',
   'cf.quest.hubStories': 'CONCORDIA_FF_QUEST_HUB_STORIES',
   'cf.quest.dialogueTrees': 'CONCORDIA_FF_QUEST_DIALOGUE_TREES',
+  'cf.world.npcSchedules': 'CONCORDIA_FF_WORLD_NPC_SCHEDULES',
 });
 
 /**
