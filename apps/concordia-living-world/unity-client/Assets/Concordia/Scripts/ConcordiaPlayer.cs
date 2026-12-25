@@ -696,6 +696,37 @@ namespace Concordia
             return true;
         }
 
+        /// <summary>
+        /// SY-C19 kernel dummy round trip: 10 dummy strikes over
+        /// npc:attack, counting server acks (refusals count as answered).
+        /// Behind cf.combat.serverAuthority (default off) and a live
+        /// connection; otherwise returns an unstarted tracker and sends
+        /// nothing — offline/flag-off behaviour unchanged. Acks are
+        /// recorded, never applied (P0-14 divergence is Ramaj's call).
+        /// </summary>
+        public async System.Threading.Tasks.Task<Aura.Combat.KernelDummyRoundTrip> RunKernelDummyRoundTrip(string dummyNpcId)
+        {
+            var trip = new Aura.Combat.KernelDummyRoundTrip();
+            var client = ConcordClient.Live;
+            if (!trip.Begin(client != null && client.Connected)) return trip;
+            for (int i = 0; i < Aura.Combat.KernelDummyRoundTrip.Target; i++)
+            {
+                int before = ServerStrikeAck.AckCount;
+                trip.NoteSent();
+                if (!await client.SendNpcAttack(dummyNpcId)) { trip.NoteTimeout(); continue; }
+                bool acked = false;
+                for (int wait = 0; wait < 50 && !acked; wait++)
+                {
+                    if (ServerStrikeAck.AckCount > before) acked = true;
+                    else await System.Threading.Tasks.Task.Delay(100);
+                }
+                if (acked) trip.NoteAck(ServerStrikeAck.Ok, ServerStrikeAck.Reason);
+                else trip.NoteTimeout();
+            }
+            Toast(trip.Summary());
+            return trip;
+        }
+
         /// <summary>Apply combat:attack:ack from the Concord kernel. Never invent HP.</summary>
         public void ApplyKernelAttackAck(bool ok, bool refused, float damage, string error, string reason)
         {

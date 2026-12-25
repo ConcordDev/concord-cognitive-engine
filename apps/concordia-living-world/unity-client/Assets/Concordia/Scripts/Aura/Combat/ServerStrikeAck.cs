@@ -37,6 +37,8 @@ namespace Concordia
         [Serializable] class Envelope { public Data data; }
 
         public static bool Has { get; private set; }
+        /// <summary>SY-C19: total acks applied this session (round-trip counting).</summary>
+        public static int AckCount { get; private set; }
         public static bool Ok { get; private set; }
         public static bool Evaded { get; private set; }
         public static bool Kill { get; private set; }
@@ -56,6 +58,7 @@ namespace Concordia
             catch (Exception e) { LastError = e.Message; return false; }
             if (d == null) { LastError = "ack frame carried no data"; return false; }
             Has = true;
+            AckCount++;
             Ok = d.ok;
             Evaded = d.evaded;
             Kill = d.kill;
@@ -76,6 +79,7 @@ namespace Concordia
         public static void Reset()
         {
             Has = Ok = Evaded = Kill = HasPlayerHp = false;
+            AckCount = 0;
             FinalDamage = PlayerHp = PlayerMaxHp = 0f;
             Reason = LastError = null;
         }
