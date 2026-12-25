@@ -17,6 +17,7 @@ import {
   selectScopedUserId,
   redactLogValue,
 } from "../lib/log-access.js";
+import { flushSpanTally } from "../lib/inference-metering.js";
 import { aggregateCosts, computeInferenceCost } from "../lib/inference/cost-model.js";
 import {
   listThreads,
@@ -160,8 +161,9 @@ export function createInferenceDebugRouter({ db }) {
     if (!gate.ok) return sendGate(res, gate);
     if (!db) return res.json({ ok: true, stats: {} });
     try {
+      flushSpanTally(db);
       const byBrain = db.prepare(`
-        SELECT brain_used, COUNT(*) as count, AVG(latency_ms) as avg_latency_ms,
+        SELECT brain_used, SUM(calls) as count, SUM(latency_ms * calls) * 1.0 / SUM(calls) as avg_latency_ms,
                SUM(tokens_in) as total_tokens_in, SUM(tokens_out) as total_tokens_out
         FROM inference_spans WHERE span_type = 'finish'
         GROUP BY brain_used ORDER BY count DESC
@@ -189,9 +191,10 @@ export function createInferenceDebugRouter({ db }) {
     // Admin with no userId sees every caller. A member cannot widen the
     // filter by passing ?userId= someone else.
     const userId = selectScopedUserId(gate.actor, req.query, null);
-    const since = new Date(Date.now() - Number(days) * 86400000).toISOString();
+    const since = new Date(Date.now() - Number(days) * 86400000).toISOString().slice(0, 19).replace("T", " ");
 
     try {
+      flushSpanTally(db);
       let query = `SELECT model_used, tokens_in, tokens_out, lens_id, caller_id
                    FROM inference_spans WHERE span_type = 'finish' AND recorded_at >= ?`;
       const params = [since];

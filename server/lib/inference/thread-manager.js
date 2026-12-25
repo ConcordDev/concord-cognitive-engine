@@ -4,6 +4,7 @@
 
 import crypto from "node:crypto";
 import { addListener } from "./tracer.js";
+import { recordInferenceSpan } from "../inference-metering.js";
 
 /**
  * Create a new agent thread.
@@ -151,35 +152,31 @@ export function updateThreadStatus(db, threadId, status, accumulatedState) {
   db.prepare(`UPDATE agent_threads SET ${updates.join(", ")} WHERE id = ?`).run(...params);
 }
 
+let _persisting = 0;
+/** True while each finished or failed inference is stored by wireSpanPersistence. */
+export function spansArePersisted() { return _persisting > 0; }
+
 /**
- * Wire span persistence to SQLite.
+ * Wire span persistence to SQLite: one summary row per inference, written when
+ * it finishes or fails. The "start" and "step" events stay in memory only.
  * Call once at startup with a db instance to start persisting spans.
  * @param {object} db
  * @returns {Function} unsubscribe function
  */
 export function wireSpanPersistence(db) {
-  return addListener((span) => {
-    try {
-      db.prepare(`
-        INSERT INTO inference_spans
-        (inference_id, span_type, brain_used, model_used, tokens_in, tokens_out,
-         latency_ms, step_count, tool_name, lens_id, caller_id, error, recorded_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        span.inferenceId,
-        span.type,
-        span.data?.brainUsed || null,
-        span.data?.modelUsed || null,
-        span.data?.tokensIn || 0,
-        span.data?.tokensOut || 0,
-        span.data?.latencyMs || 0,
-        span.data?.stepCount || 0,
-        span.data?.toolName || null,
-        span.data?.lensId || null,
-        span.data?.callerId || null,
-        span.data?.error || null,
-        new Date(span.timestamp).toISOString()
-      );
-    } catch { /* non-fatal */ }
+  const off = addListener((span) => {
+    if (span.type !== "finish" && span.type !== "failure") return;
+    recordInferenceSpan(db, {
+      ...span.data,
+      inferenceId: span.inferenceId,
+      spanType: span.type,
+      error: span.data?.error || (span.type === "failure" ? "failed" : null),
+    });
   });
+  _persisting += 1;
+  let wired = true;
+  return () => {
+    if (wired) { wired = false; _persisting -= 1; }
+    off();
+  };
 }
