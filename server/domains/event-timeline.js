@@ -208,12 +208,12 @@ export default function registerEventTimelineMacros(register, deps) {
   // cross-source "a year ago" firehose — every socket-emitted event across
   // every lens (combat, quests, NPC activity, world state, not just DTUs)
   // — would read from `event_timeline_log`, but that table is capped at a
-  // 30-day retention (`PRUNE_OLDER_THAN_SECONDS` in
+  // 14-day retention (`PRUNE_OLDER_THAN_SECONDS` in
   // `server/lib/event-timeline.js`) and swept by a heartbeat, so no
   // year-over-year data exists there to query. Building that surface for
   // real needs an explicit retention/storage decision (e.g. a dedicated
   // append-only timeline archive table with a multi-year TTL, or lifting
-  // the 30-day cap for a sampled/summarized slice) — a real infra/cost
+  // the 14-day cap for a sampled/summarized slice) — a real infra/cost
   // tradeoff, not a query-shape problem, so it's out of scope for this
   // macro. This on_this_day macro is the honest DTU-scoped close; the
   // firehose-wide version is future work gated on that storage decision.

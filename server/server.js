@@ -178,6 +178,7 @@ import fs from "fs";
 import { startWalCheckpointer, walCheckpointerEnabled } from "./lib/wal-checkpointer.js";
 import path from "path";
 import zlib from "zlib";
+import { startLogRetention } from "./lib/log-retention.js";
 import { pruneJsonStateBackups, summarizeDatedDbBackups } from "./lib/backup-retention.js";
 import { backupDatabaseOffLoop } from "./lib/sqlite-online-backup.js";
 import {
@@ -6941,6 +6942,11 @@ function initDatabase() {
         };
         setTimeout(_runStatsRefresh, 120_000).unref?.();
         setInterval(_runStatsRefresh, 12 * 3600_000).unref?.();
+      }
+      // Log cleanup. On its own clock, not a heartbeat: a host with 16 GB or
+      // less pauses the heartbeat registry, and the logs kept growing.
+      if (!READ_REPLICA && !skipOnSecondary("log_retention", structuredLog)) {
+        startLogRetention(db, { archiveRoot: path.join(DATA_DIR, "archive"), log: structuredLog });
       }
     }
 
@@ -34925,54 +34931,12 @@ registerCrossWorldEffectivenessMacros(register);
 // event_timeline_log so the /lenses/timeline lens has a full firehose
 // queryable by channel/world/time-range. `realtimeEmit` references
 // `_timelineRecordFn` (declared at startup); we bind it here.
-import { recordEvent as _timelineRecordFn, listRecent as _timelineList, stats as _timelineStats, pruneOld as _timelinePrune } from "./lib/event-timeline.js";
+import { recordEvent as _timelineRecordFn, listRecent as _timelineList, stats as _timelineStats } from "./lib/event-timeline.js";
 import registerEventTimelineMacros from "./domains/event-timeline.js";
 registerEventTimelineMacros(register, { listRecent: _timelineList, stats: _timelineStats });
-// 2026-09-05: the "future heartbeat-driven TTL sweep" this comment used to
-// point at was never written. event_timeline_log grew unbounded from boot
-// (2026-08-13) with zero rows ever deleted -- measured at 2.5M rows / 1.74GB
-// (31% of the whole 5.67GB database) after 23 days, ~108k rows/day. The
-// 30-day PRUNE_OLDER_THAN_SECONDS window in lib/event-timeline.js was real
-// code that had simply never been called. This table's own index
-// (idx_timeline_actor) was one of two objects corrupted when a 2026-09-01
-// disk-full event hit mid-write -- an unbounded, never-pruned table on a
-// chronically near-full disk is exactly the mechanism that produces that.
-// frequency 240 (~1h at the 15s tick) matches player-signs-cleanup's cadence
-// for the same "periodic GC on one accumulating table" shape. pruneOld()
-// already returns {ok:false,...} rather than throwing on failure, but wrap
-// anyway per the heartbeat doctrine (a module must never throw).
-registerHeartbeat("event-timeline-prune", {
-  frequency: 240,
-  scope: "global",
-  handler: ({ db: ctxDb } = {}) => {
-    try {
-      return _timelinePrune(ctxDb || db);
-    } catch (err) {
-      structuredLog("warn", "event_timeline_prune_failed", { error: err?.message });
-      return { ok: false, reason: "exception" };
-    }
-  },
-});
+// event_timeline_log is pruned by lib/log-retention.js, with the other logs.
 
-// Same never-pruned defect on the two biggest activity logs
-// (emergent_activity_feed, inference_spans): archive to data/archive/*.jsonl.gz
-// then delete past the retention window (default 14 days). Work per run is
-// capped inside pruneRetainedLogs so the tick stays short.
-registerHeartbeat("activity-log-retention", {
-  frequency: 240,
-  scope: "global",
-  handler: async ({ db: ctxDb } = {}) => {
-    try {
-      const { pruneRetainedLogs } = await import("./lib/log-retention.js");
-      return pruneRetainedLogs(ctxDb || db, { archiveRoot: path.join(DATA_DIR, "archive") });
-    } catch (err) {
-      structuredLog("warn", "activity_log_retention_failed", { error: err?.message });
-      return { ok: false, reason: "exception" };
-    }
-  },
-});
-
-// Sibling to the sweep above: trace_correlation (server/lib/auth-gate/
+// Same shape as the main database's logs: trace_correlation (server/lib/auth-gate/
 // dispatch.js) is a SEPARATE sqlite file (~/.local/share/concord/
 // trace-fabric.db) fed by the same organ ticks and had the identical
 // never-pruned defect. Async handler since pruneOldTraceEvents lazily opens

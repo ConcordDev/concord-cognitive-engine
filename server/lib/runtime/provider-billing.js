@@ -98,11 +98,46 @@ export function recordProviderBillingFromUsage(db, usage, ctx = {}) {
 }
 
 /**
- * Aggregate billed telemetry for a mission or path.
+ * Add rows that are about to be deleted to the daily totals. Runs inside the
+ * deleting transaction (log-retention.js), so a row is counted once.
+ */
+export function rollUpBilling(db, rows) {
+  const up = db.prepare(`
+    INSERT INTO provider_billing_daily
+      (day, mission_id, path, model, provider, invocations, prompt_tokens, completion_tokens,
+       cached_prompt_tokens, reasoning_tokens, input_usd, output_usd, total_usd, latency_ms_sum, latency_rows)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(day, mission_id, path, model, provider) DO UPDATE SET
+      invocations = invocations + excluded.invocations,
+      prompt_tokens = prompt_tokens + excluded.prompt_tokens,
+      completion_tokens = completion_tokens + excluded.completion_tokens,
+      cached_prompt_tokens = cached_prompt_tokens + excluded.cached_prompt_tokens,
+      reasoning_tokens = reasoning_tokens + excluded.reasoning_tokens,
+      input_usd = input_usd + excluded.input_usd,
+      output_usd = output_usd + excluded.output_usd,
+      total_usd = total_usd + excluded.total_usd,
+      latency_ms_sum = latency_ms_sum + excluded.latency_ms_sum,
+      latency_rows = latency_rows + excluded.latency_rows`);
+  for (const r of rows) {
+    // A sampled row stands for several calls and says how many.
+    let n = 1;
+    try { n = Number(JSON.parse(r.detail_json || "{}").sampledOneIn) || 1; } catch { /* no detail */ }
+    up.run(new Date(r.created_at * 1000).toISOString().slice(0, 10),
+      r.mission_id || "", r.path || "", r.model || "", r.provider || "", n,
+      r.prompt_tokens * n, r.completion_tokens * n, r.cached_prompt_tokens * n, r.reasoning_tokens * n,
+      r.input_usd * n, r.output_usd * n, r.total_usd * n,
+      (r.latency_ms || 0) * n, r.latency_ms == null ? 0 : n);
+  }
+}
+
+/**
+ * Aggregate billed telemetry for a mission or path: the rows still here plus
+ * the daily totals of the ones retention has removed.
  */
 export function aggregateBilledTelemetry(db, { missionId, path } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
 
+  const rolled = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provider_billing_daily'").get();
   let sql = `
     SELECT
       COUNT(*) AS invocations,
@@ -110,15 +145,30 @@ export function aggregateBilledTelemetry(db, { missionId, path } = {}) {
       SUM(completion_tokens) AS completion_tokens,
       SUM(cached_prompt_tokens) AS cached_prompt_tokens,
       SUM(total_usd) AS total_usd,
-      AVG(latency_ms) AS avg_latency_ms
+      SUM(latency_ms) AS latency_ms_sum,
+      COUNT(latency_ms) AS latency_rows
     FROM provider_billing_telemetry WHERE 1=1
   `;
+  let daily = `
+    SELECT
+      SUM(invocations) AS invocations,
+      SUM(prompt_tokens) AS prompt_tokens,
+      SUM(completion_tokens) AS completion_tokens,
+      SUM(cached_prompt_tokens) AS cached_prompt_tokens,
+      SUM(total_usd) AS total_usd,
+      SUM(latency_ms_sum) AS latency_ms_sum,
+      SUM(latency_rows) AS latency_rows
+    FROM provider_billing_daily WHERE 1=1
+  `;
   const params = [];
-  if (missionId) { sql += " AND mission_id = ?"; params.push(missionId); }
-  if (path) { sql += " AND path = ?"; params.push(path); }
+  if (missionId) { sql += " AND mission_id = ?"; daily += " AND mission_id = ?"; params.push(missionId); }
+  if (path) { sql += " AND path = ?"; daily += " AND path = ?"; params.push(path); }
 
   try {
     const row = db.prepare(sql).get(...params);
+    const before = rolled ? db.prepare(daily).get(...params) : null;
+    for (const k of Object.keys(row)) row[k] = (row[k] || 0) + (before?.[k] || 0);
+    row.avg_latency_ms = row.latency_rows ? row.latency_ms_sum / row.latency_rows : 0;
     return {
       ok: true,
       invocations: row?.invocations || 0,
