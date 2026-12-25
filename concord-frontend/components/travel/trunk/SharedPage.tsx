@@ -40,7 +40,7 @@ export function JoinPage({ inviteId }: { inviteId: string }) {
     <div className={`${css.room} ${css.shared} ${trunkFonts}`}>
       <Lid label={p.name}><TripLabel {...p} /></Lid>
       <Card title={`${p.from} wants you along`} className={css.join}><p>{p.name}, {span(p.startDate, p.endDate)}. You’ll plan it together: bookings, days, packing and shared costs. Your papers stay yours.</p>
-        {guest ? <Link className={css.go} href={registerHref(`/lenses/travel?join=${inviteId}`)}>Make a free account to join</Link> : <Slip label="Join the trip" keep onSave={join}><Field label="What should the others call you?"><input name="name" required maxLength={80} /></Field><button className={css.go}>Join the trip</button></Slip>}
+        {guest ? <Link className={css.go} href={registerHref(`/lenses/travel?join=${inviteId}`)}>Make a free account to join</Link> : <Slip label="Join the trip" keep onSave={join}><Field label="What should the others call you?"><input name="name" required maxLength={80} /></Field><button type="submit" className={css.go}>Join the trip</button></Slip>}
         {said && <p role="alert">{said}</p>}</Card>
     </div>
   );

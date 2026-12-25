@@ -48,7 +48,7 @@ export const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).repla
 export const until = (t: { startDate: string; endDate: string }) => { const n = daysTo(t.startDate); return n > 1 ? `${n} days to go` : n === 1 ? 'Tomorrow' : daysTo(t.endDate) < 0 ? 'Home again' : `Day ${1 - n}`; };
 
 export async function run<T = Saved>(action: string, input: Record<string, unknown> = {}): Promise<T> {
-  const r = await lensRun('travel', action, { today: today(), tz: zone(), ...input });
+  const r = await lensRun({ domain: 'travel', action, input: { today: today(), tz: zone(), ...input }, inlineError: true });
   const d = r.data as { ok?: boolean; error?: string; message?: string; result?: T } | undefined;
   if (!d?.ok) throw new Error(d?.message || d?.error || 'That did not save. Try again.');
   return d.result as T;

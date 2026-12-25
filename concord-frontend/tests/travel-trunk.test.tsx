@@ -31,7 +31,8 @@ const open = async (props: Parameters<typeof TheTrunk>[0] = {}, on: Record<strin
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T18:00:00Z') });
   Object.assign(h, { guest: false, calls: [], say: {}, pins: [] }); h.replace.mockClear();
-  lensRun.mockReset().mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
+  lensRun.mockReset().mockImplementation(async (spec: string | { action: string; input: Record<string, unknown> }, named: string, given: Record<string, unknown>) => {
+    const action = typeof spec === 'string' ? named : spec.action, input = typeof spec === 'string' ? given : spec.input;
     h.calls.push({ action, input }); const a = h.say[action], r = typeof a === 'function' ? (a as (i: unknown) => unknown)(input) : a;
     return { data: typeof r === 'string' ? { ok: false, error: r } : { ok: true, result: r ?? { note: 'Done.' } } };
   });

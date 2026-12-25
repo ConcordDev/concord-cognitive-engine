@@ -217,5 +217,9 @@ describe("the sample", () => {
     const hotel = b.bookings.find((x) => !x.labelPasted), next = await sample([{ action: "trunk-booking-save", input: { tripId: b.trip.id, id: hotel.id, confirmationCode: "CAM-88" } }]);
     assert.equal(next.result.board.bookings.filter((x) => x.labelPasted).length, 5); assert.equal(globalThis._concordSTATE.travelLens, undefined);
   });
+  it("takes a spreadsheet, like a real trunk", async () => {
+    const b = (await sample()).result.board, r = await sample([{ action: "trunk-import", input: { tripId: b.trip.id, rows: [{ type: "hotel", provider: "Casa Azul", date: b.trip.startDate, confirmationCode: "AZ1" }] } }]);
+    assert.equal(r.ok, true, r.error); assert.equal(r.result.board.bookings.length, b.bookings.length + 1);
+  });
   it("won't share, search the map or add to a calendar", async () => { for (const action of ["trunk-share", "trunk-find-place", "trunk-calendar", "trip-create"]) assert.match((await sample([{ action, input: {} }])).error, /free account/); assert.match((await sample(Array(61).fill({}))).error, /as far as the sample goes/); });
 });
