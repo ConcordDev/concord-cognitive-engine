@@ -47,11 +47,10 @@ export function saveAtlasAction(db, e) {
 }
 
 export function listAtlasActions(db, { dtuId = null, actionType = null, limit = 50, offset = 0 } = {}) {
-  const where = "WHERE (? IS NULL OR dtu_id = ?) AND (? IS NULL OR action = ?)";
   const by = [dtuId, dtuId, actionType, actionType];
   return {
-    actions: db.prepare(`SELECT event_json FROM atlas_council_actions ${where} ORDER BY ts DESC, rowid DESC LIMIT ? OFFSET ?`).pluck()
+    actions: db.prepare("SELECT event_json FROM atlas_council_actions WHERE (? IS NULL OR dtu_id = ?) AND (? IS NULL OR action = ?) ORDER BY ts DESC, rowid DESC LIMIT ? OFFSET ?").pluck()
       .all(...by, Math.min(200, Math.max(1, Math.floor(Number(limit)) || 50)), Math.max(0, Math.floor(Number(offset)) || 0)).map((j) => JSON.parse(j)),
-    total: db.prepare(`SELECT COUNT(*) FROM atlas_council_actions ${where}`).pluck().get(...by),
+    total: db.prepare("SELECT COUNT(*) FROM atlas_council_actions WHERE (? IS NULL OR dtu_id = ?) AND (? IS NULL OR action = ?)").pluck().get(...by),
   };
 }
