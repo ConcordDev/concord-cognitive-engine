@@ -5,6 +5,8 @@
 import { BRAIN_CONFIG, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish } from "../brain-config.js";
 import { coalesceNpcPrompt, isBackgroundCaller } from "../npc-prompt-coalescer.js";
 import { wantsStream, readOllamaStream } from "../llm-stream.js";
+import { usesReasoningLevels } from "../ollama-request-guard.js";
+import { stripReasoning } from "../chat/chat-think.js";
 
 /**
  * Parse tool calls from an Ollama message (best-effort JSON extraction).
@@ -68,6 +70,8 @@ export async function ollamaChat(brainName, messages, opts = {}) {
   // override per call.
   const think = opts.think ?? config.think;
   if (typeof think === "boolean") body.think = think;
+  // A reasoning level (lib/chat/chat-think.js) only goes to a model that takes one.
+  else if (typeof think === "string" && usesReasoningLevels(body.model)) body.think = think;
 
   // Structured output (Ollama JSON-schema constrained decoding). Pass a JSON
   // schema object (or the string "json") to force the model to emit a JSON
@@ -98,7 +102,7 @@ export async function ollamaChat(brainName, messages, opts = {}) {
 
     const j = body.stream ? await readOllamaStream(res, opts.onDelta) : await res.json();
     const message = j?.message || {};
-    const text = message.content || j?.response || "";
+    const text = stripReasoning(message.content || j?.response || "");
     const toolCalls = parseToolCalls(message);
     const tokensIn = j?.prompt_eval_count || 0;
     const tokensOut = j?.eval_count || 0;

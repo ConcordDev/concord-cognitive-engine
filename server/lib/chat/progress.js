@@ -6,6 +6,8 @@
 // Nothing here is a timer or a guess: no step, no event. Without a writer
 // (JSON turns, tests) every call is a no-op.
 
+import { withoutReasoning, stripReasoning } from "./chat-think.js";
+
 const TOOL_LABELS = {
   web_search: "Searching the web",
   browse_url: "Reading the page",
@@ -62,6 +64,7 @@ export async function withToolProgress(ctx, call, run) {
  * existing handling is unchanged.
  */
 export async function readOllamaChatStream(res, onToken) {
+  const show = withoutReasoning(onToken);
   const decoder = new TextDecoder();
   let buf = "";
   let content = "";
@@ -73,7 +76,7 @@ export async function readOllamaChatStream(res, onToken) {
     const t = j?.message?.content;
     if (typeof t === "string" && t) {
       content += t;
-      try { onToken?.(t); } catch { /* preview only */ }
+      try { show(t); } catch { /* preview only */ }
     }
     if (j?.done) last = j;
   };
@@ -83,5 +86,5 @@ export async function readOllamaChatStream(res, onToken) {
     while ((nl = buf.indexOf("\n")) >= 0) { take(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
   }
   take(buf + decoder.decode());
-  return { ...last, message: { role: "assistant", content } };
+  return { ...last, message: { role: "assistant", content: stripReasoning(content) } };
 }

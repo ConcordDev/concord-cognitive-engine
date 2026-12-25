@@ -78,6 +78,7 @@ import { guardFeaClaim } from "./chat/fea-honesty.js";
 import { guardNumericTrace } from "./chat/numeric-trace.js";
 import { textbookNeedsWeb } from "./chat/textbook-fallback.js";
 import { todayLine } from "./chat/today.js";
+import { chatThinkLevel, withThinkingRoom } from "./chat/chat-think.js";
 import {
   selfContinueActive,
   selfContinueConfig,
@@ -2833,6 +2834,10 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
 
   const brain = opts.brainChat || brainChat; // injectable seam (tests)
+  // A person asked this in Chat or Agent mode: reason at the chat level.
+  // Background jobs name no surface and keep the background level.
+  const _think = (opts.surface === "chat" || opts.surface === "agent") && (opts.slot || "conscious") === "conscious"
+    ? { think: chatThinkLevel(message) } : {};
   const allToolCalls = [];
   const allArtifacts = [];
   let lastProvider = "concord_default";
@@ -2958,7 +2963,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       db, userId,
       slot: opts.slot || "conscious",
       messages,
-      opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs) },
+      opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
     }), _brainDeadline(), _brainLate);
     // Wave 7 / D2 — record the agent-loop inference span (the cost ledger). Token
     // counts use the brain's usage when present, else a ~chars/4 estimate. Best-effort.
@@ -3054,7 +3059,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
               db, userId,
               slot: opts.slot || "conscious",
               messages: msgs,
-              opts: { temperature: 0.4, maxTokens: o.maxTokens, timeoutMs: resolveChatTimeoutMs(o.maxTokens) },
+              opts: { temperature: 0.4, maxTokens: withThinkingRoom(o.maxTokens, _think.think), timeoutMs: resolveChatTimeoutMs(withThinkingRoom(o.maxTokens, _think.think)), ..._think },
             });
             return { ok: g?.ok !== false, text: stripToolCalls(g?.text || ""), doneReason: g?.doneReason || null };
           },
@@ -3312,7 +3317,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
           ...messages,
           { role: "user", content: (typeof opts.wrapUpPrompt === "string" && opts.wrapUpPrompt) || "Give your final answer now, in full, based on everything above. Do not call any more tools — just answer." },
         ],
-        opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs) },
+        opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
       }), _brainDeadline(), _brainLate);
       if (wrapUp?.budgetTimeout) {
         budgetStopped = true;
