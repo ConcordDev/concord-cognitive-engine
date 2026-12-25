@@ -1,12 +1,13 @@
 'use client';
 
+import { CATEGORY_WORDS, NOT_A_BRIEFING, recordFlightCategory } from '@/lib/aviation/flight-category';
 import { CheckCircle, XCircle } from 'lucide-react';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import {
   FLIGHT_STATUSES, PILOT_CERTS, PILOT_RATINGS, AIRCRAFT_STATUSES,
-  MX_CATEGORIES, MX_PRIORITIES, CHARTER_STATUSES, FLIGHT_REGS, FLIGHT_CATEGORIES,
+  MX_CATEGORIES, MX_PRIORITIES, CHARTER_STATUSES, FLIGHT_REGS,
   computeWbTotals, type FormFields, type SetField,
 } from './aviation-ops';
 
@@ -333,9 +334,8 @@ export function WeatherOpsEditor({ form, setField }: EditorProps) {
     <div className={ds.grid2}>
       <div><label className={ds.label}>Station / Airport (ICAO)</label><input className={ds.input} value={(form.stationId as string) || ''} onChange={e => { setField('stationId', e.target.value.toUpperCase()); setField('_title', e.target.value.toUpperCase()); }} placeholder="KJFK" /></div>
       <div><label className={ds.label}>Flight Category</label>
-        <select className={ds.select} value={(form._status as string) || 'VFR'} onChange={e => { setField('_status', e.target.value); setField('flightCategory', e.target.value); }}>
-          {FLIGHT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <output className={cn(ds.input, 'block')} aria-label="Flight category">{CATEGORY_WORDS[recordFlightCategory(form)]}</output>
+        <p className="mt-1 text-[11px] text-gray-400">Worked out from visibility and ceiling. {NOT_A_BRIEFING}</p>
       </div>
     </div>
     <div>
@@ -354,8 +354,8 @@ export function WeatherOpsEditor({ form, setField }: EditorProps) {
     <div className="border-t border-lattice-border pt-4">
       <h4 className={cn(ds.heading3, 'text-sm mb-3')}>Conditions</h4>
       <div className={ds.grid3}>
-        <div><label className={ds.label}>Visibility (SM)</label><input type="number" step="0.25" className={ds.input} value={(form.visibility as number) || ''} onChange={e => setField('visibility', parseFloat(e.target.value) || 0)} placeholder="10" /></div>
-        <div><label className={ds.label}>Ceiling (ft AGL)</label><input type="number" className={ds.input} value={(form.ceiling as number) || ''} onChange={e => setField('ceiling', parseInt(e.target.value) || 0)} placeholder="25000" /></div>
+        <div><label className={ds.label}>Visibility (SM)</label><input type="number" step="0.25" className={ds.input} value={(form.visibility as number) ?? ''} onChange={e => setField('visibility', Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : undefined)} placeholder="10" /></div>
+        <div><label className={ds.label}>Ceiling (ft AGL)</label><input type="number" className={ds.input} value={(form.ceiling as number) ?? ''} onChange={e => setField('ceiling', Number.isFinite(parseInt(e.target.value)) ? parseInt(e.target.value) : undefined)} placeholder="25000" /></div>
         <div><label className={ds.label}>Weather Conditions</label><input className={ds.input} value={(form.wxConditions as string) || ''} onChange={e => setField('wxConditions', e.target.value)} placeholder="RA, SN, BR, FG..." /></div>
       </div>
       <div className={ds.grid2}>

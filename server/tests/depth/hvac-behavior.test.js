@@ -8,8 +8,8 @@ describe("hvac — calc actions (exact values)", () => {
   it("loadCalculation: BTU/tonnage scale with conditioned area", async () => {
     const r = await lensRun("hvac", "loadCalculation", { data: { squareFootage: 2000, stories: 2, insulation: "average" } });
     assert.equal(r.ok, true);
-    assert.equal(r.result.requiredBTU, 55000);
-    assert.equal(r.result.tonnage, 4.6);                      // 55000 / 12000
+    assert.equal(r.result.requiredBTU, 50000);   // stories add nothing
+    assert.equal(r.result.tonnage, 4.2);                      // 50000 / 12000
     const small = await lensRun("hvac", "loadCalculation", { data: { squareFootage: 1000, stories: 1, insulation: "average" } });
     assert.ok(small.result.requiredBTU < r.result.requiredBTU, "less area ⇒ smaller load");
   });
@@ -427,7 +427,7 @@ describe("hvac — loadCalculation multiplier math (wave 11 top-up)", () => {
     assert.equal(r.ok, true);
     assert.equal(r.result.requiredBTU, 41600);
     assert.equal(r.result.tonnage, 3.5);                  // round(41600/12000*10)/10
-    assert.equal(r.result.unitSize, "3.5 ton system");    // ceil(3.5*2)/2
+    assert.equal(r.result.unitSize, "about 3 ton");       // 3.47 down to the half ton
     assert.equal(r.result.estimatedCost, 12250);          // round(3.5*3500)
     assert.equal(r.result.seerRecommendation, "SEER 16+");// hot climate
     assert.equal(r.result.insulation, "excellent");       // lower-cased
@@ -444,10 +444,12 @@ describe("hvac — loadCalculation multiplier math (wave 11 top-up)", () => {
     assert.ok(poor.result.requiredBTU > exc.result.requiredBTU, "poorer insulation ⇒ larger load");
   });
 
-  it("a second story adds a 10% multiplier; cold climate recommends SEER 14+", async () => {
-    // 1000×25=25000 × 1.0 (avg) × 1.2 (cold) × 1.1 (2 stories) = 33000
+  it("a second story adds nothing; cold climate cools less, heats more, and climate recommends SEER 14+", async () => {
+    // 1000×25=25000 × 1.0 (avg) ; cold: cooling × 0.75 = 18750, heating × 1.3 = 32500
     const r = await lensRun("hvac", "loadCalculation", { data: { squareFootage: 1000, stories: 2, insulation: "average", climate: "cold" } });
-    assert.equal(r.result.requiredBTU, 33000);
+    assert.equal(r.result.coolingBTU, 18750);
+    assert.equal(r.result.heatingBTU, 32500);
+    assert.equal(r.result.requiredBTU, 32500);
     assert.equal(r.result.seerRecommendation, "SEER 14+");
     assert.ok(r.result.energyEstimate.includes("kWh/day at peak"));
   });

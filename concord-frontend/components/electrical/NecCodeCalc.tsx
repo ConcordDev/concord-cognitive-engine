@@ -45,7 +45,7 @@ async function callElec<T>(action: string, data: Record<string, unknown>): Promi
 }
 
 interface Circuit { name: string; watts: string; voltage: string }
-interface LoadResult { circuits?: Array<{ name: string; watts: number; voltage: number; amps: number; breakerSize: number; wireGauge: string }>; totalWatts?: number; totalAmps?: number; panelSizeRecommended?: string; utilization?: number; safetyMargin?: number; nec80PercentRule?: string }
+interface LoadResult { circuits?: Array<{ name: string; watts: number; voltage: number; amps: number; breakerSize: number | null; wireGauge: string }>; totalWatts?: number; totalAmps?: number; panelSizeRecommended?: string; utilization?: number; safetyMargin?: number; nec80PercentRule?: string }
 interface VoltageDropResult { wireGauge?: string; distance?: string; current?: string; voltage?: string; voltageDrop?: string; dropPercent?: string; acceptable?: boolean; necLimit?: string; recommendation?: string }
 interface CircuitMapRow { name: string; panel: string; breaker: string; room: string; devices: string; wireRunFeet: string }
 interface CircuitMapResult { panels?: number; totalCircuits?: number; circuitMap?: Array<{ circuit: string; panel: string; breaker: string; room: string; devices: string[]; wireRun: number }>; unassigned?: number; avgDevicesPerCircuit?: number }
@@ -141,7 +141,7 @@ function PanelLoadCalc() {
                   <div key={i} className="grid grid-cols-[1fr_70px_70px_90px] gap-2 rounded border border-yellow-500/10 bg-zinc-950/40 px-2 py-1 text-[10px]">
                     <span className="text-zinc-100 truncate">{c.name}</span>
                     <span className="font-mono text-yellow-200">{c.amps}A</span>
-                    <span className="font-mono text-zinc-400">{c.breakerSize}A bkr</span>
+                    <span className="font-mono text-zinc-400">{c.breakerSize != null ? `${c.breakerSize}A bkr` : 'over 250A'}</span>
                     <span className="font-mono text-zinc-400">{c.wireGauge}</span>
                   </div>
                 ))}

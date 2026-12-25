@@ -141,22 +141,23 @@ describe("hvac.loadCalculation — EXACT fields LoadCalculator renders", () => {
     assert.equal(typeof x.equipmentSize, "string");
     assert.equal(typeof x.recommendation, "string");
     assert.equal(typeof x.squareFootage, "number");
-    // real math: base 2000*25 = 50000; good insulation 0.9; hot-humid 1.25; 2-story 1.1
-    // cooling = round(50000 * 0.9 * 1.25 * 1.1) = 61875
-    assert.equal(x.coolingBTU, 61875, "cooling BTU is the computed Manual-J load");
-    assert.equal(x.requiredBTU, 61875);
-    assert.equal(x.heatingBTU, Math.round(61875 * 0.85)); // not a cold climate
-    assert.equal(x.tonnage, Math.round(61875 / 12000 * 10) / 10);
+    // real math: base 2000*25 = 50000; good insulation 0.9; hot-humid 1.25 cooling, 0.65 heating
+    // cooling = 50000 * 0.9 * 1.25 = 56250; stories add nothing
+    assert.equal(x.coolingBTU, 56250);
+    assert.equal(x.requiredBTU, 56250);
+    assert.equal(x.heatingBTU, 29250); // 45000 * 0.65
+    assert.equal(x.tonnage, 4.7);
     assert.equal(x.tonnageRecommended, `${x.tonnage} ton`);
-    assert.equal(x.equipmentSize, `${Math.ceil(x.tonnage * 2) / 2} ton system`);
+    assert.equal(x.equipmentSize, "about 4.5 ton");
     assertNoNonFiniteNumbers(x);
   });
 
   it("cold climate biases heating above cooling and the recommendation reflects it", () => {
     const r = callViaComponent("loadCalculation", ctxA, { squareFootage: 1500, stories: 1, insulation: "average", climate: "very-cold" });
     assert.equal(r.ok, true);
-    // very-cold multiplier 1.35; base 1500*25=37500; avg 1.0 → cooling 50625
-    assert.equal(r.result.coolingBTU, 50625);
+    // very cold: base 1500*25=37500 → cooling × 0.65, heating × 1.5
+    assert.equal(r.result.coolingBTU, 24375);
+    assert.equal(r.result.heatingBTU, 56250);
     assert.ok(r.result.heatingBTU > r.result.coolingBTU, "cold climate heats harder than it cools");
     assert.match(r.result.recommendation, /[Cc]old/);
   });

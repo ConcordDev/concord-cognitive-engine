@@ -149,7 +149,7 @@ export interface WeatherData {
   temperature: number;
   dewpoint: number;
   altimeter: number;
-  flightCategory: string;
+  flightCategory?: string;
   wxConditions: string;
   cloudLayers: string;
   remarks: string;
@@ -168,7 +168,7 @@ export const MX_CATEGORIES = ['scheduled', 'unscheduled', 'ad-compliance', 'sb-c
 export const MX_PRIORITIES = ['routine', 'priority', 'AOG', 'safety'];
 export const CHARTER_STATUSES = ['inquiry', 'quoted', 'confirmed', 'completed', 'cancelled'];
 export const FLIGHT_REGS = ['14 CFR 91', '14 CFR 91.1059', '14 CFR 135.267', '14 CFR 121'];
-export const FLIGHT_CATEGORIES = ['VFR', 'MVFR', 'IFR', 'LIFR'];
+export const FLIGHT_CATEGORIES = ['VFR', 'MVFR', 'IFR', 'LIFR', 'UNK'];
 
 export const STATUS_COLORS: Record<string, string> = {
   planned: 'blue-400', dispatched: 'yellow-400', airborne: 'green-400',

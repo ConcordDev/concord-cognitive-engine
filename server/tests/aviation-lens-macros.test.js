@@ -178,10 +178,10 @@ describe("aviation.weatherCheck (flat windDirection/windSpeed editor shape)", ()
     assert.equal(r.result.windComponents.direction, 90);
     assert.equal(r.result.wind, "09008KT");
   });
-  it("FAIL-CLOSED: poisoned visibility/ceiling never crash; category stays a known enum", () => {
+  it("FAIL-CLOSED: poisoned visibility/ceiling never crash; category is unknown, never VFR", () => {
     const r = run("weatherCheck", { windDirection: 270, windSpeed: 15, visibility: "NaN", ceiling: "abc" });
     assert.equal(r.ok, true);
-    assert.ok(["VFR", "MVFR", "IFR", "LIFR"].includes(r.result.flightCategory));
+    assert.equal(r.result.flightCategory, "UNK");
   });
 });
 

@@ -42,18 +42,38 @@ const CONDUIT_100PCT = {
 const CONDUIT_SIZES = ['1/2', '3/4', '1', '1-1/4', '1-1/2', '2', '2-1/2', '3', '3-1/2', '4'];
 // Box fill volume allowance per conductor by AWG (NEC Table 314.16(B), in³).
 const BOX_FILL_VOL = { 18: 1.5, 16: 1.75, 14: 2.0, 12: 2.25, 10: 2.5, 8: 3.0, 6: 5.0 };
-const STD_BREAKERS = [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200];
+const STD_BREAKERS = [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250];
 
-function wireForAmps(amps) {
-  for (const awg of [14, 12, 10, 8, 6, 4, 3, 2, 1, '1/0', '2/0', '3/0', '4/0']) {
-    if (AMPACITY_75C[awg] >= amps) return awg;
-  }
-  return '4/0';
+// NEC 240.4(D): whatever Table 310.16 says, small copper wire may not sit
+// behind a breaker bigger than this.
+const SMALL_WIRE_MAX_BREAKER = { 14: 15, 12: 20, 10: 30 };
+/** Amps this wire may be used at here: the table value, held to 240.4(D) for small wire. */
+function usableAmpacity(awg) {
+  return Math.min(AMPACITY_75C[awg], SMALL_WIRE_MAX_BREAKER[awg] ?? Infinity);
 }
+/** Biggest breaker allowed on this wire. 240.4(B) lets larger wire go up to the next standard size. */
+function maxBreakerForWire(awg) {
+  return SMALL_WIRE_MAX_BREAKER[awg] ?? breakerForAmps(AMPACITY_75C[awg]);
+}
+/** Smallest standard breaker for a load, or null past the largest size covered here. */
 function breakerForAmps(amps) {
   for (const b of STD_BREAKERS) if (b >= amps) return b;
-  return 200;
+  return null;
 }
+/**
+ * Smallest wire that carries `amps` AND is protected by `breaker` (default:
+ * the breaker that load gets). Null when no wire covered here is enough, so
+ * nobody is handed a wire that is too small.
+ */
+function wireForAmps(amps, breaker = breakerForAmps(amps)) {
+  if (breaker == null) return null;
+  for (const awg of [14, 12, 10, 8, 6, 4, 3, 2, 1, '1/0', '2/0', '3/0', '4/0']) {
+    if (usableAmpacity(awg) >= amps && maxBreakerForWire(awg) >= breaker) return awg;
+  }
+  return null;
+}
+const OVER_RANGE = 'Bigger than 4/0 AWG: ask an electrician or engineer';
+function wireLabel(awg) { return awg == null ? OVER_RANGE : `${awg} AWG`; }
 function round(n, d = 2) {
   if (!Number.isFinite(n)) return 0;
   const f = 10 ** d; return Math.round(n * f) / f;
@@ -143,7 +163,7 @@ export default function registerElectricalActions(registerLensAction) {
         return {
           name: c.name, watts, voltage, amps: round(amps),
           breakerSize: breakerForAmps(amps * 1.25),
-          wireGauge: `${wireForAmps(amps * 1.25)} AWG`,
+          wireGauge: wireLabel(wireForAmps(amps * 1.25)),
         };
       });
       const totalWatts = analyzed.reduce((s, c) => s + c.watts, 0);
@@ -382,6 +402,9 @@ export default function registerElectricalActions(registerLensAction) {
       }
       const designAmps = continuous ? loadAmps * 1.25 : loadAmps;
       const ampacityWire = wireForAmps(designAmps);
+      if (ampacityWire == null) {
+        return { ok: true, result: { designAmps: round(designAmps, 1), overRange: true, message: `${round(designAmps, 1)} A is more than this calculator covers (up to 4/0 AWG copper, 230 A). Ask a licensed electrician or engineer.` } };
+      }
       // Walk up gauges until voltage drop ≤ 3%.
       const ladder = [14, 12, 10, 8, 6, 4, 3, 2, 1, '1/0', '2/0', '3/0', '4/0'];
       let finalWire = ampacityWire;
@@ -400,13 +423,13 @@ export default function registerElectricalActions(registerLensAction) {
           ampacityRequiredWire: `${ampacityWire} AWG`,
           // Ampacity of the minimum gauge, not the upsized wire. The UI used
           // to print recommendedAmpacity next to this gauge (12 AWG (35A)).
-          ampacityOfRequiredWire: AMPACITY_75C[ampacityWire],
+          ampacityOfRequiredWire: usableAmpacity(ampacityWire),
           minBreaker: `${breakerForAmps(designAmps)}A`,
           recommendedWire: `${finalWire} AWG`,
-          recommendedAmpacity: AMPACITY_75C[finalWire],
+          recommendedAmpacity: usableAmpacity(finalWire),
           voltageDropAtRecommended: finalDrop != null ? `${finalDrop}%` : 'n/a',
           upsizedForVoltageDrop: finalWire !== ampacityWire,
-          basis: 'NEC 310.16 @ 75°C copper, 125% continuous, ≤3% drop',
+          basis: 'NEC 310.16 @ 75°C copper, small wire held to 15/20/30 A by NEC 240.4(D), 125% continuous, ≤3% drop',
         },
       };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
@@ -464,7 +487,8 @@ export default function registerElectricalActions(registerLensAction) {
         amps: round(amps),
         breaker,
         poles: cktVoltage >= 240 ? 2 : 1,
-        wireGauge: `${wireForAmps(amps * 1.25)} AWG`,
+        // The wire has to suit the breaker that is actually fitted, not only the load.
+        wireGauge: wireLabel(wireForAmps(amps * 1.25, breaker)),
         phase: data.phase === 'B' ? 'B' : 'A',
       };
       panel.circuits.push(circuit);
