@@ -27,6 +27,7 @@
 
 import { registerSource, hasSource, get, _resetFeedCacheForTests } from "./feed-cache.js";
 import { fetchPublicUrl } from "./public-fetch.js";
+import { filterPublicRepos } from "./github-repo-filter.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -253,7 +254,8 @@ export async function githubTopicSearch({ topic, perPage } = {}) {
   if (r.status === "unavailable" || r.data == null) {
     return { ok: false, status: "unavailable", reason: String(r.reason || "") || "unavailable", lastOkAt: r.lastOkAt ?? null };
   }
-  return { ok: true, items: r.data.items || [], stale: !!r.stale, fetchedAt: r.fetchedAt, retryAt: r.retryAt ?? null };
+  const { items, hidden } = filterPublicRepos(r.data.items);
+  return { ok: true, items, hidden, stale: !!r.stale, fetchedAt: r.fetchedAt, retryAt: r.retryAt ?? null };
 }
 
 async function viaCache(sourceId, key, ttlMs, opts = {}) {
@@ -271,7 +273,10 @@ export async function githubTrending({ sinceDays, lang } = {}) {
   if (!TRENDING_DAYS.has(days)) return { ok: false, status: "invalid_params", reason: "sinceDays_not_allowed" };
   const l = lang == null || lang === "" ? "" : lang;
   if (l !== "" && !LANG_ALLOWLIST.has(l)) return { ok: false, status: "invalid_params", reason: "lang_not_allowed" };
-  return viaCache(GITHUB_SEARCH_SOURCE, `trending|${days}|${l}`, 6 * HOUR);
+  const r = await viaCache(GITHUB_SEARCH_SOURCE, `trending|${days}|${l}`, 6 * HOUR);
+  if (!r.ok) return r;
+  const { items, hidden } = filterPublicRepos(r.items);
+  return { ...r, items, hidden };
 }
 
 /** Releases or forks of one repo. owner/repo must match ^[A-Za-z0-9_.-]{1,100}$. */
