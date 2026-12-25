@@ -198,6 +198,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.content.meshyPlacement': false, // CP-07 Meshy placement tables (66)
   'cf.content.creaturesCompile': false, // CP-05 Creatures/bosses to creatures.json + spawn tables
   'cf.play.bestiaryRuinsHub': false, // SY-C26 Ruins + Hub fauna bestiary
+  'cf.play.bestiarySunderingTunya': false, // SY-C27 Sundering + Tunya bestiary
 });
 
 const FLAG_ENV = Object.freeze({
@@ -348,6 +349,7 @@ const FLAG_ENV = Object.freeze({
   'cf.content.meshyPlacement': 'CONCORDIA_FF_CONTENT_MESHY_PLACEMENT',
   'cf.content.creaturesCompile': 'CONCORDIA_FF_CONTENT_CREATURES_COMPILE',
   'cf.play.bestiaryRuinsHub': 'CONCORDIA_FF_PLAY_BESTIARY_RUINS_HUB',
+  'cf.play.bestiarySunderingTunya': 'CONCORDIA_FF_PLAY_BESTIARY_SUNDERING_TUNYA',
 });
 
 /**

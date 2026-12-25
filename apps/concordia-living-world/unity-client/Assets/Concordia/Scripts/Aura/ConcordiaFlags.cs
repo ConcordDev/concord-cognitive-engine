@@ -467,6 +467,9 @@ namespace Concordia.Aura
         /// <summary>cf.play.bestiaryRuinsHub — SY-C26 Ruins + Hub fauna bestiary. Default OFF.</summary>
         public const string PlayBestiaryRuinsHub = "cf.play.bestiaryRuinsHub";
 
+        /// <summary>cf.play.bestiarySunderingTunya — SY-C27 Sundering + Tunya bestiary. Default OFF.</summary>
+        public const string PlayBestiarySunderingTunya = "cf.play.bestiarySunderingTunya";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -616,6 +619,7 @@ namespace Concordia.Aura
             { ContentMeshyPlacement, false },
             { ContentCreaturesCompile, false },
             { PlayBestiaryRuinsHub, false },
+            { PlayBestiarySunderingTunya, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
