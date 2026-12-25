@@ -176,6 +176,9 @@ namespace Concordia.Aura
         /// <summary>cf.mature.notice — MA-11 first-launch mature notice. Default OFF.</summary>
         public const string MatureNotice = "cf.mature.notice";
 
+        /// <summary>cf.social.reportBlockMute — MA-08 in-world report/block/mute. Default OFF.</summary>
+        public const string SocialReportBlockMute = "cf.social.reportBlockMute";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -228,6 +231,7 @@ namespace Concordia.Aura
             { CombatAttackTokens, false },
             { CombatProjectiles, false },
             { MatureNotice, false },
+            { SocialReportBlockMute, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
