@@ -134,4 +134,17 @@ describe('tournaments lens — four UX states', () => {
     await waitFor(() => expect(getByRole('button', { name: /Browse/i })).toBeInTheDocument());
     expect(getByRole('button', { name: /Create/i })).toBeInTheDocument();
   });
+
+  it('Create refuses a payout split that does not add up to 100%', async () => {
+    lensRun.mockImplementation(() => reply({ tournaments: [], counts: {} }));
+    const { getByRole, getByPlaceholderText, findByRole } = render(<TournamentsPage />);
+    await waitFor(() => expect(getByRole('button', { name: /Create/i })).toBeInTheDocument());
+    fireEvent.click(getByRole('button', { name: /Create/i }));
+    const split = await waitFor(() => getByPlaceholderText('60, 25, 15'));
+    fireEvent.change(split, { target: { value: '70, 50' } });
+    lensRun.mockClear();
+    fireEvent.click(getByRole('button', { name: /^Create tournament$/i }));
+    expect((await findByRole('alert')).textContent).toMatch(/must add up to 100% \(it adds up to 120%\)/);
+    expect(lensRun.mock.calls.some((c) => c[1] === 'create')).toBe(false);
+  });
 });
