@@ -75,7 +75,7 @@ export function LandingPage(_props: LandingPageProps) {
           Every answer comes with its working: the formula, the inputs, the check, and a record you can re-run, starting with engineering, where ConKay checks a beam against the textbook hand calculation.
         </p>
         <p className="text-base text-gray-400 max-w-2xl mx-auto mb-4">
-          The same engine also powers music, art, games and a creator marketplace.
+          The same engine also powers music, art and games.
         </p>
         <p className="mb-8">
           <a href="/conkay/demo" className="text-sm text-neon-cyan hover:underline">
@@ -112,7 +112,7 @@ export function LandingPage(_props: LandingPageProps) {
         {/* Generalized value hooks — no drift-prone counts */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-20">
           <Hook title="One substrate" sub="Every lens, every domain, one shared memory." />
-          <Hook title="Local-first AI" sub="Your models, your machine, your keys." />
+          <Hook title="Your choice of AI" sub="Concord's own, your own key, or your own agent." />
           <Hook title="Shows its work" sub="Formula, inputs, check and a record you can re-run." />
           <Hook title="Grows with you" sub="Ideas compound as you build." />
         </div>
@@ -144,8 +144,8 @@ export function LandingPage(_props: LandingPageProps) {
             />
             <FeatureCard
               icon={<Brain className="w-6 h-6" />}
-              title="Local AI Integration"
-              description="Connect to Ollama/Llama for private AI assistance. Your conversations stay on your machine."
+              title="Bring your own AI"
+              description="Start with Concord's free AI, or use your own key or agent. For now, Concord's AI runs on a cloud model from an outside provider, so what you send to it goes to that provider."
               color="purple"
             />
             <FeatureCard
@@ -229,13 +229,13 @@ export function LandingPage(_props: LandingPageProps) {
           </h2>
           <p className="text-gray-400 max-w-2xl mx-auto mb-16">
             A living mesh of neural organs working in harmony. Goal systems, world models,
-            reasoning chains, metacognition, and more — all running locally.
+            reasoning chains, metacognition, and more.
           </p>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <ArchItem label="Goal System" desc="Constructive objectives" />
             <ArchItem label="World Model" desc="Entity relationships" />
-            <ArchItem label="Semantic Engine" desc="Local embeddings" />
+            <ArchItem label="Semantic Engine" desc="Finds related ideas" />
             <ArchItem label="Transfer Learning" desc="Cross-domain patterns" />
             <ArchItem label="Commonsense" desc="Foundational knowledge" />
             <ArchItem label="Grounding" desc="Real-world actions" />
