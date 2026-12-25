@@ -64,6 +64,7 @@ test("gen server down, Workers AI set up: it is used and Pollinations is not cal
   const call = asked.find((a) => a.host === "api.cloudflare.com");
   assert.match(call.url, /\/accounts\/acct\/ai\/run\/@cf\/black-forest-labs\/flux-1-schnell$/);
   assert.equal(JSON.parse(call.init.body).seed, 42);
+  assert.equal(call.init.timeoutMs, 60_000);
   assert.ok(!JSON.stringify(r).includes(TOKEN));
 });
 

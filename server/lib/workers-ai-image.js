@@ -13,7 +13,8 @@ import { providerHttpError, providerExceptionError } from "./provider-error.js";
 
 export const WORKERS_AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const MAX_PROMPT = 2048; // the model's own limit
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 60_000;       // the guard's own 15 s is too short for a picture
+const MAX_BYTES = 20 * 1024 * 1024;
 
 export const workersAiImageReady = (env = process.env) => Boolean(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN);
 
@@ -30,7 +31,8 @@ export async function generateViaWorkersAi({ prompt, seed, timeoutMs } = {}) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` },
       body: JSON.stringify({ prompt: clean, steps: 4, ...(s ? { seed: s } : {}) }),
-      signal: AbortSignal.timeout(Number(timeoutMs) > 0 ? Number(timeoutMs) : TIMEOUT_MS),
+      timeoutMs: Number(timeoutMs) > 0 ? Number(timeoutMs) : TIMEOUT_MS,
+      maxBytes: MAX_BYTES,
     });
     if (!res.ok) return { ok: false, reason: providerHttpError("workers_ai", res.status) };
     const body = await res.json();
