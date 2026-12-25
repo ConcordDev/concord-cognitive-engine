@@ -94,6 +94,10 @@ jobs:
         run: |
           set -euo pipefail
           node --test scripts/concordia/guard.test.mjs scripts/concordia/ledger.test.mjs
+          # AN-05: animation coverage matrix — broken clip mappings fail CI,
+          # named missing gaps do not.
+          node --test scripts/concordia/an-05-coverage-matrix.test.mjs
+          node scripts/concordia/anim-coverage-matrix.mjs --check
           node scripts/concordia/guard.mjs check || test $? -eq 3
 
       - name: Resolve the Unity editor (pinned version)
