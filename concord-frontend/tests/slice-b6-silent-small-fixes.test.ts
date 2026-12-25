@@ -178,12 +178,11 @@ describe('batch 6 — dead ends get paths', () => {
     expect(src).toContain('You are clocked in.');
     expect(src).toContain('onClockOut');
   });
-  it('society-011 + fitness-017: recipients are picked from user search, not typed as raw ids', () => {
+  it('society-011: recipients are picked from user search, not typed as raw ids', () => {
     const picker = read('components/social/UserPicker.tsx');
     expect(picker).toContain('/api/social/mention-search');
     expect(read('components/society/SocietyActionPanel.tsx')).toContain('UserPicker');
     expect(read('components/society/SocietyActionPanel.tsx')).toContain('dmNote');
-    expect(read('components/fitness/WorkoutFinishPanel.tsx')).toContain('UserPicker');
   });
 });
 

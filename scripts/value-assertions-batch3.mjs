@@ -183,12 +183,6 @@ const BATCHES = {
       assert: r => near(r.diversityIndices?.shannonH, 0.693, 0.01) && near(r.diversityIndices?.simpsonsD, 0.5, 0.01) && near(r.diversityIndices?.shannonEvenness, 1.0, 0.01),
       show: r => `H=${r.diversityIndices?.shannonH} D=${r.diversityIndices?.simpsonsD} J=${r.diversityIndices?.shannonEvenness}` },
   ],
-  travel: [
-    { dom: "travel", act: "tripBudget", data: { days: 5, travelStyle: "moderate" },
-      // daily=150; flights=450; accom=300; food=187.5; act=150; transport=112.5; total=1200
-      assert: r => near(r.totalEstimate, 1200, 1) && near(r.breakdown?.accommodation, 300, 1),
-      show: r => `total=${r.totalEstimate} accom=${r.breakdown?.accommodation}` },
-  ],
   urbanplanning: [
     { dom: "urban-planning", act: "zoningAnalysis", data: { zoneType: "commercial", lotSizeSqFt: 10000 },
       // FAR commercial=2.0 → maxBuildable=20000

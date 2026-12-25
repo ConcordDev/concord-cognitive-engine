@@ -112,7 +112,7 @@ const ANON_ALLOWED_ACTIONS = new Set([
   "consulting.proposal-view", "consulting.proposal-client-sign",
   "services.booking-page-view", "services.booking-page-book",
   "creative.prooflink-public-get", "creative.prooflink-public-comment",
-  "events.public-page", "events.box-page", "events.box-page-photo", "events.box-reply", "events.box-door", "docs.share-public", "experience.share-public",
+  "events.public-page", "events.box-page", "events.box-page-photo", "events.box-reply", "events.box-door", "fitness.floor-workout-page", "docs.share-public", "experience.share-public",
   "carpentry.portalPublicView", "nonprofit.donation-page-public",
   "animation.share-get", "chat.share-view",
   "calendar.public-book", "calendar.public-book-cancel",

@@ -260,14 +260,10 @@ export const WAVE2 = {
     "version-create": { "runtimeSec": "num>=0" },
   },
   "fitness": {
-    "beacon-start": { "type": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"] },
-    "challenge-create": { "activityType": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"], "endDate": "date" },
-    "club-create": { "sport": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"] },
     "gear-add": { "initialDistanceKm": "num>=0" },
     "goal-create": { "activityType": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"], "period": ["week", "month", "year"] },
     "hrv-log": { "date": "date", "restingHr": "num>=0" },
     "route-create": { "activityType": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"], "elevationGainM": "num>=0", "surface": ["~i", "road", "trail", "mixed", "track", "gravel"] },
-    "segment-create": { "activityType": ["~i", "run", "ride", "swim", "walk", "hike", "row", "workout", "yoga", "ski", "elliptical"] },
   },
   "food": {
     "biz-create": { "lat": "lat", "lng": "lng", "priceTier": "num>=0" },

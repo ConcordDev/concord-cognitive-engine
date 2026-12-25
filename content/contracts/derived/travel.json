@@ -400,19 +400,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "travel.jetlagCalc",
-      "name": "jetlagCalc"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "travel.like",
       "name": "like"
     },
@@ -569,19 +556,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "travel.packingList",
-      "name": "packingList"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "travel.pin",
       "name": "pin"
     },
@@ -662,58 +636,6 @@
       ],
       "macro_id": "travel.place-save",
       "name": "place-save"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "travel.price-watch-create",
-      "name": "price-watch-create"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "travel.price-watch-delete",
-      "name": "price-watch-delete"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "travel.price-watch-list",
-      "name": "price-watch-list"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "travel.price-watch-update",
-      "name": "price-watch-update"
     },
     {
       "_derived": true,
@@ -1050,32 +972,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "travel.tripBudget",
-      "name": "tripBudget"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "travel.visaCheck",
-      "name": "visaCheck"
-    },
-    {
-      "_derived": true,
-      "domain": "travel",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "travel.vote",
       "name": "vote"
     },
@@ -1095,5 +991,5 @@
   ],
   "domain": "travel",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 84
+  "macroCount": 76
 }

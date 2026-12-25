@@ -119,7 +119,7 @@ export default function registerGeologyActions(registerLensAction) {
     const latRaw = data.latitude ?? data.lat, lonRaw = data.longitude ?? data.lon ?? data.lng;
     const lat = Number(latRaw), lon = Number(lonRaw);
     if (latRaw == null || latRaw === "" || lonRaw == null || lonRaw === "" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-      return { ok: true, result: { status: "NOT_COMPUTED", missing: ["latitude", "longitude"], message: "Enter the site latitude and longitude you measured or chose — no default location is assumed.", disclaimer: "Hazard information for learning only, not engineering design. Use USGS/ASCE sources and a licensed professional for design decisions." } };
+      return { ok: true, result: { status: "NOT_COMPUTED", missingInputs: ["latitude", "longitude"], message: "Enter the site latitude and longitude you measured or chose — no default location is assumed.", disclaimer: "Hazard information for learning only, not engineering design. Use USGS/ASCE sources and a licensed professional for design decisions." } };
     }
     const soilType = String(data.soilType || "rock").toLowerCase();
     const amplificationFactors = { rock: 1.0, "stiff-soil": 1.2, "soft-soil": 1.6, "very-soft": 2.0, sand: 1.4, clay: 1.5 };

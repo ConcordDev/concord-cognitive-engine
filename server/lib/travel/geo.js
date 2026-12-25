@@ -5,7 +5,9 @@
 // and in docs/LICENSING.md).
 import { readFileSync } from "node:fs";
 import tzlookup from "tz-lookup";
-import { momentOf } from "../handoff/read.js";
+import { momentAt } from "../handoff/read.js";
+
+export { momentAt };
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./${f}`, import.meta.url), "utf8"));
 const AIRPORTS = load("airports.json");
@@ -30,8 +32,6 @@ export function kmBetween(a, b) {
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
 }
 export const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-/** The moment a clock on the wall in `tz` reads this, in milliseconds. Null when the time or the zone isn't known. */
-export function momentAt(day, time, tz) { if (!day || !time || !tz) return null; try { return Date.parse(momentOf(`${day}T${time}`, tz)); } catch { return null; } }
 /** How many hours ahead of `home` a place's clock is on a day. */
 export function hoursAhead(tz, home, day) {
   const a = momentAt(day, "12:00", home), b = momentAt(day, "12:00", tz);

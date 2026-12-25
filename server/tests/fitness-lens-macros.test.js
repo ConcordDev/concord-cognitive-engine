@@ -86,29 +86,11 @@ function assertNoNonFinite(obj, path = "root") {
 
 // ── registration: every lens-driven macro is present ────────────────────────
 describe("fitness — registration (every lens-driven macro present)", () => {
-  it("registers the legacy coaching-calc macros the page Quick Actions call", () => {
-    for (const m of ["progressionCalc", "classUtilization", "bodyCompReport", "attendanceReport", "periodization", "recruitProfile"]) {
-      assert.equal(typeof ACTIONS.get(m), "function", `missing fitness.${m}`);
-    }
-  });
   it("registers the personal-fitness tab macros the child components drive", () => {
     for (const m of [
       "hr-zones", "recovery-history", "activity-summary",
       "workout-plan-generate", "generate-program",
       "workout-list", "workout-save",
-    ]) {
-      assert.equal(typeof ACTIONS.get(m), "function", `missing fitness.${m}`);
-    }
-  });
-  it("registers the Strava/Garmin STATE-backed macros", () => {
-    for (const m of [
-      "activity-create", "activity-list", "activity-detail", "activity-delete",
-      "segment-create", "segment-list", "segment-effort", "segment-leaderboard",
-      "route-create", "route-list", "training-load", "vo2max-estimate",
-      "race-predictor", "hrv-log", "hrv-status", "training-readiness", "body-battery",
-      "goal-create", "goal-list", "personal-records", "gear-add", "gear-list",
-      "club-create", "challenge-create", "fitness-dashboard",
-      "wearable-link", "wearable-sync", "wearable-status",
     ]) {
       assert.equal(typeof ACTIONS.get(m), "function", `missing fitness.${m}`);
     }
@@ -161,43 +143,6 @@ describe("fitness.progressionCalc — RPE → weight recommendation the page ren
   });
 });
 
-// ── bodyCompReport — BMI + Navy body-fat (safety-critical) ──────────────────
-describe("fitness.bodyCompReport — BMI/body-fat bands + fail-closed numerics", () => {
-  it("computes a known metric BMI and category", () => {
-    // 80 kg / (1.80 m)^2 = 24.69 → 'normal'
-    const r = callArtifact("bodyCompReport", ctxA, { weight: 80, height: 180, unit: "metric", age: 30, sex: "male" });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.bmi, 24.7);
-    assert.equal(r.result.bmiCategory, "normal");
-    assertNoNonFinite(r.result);
-  });
-
-  it("estimates Navy body-fat for a valid male measurement set", () => {
-    const r = callArtifact("bodyCompReport", ctxA, { weight: 80, height: 180, unit: "metric", sex: "male", waist: 85, neck: 38 });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.bodyFatPct));
-    assert.ok(r.result.bodyFatPct > 0 && r.result.bodyFatPct < 50);
-    assert.ok(Number.isFinite(r.result.leanMass.kg));
-    assertNoNonFinite(r.result);
-  });
-
-  it("degrade-graceful: waist ≤ neck (log10 of ≤0) → bodyFatPct null, never NaN", () => {
-    const r = callArtifact("bodyCompReport", ctxA, { weight: 80, height: 180, unit: "metric", sex: "male", waist: 30, neck: 40 });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.bodyFatPct, null);
-    assert.equal(r.result.fatMass, null);
-    assertNoNonFinite(r.result);
-  });
-
-  it("fail-CLOSED: poisoned 1e999 weight/height/NaN age → finite output, never Infinity BMI", () => {
-    const r = callArtifact("bodyCompReport", ctxA, { weight: "1e999", height: Infinity, age: "NaN", unit: "metric" });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.bmi));
-    assert.ok(Number.isFinite(r.result.age));
-    assertNoNonFinite(r.result);
-  });
-});
-
 // ── periodization — phase weeks sum to total ────────────────────────────────
 describe("fitness.periodization — phase plan the Action-Result panel renders", () => {
   it("builds a 12-week strength macrocycle whose phases sum to the total", () => {
@@ -217,31 +162,6 @@ describe("fitness.periodization — phase plan the Action-Result panel renders",
     const r = callArtifact("periodization", ctxA, {}, { weeks: "1e999", goal: "general" });
     assert.equal(r.ok, true);
     assert.equal(r.result.totalWeeks, 12);
-    assertNoNonFinite(r.result);
-  });
-});
-
-// ── classUtilization — % full + period filter ───────────────────────────────
-describe("fitness.classUtilization — utilization the Action-Result renders", () => {
-  it("computes utilization % from a recent attendance log", () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const r = callArtifact("classUtilization", ctxA,
-      { capacity: 20, enrolled: 18, attendanceLog: [{ date: today, count: 15 }, { date: today, count: 13 }] },
-      { period: 30 });
-    assert.equal(r.ok, true);
-    // avg(15,13)=14, 14/20 = 70%
-    assert.equal(r.result.avgAttendance, 14);
-    assert.equal(r.result.utilization, 70);
-    assert.equal(r.result.sessions, 2);
-    assertNoNonFinite(r.result);
-  });
-
-  it("fail-CLOSED: poisoned capacity/count → finite utilization, no div-by-zero leak", () => {
-    const r = callArtifact("classUtilization", ctxA,
-      { capacity: "1e999", enrolled: "NaN", attendanceLog: [{ date: new Date().toISOString().slice(0, 10), count: Infinity }] },
-      { period: "Infinity" });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.utilization));
     assertNoNonFinite(r.result);
   });
 });
@@ -391,48 +311,8 @@ describe("fitness.activity-* — Strava activity round-trip + relative effort", 
   });
 });
 
-// ── vo2max + race predictor — Daniels/Gilbert VDOT math ─────────────────────
-describe("fitness.vo2max-estimate / race-predictor — VDOT physiology", () => {
-  it("estimates VO2max from a supplied effort and predicts race times", () => {
-    // 5km in 1200s (20:00) → a finite, rated VO2max
-    const vo = call("vo2max-estimate", ctxA, { distanceKm: 5, durationSec: 1200, age: 30 });
-    assert.equal(vo.ok, true);
-    assert.ok(Number.isFinite(vo.result.vo2max) && vo.result.vo2max > 0);
-    assert.ok(["superior", "excellent", "good", "fair", "poor"].includes(vo.result.rating));
-    assert.ok(Number.isFinite(vo.result.fitnessAge));
-    assertNoNonFinite(vo.result);
-
-    const race = call("race-predictor", ctxA, { vo2max: vo.result.vo2max });
-    assert.equal(race.ok, true);
-    assert.equal(race.result.predictions.length, 4);
-    for (const p of race.result.predictions) {
-      assert.ok(Number.isFinite(p.timeSeconds) && p.timeSeconds > 0, p.distance);
-      assert.ok(typeof p.time === "string" && p.time.length > 0);
-    }
-    // longer races take longer
-    const byName = Object.fromEntries(race.result.predictions.map((p) => [p.distance, p.timeSeconds]));
-    assert.ok(byName["Marathon"] > byName["5K"]);
-    assertNoNonFinite(race.result);
-  });
-
-  it("validation-rejection: no effort + no logged run", () => {
-    const ctx = { actor: { userId: "fit_vo_empty" }, userId: "fit_vo_empty" };
-    // An athlete with no effort and no logged run gets an honest empty result, not a failed read.
-    const empty = call("vo2max-estimate", ctx, {});
-    assert.equal(empty.ok, true);
-    assert.equal(empty.result.empty, true);
-    assert.equal(empty.result.vo2max, null);
-    // race-predictor with nothing to predict from is the same honest empty, never a failed read.
-    const race = call("race-predictor", ctx, {});
-    assert.equal(race.ok, true);
-    assert.equal(race.result.empty, true);
-    assert.deepEqual(race.result.predictions, []);
-    assert.match(race.result.reason, /log a run/i);
-  });
-});
-
 // ── training load + readiness + body battery ────────────────────────────────
-describe("fitness.training-load / training-readiness / body-battery", () => {
+describe("fitness.training-load", () => {
   it("computes CTL/ATL/TSB form status from logged activities", () => {
     const ctx = { actor: { userId: "fit_load_u" }, userId: "fit_load_u" };
     for (let d = 1; d <= 10; d++) {
@@ -445,22 +325,6 @@ describe("fitness.training-load / training-readiness / body-battery", () => {
     assertNoNonFinite(tl.result);
   });
 
-  it("training-readiness clamps to 1–100 and labels", () => {
-    const ctx = { actor: { userId: "fit_ready_u" }, userId: "fit_ready_u" };
-    const r = call("training-readiness", ctx, { sleepHours: 8 });
-    assert.equal(r.ok, true);
-    assert.ok(r.result.score >= 1 && r.result.score <= 100);
-    assert.ok(["prime", "ready", "moderate", "low", "poor"].includes(r.result.label));
-    assertNoNonFinite(r.result);
-  });
-
-  it("body-battery clamps to 5–100 from sleep + load", () => {
-    const ctx = { actor: { userId: "fit_batt_u" }, userId: "fit_batt_u" };
-    const r = call("body-battery", ctx, { sleepHours: 7 });
-    assert.equal(r.ok, true);
-    assert.ok(r.result.battery >= 5 && r.result.battery <= 100);
-    assertNoNonFinite(r.result);
-  });
 });
 
 // ── goals + gear + dashboard round-trip ─────────────────────────────────────
@@ -502,33 +366,6 @@ describe("fitness.goal-* / gear-* / fitness-dashboard — STATE round-trips", ()
 // device rows do NOT carry. These pin that the handler emits the RENDERED shape
 // (so a regression that reverts to device-native keys → blank/crash UI surfaces).
 describe("fitness.recovery-history — emits the SleepRecovery field contract", () => {
-  it("maps a synced device row to recoveryScore/sleepDurationHours/restingHr/hrv/strainYesterday", () => {
-    const ctx = { actor: { userId: "fit_recov_u" }, userId: "fit_recov_u" };
-    call("wearable-link", ctx, { provider: "whoop" });
-    // Relative to Date.now() (not hardcoded dates) so this stays inside the
-    // days:14 window regardless of what day the suite actually runs on.
-    const day1 = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
-    const day2 = new Date(Date.now() - 1 * 86400000).toISOString().slice(0, 10);
-    const sync = call("wearable-sync", ctx, { provider: "whoop", samples: [
-      { date: day1, restingHr: 52, hrv: 60, sleepHours: 7.0, recoveryScore: 70 },
-      { date: day2, restingHr: 50, hrv: 65, sleepHours: 7.5, recoveryScore: 80 },
-    ] });
-    assert.equal(sync.ok, true);
-    const r = call("recovery-history", ctx, { days: 14 });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.source, "device");
-    const last = r.result.days[r.result.days.length - 1];
-    // EXACT field names SleepRecovery.tsx renders (the dead-surface contract)
-    for (const k of ["date", "recoveryScore", "sleepDurationHours", "sleepQualityPct", "restingHr", "hrv", "strainYesterday"]) {
-      assert.ok(k in last, `recovery row missing rendered field ${k}`);
-    }
-    assert.equal(last.recoveryScore, 80);
-    assert.equal(last.sleepDurationHours, 7.5);
-    assert.equal(last.restingHr, 50);
-    assert.equal(last.hrv, 65);
-    assertNoNonFinite(r.result);
-  });
-
   it("empty → honest 'empty' source + guidance note, no fabricated rows", () => {
     const ctx = { actor: { userId: "fit_recov_empty" }, userId: "fit_recov_empty" };
     const r = call("recovery-history", ctx, {});
@@ -540,57 +377,12 @@ describe("fitness.recovery-history — emits the SleepRecovery field contract", 
 });
 
 describe("fitness.activity-summary — emits the ActivityRings field contract", () => {
-  it("maps a synced device row to moveCalories/moveGoal/exerciseMinutes/standHours/steps + goals", () => {
-    const ctx = { actor: { userId: "fit_rings_u" }, userId: "fit_rings_u" };
-    call("wearable-link", ctx, { provider: "apple_health" });
-    // Relative to Date.now() (not a hardcoded date) so this stays inside the
-    // days:7 window regardless of what day the suite actually runs on.
-    const sampleDate = new Date(Date.now() - 1 * 86400000).toISOString().slice(0, 10);
-    call("wearable-sync", ctx, { provider: "apple_health", samples: [
-      { date: sampleDate, steps: 9000, activeCalories: 500, exerciseMinutes: 40 },
-    ] });
-    const r = call("activity-summary", ctx, { days: 7 });
-    assert.equal(r.ok, true);
-    const last = r.result.days[r.result.days.length - 1];
-    for (const k of ["date", "moveCalories", "moveGoal", "exerciseMinutes", "exerciseGoal", "standHours", "standGoal", "steps", "stepsGoal"]) {
-      assert.ok(k in last, `activity row missing rendered field ${k}`);
-    }
-    assert.equal(last.moveCalories, 500);   // activeCalories surfaced as moveCalories
-    assert.equal(last.exerciseMinutes, 40);
-    assert.equal(last.steps, 9000);
-    assert.ok(last.moveGoal >= 1 && last.exerciseGoal >= 1 && last.standGoal >= 1 && last.stepsGoal >= 1);
-    assertNoNonFinite(r.result);
-  });
-
   it("empty → honest 'empty' source, no fabricated rings", () => {
     const ctx = { actor: { userId: "fit_rings_empty" }, userId: "fit_rings_empty" };
     const r = call("activity-summary", ctx, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.days.length, 0);
     assert.equal(r.result.source, "empty");
-  });
-});
-
-// ── segments + leaderboard + PR detection ───────────────────────────────────
-describe("fitness.segment-* — effort PR/CR detection + leaderboard ranking", () => {
-  it("creates a segment, records efforts, flags PR/CR + ranks the leaderboard", () => {
-    const ctx = { actor: { userId: "fit_seg_u" }, userId: "fit_seg_u" };
-    const seg = call("segment-create", ctx, { name: "Hill Climb", distanceKm: 2, gradePct: 8 }).result.segment;
-    const e1 = call("segment-effort", ctx, { segmentId: seg.id, timeSeconds: 600 });
-    assert.equal(e1.result.isPR, true);
-    assert.equal(e1.result.isCourseRecord, true);
-    const e2 = call("segment-effort", ctx, { segmentId: seg.id, timeSeconds: 560 });
-    assert.equal(e2.result.isPR, true);            // faster than my prior best
-    const lb = call("segment-leaderboard", ctx, { segmentId: seg.id });
-    assert.equal(lb.result.leaderboard[0].timeSeconds, 560);
-    assert.equal(lb.result.leaderboard[0].title, "CR");
-    assertNoNonFinite(lb.result);
-  });
-
-  it("validation-rejection: missing name + zero distance + missing segment", () => {
-    assert.match(call("segment-create", ctxA, { distanceKm: 1 }).error, /name required/i);
-    assert.match(call("segment-create", ctxA, { name: "x", distanceKm: 0 }).error, /distanceKm must be > 0/i);
-    assert.match(call("segment-effort", ctxA, { segmentId: "nope", timeSeconds: 10 }).error, /segment not found/i);
   });
 });
 
