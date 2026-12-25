@@ -322,7 +322,7 @@ function ElementDetail({
           {findLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
           Find materials containing {element.symbol}
         </button>
-        <p className="mt-1 text-[10px] text-zinc-400">Runs the real Materials Project search (materials.mp-search) — the same client as the search panel above.</p>
+        <p className="mt-1 text-[10px] text-zinc-400">Runs the real Materials Project search, the same one as the search panel above.</p>
 
         {findError && <div className="mt-2 rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">{findError}</div>}
 

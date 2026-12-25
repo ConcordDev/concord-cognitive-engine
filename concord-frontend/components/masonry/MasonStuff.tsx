@@ -66,7 +66,6 @@ function MaterialEstimator() {
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-red-400" />
           <span className="text-sm font-semibold text-white">Material estimator</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">masonry.materialEstimate</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-masonry-materials"
@@ -151,7 +150,6 @@ function MortarMixReference() {
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-stone-400" />
           <span className="text-sm font-semibold text-white">Mortar mix reference</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">masonry.mortarMix</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-masonry-mortar"
@@ -216,7 +214,6 @@ function WallStrengthCheck() {
         <div className="flex items-center gap-2">
           <Hammer className="h-4 w-4 text-amber-400" />
           <span className="text-sm font-semibold text-white">Wall strength check</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">masonry.wallStrength</span>
           <ComputedResultBadge {...getWallVerification(result)} />
         </div>
         {result && (
@@ -292,7 +289,6 @@ function JobCosting() {
         <div className="flex items-center gap-2">
           <DollarSign className="h-4 w-4 text-green-400" />
           <span className="text-sm font-semibold text-white">Job costing</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">masonry.jobCosting</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-masonry-cost"

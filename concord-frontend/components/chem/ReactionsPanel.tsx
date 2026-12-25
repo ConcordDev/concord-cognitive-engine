@@ -121,7 +121,7 @@ export function ReactionsPanel({ onGotoCompounds }: { onGotoCompounds?: () => vo
               )}
             </div>
           )}
-          <p className="text-xs text-gray-400">Runs the real chem.balanceReaction Gaussian-elimination solver — coefficients are computed, not guessed. Each product is minted into the Compound Library with its real molecular weight.</p>
+          <p className="text-xs text-gray-400">Balances the equation with a real Gaussian-elimination solver, so coefficients are computed, not guessed. Each product is minted into the Compound Library with its real molecular weight.</p>
         </div>
 
         <div className="panel p-4 space-y-4">

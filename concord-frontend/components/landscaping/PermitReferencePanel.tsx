@@ -76,7 +76,6 @@ export function PermitReferencePanel() {
         <div className="flex items-center gap-2">
           <ScrollText className="h-4 w-4 text-lime-400" />
           <span className="text-sm font-semibold text-white">Permit / zoning quick reference</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">landscaping.permit-reference</span>
         </div>
         <div className="flex items-center gap-2">
           <select

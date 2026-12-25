@@ -131,7 +131,6 @@ function LoadCalculator() {
         <div className="flex items-center gap-2">
           <Home className="h-4 w-4 text-blue-400" />
           <span className="text-sm font-semibold text-white">Load estimate</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">hvac.loadCalculation</span>
         </div>
       </header>
       <p className="border-b border-blue-500/10 px-4 py-1.5 text-[11px] text-zinc-400">
@@ -255,7 +254,6 @@ function EnergyAudit() {
         <div className="flex items-center gap-2">
           <DollarSign className="h-4 w-4 text-green-400" />
           <span className="text-sm font-semibold text-white">Energy audit</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">hvac.energyAudit</span>
         </div>
       </header>
 
@@ -328,7 +326,6 @@ function MaintenanceCalendar() {
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-amber-400" />
           <span className="text-sm font-semibold text-white">Maintenance calendar</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">hvac.maintenanceSchedule</span>
         </div>
       </header>
 
@@ -396,7 +393,6 @@ function ZoneBalanceMonitor() {
         <div className="flex items-center gap-2">
           <Wind className="h-4 w-4 text-cyan-400" />
           <span className="text-sm font-semibold text-white">Zone balance monitor</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">hvac.zoneBalance</span>
         </div>
       </header>
 

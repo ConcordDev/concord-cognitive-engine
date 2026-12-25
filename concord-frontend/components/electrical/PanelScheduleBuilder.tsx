@@ -112,7 +112,6 @@ export function PanelScheduleBuilder() {
         <div className="flex items-center gap-2">
           <LayoutGrid className="h-4 w-4 text-indigo-400" />
           <span className="text-sm font-semibold text-white">Panel schedule builder</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.panel*</span>
         </div>
         <button type="button" onClick={() => setShowNew((s) => !s)} className="inline-flex items-center gap-1 rounded bg-indigo-500 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-400"><Plus className="h-3 w-3" />New panel</button>
       </header>

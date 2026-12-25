@@ -80,7 +80,6 @@ function PipeSizer() {
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-blue-400" />
           <span className="text-sm font-semibold text-white">Pipe sizer</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">plumbing.pipeSize</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-plumbing-pipesize"
@@ -168,7 +167,6 @@ function WaterHeaterSizer() {
         <div className="flex items-center gap-2">
           <Flame className="h-4 w-4 text-orange-400" />
           <span className="text-sm font-semibold text-white">Water heater recommender</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">plumbing.waterHeaterSize</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-plumbing-waterheater"
@@ -246,7 +244,6 @@ function DrainSlopeCalculator() {
         <div className="flex items-center gap-2">
           <ArrowDown className="h-4 w-4 text-emerald-400" />
           <span className="text-sm font-semibold text-white">Drain slope</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">plumbing.drainSlope</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-plumbing-drainslope"
@@ -328,7 +325,6 @@ function FixtureSupplyCalc() {
         <div className="flex items-center gap-2">
           <Droplets className="h-4 w-4 text-cyan-400" />
           <span className="text-sm font-semibold text-white">Fixture supply (WSFU)</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">plumbing.fixtureCount</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-plumbing-fixturecount"

@@ -230,7 +230,7 @@ export function HealthcareActionPanel() {
         {medsResult && (
           <div className="rounded-md border border-green-500/30 bg-green-500/5 p-2.5 max-h-44 overflow-y-auto">
             <div className="text-[10px] uppercase tracking-wider text-green-300 font-semibold">Meds · {medsResult.medications.length}</div>
-            {medsResult.medications.length === 0 ? <div className="text-[11px] text-gray-400 mt-1">No medications. Add via healthcare.medications-add.</div> : medsResult.medications.map((m, i) => <div key={i} className="text-[11px] text-gray-300 mt-1"><strong className="text-green-200">{m.name}</strong> {m.dose} · {m.schedule}{m.takenToday != null ? ` · ${m.takenToday ? '✓' : '○'} today` : ''}</div>)}
+            {medsResult.medications.length === 0 ? <div className="text-[11px] text-gray-400 mt-1">No medications yet.</div> : medsResult.medications.map((m, i) => <div key={i} className="text-[11px] text-gray-300 mt-1"><strong className="text-green-200">{m.name}</strong> {m.dose} · {m.schedule}{m.takenToday != null ? ` · ${m.takenToday ? '✓' : '○'} today` : ''}</div>)}
           </div>
         )}
         {rxResult && (

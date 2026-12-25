@@ -107,7 +107,6 @@ export function ThreatVulnPanel() {
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-red-400" />
           <h2 className="text-sm font-semibold text-white">Threat + vulnerability scanner</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">security.threatAssessment + vulnerabilityScan</span>
         </div>
         {(threatResult || scanResult) && (
           <SaveAsDtuButton

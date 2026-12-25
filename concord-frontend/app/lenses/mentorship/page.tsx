@@ -181,10 +181,8 @@ export default function MentorshipLensPage() {
                 <p className="text-xs text-gray-400">
                   Structured, JSON-input calculators wired directly to the mentorship engine — match scoring,
                   progress tracking, feedback synthesis, and a career development plan. Useful for one-off pair
-                  analysis outside a tracked request/session; every result below is a real macro call
-                  (<code className="text-gray-300">mentorship.matchScore</code>,{' '}
-                  <code className="text-gray-300">progressTrack</code>, <code className="text-gray-300">feedbackSummary</code>,{' '}
-                  <code className="text-gray-300">developmentPlan</code>), never a client-side estimate.
+                  analysis outside a tracked request or session. Every result below comes from the mentorship
+                  engine, never a client-side estimate.
                 </p>
                 <PipingProvider>
                   <MentorshipActionPanel />

@@ -115,7 +115,6 @@ export function OneLineDiagram() {
         <div className="flex items-center gap-2">
           <Network className="h-4 w-4 text-cyan-400" />
           <span className="text-sm font-semibold text-white">One-line diagram</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.diagram*</span>
         </div>
         <div className="flex gap-1.5">
           <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Diagram name" className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />

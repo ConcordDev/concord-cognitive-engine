@@ -38,7 +38,7 @@ export function HistoryDashboardStrip({ refreshToken = 0 }: { refreshToken?: num
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-          Your research · history.history-dashboard
+          Your research
         </span>
         <button
           type="button"

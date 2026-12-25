@@ -166,7 +166,6 @@ export function EstimateInvoiceFlow() {
         <div className="flex items-center gap-2">
           <Receipt className="h-4 w-4 text-teal-400" />
           <span className="text-sm font-semibold text-white">Estimate &rarr; invoice</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.estimate*</span>
         </div>
         <div className="flex gap-1">
           <button type="button" onClick={() => setView('estimates')} className={`rounded px-2 py-1 text-xs ${view === 'estimates' ? 'bg-teal-500/20 text-teal-200' : 'text-zinc-400 hover:text-white'}`}>Estimates</button>
