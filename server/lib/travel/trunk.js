@@ -221,7 +221,7 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
     const companions = doc.companions.filter((c) => c.tripId === trip.id).map((c) => ({ id: c.id, name: names.read(c.name), role: c.role || null, joined: !!c.userId }));
     const people = [names.read("You"), ...companions.map((c) => c.name)].sort((a, b) => (b === "You") - (a === "You"));
     const spends = doc.spends.filter((x) => x.tripId === trip.id).map(({ tripId: _t, ...x }) => ({ ...x, paidBy: names.read(x.paidBy), split: x.split.map(names.read) }));
-    const cur = trip.currency || doc.settings.currency || null, sums = {}; let unpriced = 0;
+    const cur = trip.currency || null, sums = {}; let unpriced = 0;
     const count1 = (currency, category, n) => { const k = currency || cur || ""; (sums[k] ||= {})[category] = cents((sums[k][category] || 0) + n); };
     for (const b of live) { if (b.cost == null) unpriced++; else count1(b.currency, CATEGORY[b.type], b.cost); }
     for (const x of spends) count1(x.currency, x.category, x.amount);
@@ -254,11 +254,6 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
   }
 
   on("trunk-board", (d, params) => ({ ok: true, result: board(d, params) }));
-  on("trunk-settings-save", (d, p) => {
-    const c = String(p.currency || "").toUpperCase(); if (c && !CODES.has(c)) return bad("Use a three-letter currency code, such as USD.");
-    d.doc.settings.currency = c || null; return done({ settings: d.doc.settings, note: c ? `Money is counted in ${c}.` : "No currency set." });
-  });
-
   on("trunk-trip-save", (d, p) => {
     if (p.id) reach(d, p.id); const was = p.id ? d.trip : null; if (p.id && (!was || d.role === "viewer")) return bad("That trip was not found.");
     const destination = clean(p.destination ?? was?.destination, 120), name = clean(p.name ?? was?.name, 120) || destination;
@@ -268,7 +263,8 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
     if (endDate < startDate) return bad("You can't be back before you leave.");
     if (Date.parse(endDate) - Date.parse(startDate) > 366 * 86_400_000) return bad("A trip can be up to a year long.");
     const travelers = Math.round(num(p.travelers) ?? was?.travelers ?? 1); if (travelers < 1 || travelers > 100) return bad("How many are going? 1 to 100.");
-    const currency = p.currency === undefined ? was?.currency || null : String(p.currency || "").toUpperCase() || null; if (currency && !CODES.has(currency)) return bad("Use a three-letter currency code, such as USD.");
+    /* a new trip counts money the way the last one did */ const currency = was && p.currency === undefined ? was.currency || null : String(p.currency || "").toUpperCase() || (was ? null : d.doc.settings.currency); if (currency && !CODES.has(currency)) return bad("Use a three-letter currency code, such as USD.");
+    if (p.currency && currency) d.doc.settings.currency = currency;
     const moved = was && destination !== was.destination, trip = was || { id: uid("trip"), createdAt: stamp() };
     Object.assign(trip, { name, destination, startDate, endDate, travelers, currency, durationDays: Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000) + 1, notes: clean(p.notes ?? was?.notes, 500) || null, place: p.place === undefined ? (moved ? null : was?.place || null) : placeOf(p.place) });
     if (moved || !trip.place) delete d.doc.weather?.[trip.id];
@@ -290,7 +286,7 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
   on("trunk-find-place", async (_d, p) => {
     const q = clean(p.q, 160); if (q.length < 2) return bad("Type a place to look for.");
     const r = await find(q); if (!r?.ok) return bad("The map search isn't answering. You can save without a pin and add it later.");
-    return { ok: true, result: { places: (r.data || []).slice(0, 5).map((x) => ({ label: clean(x.display_name, 160), lat: Math.round(+x.lat * 1e5) / 1e5, lng: Math.round(+x.lon * 1e5) / 1e5, country: x.address?.country_code?.toUpperCase() || null })) } };
+    return { ok: true, result: { places: (r.data || []).filter((x, i, all) => all.findIndex((y) => y.display_name === x.display_name) === i).slice(0, 5).map((x) => ({ label: clean(x.display_name, 160), lat: Math.round(+x.lat * 1e5) / 1e5, lng: Math.round(+x.lon * 1e5) / 1e5, country: x.address?.country_code?.toUpperCase() || null })) } };
   });
   on("trunk-weather", async (d) => {
     const { trip, doc } = d, place = placeOf(trip.place); if (!place) return bad("Put the destination on the map first.");
@@ -438,7 +434,7 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
   on("trunk-spend-add", (d, p) => {
     const { doc, trip } = d, names = namesFor(d);
     const what = clean(p.what, 120), amount = num(p.amount); if (!what) return bad("What was it?"); if (amount == null || amount <= 0 || amount > 1e9) return bad("How much was it?");
-    const currency = String(p.currency || trip.currency || doc.settings.currency || "").toUpperCase() || null; if (currency && !CODES.has(currency)) return bad("Use a three-letter currency code, such as USD.");
+    const currency = String(p.currency || trip.currency || "").toUpperCase() || null; if (currency && !CODES.has(currency)) return bad("Use a three-letter currency code, such as USD.");
     const people = ["You", ...doc.companions.filter((c) => c.tripId === trip.id).map((c) => c.name)], paidBy = names.write(clean(p.paidBy, 80) || "You"); if (!people.includes(paidBy)) return bad(`${paidBy} isn't on this trip.`);
     const split = Array.isArray(p.split) ? p.split.map((x) => names.write(clean(x, 80))).filter((x) => people.includes(x)) : people; if (!split.length) return bad("Who is it shared between?");
     const x = { id: uid("sp"), tripId: trip.id, what, amount: cents(amount), currency, category: SPENDS.includes(p.category) ? p.category : "other", day: isDay(p.day) ? p.day : isDay(p.today) ? p.today : stamp().slice(0, 10), paidBy, split };
@@ -508,9 +504,9 @@ export function registerTravelTrunk(registerLensAction, { getTravelState, saveTr
     if (hit) {
       const { owner, t } = hit;
       const b = board(open({ actor: { userId: owner } }), { tripId: t.id, today: p.today });
-      const mask = (e) => ({ id: e.id, kind: e.kind, type: e.type || null, time: e.time, text: e.text, where: e.where || null });
+      const mask = (e) => ({ id: e.id, kind: e.kind, type: e.type || null, time: e.time, text: e.text, where: e.where || null, end: !!e.end, place: e.place ? { lat: e.place.lat, lng: e.place.lng } : null });
       return { ok: true, result: { name: b.trip.name, destination: b.trip.destination, startDate: b.trip.startDate, endDate: b.trip.endDate, status: b.trip.status, place: b.trip.place && { lat: b.trip.place.lat, lng: b.trip.place.lng, tz: b.trip.place.tz }, today: b.today,
-        days: b.days.map((d) => ({ n: d.n, day: d.day, bed: d.bed && { title: d.bed.title }, events: d.events.map(mask), weather: d.weather })),
+        days: b.days.map((d) => ({ n: d.n, day: d.day, bed: d.bed && { title: d.bed.title, type: d.bed.type }, events: d.events.map(mask), weather: d.weather })),
         flights: b.bookings.filter((x) => x.type === "flight" && x.status === "confirmed").map((x) => ({ id: x.id, number: x.number, title: x.title, date: x.date, time: x.time, endDate: x.endDate, endTime: x.endTime, minutes: x.minutes ?? null, km: x.km ?? null, from: x.fromPlace && { code: x.fromPlace.code, city: x.fromPlace.city, lat: x.fromPlace.lat, lng: x.fromPlace.lng }, to: x.toPlace && { code: x.toPlace.code, city: x.toPlace.city, lat: x.toPlace.lat, lng: x.toPlace.lng } })) } };
     }
     return bad("That trip isn't shared.");

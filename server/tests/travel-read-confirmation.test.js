@@ -30,7 +30,7 @@ Total paid: EUR 1,284.60`;
     assert.deepEqual([a.number, a.from, a.to, a.date, a.time, a.endDate, a.endTime, a.seat], ["TP 210", "EWR", "LIS", "2027-05-10", "21:55", "2027-05-11", "09:50", "14A"]);
     assert.deepEqual([b.number, b.from, b.to, b.date, b.time, b.endDate, b.endTime], ["TP 209", "LIS", "EWR", "2027-05-17", "17:00", "2027-05-17", "19:55"]);
     assert.equal(a.confirmationCode, "QX7T2M"); assert.equal(b.confirmationCode, "QX7T2M");
-    assert.match(a.provider, /TAP|Air Portugal/);
+    assert.equal(a.provider, "TAP Air Portugal");
     assert.deepEqual([a.cost, a.currency, b.cost], [1284.6, "EUR", null], "one total is counted once");
     assert.deepEqual(a.missing, []);
   });

@@ -1,5 +1,9 @@
 # Travel Lens — Capability Map (Frontend Rebuild Program, Wave 2)
 
+> **Superseded (2026-12-25).** Travel is now the Steamer Trunk. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/travel.md`](../lens-dossiers/travel.md). The rest is history.
+
 > Derived, not asserted. Every macro below was enumerated by reading
 > `server/domains/travel.js` (1369 LOC) in full, plus a grep for the two
 > `travel.*` macros registered in shared files. Reference-parity research

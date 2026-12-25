@@ -63,7 +63,7 @@ function after(text, label) {
   return m ? tidy(m[1]) || tidy(m[2]) : null;
 }
 const near = (text, label, span = 90) => { const m = text.match(new RegExp(label, "i")); return m ? text.slice(m.index, m.index + m[0].length + span) : ""; };
-const COMPANY = /\b((?:[A-Z][\w&'’.-]*[ ]){0,4}(?:Airlines?|Airways|Air Lines|Railways?|Rail|Trains|Hotels?|Hostel|Inn|Resort|Suites|Cruises?|Ferries|Rentals?)|Air [A-Z][a-z]+(?: [A-Z][a-z]+)?|Hotel [A-Z][\w'’]*(?: (?:[a-z]{1,3} )?[A-Z][\w'’]*){0,3}|Eurostar|Amtrak|Trenitalia|Renfe|Hertz|Avis|Sixt|Europcar|Enterprise|Airbnb|Ryanair|easyJet|Lufthansa|KLM|Emirates|Iberia|JetBlue)\b/;
+const COMPANY = /\b((?:[A-Z][\w&'’.-]*[ ]){0,4}(?:Airlines?|Airways|Air Lines|Railways?|Rail|Trains|Hotels?|Hostel|Inn|Resort|Suites|Cruises?|Ferries|Rentals?)|(?:TAP )?Air [A-Z][a-z]+(?: [A-Z][a-z]+)?|Hotel [A-Z][\w'’]*(?: (?:[a-z]{1,3} )?[A-Z][\w'’]*){0,3}|Eurostar|Amtrak|Trenitalia|Renfe|Hertz|Avis|Sixt|Europcar|Enterprise|Airbnb|Ryanair|easyJet|Lufthansa|KLM|Emirates|Iberia|JetBlue)\b/;
 const company = (text, not = /^$/) => { for (const m of text.matchAll(new RegExp(COMPANY, "g"))) if (!not.test(m[1])) return tidy(m[1].replace(/^(?:Your|With|At|From|The|Thank|Thanks|Welcome|Booking|Flight|Confirmation|Dear)\s+/g, "")); return null; };
 const blank = (type) => ({ type, provider: null, number: null, from: null, to: null, date: null, time: null, endDate: null, endTime: null, confirmationCode: null, cost: null, currency: null, address: null, seat: null });
 

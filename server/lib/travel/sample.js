@@ -37,6 +37,6 @@ export function registerTravelSample(registerLensAction) {
   registerAppSample(registerLensAction, {
     domain: "travel", name: "trunk-sample", board: "trunk-board", view: ["tripId"], what: "trips", fill,
     register: (put, uid) => { const state = Object.fromEntries(EMPTY.map((k) => [k, new Map()])); registerTravelTrunk(put, { getTravelState: () => state, saveTravelState: () => {}, uid, find: async () => ({ ok: false }), forecast: async () => { throw new Error("off"); }, call: async () => undefined }); },
-    allowed: new Set(["trunk-settings-save", "trunk-trip-save", "trunk-read", "trunk-booking-save", "trunk-booking-delete", "trunk-day-add", "trunk-day-delete", "trunk-paper-save", "trunk-paper-delete", "trunk-pack-add", "trunk-pack-toggle", "trunk-pack-delete", "trunk-companion-save", "trunk-companion-delete", "trunk-note-save", "trunk-note-delete", "trunk-budget-set", "trunk-spend-add", "trunk-spend-delete", "trunk-membership-save", "trunk-membership-delete", "trunk-number", "trunk-export"]),
+    allowed: new Set(["trunk-trip-save", "trunk-read", "trunk-booking-save", "trunk-booking-delete", "trunk-day-add", "trunk-day-delete", "trunk-paper-save", "trunk-paper-delete", "trunk-pack-add", "trunk-pack-toggle", "trunk-pack-delete", "trunk-companion-save", "trunk-companion-delete", "trunk-note-save", "trunk-note-delete", "trunk-budget-set", "trunk-spend-add", "trunk-spend-delete", "trunk-membership-save", "trunk-membership-delete", "trunk-number", "trunk-export"]),
   });
 }

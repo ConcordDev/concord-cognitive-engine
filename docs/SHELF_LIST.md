@@ -52,7 +52,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 26 | Docs | `docs` | Work | `collab` | `docs/lens-specs/docs-product-sheet.md` | not yet |
 | 27 | Daily | `daily` | Everyday | `cognitive-replay`, `reflection`, `self` | `docs/lens-specs/daily-product-sheet.md` | not yet |
 | 28 | Fitness | `fitness` | Health | none | `docs/lens-specs/fitness-product-sheet.md` | not yet |
-| 29 | Travel | `travel` | Everyday | none | `docs/lens-specs/travel-product-sheet.md` | not yet |
+| 29 | Travel (The Steamer Trunk) | `travel` | Everyday | none | `docs/lens-specs/travel-product-sheet.md` | not yet |
 | 30 | Atlas | `atlas` | Everyday | none | `docs/lens-specs/atlas-product-sheet.md` | not yet |
 | 31 | Whiteboard | `whiteboard` | Create | none | `docs/lens-specs/whiteboard-product-sheet.md` | not yet |
 | 32 | Sports | `sports` | Play | none | `docs/lens-specs/sports-product-sheet.md` | not yet |

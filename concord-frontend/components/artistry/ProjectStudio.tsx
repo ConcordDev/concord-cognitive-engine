@@ -178,7 +178,7 @@ export function ProjectStudio() {
   const closeForm = useCallback(() => { setShowForm(false); setEditingId(null); setSaveError(null); setFPublished(true); }, []);
 
   // Reads the selected file as a base64 data: URL (same FileReader.readAsDataURL
-  // idiom used by PatientChartPanel.tsx's onPhotoFileSelected / TravelDocsPanel.tsx's
+  // idiom used by PatientChartPanel.tsx's onPhotoFileSelected and PjTaskDetail.tsx's
   // onFileSelected), uploads it through the real artistry.project-image-upload
   // macro (native blob storage — server/domains/artistry.js), then appends the
   // resulting `artistry-img:<id>` reference as a new `url|caption` line in the

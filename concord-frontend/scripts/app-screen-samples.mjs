@@ -99,6 +99,20 @@ export const SAMPLES = {
       await food('prep-toggle', { prepId: prepList.id, taskIndex: 0, done: true });
     },
   },
+  travel: {
+    async fill(act) {
+      const go = (action, input = {}) => act('travel', `trunk-${action}`, input), pin = (label, lat, lng) => ({ label, lat, lng, country: 'PT' });
+      const { trip } = await go('trip-save', { name: 'Lisbon and Sintra', destination: 'Lisbon', startDate: day(12), endDate: day(17), travelers: 2, currency: 'EUR', place: pin('Lisbon, Portugal', 38.7223, -9.1393) });
+      await each([
+        { type: 'flight', provider: 'Meridian Air', number: 'MD 210', from: 'EWR', to: 'LIS', date: day(12), time: '21:55', endTime: '09:50', confirmationCode: 'QX7T2M', cost: 1284.6 },
+        { type: 'hotel', provider: 'Casa do Largo', date: day(13), time: '15:00', endDate: day(15), confirmationCode: '4471902', cost: 412, place: pin('Lisbon', 38.7119, -9.1438) },
+        { type: 'rail', provider: 'Rossio line', from: 'Rossio', to: 'Sintra', date: day(15), time: '11:41', endTime: '12:20', confirmationCode: 'RS-20418', cost: 9.6 },
+        { type: 'hotel', provider: 'Quinta das Camélias', date: day(15), endDate: day(17), confirmationCode: 'QC8841', cost: 138, place: pin('Sintra', 38.7967, -9.3906) },
+        { type: 'flight', provider: 'Meridian Air', number: 'MD 209', from: 'LIS', to: 'EWR', date: day(17), time: '17:00', endTime: '19:55', confirmationCode: 'QX7T2M' },
+      ], (b) => go('booking-save', { tripId: trip.id, ...b }));
+      await each([['Walk the Alfama', 13, '17:30'], ['Belém before the queues', 14, '09:30'], ['Pena Palace', 16, '10:00']], ([title, n, time]) => go('day-add', { tripId: trip.id, title, day: day(n), time }));
+    },
+  },
   hr: {
     async fill(act) {
       const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));

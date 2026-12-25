@@ -24,6 +24,7 @@ describe("a trunk", () => {
     await refused("trunk-trip-save", { destination: "Rome", startDate: "2027-05-14", endDate: "2027-05-10" }, /before you leave/);
     await refused("trunk-trip-save", { destination: "7", startDate: "2027-05-10", endDate: "2027-05-11" }, /Where are you going/);
     assert.equal((await must("trunk-board", {}, B)).trips.length, 0);
+    await must("trunk-trip-save", { id: t.id, currency: "EUR" }); assert.equal((await newTrip({ name: "Next one", currency: "" })).currency, "EUR", "the next trip counts money the same way");
     await refused("trunk-booking-save", { tripId: t.id, ...OUT }, /not found/, B);
   });
   it("puts a label on only when a booking with its code is saved", async () => {

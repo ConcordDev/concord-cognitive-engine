@@ -36,7 +36,7 @@ export const APP_LINES: Readonly<Record<string, string>> = {
   docs: 'Write together, with a history you can go back through.',
   daily: 'A few lines a day, and a way to look back on them.',
   fitness: 'Plan your training, log each set and watch yourself get stronger.',
-  travel: 'Plan a trip day by day, with the bookings where you need them.',
+  travel: 'Paste your booking emails and get the whole trip, day by day.',
   atlas: 'Save places, plan routes and look up what’s around them.',
   whiteboard: 'An endless board to sketch, map and think on.',
   sports: 'Scores, standings, your teams and your own games.',
@@ -98,6 +98,7 @@ export const APP_PHOTOS: ReadonlySet<string> = new Set([
   'accounting', 'board', 'bounties', 'calendar', 'carbon', 'chat', 'conkay', 'engineering',
   'environment', 'finance', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
   'realestate', 'research', 'restaurant', 'retail', 'studio', 'trades',
+  'travel',
 ]);
 
 export const SITE_LINE = 'Apps for work, home, study, art and play, all in one place. Free, no ads, no subscriptions.';
