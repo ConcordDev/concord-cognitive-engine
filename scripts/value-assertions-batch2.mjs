@@ -98,12 +98,8 @@ const BATCHES = {
       show: r => `det=${r.determinant ?? r.result}` },
   ],
 
-  // ───────────────────────── fitness (BMI / Navy BF% / HR zones / progression) ─────────────────────────
+  // ───────────────────────── fitness (HR zones / progression) ─────────────────────────
   fitness: [
-    { dom: "fitness", act: "bodyCompReport", data: { weight: 80, height: 180, age: 30, sex: "male", waist: 85, neck: 38, unit: "metric" },
-      // BMI=80/1.8²=24.69→24.7; Navy male BF%=495/(1.0324-0.19077*log10(47)+0.15456*log10(180))-450≈16.1
-      assert: r => near(r.bmi, 24.7, 0.05) && near(r.bodyFatPct, 16.1, 0.6),
-      show: r => `bmi=${r.bmi} bf%=${r.bodyFatPct}` },
     { dom: "fitness", act: "hr-zones", params: { age: 30, restingHr: 60, method: "tanaka" },
       // Tanaka max = 208 - 0.7*30 = 187
       assert: r => near(r.maxHr, 187),

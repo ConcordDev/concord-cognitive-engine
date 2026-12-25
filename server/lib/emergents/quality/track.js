@@ -6,11 +6,21 @@ import crypto from "node:crypto";
 // ── Outcome recording ─────────────────────────────────────────────────────────
 
 /**
- * Insert a quality outcome record.
- * Returns the new record id, or null on failure.
+ * How many approvals leave a history row. CONCORD_QUALITY_APPROVAL_SAMPLE,
+ * 0 to 1, default 0.01: approvals were nearly every row in a 676 MB table.
  */
-export function recordQualityOutcome({ emergentId, taskId, artifactId, decision, stages, qualityScore }, db) {
-  if (!db || !emergentId) return null;
+export function approvalSampleRate() {
+  const n = Number(process.env.CONCORD_QUALITY_APPROVAL_SAMPLE || NaN);
+  return n >= 0 && n <= 1 ? n : 0.01;
+}
+
+/**
+ * Insert a quality outcome record. `sample` below 1 keeps that share of them,
+ * and each kept row says how many it stands for (stages.sampledOneIn).
+ * Returns the new record id, or null when it wasn't kept or failed.
+ */
+export function recordQualityOutcome({ emergentId, taskId, artifactId, decision, stages, qualityScore }, db, { sample = 1, random = Math.random } = {}) {
+  if (!db || !emergentId || (sample < 1 && random() >= sample)) return null;
   const id = "qh_" + crypto.randomBytes(8).toString("hex");
   try {
     db.prepare(`
@@ -24,7 +34,7 @@ export function recordQualityOutcome({ emergentId, taskId, artifactId, decision,
       artifactId || null,
       decision,
       typeof qualityScore === "number" ? qualityScore : 0,
-      JSON.stringify(stages || {}),
+      JSON.stringify(sample < 1 ? { ...stages, sampledOneIn: Math.round(1 / sample) } : stages || {}),
       Date.now(),
     );
     return id;
@@ -73,7 +83,7 @@ export function detectQualityPatterns(emergentId, db, { window = 10 } = {}) {
   if (!db || !emergentId) return { healthy: true, rejectionRate: 0, window: 0 };
   try {
     const rows = db.prepare(`
-      SELECT decision FROM emergent_quality_history
+      SELECT decision, stages_json FROM emergent_quality_history
       WHERE emergent_id = ?
       ORDER BY created_at DESC
       LIMIT ?
@@ -82,7 +92,9 @@ export function detectQualityPatterns(emergentId, db, { window = 10 } = {}) {
     if (!rows.length) return { healthy: true, rejectionRate: 0, window: 0 };
 
     const rejections = rows.filter(r => r.decision === "reject").length;
-    const rejectionRate = rejections / rows.length;
+    // A sampled approval stands for the ones that weren't kept.
+    const total = rows.reduce((n, r) => n + (Number(/"sampledOneIn":(\d+)/.exec(r.stages_json || "")?.[1]) || 1), 0);
+    const rejectionRate = rejections / total;
     return {
       healthy: rejectionRate < 0.5,
       rejectionRate: Math.round(rejectionRate * 100) / 100,

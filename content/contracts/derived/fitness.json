@@ -10,32 +10,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "fitness.activity-comment-delete",
-      "name": "activity-comment-delete"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.activity-comments",
-      "name": "activity-comments"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "fitness.activity-create",
       "name": "activity-create"
     },
@@ -77,19 +51,6 @@
       ],
       "macro_id": "fitness.activity-heatmap",
       "name": "activity-heatmap"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.activity-kudos",
-      "name": "activity-kudos"
     },
     {
       "_derived": true,
@@ -179,193 +140,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "fitness.attendanceReport",
-      "name": "attendanceReport"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.beacon-list",
-      "name": "beacon-list"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.beacon-ping",
-      "name": "beacon-ping"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.beacon-start",
-      "name": "beacon-start"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.beacon-status",
-      "name": "beacon-status"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.beacon-stop",
-      "name": "beacon-stop"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.body-battery",
-      "name": "body-battery"
-    },
-    {
-      "_derived": false,
-      "domain": "fitness",
-      "fuzz_cases": [
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {
-            "artifact": {
-              "data": {
-                "age": 30,
-                "height": 180,
-                "sex": "male",
-                "weight": 80
-              }
-            }
-          }
-        },
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {
-            "artifact": {
-              "data": {
-                "age": "NaN",
-                "height": "Infinity",
-                "weight": "1e999"
-              }
-            }
-          }
-        },
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {
-            "artifact": {
-              "data": {
-                "height": -180,
-                "weight": -80
-              }
-            }
-          }
-        },
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {
-            "artifact": {
-              "data": {}
-            }
-          }
-        },
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {}
-        }
-      ],
-      "inputs": {
-        "age": {
-          "required": false,
-          "type": "number"
-        },
-        "height": {
-          "required": false,
-          "type": "number"
-        },
-        "sex": {
-          "required": false,
-          "type": "string"
-        },
-        "weight": {
-          "required": false,
-          "type": "number"
-        }
-      },
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')",
-        "typeof output === 'object' && output !== null",
-        "typeof output.ok === 'boolean'",
-        "output.ok === false || typeof output.result === 'object'",
-        "output.ok === false || output.result.bmi === null || Number.isFinite(output.result.bmi)",
-        "output.ok === false || output.result.bodyFatPct === null || Number.isFinite(output.result.bodyFatPct)",
-        "output.ok === false || output.result.fatMass === null || Number.isFinite(output.result.fatMass.kg)",
-        "output.ok === false || output.result.leanMass === null || Number.isFinite(output.result.leanMass.kg)"
-      ],
-      "macro_id": "fitness.bodyCompReport",
-      "name": "bodyCompReport"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "fitness.bookmark",
       "name": "bookmark"
     },
@@ -381,97 +155,6 @@
       ],
       "macro_id": "fitness.calculateProgression",
       "name": "calculateProgression"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.challenge-create",
-      "name": "challenge-create"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.challenge-join",
-      "name": "challenge-join"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.challenge-list",
-      "name": "challenge-list"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.classUtilization",
-      "name": "classUtilization"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.club-create",
-      "name": "club-create"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.club-join",
-      "name": "club-join"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.club-list",
-      "name": "club-list"
     },
     {
       "_derived": true,
@@ -921,19 +604,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "fitness.plan-session-move",
-      "name": "plan-session-move"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "fitness.priority",
       "name": "priority"
     },
@@ -1133,19 +803,6 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "fitness.recruitProfile",
-      "name": "recruitProfile"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "fitness.repost",
       "name": "repost"
     },
@@ -1200,71 +857,6 @@
       ],
       "macro_id": "fitness.save",
       "name": "save"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.segment-create",
-      "name": "segment-create"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.segment-effort",
-      "name": "segment-effort"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.segment-explore",
-      "name": "segment-explore"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.segment-leaderboard",
-      "name": "segment-leaderboard"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.segment-list",
-      "name": "segment-list"
     },
     {
       "_derived": true,
@@ -1341,120 +933,8 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "fitness.training-readiness",
-      "name": "training-readiness"
-    },
-    {
-      "_derived": false,
-      "domain": "fitness",
-      "fuzz_cases": [
-        {
-          "expect": {
-            "ok": true
-          },
-          "input": {
-            "distanceKm": 5,
-            "durationSec": 1500
-          }
-        },
-        {
-          "expect": {
-            "ok": false
-          },
-          "input": {
-            "distanceKm": "1e999",
-            "durationSec": "Infinity"
-          }
-        },
-        {
-          "expect": {
-            "ok": false
-          },
-          "input": {
-            "distanceKm": -5,
-            "durationSec": -100
-          }
-        },
-        {
-          "expect": {
-            "ok": false
-          },
-          "input": {}
-        }
-      ],
-      "inputs": {
-        "distanceKm": {
-          "required": false,
-          "type": "number"
-        },
-        "durationSec": {
-          "required": false,
-          "type": "number"
-        }
-      },
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')",
-        "typeof output === 'object' && output !== null",
-        "typeof output.ok === 'boolean'",
-        "output.ok === false || Number.isFinite(output.result.vo2max)",
-        "output.ok === false || output.result.vo2max > 0"
-      ],
-      "macro_id": "fitness.vo2max-estimate",
-      "name": "vo2max-estimate"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
       "macro_id": "fitness.vote",
       "name": "vote"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.wearable-link",
-      "name": "wearable-link"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.wearable-status",
-      "name": "wearable-status"
-    },
-    {
-      "_derived": true,
-      "domain": "fitness",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "fitness.wearable-sync",
-      "name": "wearable-sync"
     },
     {
       "_derived": true,
@@ -1498,5 +978,5 @@
   ],
   "domain": "fitness",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 92
+  "macroCount": 62
 }

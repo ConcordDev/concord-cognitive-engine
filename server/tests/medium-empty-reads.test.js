@@ -20,11 +20,7 @@ beforeEach(() => {
 });
 
 describe("empty reads stay successful", () => {
-  it("returns an empty VO2max and race prediction when no run is logged", () => {
-    const vo2 = call("fitness", "vo2max-estimate", {});
-    assert.equal(vo2.ok, true);
-    assert.equal(vo2.result.empty, true);
-    assert.equal(vo2.result.vo2max, null);
+  it("returns an empty race prediction when no run is logged", () => {
     const race = call("fitness", "race-predictor", {});
     assert.equal(race.ok, true);
     assert.equal(race.result.empty, true);

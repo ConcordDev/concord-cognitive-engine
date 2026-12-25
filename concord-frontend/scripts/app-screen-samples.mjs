@@ -122,6 +122,18 @@ export const SAMPLES = {
       await go('guest-save', { eventId, name: 'Jo Whitlock', reply: 'waiting' }); await go('table-save', { eventId, count: 3, seats: 8 }); await go('seat-all', { eventId }); await go('publish', { eventId });
     },
   },
+  fitness: {
+    async fill(act) {
+      const go = (action, input = {}) => act('fitness', `floor-${action}`, input), SQ = 'Barbell_Squat', BP = 'Barbell_Bench_Press_-_Medium_Grip', RW = 'Bent_Over_Barbell_Row';
+      await go('settings-save', { unit: 'kg', dist: 'km' });
+      const { routine } = await go('routine-save', { name: 'Squat day', lifts: [{ ex: SQ, sets: 3, lo: 5, hi: 5, rest: 180 }, { ex: BP, sets: 3, lo: 5, hi: 8, rest: 150 }, { ex: RW, sets: 3, lo: 6, hi: 10, rest: 120 }] });
+      const past = [30, 23, 16, 9, 2].map((ago, i) => ({ start: `${day(-ago)}T18:00:00Z`, minutes: 55, name: 'Squat day', lifts: [['Barbell Squat', 80 + i * 5], ['Barbell Bench Press', 55 + i * 2.5], ['Bent Over Barbell Row', 45 + i * 2.5]].map(([name, weight]) => ({ name, sets: [5, 5, 5].map((reps) => ({ weight, reps })) })) }));
+      await go('sessions-import', { from: 'sample', unit: 'kg', sessions: past });
+      const { session } = await go('start', { routineId: routine.id });
+      for (const [weight, kind] of [[60, 'warmup'], [100, 'work']]) await go('set-save', { liftId: session.lifts[0].id, weight, reps: 5, kind });
+    },
+    go: (page) => page.getByRole('button', { name: 'Lift' }).first().click(),
+  },
   hr: {
     async fill(act) {
       const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));

@@ -1,7 +1,8 @@
 // server/lib/mcp-local-guard.js
 //
 // Tools on /mcp/call that write per-entity runtime state (rt_tick) or expose
-// it (rt_drives, rt_tick_history). The general CONCORD_MCP_PUBLIC bypass gives
+// it (rt_drives, rt_tick_history), and browser checks that can show the
+// operator's own accounts. The general CONCORD_MCP_PUBLIC bypass gives
 // every anonymous /mcp caller a synthetic identity, and /mcp/call is reachable
 // through the public tunnel, so these tools must not ride that bypass. They
 // are allowed for:
@@ -18,6 +19,10 @@ export const MCP_TOOLS_LOCAL_OR_REAL_AUTH = new Set([
   "rt_tick",
   "rt_drives",
   "rt_tick_history",
+  // Coin balances and provider reachability: the operator's own on-host
+  // checks need them without an account, the public must never see them.
+  "browser_check_coins",
+  "browser_check_rate_limits",
 ]);
 
 const PROXY_HEADERS = ["cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded", "true-client-ip"];

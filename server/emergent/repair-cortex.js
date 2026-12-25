@@ -37,7 +37,8 @@ import path from "path";
 import logger from '../logger.js';
 import { queues, PRIORITIES } from '../requestQueue.js';
 import { LruMap, LruSet } from "../lib/lru-map.js";
-import { persistRepairEntry, loadRepairEntry, forgetRepairEntry } from "../lib/repair-memory-store.js";
+import { persistRepairEntry, loadRepairEntry, forgetRepairEntry, recordRepairAttempt, settleRepairAttempt } from "../lib/repair-memory-store.js";
+import { canSlowBackground, slowBackground } from "../lib/background-governor.js";
 import {
   configureObservationStore,
   noteObservation,
@@ -291,6 +292,18 @@ export function addToRepairMemory(errorPattern, fix) {
   } catch (_e) { logger.debug('emergent:repair-cortex', 'silent', { error: _e?.message }); }
 }
 
+// 503 is overload and 403 is a refusal. Freeing a stuck chat session fixes neither,
+// but the cortex learned 1,449 "successes" that way.
+const isMisplacedFix = (pattern, fix) => fix?.executor === "clear_stuck_sessions" && !!httpStatusOf(pattern);
+
+function deprecateEntry(key, entry, why) {
+  entry.deprecated = true;
+  // The table has no such column, so the flag travels in the fix.
+  entry.fix = { ...(entry.fix && typeof entry.fix === "object" ? entry.fix : { description: entry.fix }), deprecated: why };
+  _syncRepairMemoryToSTATE();
+  if (_persistDb) persistRepairEntry(_persistDb, key, entry);
+}
+
 export function recordRepairSuccess(errorPattern) {
   try {
     _ensureRepairMemory();
@@ -298,6 +311,7 @@ export function recordRepairSuccess(errorPattern) {
     const entry = _repairMemory.get(key);
     if (entry) {
       entry.successes++;
+      entry.failuresInARow = 0;
       entry.successRate = entry.successes / entry.occurrences;
       _syncRepairMemoryToSTATE();
       if (_persistDb) persistRepairEntry(_persistDb, key, entry);
@@ -312,10 +326,12 @@ export function recordRepairFailure(errorPattern) {
     const entry = _repairMemory.get(key);
     if (entry) {
       entry.failures++;
-      entry.successRate = entry.successes / entry.occurrences;
-      // If success rate drops below 0.3, mark fix as unreliable
-      if (entry.successRate < 0.3 && entry.occurrences > 3) {
-        entry.deprecated = true;
+      entry.failuresInARow = (entry.failuresInARow || 0) + 1;
+      const tries = Math.max(entry.occurrences, entry.successes + entry.failures);
+      entry.successRate = entry.successes / tries;
+      // Unreliable: under 0.3 overall, or three failures in a row whatever an old count says.
+      if ((entry.successRate < 0.3 && tries > 3) || entry.failuresInARow >= 3) {
+        deprecateEntry(key, entry, "it did not stop the error");
       }
       _syncRepairMemoryToSTATE();
       if (_persistDb) persistRepairEntry(_persistDb, key, entry);
@@ -333,6 +349,9 @@ export function lookupRepairMemory(errorPattern) {
     if (!entry && _persistDb) {
       const loaded = loadRepairEntry(_persistDb, key);
       if (loaded) { _repairMemory.set(key, loaded); entry = loaded; }
+    }
+    if (entry && !entry.deprecated && isMisplacedFix(errorPattern, entry.fix)) {
+      deprecateEntry(key, entry, "not a repair for an HTTP refusal or overload");
     }
     if (entry && !entry.deprecated && entry.successRate > 0.5) {
       return entry.fix;
@@ -429,6 +448,80 @@ export function importGlobalRepairPatterns(fixes) {
 
 const _errorAccumulator = new Map();
 
+// ── Did the repair work? ────────────────────────────────────────────────────
+// An executor changing something is an attempt. It is a success only once the
+// same signature has stayed quiet for the window: 15 minutes, or three times its
+// usual gap for a rarer error, up to a day. If it fires first, that is a failure.
+
+/** signature -> { executor, message, attemptId, at, until }. Bounded by the accumulator it is drawn from. */
+const _awaitingProof = new Map();
+
+/** `signature|executor` -> tries in a row that didn't help. Three, and that executor rests for a day. */
+const _useless = new LruMap(1000);
+const _gaveUp = (key, executor) => { const u = _useless.get(`${key}|${executor}`); return !!u && u.n >= 3 && Date.now() - u.at < 86_400_000; };
+function noteUseless(key, executor) {
+  const u = _useless.get(`${key}|${executor}`);
+  _useless.set(`${key}|${executor}`, { n: u && Date.now() - u.at < 86_400_000 ? u.n + 1 : 1, at: Date.now() });
+}
+
+/** The HTTP status a signal is about ("503 /api/x …", "burst 403 x10 /mcp/call …"), or null. */
+export function httpStatusOf(message, context = "") {
+  const m = /^http_(?:burst_)?([45]\d\d):/.exec(String(context)) || /^(?:burst )?([45]\d\d) (?:x\d+ )?(?:\/|unknown\b)/.exec(String(message)) || /\bHTTP ([45]\d\d)\b/i.exec(String(message));
+  return m ? Number(m[1]) : null;
+}
+
+function proofWindowMs(entry) {
+  const base = Math.max(0.0001, Number(process.env.CONCORD_REPAIR_VERIFY_MINUTES) || 15) * 60_000;
+  const gap = entry.count > 1 ? (Date.parse(entry.lastSeen) - Date.parse(entry.firstSeen)) / (entry.count - 1) : 0;
+  return Math.min(Math.max(base, 3 * gap), 86_400_000);
+}
+
+/** The signature fired. If a repair for it was still being watched, that repair failed. */
+function noteRecurrence(key) {
+  const p = _awaitingProof.get(key);
+  if (!p) return;
+  _awaitingProof.delete(key);
+  if (Date.now() >= p.until) { settleAsWorked(key, p); return; }
+  noteUseless(key, p.executor);
+  recordRepairFailure(p.message);
+  settleRepairAttempt(_persistDb, p.attemptId, false, Date.now() - p.at);
+}
+
+function settleAsWorked(key, p) {
+  _useless.delete(`${key}|${p.executor}`);
+  recordRepairSuccess(p.message);
+  settleRepairAttempt(_persistDb, p.attemptId, true, Date.now() - p.at);
+}
+
+/** Settle every repair whose window passed quietly. Returns how many. */
+function settleQuietRepairs() {
+  let worked = 0;
+  for (const [key, p] of _awaitingProof) {
+    if (Date.now() < p.until) continue;
+    _awaitingProof.delete(key);
+    settleAsWorked(key, p);
+    worked++;
+  }
+  return worked;
+}
+
+/** Run one executor for one error, and write down what happened. Never throws. */
+async function attemptRepair({ key, entry, executor, context, method }) {
+  let result;
+  try { result = await EXECUTORS[executor].execute(context); }
+  catch (e) { result = { success: false, reason: String(e?.message || e) }; }
+  const attemptId = recordRepairAttempt(_persistDb, { pattern: entry.message, signature: key, executor, method, result });
+  if (result?.success) {
+    if (_awaitingProof.size >= 1000) _awaitingProof.delete(_awaitingProof.keys().next().value);
+    _awaitingProof.set(key, { executor, message: entry.message, attemptId, at: Date.now(), until: Date.now() + proofWindowMs(entry) });
+    _errorAccumulator.delete(key);
+  } else {
+    noteUseless(key, executor);
+    recordRepairFailure(entry.message);
+  }
+  return result || { success: false };
+}
+
 /**
  * Silent error sensor. Replaces empty catch blocks.
  * Does NOT throw or disrupt flow. Just observes.
@@ -449,6 +542,7 @@ export function observe(error, context = "unknown", opts) {
     const ctxName = typeof context === "string" ? context : String(context?.module || "");
     const learn = !(opts && opts.learn === false) && !ctxName.startsWith("frontend:");
 
+    noteRecurrence(key);
     const existing = _errorAccumulator.get(key);
     if (existing) {
       existing.count++;
@@ -3788,7 +3882,10 @@ const EXECUTORS = {
     execute: async () => {
       const S = _getSTATE();
       if (!S || typeof S.dtus?.keys !== "function") return { success: false, reason: "no STATE" };
-      S.dtuIndex = Array.from(S.dtus.keys());
+      const rebuilt = Array.from(S.dtus.keys());
+      const old = S.dtuIndex;
+      if (Array.isArray(old) && old.length === rebuilt.length && old.every((id, i) => id === rebuilt[i])) return { success: false, reason: "index_already_right" };
+      S.dtuIndex = rebuilt;
       return { success: true, newIndexSize: S.dtuIndex.length };
     },
   },
@@ -3812,7 +3909,7 @@ const EXECUTORS = {
           cleared++;
         }
       }
-      return { success: true, clearedSessions: cleared };
+      return cleared ? { success: true, clearedSessions: cleared } : { success: false, reason: "nothing_cleared", clearedSessions: 0 };
     },
   },
 
@@ -3827,6 +3924,7 @@ const EXECUTORS = {
     execute: async () => {
       const S = _getSTATE();
       if (!S) return { success: false, reason: "no STATE" };
+      if (!S._autogenLock && !S._autogenQueue?.length) return { success: false, reason: "nothing_stalled" };
       S._autogenLock = false;
       S._autogenQueue = [];
       S.lastAutogenTime = new Date().toISOString();
@@ -3843,7 +3941,8 @@ const EXECUTORS = {
       const before = process.memoryUsage().heapUsed;
       global.gc();
       const after = process.memoryUsage().heapUsed;
-      return { success: true, freedMB: Math.round((before - after) / 1024 / 1024) };
+      const freedMB = Math.round((before - after) / 1024 / 1024);
+      return freedMB > 0 ? { success: true, freedMB } : { success: false, reason: "nothing_freed", freedMB };
     },
   },
 
@@ -3866,7 +3965,7 @@ const EXECUTORS = {
           evicted++;
         }
       }
-      return { success: true, evictedSessions: evicted, remaining: S.sessions.size };
+      return evicted ? { success: true, evictedSessions: evicted, remaining: S.sessions.size } : { success: false, reason: "nothing_evicted", remaining: S.sessions.size };
     },
   },
 
@@ -3884,7 +3983,7 @@ const EXECUTORS = {
         .sort((a, b) => (a[1].authority?.score || 0) - (b[1].authority?.score || 0));
       const toEvict = entries.slice(0, entries.length - 5000);
       for (const [id] of toEvict) S.shadowDtus.delete(id);
-      return { success: true, evicted: toEvict.length, remaining: S.shadowDtus.size };
+      return toEvict.length ? { success: true, evicted: toEvict.length, remaining: S.shadowDtus.size } : { success: false, reason: "nothing_evicted", remaining: S.shadowDtus.size };
     },
   },
 
@@ -3910,7 +4009,7 @@ const EXECUTORS = {
         S.auditLog = S.auditLog.slice(-5000);
         capped++;
       }
-      return { success: true, cappedArrays: capped };
+      return capped ? { success: true, cappedArrays: capped } : { success: false, reason: "nothing_capped" };
     },
   },
 
@@ -3921,7 +4020,9 @@ const EXECUTORS = {
     canApply: () => _isDockerAvailable(),
     execute: async () => {
       const result = await safeDockerExec("docker restart concord-ollama 2>/dev/null");
-      return { success: !result.skipped, output: (result.stdout || "").slice(0, 200) };
+      // Docker prints the container's name when it restarted it, and nothing when it couldn't.
+      const output = (result.stdout || "").trim().slice(0, 200);
+      return !result.skipped && output ? { success: true, output } : { success: false, reason: result.skipped ? "docker_not_available" : "not_restarted" };
     },
   },
 
@@ -3932,9 +4033,17 @@ const EXECUTORS = {
     execute: async () => {
       try {
         globalThis.realtimeEmit("system:reconnect", { reason: "repair_cortex" });
-      } catch (_e) { logger.debug('emergent:repair-cortex', 'best effort', { error: _e?.message }); }
+      } catch (e) { return { success: false, reason: String(e?.message || e) }; }
       return { success: true };
     },
+  },
+
+  // The answer to a 503: the host has too much on, so background work waits a while.
+  slow_background_work: {
+    category: "load",
+    description: "Pause background AI and creations through the governor for its cool-down",
+    canApply: () => canSlowBackground(),
+    execute: async () => slowBackground("http_overload"),
   },
 
   // ── Macro Hot-Swap ───────────────────────────────────────────────────────
@@ -3958,9 +4067,8 @@ const EXECUTORS = {
 
       // Store original for potential rollback
       const backupKey = `__backup_${context.macroDomain}_${context.macroName}`;
-      if (!globalThis[backupKey]) {
-        globalThis[backupKey] = originalFn;
-      }
+      if (globalThis[backupKey]) return { success: false, reason: "already_wrapped" };
+      globalThis[backupKey] = originalFn;
 
       // Replace with safe wrapper that catches errors
       domainMap.set(context.macroName, async (input, ctx) => {
@@ -4000,10 +4108,9 @@ const EXECUTORS = {
       if (!originalFn || !MACROS) return { success: false, reason: "no backup or MACROS unavailable" };
 
       const domainMap = MACROS.get(context.macroDomain);
-      if (domainMap) {
-        domainMap.set(context.macroName, originalFn);
-        delete globalThis[backupKey];
-      }
+      if (!domainMap) return { success: false, reason: `domain ${context.macroDomain} not found` };
+      domainMap.set(context.macroName, originalFn);
+      delete globalThis[backupKey];
 
       return { success: true, message: `Macro ${context.macroDomain}.${context.macroName} rolled back` };
     },
@@ -4155,6 +4262,15 @@ async function callRepairBrain(errorEntry) {
 
 // ── The Runtime Repair Loop ─────────────────────────────────────────────────
 
+/** One alert per signature a day. */
+const _escalatedAt = new LruMap(500);
+async function _escalateOnce(key, entry) {
+  if (Date.now() - (_escalatedAt.get(key) || 0) < 86_400_000) return;
+  _escalatedAt.set(key, Date.now());
+  const module = typeof entry.context === "string" ? entry.context : String(entry.context?.module || "unknown");
+  await _escalateToSovereign({ error: { message: entry.message }, context: { module }, severity: "medium" });
+}
+
 async function runRepairCycle() {
   if (_repairLoopRunning) return; // No concurrent cycles
   // Skip entire cycle if memory ceiling monitor has paused background tasks
@@ -4165,6 +4281,9 @@ async function runRepairCycle() {
   const repairs = [];
 
   try {
+    // 0. Repairs whose error stayed quiet are the ones that worked
+    settleQuietRepairs();
+
     // 1. Scan error accumulator for actionable patterns
     for (const [key, entry] of _errorAccumulator) {
       // Only act on errors that have occurred 3+ times (confirmed pattern)
@@ -4172,75 +4291,52 @@ async function runRepairCycle() {
       const isCritical = /FATAL|ENOSPC|ENOMEM|EMFILE|OOM/i.test(entry.message);
       if (entry.count < 3 && !isCritical) continue;
 
+      const attempt = async (executor, context, method) => {
+        if (!EXECUTORS[executor]?.canApply(context)) return null;
+        // Proved useless for this error already: don't run it again.
+        if (_gaveUp(key, executor)) return null;
+        const result = await attemptRepair({ key, entry, executor, context, method });
+        repairs.push({ key, method, executor, result });
+        return result;
+      };
+
+      // An HTTP refusal or overload has one right answer each, and it isn't in repair memory.
+      // Anonymous browser reports can say anything, so they never pause work or raise an alert.
+      const status = String(entry.context).startsWith("frontend:") ? null : httpStatusOf(entry.message, entry.context);
+      if (status) lookupRepairMemory(entry.message); // retires a misplaced fix learned earlier
+      if (status === 401 || status === 403) {
+        recordRepairAttempt(_persistDb, { pattern: entry.message, signature: key, executor: "none", method: "escalated", result: { success: false, reason: "who may call this is for a person to decide" } });
+        await _escalateOnce(key, entry);
+        _errorAccumulator.delete(key);
+        continue;
+      }
+      if (status === 503 || status === 429) {
+        await attempt("slow_background_work", {}, "deterministic");
+        _errorAccumulator.delete(key); // a refusal needs three fresh sightings before the next try
+        continue;
+      }
+
       // Layer 1: Check repair memory for known fix
       const knownFix = lookupRepairMemory(entry.message);
-      if (knownFix && knownFix.executor && EXECUTORS[knownFix.executor]) {
-        const executor = EXECUTORS[knownFix.executor];
-        if (executor.canApply(knownFix.context || {})) {
-          try {
-            const result = await executor.execute(knownFix.context || {});
-            if (result.success) {
-              recordRepairSuccess(entry.message);
-              repairs.push({ key, method: "memory", executor: knownFix.executor, result });
-              _errorAccumulator.delete(key);
-              continue;
-            }
-          } catch (e) {
-            recordRepairFailure(entry.message);
-          }
-        }
-      }
+      if (knownFix?.executor && (await attempt(knownFix.executor, knownFix.context || {}, "memory"))?.success) continue;
 
       // Layer 2: Try deterministic executors based on error category
       const diagnosis = matchErrorPattern(entry.message);
-      if (diagnosis) {
-        const executorName = findExecutorForDiagnosis(diagnosis);
-        if (executorName && EXECUTORS[executorName]) {
-          const executor = EXECUTORS[executorName];
-          if (executor.canApply({ diagnosis, error: entry })) {
-            try {
-              const result = await executor.execute({ diagnosis, error: entry });
-              if (result.success) {
-                addToRepairMemory(entry.message, {
-                  executor: executorName,
-                  context: { diagnosis: diagnosis.key },
-                  learnedAt: nowISO(),
-                });
-                recordRepairSuccess(entry.message);
-                repairs.push({ key, method: "deterministic", executor: executorName, result });
-                _errorAccumulator.delete(key);
-                continue;
-              }
-            } catch (e) {
-              recordRepairFailure(entry.message);
-            }
-          }
+      const executorName = diagnosis && findExecutorForDiagnosis(diagnosis);
+      if (executorName && executorName !== knownFix?.executor) {
+        const result = await attempt(executorName, { diagnosis, error: entry }, "deterministic");
+        if (result?.success) {
+          addToRepairMemory(entry.message, { executor: executorName, context: { diagnosis: diagnosis.key }, learnedAt: nowISO() });
+          continue;
         }
       }
 
       // Layer 3: AI diagnosis via repair brain (only for critical or persistent)
       if (isCritical || entry.count >= 10) {
-        try {
-          const aiFix = await callRepairBrain(entry);
-          if (aiFix && aiFix.executor && EXECUTORS[aiFix.executor]) {
-            const executor = EXECUTORS[aiFix.executor];
-            if (executor.canApply(aiFix.context || {})) {
-              const result = await executor.execute(aiFix.context || {});
-              if (result.success) {
-                addToRepairMemory(entry.message, {
-                  executor: aiFix.executor,
-                  context: aiFix.context,
-                  learnedAt: nowISO(),
-                  method: "ai",
-                });
-                recordRepairSuccess(entry.message);
-                repairs.push({ key, method: "ai", executor: aiFix.executor, result });
-                _errorAccumulator.delete(key);
-                continue;
-              }
-            }
-          }
-        } catch (_e) { logger.debug('emergent:repair-cortex', 'AI layer is best-effort', { error: _e?.message }); }
+        const aiFix = await callRepairBrain(entry);
+        if (aiFix?.executor && (await attempt(aiFix.executor, aiFix.context || {}, "ai"))?.success) {
+          addToRepairMemory(entry.message, { executor: aiFix.executor, context: aiFix.context, learnedAt: nowISO(), method: "ai" });
+        }
       }
     }
 
@@ -4252,6 +4348,8 @@ async function runRepairCycle() {
         try {
           const result = await executor.execute();
           if (result.success) {
+            // No error to watch for: what it freed or evicted was measured on the spot.
+            recordRepairAttempt(_persistDb, { pattern: name, executor: name, method: "proactive", result, verified: true });
             repairs.push({ key: name, method: "proactive", executor: name, result });
           }
         } catch (_e) { logger.debug('emergent:repair-cortex', 'proactive is best-effort', { error: _e?.message }); }
@@ -4270,11 +4368,12 @@ async function runRepairCycle() {
     if (repairs.length > 0) {
       logRepairDTU(REPAIR_PHASES.POST_BUILD, "repair_cycle_complete", {
         cycleMs: Date.now() - cycleStart,
-        repairsApplied: repairs.length,
+        repairsApplied: repairs.filter((r) => r.result?.success).length,
+        awaitingProof: _awaitingProof.size,
         repairs: repairs.map(r => ({
           method: r.method,
           executor: r.executor,
-          success: r.result?.success,
+          changedSomething: r.result?.success === true,
         })),
         remainingErrors: _errorAccumulator.size,
       });
@@ -4435,6 +4534,7 @@ export async function executeRepairExecutor(name, context = {}) {
   if (!executor.canApply(context)) return { ok: false, error: "Executor preconditions not met" };
 
   const result = await executor.execute(context);
+  recordRepairAttempt(_persistDb, { pattern: `manual:${name}`, executor: name, method: "manual", result });
   logRepairDTU(REPAIR_PHASES.POST_BUILD, "manual_executor", { name, result });
   return { ok: true, ...result };
 }
@@ -4451,6 +4551,7 @@ export function getFullRepairStatus() {
         interval: RUNTIME_REPAIR_INTERVAL,
       },
       memory: getRepairMemoryStats(),
+      awaitingProof: _awaitingProof.size,
       accumulator: getErrorAccumulator(),
       observations: getRepairObservationStatus(),
       guardian: getGuardianStatus(),
@@ -4867,6 +4968,7 @@ const REPAIR_STRATEGIES = [
       if (knownFix?.executor && EXECUTORS[knownFix.executor]) {
         try {
           const result = await EXECUTORS[knownFix.executor].execute(knownFix.context || {});
+          recordRepairAttempt(_persistDb, { pattern: errorEntry.error.message, executor: knownFix.executor, method: "known_pattern", result });
           if (result.success) return { fixed: true, method: "known_pattern", executor: knownFix.executor };
         } catch (_e) { logger.debug('emergent:repair-cortex', 'silent catch', { error: _e?.message }); }
       }

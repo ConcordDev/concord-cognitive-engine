@@ -24,7 +24,7 @@ Provision a driver venv at `/opt/concord-engines/pyscf` (PySCF 2.9.0, pip pin). 
 
 ## Health
 
-`health` is the plan's case: H2O RHF/STO-3G total energy vs the NIST CCCBDB published value for that level of theory (-75.9839 Ha at the CCCBDB reference geometry, embedded in the kernel); band **0.005 Ha**. H2 (-1.1167 Ha, CCCBDB) rides the same op.
+`health` is the plan's case: H2O RHF/STO-3G total energy vs -74.9631 Ha, the value at that level of theory for the CCCBDB reference geometry embedded in the kernel; band **0.005 Ha**. H2 (-1.1167 Ha, CCCBDB) rides the same op.
 
 ## Absent behaviour
 

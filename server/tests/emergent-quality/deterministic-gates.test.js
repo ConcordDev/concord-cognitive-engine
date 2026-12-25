@@ -53,7 +53,7 @@ describe("lengthGate", () => {
   });
 
   it("uses observation range for observation tasks", () => {
-    const body = "x".repeat(60);
+    const body = "x".repeat(90);
     const r = lengthGate({ body, task_type: "observation" });
     assert.equal(r.passed, true);
     assert.equal(r.details.max, 2000);

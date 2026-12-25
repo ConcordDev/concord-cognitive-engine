@@ -1,19 +1,16 @@
-/** Lists fed by the server: earthquakes, community fitness posts, retail's product feed, related tools. */
+/** Lists fed by the server: earthquakes, retail's product feed, related tools. */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const h = vi.hoisted(() => ({ run: vi.fn(), reddit: vi.fn(), redditOn: true, children: vi.fn() }));
+const h = vi.hoisted(() => ({ run: vi.fn(), children: vi.fn() }));
 vi.mock('@/lib/api/client', () => ({ lensRun: h.run, api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: ({ title, content }: { title: string; content: string }) => <pre aria-label="save">{title}{'\n'}{content}</pre> }));
-vi.mock('@/lib/community/reddit-flag', () => ({ isCommunityRedditEnabled: () => h.redditOn }));
-vi.mock('@/lib/community/fetch-reddit-listing', () => ({ fetchRedditListing: h.reddit, REDDIT_LISTING_PATH: '/x' }));
 vi.mock('@/lib/lens-registry', () => ({ getSubLensChildren: h.children }));
 vi.mock('@/components/lens/SubLensCard', () => ({ SubLensCard: ({ id }: { id: string }) => <div>card {id}</div> }));
 
 import { QuakeFeed } from '@/components/emergency-services/QuakeFeed';
-import { FitnessFeed } from '@/components/fitness/FitnessFeed';
 import { FeedItemsPanel } from '@/components/retail/FeedItemsPanel';
 import { SubLensQuickNav } from '@/components/lens/SubLensQuickNav';
 
@@ -21,7 +18,7 @@ const show = (el: React.ReactElement) => render(<QueryClientProvider client={new
 const ok = (result: unknown) => ({ data: { ok: true, result } });
 const tile = (label: string) => screen.getByText(label).nextElementSibling!.textContent;
 
-beforeEach(() => { vi.clearAllMocks(); h.redditOn = true; });
+beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('QuakeFeed', () => {
@@ -72,40 +69,6 @@ describe('QuakeFeed', () => {
     h.run.mockRejectedValue(new Error('No connection'));
     fireEvent.click(screen.getByText('Ingest to substrate'));
     expect(await screen.findByText('No connection')).toBeTruthy();
-  });
-});
-
-describe('FitnessFeed', () => {
-  it('is not there at all while community posts are off', () => {
-    h.redditOn = false;
-    expect(show(<FitnessFeed />).container.textContent).toBe('');
-    expect(h.reddit).not.toHaveBeenCalled();
-  });
-
-  it('lists posts with their totals and follows the pickers', async () => {
-    h.reddit.mockResolvedValue({ cached: true, stale: true, posts: [
-      { id: 'a', title: 'First pull-up', permalink: '/r/Fitness/a', author: 'sam', score: 1200, num_comments: 30, link_flair_text: 'Win' },
-      { id: 'b', title: 'Sore knees', permalink: '/r/Fitness/b', author: 'kit', score: 5, num_comments: 2 },
-    ] });
-    show(<FitnessFeed />);
-    expect((await screen.findByText('First pull-up')).closest('a')!.getAttribute('href')).toBe('https://reddit.com/r/Fitness/a');
-    expect([tile('Posts'), tile('Upvotes'), tile('Comments')]).toEqual(['2', '1,205', '32']);
-    expect(screen.getByText('cached · may be stale')).toBeTruthy();
-    const [sub, win] = screen.getAllByRole('combobox');
-    fireEvent.change(sub, { target: { value: 'yoga' } });
-    fireEvent.change(win, { target: { value: 'month' } });
-    await waitFor(() => expect(h.reddit).toHaveBeenLastCalledWith({ sub: 'yoga', window: 'month' }));
-  });
-
-  it('tells an empty list from a failed one', async () => {
-    h.reddit.mockResolvedValue({ cached: false, stale: false, posts: [] });
-    const first = show(<FitnessFeed />);
-    expect(await screen.findByText('No posts.')).toBeTruthy();
-    first.unmount();
-    h.reddit.mockRejectedValue(new Error('403'));
-    show(<FitnessFeed />);
-    expect((await screen.findByRole('status')).textContent).toBe('Community feed unavailable.');
-    expect(screen.queryByText('No posts.')).toBeNull();
   });
 });
 

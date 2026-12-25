@@ -3306,6 +3306,11 @@ function detectWashTrading(buyerId, sellerId, req) {
   return { suspicious: reasons.length > 0, reasons };
 }
 
+// A photo or a file arrives as base64. Cutting it to a length never makes it safer, only broken:
+// it saves, reports success and can't be opened again. The body limit still bounds its size.
+const FILE_WHOLE = "file-whole"; // a maxLength: prose at the usual length, file data left whole
+const isFileData = (s) => /^(?:data:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,)?[A-Za-z0-9+/]+={0,2}$/.test(s);
+
 function sanitizeString(str, options = {}) {
   if (typeof str !== "string") return str;
   let result = str;
@@ -3317,8 +3322,9 @@ function sanitizeString(str, options = {}) {
   if (!options.keepWhitespace) result = result.replace(/\s{10,}/g, " ".repeat(10));
 
   // Limit length
-  const maxLength = options.maxLength || 10000;
-  if (result.length > maxLength) {
+  const filesWhole = options.maxLength === FILE_WHOLE;
+  const maxLength = (!filesWhole && options.maxLength) || 10000;
+  if (result.length > maxLength && !(filesWhole && isFileData(result))) {
     result = result.slice(0, maxLength);
   }
 
@@ -3402,7 +3408,7 @@ function sanitizationMiddleware(req, res, next) {
   } else if (req.body && typeof req.body === "object") {
     const reqPath = req.path || req.originalUrl || "";
     const override = SANITIZE_MAXLEN_OVERRIDES.find((o) => reqPath.startsWith(o.prefix));
-    let maxLength = override ? override.maxLength : undefined;
+    let maxLength = override ? override.maxLength : reqPath === "/api/lens/run" ? FILE_WHOLE : undefined;
     // FIX-neuro-007: one lens action legitimately carries a large text
     // blob as DATA, not prose — the neuro recording import posts the
     // whole CSV as params.text through /api/lens/run, and the default
@@ -8226,7 +8232,7 @@ class SqliteRefreshFamilies {
     return rows.map(r => [r.family, { userId: r.user_id, currentJti: r.current_jti, rotatedAt: r.rotated_at }])[Symbol.iterator]();
   }
   cleanup() {
-    if (!this._db) return;
+    if (!this._db || READ_REPLICA) return; // a replica's DB is read-only; the primary purges
     this._purge.run(Date.now());
   }
 }
@@ -9056,7 +9062,7 @@ function authMiddleware(req, res, next) {
   // maps to one hardcoded read handler (see _runPublicShare), so this can't be
   // widened to any other action. The single anonymous write is a proof-link
   // reviewer comment, itself token-scoped and body-capped.
-  if (req.method === "GET" && /^\/api\/public-share\/(proof|event|docs|experience|carpentry|give)\/[^/]+$/.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/public-share\/(proof|event|workout|docs|experience|carpentry|give)\/[^/]+$/.test(req.path)) return next();
   if (req.method === "GET" && /^\/api\/public-share\/event\/[a-z0-9-]{3,80}\/photo$/.test(req.path)) return next();
   if (req.method === "POST" && (PUBLIC_PROOF_COMMENT_RE.test(req.path) || PUBLIC_EVENT_RE.test(req.path))) return next();
 
@@ -10428,7 +10434,7 @@ const _HEALTH_PROBE_RE = /^\/(health|ready|metrics)(\b|\/)|^\/api\/(health|statu
 // Stripe signature against STRIPE_WEBHOOK_SECRET before doing anything and
 // is idempotent on event id, so unauthenticated junk hitting these paths
 // costs one signature check and is rejected.
-const _EVENT_SHARE_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}(\/(photo|reply))?|event-door)$/;
+const _EVENT_SHARE_RE = /^\/api\/public-share\/(event\/[a-z0-9-]{3,80}(\/(photo|reply))?|event-door|workout\/[a-z0-9-]{3,80})$/;
 const _STRIPE_WEBHOOK_RE = /^\/api\/(stripe|economy|economic)\/webhook$/;
 // CI-only escape hatch. HARD-DISABLED in production (audit 2026-07-27):
 // a single env var that switches off every rate limiter is too much power
@@ -10584,7 +10590,7 @@ if (rateLimit) {
     // real-browser registration test 429'd on POST /api/auth/register (and
     // /api/auth/refresh) under this cap before this exemption was added.
     //
-    // Published event pages, replies and the door (_EVENT_SHARE_RE): each has a limit of
+    // Published event pages, replies, the door and shared workouts (_EVENT_SHARE_RE): each has a limit of
     // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
     // would lock most of them out of their own tickets at the door.
     skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
@@ -43858,8 +43864,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Tools that return operator, account, vault, financial, or personal
   // data — real auth only; the public corpus reads (dtu_*/atlas_*/lens_*)
   // and aggregate status tools stay anonymous by design.
-  "browser_check_coins",
-  "browser_check_rate_limits",
+  // (browser_check_coins and browser_check_rate_limits are in the
+  // on-host-or-real tier: lib/mcp-local-guard.js.)
   "vault_stats",
   "vault_read",
   "vault_inbox",
@@ -43962,8 +43968,8 @@ app.post("/mcp/call", express.json({ limit: "1mb" }), asyncHandler(async (req, r
     if (MCP_TOOLS_REQUIRE_REAL_AUTH.has(tool) && (!req.user || req.authMethod === "mcp-bypass")) {
       return res.status(403).json({ ok: false, error: "forbidden", reason: "this tool requires real authentication; the CONCORD_MCP_PUBLIC/AUTH_MODE=public bypass does not cover it" });
     }
-    // rt_* runtime-heartbeat tools: direct-local (the on-host launchd
-    // heartbeat) or a real user only — never the public mcp-anonymous bypass.
+    // Local-tier tools (rt_* and two browser checks): direct-local (an
+    // on-host caller) or a real user only — never the public mcp-anonymous bypass.
     {
       const { mcpLocalGuardAllows } = await import("./lib/mcp-local-guard.js");
       if (!mcpLocalGuardAllows(tool, req)) {
@@ -63507,17 +63513,8 @@ app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) 
 app.post("/api/federation/probe", requireAuth(), perEndpointRateLimit("federation.probe"), asyncHandler(async (req, res) => {
   const { url } = req.body || {};
   if (!url) return res.status(400).json({ ok: false, error: "url_required" });
-  try {
-    const r = await fetch(`${String(url).replace(/\/$/, "")}/api/federation/status`, {
-      headers: { "User-Agent": "concord-federation-probe/1.0" },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!r.ok) return res.json({ ok: false, status: r.status });
-    const data = await r.json();
-    res.json({ ok: true, peer: data });
-  } catch (e) {
-    res.json({ ok: false, error: String(e.message || e) });
-  }
+  const { probePeer } = await import("./lib/federation-probe.js");
+  res.json(await probePeer(url));
 }));
 
 // Trust graph: returns a node + edge list suitable for d3 / cytoscape.
@@ -64925,6 +64922,7 @@ registerHeartbeat("calendar-reminders", {
 const _PUBLIC_SHARE_KINDS = {
   proof: { action: "creative.prooflink-public-get", param: "token", tokenPrefix: "pl" },
   event: { action: "events.box-page", param: "slug" },
+  workout: { action: "fitness.floor-workout-page", param: "slug" },
   docs: { action: "docs.share-public", param: "token", tokenPrefix: "shr" },
   experience: { action: "experience.share-public", param: "token", tokenPrefix: "share" },
   carpentry: { action: "carpentry.portalPublicView", param: "token", tokenPrefix: "cpt" },
@@ -64943,6 +64941,7 @@ function _runPublicShare(kind, id, action, extra) {
 }
 
 app.get(["/api/public-share/event/:slug", "/api/public-share/event/:slug/photo"], perEndpointRateLimit("read.event-page"));
+app.get("/api/public-share/workout/:slug", perEndpointRateLimit("read.workout-page"));
 app.get("/api/public-share/:kind/:id", async (req, res) => {
   try {
     if (!Object.prototype.hasOwnProperty.call(_PUBLIC_SHARE_KINDS, req.params.kind)) return res.status(404).json({ ok: false, error: "share_unavailable" });

@@ -157,6 +157,9 @@ export async function runProcessKernel(entry, op, request, opts = {}) {
         ...Object.fromEntries(
           Object.entries(process.env).filter(([k]) => k.startsWith("CONKAY_"))),
         PATH: process.env.PATH || "",
+        // Some tools won't start without a home or temp directory (OpenMPI).
+        ...(process.env.HOME && { HOME: process.env.HOME }),
+        ...(process.env.TMPDIR && { TMPDIR: process.env.TMPDIR }),
         OMP_NUM_THREADS: String(threads),
         OPENBLAS_NUM_THREADS: String(threads),
         MKL_NUM_THREADS: String(threads),

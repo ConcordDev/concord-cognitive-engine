@@ -16,8 +16,8 @@ const SLOP_PATTERNS = [
 const DOMAIN_LENGTH_RANGES = {
   default:      { min: 100, max: 8000 },
   synthesis:    { min: 200, max: 6000 },
-  observation:  { min: 50,  max: 2000 },
-  dream:        { min: 30,  max: 1000 },
+  observation:  { min: 80,  max: 2000 },
+  dream:        { min: 80,  max: 1000 },
   governance:   { min: 150, max: 5000 },
 };
 
@@ -112,6 +112,54 @@ function constitutionalGate(draft) {
   };
 }
 
+// A model saying no, or an error message, where the text should be. Opening with
+// "I cannot" is a refusal; later on it needs a verb that makes it one.
+const REFUSALS = [
+  /^\W*(?:as an ai\b|i(?:['’]m| am) sorry\b|i apologi[sz]e\b|sorry,? (?:but )?i\b|i (?:cannot|can['’]t|can not|won['’]t be able to)\b|i(?:['’]m| am) (?:unable|not able) to\b)/i,
+  /\bi (?:cannot|can['’]t|can not|am unable to|am not able to) (?:help|assist|provide|access|comply|fulfill?|complete|generate|create|browse|answer|do that)\b/i,
+  /\b(?:i|we) (?:do not|don['’]t) (?:currently )?have (?:direct |any )?access\b/i,
+  /\bas an ai (?:language )?(?:model|assistant)\b/i,
+  /\[no response generated\]|\b(?:task_failed|ai_allowance\w*|bg_governor_\w+|quality_rejected|brain_error|empty_output)\b/i,
+];
+
+function refusalGate(draft) {
+  const body = draft.content?.body || draft.body || "";
+  return { name: "refusal_or_meta", passed: !REFUSALS.some((re) => re.test(body)), details: {} };
+}
+
+// Words a finished sentence doesn't stop on, and the short ones it can.
+const DANGLING = new Set("a an the of and or but nor to with for from by as at that which whose into onto upon their its his her my our your is are was were has have because if when while than between through".split(" "));
+const SHORT_WORDS = new Set("it us me we he go do so up on in no ok am pm be km cm mm kg ms hz db nm ft ml mb gb kw ai ph".split(" "));
+
+/** Text that stops mid-sentence. A list item, table row, heading or code line has no full stop to miss. */
+function cutOffGate(draft) {
+  const body = (draft.content?.body || draft.body || "").trim();
+  const fail = (why) => ({ name: "cut_off", passed: false, details: { why } });
+  const pass = { name: "cut_off", passed: true, details: {} };
+  if (!body || /[.!?…。！？](?:["'”’»)\]*_`]|\s)*$|\p{Extended_Pictographic}\uFE0F?$/u.test(body)) return pass;
+  if (/[,;(\-–—]$/.test(body)) return fail("ends on a joining mark");
+  const line = body.slice(body.lastIndexOf("\n") + 1).trim();
+  const last = line.match(/(\p{L}+)$/u)?.[1] || "";
+  if (line.includes(" ") && last === last.toLowerCase() && last) {
+    if (DANGLING.has(last)) return fail("ends on a joining word");
+    if (/^[a-z]{1,2}$/.test(last) && !SHORT_WORDS.has(last)) return fail("ends mid-word");
+  }
+  if (/^(?:[-*+•]|\d+[.)]|#|\||>|`)/.test(line)) return pass;
+  // It punctuates its sentences, and the last one isn't.
+  if (/\p{Ll}[.!?]["'”’)]*\s+\p{Lu}/u.test(line)) return fail("last sentence has no end");
+  return pass;
+}
+
+/** The same sentence over and over inside one text. */
+function repeatedSentenceGate(draft) {
+  const sentences = (draft.content?.body || draft.body || "").split(/[.!?\n]+/)
+    .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter((s) => s.split(" ").length >= 3);
+  const uses = new Map();
+  for (const s of sentences) uses.set(s, (uses.get(s) || 0) + 1);
+  const most = Math.max(0, ...uses.values());
+  return { name: "repetitive", passed: !(most >= 3 || (most === 2 && sentences.length <= 3)), details: { most } };
+}
+
 // ── Main gate runner ──────────────────────────────────────────────────────────
 
 /**
@@ -129,6 +177,9 @@ export function runDeterministicGates(draft, db) {
     citationDensityGate(draft),
     slopPatternGate(draft),
     constitutionalGate(draft),
+    refusalGate(draft),
+    cutOffGate(draft),
+    repeatedSentenceGate(draft),
   ];
 
   const failures = results.filter(r => !r.passed);
@@ -136,4 +187,4 @@ export function runDeterministicGates(draft, db) {
 }
 
 // Export individual gates for testing
-export { requiredFieldsGate, duplicateGate, lengthGate, citationDensityGate, slopPatternGate, constitutionalGate };
+export { requiredFieldsGate, duplicateGate, lengthGate, citationDensityGate, slopPatternGate, constitutionalGate, refusalGate, cutOffGate, repeatedSentenceGate };

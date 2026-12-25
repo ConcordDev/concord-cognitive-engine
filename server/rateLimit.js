@@ -45,6 +45,7 @@ const LIMITS = {
   'write.event-reply':  { max: 20, windowMs: 60000 },   // anonymous replies on a published event page
   'write.event-door':   { max: 400, windowMs: 60000 },  // the door link: several phones, one venue, one address
   'read.event-page':    { max: 600, windowMs: 60000 },  // guests opening their tickets at a venue all share its address
+  'read.workout-page':  { max: 300, windowMs: 60000 },  // a class opening the same workout shares the gym's address
   'write.calendar-book': { max: 20, windowMs: 60000 },   // anonymous booking-page submits (token-scoped)
   'write.calendar-rsvp': { max: 30, windowMs: 60000 },   // anonymous invite RSVP submits (token-scoped)
   'write.client-error': { max: 200, windowMs: 60000 },   // anon telemetry; an error storm must not self-DoS

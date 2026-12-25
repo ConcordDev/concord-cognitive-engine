@@ -15,6 +15,7 @@ import registerInsurance from "../domains/insurance.js";
 import registerFood from "../domains/food.js";
 import registerTravel from "../domains/travel.js";
 import registerEvents from "../domains/events.js";
+import registerFitness from "../domains/fitness.js";
 import registerRealestate from "../domains/realestate.js";
 import registerMarketing from "../domains/marketing.js";
 import registerCrypto from "../domains/crypto.js";
@@ -40,11 +41,20 @@ const arm = { design: { id: "arm", name: "Wall arm" },
   edges: [{ from: "ARM", to: "BAR", type: "CONTAINS" }] };
 
 const actions = new Map();
-for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerEvents, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
+for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerFood, registerTravel, registerEvents, registerFitness, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 const NOW = { tz: "America/Chicago", today: day(0) };
 
 /** One person with one record of every kind. */
+/** One of each thing Fitness keeps. */
+async function train(must) {
+  const { session } = await must("fitness.floor-start", { name: "Squat day" }), { liftId } = await must("fitness.floor-lift-add", { ex: "Barbell_Squat" });
+  await must("fitness.floor-set-save", { liftId, weight: 100, reps: 5 }); await must("fitness.floor-lift-save", { liftId, pain: true, note: "Sore knee" }); await must("fitness.floor-finish", {});
+  return {
+    "fitness.session": session.id, "fitness.workout": (await must("fitness.floor-routine-save", { name: "Fives", lifts: [{ ex: "Barbell_Squat", sets: 5, lo: 5, hi: 5 }] })).routine.id,
+    "fitness.activity": (await must("fitness.floor-activity-save", { kind: "run", name: "River loop", distance: 5, secs: 1500, note: "Sore after" })).activity.id, "fitness.day": (await must("fitness.floor-plan-day-save", { date: day(10), kind: "run", title: "Long run", distance: 8 })).planDayId,
+  };
+}
 async function desk() {
   globalThis._concordSTATE = {};
   globalThis.__concordLensActions = actions;
@@ -99,6 +109,7 @@ async function desk() {
     "realestate.viewing": (await must("realestate.viewing-request", { listingId: home.id, date: day(6), time: "11:00", notes: "Ask about the roof" })).viewing.id,
     "travel.trip": trip.id,
     "events.event": event.id, "events.supplier": globalThis._concordSTATE.eventsLens.events.get("ana")[0].vendors[0].id,
+    ...(await train(must)),
     "travel.booking": (await must("travel.trunk-booking-save", { tripId: trip.id, type: "flight", number: "TP 210", from: "EWR", to: "LIS", date: day(30), time: "21:55", endTime: "09:50", confirmationCode: "QX7T2M", cost: 640 })).booking.id,
     "restaurant.booking": table.id, "restaurant.order": order.id,
     "restaurant.dish": (await must("food.pass-dish-save", { name: "Lemon sole", price: 24, section: "Mains", allergenStatus: "declared", allergens: ["fish"], lines: [{ name: "Sole", qty: 1, unit: "ea", costPerUnit: 7 }] })).dish.id,
@@ -386,6 +397,22 @@ describe("Events", () => {
   });
   it("passes a supplier's cost on only in dollars", async () => {
     const { must, ids, ref } = await desk(), say = async () => (await must("handoff.card", { ref: ref("events.supplier") })).text; assert.match(await say(), /\$420\.00/); await must("events.box-money-set", { eventId: ids["events.event"], currency: "EUR" }); assert.ok(!(await say()).includes("420"));
+  });
+});
+
+describe("Fitness", () => {
+  const kept = (made) => globalThis._concordSTATE.calendarLens.events.get("ana").find((e) => `calendar.event:${e.id}` === made && !e.deletedAt);
+  it("puts a planned day on the calendar, moves it when the day moves, and takes it off", async () => {
+    const { must, ids, ref } = await desk(), on = ref("fitness.day"), took = await must("handoff.confirm", { ref: on, step: "training-calendar", input: { time: "07:00" } }); assert.equal(kept(took.made).title, "Long run"); const was = Date.parse(kept(took.made).start);
+    await must("fitness.floor-plan-day-save", { id: ids["fitness.day"], date: day(12) }); assert.equal(Date.parse(kept(took.made).start) - was, 2 * 86_400_000); await must("handoff.undo", { id: took.undo }); assert.ok(!kept(took.made));
+  });
+  it("plans sessions with no equipment around a trip, and takes them all out again", async () => {
+    const { must, ref } = await desk(), days = () => KINDS["fitness.day"].all({ userId: "ana" }).length, was = days(), took = await must("handoff.confirm", { ref: ref("travel.trip"), step: "trip-training", input: {} }); assert.equal(days(), was + 2);
+    assert.ok(took.thread.nodes.some((n) => n.kind === "fitness.day")); await must("handoff.undo", { id: took.undo }); assert.equal(days(), was);
+  });
+  it("tells other apps what was lifted, never that it hurt or where somebody ran", async () => {
+    const { must, ref } = await desk(), lifted = (await must("handoff.card", { ref: ref("fitness.session") })).text, ran = (await must("handoff.card", { ref: ref("fitness.activity") })).text;
+    assert.match(lifted, /Barbell Squat: 5 at 100 kg/); assert.ok(!/pain|sore/i.test(lifted)); assert.match(ran, /5 km in 25:00/); assert.ok(!/sore|lat|route/i.test(ran));
   });
 });
 

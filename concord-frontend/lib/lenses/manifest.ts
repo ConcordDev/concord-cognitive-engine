@@ -1816,23 +1816,23 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === FITNESS ===
   {
     domain: 'fitness',
-    label: 'Fitness & Wellness',
-    artifacts: ['Client', 'Program', 'Workout', 'Class', 'Team', 'Athlete', 'Assessment'],
+    label: 'Fitness',
+    artifacts: ['Session', 'Workout', 'Activity', 'Plan', 'Reading', 'Group', 'Club'],
     macros: { list: 'lens.fitness.list', get: 'lens.fitness.get', create: 'lens.fitness.create', update: 'lens.fitness.update', delete: 'lens.fitness.delete', run: 'lens.fitness.run', export: 'lens.fitness.export' },
     exports: ['json', 'csv', 'pdf', 'xlsx'],
-    actions: ['progressionCalc', 'classUtilization', 'periodization', 'recruitProfile', 'bodyCompAnalysis', 'programGenerate', 'injuryRiskScreen', 'nutritionPlan'],
+    actions: ['floor-start', 'floor-set-save', 'floor-finish', 'floor-routine-save', 'floor-activity-save', 'floor-plan-build', 'floor-body-save', 'floor-export'],
     category: 'services',
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: 'No clients or programs yet.',
-      caption: 'Build a program, track workouts, score assessments. USDA macros + ACSM-style formulas wire up real numbers.',
-      firstActionLabel: 'Add a client',
+      headline: 'Step on. The bar is empty.',
+      caption: 'Log sets, open a run from your watch, and lay out the weeks ahead. Three white lights mean it is saved.',
+      firstActionLabel: 'Start a session',
     },
     firstRunGuide: {
       steps: [
-        { caption: 'Programs hold workouts; periodization runs the macrocycle planner against the client\'s training age.' },
-        { caption: 'injuryRiskScreen scores common red flags from intake; nutritionPlan uses USDA FoodData Central for real macros.' },
-        { caption: 'Class utilization rolls up across cohorts — useful for studios + teams managing many athletes.' },
+        { caption: 'Pick a ready-made workout, or start empty and add lifts as you go.' },
+        { caption: 'Open a .gpx, .tcx or .fit file and see splits, climb and heart rate.' },
+        { caption: 'Answer a few questions for a plan that moves when you miss a day.' },
       ],
     },
   },

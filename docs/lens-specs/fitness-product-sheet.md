@@ -1,5 +1,9 @@
 # Fitness — product sheet
 
+> **Superseded (2026-12-25).** Fitness is now The Platform. The screens and components named below are
+> gone. What exists today, and what became of each action, is in
+> [`docs/lens-dossiers/fitness.md`](../lens-dossiers/fitness.md). The rest is history.
+
 Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
 
 **One line:** log every lift and every run in one place, see real progress from your own numbers, track your body weight without a diet attached, and coach clients from the same app.

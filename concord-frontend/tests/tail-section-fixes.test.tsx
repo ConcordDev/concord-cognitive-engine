@@ -1,17 +1,13 @@
-// B6 Slice-B5 tail — FE pins for FIX-photography-007, FIX-fitness-011,
-// FIX-game-design-008, FIX-tick-003 (client leg).
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// B6 Slice-B5 tail — FE pins for FIX-photography-007, FIX-game-design-008, FIX-tick-003 (client leg).
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 vi.mock('@/lib/api/client', () => ({ lensRun: vi.fn() }));
 
-import { lensRun } from '@/lib/api/client';
 import { readPhotoExif } from '@/components/photography/exif';
-import { StravaGoalsPanel } from '@/components/fitness/StravaGoalsPanel';
 
-const lensRunMock = lensRun as unknown as ReturnType<typeof vi.fn>;
 const src = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 
 afterEach(() => cleanup());
@@ -78,45 +74,6 @@ describe('FIX-photography-007 — EXIF reader', () => {
     expect(panel).toContain('readPhotoExif');
     expect(panel).toContain('focalLength');
     expect(panel).toContain('From the file:');
-  });
-});
-
-// ── FIX-fitness-011: a double fire cannot mint duplicate rows ───────
-describe('FIX-fitness-011 — Strava goals/gear in-flight guards', () => {
-  let resolveAdd: ((v: unknown) => void) | null = null;
-  beforeEach(() => {
-    lensRunMock.mockReset();
-    lensRunMock.mockImplementation((_domain: string, action: string) => {
-      if (action === 'gear-add' || action === 'goal-create') {
-        return new Promise((res) => { resolveAdd = res; });
-      }
-      return Promise.resolve({ data: { ok: true, result: { goals: [], records: [], gear: [] } } });
-    });
-  });
-
-  it('gear Add fires gear-add once under a double click and disables in flight', async () => {
-    render(<StravaGoalsPanel />);
-    const nameInput = await screen.findByPlaceholderText('Name');
-    fireEvent.change(nameInput, { target: { value: 'Race shoes' } });
-    const addButtons = screen.getAllByRole('button', { name: /^Add$/ });
-    const gearAdd = addButtons[addButtons.length - 1];
-    fireEvent.click(gearAdd);
-    fireEvent.click(gearAdd);
-    await waitFor(() => expect(lensRunMock.mock.calls.filter((c) => c[1] === 'gear-add')).toHaveLength(1));
-    expect((gearAdd as HTMLButtonElement).disabled).toBe(true);
-    resolveAdd?.({ data: { ok: true, result: {} } });
-  });
-
-  it('goal Add fires goal-create once under a double click', async () => {
-    render(<StravaGoalsPanel />);
-    const targetInput = await screen.findByPlaceholderText('Target');
-    fireEvent.change(targetInput, { target: { value: '100' } });
-    const addButtons = screen.getAllByRole('button', { name: /^Add$/ });
-    const goalAdd = addButtons[0];
-    fireEvent.click(goalAdd);
-    fireEvent.click(goalAdd);
-    await waitFor(() => expect(lensRunMock.mock.calls.filter((c) => c[1] === 'goal-create')).toHaveLength(1));
-    resolveAdd?.({ data: { ok: true, result: {} } });
   });
 });
 

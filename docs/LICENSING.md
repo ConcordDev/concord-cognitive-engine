@@ -57,6 +57,13 @@ robots/feed-terms, responsive to takedowns).
 under the SIL Open Font License 1.1, like the other fonts in `concord-frontend/public/fonts/`, and draws the picture
 shown when an event's link is shared.
 
+**Bundled for Fitness.** The exercise names and instructions in `server/lib/fitness/exercises.json` are cut down from
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain (Unlicense). The body
+figures in `concord-frontend/public/fitness/figure-*.json` are redrawn from
+[react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) 3.2.0, MIT, copyright 2022
+ELABBASSI Hicham. `Anton-Regular.ttf` is under the SIL Open Font License 1.1 and draws the picture shown when a
+workout's link is shared.
+
 ## 4. CI license gate (Track G4)
 
 `scripts/audit/gates/license-scan.mjs` walks `node_modules` (server + frontend + mobile),

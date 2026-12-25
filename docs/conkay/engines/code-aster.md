@@ -24,7 +24,7 @@ Provision the Code_Aster 17.4.0 container env so its runner (`run_aster` / `code
 
 ## Health
 
-`health` runs a single-HEXA8 uniaxial tension case (ASTER mesh + MECA_STATIQUE) and serves the loaded-face displacement beside the exact closed form delta = PL/(EA) = 1e-3 m for the canonical numbers; band **1e-3**. Named substitution: the plan's SSLV-family case reduced to the member with an exact reference — the same shape as SXE-07's CalculiX substitution.
+`health` runs a single-HEXA8 uniaxial tension case (ASTER mesh + MECA_STATIQUE) and serves the loaded-face displacement beside the exact closed form delta = PL/(EA) = 1e-3 m for the canonical numbers; band **1e-3**. PL/(EA) is for a bar free to thin, so the held end is fixed along X only, plus two nodes against sliding and spinning (clamping that whole face gives 9.204e-4 m). Named substitution: the plan's SSLV-family case reduced to the member with an exact reference — the same shape as SXE-07's CalculiX substitution.
 
 ## Absent behaviour
 

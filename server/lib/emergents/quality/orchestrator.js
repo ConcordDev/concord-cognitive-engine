@@ -6,7 +6,7 @@ import { runSelfCritique } from "./self-critique.js";
 import { runDeterministicGates } from "./deterministic-gates.js";
 import { selectReviewers, peerReview, determineConsensus } from "./peer-review.js";
 import { councilDecision } from "../../agentic/council.js";
-import { recordQualityOutcome, updateTrustFromOutcome } from "./track.js";
+import { recordQualityOutcome, updateTrustFromOutcome, approvalSampleRate } from "./track.js";
 
 function buildDraft(task, result) {
   return {
@@ -127,7 +127,7 @@ export async function runQualityPipeline({ emergentId, identity, task, result, s
     decision: "approve",
     stages,
     qualityScore: 0.85,
-  }, db);
+  }, db, { sample: approvalSampleRate() });
   updateTrustFromOutcome(emergentId, "approve", db);
   stages.outcome = { id: outcomeId };
 

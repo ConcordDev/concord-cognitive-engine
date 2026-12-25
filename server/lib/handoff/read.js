@@ -28,6 +28,8 @@ export function wallAt(iso, tz) {
     .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
+/** The moment a clock on the wall in `tz` reads this, in milliseconds. Null when the time or the zone isn't known. */
+export function momentAt(day, time, tz) { if (!day || !time || !tz) return null; try { return Date.parse(momentOf(`${day}T${time}`, tz)); } catch { return null; } }
 
 /** The moment a wall clock in `tz` reads `wall`. */
 export function momentOf(wall, tz) {

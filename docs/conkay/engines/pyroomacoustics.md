@@ -24,7 +24,7 @@ Provision a driver venv at `/opt/concord-engines/pyroomacoustics` (pyroomacousti
 
 ## Health
 
-`health`: in a shoebox room with near-anechoic walls (absorption 0.99), the RIR's first significant arrival is the direct path; its sample index must equal distance / c * fs computed in-kernel (2.0 m at fs = 16000, c = 343 m/s), band **2 samples** for fractional-delay rounding.
+`health`: in a shoebox room with near-anechoic walls (absorption 0.99), the RIR's strongest arrival is the direct path; its sample index, less half the fractional-delay filter's length, must equal distance / c * fs computed in-kernel (2.0 m at fs = 16000, c = 343 m/s), band **2 samples** for fractional-delay rounding.
 
 ## Absent behaviour
 
