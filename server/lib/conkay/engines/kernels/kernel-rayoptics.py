@@ -39,7 +39,9 @@ def lensmaker_mm(n, radius_mm, thickness_mm):
 
 def rayoptics_efl_mm(n, radius_mm, thickness_mm):
     """Build the singlet in rayoptics and read the paraxial EFL."""
-    # Not rayoptics.environment: that pulls in the Qt desktop interface.
+    # rayoptics 0.9.3 imports itself in a circle: asked for first, opticalmodel
+    # fails half-loaded. Loading elem.elements before it breaks the circle.
+    import rayoptics.elem.elements  # noqa: F401
     from rayoptics.optical.opticalmodel import OpticalModel
     from rayoptics.raytr.opticalspec import PupilSpec, WvlSpec
 
