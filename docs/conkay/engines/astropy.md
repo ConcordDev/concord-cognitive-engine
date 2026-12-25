@@ -24,7 +24,7 @@ Provision a driver venv at `/opt/concord-engines/astropy` (astropy 7.1.0 + jplep
 
 ## Health
 
-`health` is the plan's case in two tiers. Tier 1 (this suite): the Earth's barycentric position at 2026-01-01 TT, distance inside the physical envelope **[0.98, 1.02] AU**. Tier 2 (the `position` op): the same vector vs the **JPL Horizons** reference for the epoch, fetched once by the lane and stored with provenance in CONKAY_ASTROPY_REF_XYZ_KM; band **5,000 km** per component with the DE440s ephemeris active (the Horizons family), **300,000 km** with Astropy's low-precision built-in ephemeris. Until the lane records the reference, `position` is exit 3 — never a fabricated comparison.
+`health` is the plan's case in two tiers. Tier 1 (this suite): the Earth's barycentric position at 2026-01-01 TT, distance inside the physical envelope **[0.97, 1.03] AU** (0.983 to 1.017 AU from the Sun, which itself strays about 0.01 AU from the barycentre). Tier 2 (the `position` op): the same vector vs the **JPL Horizons** reference for the epoch, fetched once by the lane and stored with provenance in CONKAY_ASTROPY_REF_XYZ_KM; band **5,000 km** per component with the DE440s ephemeris active (the Horizons family), **300,000 km** with Astropy's low-precision built-in ephemeris. Until the lane records the reference, `position` is exit 3 — never a fabricated comparison.
 
 ## Absent behaviour
 

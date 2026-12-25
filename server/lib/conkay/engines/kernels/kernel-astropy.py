@@ -5,7 +5,8 @@ Thin adapter over Astropy (BSD-3). The kernel reads the
 Earth's barycentric position at a fixed epoch from Astropy's
 solar-system ephemeris machinery. `health` applies the
 physical envelope: at any epoch the barycentric distance sits
-within [0.98, 1.02] AU. `position` additionally compares
+within [0.97, 1.03] AU (Earth is 0.983 to 1.017 AU from the Sun,
+and the Sun itself strays up to about 0.01 AU from the barycentre). `position` additionally compares
 against the JPL Horizons reference vector for the epoch,
 fetched once by the CI lane and stored (with provenance) in
 CONKAY_ASTROPY_REF_XYZ_KM as "x,y,z" kilometres — the plan's
@@ -66,7 +67,7 @@ def run(request, with_ref):
         "yKm": y,
         "zKm": z,
         "distanceKm": distance_km,
-        "converged": bool(0.98 * AU_KM <= distance_km <= 1.02 * AU_KM),
+        "converged": bool(0.97 * AU_KM <= distance_km <= 1.03 * AU_KM),
     }
     if with_ref:
         raw = os.environ.get("CONKAY_ASTROPY_REF_XYZ_KM", "")

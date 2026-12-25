@@ -10,7 +10,8 @@
  * climlab climate-process modelling (EBM/RCM hierarchy). BSD-3: imported only inside the child kernel process.
  *
  * Licence as catalogued for the pinned release (climlab
- * 0.10.1, BSD-3-Clause) at registration time, 2026-11-19.
+ * 0.9.2, BSD-3-Clause) at registration time, 2026-11-19;
+ * the pin follows PyPI's current release (0.10.1 was never published there).
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ const KERNEL = join(dirname(fileURLToPath(import.meta.url)), "..", "kernels", "k
 
 defineEngine({
   id: "climlab",
-  version: "0.10.1",
+  version: "0.9.2",
   licence: "BSD-3-Clause",
   linkMode: "process",
   envVar: "CONKAY_ENGINE_CLIMLAB_BIN",
@@ -29,7 +30,7 @@ defineEngine({
   ops: ["health", "ebm"],
   kernel: KERNEL,
   installHint:
-    "climlab not provisioned on this host: provision the climlab driver env (climlab 0.10.1) at /opt/concord-engines/climlab (see docs/conkay/engines/climlab.md). Until then climate-process tiers are NOT_COMPUTED engine_unavailable:climlab.",
+    "climlab not provisioned on this host: provision the climlab driver env (climlab 0.9.2) at /opt/concord-engines/climlab (see docs/conkay/engines/climlab.md). Until then climate-process tiers are NOT_COMPUTED engine_unavailable:climlab.",
   footprint: { diskMb: 512, memoryMb: 512, threads: 1 },
   timeoutMs: 600000,
   opSchemas: {
