@@ -301,7 +301,7 @@ function ShowPage({ showId }: { showId: string }) {
           <h1 className="tp-display mt-1 text-[36px] leading-[1.05] sm:text-[44px]">{show.title}</h1>
           {show.author && <p className="tp-dek mt-1">by {show.author}</p>}
           {show.description && <p className="tp-read mt-3 text-[16px] leading-relaxed text-[color:var(--tp-ink-2)]">{show.description}</p>}
-          <p className="tp-mono mt-3 text-[12px] text-[color:var(--tp-muted)]">{show.episodeCount} episodes · {show.subscriberCount} following · {show.reviewCount ? `★ ${show.rating} from ${show.reviewCount}` : 'no reviews yet'}</p>
+          <p className="tp-mono mt-3 text-[12px] text-[color:var(--tp-muted)]">{show.episodeCount} episodes · {show.subscriberCount} following · {show.reviewCount ? `★ ${show.rating} from ${show.reviewCount}` : 'no reviews yet'}{show.feedUrl && !show.isCreatorShow ? ` · ${show.lastRefreshedAt ? `feed last checked ${new Date(show.lastRefreshedAt).toLocaleDateString()}` : 'feed not checked yet'}` : ''}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={show.subscribed ? 'tp-btn' : 'tp-btn tp-btn-signal'} onClick={() => void follow()} aria-pressed={show.subscribed}>{show.subscribed ? 'Following' : 'Follow'}</button>
             {show.feedUrl && <button type="button" className="tp-btn" onClick={() => void refresh()}>Check the feed for new episodes</button>}
