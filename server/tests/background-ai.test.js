@@ -148,7 +148,8 @@ describe("where work starts", () => {
     here = true; const real = globalThis.fetch; let hits = 0;
     globalThis.fetch = async (url, init) => /api\/chat/.test(String(url)) ? throughAiCheckpoint({ target: "chat", slot: "subconscious", bodyText: init.body, generate: false, send: async () => { hits++; return new Response("{}", { status: 404 }); } }) : Response.json({ models: [] });
     try {
-      const say = () => infer({ role: "subconscious", intent: "hi", callerId: "emergent:e1:communication" }, db);
+      // A different citizen each time: the governor holds one agent to one call per interval.
+      let n = 0; const say = () => infer({ role: "subconscious", intent: "hi", callerId: `emergent:left${n++}:communication` }, db);
       for (let i = 0; i < 3; i++) assert.match((await say()).error, /HTTP 404/);
       const rows = () => db.prepare("SELECT COUNT(*) AS n FROM brain_interactions").get().n, before = rows();
       for (let i = 0; i < 10; i++) assert.equal((await say()).error, "bg_governor_denied:model_left_alone");

@@ -2,7 +2,8 @@
 //
 // CONCORD_AI_INTENSITY unset and nobody here: one pass of citizens' idle life,
 // NPC conversations and NPC practice calls no model and writes no rows. A real
-// person in the world brings the same pass back.
+// person in the world brings the same pass back. Routine practice shows on the
+// skill, not as a history row (npc skill practice keeps none).
 
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -45,14 +46,14 @@ before(async () => {
   bg?.configureBackgroundAi({ peopleHere: () => here });
 });
 after(async () => { model.closeAllConnections?.(); await new Promise((r) => { model.close(r); }); });
-beforeEach(() => { calls = 0; db.exec("DELETE FROM npc_conversations; DELETE FROM skill_experience_events; DELETE FROM world_visits"); });
+beforeEach(() => { calls = 0; db.exec("DELETE FROM npc_conversations; DELETE FROM skill_experience_events; DELETE FROM world_visits; UPDATE dtus SET practice_count = 0"); });
 
 async function onePass() {
   await idle(citizen, db);
   await talk({ db });
   await skills({ ...db.prepare("SELECT * FROM dtus WHERE id = 'sk1'").get(), skill_level: 1 }, "practice", { worldId: W, npcId: "n1" }, db);
   await new Promise((r) => { setTimeout(r, 5); });
-  return { calls, talks: count("npc_conversations"), practice: count("skill_experience_events") };
+  return { calls, talks: count("npc_conversations"), practice: db.prepare("SELECT practice_count AS n FROM dtus WHERE id = 'sk1'").get().n };
 }
 
 test("nobody here: no model calls, no conversations, no practice rows", async () => {
