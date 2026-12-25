@@ -26,6 +26,20 @@ import { unityPlayerCandidates } from '@/lib/unity-build-url';
 import { UnityFrame, useReleaseWhenHidden } from '@/components/world/UnityFrame';
 import { useWorldAutoload, setWorldAutoload } from '@/components/world/world-launch-pref';
 
+/** Unity's web player needs WebGL. Checked on the gate, before the big download starts. */
+export function canRunWebGL(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** Posted by the player page (app/unity-client/index.html helpers) when Unity fails to start. */
+export const UNITY_ERROR_MESSAGE = 'concordia-unity-error';
+
 const WorldOsSurface = dynamic(() => import('@/components/world/WorldOsSurface'), {
   ssr: false,
   loading: () => (
@@ -134,7 +148,13 @@ export default function WorldUnityShell() {
   const autoload = useWorldAutoload();
   const [entered, setEntered] = useState(false);
   const [rememberChoice, setRememberChoice] = useState(false);
-  const launched = entered || autoload;
+  // null until checked after mount; false means this browser can't run the 3D world.
+  const [webgl, setWebgl] = useState<boolean | null>(null);
+  // Set when the player page reports that Unity failed to start.
+  const [startFailed, setStartFailed] = useState(false);
+  useEffect(() => { setWebgl(canRunWebGL()); }, []);
+  const noThreeD = webgl === false || startFailed;
+  const launched = (entered || autoload) && webgl === true && !startFailed;
   const enterWorld = useCallback(() => {
     if (rememberChoice) setWorldAutoload(true);
     setEntered(true);
@@ -217,6 +237,20 @@ export default function WorldUnityShell() {
     setPanel('advanced');
   }, []);
 
+  // The player page posts here instead of a browser alert when Unity can't
+  // start. Only our own origin counts. The lighter tools open by themselves.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      const data = e.data as { type?: unknown } | null;
+      if (!data || data.type !== UNITY_ERROR_MESSAGE) return;
+      setStartFailed(true);
+      setPanel('advanced');
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   const devGatewayBadge = showUnityGatewayDevBadge();
   const chromeHint = useMemo(() => {
     if (status === 'checking') return 'Locating Unity WebGL…';
@@ -236,14 +270,22 @@ export default function WorldUnityShell() {
             top of the OS header's view toggle and swallowed clicks on
             "District" (the DSL Editor / Snap Build tools live there). */}
         <div className="pointer-events-auto flex shrink-0 justify-end gap-2 border-b border-white/10 bg-black/60 px-3 py-1.5">
-          <button
-            type="button"
-            data-testid="world-back-to-unity"
-            onClick={() => setPanel(null)}
-            className="rounded-lg border border-amber-500/40 bg-black/80 px-3 py-1.5 text-xs uppercase tracking-wide text-amber-200 hover:bg-amber-500/20"
-          >
-            ← Back to Unity
-          </button>
+          {noThreeD ? (
+            <p data-testid="world-no-3d-note" role="status" className="mr-auto self-center text-xs text-amber-200">
+              {startFailed
+                ? "Your browser couldn't start the 3D world, so the lighter world tools are open."
+                : "This browser can't run the 3D world, so the lighter world tools are open."}
+            </p>
+          ) : (
+            <button
+              type="button"
+              data-testid="world-back-to-unity"
+              onClick={() => setPanel(null)}
+              className="rounded-lg border border-amber-500/40 bg-black/80 px-3 py-1.5 text-xs uppercase tracking-wide text-amber-200 hover:bg-amber-500/20"
+            >
+              ← Back to the 3D world
+            </button>
+          )}
         </div>
         <div className="min-h-0 flex-1">
           <WorldOsSurface />
@@ -280,29 +322,48 @@ export default function WorldUnityShell() {
                 This is a large download — hundreds of megabytes the first time you open it on this
                 device. Wi‑Fi recommended.
               </p>
-              <button
-                type="button"
-                data-testid="world-enter"
-                onClick={enterWorld}
-                className="mt-5 w-full rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-sm font-medium text-cyan-100 hover:bg-cyan-500/25"
-              >
-                Enter the world
-              </button>
-              <label className="mt-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
-                <input
-                  type="checkbox"
-                  checked={rememberChoice}
-                  onChange={(e) => setRememberChoice(e.target.checked)}
-                />
-                Load automatically next time
-              </label>
-              <button
-                type="button"
-                onClick={openAdvanced}
-                className="mt-4 text-xs text-zinc-400 underline hover:text-zinc-200"
-              >
-                Or open the lighter world tools (no big download)
-              </button>
+              {noThreeD ? (
+                <>
+                  <p data-testid="world-no-webgl" className="mt-4 text-sm text-amber-200">
+                    This browser can&apos;t run the 3D world (WebGL is off or not supported). The lighter world tools work here.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="world-open-lighter"
+                    onClick={openAdvanced}
+                    className="mt-5 w-full rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-sm font-medium text-cyan-100 hover:bg-cyan-500/25"
+                  >
+                    Open the lighter world tools
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    data-testid="world-enter"
+                    onClick={enterWorld}
+                    disabled={webgl === null}
+                    className="mt-5 w-full rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-sm font-medium text-cyan-100 hover:bg-cyan-500/25 disabled:opacity-50"
+                  >
+                    Enter the world
+                  </button>
+                  <label className="mt-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                    <input
+                      type="checkbox"
+                      checked={rememberChoice}
+                      onChange={(e) => setRememberChoice(e.target.checked)}
+                    />
+                    Load automatically next time
+                  </label>
+                  <button
+                    type="button"
+                    onClick={openAdvanced}
+                    className="mt-4 text-xs text-zinc-400 underline hover:text-zinc-200"
+                  >
+                    Or open the lighter world tools (no big download)
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ) : (
