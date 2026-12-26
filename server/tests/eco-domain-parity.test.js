@@ -453,4 +453,23 @@ describe("regression: pre-existing analytical macros still work", () => {
     assert.equal(r.ok, true);
     assert.ok(typeof r.result === "object");
   });
+
+  it("carbonFootprint files driving your own car as direct (scope 1), and transit as value chain", () => {
+    // The walk: 100 km by car came to 17.1 kg but landed 100% in value chain.
+    const r = ACTIONS.get("eco.carbonFootprint")(ctxA, {
+      data: { activities: [
+        { category: "car", type: "km", quantity: 100, unit: "km" },
+        { category: "bus", type: "km", quantity: 100, unit: "km" },
+      ] },
+    }, {});
+    assert.equal(r.ok, true);
+    const b = r.result.scopeBreakdown;
+    assert.equal(b.scope1.kgCO2e, 17.1);
+    assert.equal(b.scope3.kgCO2e, 8.9);
+    // An explicit scope still wins, e.g. a rental billed as business travel.
+    const rental = ACTIONS.get("eco.carbonFootprint")(ctxA, {
+      data: { activities: [{ category: "car", type: "km", quantity: 100, unit: "km", scope: 3 }] },
+    }, {});
+    assert.equal(rental.result.scopeBreakdown.scope3.kgCO2e, 17.1);
+  });
 });

@@ -82,6 +82,11 @@ export default function registerEcoActions(registerLensAction) {
     function inferScope(category, type) {
       const key = `${category}_${type}`.toLowerCase();
       if (key.match(/natural_gas|diesel|gasoline|propane|coal|heating_oil/)) return 1;
+      // Driving your own car burns fuel you control: GHG Protocol scope 1,
+      // the same as the gasoline it runs on. Bus, train and flights are
+      // someone else's fuel (scope 3). Pass scope: 3 for a car you don't
+      // own or run, such as a rental billed as business travel.
+      if (key.match(/^car_(km|mile)$/)) return 1;
       if (key.match(/electricity|data_center/)) return 2;
       return 3;
     }
