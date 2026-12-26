@@ -565,6 +565,18 @@ export default function registerPetsActions(registerLensAction) {
   };
   const pclean = (v, max = 200) => String(v == null ? "" : v).trim().slice(0, max);
   const pday = (v) => pclean(v, 10).slice(0, 10);
+  // A birth date has to be a real day that has already come. One day of
+  // grace covers a member whose local date is already past UTC's.
+  function petBirth(v) {
+    const d = pday(v);
+    if (!d) return { birthdate: null };
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + "T00:00:00Z") : NaN;
+    if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== d) {
+      return { error: "Birth date must be a real date, written YYYY-MM-DD." };
+    }
+    if (t > Date.now() + 86400000) return { error: "Birth date can't be in the future." };
+    return { birthdate: d };
+  }
   const findPet = (s, userId, petId) => (s.pets.get(userId) || []).find((p) => p.id === petId) || null;
   const DAY_MS = 86400000;
 
@@ -592,6 +604,8 @@ export default function registerPetsActions(registerLensAction) {
     if (!name) return { ok: false, error: "name required" };
     const weighed = petWeight(params.weightKg);
     if (weighed.error) return { ok: false, error: "invalid_input", field: "weightKg", message: weighed.error };
+    const born = petBirth(params.birthdate);
+    if (born.error) return { ok: false, error: "invalid_input", field: "birthdate", message: born.error };
     const species = pclean(params.species, 40).toLowerCase() || "dog";
     const pet = {
       id: pid("pet"),
@@ -599,7 +613,7 @@ export default function registerPetsActions(registerLensAction) {
       breed: pclean(params.breed, 80) || null,
       sex: ["male", "female", "unknown"].includes(String(params.sex).toLowerCase())
         ? String(params.sex).toLowerCase() : "unknown",
-      birthdate: pday(params.birthdate) || null,
+      birthdate: born.birthdate,
       weightKg: weighed.weightKg,
       microchipId: pclean(params.microchipId, 40) || null,
       photo: pclean(params.photo, 500) || null,
@@ -628,7 +642,11 @@ export default function registerPetsActions(registerLensAction) {
       if (w.error) return { ok: false, error: "invalid_input", field: "weightKg", message: w.error };
       pet.weightKg = w.weightKg;
     }
-    if (params.birthdate != null) pet.birthdate = pday(params.birthdate) || null;
+    if (params.birthdate != null) {
+      const born = petBirth(params.birthdate);
+      if (born.error) return { ok: false, error: "invalid_input", field: "birthdate", message: born.error };
+      pet.birthdate = born.birthdate;
+    }
     if (params.microchipId != null) pet.microchipId = pclean(params.microchipId, 40) || null;
     if (params.photo != null) pet.photo = pclean(params.photo, 500) || null;
     if (params.neutered != null) pet.neutered = params.neutered === true;
