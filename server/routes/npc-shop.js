@@ -52,6 +52,40 @@ export function vendorsEnabled(env = process.env) {
   return v === "1" || v === "true" || v === "on";
 }
 
+/** Pass 2: vendor catalog of record for the concordia:system
+ * hub-vendors op — same NPC_SHOPS rows the REST catalog serves. */
+export function npcVendorCatalog() {
+  return Object.entries(NPC_SHOPS).map(([id, shop]) => ({
+    id, name: shop.name, worldId: shop.worldId,
+    inventory: shop.inventory.map((i) => ({ ...i })),
+  }));
+}
+
+/** Pass 2: scarcity-priced Sparks quote, same math as the buy route
+ * (priceModulator bounded [0.75,1.5], flat 1.0 without db/cache).
+ * Quote moves nothing; the buy route remains the only debit. */
+export function npcShopQuote(db, { npcId, itemId, quantity = 1 } = {}) {
+  const shop = NPC_SHOPS[npcId];
+  if (!shop) return { ok: false, reason: "shop_not_found" };
+  const item = shop.inventory.find((i) => i.id === itemId);
+  if (!item) return { ok: false, reason: "item_not_in_shop" };
+  if (!Number.isInteger(quantity) || quantity < 1)
+    {return { ok: false, reason: "invalid_quantity" };}
+  if (quantity > item.quantity)
+    {return { ok: false, reason: "insufficient_stock", stock: item.quantity };}
+  let scarcityMult = 1.0;
+  if (db) {
+    try { scarcityMult = priceModulator(db, shop.worldId, item.resourceKind || item.id); }
+    catch { scarcityMult = 1.0; }
+  }
+  const unitPrice = Math.max(1, Math.round(item.price * scarcityMult));
+  return { ok: true, npcId, itemId, name: item.name, quantity,
+    unitPrice, basePrice: item.price,
+    scarcityMult: Math.round(scarcityMult * 100) / 100,
+    totalCost: unitPrice * quantity, currency: "sparks",
+    note: "quote only; Sparks debit stays POST /api/npc-shop/:npcId/buy" };
+}
+
 export default function createNPCShopRouter({ requireAuth, db }) {
   const router = Router();
   const auth = typeof requireAuth === "function" && requireAuth.length === 0 ? requireAuth() : requireAuth;

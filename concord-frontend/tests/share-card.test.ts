@@ -17,7 +17,6 @@ import sitemap from '@/app/sitemap';
 import { APP_LINES, appAt } from '@/lib/shell/app-lines';
 import { APP_ICONS } from '@/lib/shell/app-icons';
 import { SYMBOLS } from '@/lib/shell/app-symbols.generated';
-import { shareCard } from '@/lib/shell/share-card';
 import { tone } from '@/lib/shell/tone';
 import { SHELF, getShelfApp } from '@/lib/shell/shelf';
 
@@ -50,7 +49,13 @@ describe('a shared link', () => {
   });
   it('is Concord itself everywhere else', async () => {
     asked.path = '/about';
-    expect(await generateMetadata()).toMatchObject({ openGraph: { images: [{ url: '/og-image.png' }] } });
+    expect(await generateMetadata()).toMatchObject({ openGraph: { images: [{ url: '/card/concord.jpg' }] }, twitter: { images: ['/card/concord.jpg'] } });
+  });
+  it('never points at a picture that is not there', () => {
+    // public/og-image.png was never made, so a page naming it shared with no picture.
+    let found = '';
+    try { found = execFileSync('grep', ['-rln', '--include=*.tsx', '--include=*.ts', "'/og-image.png'", 'app', 'lib'], { encoding: 'utf8' }); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
+    expect(found.trim()).toBe('');
   });
   it('lists every app for search engines, and no operator pages', () => {
     const urls = sitemap().map((e) => e.url.replace(/^https?:\/\/[^/]+/, ''));
@@ -64,7 +69,8 @@ describe('the picture', () => {
   it('is the icon beside the real screen, the icon alone before there is one, and Concord’s own', async () => {
     expect((await card('trades.jpg')).status).toBe(200);
     expect((await card('mining.jpg')).status).toBe(200);
-    await shareCard();
+    expect((await card('nope.jpg')).status).toBe(404);
+    expect((await card('concord.jpg')).status).toBe(200);
     expect(drawn.map((d) => [d.options.width, d.options.height, d.options.fonts?.length])).toEqual(Array(3).fill([1200, 630, 2]));
     const [photographed, waiting, own] = drawn.map((d) => JSON.stringify(d.element));
     expect(photographed).toContain('data:image/jpeg;base64,'); expect(waiting).not.toContain('data:image/jpeg');

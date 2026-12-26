@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { PublicDTUView } from './PublicDTUView';
 import { fetchOwnerDtu } from '@/lib/dtu/public-fetch';
+import { SITE_CARD } from '@/lib/shell/app-lines';
 
 /**
  * Public DTU page — /dtu/[id]
@@ -48,13 +49,13 @@ export async function generateMetadata({
       description,
       type: 'article',
       siteName: 'Concord OS',
-      images: [{ url: '/og-image.png', width: 1200, height: 630, alt: title }],
+      images: [{ url: SITE_CARD, width: 1200, height: 630, alt: title }],
     },
     twitter: {
       card: 'summary_large_image',
       title: `${title} — ${tierLabel}`,
       description,
-      images: ['/og-image.png'],
+      images: [SITE_CARD],
     },
   };
 }

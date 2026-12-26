@@ -172,6 +172,18 @@ describe('your listings', () => {
     expect(called('listings-create')[0]).toMatchObject({ title: 'New mug', stockQty: null, priceUsd: 0, tags: ['mug', 'tea'], images: ['/api/marketplace/hall/photo/up1'], shippingProfileId: 'd' });
     expect(called('variations-set')[0]).toMatchObject({ variations: [{ optionValue: 'Sage', stockQty: null }] });
   });
+  it('leaving just after publishing cancels the highlight timer', async () => {
+    const { unmount } = await show('Listings'); click(/^Draft vase/);
+    const set = vi.spyOn(globalThis, 'setTimeout'), clear = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      click('Publish listing'); await screen.findByText('Draft vase is on the shelf.');
+      await waitFor(() => expect(set.mock.calls.some((c) => c[1] === 2600)).toBe(true));
+      const timer = set.mock.results[set.mock.calls.findIndex((c) => c[1] === 2600)].value;
+      unmount();
+      expect(clear.mock.calls.map((c) => c[0])).toContain(timer);
+    } finally { set.mockRestore(); clear.mockRestore(); }
+  });
+
   it('a free download cannot be published without its file, which can come from elsewhere in Concord', async () => {
     await show('Listings'); click('New listing'); type('What is it called', 'Recipe'); type('Kind', 'digital_download');
     expect(screen.getByRole('button', { name: 'Publish listing' })).toBeDisabled();

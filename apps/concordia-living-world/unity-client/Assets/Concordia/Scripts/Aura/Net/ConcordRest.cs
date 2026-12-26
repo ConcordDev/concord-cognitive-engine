@@ -35,7 +35,39 @@ namespace Concordia
 
         public static Task<Result> Post(string path, string json) => Send("POST", path, json ?? "{}");
 
+        /// <summary>SY-G05: retry loop behind cf.net.restRetry using
+        /// the RestRetryPolicy mirror (server rest-retry.classify is
+        /// the same policy; ConcordiaSystemConsumers.ClassifyRest
+        /// cross-checks). Flag off = single attempt, legacy exactly.
+        /// POST without idempotency key never retries (policy).</summary>
         static async Task<Result> Send(string method, string path, string json)
+        {
+            var r = await SendOnce(method, path, json);
+            if (!Aura.ConcordiaFlags.On(Aura.ConcordiaFlags.NetRestRetry))
+                return r;
+            for (int attempt = 1; ; attempt++)
+            {
+                // Pass 3 reachability (conditional-on-restRetry: this
+                // loop, and therefore ClassifyRest, only runs when
+                // cf.net.restRetry is on; flag-off single attempt is
+                // never classified): every real result in the retry
+                // loop is classified through rest-retry.classify
+                // (master-flag gated inside the consumer path; the
+                // local policy mirror still drives the actual retry,
+                // classification surfaces in RestLine and cross-checks
+                // the mirror). Fire-and-forget: never delays the loop.
+                if (Aura.ConcordiaSystemClient.MasterOn)
+                    _ = Aura.ConcordiaSystemConsumers.ClassifyRest(
+                        r.ok, r.status, r.reason ?? "", method, attempt);
+                if (!Aura.RestRetryPolicy.ShouldRetry(r.ok, r.status,
+                        r.reason, attempt, method, false, out int delayMs))
+                    return r;
+                await Task.Delay(delayMs);
+                r = await SendOnce(method, path, json);
+            }
+        }
+
+        static async Task<Result> SendOnce(string method, string path, string json)
         {
             var client = ConcordClient.Live;
             var origin = client ? client.RestOrigin : null;

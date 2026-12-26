@@ -154,6 +154,34 @@ export const CURRENCY_MAP = [
       "Mail COD and attachment payments split by what is being paid for (SB-34 step 3): a user-made DTU is Concord Coin; anything else is Sparks. Its lightweight wallet debit reads the legacy column today.",
     executingRow: "SB-34",
   },
+  {
+    file: "server/lib/concordia-black-market-crime.js",
+    class: CLASS_GAMEPLAY,
+    provenance:
+      "Crime World black-market quotes, priced in Sparks. It names the column only in the list of coin names it refuses; it reads and writes no balance.",
+    executingRow: "CI-14",
+  },
+  {
+    file: "server/lib/concordia-world-market-sparks.js",
+    class: CLASS_GAMEPLAY,
+    provenance:
+      "The world market settled in Sparks through currency.js, behind a flag that is off. It names the column only to refuse it and in a note about the legacy route; it never reads or writes it.",
+    executingRow: "CI-02",
+  },
+  {
+    file: "server/lib/concordia-services-sparks.js",
+    class: CLASS_GAMEPLAY,
+    provenance:
+      "Repairs and gameplay rewards paid in Sparks through currency.js, behind a flag that is off. It names the column only in a comment saying it never writes it.",
+    executingRow: "CI-15",
+  },
+  {
+    file: "server/lib/concordia-dual-wallet-hud.js",
+    class: CLASS_SHARED,
+    provenance:
+      "The wallet display model. It shows Sparks, a record-only Concord Coin line and the retired legacy balance as separate things, from values the caller passes in; it reads and writes no balance itself.",
+    executingRow: "CI-G16",
+  },
 ];
 
 // API fields that carry the legacy column's value today (SB-30 step 3).

@@ -9,7 +9,7 @@ import { ANON_BROWSE_HEADER } from '@/lib/anon-browse-constants';
 import { GuestProvider, GuestAuthProvider } from '@/lib/guest';
 import { GUEST_HEADER } from '@/lib/guest-constants';
 import { PAGE_PATH_HEADER } from '@/lib/page-path';
-import { APP_LINES, appAt, cardFor, pageNameAt } from '@/lib/shell/app-lines';
+import { APP_LINES, SITE_CARD, appAt, cardFor, pageNameAt } from '@/lib/shell/app-lines';
 
 /**
  * Self-hosted fonts via next/font — no render-blocking @import in globals.css.
@@ -109,7 +109,7 @@ const siteMetadata: Metadata = {
       'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
     images: [
       {
-        url: '/og-image.png',
+        url: SITE_CARD,
         width: 1200,
         height: 630,
         alt: 'Concord — Everything you need. Bring your agent.',
@@ -121,7 +121,7 @@ const siteMetadata: Metadata = {
     title: 'Concord — Everything you need. Bring your agent.',
     description:
       'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
-    images: ['/og-image.png'],
+    images: [SITE_CARD],
   },
   robots: {
     index: true,

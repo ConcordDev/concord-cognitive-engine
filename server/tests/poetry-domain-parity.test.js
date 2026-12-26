@@ -103,6 +103,11 @@ describe("poetry.form-rules / form-check", () => {
     assert.equal(r.result.lineCount, 3);
     assert.equal(r.result.lineReports.length, 3);
   });
+  it("form-check passes a correct haiku with silent-e words (walk: line 2 read 8, want 7)", () => {
+    const r = call("form-check", ctxA, { form: "haiku", body: "morning in the shop\nthe blade sings through the oak board\nsawdust on my boots" });
+    assert.deepEqual(r.result.lineReports.map((l) => l.syllables), [5, 7, 5]);
+    assert.equal(r.result.valid, true, JSON.stringify(r.result.violations));
+  });
   it("form-check flags a line-count violation", () => {
     const r = call("form-check", ctxA, { form: "haiku", body: "only one line here" });
     assert.equal(r.result.valid, false);

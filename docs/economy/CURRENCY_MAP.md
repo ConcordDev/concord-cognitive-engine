@@ -63,6 +63,10 @@ pin the writers).
 | `server/lib/skill-marketplace.js` | USER-DTU-SALE → Concord Coin | A skill listing is a user-made DTU sold user-to-user (SB-20) | SB-20 |
 | `server/lib/auctions.js` | SPLIT | User-made DTU → Coin via the ledger; game-made item → Sparks; Meshy/Tripo not tradeable | SB-35 |
 | `server/lib/player-mail.js` | SPLIT | COD/attachment payment: user-made DTU → Coin; otherwise Sparks | SB-34 |
+| `server/lib/concordia-black-market-crime.js` | GAMEPLAY → Sparks | Black-market quotes are Sparks; it names the column only to refuse it | CI-14 |
+| `server/lib/concordia-world-market-sparks.js` | GAMEPLAY → Sparks | The world market settled in Sparks, flag off; it names the column only to refuse it | CI-02 |
+| `server/lib/concordia-services-sparks.js` | GAMEPLAY → Sparks | Repairs and gameplay rewards in Sparks, flag off; the column appears only in a comment | CI-15 |
+| `server/lib/concordia-dual-wallet-hud.js` | SHARED | The wallet display: shows Sparks, Coin and the retired balance separately; reads no balance itself | CI-G16 |
 
 ## API fields and strings that carry the legacy name
 
