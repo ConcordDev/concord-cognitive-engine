@@ -43,11 +43,14 @@ interface ReminderFiredPayload {
   reminder?: { id: string; taskId: string | null; task: string | null; remindAt: string; note: string; kind: string };
 }
 
+interface Missed { id: string; task: string | null; note?: string; remindAt: string; firedAt?: string }
+
 export function ProductivityRemindersPanel({ onChange }: { onChange: () => void }) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [tasks, setTasks] = useState<TaskOption[]>([]);
   const [due, setDue] = useState<Reminder[]>([]);
   const [liveFired, setLiveFired] = useState<LiveFiredReminder[]>([]);
+  const [missed, setMissed] = useState<Missed[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -57,10 +60,12 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const [r, t] = await Promise.all([
+    const [r, t, m] = await Promise.all([
       lensRun('productivity', 'reminder-list', {}),
       lensRun('productivity', 'task-list', {}),
+      lensRun('productivity', 'reminders-missed', {}),
     ]);
+    setMissed((m?.data?.result?.missed as Missed[]) || []);
     if (r.data?.ok === false || t.data?.ok === false) {
       setLoadError(r.data?.error || t.data?.error || 'Could not load reminders or tasks.');
       setLoading(false);
@@ -73,6 +78,12 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const markSeen = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    await lensRun('productivity', 'reminders-seen', { ids });
+    setMissed((prev) => prev.filter((x) => !ids.includes(x.id)));
+  }, []);
 
   // Live delivery: the productivity-reminder-sweep heartbeat pushes this
   // event to `user:<id>` the instant a reminder becomes due. Only fires
@@ -91,6 +102,8 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
         message: `Reminder: ${rem.task || rem.note || 'Untitled reminder'}`,
         duration: 10000,
       });
+      // Shown live, so it isn't "missed".
+      void lensRun('productivity', 'reminders-seen', { ids: [rem.id] });
       void refresh();
       onChange();
     };
@@ -138,6 +151,21 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
   return (
     <div className="space-y-3">
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
+
+      {missed.length > 0 && (
+        <div className="rounded-xl border border-amber-900/50 bg-amber-950/30 p-3 space-y-1" data-testid="reminders-missed">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] uppercase tracking-wide text-amber-400 font-semibold flex items-center gap-1">
+              <BellRing className="w-3 h-3" /> Came due while you were away
+            </p>
+            <button type="button" onClick={() => { void markSeen(missed.map((x) => x.id)); }}
+              className="text-[11px] px-2 py-0.5 rounded bg-amber-900/40 text-amber-200 hover:bg-amber-900/60">Got it</button>
+          </div>
+          {missed.map((d) => (
+            <p key={d.id} className="text-xs text-amber-200">{d.task || d.note || 'Reminder'} · {d.remindAt.replace('T', ' ')}</p>
+          ))}
+        </div>
+      )}
 
       {/* Add reminder */}
       <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
