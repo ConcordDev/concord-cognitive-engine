@@ -48,7 +48,12 @@ const EMPTY: Overview = {
   activeWarrants: 0, warrantsExpiringSoon: 0, reportsPending: 0, arrests: 0, fieldInterviews: 0,
 };
 
-export function LawEnforcementOverviewPanel() {
+/**
+ * An empty board (nothing entered anywhere) opens on one line and the two
+ * ways to start a shift, not eight zero tiles with zero captions under each
+ * (Dec 25 walk, phone width). The tiles come back once anything is logged.
+ */
+export function LawEnforcementOverviewPanel({ onStart }: { onStart?: (mode: 'Console' | 'Cases') => void } = {}) {
   const [stats, setStats] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,6 +103,20 @@ export function LawEnforcementOverviewPanel() {
   }
 
   const s = stats ?? EMPTY;
+  const boardEmpty = !error && stats !== null && Object.values(stats).every((v) => v === 0);
+  if (boardEmpty) {
+    return (
+      <section data-testid="le-empty-board" className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-5">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-sky-300/80">Watch board · nothing logged</p>
+        <h2 className="mt-1 text-lg font-semibold text-white">Start the shift</h2>
+        <p className="mt-1 text-sm text-zinc-300">Take a call in the dispatch console, or open a case to file reports, evidence and warrants against it. Counts show here once anything is logged.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => onStart?.('Console')} className="rounded-lg bg-sky-500/20 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500/30">Take a call</button>
+          <button type="button" onClick={() => onStart?.('Cases')} className="rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5">Open a case</button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-3">
