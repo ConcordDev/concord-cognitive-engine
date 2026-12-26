@@ -225,6 +225,8 @@ const PUBLIC_PATHS = new Set([
   // Paste a ConKay receipt and check its Ed25519 signature. The page calls
   // POST /api/receipts/verify, which is public on the API.
   '/verify',
+  // Public proof page: static verified claims with code basis, no auth.
+  '/proof',
   '/.well-known/concord-receipt-keys.json',
   '/login',
   '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
