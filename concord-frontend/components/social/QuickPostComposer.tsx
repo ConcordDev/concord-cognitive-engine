@@ -34,6 +34,7 @@ import { Avatar } from './commons/Avatar';
 import { useUIStore } from '@/store/ui';
 import { MentionAutocomplete } from './MentionAutocomplete';
 import { invalidatePostSurfaces } from './invalidate-post-surfaces';
+import { compressImageBeforeUpload } from '@/lib/media/shrink-photo';
 
 function failureMessage(err: unknown, data?: { ok?: boolean; error?: string; message?: string } | null): string {
   if (data && data.ok === false) {
@@ -176,9 +177,10 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
       current.push(entry);
       setAttachments([...current]);
       try {
-        const r = await api.post('/api/media/upload-raw', file, {
-          params: { title: file.name.slice(0, 120), filename: file.name, mediaType: kind, privacy: 'private' },
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        const sent = await compressImageBeforeUpload(file);
+        const r = await api.post('/api/media/upload-raw', sent, {
+          params: { title: file.name.slice(0, 120), filename: sent.name, mediaType: kind, privacy: 'private' },
+          headers: { 'Content-Type': sent.type || 'application/octet-stream' },
           inlineError: true,
         });
         const id = (r.data as { mediaDTU?: { id?: string } })?.mediaDTU?.id;
