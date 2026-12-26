@@ -1,0 +1,5 @@
+# Expedition Journal — The Field Journal (Concordia surface)
+Picked Ramaj 2026-12-22 (A over Treasure Map / Ship's Log). Concept: concept-fieldjournal.webp. Pending approval.
+Rooms: Route · Days · Finds · Party · Map. Weatherproof notebook: waxed olive, waterproof cream, graphite, route-red sole action. Route line hero over topo map, completed solid / today highlighted / planned dashed, stamped day markers, elevation profile. Entry stamp only after server save; finds link DTUs, Marketplace selling not open yet (money off); party aggregate by role with search, scalable. Ecosystem: Earth places, Darkroom photos, Marketplace finds, Messages party chat.
+Render nits (do not reproduce): breadcrumb wordmark top bar; invented Mara avatar, place names, weather, distances; "Day 7 of 14 · 48%" math (7/14=50%, define basis); duplicate place labels (High Camp, Three Sisters, Rook Hollow, Fallow Gate) and duplicate Day 3 marker; profile axis mixes total distance with elapsed; "1,240 words?" garbled; metric locale-dependent; counts illustrative, must reconcile from real state.
+Field Journal approved Ramaj 2026-12-22 12:56 ET.
