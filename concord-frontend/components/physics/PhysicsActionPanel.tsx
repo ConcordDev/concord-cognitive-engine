@@ -3,16 +3,16 @@
 /**
  * PhysicsActionPanel — physicist's reference bench.
  * kinematics-1d / projectile / convert-units / constants +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Rocket, Crosshair, Ruler, Atom, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Rocket, Crosshair, Ruler, Atom, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'kin' | 'proj' | 'unit' | 'const' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'kin' | 'proj' | 'unit' | 'const' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface KinResult { solved: { v0?: number; v?: number; a?: number; t?: number; x?: number }; equations: string[]; units?: Record<string, string> }
@@ -57,7 +57,6 @@ export function PhysicsActionPanel() {
   const [unitValue, setUnitValue] = useState('');
   const [unitFrom, setUnitFrom] = useState('m');
   const [unitTo, setUnitTo] = useState('ft');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -66,26 +65,12 @@ export function PhysicsActionPanel() {
   const [unitResult, setUnitResult] = useState<UnitResult | null>(null);
   const [constantsResult, setConstantsResult] = useState<ConstantsResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   async function actKin() {
     setBusy('kin'); setFeedback(null);
@@ -121,34 +106,6 @@ export function PhysicsActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('physics.mintedDtuId', id, { label: `calc ${id.slice(0, 8)}` }); ok(`Calc DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`⚛ Physics bench`, '', kinResult ? `Kinematics → v=${kinResult.solved.v ?? '-'} m/s, x=${kinResult.solved.x ?? '-'} m, t=${kinResult.solved.t ?? '-'} s` : '', projResult ? `Projectile → range ${projResult.range_m} m, apex ${projResult.maxHeight_m} m, ToF ${projResult.timeOfFlight_s} s` : '', unitResult ? `${unitResult.value} ${unitResult.from} = ${unitResult.result} ${unitResult.to}` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!projResult && !kinResult) { err('Solve a scenario first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Mechanics problem`, tags: ['physics', 'mechanics', 'public'], source: 'physics:problem:publish', meta: { visibility: 'public', consent: { allowCitations: true }, kin: kinResult, proj: projResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('physics.publishedDtuId', id, { label: `problem ${id.slice(0, 8)}` }); ok(`Published ${id} · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -165,8 +122,6 @@ export function PhysicsActionPanel() {
     { id: 'unit' as ActionId, label: 'Convert', desc: `${unitKind} units`, icon: Rocket, accent: '#06b6d4', handler: actUnit },
     { id: 'const' as ActionId, label: 'Constants', desc: 'c, G, h, kB...', icon: Atom, accent: '#8b5cf6', handler: actConst },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private calc DTU', icon: Sparkles, accent: '#22c55e', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send results', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? publishedDtuId : 'Public problem', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Scenario', desc: 'Agent: real-world tie', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -214,16 +169,8 @@ export function PhysicsActionPanel() {
             </select>
           </div>
         </div>
-        <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">DM</div>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[11px] text-white" placeholder="recipient" />
-        </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(act => {
