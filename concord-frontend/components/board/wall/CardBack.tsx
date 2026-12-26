@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive, CheckSquare, Copy, FileUp, Link2, MessageSquare, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { ago, avatarColour, bx, canEdit, dueState, initials, tapeOf, type Board, type Card, type Member, type Role } from './wx';
+import { compressImageBeforeUpload } from '@/lib/media/shrink-photo';
 
 export function CardBack({ board, cardId, role, members, me, onClose, onChanged, onToast }: {
   board: Board; cardId: string; role: Role; members: Member[]; me: string;
@@ -49,9 +50,10 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
   // that URL is attached with the existing card-attachment-add macro and
   // kind "file" — no new server macro. The server auto-detects mediaType
   // from mimeType, so none is sent.
-  const uploadFile = async (f: File) => {
+  const uploadFile = async (picked: File) => {
     setUploading(true);
     try {
+      const f = await compressImageBeforeUpload(picked);
       const base64 = btoa(new Uint8Array(await f.arrayBuffer()).reduce((d, byte) => d + String.fromCharCode(byte), ''));
       const res = await api.post('/api/media/upload', {
         authorId: me, title: f.name, description: '', mimeType: f.type || 'application/octet-stream',

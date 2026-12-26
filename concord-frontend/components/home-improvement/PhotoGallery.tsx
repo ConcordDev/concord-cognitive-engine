@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { Camera, Plus, Trash2, Loader2 } from 'lucide-react';
+import { compressImageBeforeUpload } from '@/lib/media/shrink-photo';
 
 interface GalleryEntry {
   id: string;
@@ -38,10 +39,10 @@ export function PhotoGallery() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
 
-  const readFile = (file: File, key: 'beforeImage' | 'afterImage') => {
+  const readFile = async (file: File, key: 'beforeImage' | 'afterImage') => {
     const reader = new FileReader();
     reader.onload = () => setForm((f) => ({ ...f, [key]: String(reader.result || '') }));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(await compressImageBeforeUpload(file));
   };
 
   const add = async () => {
