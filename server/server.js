@@ -67026,10 +67026,12 @@ app.get("/api/admin/inference-costs", requireRole("owner", "admin", "sovereign",
   }
 });
 
-app.get("/api/admin/worker-stats", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
+app.get("/api/admin/worker-stats", requireRole("owner", "admin", "sovereign", "founder"), async (req, res) => {
   try {
+    const { engineCacheStats } = await import("./lib/conkay/engines/run-engine.js");
     res.json({
       ok: true,
+      engineCache: engineCacheStats(),
       macroPool: getPoolStats(),
       heartbeatPool: getHeartbeatPoolStats(),
       generatedAt: new Date().toISOString(),

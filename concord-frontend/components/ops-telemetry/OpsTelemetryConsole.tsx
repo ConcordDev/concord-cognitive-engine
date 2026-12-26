@@ -178,6 +178,7 @@ export type OpsView = 'overview' | 'missions' | 'heartbeats' | 'workers' | 'brai
 export function OpsTelemetryConsole({ view }: { view: OpsView }) {
   const [hbStats, setHbStats] = useState<HeartbeatStatRow[]>([]);
   const [macroPool, setMacroPool] = useState<PoolStats | null>(null);
+  const [engineCache, setEngineCache] = useState<{ memoryHits: number; diskHits: number; joined: number; misses: number; entries: number; bytes: number; running: number } | null>(null);
   const [hbPool, setHbPool] = useState<PoolStats | null>(null);
   const [brains, setBrains] = useState<BrainRow[]>([]);
   const [brainActivity, setBrainActivity] = useState<Array<{ brain: string; role: string; model: string; enabled: boolean; requests: number; errors: number; dtusGenerated: number; avgMs: number; idleSeconds: number | null }>>([]);
@@ -247,7 +248,7 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
         fetch('/api/admin/brain-activity', { credentials: 'include' }).then(r => r.json()).catch(() => null),
       ]);
       if (hb?.ok) setHbStats(hb.modules || []);
-      if (wp?.ok) { setMacroPool(wp.macroPool || null); setHbPool(wp.heartbeatPool || null); }
+      if (wp?.ok) { setMacroPool(wp.macroPool || null); setHbPool(wp.heartbeatPool || null); setEngineCache(wp.engineCache || null); }
       if (be?.ok) setBrains(be.brains || []);
       if (ba?.ok) setBrainActivity(ba.brains || []);
       if (ws?.ok) { setShards(ws.shards || []); setSharded(!!ws.sharded); }
@@ -1253,6 +1254,22 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
           <div className="grid gap-3 lg:grid-cols-2">
             <PoolCard title="Macro worker pool" icon={Cpu} stats={macroPool} />
             <PoolCard title="Heartbeat worker pool" icon={Cpu} stats={hbPool} />
+            {engineCache && (
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3 lg:col-span-2" data-testid="engine-cache">
+                <h2 className="mb-2 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-cyan-300">
+                  <Cpu className="h-4 w-4" /> ConKay engine runs saved
+                  <span className="text-[10px] font-normal text-slate-400">since this server started</span>
+                </h2>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <Metric label="From memory" value={engineCache.memoryHits.toLocaleString()} />
+                  <Metric label="From disk" value={engineCache.diskHits.toLocaleString()} />
+                  <Metric label="Joined a run" value={engineCache.joined.toLocaleString()} />
+                  <Metric label="Had to run" value={engineCache.misses.toLocaleString()} />
+                  <Metric label="Remembered" value={`${engineCache.entries.toLocaleString()} (${(engineCache.bytes / 1048576).toFixed(1)} MB)`} />
+                  <Metric label="Running now" value={engineCache.running.toLocaleString()} />
+                </div>
+              </div>
+            )}
           </div>
           )}
 

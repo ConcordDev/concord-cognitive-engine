@@ -15,7 +15,10 @@
  *     `engine_not_converged` and carries its residuals.
  *   - Results are cached by kernel-script hash + canonical request, so
  *     the same request against the same kernel bytes is the same run;
- *     changing the kernel script is a new run.
+ *     changing the kernel script is a new run. The cache is bounded and
+ *     survives a restart (solve-cache.js).
+ *   - The same solve asked for while it is already running joins that run
+ *     and gets its answer, marked `joined: true`.
  *   - Provenance on every result: engine id + pinned version + kernel hash.
  *   - Resource caps are enforced on the child: wall-time timeout, thread
  *     caps via env, and a bounded scratch directory.
@@ -28,11 +31,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEngine } from "./manifest.js";
 import { resolveRpcEndpoint, runRemoteEngine } from "./rpc.js";
+import { createSolveCache } from "./solve-cache.js";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_STDOUT_BYTES = 8 * 1024 * 1024;
 
-const cache = new Map();
+const cache = createSolveCache();
+const inflight = new Map(); // runs under way right now, so the same solve asked twice runs once
 const kernelHashCache = new Map();
 
 function sha256(text) {
@@ -240,15 +245,35 @@ export async function runEngine(engineId, op, request, opts = {}) {
   }
   const hash = kernelHash(entry);
   const key = `${entry.id}@${entry.version}:${hash ?? "nokernel"}:${sha256(canonicalRequest({ op, request }))}`;
-  if (!opts.fresh && cache.has(key)) {
-    return { ...cache.get(key), cached: true };
-  }
   const env = opts.env ?? process.env;
+  const binary = resolveEngineBinary(entry, env);
   // Not installed here, but another machine is set up to run it (engines/rpc.js).
-  const remote = !resolveEngineBinary(entry, env) && resolveRpcEndpoint(engineId, env);
-  const result = remote ? await runRemoteEngine(engineId, op, request, opts) : await runProcessKernel(entry, op, request, opts);
-  if (result.status === "PASS") cache.set(key, result);
-  return result;
+  const endpoint = binary ? null : resolveRpcEndpoint(engineId, env);
+  const run = async () => {
+    const result = endpoint ? await runRemoteEngine(engineId, op, request, opts) : await runProcessKernel(entry, op, request, opts);
+    await cache.set(key, result);
+    return result;
+  };
+  if (opts.fresh) return run();
+
+  // Joined only by a caller who would have run it the same way: same place, same time limits.
+  const flight = `${key}|${binary ?? endpoint ?? "absent"}|${opts.timeoutMs ?? ""}|${opts.queueTimeoutMs ?? ""}`;
+  const running = inflight.get(flight);
+  if (running) {
+    cache.noteJoined();
+    return { ...structuredClone(await running), joined: true };
+  }
+  const job = (async () => {
+    const known = await cache.get(key);
+    return known ? { ...known, cached: true } : run();
+  })().finally(() => inflight.delete(flight));
+  inflight.set(flight, job);
+  return structuredClone(await job);
+}
+
+/** Hits, misses and size of the engine-run cache, for the operator's page. */
+export function engineCacheStats() {
+  return { ...cache.stats(), running: inflight.size };
 }
 
 /** Health: run the manifest's healthOp through the same contract. */
