@@ -747,6 +747,7 @@ export default function registerNewsActions(registerLensActionOuter) {
     if (status === "unavailable") {
       result.lastOkAt = g?.lastOkAt || gp.lastOkAt || null;
       result.reason = g?.reason || "warming"; // nothing cached yet: the warm tick is still filling it
+      if (g?.retryAt) result.retryAt = g.retryAt;
       result.degraded = true;
       result.degradedReason = result.reason;
     } else if (g?.degradedReason) {

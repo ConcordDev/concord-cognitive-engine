@@ -52,7 +52,7 @@ export interface Arc { a: string; b: string; count: number }
 export interface Bucket { at: string; count: number; placed: number }
 export interface Situation {
   window: { hours: number; from: string; to: string };
-  feed: { status: 'fresh' | 'stale' | 'unavailable'; reasons: string[]; fetchedAt: string | null; categories: Record<string, { status: string; reason: string | null }>; sources: { id: string; name: string; status: string }[] };
+  feed: { status: 'fresh' | 'stale' | 'unavailable'; reasons: string[]; retryAt?: string | null; fetchedAt: string | null; categories: Record<string, { status: string; reason: string | null; retryAt?: string }>; sources: { id: string; name: string; status: string }[] };
   stories: Story[];
   regions: Region[];
   arcs: Arc[];
@@ -80,6 +80,20 @@ export function utcClock(d = new Date()): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
 }
 
+/** The member's own clock time ("3:14 PM" or "15:14", by their locale). */
+export function localClock(d: Date | string | number = new Date()): string {
+  const t = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(t.getTime())) return '';
+  return t.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** A story's time in the member's own zone, e.g. "Dec 26, 3:14 PM". */
+export function localStamp(iso: string): string {
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return '';
+  return t.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 /** Heat level 0..5 for a count, on a log scale against the busiest region. */
 export function heatOf(count: number, max: number): number {
   if (!count || !max) return 0;
@@ -100,4 +114,16 @@ export function basisLine(s: Story, placeName: (k: string) => string): string {
 export const FEED_REASON: Record<string, string> = {
   warming: 'The feed is warming up; the first pull is still on its way.',
   upstream_backoff: 'The news sources are rate-limiting us; showing what was last pulled.',
+  budget_exhausted: 'News is paused: we used up our news source\'s request limit.',
 };
+
+/** The feed line when nothing live came back, with when it resets if known. */
+export function unavailableLine(reasons: string[], retryAt?: string | null): string {
+  const first = reasons[0];
+  const why = FEED_REASON[first] || (reasons.length ? 'the news sources cannot be reached from this server.' : 'no source answered.');
+  if (first === 'budget_exhausted') {
+    const when = retryAt ? localClock(retryAt) : '';
+    return `${why}${when ? ` It resets at ${when}.` : ''} Showing the library.`;
+  }
+  return `Live feed unreachable — ${why} Showing the library.`;
+}

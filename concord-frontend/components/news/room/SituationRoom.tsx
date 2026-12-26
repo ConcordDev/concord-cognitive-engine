@@ -15,7 +15,7 @@ import { RefreshCw, PanelRightOpen, Map as MapIcon, ListTree } from 'lucide-reac
 import { cn } from '@/lib/utils';
 import LensAgentFab from '@/components/lens/LensAgentFab';
 import { roomFontVars } from './roomFonts';
-import { CATEGORIES, DEFAULT_CATEGORIES, FEED_REASON, fetchSituation, since, utcClock, type Arc, type Category, type Region, type Situation, type Story } from './roomApi';
+import { CATEGORIES, DEFAULT_CATEGORIES, fetchSituation, localClock, since, unavailableLine, utcClock, type Arc, type Category, type Region, type Situation, type Story } from './roomApi';
 import { WorldMap, placeName } from './WorldMap';
 import { Timeline } from './Timeline';
 import { Dossier } from './Dossier';
@@ -79,7 +79,7 @@ export function SituationRoom() {
   const [lib, setLib] = useState<Record<string, string>>({});
   const [desk, setDesk] = useState<DeskTab | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [clock, setClock] = useState(() => utcClock());
+  const [clock, setClock] = useState(() => ({ local: localClock(), utc: utcClock() }));
   const [mobile, setMobile] = useState<'map' | 'dossier'>('map');
   const narrow = useNarrow();
 
@@ -94,7 +94,7 @@ export function SituationRoom() {
   }, [hours, cats]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const t = setInterval(() => { void load(); }, REFRESH_MS); return () => clearInterval(t); }, [load]);
-  useEffect(() => { const t = setInterval(() => setClock(utcClock()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setClock({ local: localClock(), utc: utcClock() }), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3000); return () => clearTimeout(t); }, [toast]);
 
   // The stories inside the timeline span drive the map and the dossier.
@@ -131,14 +131,14 @@ export function SituationRoom() {
   const feedLine = !feed ? 'Connecting…'
     : feed.status === 'fresh' ? `Live · pulled ${since(feed.fetchedAt)} ago`
     : feed.status === 'stale' ? `Delayed · last pull ${since(feed.fetchedAt)} ago`
-    : `Live feed unreachable — ${FEED_REASON[feed.reasons[0]] || (feed.reasons.length ? 'the news sources cannot be reached from this server.' : 'no source answered.')} Showing the library.`;
+    : unavailableLine(feed.reasons, feed.retryAt);
 
   return (
     <div className={cn('sr flex min-h-[calc(100dvh-4rem)] flex-col', roomFontVars)} data-testid="sr-app" data-lens="news">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b sr-rule px-4 py-3 sm:px-6">
         <div className="flex items-baseline gap-3">
           <h1 className="sr-display text-[26px] font-bold uppercase leading-none tracking-[0.06em]">Situation Room</h1>
-          <span className="sr-mono text-[13px] sr-text-2" aria-label="Coordinated universal time">{clock}</span>
+          <span className="sr-mono text-[13px] sr-text-2" title={clock.utc} aria-label={`Your time ${clock.local}, ${clock.utc}`} data-testid="sr-clock">{clock.local}</span>
         </div>
         {/* FIX-news-001: the shell header badges this lens "Live" from
             its static manifest tier even while the feed is degraded.
