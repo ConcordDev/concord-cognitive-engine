@@ -199,7 +199,7 @@ function SymbolicPanel() {
     const r = await runMath('symbolicCompute', input);
     if (r.ok) {
       setRes(r.result);
-      const ans = r.result?.output ?? r.result?.derivative ?? r.result?.antiderivative ?? r.result?.definite;
+      const ans = r.result?.output ?? r.result?.derivative ?? r.result?.antiderivative ?? r.result?.definite ?? (r.result?.diverges ? 'diverges' : undefined);
       recordHistory({ kind: `symbolic:${op}`, input: expr, answer: ans != null ? String(ans) : null });
     } else {
       // Errored runs belong in History too (F4) — a failed integral was
@@ -260,6 +260,12 @@ function SymbolicPanel() {
             <>
               {res.antiderivative && (
                 <div className="font-mono text-base text-indigo-200">∫ = {res.antiderivative}</div>
+              )}
+              {res.diverges === true && (
+                <div className="font-mono text-lg text-amber-300">
+                  definite: diverges
+                  <span className="block text-xs text-zinc-300">{res.note}</span>
+                </div>
               )}
               {res.definite != null && (
                 <div className="font-mono text-lg text-emerald-300">

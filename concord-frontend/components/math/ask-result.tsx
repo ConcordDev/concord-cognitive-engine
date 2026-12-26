@@ -206,6 +206,15 @@ function formatConvert(result: Record<string, unknown>): AskResultView {
 }
 
 function formatDefinite(result: Record<string, unknown>): AskResultView {
+  if (result.diverges === true) {
+    // The server found a point where the integrand blows up too fast to
+    // integrate (1/x on [-1, 1]); there is no value to show.
+    const at = scalarText(result.singularityAt);
+    const pv = scalarText(result.principalValue);
+    const parts = [at != null ? `blows up at x = ${at}` : 'blows up inside the bounds'];
+    if (pv != null) parts.push(`Cauchy principal value ${pv}`);
+    return { primary: 'Diverges', detail: parts.join(' · ') };
+  }
   const value = scalarText(result.answer);
   const primary = value ?? prettyPayload(result);
   let detail: string | undefined;

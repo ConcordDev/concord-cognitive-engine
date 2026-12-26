@@ -198,6 +198,14 @@ describe('SymbolicWorkbench Ask result card', () => {
     expect(integral).toHaveTextContent('bounds [0, 5]');
     expect(integral).toHaveTextContent('closed form');
 
+    mockQuery({
+      kind: 'definite-integral', answer: 'diverges', diverges: true, singularityAt: 0,
+      principalValue: 0, closedForm: true, expression: '1/x', bounds: [-1, 1],
+    });
+    const divergent = await ask('integral of 1/x from -1 to 1', 'Diverges');
+    expect(divergent).toHaveTextContent('blows up at x = 0');
+    expect(divergent).toHaveTextContent('Cauchy principal value 0');
+
     mockQuery({ kind: 'antiderivative', answer: 'x ^ 3 / 3 + C', closedForm: true });
     expect(await ask('integral of x^2', 'x ^ 3 / 3 + C')).toHaveTextContent('x ^ 3 / 3 + C');
 
