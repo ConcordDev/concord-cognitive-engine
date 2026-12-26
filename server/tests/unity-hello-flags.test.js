@@ -180,6 +180,18 @@ const EXPECTED_FLAGS = {
   "cf.content.activityDensity": false, // CP-10
   "cf.content.wildernessPois": false, // CP-W26
   "cf.hud.bossPresenter": false, // SY-C31
+  "cf.combat.hollowWarden": false, // SY-C32
+  "cf.play.dungeonHold": false, // AD-A29
+  "cf.play.hordeExtraction": false, // AD-A30
+  "cf.world.packHorse": false, // SY-W33
+  "cf.world.hitchedWagon": false, // SY-W34
+  "cf.creative.throwables": false, // SY-04
+  "cf.content.tunyaSettlements": false, // CP-W14
+  "cf.content.crimeSettlements": false, // CP-W15
+  "cf.content.gridSettlements": false, // CP-W16
+  "cf.play.bestiaryCrimeGrid": false, // SY-C28
+  "cf.play.bestiaryDawnFrontier": false, // SY-C29
+  "cf.assets.primReplacement": false, // AR-14
 };
 
 const stubDeps = {

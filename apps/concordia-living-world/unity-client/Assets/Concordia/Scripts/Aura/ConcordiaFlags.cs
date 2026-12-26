@@ -515,6 +515,42 @@ namespace Concordia.Aura
         /// <summary>cf.hud.bossPresenter — SY-C31 Boss presenter + bar. Default OFF.</summary>
         public const string HudBossPresenter = "cf.hud.bossPresenter";
 
+        /// <summary>cf.combat.hollowWarden — SY-C32 The Hollow Warden. Default OFF.</summary>
+        public const string CombatHollowWarden = "cf.combat.hollowWarden";
+
+        /// <summary>cf.play.dungeonHold — AD-A29 Dungeon hold flow. Default OFF.</summary>
+        public const string PlayDungeonHold = "cf.play.dungeonHold";
+
+        /// <summary>cf.play.hordeExtraction — AD-A30 Horde / extraction runs. Default OFF.</summary>
+        public const string PlayHordeExtraction = "cf.play.hordeExtraction";
+
+        /// <summary>cf.world.packHorse — SY-W33 Pack horse (lead). Default OFF.</summary>
+        public const string WorldPackHorse = "cf.world.packHorse";
+
+        /// <summary>cf.world.hitchedWagon — SY-W34 Hitched wagon. Default OFF.</summary>
+        public const string WorldHitchedWagon = "cf.world.hitchedWagon";
+
+        /// <summary>cf.creative.throwables — SY-04 Explosives/throwables (Creative). Default OFF.</summary>
+        public const string CreativeThrowables = "cf.creative.throwables";
+
+        /// <summary>cf.content.tunyaSettlements — CP-W14 Tunya: 12. Default OFF.</summary>
+        public const string ContentTunyaSettlements = "cf.content.tunyaSettlements";
+
+        /// <summary>cf.content.crimeSettlements — CP-W15 Crime World: 7. Default OFF.</summary>
+        public const string ContentCrimeSettlements = "cf.content.crimeSettlements";
+
+        /// <summary>cf.content.gridSettlements — CP-W16 The Grid: 7. Default OFF.</summary>
+        public const string ContentGridSettlements = "cf.content.gridSettlements";
+
+        /// <summary>cf.play.bestiaryCrimeGrid — SY-C28 Crime + Grid bestiary. Default OFF.</summary>
+        public const string PlayBestiaryCrimeGrid = "cf.play.bestiaryCrimeGrid";
+
+        /// <summary>cf.play.bestiaryDawnFrontier — SY-C29 Dawn + Frontier bestiary. Default OFF.</summary>
+        public const string PlayBestiaryDawnFrontier = "cf.play.bestiaryDawnFrontier";
+
+        /// <summary>cf.assets.primReplacement — AR-14 Replace continent prim Presents (S6). Default OFF.</summary>
+        public const string AssetsPrimReplacement = "cf.assets.primReplacement";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -680,6 +716,18 @@ namespace Concordia.Aura
             { ContentActivityDensity, false },
             { ContentWildernessPois, false },
             { HudBossPresenter, false },
+            { CombatHollowWarden, false },
+            { PlayDungeonHold, false },
+            { PlayHordeExtraction, false },
+            { WorldPackHorse, false },
+            { WorldHitchedWagon, false },
+            { CreativeThrowables, false },
+            { ContentTunyaSettlements, false },
+            { ContentCrimeSettlements, false },
+            { ContentGridSettlements, false },
+            { PlayBestiaryCrimeGrid, false },
+            { PlayBestiaryDawnFrontier, false },
+            { AssetsPrimReplacement, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

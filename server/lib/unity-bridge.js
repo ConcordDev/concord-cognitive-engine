@@ -214,6 +214,18 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.content.activityDensity': false, // CP-10 Activity density compiler
   'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
   'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
+  'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
+  'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
+  'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
+  'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
+  'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
+  'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
+  'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
+  'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
+  'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
+  'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
+  'cf.play.bestiaryDawnFrontier': false, // SY-C29 Dawn + Frontier bestiary
+  'cf.assets.primReplacement': false, // AR-14 Replace continent prim Presents (S6)
 });
 
 const FLAG_ENV = Object.freeze({
@@ -380,6 +392,18 @@ const FLAG_ENV = Object.freeze({
   'cf.content.activityDensity': 'CONCORDIA_FF_CONTENT_ACTIVITY_DENSITY',
   'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
   'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
+  'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
+  'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
+  'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
+  'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
+  'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
+  'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
+  'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
+  'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
+  'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
+  'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
+  'cf.play.bestiaryDawnFrontier': 'CONCORDIA_FF_PLAY_BESTIARY_DAWN_FRONTIER',
+  'cf.assets.primReplacement': 'CONCORDIA_FF_ASSETS_PRIM_REPLACEMENT',
 });
 
 /**
