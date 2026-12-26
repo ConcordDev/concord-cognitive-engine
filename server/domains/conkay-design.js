@@ -78,6 +78,9 @@ import {
 import {
   setBuildSharing, familySettings, listSharedBuilds, copyBuildVersion, familyTree, sharedDesignView,
 } from "../lib/conkay/build/family-tree.js";
+import {
+  prepareIdea, startIdeaLine, getIdeaLine, listIdeaLines, printChoices, pressIdeaStep, undoIdeaStep,
+} from "../lib/handoff/idea-line.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -1045,4 +1048,32 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
   // Read-only shared view (sanitized allowlist, view-only included): no
   // ask-first — reading a design someone shared publishes/contacts nothing.
   family("family-shared-view", (db, me, p) => sharedDesignView(db, { userId: me, buildId: p.buildId }));
+
+  // ── One idea, whole business (wild sweep F3) ─────────────────────────────
+  // One action set for the button and for Kay. Starting a line, pressing
+  // any step, printing and undoing are ask-first for an agent
+  // (lib/ask-first.js): Kay prepares the
+  // exact press, the person takes it. A failed design stops the line;
+  // nothing is sent or published; there is no selling step. Ownership is
+  // checked server-side in lib/handoff/idea-line.js — someone else's line
+  // reads as not found.
+  const idea = (name, fn) => registerLensAction("conkay_design", name, async (ctx, _a, params) => {
+    const me = signedIn(ctx);
+    if (!me) return { ok: false, error: "auth_required", message: "Sign in to carry an idea through." };
+    if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for idea lines." };
+    const r = await fn(ctx.db, me, params || {}, ctx);
+    return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []), ...(r.line ? { line: r.line } : {}) } };
+  });
+  idea("idea-prepare", (_db, _me, p) => prepareIdea({ idea: p.idea }));
+  idea("idea-start", (db, me, p, ctx) => startIdeaLine(db, { userId: me, idea: p.idea, idempotencyKey: p.idempotencyKey || null, ctx }));
+  idea("idea-get", (db, me, p) => getIdeaLine(db, { userId: me, lineId: p.lineId }));
+  idea("idea-list", (db, me, p) => listIdeaLines(db, { userId: me, limit: p.limit }));
+  idea("idea-print-choices", (db, me, p, ctx) => printChoices(db, { userId: me, lineId: p.lineId, ctx }));
+  // Generic press is ask-first for an agent and refuses print outright;
+  // download/music/launch/design-retry ride it, print is idea-print only.
+  idea("idea-press", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: p.step, input: p.input || {}, ctx, generic: true }));
+  // The print press as its own action, so ask-first can name it exactly:
+  // an agent prepares it, only the person presses it.
+  idea("idea-print", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: "print", input: p.input || {}, ctx }));
+  idea("idea-undo", (db, me, p, ctx) => undoIdeaStep(db, { userId: me, lineId: p.lineId, ctx }));
 }

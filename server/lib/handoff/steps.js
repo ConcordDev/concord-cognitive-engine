@@ -389,10 +389,56 @@ export const STEPS = [
     run: async (c, _i, { call }) => { const { task } = await call("bounties", "board-send-to-projects", { id: c.id }); return { made: `projects.task:${task.id}`, said: `${task.ref} is in ${task.project}.` }; },
     undo: async ({ on }, { call }) => { await call("bounties", "board-send-to-projects", { id: on.split(":")[1], remove: true }); return "The task is gone."; },
   },
+  {
+    // One idea, whole business (wild sweep F3): a checked design can have its
+    // launch drafted on the Marketing board from its own thread. Draft only —
+    // nothing is sent and nothing is published. A design that has not passed
+    // the checks we ran does not get launch words.
+    id: "launch-draft", from: "conkay.design", app: "marketing", makes: "Campaign", label: "Draft the launch",
+    offer: () => false, // there when asked for; never the suggestion over the work itself
+    fits: (t) => t.here.kind === "conkay.design" && !get(t, "marketing.campaign"),
+    stop: (b) => {
+      const questions = (b.plan?.questions || []).filter((q) => q.blocking);
+      if (questions.length) {
+        return `ConKay needs an answer before it can check this design: ${questions.map((q) => q.text || q.question).filter(Boolean).join(" ")} Answer in ConKay first.`;
+      }
+      return b.report?.verdict === "passes_checked" ? null
+        : "This design has not passed the checks we ran, so it doesn't get launch words yet. Finish it in ConKay first.";
+    },
+    does: (b) => [
+      { app: "marketing", text: `Drafts launch words for ${b.plan?.ir?.design?.name || "this design"} on your board` },
+      { app: "marketing", text: "Nothing is sent and nothing is published" },
+    ],
+    run: async (b, _i, { call }) => {
+      const name = b.plan?.ir?.design?.name || "This design";
+      const { campaign } = await call("marketing", "board-campaign-create", {
+        name: `${name} launch`.slice(0, 120), goal: `Tell people about ${name}`.slice(0, 300),
+        source: { product: "conkay", kind: "design", id: b.id } });
+      try {
+        await call("marketing", "board-piece-save", { campaignId: campaign.id, channel: "other",
+          title: `Meet ${name}`.slice(0, 160), origin: "generated_draft",
+          body: `Meet ${name}. It was designed and checked in ConKay. More soon.` });
+      } catch (e) {
+        // No orphan campaign with no undo record: take back the campaign
+        // this run just created, then surface the original failure. If
+        // even the cleanup fails, name the kept campaign in the refusal.
+        try {
+          await call("marketing", "board-campaign-delete", { campaignId: campaign.id });
+        } catch {
+          const refusal = e?.refusal || { error: "refused", message: e.message };
+          throw stop(refusal.error || "refused",
+            `${refusal.message} The empty launch campaign ${campaign.id} is kept on your Marketing board — delete it there or add words to it.`);
+        }
+        throw e;
+      }
+      return { made: `marketing.campaign:${campaign.id}`, said: "Launch words are drafted. Nothing has been sent or published." };
+    },
+    undo: async ({ made }, { call }) => { await call("marketing", "board-campaign-delete", { campaignId: made.split(":")[1] }); return "The launch draft is gone. Nothing was ever sent."; },
+  },
 ];
 
 /** Where a step of our own takes a record into an app, in place of the general way in. */
-export const OWN_WAY = { "conkay.design": { trades: "quote-design" }, "trades.job": { calendar: "book-job" }, "trades.invoice": { accounting: "keep-books" }, "realestate.viewing": { calendar: "viewing-calendar" }, "bounties.commission": { calendar: "commission-calendar", projects: "commission-task" } };
+export const OWN_WAY = { "conkay.design": { trades: "quote-design", marketing: "launch-draft" }, "trades.job": { calendar: "book-job" }, "trades.invoice": { accounting: "keep-books" }, "realestate.viewing": { calendar: "viewing-calendar" }, "bounties.commission": { calendar: "commission-calendar", projects: "commission-task" } };
 
 const ALL = [...STEPS, ...TAKERS];
 export const STEP_IDS = ALL.map((s) => s.id);
