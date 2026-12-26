@@ -209,6 +209,16 @@ public static string Offer(WorldBook.Quest q, WorldId world)
                         if (before != null && o < before.Length && before[o]) continue;
                         ConcordClient.Live?.RecordQuestProgress(
                             WorldBook.Folder(a.world), a.quest.id, objs[o]?.type, objs[o]?.target);
+                        // Pass 3 reachability: same objective transition
+                        // also reports through quest-sync authority,
+                        // master-flag gated; advanced ack fires the
+                        // autosave trigger inside ReportQuest. Legacy
+                        // RecordQuestProgress above is unchanged.
+                        if (Aura.ConcordiaSystemClient.MasterOn)
+                            _ = Aura.ConcordiaSystemConsumers.ReportQuest(
+                                a.quest.id, objs[o]?.type ?? "",
+                                objs[o]?.target ?? "",
+                                Guid.NewGuid().ToString("N"));
                     }
                 }
                 if (a.AllDoableDone() && a.NoBlocked())
@@ -373,6 +383,53 @@ public static string Offer(WorldBook.Quest q, WorldId world)
                 if (blocked > 0) s += "  ·  " + blocked + " step(s) not in Unity";
                 if (need > 0 && have < need) s += "  ·  " + NextHint();
                 return s;
+            }
+
+            /// <summary>Pass 4: journal-entry shape the server
+            /// quest-tracker actually consumes (objectives[] with
+            /// current/required/done + objectivesKnown). A questId-only
+            /// entry returns no-objectives-recorded server-side.
+            /// Pass 5 label: progress source here is boolean done[]
+            /// over HashSet membership (Talked/Places/Kills/Held) —
+            /// no numeric per-objective progress exists in this
+            /// client, so partial counts not carried: current is
+            /// binary done/current (required when done, else 0),
+            /// never an invented partial count. Carrying real
+            /// partial counts needs a counted progress source
+            /// (substrate remainder, named in Pass 5 handoff).</summary>
+            public string TrackerEntryJson()
+            {
+                SyncFromWorld();
+                var objs = quest?.objectives;
+                var sb = new System.Text.StringBuilder();
+                sb.Append("{\"questId\":\"")
+                  .Append(Aura.ConcordiaSystemClient.Escape(quest?.id ?? ""))
+                  .Append("\",\"objectivesKnown\":")
+                  .Append(objs != null ? "true" : "false")
+                  .Append(",\"objectives\":[");
+                if (objs != null)
+                    for (int i = 0; i < objs.Length; i++)
+                    {
+                        var o = objs[i];
+                        if (o == null) continue;
+                        if (sb[sb.Length - 1] != '[') sb.Append(',');
+                        int required = Mathf.Max(1, o.required_count);
+                        bool isDone = done != null && i < done.Length && done[i];
+                        sb.Append("{\"id\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.id ?? ""))
+                          .Append("\",\"type\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.type ?? ""))
+                          .Append("\",\"target\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.target ?? ""))
+                          .Append("\",\"description\":\"")
+                          .Append(Aura.ConcordiaSystemClient.Escape(o.description ?? ""))
+                          .Append("\",\"current\":").Append(isDone ? required : 0)
+                          .Append(",\"required\":").Append(required)
+                          .Append(",\"done\":").Append(isDone ? "true" : "false")
+                          .Append('}');
+                    }
+                sb.Append("]}");
+                return sb.ToString();
             }
         }
     }

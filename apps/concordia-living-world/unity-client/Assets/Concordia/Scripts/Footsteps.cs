@@ -1,4 +1,5 @@
 using UnityEngine;
+using Concordia.Aura;
 
 namespace Concordia
 {
@@ -46,7 +47,22 @@ namespace Concordia
             if (_accum < 1f) return;
             _accum = 0;
             var clip = _clips[Random.Range(0, _clips.Length)];
-            if (clip) _src.PlayOneShot(clip, 0.4f);
+            if (!clip) return;
+            // AU-P03: surface plan behind cf.audio.footsteps (default
+            // OFF = legacy volume/pitch exactly). Surface detection is
+            // editor cross-lane, so "unknown" (generic set) until then.
+            if (ConcordiaFlags.On(ConcordiaFlags.AudioFootsteps))
+            {
+                float volume = FootstepSurface.Plan(spd, false,
+                    ConcordiaSettings.ReducedMotion, 1f);
+                if (volume <= 0f) return;
+                _src.pitch = FootstepSurface.PitchFor("unknown");
+                _src.PlayOneShot(clip, volume);
+            }
+            else
+            {
+                _src.PlayOneShot(clip, 0.4f);
+            }
         }
     }
 }
