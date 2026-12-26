@@ -8,6 +8,9 @@ import { registerServerCleanExit } from "./lib/server-clean-exit.js";
 
 const TOKEN = "a-worker-token-that-is-long-enough";
 Object.assign(process.env, { CONCORD_NO_LISTEN: "true", CONCORD_HEARTBEAT_MODE: "remote", CONCORD_HEARTBEAT_WORKER_TOKEN: TOKEN, CONCORD_HEARTBEAT_APPLY_MAX_RSS_MB: "100000" });
+// Some CI jobs turn the heartbeat off altogether; that answer comes first and
+// would hide the one this file is about.
+delete process.env.CONCORD_DISABLE_HEARTBEAT;
 const { __TEST__ } = await import("../server.js");
 registerServerCleanExit(() => __TEST__);
 const { STATE, db, app } = __TEST__;

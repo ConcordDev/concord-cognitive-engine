@@ -540,7 +540,7 @@ export function FleetPanel() {
                               <TypeIcon className="w-5 h-5" />
                             </div>
                             <div>
-                              <h3 className="font-bold text-white group-hover:text-neon-cyan transition-colors"><button type="button" className="text-left">{agent.name}</button></h3>
+                              <h3 className="font-bold text-white group-hover:text-neon-cyan transition-colors"><button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); setSelectedAgent(agent); setDetailTab('overview'); }}>{agent.name}</button></h3>
                               <span className="text-[10px] text-gray-400 uppercase tracking-wider">{agent.type}</span>
                             </div>
                           </div>
