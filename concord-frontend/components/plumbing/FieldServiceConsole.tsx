@@ -634,19 +634,37 @@ export function FieldServiceConsole() {
     [plans],
   );
 
+  const quietShop = ops != null && techs.length === 0
+    && Object.values(ops).every((v) => !v);
+
   return (
     <div className="space-y-4">
-      {/* ops summary strip */}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Stat label="Jobs Today" value={ops?.jobsToday ?? 0} />
-        <Stat label="Open Jobs" value={ops?.openJobs ?? 0} />
-        <Stat label="Unassigned" value={ops?.unassigned ?? 0} tone={ops && ops.unassigned > 0 ? 'warn' : undefined} />
-        <Stat label="Outstanding AR" value={`$${(ops?.outstandingAR ?? 0).toLocaleString()}`} />
-        <Stat label="Collected" value={`$${(ops?.collected ?? 0).toLocaleString()}`} />
-        <Stat label="Active Plans" value={ops?.activePlans ?? 0} />
-        <Stat label="Recurring Rev" value={`$${(ops?.recurringRevenue ?? 0).toLocaleString()}`} />
-        <Stat label="Low Stock" value={ops?.lowStockParts ?? 0} tone={ops && ops.lowStockParts > 0 ? 'bad' : undefined} />
-      </div>
+      {/* ops summary strip. An empty shop gets the dispatcher's first step
+          instead of eight zero counters. */}
+      {quietShop ? (
+        <section data-testid="plumbing-clear-board" className="rounded-lg border border-blue-500/30 bg-blue-500/5 px-4 py-3">
+          <h3 className="text-sm font-semibold text-white">Nothing on the board yet</h3>
+          <p className="mt-0.5 text-xs text-zinc-400">Book the first call. Techs, invoices and plans can come after.</p>
+          <button
+            type="button"
+            className={`${btnCls} mt-2 min-h-10`}
+            onClick={() => { setSection('dispatch'); requestAnimationFrame(() => document.getElementById('plumbing-job-title')?.focus()); }}
+          >
+            <Calendar className="h-3.5 w-3.5" /> Book a call
+          </button>
+        </section>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Stat label="Jobs Today" value={ops?.jobsToday ?? 0} />
+          <Stat label="Open Jobs" value={ops?.openJobs ?? 0} />
+          <Stat label="Unassigned" value={ops?.unassigned ?? 0} tone={ops && ops.unassigned > 0 ? 'warn' : undefined} />
+          <Stat label="Outstanding AR" value={`$${(ops?.outstandingAR ?? 0).toLocaleString()}`} />
+          <Stat label="Collected" value={`$${(ops?.collected ?? 0).toLocaleString()}`} />
+          <Stat label="Active Plans" value={ops?.activePlans ?? 0} />
+          <Stat label="Recurring Rev" value={`$${(ops?.recurringRevenue ?? 0).toLocaleString()}`} />
+          <Stat label="Low Stock" value={ops?.lowStockParts ?? 0} tone={ops && ops.lowStockParts > 0 ? 'bad' : undefined} />
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <nav className="flex flex-wrap gap-1.5">
@@ -716,7 +734,7 @@ export function FieldServiceConsole() {
             <div className={cardCls}>
               <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-white"><Calendar className="h-3.5 w-3.5 text-blue-400" /> Schedule a Job</h4>
               <div className="grid grid-cols-2 gap-2">
-                <input className={`${inputCls} col-span-2`} placeholder="Job title" value={jobTitle} onChange={(e) => { setJobTitle(e.target.value); if (e.target.value.trim()) setErr((cur) => (cur === 'Job title required' ? '' : cur)); }} />
+                <input id="plumbing-job-title" className={`${inputCls} col-span-2`} placeholder="Job title" value={jobTitle} onChange={(e) => { setJobTitle(e.target.value); if (e.target.value.trim()) setErr((cur) => (cur === 'Job title required' ? '' : cur)); }} />
                 <ClientAutocomplete clients={clients} value={jobClient} clientId={jobClientId} onSelect={selectJobClient} onCreated={handleClientCreated} />
                 <input className={inputCls} placeholder="Address" value={jobAddr} onChange={(e) => setJobAddr(e.target.value)} />
                 <select className={inputCls} value={jobTech} onChange={(e) => setJobTech(e.target.value)}>
