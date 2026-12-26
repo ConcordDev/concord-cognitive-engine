@@ -372,6 +372,24 @@ function boxMullerNormal(): number {
   return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
 }
 
+/**
+ * A variable's range must make sense before it is saved or run: min below
+ * max and the default inside. Min 20 / max 10 was saved and every draw came
+ * out as exactly 20. Returns the first problem in plain words, or null.
+ */
+export function variableRangeProblem(variables: SimVariable[]): string | null {
+  for (const v of variables) {
+    const label = v.name?.trim() || 'A variable';
+    const { min, max, defaultValue } = v;
+    if (![min, max].every((x) => typeof x === 'number' && Number.isFinite(x))) return `${label} needs a number for min and max.`;
+    if (min >= max) return `${label}: min (${min}) must be less than max (${max}).`;
+    if (typeof defaultValue === 'number' && Number.isFinite(defaultValue) && (defaultValue < min || defaultValue > max)) {
+      return `${label}: the default (${defaultValue}) must be between min and max.`;
+    }
+  }
+  return null;
+}
+
 /** Sample a single value from a SimVariable according to its distribution */
 function sampleVariable(v: SimVariable): number {
   const { min, max, defaultValue, distribution, type } = v;
@@ -526,14 +544,16 @@ function runMonteCarloChunked(
         }).sort((a, b) => b.impact - a.impact);
 
         // ── Risk assessment ──────────────────────────────────
+        // The share of draws actually past each tail, from this run's data;
+        // a fixed 5% claimed draws that weren't there (a constant run has none).
         const riskAssessment: RiskEntry[] = [];
-        const belowP5Pct = 5;
+        const belowP5Pct = Math.round((sorted.filter((x) => x < p5).length / n) * 1000) / 10;
         riskAssessment.push({
           outcome: `Below ${formatNumber(p5)}`,
           probability: belowP5Pct,
           severity: 'high',
         });
-        const aboveP95Pct = 5;
+        const aboveP95Pct = Math.round((sorted.filter((x) => x > p95).length / n) * 1000) / 10;
         riskAssessment.push({
           outcome: `Above ${formatNumber(p95)}`,
           probability: aboveP95Pct,
@@ -720,6 +740,11 @@ export function SimConsole() {
 
   const handleSaveScenario = useCallback(async () => {
     if (!editingScenario) return;
+    const rangeProblem = variableRangeProblem(editingScenario.variables || []);
+    if (rangeProblem) {
+      useUIStore.getState().addToast({ type: 'error', message: rangeProblem });
+      return;
+    }
     const payload = {
       title: editingScenario.name,
       data: { ...editingScenario, updatedAt: new Date().toISOString() },
@@ -785,6 +810,11 @@ export function SimConsole() {
   const handleRunSimulation = useCallback(async (scenario: Scenario) => {
     if (!scenario.variables || scenario.variables.length === 0) {
       useUIStore.getState().addToast({ type: 'error', message: 'Add at least one variable before running a simulation.' });
+      return;
+    }
+    const rangeProblem = variableRangeProblem(scenario.variables);
+    if (rangeProblem) {
+      useUIStore.getState().addToast({ type: 'error', message: rangeProblem });
       return;
     }
     const iterations = scenario.iterations || 1000;
