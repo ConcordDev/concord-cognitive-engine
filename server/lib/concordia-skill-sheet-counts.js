@@ -39,7 +39,7 @@ export function deriveCombatCounts(events = [], { userId = null } = {}) {
           bySkill[p.skillId] ??= { hits: 0, kills: 0, damage: 0 };
           bySkill[p.skillId].hits += 1;
           if (Number.isFinite(p.damage))
-            bySkill[p.skillId].damage += p.damage;
+            {bySkill[p.skillId].damage += p.damage;}
         } else unattributed += 1;
       }
     } else if (kind === "combat:kill") {
@@ -53,7 +53,7 @@ export function deriveCombatCounts(events = [], { userId = null } = {}) {
       if (taken) totals.deaths += 1;
     } else if (kind === "npc:attack") {
       if (p.targetId === userId && userId !== null)
-        totals.npcAttacksFaced += 1;
+        {totals.npcAttacksFaced += 1;}
     }
   }
   return { userId, totals, bySkill, unattributed,

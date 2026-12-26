@@ -30,14 +30,14 @@ export function classifyRetry(result, { attempt = 1, method = "GET",
   if (!result || typeof result !== "object") return { retry: false, reason: "no-result" };
   if (result.ok) return { retry: false, reason: "ok" };
   if (NEVER_RETRY.has(result.reason))
-    return { retry: false, reason: result.reason, offline: result.reason === "no_gateway" };
+    {return { retry: false, reason: result.reason, offline: result.reason === "no_gateway" };}
   const status = Number(result.status) || 0;
   const transient = result.reason === "unreachable" || result.reason === "timeout"
     || status === 429 || status >= 500;
   if (!transient) return { retry: false, reason: result.reason || ("http_" + status) };
   const m = String(method).toUpperCase();
   if (m !== "GET" && m !== "HEAD" && !idempotencyKey)
-    return { retry: false, reason: "non-idempotent-no-key" };
+    {return { retry: false, reason: "non-idempotent-no-key" };}
   if (attempt >= tuning.maxAttempts) return { retry: false, reason: "attempts-exhausted" };
   const delayMs = Math.min(tuning.maxDelayMs, tuning.baseDelayMs * 2 ** (attempt - 1));
   return { retry: true, reason: result.reason || ("http_" + status),
@@ -47,9 +47,9 @@ export function classifyRetry(result, { attempt = 1, method = "GET",
  *  Anything else is refused by name — never silently dropped or replayed. */
 export function admitOffline({ method = "GET", path = "", idempotencyKey = null } = {}) {
   if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//"))
-    return { queued: false, reason: "bad_path" };
+    {return { queued: false, reason: "bad_path" };}
   const m = String(method).toUpperCase();
   if (m === "GET" || m === "HEAD" || idempotencyKey)
-    return { queued: true, reason: "idempotent", method: m, path };
+    {return { queued: true, reason: "idempotent", method: m, path };}
   return { queued: false, reason: "offline-not-queued-non-idempotent", method: m, path };
 }

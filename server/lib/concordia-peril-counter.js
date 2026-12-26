@@ -21,14 +21,14 @@ export function judgePerilCounter({ attack = {}, defenseAction,
   const { perilKind, counter } = perilFor(attack);
   if (!perilKind) return { ok: false, outcome: "not-perilous", perilKind: null };
   if (!Number.isFinite(defenseStartMs) || !Number.isFinite(impactAtMs))
-    return { ok: false, outcome: "invalid", reason: "invalid-clock", perilKind };
+    {return { ok: false, outcome: "invalid", reason: "invalid-clock", perilKind };}
   const lead = impactAtMs - defenseStartMs;
   if (!counterNegates(perilKind, defenseAction))
-    return { ok: false, outcome: "wrong-counter", perilKind,
-      requiredCounter: counter, leadMs: lead };
+    {return { ok: false, outcome: "wrong-counter", perilKind,
+      requiredCounter: counter, leadMs: lead };}
   if (lead < 0 || lead > tuning.counterWindowMsBeforeImpact)
-    return { ok: false, outcome: "mistimed", perilKind,
-      requiredCounter: counter, leadMs: lead };
+    {return { ok: false, outcome: "mistimed", perilKind,
+      requiredCounter: counter, leadMs: lead };}
   const perfectDodge = defenseAction === "dodge"
     && lead <= tuning.perfectDodgeWindowMsBeforeImpact;
   return { ok: true, outcome: perfectDodge ? "perfect-dodge" : "countered",

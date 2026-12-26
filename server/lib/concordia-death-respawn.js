@@ -33,14 +33,14 @@ export function confirmDeath(flow, { player, cause = "combat",
   // Existing hub rule first: computeDeathEvent returns null in hub.
   const event = computeDeathEvent(player, cause, killer);
   if (event === null)
-    return { ok: false, reason: "hub-refusal-no-death",
-      note: "existing death-respawn-flow hub rule, HP clamps at 1" };
+    {return { ok: false, reason: "hub-refusal-no-death",
+      note: "existing death-respawn-flow hub rule, HP clamps at 1" };}
   const conf = serverConfirmDefeat(flow.defeat,
     { serverHp, confirmId: "server-confirm:" + player.id, nowMs });
   if (conf && conf.ok === false) return conf;
   if (conf.refuted || flow.defeat.phase !== "defeated")
-    return { ok: false, reason: "defeat-refuted-by-server-hp",
-      note: "server hp > 0 refutes the claim (AD-A13); no penalty" };
+    {return { ok: false, reason: "defeat-refuted-by-server-hp",
+      note: "server hp > 0 refutes the claim (AD-A13); no penalty" };}
   if (!flow.penaltyApplied) {
     flow.deathEvent = event;
     flow.penalty = { xpLost: event.penalty.xpLost,
@@ -55,7 +55,7 @@ export function confirmDeath(flow, { player, cause = "combat",
 }
 export function respawnPlayer(flow, { anchor = null } = {}) {
   if (!flow.penaltyApplied)
-    return { ok: false, reason: "not-confirmed-dead" };
+    {return { ok: false, reason: "not-confirmed-dead" };}
   const r = respawn(flow.defeat, { anchor });
   return r;
 }

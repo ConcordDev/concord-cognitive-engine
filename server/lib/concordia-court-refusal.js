@@ -16,7 +16,7 @@ export function courtRefusal({ field = null, flowerLaw = null,
     ? !!flowerLaw
     : field && field.ok ? !!field.flowerLaw : null;
   if (law === null)
-    return { refused: false, reason: "court-state-unknown" };
+    {return { refused: false, reason: "court-state-unknown" };}
   if (!law) return { refused: false, reason: "steel-live" };
   if (inArena) return { refused: false, reason: "arena-exception" };
   return { refused: true, reason: "court-flower-law",

@@ -21,7 +21,7 @@ export function createTokenPool({ tuning = TOKEN_TUNING } = {}) {
   };
   function expire(s, nowMs) {
     for (const [id, grantedAt] of s.holders)
-      if (nowMs - grantedAt > tuning.tokenTtlMs) s.holders.delete(id);
+      {if (nowMs - grantedAt > tuning.tokenTtlMs) s.holders.delete(id);}
     s.queue = s.queue.filter((q) => nowMs - q.queuedAtMs <= tuning.tokenTtlMs);
   }
   function promote(s, nowMs) {
@@ -39,10 +39,10 @@ export function createTokenPool({ tuning = TOKEN_TUNING } = {}) {
       if (targetId === attackerId) return { ok: false, reason: "self-target" };
       const s = stateFor(targetId); expire(s, nowMs); promote(s, nowMs);
       if (s.holders.has(attackerId))
-        return { ok: true, granted: true, duplicate: true };
+        {return { ok: true, granted: true, duplicate: true };}
       const queuedAt = s.queue.findIndex((q) => q.attackerId === attackerId);
       if (queuedAt >= 0)
-        return { ok: true, granted: false, queuePosition: queuedAt, duplicate: true };
+        {return { ok: true, granted: false, queuePosition: queuedAt, duplicate: true };}
       if (s.holders.size < tuning.maxConcurrentAttackers && s.queue.length === 0) {
         s.holders.set(attackerId, nowMs);
         return { ok: true, granted: true, tuningPending: true };

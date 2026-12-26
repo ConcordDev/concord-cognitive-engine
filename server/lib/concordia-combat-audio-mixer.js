@@ -34,16 +34,16 @@ export function normalizeMixerSettings(stored = {}) {
 export function busGains(settings, { lastCombatAtMs = null,
   nowMs = 0, tuning = MIXER_TUNING } = {}) {
   const s = normalizeMixerSettings(settings);
-  if (s.muted) return { master: 0, combat: 0, ambience: 0, ui: 0,
-    duckDbApplied: 0, muted: true };
+  if (s.muted) {return { master: 0, combat: 0, ambience: 0, ui: 0,
+    duckDbApplied: 0, muted: true };}
   let duckDbApplied = 0;
   if (lastCombatAtMs !== null) {
     const since = nowMs - lastCombatAtMs;
     if (since >= 0 && since < tuning.holdMs) duckDbApplied = tuning.duckDb;
     else if (since >= tuning.holdMs
         && since < tuning.holdMs + tuning.recoverMs)
-      duckDbApplied = tuning.duckDb
-        * (1 - (since - tuning.holdMs) / tuning.recoverMs);
+      {duckDbApplied = tuning.duckDb
+        * (1 - (since - tuning.holdMs) / tuning.recoverMs);}
   }
   const duckLinear = Math.pow(10, duckDbApplied / 20);
   return { master: s.master, combat: s.master * s.combat,

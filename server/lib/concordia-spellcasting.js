@@ -33,25 +33,25 @@ export function createCaster({ spells = [], mana = null, stamina = null } = {}) 
 export function cast(caster, spellId, { nowMs = 0, castMs = null,
   origin = null, direction = null, projectileSpeed = null } = {}) {
   const spell = caster.book.get(spellId);
-  if (!spell) return { ok: false,
-    reason: caster.spellbookEmpty ? "spellbook-empty-honest" : "unknown-spell" };
+  if (!spell) {return { ok: false,
+    reason: caster.spellbookEmpty ? "spellbook-empty-honest" : "unknown-spell" };}
   if (caster.castingUntilMs !== null && nowMs < caster.castingUntilMs)
-    return { ok: false, reason: "already-casting" };
+    {return { ok: false, reason: "already-casting" };}
   const cdUntil = caster.cooldownUntilMs.get(spellId) ?? 0;
   if (nowMs < cdUntil)
-    return { ok: false, reason: "on-cooldown", readyAtMs: cdUntil };
+    {return { ok: false, reason: "on-cooldown", readyAtMs: cdUntil };}
   const pool = spell.resource === "mana" ? caster.mana : caster.stamina;
   if (!pool || !Number.isFinite(pool.value))
-    return { ok: false, reason: spell.resource + "-pool-missing" };
+    {return { ok: false, reason: spell.resource + "-pool-missing" };}
   if (pool.value < spell.cost)
-    return { ok: false, reason: "insufficient-" + spell.resource,
-      have: pool.value, need: spell.cost };
+    {return { ok: false, reason: "insufficient-" + spell.resource,
+      have: pool.value, need: spell.cost };}
   let projectile = null;
   if (spell.delivery === "projectile") {
     const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
     if (!finite(origin) || !finite(direction)
         || !Number.isFinite(projectileSpeed) || projectileSpeed <= 0)
-      return { ok: false, reason: "projectile-launch-incomplete" };
+      {return { ok: false, reason: "projectile-launch-incomplete" };}
     const len = Math.hypot(direction.x, direction.y, direction.z);
     if (len <= 0) return { ok: false, reason: "zero-direction" };
     const p = createProjectile({ origin, shooterId: spell.id, nowMs,
@@ -63,9 +63,9 @@ export function cast(caster, spellId, { nowMs = 0, castMs = null,
   }
   pool.value -= spell.cost; caster.casts += 1;
   if (Number.isFinite(castMs) && castMs > 0)
-    caster.castingUntilMs = nowMs + castMs;
+    {caster.castingUntilMs = nowMs + castMs;}
   if (spell.cooldownMs !== null)
-    caster.cooldownUntilMs.set(spellId, nowMs + spell.cooldownMs);
+    {caster.cooldownUntilMs.set(spellId, nowMs + spell.cooldownMs);}
   return { ok: true, spellId, resource: spell.resource, spent: spell.cost,
     remaining: pool.value, projectile,
     cooldownTuningPending: spell.cooldownMs === null };

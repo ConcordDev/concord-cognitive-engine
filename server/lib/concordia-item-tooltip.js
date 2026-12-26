@@ -29,7 +29,7 @@ export function formatAffix(a) {
 }
 export function buildTooltip(row) {
   if (!row || typeof row.item_id !== "string" || row.item_id === "")
-    return { ok: false, reason: "missing-item-id" };
+    {return { ok: false, reason: "missing-item-id" };}
   const missing = [];
   const title = row.item_name || row.item_id;
   if (!row.item_name) missing.push("item_name");
@@ -37,8 +37,8 @@ export function buildTooltip(row) {
   if (row.item_type) lines.push(row.item_type); else missing.push("item_type");
   if (Number.isFinite(row.quality)) lines.push("Quality " + row.quality);
   else missing.push("quality");
-  if (row.weapon_class) lines.push(row.weapon_class
-    + (row.handedness ? " (" + row.handedness + "-handed)" : ""));
+  if (row.weapon_class) {lines.push(row.weapon_class
+    + (row.handedness ? " (" + row.handedness + "-handed)" : ""));}
   const weight = catalogWeight(row.item_id);
   if (weight !== null) lines.push("Weight " + weight);
   else missing.push("weight");

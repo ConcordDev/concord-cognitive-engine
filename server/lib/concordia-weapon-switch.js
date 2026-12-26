@@ -32,11 +32,11 @@ export function beginSwitch(state, { slot, itemId, inventory = [], nowMs = 0,
     if (!row) return { ok: false, reason: "not-owned" };
     if (!row.weapon_class) return { ok: false, reason: "not-a-weapon" };
     if (String(state.equipped[slot]) === String(itemId))
-      return { ok: false, reason: "already-equipped" };
+      {return { ok: false, reason: "already-equipped" };}
     if (slot === "two_hand" && row.handedness !== "two")
-      return { ok: false, reason: "not-two-handed" };
+      {return { ok: false, reason: "not-two-handed" };}
     if (slot !== "two_hand" && row.handedness === "two")
-      return { ok: false, reason: "two-handed-needs-two-hand-slot" };
+      {return { ok: false, reason: "two-handed-needs-two-hand-slot" };}
   }
   state.phase = "switching";
   state.pending = { slot, itemId: itemId ?? null,
@@ -47,7 +47,7 @@ export function beginSwitch(state, { slot, itemId, inventory = [], nowMs = 0,
 export function tickSwitch(state, nowMs) {
   if (state.phase !== "switching") return { ok: true, phase: state.phase, completed: false };
   if (!Number.isFinite(nowMs) || nowMs < state.pending.completesAtMs)
-    return { ok: true, phase: "switching", completed: false };
+    {return { ok: true, phase: "switching", completed: false };}
   const { slot, itemId } = state.pending;
   state.equipped[slot] = itemId;
   if (slot === "two_hand" && itemId !== null) { state.equipped.right = null; state.equipped.left = null; }

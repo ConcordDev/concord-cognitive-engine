@@ -21,7 +21,7 @@ export function createCorpseRegistry() {
     record({ deathId, entityId, position, zone = null, nowMs = 0,
       lootClaimed = false } = {}) {
       if (!deathId || !entityId)
-        return { ok: false, reason: "missing-death-identity" };
+        {return { ok: false, reason: "missing-death-identity" };}
       const finite = position
         && [position.x, position.y, position.z].every(Number.isFinite);
       if (!finite) return { ok: false, reason: "missing-position" };
@@ -50,17 +50,17 @@ export function decayStage(corpse, nowMs, tuning = DECAY_TUNING) {
 export function corpsePresentation(corpse, { account = null,
   stored = null, matureFlagOn = false, corpsesFlagOn = false } = {}) {
   if (SUPPRESSED_ZONES.includes(corpse?.zone))
-    return { presentation: "fade", gore: "off",
-      reason: "court-hub-gore-suppressed" };
+    {return { presentation: "fade", gore: "off",
+      reason: "court-hub-gore-suppressed" };}
   if (!corpsesFlagOn)
-    return { presentation: "fade", gore: "off",
-      reason: "cf.mature.corpses-off" };
+    {return { presentation: "fade", gore: "off",
+      reason: "cf.mature.corpses-off" };}
   const eff = effectiveMatureSettings(
     { account, stored, flagOn: matureFlagOn });
   if (!eff.applied || eff.gore === "off")
-    return { presentation: "fade", gore: "off",
+    {return { presentation: "fade", gore: "off",
       reason: eff.applied ? "gore-setting-off-q11-safest-default"
-        : eff.reason, q11Pending: true };
+        : eff.reason, q11Pending: true };}
   return { presentation: "corpse", gore: eff.gore,
     reason: "eligible-flag-on-gore-" + eff.gore, q11Pending: true };
 }

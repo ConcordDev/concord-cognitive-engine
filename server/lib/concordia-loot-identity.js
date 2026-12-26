@@ -16,12 +16,12 @@ export function mapCreatureKill({ worldId, spawnKey, archetype,
   hostileId = null, killerId = null, cause = "combat", npc = null } = {}) {
   let id = hostileId;
   if (id !== null && !isHostileId(id))
-    return { ok: false, reason: "invalid-hostile-id",
-      note: "identity must be the SY-C20 stable id, not a session id" };
+    {return { ok: false, reason: "invalid-hostile-id",
+      note: "identity must be the SY-C20 stable id, not a session id" };}
   if (id === null) {
     const derived = deriveHostileId({ worldId, spawnKey, archetype });
-    if (!derived.ok) return { ok: false, reason: derived.reason,
-      note: "spawn identity required; refusing to invent a kill identity" };
+    if (!derived.ok) {return { ok: false, reason: derived.reason,
+      note: "spawn identity required; refusing to invent a kill identity" };}
     id = derived.id;
   }
   return { ok: true, deathId: id, hostileId: id,
@@ -31,16 +31,16 @@ export function mapCreatureKill({ worldId, spawnKey, archetype,
 }
 export function createKillDispatcher({ onNpcDeath, maxSeen = 4096 } = {}) {
   if (typeof onNpcDeath !== "function")
-    return { ok: false, reason: "onNpcDeath-required",
-      note: "inject npc-legacy onNpcDeath; no shadow death path" };
+    {return { ok: false, reason: "onNpcDeath-required",
+      note: "inject npc-legacy onNpcDeath; no shadow death path" };}
   const seen = new Map();
   return { ok: true,
     dispatch(db, kill) {
       const mapped = mapCreatureKill(kill);
       if (!mapped.ok) return mapped;
       if (seen.has(mapped.deathId))
-        return { ok: true, already: true, deathId: mapped.deathId,
-          result: seen.get(mapped.deathId) };
+        {return { ok: true, already: true, deathId: mapped.deathId,
+          result: seen.get(mapped.deathId) };}
       const result = onNpcDeath(db, mapped.npc, mapped.opts);
       seen.set(mapped.deathId, result);
       if (seen.size > maxSeen) seen.delete(seen.keys().next().value);

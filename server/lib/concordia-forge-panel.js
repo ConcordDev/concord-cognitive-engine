@@ -14,7 +14,7 @@
 // Behind cf.gear.forgePanel (default OFF).
 export function normalizeRecipe(recipe) {
   if (!recipe || typeof recipe !== "object")
-    return { ok: false, reason: "not-an-object" };
+    {return { ok: false, reason: "not-an-object" };}
   const id = recipe.id ?? recipe.recipeId ?? null;
   if (!id) return { ok: false, reason: "missing-recipe-id" };
   const data = recipe.data && typeof recipe.data === "object" ? recipe.data : recipe;
@@ -27,7 +27,7 @@ export function normalizeRecipe(recipe) {
     quantity: Number.isFinite(r?.quantity) ? r.quantity : null,
   }));
   if (ingredients.some((i) => !i.resource_id || i.quantity === null))
-    return { ok: false, reason: "malformed-requirement" };
+    {return { ok: false, reason: "malformed-requirement" };}
   return { ok: true, recipe: {
     id, name: recipe.name ?? recipe.title ?? id,
     outputItem: recipe.output_item ?? data.output_item ?? null,
@@ -44,7 +44,7 @@ export function normalizeRecipe(recipe) {
 export function buildForgePanel({ recipes = [], inventoryRows = [] } = {}) {
   const held = new Map();
   for (const r of inventoryRows)
-    held.set(r.item_id, (held.get(r.item_id) ?? 0) + (r.quantity ?? 0));
+    {held.set(r.item_id, (held.get(r.item_id) ?? 0) + (r.quantity ?? 0));}
   const entries = [], rejected = [];
   for (const raw of recipes) {
     const n = normalizeRecipe(raw);

@@ -10,16 +10,16 @@
 export function deriveHealthBar({ hp, maxHp, previousHp = null,
   showAtFull = false } = {}) {
   if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0)
-    return { visible: false, reason: "no-server-hp" };
+    {return { visible: false, reason: "no-server-hp" };}
   const clampedHp = Math.min(maxHp, Math.max(0, hp));
   const fraction = clampedHp / maxHp;
-  if (clampedHp <= 0) return { visible: false, reason: "dead",
-    fraction: 0, hp: 0, maxHp };
+  if (clampedHp <= 0) {return { visible: false, reason: "dead",
+    fraction: 0, hp: 0, maxHp };}
   if (fraction >= 1 && !showAtFull)
-    return { visible: false, reason: "full-hp", fraction: 1, hp: clampedHp, maxHp };
+    {return { visible: false, reason: "full-hp", fraction: 1, hp: clampedHp, maxHp };}
   let ghostFraction = fraction;
   if (Number.isFinite(previousHp) && previousHp > clampedHp)
-    ghostFraction = Math.min(1, Math.max(fraction, previousHp / maxHp));
+    {ghostFraction = Math.min(1, Math.max(fraction, previousHp / maxHp));}
   return { visible: true, fraction, ghostFraction,
     hp: clampedHp, maxHp,
     // Display rounding only; fraction stays exact for the fill.

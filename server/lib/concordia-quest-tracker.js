@@ -17,15 +17,15 @@ export function buildTracker(entry, { positions = {}, playerPos = null } = {}) {
   if (!entry) return { ok: false, reason: "no-journal-entry" };
   const objective = trackedObjective(entry);
   if (!objective)
-    return { ok: true, questId: entry.questId, objective: null,
+    {return { ok: true, questId: entry.questId, objective: null,
       state: entry.objectivesKnown ? "all-objectives-done" : "no-objectives-recorded",
-      waypoint: null, waypointReason: "no-tracked-objective" };
+      waypoint: null, waypointReason: "no-tracked-objective" };}
   const pos = positions[objective.target] ?? null;
   if (!pos || ![pos.x, pos.z].every(Number.isFinite))
-    return { ok: true, questId: entry.questId, objective,
+    {return { ok: true, questId: entry.questId, objective,
       state: "tracking", waypoint: null,
       waypointReason: "no-objective-coords",
-      note: "authored objectives carry no coords; position registry has no entry for target" };
+      note: "authored objectives carry no coords; position registry has no entry for target" };}
   const waypoint = { x: pos.x, y: Number.isFinite(pos.y) ? pos.y : null,
     z: pos.z, worldId: pos.worldId ?? null, target: objective.target };
   let distance = null, bearingDeg = null;

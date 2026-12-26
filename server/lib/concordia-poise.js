@@ -26,7 +26,7 @@ export function applyPoiseHit(state, { poiseDamage, nowMs, offAxis = 0,
   tuning = POISE_TUNING } = {}) {
   if (!Number.isFinite(poiseDamage) || poiseDamage < 0
       || !Number.isFinite(nowMs))
-    return { ok: false, reason: "invalid-hit" };
+    {return { ok: false, reason: "invalid-hit" };}
   if (state.lastHitMs !== null && nowMs > state.lastHitMs) {
     const decay = tuning.decayPerSec * (nowMs - state.lastHitMs) / 1000;
     state.accumulated = Math.max(0, state.accumulated - decay);

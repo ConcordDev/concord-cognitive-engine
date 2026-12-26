@@ -18,7 +18,7 @@ function tableExists(db, name) {
 }
 export function getJournal(db, userId, worldId) {
   if (!db || !userId || !worldId)
-    return { ok: false, reason: "userId-worldId-required" };
+    {return { ok: false, reason: "userId-worldId-required" };}
   const quests = db.prepare(`SELECT quest_id, status, accepted_at,
       completed_at, rewarded_at FROM player_quests
     WHERE user_id = ? AND world_id = ? ORDER BY accepted_at ASC`)
@@ -65,8 +65,8 @@ export function getJournal(db, userId, worldId) {
 export function journalLines(entry) {
   const lines = [entry.title + (entry.titleMissing ? " (title missing)" : "")];
   for (const o of entry.objectives)
-    lines.push(`${o.done ? "[x]" : "[ ]"} ${o.description ?? (o.type + " " + o.target)}`
-      + ` ${Math.min(o.current, o.required)}/${o.required}`);
+    {lines.push(`${o.done ? "[x]" : "[ ]"} ${o.description ?? (o.type + " " + o.target)}`
+      + ` ${Math.min(o.current, o.required)}/${o.required}`);}
   if (!entry.objectivesKnown) lines.push("(no objectives recorded)");
   return lines;
 }

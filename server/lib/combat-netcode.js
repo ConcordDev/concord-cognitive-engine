@@ -139,8 +139,8 @@ export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = fa
   // before swing dedupe so a refused hit never consumes a swing slot.
   if (court) {
     const refusal = courtRefusal(court);
-    if (refusal.refused) return { ok: false, reason: "court_refusal",
-      courtReason: refusal.reason };
+    if (refusal.refused) {return { ok: false, reason: "court_refusal",
+      courtReason: refusal.reason };}
   }
 
   // SY-C02 one hit per target per swing (opt-in): only when the caller
@@ -150,8 +150,8 @@ export function validateHit({ attacker, victim, weapon = {}, damage, isCrit = fa
   if (swing?.registry && swing?.swingId) {
     const reg = swing.registry.registerHit(swing.swingId, victim.id, Date.now());
     if (!reg.accepted)
-      return { ok: false, reason: reg.reason === "duplicate-hit"
-        ? "duplicate_hit_per_swing" : `swing_${reg.reason}` };
+      {return { ok: false, reason: reg.reason === "duplicate-hit"
+        ? "duplicate_hit_per_swing" : `swing_${reg.reason}` };}
   }
 
   return { ok: true };

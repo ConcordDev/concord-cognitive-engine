@@ -19,18 +19,18 @@ export const GAMEPLAY_CORE_MODULES = Object.freeze(["Combat",
 export function validatePackManifest(manifest, { exists = () => false } = {}) {
   const errors = [];
   if (!manifest || typeof manifest !== "object")
-    return { ok: false, errors: ["manifest-not-object"] };
+    {return { ok: false, errors: ["manifest-not-object"] };}
   if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9/_-]*$/i
       .test(manifest.id)) errors.push("invalid-pack-id");
   if (!Number.isInteger(manifest.version) || manifest.version < 1)
-    errors.push("invalid-pack-version");
+    {errors.push("invalid-pack-version");}
   if (!Array.isArray(manifest.files) || manifest.files.length === 0)
-    errors.push("pack-declares-no-files");
-  else for (const f of manifest.files) {
+    {errors.push("pack-declares-no-files");}
+  else {for (const f of manifest.files) {
     if (typeof f !== "string" || !f || f.includes(".."))
-      errors.push("invalid-file-path:" + String(f));
+      {errors.push("invalid-file-path:" + String(f));}
     else if (!exists(f)) errors.push("missing-file:" + f);
-  }
+  }}
   return { ok: errors.length === 0, errors };
 }
 export function createPackRegistry({ exists = () => false } = {}) {
@@ -40,7 +40,7 @@ export function createPackRegistry({ exists = () => false } = {}) {
       const v = validatePackManifest(manifest, { exists });
       if (!v.ok) return { ok: false, reason: v.errors[0], errors: v.errors };
       if (packs.has(manifest.id))
-        return { ok: false, reason: "duplicate-pack-id:" + manifest.id };
+        {return { ok: false, reason: "duplicate-pack-id:" + manifest.id };}
       const pack = Object.freeze({ id: manifest.id,
         version: manifest.version, files: [...manifest.files],
         kind: manifest.kind ?? null });
@@ -49,8 +49,8 @@ export function createPackRegistry({ exists = () => false } = {}) {
     },
     load(id) {
       const pack = packs.get(id);
-      if (!pack) return { ok: false, reason: "pack-not-registered:" + id,
-        honestMissing: true };
+      if (!pack) {return { ok: false, reason: "pack-not-registered:" + id,
+        honestMissing: true };}
       return { ok: true, pack };
     },
     list: () => [...packs.values()],

@@ -36,18 +36,18 @@ export function resolveBlock({ blocking, facingDeg, attackerBearingDeg,
   if (!blocking) return { outcome: "unblocked", damageThrough: dmg, reason: "not-blocking" };
   const delta = angleDeltaDeg(attackerBearingDeg, facingDeg);
   if (delta === null)
-    return { outcome: "unblocked", damageThrough: dmg, reason: "unknown-geometry" };
+    {return { outcome: "unblocked", damageThrough: dmg, reason: "unknown-geometry" };}
   if (Math.abs(delta) > tuning.arcHalfAngleDeg)
-    return { outcome: "unblocked", damageThrough: dmg,
-      reason: "outside-frontal-arc", deltaDeg: delta };
+    {return { outcome: "unblocked", damageThrough: dmg,
+      reason: "outside-frontal-arc", deltaDeg: delta };}
   let guardBroken = false, drained = 0;
   if (stamina) {
     const r = blockDrain(stamina, poiseDamage);
     drained = r.drained; guardBroken = r.guardBroken;
   }
   if (guardBroken)
-    return { outcome: "guard-broken", damageThrough: dmg, deltaDeg: delta,
-      staminaDrained: drained, guardBroken: true };
+    {return { outcome: "guard-broken", damageThrough: dmg, deltaDeg: delta,
+      staminaDrained: drained, guardBroken: true };}
   return { outcome: "blocked", damageThrough: dmg * tuning.chipFraction,
     deltaDeg: delta, staminaDrained: drained, guardBroken: false,
     tuningPending: true };

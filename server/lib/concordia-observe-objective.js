@@ -22,18 +22,18 @@ export function validateObserveReport({ quest, objectiveId = null,
   lastReportAtMs = null, nowMs = 0, tuning = OBSERVE_TUNING } = {}) {
   const objectives = authoredObserveObjectives(quest);
   if (!objectives.length)
-    return { ok: false, reason: "quest-has-no-observe-objective" };
+    {return { ok: false, reason: "quest-has-no-observe-objective" };}
   const obj = objectives.find((o) =>
     (objectiveId ? o.id === objectiveId : true) && o.target === target);
-  if (!obj) return { ok: false, reason: "observe-target-not-authored",
-    authoredTargets: objectives.map((o) => o.target) };
+  if (!obj) {return { ok: false, reason: "observe-target-not-authored",
+    authoredTargets: objectives.map((o) => o.target) };}
   if (obj.world_id && playerWorldId && obj.world_id !== playerWorldId)
-    return { ok: false, reason: "not-in-objective-world",
-      objectiveWorld: obj.world_id, playerWorldId };
+    {return { ok: false, reason: "not-in-objective-world",
+      objectiveWorld: obj.world_id, playerWorldId };}
   if (lastReportAtMs !== null
       && nowMs - lastReportAtMs < tuning.cooldownMs)
-    return { ok: false, reason: "rate_limited",
-      cooldownMs: tuning.cooldownMs };
+    {return { ok: false, reason: "rate_limited",
+      cooldownMs: tuning.cooldownMs };}
   const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
   let positionCheck = "position-unverified";
   let distanceM = null;
@@ -41,9 +41,9 @@ export function validateObserveReport({ quest, objectiveId = null,
     distanceM = Math.hypot(playerPos.x - targetPos.x,
       playerPos.y - targetPos.y, playerPos.z - targetPos.z);
     if (distanceM > tuning.radiusM)
-      return { ok: false, reason: "target-out-of-observe-radius",
+      {return { ok: false, reason: "target-out-of-observe-radius",
         distanceM, radiusM: tuning.radiusM,
-        radiusTuningPending: tuning.tuningPending };
+        radiusTuningPending: tuning.tuningPending };}
     positionCheck = "within-radius";
   }
   return { ok: true, objectiveId: obj.id, target: obj.target,

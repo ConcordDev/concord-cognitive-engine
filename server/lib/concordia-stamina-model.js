@@ -30,9 +30,9 @@ export function spend(state, action) {
   const cost = COSTS[action];
   if (typeof cost !== "number") return { ok: false, reason: "unknown-action" };
   if (state.state === "exhausted" && cost > 0)
-    return { ok: false, reason: "exhausted", value: state.value };
+    {return { ok: false, reason: "exhausted", value: state.value };}
   if (state.value < cost)
-    return { ok: false, reason: "insufficient-stamina", value: state.value, cost };
+    {return { ok: false, reason: "insufficient-stamina", value: state.value, cost };}
   state.value -= cost;
   if (state.value <= 0) { state.value = 0; state.state = "exhausted"; }
   return { ok: true, action, cost, value: state.value, state: state.state };
@@ -56,6 +56,6 @@ export function tick(state, dtSec, activity = "rest") {
   state.value = Math.min(state.max, Math.max(0, state.value + rate * dtSec));
   if (state.value <= 0 && rate < 0) state.state = "exhausted";
   else if (state.state === "exhausted" && state.value >= EXHAUSTED_RECOVERY_AT)
-    state.state = "rest";
+    {state.state = "rest";}
   return { ok: true, value: state.value, state: state.state };
 }

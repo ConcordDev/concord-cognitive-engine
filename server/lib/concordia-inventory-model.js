@@ -24,10 +24,10 @@ export function stackKey(row) {
 }
 export function normalizeRow(row) {
   if (!row || typeof row.item_id !== "string" || row.item_id === "")
-    return { ok: false, reason: "missing-item-id" };
+    {return { ok: false, reason: "missing-item-id" };}
   const quantity = Number(row.quantity ?? 1);
   if (!Number.isInteger(quantity) || quantity <= 0)
-    return { ok: false, reason: "invalid-quantity" };
+    {return { ok: false, reason: "invalid-quantity" };}
   return { ok: true, row: {
     id: row.id ?? null, item_type: row.item_type ?? "material",
     item_id: row.item_id, item_name: row.item_name ?? "",
@@ -56,7 +56,7 @@ export function addItem(inv, item) {
   if (existing) { existing.quantity += n.row.quantity;
     return { ok: true, stacked: true, row: existing, slotsUsed: inv.rows.length }; }
   if (inv.rows.length >= inv.maxSlots)
-    return { ok: false, reason: "inventory-full", slotsUsed: inv.rows.length, maxSlots: inv.maxSlots };
+    {return { ok: false, reason: "inventory-full", slotsUsed: inv.rows.length, maxSlots: inv.maxSlots };}
   inv.rows.push(n.row);
   return { ok: true, stacked: false, row: n.row, slotsUsed: inv.rows.length };
 }
@@ -64,7 +64,7 @@ export function removeItem(inv, itemId, quantity = 1) {
   const row = inv.rows.find((r) => r.item_id === itemId);
   if (!row) return { ok: false, reason: "not-held" };
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity > row.quantity)
-    return { ok: false, reason: "invalid-quantity", held: row.quantity };
+    {return { ok: false, reason: "invalid-quantity", held: row.quantity };}
   row.quantity -= quantity;
   if (row.quantity === 0) inv.rows = inv.rows.filter((r) => r !== row);
   return { ok: true, remaining: row.quantity, slotsUsed: inv.rows.length };

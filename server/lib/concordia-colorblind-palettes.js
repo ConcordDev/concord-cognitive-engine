@@ -47,8 +47,8 @@ export function contrastRatio(hexA, hexB) {
 export function applyPalette(mode, { background = "#101418",
   minRatio = 3 } = {}) {
   const palette = PALETTES[mode];
-  if (!palette) return { ok: false, reason: "unknown-palette-mode:" + mode,
-    modes: Object.keys(PALETTES) };
+  if (!palette) {return { ok: false, reason: "unknown-palette-mode:" + mode,
+    modes: Object.keys(PALETTES) };}
   const roles = {};
   const failing = [];
   for (const [role, hex] of Object.entries(palette)) {

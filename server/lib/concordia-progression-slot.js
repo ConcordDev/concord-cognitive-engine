@@ -19,9 +19,9 @@ export function expForLevel(level) {
 }
 export function progressionSlot(skillRow, { totalExp = 0 } = {}) {
   if (!skillRow?.id)
-    return { ok: false, reason: "unknown-skill-no-slot" };
+    {return { ok: false, reason: "unknown-skill-no-slot" };}
   if (!Number.isFinite(totalExp) || totalExp < 0)
-    return { ok: false, reason: "invalid-exp" };
+    {return { ok: false, reason: "invalid-exp" };}
   const levelFloat = computeLevelFromExperience(totalExp);
   const level = Math.floor(levelFloat);
   const nextLevelExp = expForLevel(level + 1);

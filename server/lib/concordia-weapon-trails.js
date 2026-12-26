@@ -16,8 +16,8 @@ const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
 export function deriveTrail(samples = [], { nowMs = 0,
   reducedMotion = false, tuning = TRAIL_TUNING } = {}) {
   if (reducedMotion)
-    return { ok: true, quads: [], suppressed: "reduced-motion",
-      note: "ConcordiaSettings.ReducedMotion on: no animated trail" };
+    {return { ok: true, quads: [], suppressed: "reduced-motion",
+      note: "ConcordiaSettings.ReducedMotion on: no animated trail" };}
   const live = samples.filter((s) => s && finite(s.tip) && finite(s.base)
     && Number.isFinite(s.atMs) && nowMs - s.atMs <= tuning.lifetimeMs
     && nowMs >= s.atMs);

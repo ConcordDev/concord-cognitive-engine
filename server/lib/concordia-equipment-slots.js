@@ -31,8 +31,8 @@ export function resolveSlot(slot) {
  *  inventory-row ids or null. Returns the resulting equipped map. */
 export function validateEquip({ slot, row, equipped = {} } = {}) {
   const target = resolveSlot(slot);
-  if (!target) return { ok: false, reason: "unknown-slot",
-    slots: Object.keys(SLOT_ALIASES) };
+  if (!target) {return { ok: false, reason: "unknown-slot",
+    slots: Object.keys(SLOT_ALIASES) };}
   const next = { right_hand: equipped.right_hand ?? null,
     left_hand: equipped.left_hand ?? null, head: equipped.head ?? null,
     body: equipped.body ?? null, accessory: equipped.accessory ?? null };
@@ -59,9 +59,9 @@ export function validateEquip({ slot, row, equipped = {} } = {}) {
     return { ok: true, slot: "two_hand", equipped: next, affinity: null };
   }
   if (hand === "left" && target !== "left_hand")
-    return { ok: false, reason: "left_hand_only" };
+    {return { ok: false, reason: "left_hand_only" };}
   if (hand === "right" && target !== "right_hand")
-    return { ok: false, reason: "right_hand_only" };
+    {return { ok: false, reason: "right_hand_only" };}
   // One-handed equip clears a two-hander occupying both hands (equipItem).
   if (next.right_hand !== null && next.right_hand === next.left_hand) {
     next.right_hand = null; next.left_hand = null;

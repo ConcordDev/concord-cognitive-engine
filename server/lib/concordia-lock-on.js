@@ -25,8 +25,8 @@ export function acquireLock(state, { selfId, candidates = [], nowMs = 0,
   const pool = excludeId ? candidates.filter((c) => c?.id !== excludeId) : candidates;
   const r = resolveTarget({ selfId, candidates: pool,
     currentTargetId: excludeId ? null : state.targetId, friendlyFire });
-  if (!r.targetId) return { ok: false, reason: "no-eligible-target",
-    rejected: r.rejected, targetId: state.targetId };
+  if (!r.targetId) {return { ok: false, reason: "no-eligible-target",
+    rejected: r.rejected, targetId: state.targetId };}
   state.targetId = r.targetId; state.acquiredAtMs = nowMs;
   state.losLostAtMs = null;
   return { ok: true, targetId: r.targetId, score: r.score, tuningPending: true };
@@ -39,18 +39,18 @@ export function tickLock(state, { candidate, nowMs = 0,
     state.targetId = null; state.acquiredAtMs = null; state.losLostAtMs = null;
     return { locked: false, broke: true, reason, targetId: id }; };
   if (!candidate || candidate.id !== state.targetId)
-    return breakLock("target-gone");
+    {return breakLock("target-gone");}
   if (!candidate.alive) return breakLock("target-dead");
   if (Number.isFinite(candidate.distanceM)
       && candidate.distanceM > tuning.breakRangeM)
-    return breakLock("out-of-break-range");
+    {return breakLock("out-of-break-range");}
   if (Number.isFinite(candidate.angleDeg)
       && Math.abs(candidate.angleDeg) > tuning.breakAngleDeg)
-    return breakLock("outside-break-angle");
+    {return breakLock("outside-break-angle");}
   if (candidate.lineOfSight === false) {
     if (state.losLostAtMs === null) state.losLostAtMs = nowMs;
     if (nowMs - state.losLostAtMs > tuning.losGraceMs)
-      return breakLock("line-of-sight-lost");
+      {return breakLock("line-of-sight-lost");}
     return { locked: true, targetId: state.targetId, losGrace: true };
   }
   state.losLostAtMs = null;

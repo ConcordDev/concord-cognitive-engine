@@ -25,13 +25,13 @@ export function validateCreativeDesign(design = {}) {
   if (design.label !== CREATIVE_LABEL) errors.push("missing-non-physics-label");
   const licence = clean(design.licence);
   if (!licence || ["none", "unknown", "unlicensed"].includes(licence.toLowerCase()))
-    errors.push("licence-gate: no licence on design");
+    {errors.push("licence-gate: no licence on design");}
   // Creative designs have no engineering verdict; claiming one is the
   // exact confusion this bridge exists to prevent.
   if (design.verdict !== undefined && design.verdict !== null)
-    errors.push("creative-design-claims-engineering-verdict");
+    {errors.push("creative-design-claims-engineering-verdict");}
   if (design.physicsVerified === true)
-    errors.push("creative-design-claims-physics-verification");
+    {errors.push("creative-design-claims-physics-verification");}
   return { ok: errors.length === 0, errors };
 }
 /** Record-only bridge entry. Never spawns/mints/charges. */
@@ -39,7 +39,7 @@ export function bridgeRecord(design = {}, { nowMs = 0 } = {}) {
   if (design.designClass === "engineering") {
     const cls = classifyVerdict(design.verdict);
     if (cls === "unverified")
-      return { ok: false, reason: "design_unverified", designClass: "engineering" };
+      {return { ok: false, reason: "design_unverified", designClass: "engineering" };}
     return { ok: true, record: Object.freeze({
       designId: clean(design.designId), designClass: "engineering",
       verdictClass: cls, label: "ConKay engineering design (verdict verbatim)",

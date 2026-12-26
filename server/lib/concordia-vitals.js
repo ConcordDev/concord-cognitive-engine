@@ -13,7 +13,7 @@ export const VITALS_TUNING = Object.freeze({
 });
 function bar(value, max) {
   if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0)
-    return null;
+    {return null;}
   const clamped = Math.min(max, Math.max(0, value));
   return { value: clamped, max, fraction: clamped / max };
 }

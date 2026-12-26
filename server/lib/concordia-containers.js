@@ -12,11 +12,11 @@ import { createInventory, addItem, removeItem, stackKey }
 export function createContainer({ id, capacity, rows = [] } = {}) {
   if (!id || typeof id !== "string") return { ok: false, reason: "missing-container-id" };
   if (!Number.isInteger(capacity) || capacity <= 0)
-    return { ok: false, reason: "capacity-required",
-      note: "no canon container capacity in tree; caller supplies it" };
+    {return { ok: false, reason: "capacity-required",
+      note: "no canon container capacity in tree; caller supplies it" };}
   const inv = createInventory(rows, { maxSlots: capacity });
   if (inv.rejected.length)
-    return { ok: false, reason: "rows-exceed-capacity", rejected: inv.rejected };
+    {return { ok: false, reason: "rows-exceed-capacity", rejected: inv.rejected };}
   return { ok: true, container: { id, capacity, rows: inv.rows } };
 }
 export function containerView(c) {
@@ -30,11 +30,11 @@ export function transfer(from, to, { itemId, quantity = 1 } = {}) {
   const src = from.rows.find((r) => r.item_id === itemId);
   if (!src) return { ok: false, reason: "not-held" };
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity > src.quantity)
-    return { ok: false, reason: "invalid-quantity", held: src.quantity };
+    {return { ok: false, reason: "invalid-quantity", held: src.quantity };}
   const destCap = to.capacity ?? to.maxSlots;
   const stacks = to.rows.some((r) => stackKey(r) === stackKey(src));
   if (!stacks && Number.isInteger(destCap) && to.rows.length >= destCap)
-    return { ok: false, reason: "container-full", capacity: destCap };
+    {return { ok: false, reason: "container-full", capacity: destCap };}
   // Both sides validated; now mutate (remove then add cannot fail).
   const fromInv = { rows: from.rows, maxSlots: from.capacity ?? from.maxSlots };
   const toInv = { rows: to.rows, maxSlots: destCap };

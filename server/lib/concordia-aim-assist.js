@@ -20,14 +20,14 @@ export function aimCorrection({ offsetDeg, distanceM,
   const strength = Number.isFinite(settings.strength)
     ? Math.min(1, Math.max(0, settings.strength)) : 1;
   if (!enabled || strength === 0)
-    return { correctionDeg: 0, reason: "disabled" };
+    {return { correctionDeg: 0, reason: "disabled" };}
   if (!Number.isFinite(offsetDeg) || !Number.isFinite(distanceM))
-    return { correctionDeg: 0, reason: "invalid-input" };
+    {return { correctionDeg: 0, reason: "invalid-input" };}
   const abs = Math.abs(offsetDeg);
   if (abs === 0 || abs >= tuning.coneHalfAngleDeg)
-    return { correctionDeg: 0, reason: abs === 0 ? "on-target" : "outside-cone" };
+    {return { correctionDeg: 0, reason: abs === 0 ? "on-target" : "outside-cone" };}
   if (distanceM >= tuning.zeroStrengthRangeM)
-    return { correctionDeg: 0, reason: "out-of-range" };
+    {return { correctionDeg: 0, reason: "out-of-range" };}
   const angleFalloff = Math.cos((abs / tuning.coneHalfAngleDeg) * Math.PI / 2);
   const rangeFalloff = distanceM <= tuning.fullStrengthRangeM ? 1
     : 1 - (distanceM - tuning.fullStrengthRangeM)

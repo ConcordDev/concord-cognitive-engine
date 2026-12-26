@@ -19,7 +19,7 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
   const acks = [];
   function dedupeKey(kind, payload) {
     if (typeof payload.eventId === "string" && payload.eventId)
-      return `${kind}:${payload.eventId}`;
+      {return `${kind}:${payload.eventId}`;}
     // Derived key from the event's own identity fields + timestamp.
     return [kind, payload.attackerId ?? payload.npcId ?? "",
       payload.victimId ?? payload.targetId ?? "",
@@ -28,17 +28,17 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
   return {
     consume(kind, payload = {}, nowMs = 0) {
       if (!CONSUMED_EVENTS.includes(kind))
-        return { ok: false, reason: "unconsumed-event", kind };
+        {return { ok: false, reason: "unconsumed-event", kind };}
       if (!payload || typeof payload !== "object")
-        return { ok: false, reason: "invalid-payload" };
+        {return { ok: false, reason: "invalid-payload" };}
       for (const field of REQUIRED[kind]) {
         const alt = field === "npcId" ? payload.attackerId : undefined;
         if (payload[field] === undefined && alt === undefined)
-          return { ok: false, reason: "missing-field", field };
+          {return { ok: false, reason: "missing-field", field };}
       }
       if (kind === "combat:hit"
           && (!Number.isFinite(payload.damage) || payload.damage < 0))
-        return { ok: false, reason: "invalid-damage" };
+        {return { ok: false, reason: "invalid-damage" };}
       const key = dedupeKey(kind, payload);
       const prior = seen.get(key);
       if (prior) return { ok: true, duplicate: true, ack: prior };

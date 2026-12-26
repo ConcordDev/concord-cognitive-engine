@@ -39,7 +39,7 @@ export function isCookingRecipe(recipe) {
   const out = data?.output_type ?? data?.spec?.output_type ?? null;
   if (FOOD_OUTPUT_TYPES.includes(out)) return { cooking: true, via: "output_type" };
   if (Array.isArray(data?.effects) || Array.isArray(recipe?.effects))
-    return { cooking: true, via: "effects" };
+    {return { cooking: true, via: "effects" };}
   return { cooking: false, via: null };
 }
 export function listCookingRecipes(recipes = []) {

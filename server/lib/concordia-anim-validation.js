@@ -24,7 +24,7 @@ export function validateAnimation({ rows = [], manifestClips = [],
         reason: "clip-absent-from-manifest" }); continue; }
     mapped.push(row.verb);
     if (controllerTexts.length && !controllerBlob.includes(row.clip))
-      unreferenced.push({ verb: row.verb, clip: row.clip });
+      {unreferenced.push({ verb: row.verb, clip: row.clip });}
   }
   const total = rows.length;
   const reconciles = total === mapped.length + missing.length + broken.length;

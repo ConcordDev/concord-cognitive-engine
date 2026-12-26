@@ -17,16 +17,16 @@ export const RAGDOLL_TUNING = Object.freeze({
 export function ragdollGate({ account = null, stored = null,
   matureFlagOn = false, ragdollFlagOn = false } = {}) {
   if (!ragdollFlagOn)
-    return { allowed: false, presentation: "death-anim",
-      reason: "cf.mature.ragdolls-off" };
+    {return { allowed: false, presentation: "death-anim",
+      reason: "cf.mature.ragdolls-off" };}
   const eff = effectiveMatureSettings(
     { account, stored, flagOn: matureFlagOn });
   if (!eff.applied)
-    return { allowed: false, presentation: "death-anim",
-      reason: eff.reason, q11Pending: true };
+    {return { allowed: false, presentation: "death-anim",
+      reason: eff.reason, q11Pending: true };}
   if (eff.gore === "off")
-    return { allowed: false, presentation: "death-anim",
-      reason: "gore-setting-off-q11-safest-default", q11Pending: true };
+    {return { allowed: false, presentation: "death-anim",
+      reason: "gore-setting-off-q11-safest-default", q11Pending: true };}
   return { allowed: true, presentation: "ragdoll", gore: eff.gore,
     reason: "eligible-flag-on-gore-" + eff.gore, q11Pending: true };
 }
@@ -34,7 +34,7 @@ export function ragdollGate({ account = null, stored = null,
 export function deriveImpulse({ impulse, direction, massKg = null } = {}) {
   const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
   if (!Number.isFinite(impulse) || impulse < 0 || !finite(direction))
-    return { ok: false, reason: "invalid-impulse-input" };
+    {return { ok: false, reason: "invalid-impulse-input" };}
   const len = Math.hypot(direction.x, direction.y, direction.z);
   if (len <= 0) return { ok: false, reason: "zero-direction" };
   const cap = RAGDOLL_TUNING.maxImpulse;

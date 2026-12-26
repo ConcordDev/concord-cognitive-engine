@@ -22,8 +22,8 @@ export function createQuestSync({ maxSeen = 4096 } = {}) {
       liveWorldId = null, reportId = null, now } = {}) {
       if (reportId) {
         const key = userId + "|" + reportId;
-        if (seen.has(key)) return { ...seen.get(key), already: true,
-          autosaveTrigger: null };
+        if (seen.has(key)) {return { ...seen.get(key), already: true,
+          autosaveTrigger: null };}
       }
       const before = null; // progress read is reportObjective's summary
       const ack = reportObjective(db, { userId, worldId, questId, type,

@@ -26,19 +26,19 @@ export function createParryState() {
 export function judgeParry(state, { parryEventId, defenderId, attackerId,
   parryAtMs, impactAtMs, tuning = PARRY_TUNING } = {}) {
   if (!parryEventId || !defenderId || !attackerId)
-    return { ok: false, outcome: "invalid", reason: "missing-ids" };
+    {return { ok: false, outcome: "invalid", reason: "missing-ids" };}
   if (defenderId === attackerId)
-    return { ok: false, outcome: "invalid", reason: "self-parry" };
+    {return { ok: false, outcome: "invalid", reason: "self-parry" };}
   if (!Number.isFinite(parryAtMs) || !Number.isFinite(impactAtMs))
-    return { ok: false, outcome: "invalid", reason: "invalid-clock" };
+    {return { ok: false, outcome: "invalid", reason: "invalid-clock" };}
   const existing = state.tokens.get(parryEventId);
-  if (existing) return { ok: true, outcome: "parried", token: existing,
-    duplicate: true };
+  if (existing) {return { ok: true, outcome: "parried", token: existing,
+    duplicate: true };}
   const lead = impactAtMs - parryAtMs;
   if (lead > tuning.windowOpenMsBeforeImpact)
-    return { ok: false, outcome: "too-early", leadMs: lead };
+    {return { ok: false, outcome: "too-early", leadMs: lead };}
   if (lead < tuning.windowCloseMsBeforeImpact)
-    return { ok: false, outcome: "too-late", leadMs: lead };
+    {return { ok: false, outcome: "too-late", leadMs: lead };}
   const token = Object.freeze({ tokenId: `riposte:${parryEventId}`,
     defenderId, attackerId, issuedAtMs: impactAtMs,
     expiresAtMs: impactAtMs + tuning.riposteTokenTtlMs,
@@ -54,11 +54,11 @@ export function consumeRiposte(state, { tokenId, defenderId, nowMs } = {}) {
   let result;
   if (!token) result = { ok: false, reason: "unknown-token" };
   else if (token.defenderId !== defenderId)
-    result = { ok: false, reason: "not-token-owner" };
+    {result = { ok: false, reason: "not-token-owner" };}
   else if (!Number.isFinite(nowMs) || nowMs > token.expiresAtMs)
-    result = { ok: false, reason: "token-expired", expiresAtMs: token.expiresAtMs };
-  else result = { ok: true, riposte: true, attackerId: token.attackerId,
-    consumedAtMs: nowMs };
+    {result = { ok: false, reason: "token-expired", expiresAtMs: token.expiresAtMs };}
+  else {result = { ok: true, riposte: true, attackerId: token.attackerId,
+    consumedAtMs: nowMs };}
   if (result.ok) state.consumed.set(tokenId, result);
   return result;
 }

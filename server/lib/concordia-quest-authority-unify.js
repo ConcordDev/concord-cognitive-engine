@@ -55,12 +55,12 @@ export function routeQuestAction(action, { flagOn = false } = {}) {
   const entry = QUEST_PATHS.find((p) => p.action === action);
   if (!entry) return { ok: false, reason: "unknown-quest-action", action };
   if (!flagOn)
-    return { ok: true, action, path: entry.path, class: entry.class,
-      redirected: false, note: "flag off: existing path unchanged" };
+    {return { ok: true, action, path: entry.path, class: entry.class,
+      redirected: false, note: "flag off: existing path unchanged" };}
   if (entry.class === "legacy")
-    return { ok: true, action, path: entry.authorityReplacement,
+    {return { ok: true, action, path: entry.authorityReplacement,
       class: "authority", redirected: true, from: entry.path,
-      note: "flag on: legacy path redirected to single authority" };
+      note: "flag on: legacy path redirected to single authority" };}
   return { ok: true, action, path: entry.path, class: entry.class,
     redirected: false };
 }

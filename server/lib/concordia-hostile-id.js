@@ -14,7 +14,7 @@ export const HOSTILE_ID_PREFIX = "hostile:";
 export function deriveHostileId({ worldId, spawnKey, archetype } = {}) {
   const parts = [worldId, spawnKey, archetype];
   if (parts.some((p) => typeof p !== "string" || p.trim() === ""))
-    return { ok: false, reason: "missing-spawn-identity" };
+    {return { ok: false, reason: "missing-spawn-identity" };}
   const digest = createHash("sha256")
     .update(parts.map((p) => p.trim()).join("\u0000"))
     .digest("hex").slice(0, 24);
@@ -38,7 +38,7 @@ export function parseHostileRef(json) {
     if (!o || !isHostileId(o.id)) return { ok: false, reason: "invalid-ref" };
     const re = deriveHostileId(o);
     if (!re.ok || re.id !== o.id)
-      return { ok: false, reason: "id-mismatch" }; // tampered/drifted
+      {return { ok: false, reason: "id-mismatch" };} // tampered/drifted
     return re;
   } catch { return { ok: false, reason: "invalid-json" }; }
 }

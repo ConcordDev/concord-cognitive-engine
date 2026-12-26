@@ -25,14 +25,14 @@ export const TOOL_COMPAT = Object.freeze({ // world-gathering.js TOOL_COMPAT
 export function validateNode(row) {
   if (!row?.id) return { ok: false, reason: "missing-node-id" };
   if (!LANDS.includes(row.world_id))
-    return { ok: false, reason: "unknown-land", world_id: row.world_id ?? null,
-      note: "land ids are content/world dirs; unlisted land is not invented" };
+    {return { ok: false, reason: "unknown-land", world_id: row.world_id ?? null,
+      note: "land ids are content/world dirs; unlisted land is not invented" };}
   if (!NODE_TYPES.includes(row.node_type))
-    return { ok: false, reason: "unknown-node-type", node_type: row.node_type ?? null };
+    {return { ok: false, reason: "unknown-node-type", node_type: row.node_type ?? null };}
   if (!row.resource_id) return { ok: false, reason: "missing-resource-id" };
   if (![row.x, row.y, row.z].every(Number.isFinite))
-    return { ok: false, reason: "missing-position",
-      note: "placement is seeder/editor work (labelled); registry never places" };
+    {return { ok: false, reason: "missing-position",
+      note: "placement is seeder/editor work (labelled); registry never places" };}
   return { ok: true, node: { ...row,
     quantity_remaining: row.quantity_remaining ?? 100,
     max_quantity: row.max_quantity ?? 100,
@@ -57,7 +57,7 @@ export function createNodeRegistry(rows = []) {
 export function nodeState(node, nowSec) {
   if (node.is_depleted || node.quantity_remaining <= 0) {
     if (node.respawn_at !== null && nowSec >= node.respawn_at)
-      return { state: "respawned", quantity: node.max_quantity };
+      {return { state: "respawned", quantity: node.max_quantity };}
     return { state: "depleted", respawnAt: node.respawn_at,
       respawnInSec: node.respawn_at === null ? null
         : Math.max(0, node.respawn_at - nowSec) };
@@ -72,21 +72,21 @@ export function gatherStep(node, { tool = "hands", amount, playerPos = null,
   const compat = TOOL_COMPAT[tool];
   if (!compat) return { ok: false, reason: "unknown-tool", tool };
   if (!compat.includes(node.node_type))
-    return { ok: false, reason: "tool-incompatible", tool, node_type: node.node_type,
-      unarmedNote: "world-gathering: unarmed soft nodes only, 50% penalty there" };
+    {return { ok: false, reason: "tool-incompatible", tool, node_type: node.node_type,
+      unarmedNote: "world-gathering: unarmed soft nodes only, 50% penalty there" };}
   if (playerPos) {
     const d = Math.hypot(playerPos.x - node.x, playerPos.z - node.z);
     if (d > GATHER_RANGE)
-      return { ok: false, reason: "out-of-range", distance: Math.round(d * 10) / 10,
-        range: GATHER_RANGE };
+      {return { ok: false, reason: "out-of-range", distance: Math.round(d * 10) / 10,
+        range: GATHER_RANGE };}
   }
   const st = nodeState(node, nowSec);
   if (st.state === "depleted")
-    return { ok: false, reason: "depleted", respawnAt: st.respawnAt };
+    {return { ok: false, reason: "depleted", respawnAt: st.respawnAt };}
   const available = st.quantity;
   if (!Number.isInteger(amount) || amount <= 0)
-    return { ok: false, reason: "invalid-amount",
-      note: "amount comes from world-gathering estimateYield, not invented here" };
+    {return { ok: false, reason: "invalid-amount",
+      note: "amount comes from world-gathering estimateYield, not invented here" };}
   const taken = Math.min(amount, available);
   const remaining = available - taken;
   const depleted = remaining <= 0;

@@ -25,15 +25,15 @@ export function seededRng(seedMaterial) {
 export function rollServerLoot({ speciesId, seed, deathId,
   clientDrops = null, rolledBy = "server" } = {}) {
   if (rolledBy !== "server" || clientDrops !== null)
-    return { ok: false, reason: "client-roll-refused",
-      note: "loot rolls server-side only; client payload ignored by refusal" };
+    {return { ok: false, reason: "client-roll-refused",
+      note: "loot rolls server-side only; client payload ignored by refusal" };}
   if (!speciesId || !deathId || seed === undefined || seed === null)
-    return { ok: false, reason: "speciesId-seed-deathId-required" };
+    {return { ok: false, reason: "speciesId-seed-deathId-required" };}
   const table = LOOT_TABLES[speciesId];
   if (!table)
-    return { ok: false, reason: "no-loot-table", speciesId, drops: null,
+    {return { ok: false, reason: "no-loot-table", speciesId, drops: null,
       tuningPending: true,
-      note: "no authored drop table for species; none invented" };
+      note: "no authored drop table for species; none invented" };}
   const rng = seededRng(seed + "\u0000" + deathId + "\u0000" + speciesId);
   const drops = [];
   for (const entry of table) {

@@ -19,9 +19,9 @@ export const MATURE_DEFAULTS = Object.freeze({
 export function matureEligible(account) {
   if (!account || typeof account !== "object") return false;
   if (account.age_verified === true || account.adult_attested === true)
-    return true;
+    {return true;}
   if (typeof account.date_of_birth === "string" && account.date_of_birth)
-    return isAdult(account.date_of_birth);
+    {return isAdult(account.date_of_birth);}
   return false;
 }
 /** Normalize a stored settings blob; unknown values -> safest. */
@@ -37,9 +37,9 @@ export function effectiveMatureSettings({ account = null, stored = null,
   flagOn = false } = {}) {
   const eligible = matureEligible(account);
   if (!eligible || !flagOn)
-    return { gore: MATURE_DEFAULTS.gore, eligible, applied: false,
+    {return { gore: MATURE_DEFAULTS.gore, eligible, applied: false,
       reason: !eligible ? "not-eligible" : "cf.mature-off",
-      q11Pending: true };
+      q11Pending: true };}
   return { ...normalizeMatureSettings(stored), eligible,
     applied: true, reason: "eligible-and-flag-on", q11Pending: true };
 }

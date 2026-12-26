@@ -22,7 +22,7 @@ export function buildDeskPanel({ components = [] } = {}) {
   let unslotted = 0;
   for (const c of components) {
     if (c && COMPONENT_SLOTS.includes(c.slot) && c.componentId)
-      bySlot[c.slot].push(c);
+      {bySlot[c.slot].push(c);}
     else unslotted += 1;
   }
   return { bySlot, componentCount: components.length, unslotted,
@@ -34,25 +34,25 @@ export function buildDeskPanel({ components = [] } = {}) {
 export function validateSpellRecipe(selection = {}) {
   const errors = [];
   for (const slot of REQUIRED_SLOTS)
-    if (!selection[slot]?.componentId)
-      errors.push("missing-required-slot:" + slot);
+    {if (!selection[slot]?.componentId)
+      {errors.push("missing-required-slot:" + slot);}}
   for (const [slot, comp] of Object.entries(selection)) {
     if (!COMPONENT_SLOTS.includes(slot)) {
       errors.push("unknown-slot:" + slot); continue; }
     if (comp.slot && comp.slot !== slot)
-      errors.push("component-slot-mismatch:" + slot);
+      {errors.push("component-slot-mismatch:" + slot);}
     if (!(comp.condition > 0))
-      errors.push("component-unusable-condition:" + slot);
+      {errors.push("component-unusable-condition:" + slot);}
   }
   // Compatibility: if components declare tags, the Source's tags are
   // the anchor every other tagged component must share at least one of.
   const anchor = selection.Source?.compatibilityTags ?? [];
-  if (anchor.length) for (const [slot, comp] of Object.entries(selection)) {
+  if (anchor.length) {for (const [slot, comp] of Object.entries(selection)) {
     if (slot === "Source") continue;
     const tags = comp?.compatibilityTags ?? [];
     if (tags.length && !tags.some((t) => anchor.includes(t)))
-      errors.push("incompatible-component:" + slot);
-  }
+      {errors.push("incompatible-component:" + slot);}
+  }}
   return { ok: errors.length === 0, errors };
 }
 export function assembleSpell(selection = {},

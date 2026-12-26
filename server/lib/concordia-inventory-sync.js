@@ -29,7 +29,7 @@ export function diffInventory(prevRows = [], nextRows = [], deltaId) {
   const next = new Map(canonicalRows(nextRows).map((r) => [stackKey(r), r]));
   const upserts = [], removes = [];
   for (const [k, r] of next)
-    if (JSON.stringify(prev.get(k)) !== JSON.stringify(r)) upserts.push(r);
+    {if (JSON.stringify(prev.get(k)) !== JSON.stringify(r)) upserts.push(r);}
   for (const k of prev.keys()) if (!next.has(k)) removes.push(k);
   return { ok: true, deltaId, baseVersion: inventoryVersion(prevRows),
     version: inventoryVersion(nextRows), upserts, removes };
@@ -41,10 +41,10 @@ export function createSyncState(rows = []) {
 export function applyDelta(state, delta) {
   if (!delta?.deltaId) return { ok: false, reason: "missing-delta-id" };
   if (state.appliedDeltas.has(delta.deltaId))
-    return { ...state.appliedDeltas.get(delta.deltaId), already: true };
+    {return { ...state.appliedDeltas.get(delta.deltaId), already: true };}
   if (delta.baseVersion !== state.version)
-    return { ok: false, reason: "version-conflict", resolution: "server-wins",
-      serverVersion: state.version, instruction: "reread-snapshot" };
+    {return { ok: false, reason: "version-conflict", resolution: "server-wins",
+      serverVersion: state.version, instruction: "reread-snapshot" };}
   const map = new Map(state.rows.map((r) => [stackKey(r), r]));
   for (const k of delta.removes ?? []) map.delete(k);
   for (const r of delta.upserts ?? []) map.set(stackKey(r), r);
@@ -54,7 +54,7 @@ export function applyDelta(state, delta) {
     versionMatchesDelta: state.version === delta.version };
   state.appliedDeltas.set(delta.deltaId, result);
   if (state.appliedDeltas.size > 4096)
-    state.appliedDeltas.delete(state.appliedDeltas.keys().next().value);
+    {state.appliedDeltas.delete(state.appliedDeltas.keys().next().value);}
   return result;
 }
 // TEST-db snapshot persistence (caller supplies db; pins use in-memory).

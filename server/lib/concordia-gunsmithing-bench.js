@@ -40,11 +40,11 @@ export function buildBenchPanel({ parts = [] } = {}) {
 export function validateRecipe(selection = {}) {
   const errors = [];
   for (const slot of REQUIRED_SLOTS)
-    if (!selection[slot]?.partId) errors.push("missing-required-slot:" + slot);
+    {if (!selection[slot]?.partId) errors.push("missing-required-slot:" + slot);}
   for (const [slot, part] of Object.entries(selection)) {
     if (!PART_SLOTS.includes(slot)) { errors.push("unknown-slot:" + slot); continue; }
     if (part.slot && part.slot !== slot)
-      errors.push("part-slot-mismatch:" + slot);
+      {errors.push("part-slot-mismatch:" + slot);}
     if (!(part.condition > 0)) errors.push("part-unusable-condition:" + slot);
   }
   const calibers = new Set(Object.values(selection)

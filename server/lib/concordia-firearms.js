@@ -29,25 +29,25 @@ export function createFirearm(design = {}) {
 }
 export function loadReserve(f, rounds) {
   if (!Number.isInteger(rounds) || rounds < 0)
-    return { ok: false, reason: "invalid-rounds" };
+    {return { ok: false, reason: "invalid-rounds" };}
   f.reserve += rounds; return { ok: true, reserve: f.reserve };
 }
 export function startReload(f, nowMs) {
   if (f.magazineCapacity === null)
-    return { ok: false, reason: "magazine-capacity-tuning-pending" };
+    {return { ok: false, reason: "magazine-capacity-tuning-pending" };}
   if (f.reloadingUntilMs !== null && nowMs < f.reloadingUntilMs)
-    return { ok: false, reason: "already-reloading" };
+    {return { ok: false, reason: "already-reloading" };}
   if (f.reserve <= 0) return { ok: false, reason: "no-reserve-ammo" };
   if (f.inMagazine >= f.magazineCapacity)
-    return { ok: false, reason: "magazine-full" };
+    {return { ok: false, reason: "magazine-full" };}
   if (f.reloadMs === null)
-    return { ok: false, reason: "reload-time-tuning-pending" };
+    {return { ok: false, reason: "reload-time-tuning-pending" };}
   f.reloadingUntilMs = nowMs + f.reloadMs;
   return { ok: true, readyAtMs: f.reloadingUntilMs };
 }
 export function finishReloadIfReady(f, nowMs) {
   if (f.reloadingUntilMs === null || nowMs < f.reloadingUntilMs)
-    return { ok: false, reason: "not-ready" };
+    {return { ok: false, reason: "not-ready" };}
   const move = Math.min(f.magazineCapacity - f.inMagazine, f.reserve);
   f.inMagazine += move; f.reserve -= move; f.reloadingUntilMs = null;
   return { ok: true, moved: move, inMagazine: f.inMagazine, reserve: f.reserve };
@@ -56,11 +56,11 @@ export function finishReloadIfReady(f, nowMs) {
 export function fire(f, { mode = "hitscan", origin, direction,
   muzzleVelocity = null, targets = [], nowMs = 0 } = {}) {
   if (f.reloadingUntilMs !== null && nowMs < f.reloadingUntilMs)
-    return { ok: false, reason: "reloading" };
+    {return { ok: false, reason: "reloading" };}
   if (f.inMagazine <= 0) return { ok: false, reason: "empty-magazine" };
   const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
   if (!finite(origin) || !finite(direction))
-    return { ok: false, reason: "invalid-shot-geometry" };
+    {return { ok: false, reason: "invalid-shot-geometry" };}
   const len = Math.hypot(direction.x, direction.y, direction.z);
   if (len <= 0) return { ok: false, reason: "zero-direction" };
   const dir = { x: direction.x/len, y: direction.y/len, z: direction.z/len };
@@ -84,7 +84,7 @@ export function fire(f, { mode = "hitscan", origin, direction,
     if (!t?.alive || !finite(t.position) || !Number.isFinite(t.radius)) continue;
     const r = segmentPointDistance(origin, end, t.position);
     if (r.distance <= t.radius && (!best || r.t < best.t))
-      best = { targetId: t.id, t: r.t, point: r.point };
+      {best = { targetId: t.id, t: r.t, point: r.point };}
   }
   return { ok: true, mode, hit: best, damage: best ? f.damage : null,
     label: f.label };

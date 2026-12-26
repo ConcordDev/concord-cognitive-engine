@@ -21,7 +21,7 @@ export function createProjectile({ origin, velocity, shooterId,
   nowMs = 0 } = {}) {
   const finite = (v) => v && [v.x, v.y, v.z].every(Number.isFinite);
   if (!finite(origin) || !finite(velocity) || !shooterId)
-    return { ok: false, reason: "invalid-launch" };
+    {return { ok: false, reason: "invalid-launch" };}
   const speed = Math.sqrt(dot(velocity, velocity));
   if (speed <= 0) return { ok: false, reason: "zero-velocity" };
   return { ok: true, projectile: { position: { ...origin },
@@ -45,7 +45,7 @@ export function stepProjectile(p, { dtMs, nowMs, targets = [],
   friendlyFire = false, tuning = PROJECTILE_TUNING } = {}) {
   if (!p?.alive) return { ok: false, reason: "projectile-dead" };
   if (!Number.isFinite(dtMs) || dtMs <= 0 || !Number.isFinite(nowMs))
-    return { ok: false, reason: "invalid-clock" };
+    {return { ok: false, reason: "invalid-clock" };}
   const dt = dtMs / 1000;
   const from = { ...p.position };
   p.velocity = { ...p.velocity, y: p.velocity.y - tuning.gravityMps2 * dt };
@@ -58,11 +58,11 @@ export function stepProjectile(p, { dtMs, nowMs, targets = [],
     if (!t || t.id === p.shooterId || !t.alive) continue;
     if (!t.hostile && !friendlyFire) continue;
     if (!t.position || ![t.position.x,t.position.y,t.position.z].every(Number.isFinite))
-      continue;
+      {continue;}
     const radius = Number.isFinite(t.radius) && t.radius > 0 ? t.radius : 0.5;
     const hit = segmentPointDistance(from, p.position, t.position);
     if (hit.distance <= radius && (!best || hit.t < best.t))
-      best = { targetId: t.id, t: hit.t, point: hit.point };
+      {best = { targetId: t.id, t: hit.t, point: hit.point };}
   }
   if (best) { p.alive = false;
     return { ok: true, outcome: "hit", ...best, travelledM: p.travelledM }; }

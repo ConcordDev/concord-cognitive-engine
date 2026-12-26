@@ -27,11 +27,11 @@ export function createSocialSafetyStore({ tuning = SAFETY_TUNING } = {}) {
       if (!reporterId || !targetId) return { ok: false, reason: "missing-ids" };
       if (reporterId === targetId) return { ok: false, reason: "self-report" };
       if (!REPORT_CATEGORIES.includes(category))
-        return { ok: false, reason: "unknown-category", categories: REPORT_CATEGORIES };
+        {return { ok: false, reason: "unknown-category", categories: REPORT_CATEGORIES };}
       const recent = reports.filter((r) => r.reporterId === reporterId
         && nowMs - r.createdAtMs < 3600_000).length;
       if (recent >= tuning.maxReportsPerHour)
-        return { ok: false, reason: "report-rate-limited" };
+        {return { ok: false, reason: "report-rate-limited" };}
       const record = Object.freeze({ id: `report:${reports.length + 1}`,
         reporterId, targetId, category,
         detail: String(detail).slice(0, 1000),
@@ -45,7 +45,7 @@ export function createSocialSafetyStore({ tuning = SAFETY_TUNING } = {}) {
       if (userId === targetId) return { ok: false, reason: "self-block" };
       const s = setFor(blocks, userId);
       if (!s.has(targetId) && s.size >= tuning.maxBlocksPerUser)
-        return { ok: false, reason: "block-limit" };
+        {return { ok: false, reason: "block-limit" };}
       s.add(targetId);
       return { ok: true, blocked: [...s] };
     },
@@ -57,7 +57,7 @@ export function createSocialSafetyStore({ tuning = SAFETY_TUNING } = {}) {
       if (!userId || !targetId) return { ok: false, reason: "missing-ids" };
       if (userId === targetId) return { ok: false, reason: "self-mute" };
       if (scope !== "server" && scope !== "local")
-        return { ok: false, reason: "unknown-scope" };
+        {return { ok: false, reason: "unknown-scope" };}
       setFor(mutes, userId).add(`${scope}:${targetId}`);
       return { ok: true, muted: this.mutedFor(userId) };
     },

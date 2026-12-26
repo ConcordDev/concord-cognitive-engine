@@ -18,7 +18,7 @@ export function shouldShowNotice(state, { eligible = false,
   if (!eligible) return { show: false, reason: "not-eligible" };
   if (!flagOn) return { show: false, reason: "cf.mature-off" };
   if (state.version >= version && state.decision)
-    return { show: false, reason: "already-decided", decision: state.decision };
+    {return { show: false, reason: "already-decided", decision: state.decision };}
   return { show: true, reason: state.version < version
     ? "new-notice-version" : "first-launch",
     notice: { version, equalProminence: true,
@@ -28,7 +28,7 @@ export function shouldShowNotice(state, { eligible = false,
 export function recordNoticeDecision(state, { decision,
   version = NOTICE_VERSION } = {}) {
   if (decision !== "accepted" && decision !== "declined")
-    return { ok: false, reason: "unknown-decision" };
+    {return { ok: false, reason: "unknown-decision" };}
   state.version = version; state.decision = decision;
   state.shownCount += 1;
   return { ok: true, decision,

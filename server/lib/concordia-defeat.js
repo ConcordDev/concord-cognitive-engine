@@ -15,9 +15,9 @@ export function createDefeatState() {
 }
 export function claimDefeat(state, { cause = null, nowMs = 0 } = {}) {
   if (state.phase === "defeated")
-    return { ok: true, phase: "defeated", already: true };
+    {return { ok: true, phase: "defeated", already: true };}
   if (state.phase === "defeat-pending")
-    return { ok: true, phase: "defeat-pending", already: true };
+    {return { ok: true, phase: "defeat-pending", already: true };}
   state.phase = "defeat-pending";
   state.claim = { cause, claimedAtMs: nowMs };
   return { ok: true, phase: state.phase,
@@ -27,7 +27,7 @@ export function serverConfirmDefeat(state, { serverHp = null,
   confirmId = null, nowMs = 0 } = {}) {
   if (state.phase === "defeated") {
     if (confirmId && confirmId === state.confirmId)
-      return { ok: true, phase: "defeated", already: true };
+      {return { ok: true, phase: "defeated", already: true };}
     return { ok: true, phase: "defeated", already: true,
       note: "already defeated; duplicate confirm ignored" };
   }
@@ -39,8 +39,8 @@ export function serverConfirmDefeat(state, { serverHp = null,
   const confirmed = (Number.isFinite(serverHp) && serverHp <= 0)
     || typeof confirmId === "string" && confirmId !== "";
   if (!confirmed)
-    return { ok: false, reason: "no-server-confirmation",
-      phase: state.phase };
+    {return { ok: false, reason: "no-server-confirmation",
+      phase: state.phase };}
   state.phase = "defeated";
   state.confirmedAt = nowMs;
   state.confirmId = confirmId ?? null;
@@ -49,7 +49,7 @@ export function serverConfirmDefeat(state, { serverHp = null,
 }
 export function validateAnchor(anchor) {
   if (!anchor || typeof anchor !== "object")
-    return { ok: false, reason: "no_saved_state", fallback: "canon_spawn" };
+    {return { ok: false, reason: "no_saved_state", fallback: "canon_spawn" };}
   const { world_id, x, y, z } = anchor;
   const valid = typeof world_id === "string"
     && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(world_id)
@@ -63,12 +63,12 @@ export function validateAnchor(anchor) {
 }
 export function respawn(state, { anchor = null } = {}) {
   if (state.phase !== "defeated")
-    return { ok: false, reason: "not-defeated", phase: state.phase,
-      note: "respawn requires server-confirmed defeat" };
+    {return { ok: false, reason: "not-defeated", phase: state.phase,
+      note: "respawn requires server-confirmed defeat" };}
   const v = validateAnchor(anchor);
   state.phase = "alive"; state.claim = null;
   state.confirmedAt = null; state.confirmId = null;
-  if (!v.ok) return { ok: true, phase: "alive", anchor: null,
-    fallback: v.fallback, anchorReason: v.reason };
+  if (!v.ok) {return { ok: true, phase: "alive", anchor: null,
+    fallback: v.fallback, anchorReason: v.reason };}
   return { ok: true, phase: "alive", anchor: v.anchor, fallback: null };
 }
