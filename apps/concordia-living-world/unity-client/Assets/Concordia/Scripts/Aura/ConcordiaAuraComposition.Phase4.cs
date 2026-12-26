@@ -6,13 +6,7 @@ namespace Concordia.Aura
     /// <summary>
     /// Concordia integration Phase 4 (B15 MMO + B16 companions/raids/
     /// dungeons/localization/accessibility): descriptors for all 20
-    /// Phase-4 Aura classes (16 wire + 4 library-by-design). Every
-    /// Probe actually invokes class behaviour with safe probe inputs
-    /// (static method call where the mirror has one, const reads
-    /// where it is const-only) — typeof-only descriptors do not
-    /// count. Probes run only from ConcordiaAuraComposition.OnHello
-    /// when the descriptor flag is on; library descriptors are
-    /// listed, never probed as gameplay. Safest sides pinned:
+    /// Phase-4 Aura classes (16 wire + 4 library-by-design). Probe kinds are explicit (KindOf). Safest sides pinned:
     /// anti-cheat log-only (Enforces(true,false) false, nobody
     /// punished), chat profanity filter absent-named, party-dungeon
     /// CcMoved 0 + not locked out, party HUD missing hp null (never
@@ -34,6 +28,10 @@ namespace Concordia.Aura
     /// gateway/consumer paths, not Phase-4 server wire rows); these
     /// mirrors are the client composition surface (hello + HUD
     /// debug line). Compile/EditMode proof-blocked-runner/editor.
+    /// Pass 2 kind honesty: method-invoke probes call behaviour and
+    /// results are stored/rendered; descriptor-const probes are
+    /// const/property mirrors = descriptor data, listed not run as
+    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
     /// </summary>
     public static partial class ConcordiaAuraComposition
     {

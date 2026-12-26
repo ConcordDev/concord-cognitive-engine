@@ -256,12 +256,10 @@ namespace Concordia
         {
             if (!Aura.ConnectionHud.Enabled) return;
             var c = ConcordClient.Live;
-            bool open = c != null && c.Connected;
             bool ready = c != null && c.Ready;
             if (ready) _everConnected = true;
-            var state = Aura.ConnectionHud.Derive(open, ready, _everConnected);
-            string text = Aura.ConnectionHud.Label(
-                state, c != null ? c.WorldId : null, ConcordClient.LastReason);
+            // Pass 2: connection + last system outcome in one line.
+            string text = Aura.ConcordiaSystemConsumers.ConnectionLine;
             GUI.Label(new Rect(12f, h - 34f, 320f, 24f), text);
         }
 
@@ -375,7 +373,8 @@ namespace Concordia
                 + "  ·  " + SkillLattice.HudLine(), _small);
             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
                 + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
-                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine), _small);
+                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine)
+                + "  ·  " + Aura.ConcordiaSystemConsumers.SystemLine, _small);
             GUI.Label(new Rect(32, 102 + extra, 250, 16),
                 player.LandLine, _small);
             var field = WorldField.HudLine(player.world, player.transform.position);
@@ -1072,7 +1071,19 @@ namespace Concordia
             GUI.DrawTexture(new Rect(cx - 160, y, 320, string.IsNullOrEmpty(peril) ? 36 : 52), _white);
             GUI.color = Color.white;
             var label = dummy ? ActorLabel(dummy) : (host ? ActorLabel(host) : "foe");
-            float hpT = dummy ? Mathf.Clamp01(dummy.hp / 80f) : 1f;
+            // SY-C14: behind cf.hud.enemyHealthBars the fill derives
+            // through EnemyHealthBar.Fraction from real hp/maxHp
+            // (-1 = hidden: dead/no-server-hp); flag off = legacy.
+            float hpT = 1f;
+            if (dummy)
+            {
+                if (Aura.ConcordiaFlags.On(Aura.ConcordiaFlags.HudEnemyHealthBars))
+                {
+                    float f = Aura.EnemyHealthBar.Fraction(dummy.hp, dummy.maxHp, true);
+                    hpT = f < 0f ? 0f : f;
+                }
+                else hpT = Mathf.Clamp01(dummy.hp / dummy.maxHp);
+            }
             GUI.Label(new Rect(cx - 150, y + 2, 300, 16), label, _center);
             DrawBar(cx - 140, y + 20, 280, 8, hpT, new Color(0.82f, 0.16f, 0.14f));
             if (!string.IsNullOrEmpty(peril))

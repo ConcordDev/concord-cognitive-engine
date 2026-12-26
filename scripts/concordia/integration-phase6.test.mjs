@@ -16,12 +16,14 @@
 //    imported by the PF-05 measurement module (itself listed).
 // 2. C# Aura orphan closure, filename-stem basis: every Aura/*.cs
 //    class name is referenced by non-test C# (composition
-//    descriptors cover the 183 inventory classes: 62+31+70+20,
-//    14 library + 169 wire probes invoking behaviour beyond typeof).
+//    descriptors cover the inventory classes: Phase1-4 183 =
+//    62+31+70+20 (112 method-invoke + 1 construct-property + 56
+//    descriptor-const + 14 library; Pass 2 recount, const mirrors
+//    are descriptor data not behaviour), Phase5 +6 = 189 total.
 // 3. Flag parity/defaults: JS hello flags == C# ConcordiaFlags
-//    constants == C# Defaults == env mappings (229 each); the only
+//    constants == C# Defaults == env mappings (230 each); the only
 //    default-true flags are cf.anim.locomotionPolish +
-//    cf.net.livingHub; catalog = 125 systems (37+22+55+11), unique
+//    cf.net.livingHub; catalog = 136 systems (37+22+55+11+11), unique
 //    ids/flags, every catalog flag in hello + env, none default-on.
 // 4. Grep invariants: no hardcoded node_modules path in concordia
 //    pins (test-deps.mjs helper comment excepted); no nonzero
@@ -168,7 +170,7 @@ test("C# Aura classes: 0 orphans filename-basis; descriptors 183 = 62+31+70+20, 
   }
 });
 
-test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true", () => {
+test("flag parity 230 JS == C# consts == C# defaults == env; only 2 default-true", () => {
   const ub = read(path.join(ROOT, "server/lib/unity-bridge.js"));
   const helloBlock = ub.split("CONCORDIA_HELLO_FLAGS = Object.freeze({")[1]
     .split("});")[0];
@@ -185,13 +187,13 @@ test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true
   const defaults = [...defaultsBlock.matchAll(/\{\s*(\w+),\s*(true|false)\s*\}/g)]
     .map((m) => [consts[m[1]], m[2] === "true"]);
 
-  assert.equal(Object.keys(hello).length, 229);
-  assert.equal(Object.keys(env).length, 229);
-  assert.equal(Object.keys(consts).length, 229);
-  assert.equal(defaults.length, 229);
+  assert.equal(Object.keys(hello).length, 230);
+  assert.equal(Object.keys(env).length, 230);
+  assert.equal(Object.keys(consts).length, 230);
+  assert.equal(defaults.length, 230);
   assert.deepEqual(Object.keys(env).sort(), Object.keys(hello).sort());
   assert.deepEqual(Object.values(consts).sort(), Object.keys(hello).sort());
-  assert.equal(new Set(Object.values(env)).size, 229, "env names unique");
+  assert.equal(new Set(Object.values(env)).size, 230, "env names unique");
   const trueHello = Object.keys(hello).filter((k) => hello[k]).sort();
   assert.deepEqual(trueHello,
     ["cf.anim.locomotionPolish", "cf.net.livingHub"]);
@@ -205,14 +207,14 @@ test("flag parity 229 JS == C# consts == C# defaults == env; only 2 default-true
     assert.equal(hello[f], false, `${f} must default off`);
 });
 
-test("catalog 125 = 37+22+55+11, unique ids/flags, all flags in hello+env, none default-on", () => {
+test("catalog 136 = 37+22+55+11+11, unique ids/flags, all flags in hello+env, none default-on", () => {
   const catalog = concordiaSystemCatalog();
-  assert.equal(catalog.length, 125);
+  assert.equal(catalog.length, 136);
   const byPhase = {};
   for (const s of catalog) byPhase[s.phase] = (byPhase[s.phase] || 0) + 1;
-  assert.deepEqual(byPhase, { 1: 37, 2: 22, 3: 55, 4: 11 });
-  assert.equal(new Set(catalog.map((s) => s.id)).size, 125);
-  assert.equal(new Set(catalog.map((s) => s.flag)).size, 125);
+  assert.deepEqual(byPhase, { 1: 37, 2: 22, 3: 55, 4: 11, 5: 11 });
+  assert.equal(new Set(catalog.map((s) => s.id)).size, 136);
+  assert.equal(new Set(catalog.map((s) => s.flag)).size, 136);
   const ub = read(path.join(ROOT, "server/lib/unity-bridge.js"));
   const helloBlock = ub.split("CONCORDIA_HELLO_FLAGS = Object.freeze({")[1]
     .split("});")[0];

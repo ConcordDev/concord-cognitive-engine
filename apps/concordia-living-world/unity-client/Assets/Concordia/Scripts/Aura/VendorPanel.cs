@@ -48,6 +48,26 @@ namespace Concordia.Aura
             return true;
         }
 
+        /// <summary>Pass 2: catalog via concordia:system hub-vendors
+        /// op; response applied to CatalogJson/Status. Refusal and
+        /// flag_off surface by name; nothing invented.</summary>
+        public async Task<bool> RefreshViaSystem()
+        {
+            var r = await ConcordiaSystemConsumers.RefreshVendor();
+            CatalogJson = r.Ok ? r.Raw : "";
+            Status = ConcordiaSystemConsumers.VendorLine;
+            return r.Ok;
+        }
+
+        /// <summary>Pass 2: server quote via hub-vendors.quote
+        /// (moves nothing; Buy below is the Sparks debit).</summary>
+        public async Task<bool> QuoteViaSystem(string npcId, string itemId, int quantity)
+        {
+            var r = await ConcordiaSystemConsumers.VendorQuote(npcId, itemId, quantity);
+            Status = ConcordiaSystemConsumers.VendorLine;
+            return r.Ok;
+        }
+
         /// <summary>Buy via the existing Sparks-only route. Returns the
         /// server's status (200 bought, 402 insufficient_sparks, …);
         /// -1 when the flag is off and nothing was sent.</summary>

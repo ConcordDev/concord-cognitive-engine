@@ -31,6 +31,11 @@ namespace Concordia
             new Dictionary<string, TaskCompletionSource<string>>();
         readonly Dictionary<string, TaskCompletionSource<string>> _lensWait =
             new Dictionary<string, TaskCompletionSource<string>>();
+        // Pass 2: concordia:system / concordia:systems correlation,
+        // same waiter pattern as lens/dialogue over this one socket.
+        readonly Dictionary<string, TaskCompletionSource<string>> _systemWait =
+            new Dictionary<string, TaskCompletionSource<string>>();
+        public static string LastSystemReason { get; private set; } = "";
         public bool Connected =>
 #if UNITY_WEBGL && !UNITY_EDITOR
             _jsOpen;
@@ -374,6 +379,17 @@ namespace Concordia
             RunLine = "";
             SkillLattice.Reset();
             ProximityVoice.Reset();
+            // Pass 2: pending system calls fail honestly as no_gateway,
+            // never hang and never fake success across a disconnect.
+            if (_systemWait.Count > 0)
+            {
+                var pending = new List<KeyValuePair<string, TaskCompletionSource<string>>>(_systemWait);
+                _systemWait.Clear();
+                foreach (var kv in pending)
+                    kv.Value.TrySetResult(ConcordiaSystemClient.LocalRefusalJson(
+                        "no_gateway", "", "", kv.Key));
+            }
+            LastSystemReason = "no_gateway";
         }
 
         void HandleFrame(string evt, string text)
@@ -387,8 +403,9 @@ namespace Concordia
                 // ConcordiaFlags registry. Absent flags: nothing changes.
                 var flagsJson = JsonObjectSpan(text, "flags");
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
-                // Integration composition: probe enabled Aura systems once
-                // per hello; flag-off systems are never probed.
+                // Integration composition: run enabled method-invoke
+                // descriptors once per hello, results stored; const/
+                // library listed, flag-off never runs.
                 AuraCompositionLine = Concordia.Aura.ConcordiaAuraComposition.OnHello();
                 // MU-06: remember the session token + whether this hello
                 // resumed. State re-fetch rides the P0-22/23 calls below.
@@ -399,6 +416,10 @@ namespace Concordia
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
                 ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
                 _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise
+                // Pass 2: concordia:system slice consumers (catalog,
+                // vendor/storefront/quest fetch, player resume line).
+                // Master flag off = lines name flag_off, nothing sent.
+                _ = Concordia.Aura.ConcordiaSystemConsumers.OnHello();
                 return;
             }
             if (evt == "player:move:refused")
@@ -593,6 +614,17 @@ namespace Concordia
                 var line = string.IsNullOrEmpty(res) ? "someone harvested" : "harvest · " + res;
                 if (amt > 0) line += " ×" + amt;
                 RunMain(() => WorldClock.PushFeed("economy", line));
+                return;
+            }
+            if (evt == "concordia:system:result" || evt == "concordia:systems:result")
+            {
+                var sysReq = JsonString(text, "requestId");
+                if (!string.IsNullOrEmpty(sysReq) && _systemWait.TryGetValue(sysReq, out var sysTcs))
+                {
+                    sysTcs.TrySetResult(text);
+                    return;
+                }
+                LastSystemReason = "orphan_result";
                 return;
             }
             if (evt == "lens:result")
@@ -1160,6 +1192,113 @@ namespace Concordia
             finally
             {
                 _lensWait.Remove(id);
+            }
+        }
+
+        /// <summary>Pass 2: one concordia:system dispatch over this
+        /// socket. Master flag cf.net.systemClient AND the per-system
+        /// catalog flag must be on, else NOTHING is sent and a local
+        /// flag_off body returns (legacy behaviour untouched). Not
+        /// Ready (offline / pre-hello) returns local no_gateway.
+        /// Timeout returns local timeout. Server refusals
+        /// (unknown_system, unknown_action, flag_off, auth_required,
+        /// module reasons) return verbatim. Identity is injected by
+        /// the gateway from the authenticated socket, never sent.</summary>
+        public async Task<string> SystemRunAwait(string system, string action,
+            string systemFlag, string inputJson = "{}", int timeoutMs = 8000)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            if (!ConcordiaFlags.On(ConcordiaFlags.NetSystemClient))
+            {
+                LastSystemReason = "flag_off";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "flag_off", system, action, id, ConcordiaFlags.NetSystemClient);
+            }
+            if (!string.IsNullOrEmpty(systemFlag) && !ConcordiaFlags.On(systemFlag))
+            {
+                LastSystemReason = "flag_off";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "flag_off", system, action, id, systemFlag);
+            }
+            if (!Ready)
+            {
+                LastSystemReason = "no_gateway";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "no_gateway", system, action, id, systemFlag);
+            }
+            var wait = new TaskCompletionSource<string>();
+            _systemWait[id] = wait;
+            try
+            {
+                await SendEvt("concordia:system",
+                    ConcordiaSystemClient.BuildSystemDataJson(
+                        system, action, worldId, inputJson, id));
+                var done = await Task.WhenAny(wait.Task, Task.Delay(timeoutMs));
+                if (done != wait.Task)
+                {
+                    LastSystemReason = "timeout";
+                    return ConcordiaSystemClient.LocalRefusalJson(
+                        "timeout", system, action, id, systemFlag);
+                }
+                var raw = wait.Task.Result;
+                LastSystemReason = raw != null && raw.Contains("\"ok\":false")
+                    ? "refused" : "";
+                return raw;
+            }
+            catch
+            {
+                LastSystemReason = "no_gateway";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "no_gateway", system, action, id, systemFlag);
+            }
+            finally
+            {
+                _systemWait.Remove(id);
+            }
+        }
+
+        /// <summary>Pass 2: fetch the concordia:systems catalog.
+        /// Same gates as SystemRunAwait (master flag only).</summary>
+        public async Task<string> SystemsCatalogAwait(int timeoutMs = 8000)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            if (!ConcordiaFlags.On(ConcordiaFlags.NetSystemClient))
+            {
+                LastSystemReason = "flag_off";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "flag_off", "concordia:systems", "catalog", id,
+                    ConcordiaFlags.NetSystemClient);
+            }
+            if (!Ready)
+            {
+                LastSystemReason = "no_gateway";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "no_gateway", "concordia:systems", "catalog", id, "");
+            }
+            var wait = new TaskCompletionSource<string>();
+            _systemWait[id] = wait;
+            try
+            {
+                await SendEvt("concordia:systems",
+                    ConcordiaSystemClient.BuildCatalogDataJson(id));
+                var done = await Task.WhenAny(wait.Task, Task.Delay(timeoutMs));
+                if (done != wait.Task)
+                {
+                    LastSystemReason = "timeout";
+                    return ConcordiaSystemClient.LocalRefusalJson(
+                        "timeout", "concordia:systems", "catalog", id, "");
+                }
+                return wait.Task.Result;
+            }
+            catch
+            {
+                LastSystemReason = "no_gateway";
+                return ConcordiaSystemClient.LocalRefusalJson(
+                    "no_gateway", "concordia:systems", "catalog", id, "");
+            }
+            finally
+            {
+                _systemWait.Remove(id);
             }
         }
 

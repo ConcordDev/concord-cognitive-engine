@@ -96,9 +96,9 @@ const CASES = {
     ["lockout", { raidId: "raid:tide_colossus", nowMs: 1000 }]] },
 };
 
-test("catalog: exactly 11 Phase-4 systems, prior 114 intact, total 125, library/test-only excluded", () => {
+test("catalog: exactly 11 Phase-4 systems, prior 114 intact, total 136, library/test-only excluded", () => {
   const catalog = concordiaSystemCatalog();
-  assert.equal(catalog.length, 125);
+  assert.equal(catalog.length, 136);
   const byPhase = (p) => catalog.filter((s) => s.phase === p);
   assert.equal(byPhase(1).length, 37);
   assert.equal(byPhase(2).length, 22);

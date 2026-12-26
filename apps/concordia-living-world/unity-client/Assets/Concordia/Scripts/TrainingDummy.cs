@@ -5,6 +5,9 @@ namespace Concordia
     public class TrainingDummy : MonoBehaviour
     {
         public float hp = 80;
+        /// <summary>SY-C14: real max for EnemyHealthBar.Fraction
+        /// (revive restores to this; server hp acks override hp).</summary>
+        public float maxHp = 80;
         public bool unburied;
         public bool living;
         [SerializeField] string kernelTargetId = "ArenaDummy";

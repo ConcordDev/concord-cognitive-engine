@@ -7,13 +7,8 @@ namespace Concordia.Aura
     /// Concordia integration Phase 3 (B10 adventure + B11/B12 lands,
     /// boss, mounts + B13 lands/main-arc-adjacent + B14 chains, guild,
     /// stream, minigames, vehicles, WorldLaw): descriptors for all 70
-    /// Phase-3 Aura classes (65 wire + 5 library-by-design). Every Probe
-    /// actually invokes class behaviour with safe probe inputs (static
-    /// method call where the mirror has one, const reads where it is
-    /// const-only) — typeof-only descriptors do not count. Probes run
-    /// only from ConcordiaAuraComposition.OnHello when the descriptor
-    /// flag is on; library descriptors are listed, never probed as
-    /// gameplay. Safest sides pinned: CreatureGore NoBlood (gore off),
+    /// Phase-3 Aura classes (65 wire + 5 library-by-design). Probe
+    /// kinds are explicit (KindOf). Safest sides pinned: CreatureGore NoBlood (gore off),
     /// attend/stealth server-known false (refusal side), Meshy/HLOD/
     /// room-props blocked_pending licence side, black-market/exchange/
     /// guild/jobs CcMoved/MoneyMoved 0 record-only, ambient beds 0 in
@@ -27,6 +22,10 @@ namespace Concordia.Aura
     /// concordia:system consumer; these mirrors are the client
     /// composition surface (hello + HUD debug line). Compile/EditMode
     /// proof-blocked-runner/editor.
+    /// Pass 2 kind honesty: method-invoke probes call behaviour and
+    /// results are stored/rendered; descriptor-const probes are
+    /// const/property mirrors = descriptor data, listed not run as
+    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
     /// </summary>
     public static partial class ConcordiaAuraComposition
     {

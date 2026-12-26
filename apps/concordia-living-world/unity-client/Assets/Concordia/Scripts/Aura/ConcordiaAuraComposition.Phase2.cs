@@ -7,12 +7,7 @@ namespace Concordia.Aura
     /// <summary>
     /// Concordia integration Phase 2 (B8 hub/world + B9 economy/housing/
     /// lens portals): descriptors for all 31 Phase-2 Aura classes (28 wire
-    /// + 3 library-by-design). Every Probe actually invokes class
-    /// behaviour with safe probe inputs (static method call or const/
-    /// property read) — typeof-only descriptors do not count. Probes run
-    /// only from ConcordiaAuraComposition.OnHello when the descriptor
-    /// flag is on; library descriptors are listed, never probed as
-    /// gameplay. Economy probes are predicates/labels only: no probe
+    /// + 3 library-by-design). Probe kinds are explicit (KindOf). Economy probes are predicates/labels only: no probe
     /// trades, spends, or moves Concord Coin (money off, CC record-only;
     /// Sparks settlement is server-side). Licence probes pin the refused
     /// side (blocked_pending never placeable/tradeable). WoundStates
@@ -25,6 +20,10 @@ namespace Concordia.Aura
     /// StorefrontPanel creative-marketplace routes, record-only status)
     /// is pinned structurally in integration-phase2.test.mjs, and
     /// RefreshPanelsOnHello below is their flag-gated refresh trigger.
+    /// Pass 2 kind honesty: method-invoke probes call behaviour and
+    /// results are stored/rendered; descriptor-const probes are
+    /// const/property mirrors = descriptor data, listed not run as
+    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
     /// </summary>
     public static partial class ConcordiaAuraComposition
     {

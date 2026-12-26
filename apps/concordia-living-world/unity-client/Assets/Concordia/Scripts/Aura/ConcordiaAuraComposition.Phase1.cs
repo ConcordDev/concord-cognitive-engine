@@ -5,17 +5,16 @@ namespace Concordia.Aura
 {
     /// <summary>
     /// Concordia integration Phase 1 (B4-B7): descriptors for all 62
-    /// Phase-1 Aura classes (60 wire + 2 library-by-design). Every Probe
-    /// actually invokes class behaviour with safe probe inputs (static
-    /// method call, const/property read, or instance construct + call) —
-    /// typeof-only descriptors do not count. Probes run only from
-    /// ConcordiaAuraComposition.OnHello when the descriptor flag is on;
-    /// library descriptors are listed, never probed as gameplay.
+    /// Phase-1 Aura classes (60 wire + 2 library-by-design). Probe kinds are explicit (KindOf).
     /// Vendor/Storefront panel behaviour is Phase 2: their descriptors
     /// here only read the Enabled gate; panel wiring stays EnsurePanels.
     /// Mature probes use safest inputs (gore off / hub suppression), so a
     /// probe can never present gore. Flag per descriptor verified against
     /// ConcordiaFlags constants (Ragdoll = MatureRagdolls, not Mature).
+    /// Pass 2 kind honesty: method-invoke probes call behaviour and
+    /// results are stored/rendered; descriptor-const probes are
+    /// const/property mirrors = descriptor data, listed not run as
+    /// behaviour (recount + inventory: CLIENT-ADOPTION-INVENTORY.csv).
     /// </summary>
     public static partial class ConcordiaAuraComposition
     {
@@ -28,10 +27,9 @@ namespace Concordia.Aura
                 Flag = flag,
                 SystemType = type,
                 Probe = probe,
-                Consumer = library
-                    ? "library-by-design: listed disabled, no gameplay claim"
-                    : "ConcordiaAuraComposition.OnHello probe (hello + HUD debug line)",
+                Consumer = ConsumerOf(ticket, KindOf(ticket, library)),
                 Library = library,
+                Kind = KindOf(ticket, library),
             };
         }
 

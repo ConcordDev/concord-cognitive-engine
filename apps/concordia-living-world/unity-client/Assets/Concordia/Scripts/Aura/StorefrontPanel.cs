@@ -12,10 +12,12 @@ namespace Concordia.Aura
     /// returns a royalty-cascade preview labelled estimate/record-only —
     /// no Concord Coin, fee, or payout moves, and this panel says so in
     /// its status line instead of implying a settled purchase. Price-0
-    /// free listings record a free licence intent. The buyer is always
-    /// the signed-in user: the server enforces buyerId == session user,
-    /// and this client never sends someone else's id (it sends none —
-    /// the route derives it; see routes/creative-marketplace.js).
+    /// free listings record a free licence intent. Pass 2 system path
+    /// (RecordIntentViaSystem) sends NO buyer identity: the gateway
+    /// injects the authenticated user and the server looks the price
+    /// up itself. The legacy REST Buy below still sends the caller's
+    /// own id because that route requires it and enforces
+    /// buyerId == session user server-side.
     /// Headless-authored; in-editor look/feel is proof-blocked-editor.
     /// </summary>
     public class StorefrontPanel : MonoBehaviour
@@ -67,6 +69,33 @@ namespace Concordia.Aura
                 ? "intent recorded — no coin moved (money off)"
                 : (r.ok && !ConcordRest.SaysNotOk(r.body) ? "purchase recorded" : "buy failed: " + r);
             return r.status;
+        }
+
+        /// <summary>Pass 2: listings via concordia:system
+        /// creator-storefronts.list; response applied to
+        /// LastBody/Status, refusal named.</summary>
+        public async Task<bool> RefreshViaSystem(string creatorId)
+        {
+            var r = await ConcordiaSystemConsumers.RefreshStorefront(creatorId);
+            LastBody = r.Ok ? r.Raw : "";
+            Status = ConcordiaSystemConsumers.StorefrontLine;
+            return r.Ok;
+        }
+
+        /// <summary>Pass 2: record-only intent via
+        /// creator-storefronts.recordIntent. No buyer identity sent;
+        /// money off, no coin moves; price-0 records free.</summary>
+        public async Task<bool> RecordIntentViaSystem(string artifactId)
+        {
+            if (!Enabled || string.IsNullOrEmpty(artifactId))
+            {
+                Status = "storefronts disabled (cf.econ.stores off)";
+                return false;
+            }
+            var r = await ConcordiaSystemConsumers.RecordStorefrontIntent(artifactId);
+            LastBody = r.Raw;
+            Status = ConcordiaSystemConsumers.StorefrontLine;
+            return r.Ok;
         }
     }
 }

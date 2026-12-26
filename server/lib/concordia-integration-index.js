@@ -14,6 +14,7 @@ import "./concordia-integration-phase1.js";
 import "./concordia-integration-phase2.js";
 import "./concordia-integration-phase3.js";
 import "./concordia-integration-phase4.js";
+import "./concordia-integration-phase5.js"; // Pass 2 catalog closure
 
 export {
   registerConcordiaSystem,
