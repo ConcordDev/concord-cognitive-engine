@@ -169,6 +169,7 @@ import { createLensRunLogger as _createLensRunLogger } from "./lib/lens-run-log.
 import { resolveDualRegistry as _resolveDualRegistry } from "./lib/dual-registry-resolve.js";
 import {
   enforcePlatformInternalLensRole,
+  isOperatorRole,
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
@@ -63521,9 +63522,10 @@ app.get("/api/federation/instances", asyncHandler(async (_req, res) => {
   res.json(fed.getPeers());
 }));
 
-// Federation peer management — admin-only register / remove / probe.
+// Federation peer management — operator-only (owner, admin, sovereign,
+// founder) register / remove / probe.
 app.post("/api/federation/register", requireAuth(), asyncHandler(async (req, res) => {
-  if (req.user?.role !== "admin" && req.user?.role !== "sovereign") {
+  if (!isOperatorRole(req.user?.role)) {
     return res.status(403).json({ ok: false, error: "admin_only" });
   }
   const fed = await import("./emergent/cnet-federation.js");
@@ -63532,7 +63534,7 @@ app.post("/api/federation/register", requireAuth(), asyncHandler(async (req, res
   res.json(fed.registerPeer({ instanceId, name, registryUrl, publicKey, capabilities }));
 }));
 app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) => {
-  if (req.user?.role !== "admin" && req.user?.role !== "sovereign") {
+  if (!isOperatorRole(req.user?.role)) {
     return res.status(403).json({ ok: false, error: "admin_only" });
   }
   const fed = await import("./emergent/cnet-federation.js");
@@ -63546,7 +63548,13 @@ app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) 
   return res.json({ ok: true, note: "peer_marked_inactive" });
 }));
 // Probe a peer URL to check it responds + report its status payload.
+// Operators only, like register/remove: it makes this server fetch an outside
+// address, so a member must not be able to aim it (the URL itself is held to
+// public http(s) hosts by lib/federation-probe.js).
 app.post("/api/federation/probe", requireAuth(), perEndpointRateLimit("federation.probe"), asyncHandler(async (req, res) => {
+  if (!isOperatorRole(req.user?.role)) {
+    return res.status(403).json({ ok: false, error: "admin_only" });
+  }
   const { url } = req.body || {};
   if (!url) return res.status(400).json({ ok: false, error: "url_required" });
   const { probePeer } = await import("./lib/federation-probe.js");
